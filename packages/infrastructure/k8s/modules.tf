@@ -54,6 +54,9 @@ module "s3" {
 module "action_runners" {
   source = "./action-runners"
 
-  repository_name    = var.repository_name
-  docker_secret_name = data.kubernetes_secret_v1.image_pull.metadata[0].name
+  repository_name      = var.repository_name
+  image                = var.action_runner_image
+  chart_version        = var.action_runner_chart_version
+  github_config_secret = var.action_runner_github_config_secret
+  docker_secret_name   = var.action_runner_docker_secret
 }

@@ -1,5 +1,5 @@
-data "kubernetes_namespace_v1" "actions_runner_system" {
+data "kubernetes_namespace_v1" "actions_runner" {
   metadata {
-    name = "actions-runner-system"
+    name = "actions-runner"
   }
 }

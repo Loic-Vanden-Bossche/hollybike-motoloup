@@ -126,3 +126,27 @@ variable "repository_name" {
   description = "GitHub repository name"
   type        = string
 }
+
+variable "action_runner_image" {
+  description = "Container image used by GitHub Actions runner pods"
+  type        = string
+  default     = "ghcr.io/loic-vanden-bossche/chbrx-infrastructure-runner:latest"
+}
+
+variable "action_runner_chart_version" {
+  description = "Version of the GitHub Actions runner scale-set Helm chart"
+  type        = string
+  default     = "0.14.2"
+}
+
+variable "action_runner_github_config_secret" {
+  description = "Existing ARC GitHub authentication secret in the actions-runner namespace"
+  type        = string
+  default     = "chbrx-runner-gha-rs-github-secret"
+}
+
+variable "action_runner_docker_secret" {
+  description = "Existing image-pull secret in the actions-runner namespace"
+  type        = string
+  default     = "ghcr-creds"
+}
