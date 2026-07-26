@@ -33,7 +33,7 @@ resource "kubernetes_stateful_set_v1" "minio" {
 
         container {
           name  = "minio"
-          image = "minio/minio:RELEASE.2025-04-22T22-12-26Z"
+          image = var.minio_image
           args  = ["server", "/data"]
 
           resources {
@@ -118,7 +118,7 @@ resource "kubernetes_stateful_set_v1" "minio" {
           }
         }
 
-        storage_class_name = "longhorn"
+        storage_class_name = var.storage_class
       }
     }
   }

@@ -35,15 +35,20 @@ module "database" {
   database_username = var.database_username
   database_password = var.database_password
   database_name     = var.database_name
+  postgres_image    = var.postgres_image
+  storage_class     = var.database_storage_class
 }
 
 module "s3" {
   source = "./s3"
 
-  namespace   = kubernetes_namespace_v1.hollybike.metadata[0].name
-  username    = var.storage_s3_username
-  password    = var.storage_s3_password
-  bucket_name = var.storage_s3_bucket_name
+  namespace     = kubernetes_namespace_v1.hollybike.metadata[0].name
+  username      = var.storage_s3_username
+  password      = var.storage_s3_password
+  bucket_name   = var.storage_s3_bucket_name
+  minio_image   = var.minio_image
+  mc_image      = var.minio_mc_image
+  storage_class = var.storage_s3_storage_class
 }
 
 module "action_runners" {
