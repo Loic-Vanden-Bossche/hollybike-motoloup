@@ -113,6 +113,14 @@ jobs:
           if [[ "$APPLICATION_ONLY" == true ]]; then
             # Keep Helm and the shared ARC namespace outside application credentials.
             echo 'TF_CLI_ARGS_plan=-target=module.backend -target=module.frontend -target=module.database -target=module.s3' >> "$GITHUB_ENV"
+            # A scoped release must preserve the live credentials, including signing keys.
+            cat > packages/infrastructure/k8s/backend/release_override.tf <<'EOF'
+          resource "kubernetes_secret_v1" "backend_env" {
+            lifecycle {
+              ignore_changes = [data]
+            }
+          }
+          EOF
           fi
 
       - name: Set up Node.js for GitHub JavaScript actions
@@ -165,6 +173,9 @@ jobs:
           if grep -qE '[[:space:],]delete(,|$)' "$RUNNER_TEMP/changes.tsv"; then
             echo "::error::Refusing to delete or replace resources."
             exit 1
+          fi
+          if [[ -n "${TF_CLI_ARGS_plan:-}" ]]; then
+            awk -F '\t' '$1 !~ /^module\.(frontend|backend)\.kubernetes_deployment_v1\.(frontend|backend)$/ || $2 != "update" {exit 1}' "$RUNNER_TEMP/changes.tsv"
           fi
 
       - name: Terraform apply
