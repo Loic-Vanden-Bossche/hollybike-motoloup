@@ -1,0 +1,1 @@
+Si vous n’êtes inscrit à aucune sortie, l’application ouvre directement l’onglet Évènements. L’enregistrement des trajets en arrière-plan a été corrigé. Les profils affichent les trajets du membre sélectionné. Vous pouvez aussi signaler un contenu du club depuis l’application.

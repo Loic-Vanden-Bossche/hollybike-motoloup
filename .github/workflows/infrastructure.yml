@@ -13,38 +13,14 @@ on:
         type: boolean
         default: true
     secrets:
+      HOLLYBIKE_DEPLOY_CONFIG:
+        description: "Provided by the main-only hollybike-production environment"
+        required: false
       SCW_ACCESS_KEY_ID:
         description: "Scaleway access key ID"
         required: false
       SCW_SECRET_KEY:
         description: "Scaleway secret key"
-        required: false
-      MINIO_USERNAME:
-        description: "MinIO username"
-        required: true
-      MINIO_PASSWORD:
-        description: "MinIO password"
-        required: true
-      MAPBOX_PUBLIC_ACCESS_TOKEN:
-        description: "Mapbox public token"
-        required: true
-      DATABASE_USERNAME:
-        description: "Database username"
-        required: true
-      DATABASE_PASSWORD:
-        description: "Database password"
-        required: true
-      BACKEND_SECUTIRY_SECRET:
-        description: "Backend security secret"
-        required: true
-      FIREBASE_ADMIN_CREDENTIALS_JSON:
-        description: "Firebase Admin credentials JSON"
-        required: false
-      KUBE_CONFIG:
-        description: "Kubernetes config (base64)"
-        required: true
-      HOLLYBIKE_DEPLOY_CONFIG:
-        description: "Optional namespace-scoped config for application-only deployments (base64)"
         required: false
   pull_request:
     branches:
@@ -60,81 +36,88 @@ on:
       - ".github/workflows/infrastructure.yml"
 
 concurrency:
-  group: infra-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: infra-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CI: true
   TF_IN_AUTOMATION: true
   MOON_VERSION: "2.6.10"
-  AWS_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.SCW_SECRET_KEY }}
-  REGISTRY: ghcr.io
-  FRONTEND_IMAGE_NAME: ${{ github.repository }}-frontend
-  BACKEND_IMAGE_NAME: ${{ github.repository }}-backend
-  TF_VAR_storage_s3_username: ${{ secrets.MINIO_USERNAME }}
-  TF_VAR_storage_s3_password: ${{ secrets.MINIO_PASSWORD }}
-  TF_VAR_mapbox_public_access_token_secret: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
-  TF_VAR_database_username: ${{ secrets.DATABASE_USERNAME }}
-  TF_VAR_database_password: ${{ secrets.DATABASE_PASSWORD }}
-  TF_VAR_security_secret: ${{ secrets.BACKEND_SECUTIRY_SECRET }}
-  TF_VAR_firebase_admin_credentials_json: ${{ secrets.FIREBASE_ADMIN_CREDENTIALS_JSON }}
-  TF_VAR_repository_name: ${{ github.repository }}
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  validate-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - working-directory: packages/infrastructure/k8s
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+
   deploy:
     name: Terraform Deploy
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: hollybike-production
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      REGISTRY: ghcr.io
+      FRONTEND_IMAGE_NAME: ${{ github.repository }}-frontend
+      BACKEND_IMAGE_NAME: ${{ github.repository }}-backend
+      # Required by the root module, unused by the two deployment targets.
+      TF_VAR_storage_s3_username: ""
+      TF_VAR_storage_s3_password: ""
+      TF_VAR_mapbox_public_access_token_secret: ""
+      TF_VAR_database_username: ""
+      TF_VAR_database_password: ""
+      TF_VAR_security_secret: ""
+      TF_VAR_firebase_admin_credentials_json: ""
+      TF_VAR_repository_name: ${{ github.repository }}
+    timeout-minutes: 20
     runs-on: hollybike-runner
     permissions:
-      actions: write
       contents: read
       packages: read
-      pull-requests: write
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Decode kube config
         env:
-          KUBE_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG || secrets.KUBE_CONFIG }}
-          APPLICATION_ONLY: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG != '' }}
+          KUBE_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
         run: |
           umask 077
           mkdir -p ~/.kube
           printf '%s' "$KUBE_CONFIG" | base64 --decode > ~/.kube/config
-          if [[ "$APPLICATION_ONLY" == true ]]; then
-            # Keep Helm and the shared ARC namespace outside application credentials.
-            echo 'TF_CLI_ARGS_plan=-target=module.backend -target=module.frontend -target=module.database -target=module.s3' >> "$GITHUB_ENV"
-            # A scoped release must preserve the live credentials, including signing keys.
-            cat > packages/infrastructure/k8s/backend/release_override.tf <<'EOF'
-          resource "kubernetes_secret_v1" "backend_env" {
-            lifecycle {
-              ignore_changes = [data]
-            }
-          }
-          EOF
-          fi
+          test -s ~/.kube/config
 
       - name: Set up Node.js for GitHub JavaScript actions
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: "26.15.0"
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v4
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.3
           terraform_wrapper: false
@@ -165,33 +148,24 @@ jobs:
       - name: Plan and reject resource deletions or replacements
         working-directory: packages/infrastructure/k8s
         run: |
-          terraform plan -input=false -no-color -out="$RUNNER_TEMP/deploy.tfplan" > "$RUNNER_TEMP/plan.log"
+          terraform plan -input=false -no-color -lock-timeout=2m \
+            -target=module.backend.kubernetes_deployment_v1.backend \
+            -target=module.frontend.kubernetes_deployment_v1.frontend \
+            -out="$RUNNER_TEMP/deploy.tfplan" > "$RUNNER_TEMP/plan.log"
           terraform show -json "$RUNNER_TEMP/deploy.tfplan" | jq -r '
-            .resource_changes[]? | select(.change.actions != ["no-op"]) |
+            .resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"]) |
             [.address, (.change.actions | join(","))] | @tsv' | tee "$RUNNER_TEMP/changes.tsv"
           cat "$RUNNER_TEMP/changes.tsv" >> "$GITHUB_STEP_SUMMARY"
-          if grep -qE '[[:space:],]delete(,|$)' "$RUNNER_TEMP/changes.tsv"; then
-            echo "::error::Refusing to delete or replace resources."
-            exit 1
-          fi
-          if [[ -n "${TF_CLI_ARGS_plan:-}" ]]; then
-            awk -F '\t' '$1 !~ /^module\.(frontend|backend)\.kubernetes_deployment_v1\.(frontend|backend)$/ || $2 != "update" {exit 1}' "$RUNNER_TEMP/changes.tsv"
-          fi
+          # Only the two existing application deployments may be updated.
+          awk -F '\t' '$1 !~ /^module\.(frontend|backend)\.kubernetes_deployment_v1\.(frontend|backend)$/ || $2 != "update" {print "Unexpected change: " $0; exit 1}' "$RUNNER_TEMP/changes.tsv"
 
       - name: Terraform apply
-        if: inputs.externall_call || (github.ref == 'refs/heads/main' && github.event_name == 'push')
+        if: inputs.externall_call
         working-directory: packages/infrastructure/k8s
-        run: terraform apply -input=false -no-color "$RUNNER_TEMP/deploy.tfplan"
+        run: terraform apply -lock-timeout=2m -input=false -no-color "$RUNNER_TEMP/deploy.tfplan"
 
-      - name: Request run cancellation
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the deployed API and web application
+        if: inputs.externall_call
         run: |
-          curl -fsSL -X POST -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/cancel-on-job-failure.yml/dispatches" \
-            -d "$(jq -cn --arg ref '${{ github.event.repository.default_branch }}' --arg id "$GITHUB_RUN_ID" '{ref:$ref, inputs:{run_id:$id}}')"
-
-
-
-
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 http://hollybike-backend.hollybike.svc:8080/api/conf-done | jq -e '.conf_done == true'
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 http://hollybike-frontend.hollybike.svc/ | grep -i '<title>Hollybike</title>'

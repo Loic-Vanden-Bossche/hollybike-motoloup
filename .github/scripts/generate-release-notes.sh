@@ -169,8 +169,12 @@ req = urllib.request.Request(
     method="POST",
 )
 
-with urllib.request.urlopen(req) as resp:
-    data = json.loads(resp.read().decode("utf-8"))
+try:
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+except (OSError, ValueError):
+    print("::warning::Release notes service unavailable. Using local release notes.")
+    data = {}
 
 text = data.get("output_text", "").strip()
 if not text:

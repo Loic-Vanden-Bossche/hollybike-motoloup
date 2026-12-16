@@ -23,7 +23,6 @@ jobs:
   build-backend:
     name: API
     permissions:
-      actions: write
       contents: read
       packages: write
     uses: ./.github/workflows/build-backend.yml
@@ -33,7 +32,6 @@ jobs:
   build-frontend:
     name: Web
     permissions:
-      actions: write
       contents: read
       packages: write
     uses: ./.github/workflows/build-frontend.yml
@@ -48,7 +46,6 @@ jobs:
     needs:
       - build-frontend
     permissions:
-      actions: write
       contents: read
     uses: ./.github/workflows/build-backend-on-premises.yml
     with:

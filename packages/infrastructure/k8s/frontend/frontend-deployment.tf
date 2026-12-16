@@ -27,7 +27,7 @@ resource "kubernetes_deployment_v1" "frontend" {
         container {
           name              = "frontend"
           image             = var.image
-          image_pull_policy = "IfNotPresent"
+          image_pull_policy = "Always"
 
           port {
             container_port = 80

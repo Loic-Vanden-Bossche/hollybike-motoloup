@@ -1,0 +1,1 @@
+When you have no rides scheduled, the app now opens the Events tab. We fixed background ride recording and made sure profiles show the selected member’s rides. You can also report club content in the app.

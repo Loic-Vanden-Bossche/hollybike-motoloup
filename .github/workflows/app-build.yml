@@ -36,7 +36,7 @@ on:
 
 concurrency:
   group: app-build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CI: true
@@ -47,7 +47,6 @@ jobs:
     name: Android Build
     runs-on: ubuntu-latest
     permissions:
-      actions: write
       contents: read
     defaults:
       run:
@@ -61,28 +60,28 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: corretto
           java-version: "21"
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.0"
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: "3.50.3"
@@ -124,7 +123,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
-        run: cd ../.. && bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:package-aab
+        run: cd ../.. && bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:package-aab
 
       - name: Verify release signature, manifest and 16 KB page support
         if: github.event_name != 'pull_request'
@@ -139,11 +138,11 @@ jobs:
 
       - name: Upload AAB artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HollyBike-${{ inputs.version }}-Android-AAB
           path: packages/app/hollybike-Android-${{ inputs.version }}.aab
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
 
       - name: Build APK
@@ -151,7 +150,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
-        run: cd ../.. && bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:package-apk
+        run: cd ../.. && bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:package-apk
 
       - name: Rename APK
         if: github.event_name != 'pull_request' && inputs.create-executables
@@ -159,18 +158,9 @@ jobs:
 
       - name: Upload APK artifact
         if: github.event_name != 'pull_request' && inputs.create-executables
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HollyBike-${{ inputs.version }}-Android
           path: packages/app/hollybike-Android-${{ inputs.version }}.apk
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
-
-      - name: Request run cancellation
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api -X POST "/repos/${{ github.repository }}/actions/workflows/cancel-on-job-failure.yml/dispatches" \
-            -f ref="${{ github.event.repository.default_branch }}" \
-            -f inputs[run_id]="${{ github.run_id }}"

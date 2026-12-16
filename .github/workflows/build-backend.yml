@@ -26,7 +26,7 @@ on:
 
 concurrency:
   group: backend-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CI: true
@@ -42,28 +42,27 @@ jobs:
     # Ubuntu 26.04 links in x86-64-v3 startup code even with GraalVM targeting v2.
     runs-on: ubuntu-24.04
     permissions:
-      actions: write
       contents: read
       packages: write
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: "26.15.0"
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.5"
 
       - name: Set up GraalVM (Java ${{ env.JAVA_VERSION }})
-        uses: graalvm/setup-graalvm@v1
+        uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           java-version: ${{ env.JAVA_VERSION }}
           cache: gradle
@@ -73,13 +72,13 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run tests
-        run: bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:test
+        run: bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:test
 
       - name: Build native executable
         if: inputs.externall_call
         env:
           IMAGE_NAME: hollybike_server
-        run: bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:package
+        run: bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:package
 
       - name: Verify native CPU compatibility
         if: inputs.externall_call
@@ -92,11 +91,11 @@ jobs:
 
       - name: Set up Docker Buildx
         if: inputs.externall_call
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to container registry
         if: inputs.externall_call
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -111,15 +110,3 @@ jobs:
         run: |
           IMAGE_NAME="$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
           bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:publish
-
-      - name: Request run cancellation
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh api -X POST "/repos/${{ github.repository }}/actions/workflows/cancel-on-job-failure.yml/dispatches" \
-            -f ref="${{ github.event.repository.default_branch }}" \
-            -f inputs[run_id]="${{ github.run_id }}"
-
-
-

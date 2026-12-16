@@ -53,7 +53,7 @@ on:
 
 concurrency:
   group: app-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CI: true
@@ -62,7 +62,6 @@ jobs:
   build:
     name: Android Build
     permissions:
-      actions: write
       contents: read
     uses: ./.github/workflows/app-build.yml
     with:
@@ -80,7 +79,6 @@ jobs:
     if: ${{ inputs.externall_call && inputs['deploy-to-play'] }}
     needs: build
     permissions:
-      actions: write
       contents: read
     uses: ./.github/workflows/app-deploy.yml
     with:

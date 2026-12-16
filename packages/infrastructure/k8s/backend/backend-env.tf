@@ -1,6 +1,10 @@
+locals {
+  backend_env_name = "backend-env"
+}
+
 resource "kubernetes_secret_v1" "backend_env" {
   metadata {
-    name      = "backend-env"
+    name      = local.backend_env_name
     namespace = var.namespace
   }
 

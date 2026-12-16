@@ -39,7 +39,8 @@ resource "kubernetes_deployment_v1" "backend" {
 
           env_from {
             secret_ref {
-              name = kubernetes_secret_v1.backend_env.metadata[0].name
+              # Release jobs can update the deployment without reading the Secret.
+              name = local.backend_env_name
             }
           }
 
