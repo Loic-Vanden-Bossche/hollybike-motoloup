@@ -58,7 +58,7 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 
 		@Container
 		val minio: GenericContainer<*> =
-			GenericContainer("minio/minio:RELEASE.2025-04-22T22-12-26Z")
+			GenericContainer("bitnamilegacy/minio:2025.4.22@sha256:50cec18ac4184af4671a78aedd5554942c8ae105d51a465fa82037949046da01")
 				.withEnv("MINIO_ROOT_USER", "minio-test-user")
 				.withEnv("MINIO_ROOT_PASSWORD", "minio-test-password")
 				.withEnv("MINIO_DEFAULT_BUCKETS", "hollybike")
@@ -66,7 +66,7 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 				.waitingFor(Wait.forHttp("/minio/health/live").forPort(9000))
 				.withCreateContainerCmdModifier { cmd ->
 					cmd.withEntrypoint("sh")
-					cmd.withCmd("-c", "mkdir -p /data/hollybike && /usr/bin/minio server /data")
+					cmd.withCmd("-c", "mkdir -p /tmp/data/hollybike && exec minio server /tmp/data")
 
 				}
 
