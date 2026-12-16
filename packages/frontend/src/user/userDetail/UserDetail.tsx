@@ -54,7 +54,7 @@ export function UserDetail() {
 
 	const { user: self } = useUser();
 
-	const user = useApi<TUser>(`/users/${ id}`, [reload], { if: isUserIdValid });
+	const user = useApi<TUser>(`/users/${ id}`, [id, reload], { if: isUserIdValid });
 
 	const [userData, setUserData] = useState<TUser>(emptyUser);
 
@@ -203,7 +203,7 @@ export function UserDetail() {
 					</ButtonDanger>
 				</div>
 			</Card>
-			<ListUserJourney/>
+			{ user.data && <ListUserJourney key={user.data.id} userId={user.data.id}/> }
 		</div>
 	);
 }

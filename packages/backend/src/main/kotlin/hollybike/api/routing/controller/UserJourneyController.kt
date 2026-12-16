@@ -11,6 +11,7 @@ import hollybike.api.services.UserEventPositionService
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.event.participation.TUserJourney
 import hollybike.api.types.lists.TLists
+import hollybike.api.utils.search.getMapperData
 import hollybike.api.utils.search.getSearchParam
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -31,6 +32,9 @@ class UserJourneyController(
 	init {
 		application.routing {
 			authenticate {
+				get<UserJourneys.User.Metadata> {
+					call.respond(userJourneyMapper.getMapperData())
+				}
 				getUserUserJourneys()
 				getUserJourney()
 				deleteUserJourney()
