@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/event/screens/events_screen.dart';
+import 'package:hollybike/event/services/event/event_api.dart';
+import 'package:hollybike/event/services/event/event_repository.dart';
+import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
+import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
+import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
+import 'package:hollybike/shared/types/paginated_list.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _EventsApi extends Fake implements EventApi {
+  final participations = Completer<List<MinimalEvent>>();
+
+  @override
+  Future<PaginatedList<MinimalEvent>> getEvents(
+    String? requestType,
+    int page,
+    int eventsPerPage, {
+    int? userId,
+    String? query,
+  }) async {
+    final items = requestType == 'participating'
+        ? await participations.future
+        : <MinimalEvent>[];
+    return PaginatedList(
+      page: page,
+      perPage: eventsPerPage,
+      totalPages: items.isEmpty ? 0 : 1,
+      totalItems: items.length,
+      items: items,
+    );
+  }
+}
+
+class _Auth extends Fake implements AuthBloc {
+  @override
+  AuthState get state => const AuthInitial();
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _Profile extends Fake implements ProfileBloc {
+  @override
+  ProfileState get state => InitialProfileState();
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+  @override
+  ProfileLoadEvent? get currentProfile => null;
+}
+
+class _Position extends Fake implements MyPositionBloc {
+  @override
+  MyPositionState get state => const MyPositionState();
+  @override
+  Stream<MyPositionState> get stream => const Stream.empty();
+}
+
+Future<TabController> _open(WidgetTester tester, _EventsApi api) async {
+  final router = RootStackRouter.build(
+    routes: [
+      NamedRouteDef(
+        name: 'EventsRoute',
+        path: '/',
+        builder: (context, _) => const EventsScreen().wrappedRoute(context),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    RepositoryProvider(
+      create: (_) => EventRepository(eventApi: api),
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<AuthBloc>.value(value: _Auth()),
+          BlocProvider<ProfileBloc>.value(value: _Profile()),
+          BlocProvider<MyPositionBloc>.value(value: _Position()),
+        ],
+        child: MaterialApp.router(routerConfig: router.config()),
+      ),
+    ),
+  );
+  await tester.pump();
+  return tester.widget<TabBarView>(find.byType(TabBarView)).controller!;
+}
+
+Future<void> _finishTransition(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+void main() {
+  testWidgets('empty memberships open the global tab only once', (
+    tester,
+  ) async {
+    final api = _EventsApi();
+    final tabs = await _open(tester, api);
+    expect(tabs.index, EventListTab.user.index);
+    api.participations.complete([]);
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.future.index);
+    expect(find.text('Aucun événement à venir'), findsOneWidget);
+
+    await tester.tap(find.text('Mes évènements'));
+    await _finishTransition(tester);
+    final repository = tester
+        .element(find.byType(EventsScreen))
+        .read<EventRepository>();
+    await repository.refreshEvents('participating');
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.user.index);
+    await tester.tap(find.text('Voir les évènements'));
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.future.index);
+  });
+
+  testWidgets('memberships keep the personal tab selected', (tester) async {
+    final api = _EventsApi();
+    final tabs = await _open(tester, api);
+    api.participations.complete([
+      MinimalEvent.empty().copyWith(name: 'Annecy'),
+    ]);
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.user.index);
+    expect(find.text('Annecy'), findsOneWidget);
+  });
+
+  testWidgets('a failed request stays on the personal tab', (tester) async {
+    final api = _EventsApi();
+    final tabs = await _open(tester, api);
+    api.participations.completeError(Exception('offline'));
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.user.index);
+    expect(find.textContaining('Une erreur est survenue'), findsOneWidget);
+  });
+
+  testWidgets('a late empty response respects manual navigation', (
+    tester,
+  ) async {
+    final api = _EventsApi();
+    final tabs = await _open(tester, api);
+    await tester.tap(find.text('Archivés'));
+    await _finishTransition(tester);
+    api.participations.complete([]);
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.archived.index);
+  });
+}
