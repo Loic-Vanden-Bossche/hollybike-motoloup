@@ -1,15 +1,34 @@
 """Verify the signed Android release artifact using the JDK and bundletool."""
 
 import argparse
+import base64
+import hashlib
+import re
 import struct
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 
 
+# SHA-256 of upload_cert.der from Play Console for com.hollybike.hollybike.
+# Update only after an approved upload key rotation. This is a public pin.
+UPLOAD_SHA256 = "c0768b174daf6425c2db844c7ec0ef1eaa846d4107692e76b0030088ddddbdcd"
+
+
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
+
+
+def verify_upload_signer(certificate_output):
+    signers = re.findall(r"^Signer #\d+:", certificate_output, re.MULTILINE)
+    require(len(signers) == 1, "Expected exactly one Android upload signer")
+    cert = re.search(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
+                     certificate_output, re.DOTALL)
+    require(cert, "Could not read the public upload certificate")
+    der = base64.b64decode("".join(cert.group(1).split()), validate=True)
+    require(hashlib.sha256(der).hexdigest() == UPLOAD_SHA256,
+            "The bundle signer differs from the Play Console upload certificate")
 
 
 def verify_elf(name, data):
@@ -66,6 +85,8 @@ def main():
     signature = run("jarsigner", "-J-Duser.language=en", "-verify", args.bundle)
     require("jar verified." in signature and "unsigned entries" not in signature,
             "Missing or incomplete bundle signature")
+    verify_upload_signer(run("keytool", "-J-Duser.language=en", "-printcert", "-rfc",
+                             "-jarfile", args.bundle))
     bundletool("validate")
     check_manifest(bundletool("dump", "manifest", "--module=base"))
     require("PAGE_ALIGNMENT_16K" in bundletool("dump", "config"),
@@ -76,7 +97,7 @@ def main():
         require(any("/arm64-v8a/" in p for p in libraries), "Missing ARM64 libraries")
         for name in libraries:
             verify_elf(name, bundle.read(name))
-    print(f"Verified signature, manifest and 16 KB alignment for {len(libraries)} libraries")
+    print(f"Verified Play upload signer, signature, manifest and 16 KB alignment for {len(libraries)} libraries")
 
 
 if __name__ == "__main__":
