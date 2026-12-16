@@ -23,12 +23,18 @@ import java.util.Locale
 class TrackingForegroundService : Service() {
 
 	companion object {
+		@Volatile
+		var running = false
+			private set
+
 		private const val CHANNEL_ID = "tracking_channel"
 		private const val NOTIF_ID = 444
 		private const val NOTIF_REQ_OPEN = 444
 		private const val NOTIF_REQ_TERMINATE = 445
 
 		const val EXTRA_TOKEN = "token"
+		const val EXTRA_REFRESH_TOKEN = "refreshToken"
+		const val EXTRA_DEVICE_ID = "deviceId"
 		const val EXTRA_HOST = "host"
 		const val EXTRA_EVENT_ID = "eventId"
 		const val EXTRA_TRACKING_EVENT_ID = "tracking_event_id"
@@ -69,10 +75,6 @@ class TrackingForegroundService : Service() {
 		loader.ensureInitializationComplete(applicationContext, null)
 
 		engine = FlutterEngine(this)
-		try {
-			val registrant = Class.forName("io.flutter.plugins.GeneratedPluginRegistrant")
-			registrant.getDeclaredMethod("registerWith", FlutterEngine::class.java).invoke(null, engine)
-		} catch (_: Exception) {}
 
 		val entrypoint = DartExecutor.DartEntrypoint(loader.findAppBundlePath(), DART_ENTRYPOINT)
 		engine!!.dartExecutor.executeDartEntrypoint(entrypoint)
@@ -104,6 +106,10 @@ class TrackingForegroundService : Service() {
 		val token = intent?.getStringExtra(EXTRA_TOKEN) ?: ""
 		val host  = intent?.getStringExtra(EXTRA_HOST) ?: ""
 		val eventId = intent?.getIntExtra(EXTRA_EVENT_ID, 0) ?: 0
+		if (intent == null || token.isBlank() || host.isBlank() || eventId <= 0) {
+			stopSelf(startId)
+			return START_NOT_STICKY
+		}
 
 		// Tap on notification body → open event details.
 		// Use addFlags() instead of assigning the flags property to avoid
@@ -135,11 +141,19 @@ class TrackingForegroundService : Service() {
 			.addAction(0, "Terminer le parcours", terminatePendingIntent)
 		notificationManager.notify(NOTIF_ID, notificationBuilder.build())
 
-		fromServiceChannel?.invokeMethod("start", mapOf("token" to token, "host" to host, "eventId" to eventId))
-		return START_STICKY
+		running = true
+		fromServiceChannel?.invokeMethod("start", mapOf(
+			EXTRA_TOKEN to token,
+			EXTRA_HOST to host,
+			EXTRA_EVENT_ID to eventId,
+			EXTRA_REFRESH_TOKEN to intent.getStringExtra(EXTRA_REFRESH_TOKEN),
+			EXTRA_DEVICE_ID to intent.getStringExtra(EXTRA_DEVICE_ID),
+		))
+		return START_NOT_STICKY
 	}
 
 	override fun onDestroy() {
+		running = false
 		try {
 			fromServiceChannel?.invokeMethod("stop", null)
 		} catch (_: Exception) {}

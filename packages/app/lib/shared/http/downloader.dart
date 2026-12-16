@@ -2,9 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter_downloader/flutter_downloader.dart';
+import 'package:flutter/services.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
-import 'package:hollybike/shared/utils/dowload_folder.dart';
 
 class Downloader {
   final AuthPersistence authPersistence;
@@ -34,19 +33,9 @@ class Downloader {
             }
             : extraHeaders;
 
-    final downloadPath = await getDownloadPath();
-
-    if (downloadPath == null) {
-      throw Exception('Download path not found');
-    }
-
-    await FlutterDownloader.enqueue(
-      url: url,
-      headers: headers,
-      savedDir: downloadPath,
-      fileName: fileName,
-      showNotification: true,
-      openFileFromNotification: true,
+    await const MethodChannel('com.hollybike/system').invokeMethod<void>(
+      'download',
+      {'url': url, 'headers': headers, 'name': fileName},
     );
   }
 }

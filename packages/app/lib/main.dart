@@ -9,7 +9,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_downloader/flutter_downloader.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:hollybike/app/app.dart';
 import 'package:hollybike/auth/services/auth_api.dart';
@@ -59,7 +58,6 @@ void main() async {
 
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
-  await FlutterDownloader.initialize(debug: false, ignoreSsl: false);
   await Firebase.initializeApp();
 
   FlutterNativeSplash.remove();

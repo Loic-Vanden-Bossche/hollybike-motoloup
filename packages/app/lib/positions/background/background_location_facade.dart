@@ -12,7 +12,6 @@ import 'background_location_shim.dart';
 class BackgroundLocationFacade {
   static const _fgsControl = MethodChannel('com.hollybike/fgs_control');
   static const _uiBridge = MethodChannel('com.hollybike/location_bridge');
-  static const _prefsKeyRunning = 'bg_location_running';
   static const _prefsKeyEventId = 'tracking_event_id';
   static const _methodPosition = 'position';
 
@@ -47,19 +46,14 @@ class BackgroundLocationFacade {
       'deviceId': session.deviceId,
       'eventId': eventId,
     });
-
-    await prefs.setBool(_prefsKeyRunning, true);
   }
 
   Future<void> stop() async {
-    final prefs = await SharedPreferences.getInstance();
     await _fgsControl.invokeMethod('stopLocation');
-    await prefs.setBool(_prefsKeyRunning, false);
   }
 
   Future<bool> isTrackingRunning() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_prefsKeyRunning) ?? false;
+    return await _fgsControl.invokeMethod<bool>('isTracking') ?? false;
   }
 
   Future<void> _ensureLocationServicesEnabled() async {

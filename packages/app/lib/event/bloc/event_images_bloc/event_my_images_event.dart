@@ -20,7 +20,9 @@ class RefreshMyEventImages extends EventMyImagesEvent {
 class UploadEventImages extends EventMyImagesEvent {
   final List<File> images;
 
-  UploadEventImages({required this.images});
+  final bool shareLocation;
+
+  UploadEventImages({required this.images, required this.shareLocation});
 }
 
 class UpdateImagesVisibility extends EventMyImagesEvent {

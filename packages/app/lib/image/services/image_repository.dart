@@ -93,8 +93,8 @@ class ImageRepository {
     return pageResult;
   }
 
-  Future<void> uploadEventImages(int eventId, List<File> images) async {
-    await imageApi.uploadEventImages(eventId, images);
+  Future<void> uploadEventImages(int eventId, List<File> images, {required bool shareLocation}) async {
+    await imageApi.uploadEventImages(eventId, images, shareLocation: shareLocation);
   }
 
   Future<void> updateImagesVisibility(int eventId, bool isPublic) async {

@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
 
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
+		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
 
 		// Flutter calls getPendingNavEventId once on startup to handle cold-start
@@ -125,6 +126,8 @@ class MainActivity : FlutterActivity() {
 						val eventId = call.argument<Int>("eventId") ?: 0
 						val intent = Intent(this, TrackingForegroundService::class.java)
 							.putExtra(TrackingForegroundService.EXTRA_TOKEN, token)
+							.putExtra(TrackingForegroundService.EXTRA_REFRESH_TOKEN, call.argument<String>("refreshToken"))
+							.putExtra(TrackingForegroundService.EXTRA_DEVICE_ID, call.argument<String>("deviceId"))
 							.putExtra(TrackingForegroundService.EXTRA_HOST, host)
 							.putExtra(TrackingForegroundService.EXTRA_EVENT_ID, eventId)
 						startForegroundServiceSafely(
@@ -134,6 +137,7 @@ class MainActivity : FlutterActivity() {
 						result.success(null)
 					}
 
+					"isTracking" -> result.success(TrackingForegroundService.running)
 					"stopLocation" -> {
 						pendingLocationStart = null
 						stopService(Intent(this, TrackingForegroundService::class.java))

@@ -110,7 +110,7 @@ class EventMyImagesBloc extends ImageListBloc<EventMyImagesEvent> {
     emit(ImageListOperationInProgress(state));
 
     try {
-      await imageRepository.uploadEventImages(eventId, event.images);
+      await imageRepository.uploadEventImages(eventId, event.images, shareLocation: event.shareLocation);
 
       emit(
         ImageListOperationSuccess(
