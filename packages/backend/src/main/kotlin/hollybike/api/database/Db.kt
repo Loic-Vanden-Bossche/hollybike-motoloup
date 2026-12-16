@@ -37,7 +37,9 @@ fun Application.configureDatabase(): Database? {
 					keepLoadedReferencesOutOfTransaction = true
 				}
 			).apply {
-				runMigration(developmentMode, isCloud, isTestEnv, this.connector().connection as Connection)
+				(connector().connection as Connection).use { connection ->
+					runMigration(developmentMode, isCloud, isTestEnv, connection)
+				}
 			}
 		}catch (e: PSQLException) {
 			log.error(e.message)

@@ -5,6 +5,8 @@
 package hollybike.api.utils
 
 import org.simplejavamail.api.mailer.config.TransportStrategy
+import jakarta.mail.Message
+import org.simplejavamail.api.email.Recipient
 import org.simplejavamail.email.EmailBuilder
 import org.simplejavamail.mailer.MailerBuilder
 import java.util.concurrent.CompletableFuture
@@ -28,7 +30,7 @@ class MailSender(
 	fun linkMail(link: String, dest: String, association: String, senderName: String): CompletableFuture<Void> {
 		EmailBuilder.startingBlank()
 			.from(sender)
-			.to(dest)
+			.withRecipients(Recipient(null, dest, Message.RecipientType.TO, null))
 			.withSubject("Lien d'inscription a hollybike")
 			.withHTMLText(htmlInvitation(link, association, senderName))
 			.buildEmail()
@@ -40,7 +42,7 @@ class MailSender(
 	fun passwordMail(link: String, username: String, dest: String): CompletableFuture<Void> {
 		EmailBuilder.startingBlank()
 			.from(sender)
-			.to(dest)
+			.withRecipients(Recipient(null, dest, Message.RecipientType.TO, null))
 			.withSubject("Demande de changement de mot de passe")
 			.withHTMLText(htmlChange(link, username))
 			.buildEmail()

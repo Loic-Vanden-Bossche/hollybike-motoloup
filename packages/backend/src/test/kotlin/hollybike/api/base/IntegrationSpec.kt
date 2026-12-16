@@ -24,7 +24,7 @@ import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.testing.*
 import org.testcontainers.containers.FixedHostPortGenericContainer
 import org.testcontainers.containers.GenericContainer
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -54,7 +54,7 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 }) {
 	companion object {
 		@Container
-		val database: PostgreSQLContainer<*> = PostgreSQLContainer("postgres:16.3").withDatabaseName("hollybike")
+		val database: PostgreSQLContainer = PostgreSQLContainer("postgres:16.3").withDatabaseName("hollybike")
 
 		@Container
 		val minio: GenericContainer<*> =

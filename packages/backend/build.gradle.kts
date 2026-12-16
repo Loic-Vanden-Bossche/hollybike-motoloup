@@ -1,20 +1,20 @@
-val ktorVersion: String by project
-val kotlinVersion: String by project
-val logbackVersion: String by project
-val exposedVersion: String by project
-val awsSdkKotlinVersion: String by project
+val ktorVersion = providers.gradleProperty("ktorVersion").get()
+val kotlinVersion = providers.gradleProperty("kotlinVersion").get()
+val logbackVersion = providers.gradleProperty("logbackVersion").get()
+val exposedVersion = providers.gradleProperty("exposedVersion").get()
+val awsSdkKotlinVersion = providers.gradleProperty("awsSdkKotlinVersion").get()
 
 plugins {
 	application
 	jacoco
-	kotlin("jvm") version "2.3.21"
-	id("com.github.ben-manes.versions") version "0.54.0"
+	kotlin("jvm") version "2.5.0"
+	id("io.github.ben-manes.versions") version "0.67.0"
 
-	id("io.ktor.plugin") version "3.4.2"
-	id("org.jetbrains.kotlin.plugin.serialization") version "2.3.21"
-	id("org.graalvm.buildtools.native") version "1.1.0"
-	id("com.google.devtools.ksp") version "2.3.7"
-	id("org.liquibase.gradle") version "3.1.0"
+	id("io.ktor.plugin") version "3.6.2"
+	id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
+	id("org.graalvm.buildtools.native") version "1.1.21"
+	id("com.google.devtools.ksp") version "2.3.15"
+	id("org.liquibase.gradle") version "3.1.1"
 }
 
 group = "hollybike.api"
@@ -86,17 +86,16 @@ dependencies {
 	implementation("io.ktor:ktor-server-cors:$ktorVersion")
 	implementation("io.ktor:ktor-server-auth:$ktorVersion")
 	implementation("io.ktor:ktor-server-auth-jwt:$ktorVersion")
-	implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.7.1-0.6.x-compat")
+	implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0-0.6.x-compat")
 	implementation("io.ktor:ktor-server-metrics-micrometer-jvm:$ktorVersion")
 	implementation("io.ktor:ktor-server-swagger-jvm:$ktorVersion")
 	implementation("io.ktor:ktor-server-compression-jvm:$ktorVersion")
 	implementation("io.ktor:ktor-server-resources:$ktorVersion")
 	implementation("io.ktor:ktor-server-call-logging:$ktorVersion")
 	implementation("io.ktor:ktor-server-html-builder:$ktorVersion")
-	implementation("io.ktor:ktor-server-websockets:$ktorVersion")
 
-	implementation("io.github.pdvrieze.xmlutil:core:0.91.3")
-	implementation("io.github.pdvrieze.xmlutil:serialization-jvm:0.91.3")
+	implementation("io.github.pdvrieze.xmlutil:core:1.0.2")
+	implementation("io.github.pdvrieze.xmlutil:serialization-jvm:1.0.2")
 
 	implementation("io.ktor:ktor-client-core:$ktorVersion")
 	implementation("io.ktor:ktor-client-cio:$ktorVersion")
@@ -106,7 +105,7 @@ dependencies {
 	implementation("io.ktor:ktor-client-serialization:$ktorVersion")
 
 	implementation("de.nycode:bcrypt:2.3.0")
-	implementation("io.micrometer:micrometer-registry-prometheus:1.16.5")
+	implementation("io.micrometer:micrometer-registry-prometheus:1.18.0")
 	implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
 	implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
 	implementation("org.jetbrains.exposed:exposed-dao:$exposedVersion")
@@ -114,38 +113,37 @@ dependencies {
 
 	implementation("aws.sdk.kotlin:s3:$awsSdkKotlinVersion")
 
-	implementation("com.squareup.okhttp3:okhttp:5.3.2")
+	implementation("com.squareup.okhttp3:okhttp:5.5.1")
 	implementation("commons-net:commons-net:3.13.0")
 
 	implementation("org.apache.commons:commons-imaging:1.0.0-alpha6")
 
-	implementation("org.postgresql:postgresql:42.7.11")
-	implementation("org.liquibase:liquibase-core:5.0.2")
-	implementation("software.amazon.awssdk:cloudfront:2.44.0") {
+	implementation("org.postgresql:postgresql:42.7.15")
+	implementation("org.liquibase:liquibase-core:5.0.5")
+	implementation("software.amazon.awssdk:cloudfront:2.61.1") {
 		exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
 	}
-	implementation("software.amazon.awssdk:url-connection-client:2.44.0")
-	implementation("org.simplejavamail:simple-java-mail:8.12.6")
-	implementation("com.google.firebase:firebase-admin:9.8.0") {
+	implementation("software.amazon.awssdk:url-connection-client:2.61.1")
+	implementation("org.simplejavamail:simple-java-mail:9.3.12")
+	implementation("com.google.firebase:firebase-admin:9.12.0") {
 		exclude(group = "io.grpc", module = "grpc-netty-shaded")
 	}
-	implementation("io.grpc:grpc-okhttp:1.81.0")
+	implementation("io.grpc:grpc-okhttp:1.86.0")
 	ksp(project(":processor"))
 
-	liquibaseRuntime("org.liquibase:liquibase-core:5.0.2")
+	liquibaseRuntime("org.liquibase:liquibase-core:5.0.5")
 	liquibaseRuntime("info.picocli:picocli:4.7.7")
-	liquibaseRuntime("org.yaml:snakeyaml:2.6")
-	liquibaseRuntime("org.postgresql:postgresql:42.7.11")
+	liquibaseRuntime("org.yaml:snakeyaml:2.7")
+	liquibaseRuntime("org.postgresql:postgresql:42.7.15")
 
-	testImplementation("io.ktor:ktor-server-tests-jvm:2.3.13")
 	testImplementation("org.jetbrains.kotlin:kotlin-test-junit:$kotlinVersion")
-	testImplementation("io.ktor:ktor-server-test-host-jvm:3.4.2")
-	testImplementation("org.testcontainers:junit-jupiter:1.21.4")
-	testImplementation("org.junit.jupiter:junit-jupiter-api:6.0.3")
+	testImplementation("io.ktor:ktor-server-test-host-jvm:$ktorVersion")
+	testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
+	testImplementation("org.junit.jupiter:junit-jupiter-api:6.1.3")
 	testImplementation("io.ktor:ktor-client-content-negotiation:$ktorVersion")
-	testImplementation("org.testcontainers:postgresql:1.21.4")
-	testImplementation("io.kotest:kotest-runner-junit5-jvm:6.1.11")
-	testImplementation("io.kotest:kotest-assertions-core:6.1.11")
+	testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
+	testImplementation("io.kotest:kotest-runner-junit5-jvm:6.2.7")
+	testImplementation("io.kotest:kotest-assertions-core:6.2.7")
 }
 
 liquibase {
@@ -178,6 +176,8 @@ tasks.withType<Test>().configureEach {
 		events("passed", "failed", "skipped")
 	}
 }
+
+jacoco { toolVersion = "0.8.16" }
 
 tasks.jacocoTestReport {
 	dependsOn(tasks.test)
@@ -352,7 +352,6 @@ graalvmNative {
 			)
 		}
 		named("main") {
-			fallback.set(false)
 			verbose.set(true)
 
 			buildArgs.add("-march=x86-64-v2")
@@ -410,7 +409,7 @@ graalvmNative {
 
 buildscript {
 	dependencies {
-		classpath("org.liquibase:liquibase-core:5.0.2")
+		classpath("org.liquibase:liquibase-core:5.0.5")
 	}
 }
 
