@@ -24,7 +24,6 @@ class MailSender(
 		.withSMTPServerUsername(smtpUsername)
 		.withSMTPServerPassword(smtpPassword)
 		.withTransportStrategy(TransportStrategy.SMTP_TLS)
-		.withDebugLogging(true)
 		.buildMailer()
 
 	fun linkMail(link: String, dest: String, association: String, senderName: String): CompletableFuture<Void> {
