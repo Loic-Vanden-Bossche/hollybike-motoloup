@@ -15,7 +15,7 @@ on:
     secrets:
       HOLLYBIKE_DEPLOY_CONFIG:
         description: "Provided by the main-only hollybike-production environment"
-        required: false
+        required: true
       SCW_ACCESS_KEY_ID:
         description: "Scaleway access key ID"
         required: false
@@ -104,7 +104,7 @@ jobs:
           umask 077
           mkdir -p ~/.kube
           printf '%s' "$KUBE_CONFIG" | base64 --decode > ~/.kube/config
-          test -s ~/.kube/config
+          test -s ~/.kube/config || { echo "::error::Missing hollybike-production deployment config"; exit 1; }
 
       - name: Set up Node.js for GitHub JavaScript actions
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

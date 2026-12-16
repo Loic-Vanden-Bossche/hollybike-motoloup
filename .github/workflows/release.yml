@@ -69,6 +69,21 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
 
+  check-deployment:
+    name: 1) Check release plan
+    needs: generate-image-changelog
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/infrastructure.yml
+    with:
+      version: ${{ inputs.version }}
+      externall_call: false
+    secrets:
+      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
+      SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+
   e2e:
     needs: generate-image-changelog
     permissions:
@@ -78,6 +93,7 @@ jobs:
   build-backend:
     name: 2) API Build
     needs:
+      - check-deployment
       - generate-image-changelog
     permissions:
       contents: read
@@ -90,6 +106,7 @@ jobs:
   build-frontend:
     name: 2) Web Build
     needs:
+      - check-deployment
       - generate-image-changelog
     permissions:
       contents: read
@@ -114,7 +131,7 @@ jobs:
 
   build-app:
     name: 2) Android Build
-    needs: generate-image-changelog
+    needs: check-deployment
     permissions:
       contents: read
     uses: ./.github/workflows/app-build.yml
@@ -157,6 +174,7 @@ jobs:
     with:
       version: ${{ inputs.version }}
     secrets:
+      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
       SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
 
