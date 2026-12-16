@@ -17,6 +17,8 @@ on:
         type: boolean
         default: true
     secrets:
+      HOLLYBIKE_DEPLOY_CONFIG:
+        required: false
       SCW_ACCESS_KEY_ID:
         description: "Scaleway access key ID"
         required: false
@@ -89,4 +91,5 @@ jobs:
       BACKEND_SECUTIRY_SECRET: ${{ secrets.BACKEND_SECUTIRY_SECRET }}
       FIREBASE_ADMIN_CREDENTIALS_JSON: ${{ secrets.FIREBASE_ADMIN_CREDENTIALS_JSON }}
       KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
 

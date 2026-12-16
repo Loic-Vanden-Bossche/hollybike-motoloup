@@ -1,10 +1,9 @@
 module "frontend" {
   source = "./frontend"
 
-  namespace          = kubernetes_namespace_v1.hollybike.metadata[0].name
-  image              = lower(var.frontend_image)
-  domain             = "${var.frontend_subdomain}.${var.base_domain}"
-  docker_secret_name = data.kubernetes_secret_v1.image_pull.metadata[0].name
+  namespace = kubernetes_namespace_v1.hollybike.metadata[0].name
+  image     = lower(var.frontend_image)
+  domain    = "${var.frontend_subdomain}.${var.base_domain}"
 }
 
 module "backend" {
@@ -25,7 +24,6 @@ module "backend" {
   storage_s3_password               = var.storage_s3_password
   storage_s3_url                    = module.s3.url
   storage_s3_username               = var.storage_s3_username
-  docker_secret_name                = data.kubernetes_secret_v1.image_pull.metadata[0].name
 }
 
 module "database" {

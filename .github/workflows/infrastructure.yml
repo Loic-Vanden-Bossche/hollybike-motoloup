@@ -43,6 +43,9 @@ on:
       KUBE_CONFIG:
         description: "Kubernetes config (base64)"
         required: true
+      HOLLYBIKE_DEPLOY_CONFIG:
+        description: "Optional namespace-scoped config for application-only deployments (base64)"
+        required: false
   pull_request:
     branches:
       - main
@@ -100,9 +103,17 @@ jobs:
           fetch-depth: 0
 
       - name: Decode kube config
+        env:
+          KUBE_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG || secrets.KUBE_CONFIG }}
+          APPLICATION_ONLY: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG != '' }}
         run: |
+          umask 077
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 --decode > ~/.kube/config
+          printf '%s' "$KUBE_CONFIG" | base64 --decode > ~/.kube/config
+          if [[ "$APPLICATION_ONLY" == true ]]; then
+            # Keep Helm and the shared ARC namespace outside application credentials.
+            echo 'TF_CLI_ARGS_plan=-target=module.backend -target=module.frontend -target=module.database -target=module.s3' >> "$GITHUB_ENV"
+          fi
 
       - name: Set up Node.js for GitHub JavaScript actions
         uses: actions/setup-node@v7
