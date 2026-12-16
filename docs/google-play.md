@@ -10,9 +10,18 @@ Depuis `packages/app`, avec le JDK sur le PATH et [bundletool 1.18.3](https://gi
 python3 tool/check_play_bundle.py build/app/outputs/bundle/release/app-release.aab /chemin/bundletool.jar
 ```
 
-Le script vérifie la signature JAR, la structure du bundle, l’identifiant, la cible API 37, le type du service de suivi et les permissions après fusion des manifestes. Il contrôle aussi la configuration ZIP et les segments ELF des bibliothèques ARM64 et x86-64 pour les [pages de 16 Ko](https://developer.android.com/guide/practices/page-sizes). Il ne compare pas le certificat à la clé enregistrée dans Play Console.
+Le script vérifie la signature JAR, la structure du bundle, l’identifiant, la cible API 37, le type du service de suivi et les permissions après fusion des manifestes. Il contrôle aussi la configuration ZIP et les segments ELF des bibliothèques ARM64 et x86-64 pour les [pages de 16 Ko](https://developer.android.com/guide/practices/page-sizes). Le SHA-256 du certificat signataire doit correspondre à celui du fichier public `upload_cert.der` fourni par Play Console. En cas de rotation autorisée, actualiser `UPLOAD_SHA256` en utilisant la rubrique Clé d’importation. La section Digital Asset Links affiche la clé de distribution.
 
 Les tâches Moon de livraison acceptent les versions stables `1.5.0` ou `v1.5.0`. La formule est `major × 1 000 000 + minor × 1 000 + patch`. Les deux derniers champs sont limités à 999. Avant le premier envoi, comparer le résultat de `dart tool/version_code.dart 1.5.0` au plus grand code déjà utilisé sur toutes les pistes. Chaque nouvel envoi nécessite un code inédit. Ne pas publier un bundle de test local.
+
+## Écart entre la production et le dépôt au 16 décembre 2026
+
+La Play Console indique une version de production 1.3.6 (136) et une version de test interne 1.4.0 (140). La page Conformité aux règles ne signale pas de problème pour la version publiée. La rubrique Contenu de l’application n’affiche aucune demande en attente. Ces observations ne préjugent pas de l’examen d’un nouveau bundle.
+
+- Un bandeau demande de déclarer le statut de professionnel. Seul l’éditeur peut confirmer sa situation.
+- Le formulaire actuel mentionne quatre types de données et la permission `ACCESS_BACKGROUND_LOCATION`. Le nouveau bundle retire cette permission. Vérifier les autres versions encore distribuées avant d’actualiser les déclarations, y compris les usages de localisation quand l’écran est éteint.
+- L’URL de suppression déclarée est `https://hollybike.chbrx.com/account`. Elle mène directement à la connexion. La page publique de confidentialité était accessible sans connexion et portait la date du 17 février 2026. Déployer la nouvelle page, puis vérifier le lien public et la redirection vers la confirmation de suppression avant d’actualiser le formulaire.
+- Le code ne crée plus de seconde copie de débogage des parcours. Les anciennes copies éventuellement présentes en production doivent faire l’objet d’un inventaire et d’une décision de conservation par l’exploitant. Aucune suppression rétroactive automatique.
 
 ## Vérifications avant soumission
 
@@ -24,6 +33,37 @@ Les tâches Moon de livraison acceptent les versions stables `1.5.0` ou `v1.5.0`
 - [ ] Fournir un accès de démonstration fonctionnel aux examinateurs avec une invitation et un événement actif. Vérifier la classification, le public cible, les procédures de signalement et la modération des contenus partagés.
 - [ ] Sur une piste interne, tester l’installation et la mise à jour depuis la dernière version publique. Inclure un appareil Android 17 à pages de 16 Ko, le refus des permissions, la position approximative, l’écran verrouillé, l’arrêt du suivi, les notifications après reconnexion, le QR code, la photo, le calendrier, le téléchargement et l’import GPX. Examiner le rapport de pré-lancement.
 
-## Dépendances à surveiller
+## Parcours locaux de bout en bout
 
-`flutter_inappwebview` est épinglé à `6.2.0-beta.3` pour la compatibilité avec AGP 9. Repasser sur une version stable compatible après un test d’import GPX. Les extensions `add_2_calendar_new`, `flutter_downloader` et `flutter_image_compress_common` imposent encore le mode de compatibilité Kotlin. Réévaluer les deux options Android correspondantes à leur prochaine mise à jour.
+Depuis la racine, utiliser Java 21, Bun 1.4.5, Docker, OpenSSL, Node avec npx et Chrome. Installer les dépendances du frontend avec `bun install --frozen-lockfile` depuis `packages/frontend`. Le serveur et ses données sont temporaires. PostgreSQL et Mailpit écoutent uniquement sur la boucle locale. Le serveur SMTP de test accepte STARTTLS avec un certificat éphémère. Aucun message ne sort de la boîte locale.
+
+```sh
+bun tools/e2e/run.mjs
+bun tools/e2e/run.mjs --web
+bun tools/e2e/run.mjs --interactive
+```
+
+- Le scénario API part de la migration Liquibase et des comptes de test. Il couvre invitation reçue par courriel, inscription, renouvellement de session, profil, planification, participants et rôles, GPX, photos, signalements entre clubs, dépenses, export, annulation, changement de mot de passe par courriel et suppression du compte. Il vérifie le rejet des anciens accès ainsi que les abonnements WebSocket avant et après désinscription et entre clubs.
+- L’option `--web` ajoute Chrome avec un profil neuf. Playwright ouvre la politique publique, suit le lien de suppression, teste le démarrage du back-office, crée une invitation et contrôle les listes et les signalements. Le port local est 18088 pour le web seul.
+- L’option `--interactive` garde le serveur disponible sur le port 18087 pendant 45 minutes. Pour terminer plus tôt, créer un fichier vide nommé `stop` dans le dossier temporaire affiché. Utiliser uniquement des données fictives.
+
+Pour Android, installer Python 3, renseigner `ANDROID_HOME` et installer les outils en ligne de commande Android, l’émulateur et l’image `system-images;android-37.0;google_apis_ps16k;x86_64`. Le script utilise la virtualisation et le GPU de l’hôte. L’option `--api36` utilise `system-images;android-36;google_apis;x86_64`. Compiler d’abord un APK de débogage depuis `packages/app` avec un jeton public Mapbox de test. Les services tiers configurés dans cet APK peuvent recevoir les appels habituels des SDK. Ne pas utiliser de compte réel.
+
+```sh
+flutter build apk --debug --target-platform android-x64 --dart-define-from-file=/chemin/defines.json
+cd ../..
+bun tools/e2e/run.mjs --android
+bun tools/e2e/run.mjs --android --api36
+```
+
+Le scénario réserve `emulator-5584`, crée un appareil temporaire et vérifie son identité avant toute installation. Il ouvre un événement actif, vérifie le consentement, accorde les permissions via Android, injecte des positions GPS simulées avec l’application en arrière-plan et termine le trajet depuis la notification. Une deuxième connexion WebSocket observe les points, puis la fin du partage. Le test vérifie l’arrêt du service, la distance enregistrée dans PostgreSQL et l’absence de copie de débogage. Pour conserver une vidéo locale, définir `HB_E2E_VIDEO` avec un nouveau chemin absolu se terminant par `.mp4`. Vérifier le résultat avant tout partage.
+
+Ces essais n’exercent pas les clés Play, les pistes de distribution, la signature de Google, les notifications FCM réelles, un appareil physique, le stockage cloud ni les droits de l’exploitant. Les résultats d’un test local sur APK de débogage ne valident pas le binaire distribué par Google.
+
+## Modération et dépendances
+
+Déployer la migration et l’API avant les clients. Chaque association doit désigner des administrateurs chargés d’examiner régulièrement la rubrique Signalements et d’agir sur les abus. Vérifier les [règles de contenu généré par les utilisateurs](https://support.google.com/googleplay/android-developer/answer/9876937?hl=fr) et les besoins de blocage en cas de messagerie individuelle ou d’ouverture publique. Valider le texte des CGU et les procédures des comptes existants avec l’éditeur.
+
+Les actions de calendrier et de téléchargement passent par Android. Le traitement des photos est réalisé dans Flutter, sans les trois anciennes extensions qui empêchaient la migration vers Kotlin intégré à AGP 9. Les coordonnées et la date EXIF des JPEG nécessitent un choix explicite. Android peut déjà avoir retiré ces données.
+
+`flutter_inappwebview` est épinglé à `6.2.0-beta.3` pour la compatibilité avec AGP 9. Vérifier la prochaine version stable avec un import GPX. La génération AutoRoute dépend de `build` 4. Garder la version résolue de `build_runner` jusqu’à sa compatibilité avec le reste de la chaîne. Vérifier `dart pub outdated`, régénérer les sources et relancer les tests après chaque évolution du SDK.

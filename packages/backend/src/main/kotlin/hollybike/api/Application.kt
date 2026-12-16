@@ -40,7 +40,7 @@ fun run(isTestEnv: Boolean = false): EmbeddedServer<*, *> {
 	return embeddedServer(
 		CIO,
 		port = System.getProperty("port")?.toInt() ?: 8080,
-		host = "0.0.0.0",
+		host = if (System.getProperty("is_test_env") == "true") "127.0.0.1" else "0.0.0.0",
 		watchPaths = listOf("classes", "resources"),
 		module = Application::module,
 	).apply {
