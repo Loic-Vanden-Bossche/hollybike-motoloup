@@ -11,12 +11,19 @@ import {
 	forwardRef,
 } from "react";
 
+const inputTypes = {
+	text: { type: "text" },
+	email: { type: "email" },
+	password: { type: "password" },
+	number: { type: "number" },
+} as const;
+
 interface InputProps {
-	onInput?: (e: JSX.TargetedEvent<HTMLInputElement>) => void,
-	onFocusIn?: (e: JSX.TargetedEvent<HTMLInputElement>) => void,
-	onFocusOut?: (e: JSX.TargetedEvent<HTMLInputElement>) => void,
+	onInput?: JSX.IntrinsicElements["input"]["onInput"],
+	onFocusIn?: JSX.IntrinsicElements["input"]["onFocusIn"],
+	onFocusOut?: JSX.IntrinsicElements["input"]["onFocusOut"],
 	value: string,
-	type?: string,
+	type?: keyof typeof inputTypes,
 	placeholder?: string,
 	className?: string,
 	leftIcon?: ComponentChildren
@@ -36,7 +43,7 @@ export const Input = forwardRef((props: InputProps, ref: ForwardedRef<HTMLDivEle
 		<input
 			disabled={props.disabled === true}
 			onFocusIn={props.onFocusIn} onFocusOut={props.onFocusOut}
-			value={props.value} onInput={props.onInput} type={props.type} placeholder={props.placeholder}
+			value={props.value} onInput={props.onInput} {...inputTypes[props.type ?? "text"]} placeholder={props.placeholder}
 			className={clsx(
 				"ui-control w-full px-3 py-2.5",
 				"disabled:border-surface-2/20 disabled:bg-surface-1/20 disabled:text-subtext-0 disabled:cursor-not-allowed",

@@ -9,7 +9,7 @@ import {
 interface TextAreaProps {
 	children?: ComponentChildren
 	value?: string,
-	onInput?: (e: JSX.TargetedEvent<HTMLTextAreaElement>) => void,
+	onInput?: JSX.IntrinsicElements["textarea"]["onInput"],
 	placeHolder?: string
 }
 

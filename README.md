@@ -11,9 +11,9 @@ HollyBike is a multi-package repository orchestrated with [Moonrepo](https://moo
 
 ## Monorepo Tooling
 
-- Task orchestrator: `moon` (`@moonrepo/cli` pinned to `2.0.4`)
-- JavaScript runtime: Bun `1.3.10`
-- Node runtime: Node `20.19.0`
+- Task orchestrator: `moon` (`@moonrepo/cli` pinned to `2.6.10`)
+- JavaScript runtime: Bun `1.4.5`
+- Node runtime: Node `26.15.0`
 - Git hooks: Husky + lint-staged + commitlint
 
 Moon configuration lives in `.moon/` and each package defines tasks in `packages/*/moon.yml`.
@@ -22,11 +22,11 @@ Moon configuration lives in `.moon/` and each package defines tasks in `packages
 
 Install these tools locally:
 
-- Bun `>= 1.3.x`
-- Node `>= 20`
+- Bun `1.4.5`
+- Node `26` (LTS)
 - Java 21 (backend)
-- Flutter stable (app)
-- Terraform (infrastructure)
+- Flutter `3.50.3` stable (Dart 3.14.3, Android SDK 37, NDK 30.0.16248370)
+- Terraform `1.17.3` (infrastructure)
 - Docker + Buildx (image/package tasks)
 
 ## Getting Started
