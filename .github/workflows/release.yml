@@ -135,6 +135,7 @@ jobs:
       contents: read
     needs:
       - build-app
+      - deploy-infrastructure
     uses: ./.github/workflows/app-deploy.yml
     with:
       version: ${{ inputs.version }}

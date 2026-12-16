@@ -33,8 +33,9 @@ resource "kubernetes_deployment_v1" "backend" {
             }
           }
 
-          name  = "backend"
-          image = var.image
+          name              = "backend"
+          image             = var.image
+          image_pull_policy = "Always"
 
           env_from {
             secret_ref {

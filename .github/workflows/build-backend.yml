@@ -39,7 +39,8 @@ env:
 jobs:
   build:
     name: API Build & Publish
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04 links in x86-64-v3 startup code even with GraalVM targeting v2.
+    runs-on: ubuntu-24.04
     permissions:
       actions: write
       contents: read
@@ -79,6 +80,15 @@ jobs:
         env:
           IMAGE_NAME: hollybike_server
         run: bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:package
+
+      - name: Verify native CPU compatibility
+        if: inputs.externall_call
+        run: |
+          readelf -n packages/backend/build/native/nativeCompile/hollybike_server > "$RUNNER_TEMP/elf-notes"
+          if grep -E 'x86 ISA needed:.*x86-64-v[34]' "$RUNNER_TEMP/elf-notes"; then
+            echo "::error::The release binary requires more than x86-64-v2"
+            exit 1
+          fi
 
       - name: Set up Docker Buildx
         if: inputs.externall_call

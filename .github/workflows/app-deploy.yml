@@ -132,9 +132,18 @@ jobs:
             sanitized="Improvements and fixes."
           fi
 
-          # Play listing "What's new" should remain short; keep it safe.
-          printf '%s' "$sanitized" | cut -c1-500 > distribution/whatsnew/whatsnew-fr-FR
-          printf '%s' "$sanitized" | cut -c1-500 > distribution/whatsnew/whatsnew-en-US
+          # Limit UTF-16 units before uploading, without cutting a character or adding a newline.
+          PLAY_NOTES="$sanitized" python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          text = os.environ["PLAY_NOTES"]
+          raw = text.encode("utf-16-le")
+          if len(raw) > 1000:
+              text = raw[:998].decode("utf-16-le", errors="ignore").rstrip() + "…"
+          for locale in ("fr-FR", "en-US"):
+              Path(f"distribution/whatsnew/whatsnew-{locale}").write_text(text, encoding="utf-8")
+          PY
 
       - name: Deploy to Play Store (internal testing)
         uses: r0adkll/upload-google-play@v1
@@ -143,7 +152,7 @@ jobs:
           packageName: com.hollybike.hollybike
           releaseFiles: ${{ env.AAB_PATH }}
           whatsNewDirectory: packages/app/distribution/whatsnew
-          track: internal
+          tracks: internal
           status: completed
           changesNotSentForReview: ${{ inputs.play_changes_not_sent_for_review }}
 
