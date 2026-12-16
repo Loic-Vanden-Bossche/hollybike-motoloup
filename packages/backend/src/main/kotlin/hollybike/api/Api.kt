@@ -74,6 +74,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	EventController(this, eventService, eventParticipationService, associationService, userService, userEventPositionService, expenseService)
 	EventParticipationController(this, eventParticipationService, userEventPositionService)
 	EventImageController(this, eventImageService)
+	ReportController(this, db, storageService)
 	JourneyController(this, journeyService, positionService, storageService)
 	UserJourneyController(this, userEventPositionService, storageService)
 	ProfileController(this, profileService)

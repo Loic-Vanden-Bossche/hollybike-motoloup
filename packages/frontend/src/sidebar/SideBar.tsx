@@ -128,6 +128,9 @@ function adminMenu(
 		<SideBarMenu disabled={onboardingMode} to={`/associations/${association?.id}/invitations`} indent={root}>
 			{ root ? "Invitations" : "Mes invitations" }
 		</SideBarMenu>,
+		<SideBarMenu disabled={onboardingMode} to={"/reports"} indent={root}>
+			Signalements
+		</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to={`/associations/${association?.id}/users`} indent={root}>
 			{ root ? "Utilisateurs" : "Mes utilisateurs" }
 		</SideBarMenu>,

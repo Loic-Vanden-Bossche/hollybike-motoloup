@@ -48,7 +48,7 @@ class AccountLink extends StatelessWidget {
       },
       icon: const Icon(Icons.open_in_new, size: 18),
       label: Text(
-        delete ? 'Supprimer mon compte' : 'Politique de confidentialité',
+        delete ? 'Supprimer mon compte' : 'Confidentialité et CGU',
       ),
     );
   }

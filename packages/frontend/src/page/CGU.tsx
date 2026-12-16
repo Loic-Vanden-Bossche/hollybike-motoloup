@@ -48,7 +48,9 @@ const sections: PolicySection[] = [
 		id: "donnees-collectees",
 		title: "4. Données collectées",
 		paragraphs: [
-			"Données de compte : email, mot de passe (stocké de manière chiffrée), pseudonyme.",
+			"Le compte comprend une adresse e-mail, un pseudonyme et une empreinte du mot de passe.",
+			"Si vous le choisissez, le lieu et la date intégrés à une photo de sortie sont transmis au serveur pour présenter cette photo sur la carte de l’événement.",
+			"Lors d’un signalement, votre identifiant, la référence du contenu et le motif sont enregistrés pour permettre la modération. La file de traitement ne montre pas votre identité aux administrateurs. Le signalement est supprimé à sa clôture ou à la suppression de votre compte.",
 			"Données de trajet : points GPS, vitesse, altitude, horodatages, distance, durée. Ces données permettent de reconstituer et afficher le trajet (ex. type Strava).",
 			"Données techniques : adresse IP et logs techniques, utilisés pour la sécurité et le bon fonctionnement du service.",
 			"HollyBike n’utilise pas d’analytics publicitaires ni de profilage à des fins marketing.",
@@ -139,7 +141,8 @@ const sections: PolicySection[] = [
 		title: "15. Conditions générales d’utilisation (CGU) — Règles essentielles",
 		paragraphs: [
 			"Vous êtes responsable de la confidentialité de vos identifiants. Toute activité réalisée depuis votre compte est réputée effectuée par vous.",
-			"Vous vous engagez à utiliser HollyBike de manière licite et à ne pas publier/partager de contenu illicite ou portant atteinte aux droits de tiers.",
+			"Le harcèlement, les menaces, les propos haineux, les images violentes ou sexuelles, la fraude, les messages indésirables et les atteintes à la vie privée sont interdits. Publiez uniquement les contenus que vous êtes autorisé à partager.",
+			"Dans l’application, utilisez le bouton Signaler sur le profil, la photo ou l’événement concerné. Le motif choisi est transmis aux administrateurs de votre association.",
 			"En cas d’abus ou de non-respect des présentes conditions, un administrateur peut intervenir (modération, suppression de contenu, suspension de compte).",
 		],
 	},

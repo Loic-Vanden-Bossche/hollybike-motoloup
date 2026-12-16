@@ -485,6 +485,16 @@ class _SignupScreenState extends State<SignupScreen>
           const SizedBox(height: 28),
 
           AccountLink(host: context.routeData.queryParams.getString('host')),
+          FormField<bool>(
+            initialValue: false,
+            validator: (accepted) => accepted == true ? null : 'Acceptez les CGU pour vous inscrire.',
+            builder: (field) => CheckboxListTile(
+              value: field.value,
+              onChanged: field.didChange,
+              title: const Text('J’accepte les conditions d’utilisation et les règles de publication.'),
+              subtitle: field.hasError ? Text(field.errorText!, style: TextStyle(color: scheme.error)) : null,
+            ),
+          ),
           _buildSubmitButton(context),
         ],
       ),
