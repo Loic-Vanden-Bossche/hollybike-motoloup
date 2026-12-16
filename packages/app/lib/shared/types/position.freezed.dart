@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'position.dart';
@@ -9,6 +9,7 @@ part of 'position.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $PositionCopyWith<Position> get copyWith => _$PositionCopyWithImpl<Position>(thi
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Position&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.altitude, altitude) || other.altitude == altitude)&&(identical(other.placeName, placeName) || other.placeName == placeName)&&(identical(other.placeType, placeType) || other.placeType == placeType)&&(identical(other.cityName, cityName) || other.cityName == cityName)&&(identical(other.countryName, countryName) || other.countryName == countryName)&&(identical(other.countyName, countyName) || other.countyName == countyName)&&(identical(other.stateName, stateName) || other.stateName == stateName));
+  final _this = this as Position;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Position&&(identical(other.latitude, _this.latitude) || other.latitude == _this.latitude)&&(identical(other.longitude, _this.longitude) || other.longitude == _this.longitude)&&(identical(other.altitude, _this.altitude) || other.altitude == _this.altitude)&&(identical(other.placeName, _this.placeName) || other.placeName == _this.placeName)&&(identical(other.placeType, _this.placeType) || other.placeType == _this.placeType)&&(identical(other.cityName, _this.cityName) || other.cityName == _this.cityName)&&(identical(other.countryName, _this.countryName) || other.countryName == _this.countryName)&&(identical(other.countyName, _this.countyName) || other.countyName == _this.countyName)&&(identical(other.stateName, _this.stateName) || other.stateName == _this.stateName));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,latitude,longitude,altitude,placeName,placeType,cityName,countryName,countyName,stateName);
+int get hashCode {
+  final _this = this as Position;
+  return Object.hash(runtimeType,_this.latitude,_this.longitude,_this.altitude,_this.placeName,_this.placeType,_this.cityName,_this.countryName,_this.countyName,_this.stateName);
+}
 
 @override
 String toString() {
-  return 'Position(latitude: $latitude, longitude: $longitude, altitude: $altitude, placeName: $placeName, placeType: $placeType, cityName: $cityName, countryName: $countryName, countyName: $countyName, stateName: $stateName)';
+  final _this = this as Position;
+  return 'Position(latitude: ${_this.latitude}, longitude: ${_this.longitude}, altitude: ${_this.altitude}, placeName: ${_this.placeName}, placeType: ${_this.placeType}, cityName: ${_this.cityName}, countryName: ${_this.countryName}, countyName: ${_this.countyName}, stateName: ${_this.stateName})';
 }
 
 
@@ -66,7 +72,7 @@ class _$PositionCopyWithImpl<$Res>
 /// Create a copy of Position
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? latitude = null,Object? longitude = null,Object? altitude = freezed,Object? placeName = freezed,Object? placeType = null,Object? cityName = freezed,Object? countryName = freezed,Object? countyName = freezed,Object? stateName = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(Position(
 latitude: null == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
 as double,longitude: null == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
 as double,altitude: freezed == altitude ? _self.altitude : altitude // ignore: cast_nullable_to_non_nullable
@@ -237,16 +243,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Position&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.altitude, altitude) || other.altitude == altitude)&&(identical(other.placeName, placeName) || other.placeName == placeName)&&(identical(other.placeType, placeType) || other.placeType == placeType)&&(identical(other.cityName, cityName) || other.cityName == cityName)&&(identical(other.countryName, countryName) || other.countryName == countryName)&&(identical(other.countyName, countyName) || other.countyName == countyName)&&(identical(other.stateName, stateName) || other.stateName == stateName));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Position&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.altitude, altitude) || other.altitude == altitude)&&(identical(other.placeName, placeName) || other.placeName == placeName)&&(identical(other.placeType, placeType) || other.placeType == placeType)&&(identical(other.cityName, cityName) || other.cityName == cityName)&&(identical(other.countryName, countryName) || other.countryName == countryName)&&(identical(other.countyName, countyName) || other.countyName == countyName)&&(identical(other.stateName, stateName) || other.stateName == stateName));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,latitude,longitude,altitude,placeName,placeType,cityName,countryName,countyName,stateName);
+int get hashCode {
+    return Object.hash(runtimeType,latitude,longitude,altitude,placeName,placeType,cityName,countryName,countyName,stateName);
+}
 
 @override
 String toString() {
-  return 'Position(latitude: $latitude, longitude: $longitude, altitude: $altitude, placeName: $placeName, placeType: $placeType, cityName: $cityName, countryName: $countryName, countyName: $countyName, stateName: $stateName)';
+    return 'Position(latitude: $latitude, longitude: $longitude, altitude: $altitude, placeName: $placeName, placeType: $placeType, cityName: $cityName, countryName: $countryName, countyName: $countyName, stateName: $stateName)';
 }
 
 

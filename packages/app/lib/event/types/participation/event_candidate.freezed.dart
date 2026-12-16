@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'event_candidate.dart';
@@ -9,6 +9,7 @@ part of 'event_candidate.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $EventCandidateCopyWith<EventCandidate> get copyWith => _$EventCandidateCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventCandidate&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.profilePicture, profilePicture) || other.profilePicture == profilePicture)&&(identical(other.profilePictureKey, profilePictureKey) || other.profilePictureKey == profilePictureKey)&&(identical(other.eventRole, eventRole) || other.eventRole == eventRole));
+  final _this = this as EventCandidate;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventCandidate&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.username, _this.username) || other.username == _this.username)&&(identical(other.isOwner, _this.isOwner) || other.isOwner == _this.isOwner)&&(identical(other.profilePicture, _this.profilePicture) || other.profilePicture == _this.profilePicture)&&(identical(other.profilePictureKey, _this.profilePictureKey) || other.profilePictureKey == _this.profilePictureKey)&&(identical(other.eventRole, _this.eventRole) || other.eventRole == _this.eventRole));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,isOwner,profilePicture,profilePictureKey,eventRole);
+int get hashCode {
+  final _this = this as EventCandidate;
+  return Object.hash(runtimeType,_this.id,_this.username,_this.isOwner,_this.profilePicture,_this.profilePictureKey,_this.eventRole);
+}
 
 @override
 String toString() {
-  return 'EventCandidate(id: $id, username: $username, isOwner: $isOwner, profilePicture: $profilePicture, profilePictureKey: $profilePictureKey, eventRole: $eventRole)';
+  final _this = this as EventCandidate;
+  return 'EventCandidate(id: ${_this.id}, username: ${_this.username}, isOwner: ${_this.isOwner}, profilePicture: ${_this.profilePicture}, profilePictureKey: ${_this.profilePictureKey}, eventRole: ${_this.eventRole})';
 }
 
 
@@ -66,7 +72,7 @@ class _$EventCandidateCopyWithImpl<$Res>
 /// Create a copy of EventCandidate
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = null,Object? isOwner = null,Object? profilePicture = freezed,Object? profilePictureKey = freezed,Object? eventRole = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(EventCandidate(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,isOwner: null == isOwner ? _self.isOwner : isOwner // ignore: cast_nullable_to_non_nullable
@@ -231,16 +237,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventCandidate&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.profilePicture, profilePicture) || other.profilePicture == profilePicture)&&(identical(other.profilePictureKey, profilePictureKey) || other.profilePictureKey == profilePictureKey)&&(identical(other.eventRole, eventRole) || other.eventRole == eventRole));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventCandidate&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.profilePicture, profilePicture) || other.profilePicture == profilePicture)&&(identical(other.profilePictureKey, profilePictureKey) || other.profilePictureKey == profilePictureKey)&&(identical(other.eventRole, eventRole) || other.eventRole == eventRole));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,isOwner,profilePicture,profilePictureKey,eventRole);
+int get hashCode {
+    return Object.hash(runtimeType,id,username,isOwner,profilePicture,profilePictureKey,eventRole);
+}
 
 @override
 String toString() {
-  return 'EventCandidate(id: $id, username: $username, isOwner: $isOwner, profilePicture: $profilePicture, profilePictureKey: $profilePictureKey, eventRole: $eventRole)';
+    return 'EventCandidate(id: $id, username: $username, isOwner: $isOwner, profilePicture: $profilePicture, profilePictureKey: $profilePictureKey, eventRole: $eventRole)';
 }
 
 

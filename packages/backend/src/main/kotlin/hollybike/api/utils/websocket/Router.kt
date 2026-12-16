@@ -44,9 +44,9 @@ class WebSocketCall(
 		session.close(CloseReason(code, message))
 	}
 
-	suspend fun onSubscribe(call: suspend WebSocketCall.(user: User) -> Unit) {
+	suspend fun onSubscribe(authorize: (User) -> Boolean, call: suspend WebSocketCall.(user: User) -> Unit) {
 		if(body is Subscribe) {
-			authVerifier.verify(this.body.token)?.apply {
+			authVerifier.verify(this.body.token)?.takeIf(authorize)?.apply {
 				respond(Subscribed(true))
 				call(this)
 			} ?: run {

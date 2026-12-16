@@ -11,14 +11,12 @@ _EventImageDetails _$EventImageDetailsFromJson(Map<String, dynamic> json) =>
       isOwner: json['isOwner'] as bool,
       owner: MinimalUser.fromJson(json['owner'] as Map<String, dynamic>),
       event: MinimalEvent.fromJson(json['event'] as Map<String, dynamic>),
-      position:
-          json['position'] == null
-              ? null
-              : Position.fromJson(json['position'] as Map<String, dynamic>),
-      takenDateTime:
-          json['taken_date_time'] == null
-              ? null
-              : DateTime.parse(json['taken_date_time'] as String),
+      position: json['position'] == null
+          ? null
+          : Position.fromJson(json['position'] as Map<String, dynamic>),
+      takenDateTime: json['taken_date_time'] == null
+          ? null
+          : DateTime.parse(json['taken_date_time'] as String),
       uploadDateTime: DateTime.parse(json['uploaded_date_time'] as String),
     );
 

@@ -4,11 +4,10 @@
 */
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/image/utils/image_picker/img.dart';
-import 'package:hollybike/shared/utils/permissions.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/services.dart';
 
 import 'image_picker_button_container.dart';
 
@@ -21,20 +20,25 @@ class ImagePickerCameraButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ImagePickerButtonContainer(
-      onTap: _onCameraTap,
+      onTap: () => _onCameraTap(context),
       icon: const Icon(Icons.camera_alt),
       label: "Prendre une photo",
     );
   }
 
-  Future<void> _onCameraTap() async {
-    final cameraPermission = await Permission.camera.requestAndCheck();
-
-    if (!cameraPermission) {
+  Future<void> _onCameraTap(BuildContext context) async {
+    // Android delegates capture to the user's camera app.
+    final XFile? image;
+    try {
+      image = await imagePicker.pickImage(source: ImageSource.camera);
+    } on PlatformException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Appareil photo indisponible.")),
+        );
+      }
       return;
     }
-
-    final image = await imagePicker.pickImage(source: ImageSource.camera);
 
     if (image != null) {
       final img = Img.fromFile(File(image.path));

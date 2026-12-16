@@ -5,10 +5,9 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/type/event_image_details.dart';
 import 'package:hollybike/shared/http/downloader.dart';
-// ignore: depend_on_referenced_packages
 import 'package:http_parser/http_parser.dart';
 
 import '../../shared/http/dio_client.dart';
@@ -77,26 +76,17 @@ class ImageApi {
     return PaginatedList.fromJson(response.data, EventImage.fromJson);
   }
 
-  Future<void> uploadEventImages(int eventId, List<File> images) async {
-    final imageParts = await Future.wait(
-      images.map((image) async {
-        final compressedImage = await FlutterImageCompress.compressWithFile(
-          image.path,
-          quality: 50,
-          keepExif: true,
-        );
-
-        if (compressedImage == null) {
-          throw Exception("Failed to compress image");
-        }
-
-        return MultipartFile.fromBytes(
-          compressedImage,
-          filename: image.path.split('/').last,
-          contentType: MediaType.parse('image/jpeg'),
-        );
-      }).toList(),
-    );
+  Future<void> uploadEventImages(int eventId, List<File> images, {required bool shareLocation}) async {
+    // Limit peak memory even for a large gallery selection.
+    final imageParts = <MultipartFile>[];
+    for (final image in images) {
+      final bytes = await uploadJpeg(image, shareLocation: shareLocation);
+      imageParts.add(MultipartFile.fromBytes(
+        bytes,
+        filename: image.path.split('/').last,
+        contentType: MediaType.parse('image/jpeg'),
+      ));
+    }
 
     final response = await client.dio.post(
       '/events/$eventId/images',

@@ -6,7 +6,7 @@ import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/image/type/event_image.dart';
 import 'package:hollybike/image/widgets/image_gallery/image_gallery_bottom_modal.dart';

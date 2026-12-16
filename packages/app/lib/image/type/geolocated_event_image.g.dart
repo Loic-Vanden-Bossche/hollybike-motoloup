@@ -14,10 +14,9 @@ _GeolocatedEventImage _$GeolocatedEventImageFromJson(
   url: json['url'] as String,
   width: (json['width'] as num).toInt(),
   height: (json['height'] as num).toInt(),
-  takenDateTime:
-      json['taken_date_time'] == null
-          ? null
-          : DateTime.parse(json['taken_date_time'] as String),
+  takenDateTime: json['taken_date_time'] == null
+      ? null
+      : DateTime.parse(json['taken_date_time'] as String),
   position: Position.fromJson(json['position'] as Map<String, dynamic>),
 );
 

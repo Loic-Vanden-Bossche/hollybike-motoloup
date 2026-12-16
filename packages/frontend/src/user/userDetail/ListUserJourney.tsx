@@ -4,19 +4,16 @@
 */
 import { List } from "../../components/List/List.tsx";
 import { TUserJourney } from "../../types/TUserJourney.ts";
-import { useUser } from "../useUser.tsx";
 import { Cell } from "../../components/List/Cell.tsx";
 import { Eye } from "lucide-preact";
 import { useNavigate } from "react-router-dom";
 import { Card } from "../../components/Card/Card.tsx";
 
-export function ListUserJourney() {
-	const { user } = useUser();
+export function ListUserJourney({ userId }: { userId: number }) {
 	const navigate = useNavigate();
 	return (
 		<Card>
 			<List
-				if={user !== null}
 				line={(uj: TUserJourney) => [
 					<Cell>
 						{ uj.total_elevation_gain }
@@ -40,7 +37,7 @@ export function ListUserJourney() {
 						{ uj.max_speed }
 					</Cell>,
 					<Cell>
-						{ uj.min_elevation }
+						{ uj.avg_speed }
 					</Cell>,
 					<Cell>
 						<Eye
@@ -50,7 +47,7 @@ export function ListUserJourney() {
 						/>
 					</Cell>,
 				]}
-				baseUrl={`/user-journeys/user/${user?.id}`}
+				baseUrl={`/user-journeys/user/${userId}`}
 				columns={[
 					{
 						name: "Dénivelé positif",

@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'event_details.dart';
@@ -9,6 +9,7 @@ part of 'event_details.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $EventDetailsCopyWith<EventDetails> get copyWith => _$EventDetailsCopyWithImpl<E
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventDetails&&(identical(other.event, event) || other.event == event)&&const DeepCollectionEquality().equals(other.journeySteps, journeySteps)&&(identical(other.currentStepId, currentStepId) || other.currentStepId == currentStepId)&&(identical(other.currentJourney, currentJourney) || other.currentJourney == currentJourney)&&(identical(other.callerParticipation, callerParticipation) || other.callerParticipation == callerParticipation)&&const DeepCollectionEquality().equals(other.previewParticipants, previewParticipants)&&(identical(other.previewParticipantsCount, previewParticipantsCount) || other.previewParticipantsCount == previewParticipantsCount)&&const DeepCollectionEquality().equals(other.expenses, expenses)&&(identical(other.totalExpense, totalExpense) || other.totalExpense == totalExpense));
+  final _this = this as EventDetails;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventDetails&&(identical(other.event, _this.event) || other.event == _this.event)&&const DeepCollectionEquality().equals(other.journeySteps, _this.journeySteps)&&(identical(other.currentStepId, _this.currentStepId) || other.currentStepId == _this.currentStepId)&&(identical(other.currentJourney, _this.currentJourney) || other.currentJourney == _this.currentJourney)&&(identical(other.callerParticipation, _this.callerParticipation) || other.callerParticipation == _this.callerParticipation)&&const DeepCollectionEquality().equals(other.previewParticipants, _this.previewParticipants)&&(identical(other.previewParticipantsCount, _this.previewParticipantsCount) || other.previewParticipantsCount == _this.previewParticipantsCount)&&const DeepCollectionEquality().equals(other.expenses, _this.expenses)&&(identical(other.totalExpense, _this.totalExpense) || other.totalExpense == _this.totalExpense));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,event,const DeepCollectionEquality().hash(journeySteps),currentStepId,currentJourney,callerParticipation,const DeepCollectionEquality().hash(previewParticipants),previewParticipantsCount,const DeepCollectionEquality().hash(expenses),totalExpense);
+int get hashCode {
+  final _this = this as EventDetails;
+  return Object.hash(runtimeType,_this.event,const DeepCollectionEquality().hash(_this.journeySteps),_this.currentStepId,_this.currentJourney,_this.callerParticipation,const DeepCollectionEquality().hash(_this.previewParticipants),_this.previewParticipantsCount,const DeepCollectionEquality().hash(_this.expenses),_this.totalExpense);
+}
 
 @override
 String toString() {
-  return 'EventDetails(event: $event, journeySteps: $journeySteps, currentStepId: $currentStepId, currentJourney: $currentJourney, callerParticipation: $callerParticipation, previewParticipants: $previewParticipants, previewParticipantsCount: $previewParticipantsCount, expenses: $expenses, totalExpense: $totalExpense)';
+  final _this = this as EventDetails;
+  return 'EventDetails(event: ${_this.event}, journeySteps: ${_this.journeySteps}, currentStepId: ${_this.currentStepId}, currentJourney: ${_this.currentJourney}, callerParticipation: ${_this.callerParticipation}, previewParticipants: ${_this.previewParticipants}, previewParticipantsCount: ${_this.previewParticipantsCount}, expenses: ${_this.expenses}, totalExpense: ${_this.totalExpense})';
 }
 
 
@@ -66,7 +72,7 @@ class _$EventDetailsCopyWithImpl<$Res>
 /// Create a copy of EventDetails
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? event = null,Object? journeySteps = null,Object? currentStepId = freezed,Object? currentJourney = freezed,Object? callerParticipation = freezed,Object? previewParticipants = null,Object? previewParticipantsCount = null,Object? expenses = freezed,Object? totalExpense = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(EventDetails(
 event: null == event ? _self.event : event // ignore: cast_nullable_to_non_nullable
 as Event,journeySteps: null == journeySteps ? _self.journeySteps : journeySteps // ignore: cast_nullable_to_non_nullable
 as List<EventJourneyStep>,currentStepId: freezed == currentStepId ? _self.currentStepId : currentStepId // ignore: cast_nullable_to_non_nullable
@@ -244,7 +250,7 @@ return $default(_that.event,_that.journeySteps,_that.currentStepId,_that.current
 @JsonSerializable()
 
 class _EventDetails extends EventDetails {
-  const _EventDetails({required this.event, @JsonKey(name: 'journey_steps') final  List<EventJourneyStep> journeySteps = const [], @JsonKey(name: 'current_step_id') this.currentStepId, @JsonKey(name: 'current_journey') this.currentJourney, required this.callerParticipation, required final  List<EventParticipation> previewParticipants, required this.previewParticipantsCount, required final  List<EventExpense>? expenses, required this.totalExpense}): _journeySteps = journeySteps,_previewParticipants = previewParticipants,_expenses = expenses,super._();
+  const _EventDetails({required this.event, @JsonKey(name: 'journey_steps')  List<EventJourneyStep> journeySteps = const [], @JsonKey(name: 'current_step_id') this.currentStepId, @JsonKey(name: 'current_journey') this.currentJourney, required this.callerParticipation, required  List<EventParticipation> previewParticipants, required this.previewParticipantsCount, required  List<EventExpense>? expenses, required this.totalExpense}): _journeySteps = journeySteps,_previewParticipants = previewParticipants,_expenses = expenses,super._();
   factory _EventDetails.fromJson(Map<String, dynamic> json) => _$EventDetailsFromJson(json);
 
 @override final  Event event;
@@ -290,16 +296,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventDetails&&(identical(other.event, event) || other.event == event)&&const DeepCollectionEquality().equals(other._journeySteps, _journeySteps)&&(identical(other.currentStepId, currentStepId) || other.currentStepId == currentStepId)&&(identical(other.currentJourney, currentJourney) || other.currentJourney == currentJourney)&&(identical(other.callerParticipation, callerParticipation) || other.callerParticipation == callerParticipation)&&const DeepCollectionEquality().equals(other._previewParticipants, _previewParticipants)&&(identical(other.previewParticipantsCount, previewParticipantsCount) || other.previewParticipantsCount == previewParticipantsCount)&&const DeepCollectionEquality().equals(other._expenses, _expenses)&&(identical(other.totalExpense, totalExpense) || other.totalExpense == totalExpense));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventDetails&&(identical(other.event, event) || other.event == event)&&const DeepCollectionEquality().equals(other.journeySteps, _journeySteps)&&(identical(other.currentStepId, currentStepId) || other.currentStepId == currentStepId)&&(identical(other.currentJourney, currentJourney) || other.currentJourney == currentJourney)&&(identical(other.callerParticipation, callerParticipation) || other.callerParticipation == callerParticipation)&&const DeepCollectionEquality().equals(other.previewParticipants, _previewParticipants)&&(identical(other.previewParticipantsCount, previewParticipantsCount) || other.previewParticipantsCount == previewParticipantsCount)&&const DeepCollectionEquality().equals(other.expenses, _expenses)&&(identical(other.totalExpense, totalExpense) || other.totalExpense == totalExpense));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,event,const DeepCollectionEquality().hash(_journeySteps),currentStepId,currentJourney,callerParticipation,const DeepCollectionEquality().hash(_previewParticipants),previewParticipantsCount,const DeepCollectionEquality().hash(_expenses),totalExpense);
+int get hashCode {
+    return Object.hash(runtimeType,event,const DeepCollectionEquality().hash(_journeySteps),currentStepId,currentJourney,callerParticipation,const DeepCollectionEquality().hash(_previewParticipants),previewParticipantsCount,const DeepCollectionEquality().hash(_expenses),totalExpense);
+}
 
 @override
 String toString() {
-  return 'EventDetails(event: $event, journeySteps: $journeySteps, currentStepId: $currentStepId, currentJourney: $currentJourney, callerParticipation: $callerParticipation, previewParticipants: $previewParticipants, previewParticipantsCount: $previewParticipantsCount, expenses: $expenses, totalExpense: $totalExpense)';
+    return 'EventDetails(event: $event, journeySteps: $journeySteps, currentStepId: $currentStepId, currentJourney: $currentJourney, callerParticipation: $callerParticipation, previewParticipants: $previewParticipants, previewParticipantsCount: $previewParticipantsCount, expenses: $expenses, totalExpense: $totalExpense)';
 }
 
 

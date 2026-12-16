@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared decoration shell for all step cards in the timeline.
 /// Handles ClipRRect + Material + Ink + InkWell + Padding uniformly.

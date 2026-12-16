@@ -96,6 +96,7 @@ resource "random_id" "id" {
 
 module "cf_key" {
   source         = "sashee/ssm-generated-value/aws"
+  version        = "3.0.0"
   parameter_name = "/cfkey-${random_id.id.hex}"
   code           = <<EOF
 import crypto from "node:crypto";

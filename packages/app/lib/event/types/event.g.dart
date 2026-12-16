@@ -12,10 +12,9 @@ _Event _$EventFromJson(Map<String, dynamic> json) => _Event(
   owner: MinimalUser.fromJson(json['owner'] as Map<String, dynamic>),
   status: $enumDecode(_$EventStatusStateEnumMap, json['status']),
   startDate: DateTime.parse(json['start_date_time'] as String),
-  endDate:
-      json['end_date_time'] == null
-          ? null
-          : DateTime.parse(json['end_date_time'] as String),
+  endDate: json['end_date_time'] == null
+      ? null
+      : DateTime.parse(json['end_date_time'] as String),
   createdAt: DateTime.parse(json['create_date_time'] as String),
   updatedAt: DateTime.parse(json['update_date_time'] as String),
   description: json['description'] as String?,

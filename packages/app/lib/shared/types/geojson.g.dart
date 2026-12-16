@@ -7,10 +7,9 @@ part of 'geojson.dart';
 // **************************************************************************
 
 _GeoJSON _$GeoJSONFromJson(Map<String, dynamic> json) => _GeoJSON(
-  bbox:
-      (json['bbox'] as List<dynamic>)
-          .map((e) => (e as num).toDouble())
-          .toList(),
+  bbox: (json['bbox'] as List<dynamic>)
+      .map((e) => (e as num).toDouble())
+      .toList(),
 );
 
 Map<String, dynamic> _$GeoJSONToJson(_GeoJSON instance) => <String, dynamic>{

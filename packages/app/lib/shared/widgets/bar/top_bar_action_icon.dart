@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_action_container.dart';
 
 class TopBarActionIcon extends StatelessWidget {

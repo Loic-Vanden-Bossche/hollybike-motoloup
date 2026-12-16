@@ -8,7 +8,7 @@ import 'package:hollybike/weather/types/weather_forecast_response.dart';
 class WeatherForecastApi {
   final String _model;
 
-  WeatherForecastApi({String model = 'meteofrance_seamless'}) : _model = model;
+  WeatherForecastApi({this._model = 'meteofrance_seamless'});
 
   final _client = DioClient(host: 'https://api.open-meteo.com/v1');
 

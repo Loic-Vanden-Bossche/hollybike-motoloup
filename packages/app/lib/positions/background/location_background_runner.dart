@@ -64,6 +64,8 @@ class LocationBackgroundRunner {
     _lastPosition = null;
 
     final settings = AndroidSettings(
+      // Use Android's provider even when the Play Services client is unavailable.
+      forceLocationManager: true,
       accuracy: LocationAccuracy.best,
       distanceFilter: 0,
       intervalDuration: Duration(seconds: 5),

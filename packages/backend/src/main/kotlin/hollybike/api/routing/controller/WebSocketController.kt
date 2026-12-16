@@ -11,6 +11,10 @@ import hollybike.api.utils.websocket.AuthVerifier
 import hollybike.api.utils.websocket.WebSocketRouter
 import hollybike.api.utils.websocket.webSocket
 import io.ktor.server.application.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import java.util.concurrent.ConcurrentHashMap
 
 class WebSocketController(
 	application: Application,
@@ -30,38 +34,40 @@ class WebSocketController(
 	}
 
 	private fun WebSocketRouter.userEventPosition() {
-		var user: User? = null
+		// The router belongs to one connection. Bind each stream to its own
+		// authenticated participant, including when the client changes events.
+		val subscriptions = ConcurrentHashMap<Int, Pair<User, Job>>()
 		request("/event/{id}") {
-			onSubscribe {
-				user = it
-				userEventPositionService.lastPosition[parameters["id"]!!.toInt()]?.forEach { entry ->
-					respond(UserReceivePosition(entry.value))
-				}
-				userEventPositionService.getSendChannel(parameters["id"]!!.toInt()).collect { position ->
-					respond(position)
+			val eventId = parameters["id"]?.toIntOrNull() ?: return@request
+			onSubscribe({ it.id.value in userEventPositionService.participants(eventId) }) { user ->
+				val subscription = user to currentCoroutineContext().job
+				subscriptions.put(eventId, subscription)?.second?.cancel()
+				try {
+					val members = userEventPositionService.participants(eventId)
+					userEventPositionService.lastPosition[eventId]?.forEach { (sender, point) ->
+						if (sender in members && user.id.value in members) respond(UserReceivePosition(point))
+					}
+					userEventPositionService.getSendChannel(eventId).collect { position ->
+						if (user.id.value in position.participants) {
+							respond(position.message)
+						} else {
+							subscription.second.cancel()
+						}
+					}
+				} finally {
+					subscriptions.remove(eventId, subscription)
 				}
 			}
 			onUnsubscribe {
-				user = null
+				subscriptions.remove(eventId)?.second?.cancel()
 			}
-			logger.debug("Receive message")
-			when(this.body) {
-				is UserSendPosition -> {
-					logger.debug("Receive user position")
-					user?.let {
-						logger.debug("Send position to service")
-						userEventPositionService.getReceiveChannel(parameters["id"]!!.toInt(), it.id.value).send(this.body)
-					}
+			val message = body ?: return@request
+			if (message is UserSendPosition || message is StopUserSendPosition) {
+				val user = subscriptions[eventId]?.first ?: return@request
+				if (user.id.value in userEventPositionService.participants(eventId)) {
+					userEventPositionService.getReceiveChannel(eventId, user.id.value).send(message)
 				}
-				is StopUserSendPosition -> {
-					user?.let {
-						userEventPositionService.getReceiveChannel(parameters["id"]!!.toInt(), it.id.value).send(this.body)
-					}
-				}
-				else -> {}
 			}
 		}
 	}
 }
-
-

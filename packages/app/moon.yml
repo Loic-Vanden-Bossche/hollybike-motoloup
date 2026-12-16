@@ -10,11 +10,8 @@ tasks:
 
   package-aab:
     script: |
-      build_name="${VERSION:-0.0.0}"
-      build_number="$(printf '%s' "$build_name" | tr -cd '0-9')"
-      if [ -z "$build_number" ]; then
-        build_number="1"
-      fi
+      build_name="${VERSION:?Missing release version}"
+      build_number="$(dart tool/version_code.dart "$build_name")" || exit 1
       flutter build appbundle \
         --release \
         --build-name="$build_name" \
@@ -25,11 +22,8 @@ tasks:
 
   package-apk:
     script: |
-      build_name="${VERSION:-0.0.0}"
-      build_number="$(printf '%s' "$build_name" | tr -cd '0-9')"
-      if [ -z "$build_number" ]; then
-        build_number="1"
-      fi
+      build_name="${VERSION:?Missing release version}"
+      build_number="$(dart tool/version_code.dart "$build_name")" || exit 1
       flutter build apk \
         --release \
         --build-name="$build_name" \

@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'weather_forecast_grouped.dart';
@@ -9,6 +9,7 @@ part of 'weather_forecast_grouped.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
@@ -25,16 +26,21 @@ $WeatherForecastGroupedCopyWith<WeatherForecastGrouped> get copyWith => _$Weathe
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WeatherForecastGrouped&&const DeepCollectionEquality().equals(other.dailyWeather, dailyWeather));
+  final _this = this as WeatherForecastGrouped;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WeatherForecastGrouped&&const DeepCollectionEquality().equals(other.dailyWeather, _this.dailyWeather));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(dailyWeather));
+int get hashCode {
+  final _this = this as WeatherForecastGrouped;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.dailyWeather));
+}
 
 @override
 String toString() {
-  return 'WeatherForecastGrouped(dailyWeather: $dailyWeather)';
+  final _this = this as WeatherForecastGrouped;
+  return 'WeatherForecastGrouped(dailyWeather: ${_this.dailyWeather})';
 }
 
 
@@ -63,7 +69,7 @@ class _$WeatherForecastGroupedCopyWithImpl<$Res>
 /// Create a copy of WeatherForecastGrouped
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? dailyWeather = null,}) {
-  return _then(_self.copyWith(
+  return _then(WeatherForecastGrouped(
 dailyWeather: null == dailyWeather ? _self.dailyWeather : dailyWeather // ignore: cast_nullable_to_non_nullable
 as List<DailyWeatherGrouped>,
   ));
@@ -200,7 +206,7 @@ return $default(_that.dailyWeather);case _:
 
 
 class _WeatherForecastGrouped implements WeatherForecastGrouped {
-  const _WeatherForecastGrouped({required final  List<DailyWeatherGrouped> dailyWeather}): _dailyWeather = dailyWeather;
+  const _WeatherForecastGrouped({required  List<DailyWeatherGrouped> dailyWeather}): _dailyWeather = dailyWeather;
   
 
  final  List<DailyWeatherGrouped> _dailyWeather;
@@ -221,16 +227,18 @@ _$WeatherForecastGroupedCopyWith<_WeatherForecastGrouped> get copyWith => __$Wea
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WeatherForecastGrouped&&const DeepCollectionEquality().equals(other._dailyWeather, _dailyWeather));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WeatherForecastGrouped&&const DeepCollectionEquality().equals(other.dailyWeather, _dailyWeather));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(_dailyWeather));
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_dailyWeather));
+}
 
 @override
 String toString() {
-  return 'WeatherForecastGrouped(dailyWeather: $dailyWeather)';
+    return 'WeatherForecastGrouped(dailyWeather: $dailyWeather)';
 }
 
 
@@ -282,16 +290,21 @@ $DailyWeatherGroupedCopyWith<DailyWeatherGrouped> get copyWith => _$DailyWeather
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DailyWeatherGrouped&&(identical(other.date, date) || other.date == date)&&(identical(other.maxTemperature, maxTemperature) || other.maxTemperature == maxTemperature)&&(identical(other.minTemperature, minTemperature) || other.minTemperature == minTemperature)&&(identical(other.weatherCondition, weatherCondition) || other.weatherCondition == weatherCondition)&&const DeepCollectionEquality().equals(other.hourlyWeather, hourlyWeather));
+  final _this = this as DailyWeatherGrouped;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DailyWeatherGrouped&&(identical(other.date, _this.date) || other.date == _this.date)&&(identical(other.maxTemperature, _this.maxTemperature) || other.maxTemperature == _this.maxTemperature)&&(identical(other.minTemperature, _this.minTemperature) || other.minTemperature == _this.minTemperature)&&(identical(other.weatherCondition, _this.weatherCondition) || other.weatherCondition == _this.weatherCondition)&&const DeepCollectionEquality().equals(other.hourlyWeather, _this.hourlyWeather));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,date,maxTemperature,minTemperature,weatherCondition,const DeepCollectionEquality().hash(hourlyWeather));
+int get hashCode {
+  final _this = this as DailyWeatherGrouped;
+  return Object.hash(runtimeType,_this.date,_this.maxTemperature,_this.minTemperature,_this.weatherCondition,const DeepCollectionEquality().hash(_this.hourlyWeather));
+}
 
 @override
 String toString() {
-  return 'DailyWeatherGrouped(date: $date, maxTemperature: $maxTemperature, minTemperature: $minTemperature, weatherCondition: $weatherCondition, hourlyWeather: $hourlyWeather)';
+  final _this = this as DailyWeatherGrouped;
+  return 'DailyWeatherGrouped(date: ${_this.date}, maxTemperature: ${_this.maxTemperature}, minTemperature: ${_this.minTemperature}, weatherCondition: ${_this.weatherCondition}, hourlyWeather: ${_this.hourlyWeather})';
 }
 
 
@@ -320,7 +333,7 @@ class _$DailyWeatherGroupedCopyWithImpl<$Res>
 /// Create a copy of DailyWeatherGrouped
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? date = null,Object? maxTemperature = null,Object? minTemperature = null,Object? weatherCondition = null,Object? hourlyWeather = null,}) {
-  return _then(_self.copyWith(
+  return _then(DailyWeatherGrouped(
 date: null == date ? _self.date : date // ignore: cast_nullable_to_non_nullable
 as String,maxTemperature: null == maxTemperature ? _self.maxTemperature : maxTemperature // ignore: cast_nullable_to_non_nullable
 as String,minTemperature: null == minTemperature ? _self.minTemperature : minTemperature // ignore: cast_nullable_to_non_nullable
@@ -461,7 +474,7 @@ return $default(_that.date,_that.maxTemperature,_that.minTemperature,_that.weath
 
 
 class _DailyWeatherGrouped implements DailyWeatherGrouped {
-  const _DailyWeatherGrouped({required this.date, required this.maxTemperature, required this.minTemperature, required this.weatherCondition, required final  List<HourlyWeather> hourlyWeather}): _hourlyWeather = hourlyWeather;
+  const _DailyWeatherGrouped({required this.date, required this.maxTemperature, required this.minTemperature, required this.weatherCondition, required  List<HourlyWeather> hourlyWeather}): _hourlyWeather = hourlyWeather;
   
 
 @override final  String date;
@@ -486,16 +499,18 @@ _$DailyWeatherGroupedCopyWith<_DailyWeatherGrouped> get copyWith => __$DailyWeat
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DailyWeatherGrouped&&(identical(other.date, date) || other.date == date)&&(identical(other.maxTemperature, maxTemperature) || other.maxTemperature == maxTemperature)&&(identical(other.minTemperature, minTemperature) || other.minTemperature == minTemperature)&&(identical(other.weatherCondition, weatherCondition) || other.weatherCondition == weatherCondition)&&const DeepCollectionEquality().equals(other._hourlyWeather, _hourlyWeather));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _DailyWeatherGrouped&&(identical(other.date, date) || other.date == date)&&(identical(other.maxTemperature, maxTemperature) || other.maxTemperature == maxTemperature)&&(identical(other.minTemperature, minTemperature) || other.minTemperature == minTemperature)&&(identical(other.weatherCondition, weatherCondition) || other.weatherCondition == weatherCondition)&&const DeepCollectionEquality().equals(other.hourlyWeather, _hourlyWeather));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,date,maxTemperature,minTemperature,weatherCondition,const DeepCollectionEquality().hash(_hourlyWeather));
+int get hashCode {
+    return Object.hash(runtimeType,date,maxTemperature,minTemperature,weatherCondition,const DeepCollectionEquality().hash(_hourlyWeather));
+}
 
 @override
 String toString() {
-  return 'DailyWeatherGrouped(date: $date, maxTemperature: $maxTemperature, minTemperature: $minTemperature, weatherCondition: $weatherCondition, hourlyWeather: $hourlyWeather)';
+    return 'DailyWeatherGrouped(date: $date, maxTemperature: $maxTemperature, minTemperature: $minTemperature, weatherCondition: $weatherCondition, hourlyWeather: $hourlyWeather)';
 }
 
 
@@ -551,16 +566,21 @@ $HourlyWeatherCopyWith<HourlyWeather> get copyWith => _$HourlyWeatherCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is HourlyWeather&&(identical(other.time, time) || other.time == time)&&(identical(other.rawTime, rawTime) || other.rawTime == rawTime)&&(identical(other.temperature, temperature) || other.temperature == temperature)&&(identical(other.weatherCondition, weatherCondition) || other.weatherCondition == weatherCondition)&&(identical(other.isDay, isDay) || other.isDay == isDay));
+  final _this = this as HourlyWeather;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is HourlyWeather&&(identical(other.time, _this.time) || other.time == _this.time)&&(identical(other.rawTime, _this.rawTime) || other.rawTime == _this.rawTime)&&(identical(other.temperature, _this.temperature) || other.temperature == _this.temperature)&&(identical(other.weatherCondition, _this.weatherCondition) || other.weatherCondition == _this.weatherCondition)&&(identical(other.isDay, _this.isDay) || other.isDay == _this.isDay));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,time,rawTime,temperature,weatherCondition,isDay);
+int get hashCode {
+  final _this = this as HourlyWeather;
+  return Object.hash(runtimeType,_this.time,_this.rawTime,_this.temperature,_this.weatherCondition,_this.isDay);
+}
 
 @override
 String toString() {
-  return 'HourlyWeather(time: $time, rawTime: $rawTime, temperature: $temperature, weatherCondition: $weatherCondition, isDay: $isDay)';
+  final _this = this as HourlyWeather;
+  return 'HourlyWeather(time: ${_this.time}, rawTime: ${_this.rawTime}, temperature: ${_this.temperature}, weatherCondition: ${_this.weatherCondition}, isDay: ${_this.isDay})';
 }
 
 
@@ -589,7 +609,7 @@ class _$HourlyWeatherCopyWithImpl<$Res>
 /// Create a copy of HourlyWeather
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? time = null,Object? rawTime = null,Object? temperature = null,Object? weatherCondition = null,Object? isDay = null,}) {
-  return _then(_self.copyWith(
+  return _then(HourlyWeather(
 time: null == time ? _self.time : time // ignore: cast_nullable_to_non_nullable
 as String,rawTime: null == rawTime ? _self.rawTime : rawTime // ignore: cast_nullable_to_non_nullable
 as DateTime,temperature: null == temperature ? _self.temperature : temperature // ignore: cast_nullable_to_non_nullable
@@ -749,16 +769,18 @@ _$HourlyWeatherCopyWith<_HourlyWeather> get copyWith => __$HourlyWeatherCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _HourlyWeather&&(identical(other.time, time) || other.time == time)&&(identical(other.rawTime, rawTime) || other.rawTime == rawTime)&&(identical(other.temperature, temperature) || other.temperature == temperature)&&(identical(other.weatherCondition, weatherCondition) || other.weatherCondition == weatherCondition)&&(identical(other.isDay, isDay) || other.isDay == isDay));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _HourlyWeather&&(identical(other.time, time) || other.time == time)&&(identical(other.rawTime, rawTime) || other.rawTime == rawTime)&&(identical(other.temperature, temperature) || other.temperature == temperature)&&(identical(other.weatherCondition, weatherCondition) || other.weatherCondition == weatherCondition)&&(identical(other.isDay, isDay) || other.isDay == isDay));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,time,rawTime,temperature,weatherCondition,isDay);
+int get hashCode {
+    return Object.hash(runtimeType,time,rawTime,temperature,weatherCondition,isDay);
+}
 
 @override
 String toString() {
-  return 'HourlyWeather(time: $time, rawTime: $rawTime, temperature: $temperature, weatherCondition: $weatherCondition, isDay: $isDay)';
+    return 'HourlyWeather(time: $time, rawTime: $rawTime, temperature: $temperature, weatherCondition: $weatherCondition, isDay: $isDay)';
 }
 
 

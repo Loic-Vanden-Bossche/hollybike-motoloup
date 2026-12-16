@@ -33,7 +33,7 @@ resource "kubernetes_stateful_set_v1" "postgres" {
         container {
 
           name              = "postgres"
-          image             = "postgres:17-alpine"
+          image             = var.postgres_image
           image_pull_policy = "IfNotPresent"
 
           resources {
@@ -113,7 +113,7 @@ resource "kubernetes_stateful_set_v1" "postgres" {
           }
         }
 
-        storage_class_name = "longhorn"
+        storage_class_name = var.storage_class
       }
     }
   }

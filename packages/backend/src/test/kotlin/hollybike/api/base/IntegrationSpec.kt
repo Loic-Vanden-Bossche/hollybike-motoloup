@@ -24,7 +24,7 @@ import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.testing.*
 import org.testcontainers.containers.FixedHostPortGenericContainer
 import org.testcontainers.containers.GenericContainer
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -54,11 +54,11 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 }) {
 	companion object {
 		@Container
-		val database: PostgreSQLContainer<*> = PostgreSQLContainer("postgres:16.3").withDatabaseName("hollybike")
+		val database: PostgreSQLContainer = PostgreSQLContainer("postgres:16.3").withDatabaseName("hollybike")
 
 		@Container
 		val minio: GenericContainer<*> =
-			GenericContainer("minio/minio:RELEASE.2025-04-22T22-12-26Z")
+			GenericContainer("bitnamilegacy/minio:2025.4.22@sha256:50cec18ac4184af4671a78aedd5554942c8ae105d51a465fa82037949046da01")
 				.withEnv("MINIO_ROOT_USER", "minio-test-user")
 				.withEnv("MINIO_ROOT_PASSWORD", "minio-test-password")
 				.withEnv("MINIO_DEFAULT_BUCKETS", "hollybike")
@@ -66,7 +66,7 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 				.waitingFor(Wait.forHttp("/minio/health/live").forPort(9000))
 				.withCreateContainerCmdModifier { cmd ->
 					cmd.withEntrypoint("sh")
-					cmd.withCmd("-c", "mkdir -p /data/hollybike && /usr/bin/minio server /data")
+					cmd.withCmd("-c", "mkdir -p /tmp/data/hollybike && exec minio server /tmp/data")
 
 				}
 

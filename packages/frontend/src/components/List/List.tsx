@@ -12,9 +12,7 @@ import {
 } from "preact/hooks";
 import { Search as SearchIcon } from "lucide-preact";
 import { Input } from "../Input/Input.tsx";
-import {
-	ComponentChildren, JSX,
-} from "preact";
+import { ComponentChildren } from "preact";
 import { TList } from "../../types/TList.ts";
 import { Reload } from "../../utils/useReload.ts";
 import { clsx } from "clsx";
@@ -93,7 +91,7 @@ export function List<T>(props: ListProps<T>) {
 		{ if: props.if },
 	);
 
-	const onPageChange = useCallback((e: JSX.TargetedEvent<HTMLInputElement>) => {
+	const onPageChange = useCallback((e: { currentTarget: HTMLInputElement }) => {
 		const p = parseInt(e.currentTarget.value);
 		if (!isNaN(p) && p > 0 && p <= (data.data?.total_page ?? 1)) {
 			setPage(parseInt(e.currentTarget.value) - 1);

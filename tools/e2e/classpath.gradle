@@ -1,0 +1,12 @@
+allprojects { project ->
+    if (project == rootProject) {
+        tasks.register("e2eClasspath") {
+            dependsOn "classes"
+            doLast {
+                def dir = new File(System.getenv("HOLLYBIKE_E2E_DIR"))
+                def paths = files(dir, sourceSets.main.runtimeClasspath).asPath.replace("\\", "/")
+                new File(dir, "server.args").text = "-cp\n\"" + paths + "\"\nhollybike.api.ApplicationKt\n"
+            }
+        }
+    }
+}

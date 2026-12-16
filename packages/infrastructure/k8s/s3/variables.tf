@@ -19,3 +19,18 @@ variable "bucket_name" {
   description = "Name of the S3 bucket"
   type        = string
 }
+
+variable "minio_image" {
+  description = "MinIO server container image"
+  type        = string
+}
+
+variable "mc_image" {
+  description = "MinIO client container image"
+  type        = string
+}
+
+variable "storage_class" {
+  description = "Storage class used for MinIO bucket data"
+  type        = string
+}

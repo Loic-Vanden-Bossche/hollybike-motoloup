@@ -72,7 +72,7 @@ class UserJourneyDetailsBloc
       emit(
         UserJourneyOperationSuccess(
           state,
-          successMessage: 'Parcours téléchargé.',
+          successMessage: 'Téléchargement du parcours lancé.',
         ),
       );
     } catch (e) {

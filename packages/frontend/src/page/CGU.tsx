@@ -18,6 +18,7 @@ import {
 	ArrowUp, Search, X,
 } from "lucide-preact";
 import { Link } from "react-router-dom";
+import { useAuth } from "../auth/context.tsx";
 
 interface PolicySection {
 	id: string;
@@ -25,7 +26,7 @@ interface PolicySection {
 	paragraphs: string[];
 }
 
-const LAST_UPDATE = "17/02/2026";
+const LAST_UPDATE = "16/12/2026";
 
 const sections: PolicySection[] = [
 	{
@@ -41,13 +42,15 @@ const sections: PolicySection[] = [
 	{
 		id: "services",
 		title: "3. Services proposés",
-		paragraphs: ["HollyBike permet notamment : la création de compte, l’enregistrement de trajets, la visualisation de trajets, la participation à des événements, et le partage (optionnel) de position avec d’autres utilisateurs.", "Certaines fonctionnalités peuvent nécessiter l’activation de permissions (ex. localisation, caméra/photos, calendrier)."],
+		paragraphs: ["HollyBike permet notamment : la création de compte, l’enregistrement de trajets, la visualisation de trajets, la participation à des événements, et le partage (optionnel) de position avec d’autres utilisateurs.", "Le suivi de trajet nécessite votre accord pour la localisation et les notifications."],
 	},
 	{
 		id: "donnees-collectees",
 		title: "4. Données collectées",
 		paragraphs: [
-			"Données de compte : email, mot de passe (stocké de manière chiffrée), pseudonyme.",
+			"Le compte comprend une adresse e-mail, un pseudonyme et une empreinte du mot de passe.",
+			"Si vous le choisissez, le lieu et la date intégrés à une photo de sortie sont transmis au serveur pour présenter cette photo sur la carte de l’événement.",
+			"Lors d’un signalement, votre identifiant, la référence du contenu et le motif sont enregistrés pour permettre la modération. La file de traitement ne montre pas votre identité aux administrateurs. Le signalement est supprimé à sa clôture ou à la suppression de votre compte.",
 			"Données de trajet : points GPS, vitesse, altitude, horodatages, distance, durée. Ces données permettent de reconstituer et afficher le trajet (ex. type Strava).",
 			"Données techniques : adresse IP et logs techniques, utilisés pour la sécurité et le bon fonctionnement du service.",
 			"HollyBike n’utilise pas d’analytics publicitaires ni de profilage à des fins marketing.",
@@ -57,11 +60,11 @@ const sections: PolicySection[] = [
 		id: "localisation",
 		title: "5. Localisation (y compris en arrière-plan) — Information importante",
 		paragraphs: [
-			"HollyBike peut accéder à votre localisation précise (ACCESS_FINE_LOCATION) et, si vous l’autorisez, à votre localisation en arrière-plan (ACCESS_BACKGROUND_LOCATION).",
+			"Lorsque vous démarrez un trajet, HollyBike demande à Android l’accès à votre position pendant l’utilisation de l’application. Une position précise permet de retracer le parcours.",
 			"La localisation est optionnelle : vous pouvez utiliser HollyBike sans activer la fonctionnalité de suivi/enregistrement de trajet.",
-			"La localisation en arrière-plan est utilisée uniquement lorsque vous déclenchez explicitement un enregistrement de trajet et pendant la durée de cet enregistrement. Elle n’est jamais collectée en arrière-plan sans action volontaire de votre part.",
-			"Finalités : enregistrer un trajet, afficher votre progression, et (si vous l’activez) partager votre position en temps réel avec des amis / participants à un événement.",
-			"Vous pouvez désactiver à tout moment la collecte : en arrêtant l’enregistrement de trajet et/ou en retirant la permission de localisation dans les paramètres Android.",
+			"Une notification reste visible pendant le suivi. L’enregistrement continue si vous changez d’application ou éteignez l’écran, jusqu’à l’arrêt du suivi.",
+			"Quand vous activez le partage, HollyBike envoie votre position au serveur de votre association pour enregistrer le trajet et afficher votre progression en direct aux participants de l’événement.",
+			"Vous pouvez arrêter le suivi dans l’événement ou depuis la notification et retirer l’autorisation dans les paramètres Android.",
 		],
 	},
 	{
@@ -72,7 +75,7 @@ const sections: PolicySection[] = [
 	{
 		id: "permissions-optionnelles",
 		title: "7. Permissions optionnelles",
-		paragraphs: ["Caméra / Photos : permet d’ajouter des images aux trajets. Permission facultative.", "Calendrier : permet d’ajouter des événements à votre calendrier. Permission facultative."],
+		paragraphs: ["Pour joindre une image, vous choisissez une photo ou ouvrez l’appareil photo du téléphone. HollyBike reçoit l’image sélectionnée.", "Pour ajouter un événement, HollyBike ouvre votre application de calendrier. Vous décidez de l’enregistrer."],
 	},
 	{
 		id: "base-legale",
@@ -88,6 +91,8 @@ const sections: PolicySection[] = [
 		title: "9. Prestataires et services tiers",
 		paragraphs: [
 			"Mapbox : utilisé pour l’affichage des cartes (SDK Android et appels HTTP). Mapbox peut traiter des données techniques (ex. IP) et, selon l’usage, des données de localisation nécessaires au rendu cartographique.",
+			"Firebase Cloud Messaging (Google) permet de recevoir les notifications sur les serveurs qui proposent ce service. L’application transmet au serveur un identifiant d’installation Firebase et un identifiant d’appareil pour acheminer les notifications.",
+			"Le lecteur de QR codes utilise les services Google Play. Vous pouvez aussi coller le lien d’invitation.",
 			"Nominatim (OpenStreetMap) : utilisé côté serveur pour le reverse geocoding (conversion coordonnées → adresse).",
 			"En dehors de ces prestataires, HollyBike ne vend pas vos données et ne les partage pas à des fins publicitaires.",
 		],
@@ -136,7 +141,8 @@ const sections: PolicySection[] = [
 		title: "15. Conditions générales d’utilisation (CGU) — Règles essentielles",
 		paragraphs: [
 			"Vous êtes responsable de la confidentialité de vos identifiants. Toute activité réalisée depuis votre compte est réputée effectuée par vous.",
-			"Vous vous engagez à utiliser HollyBike de manière licite et à ne pas publier/partager de contenu illicite ou portant atteinte aux droits de tiers.",
+			"Le harcèlement, les menaces, les propos haineux, les images violentes ou sexuelles, la fraude, les messages indésirables et les atteintes à la vie privée sont interdits. Publiez uniquement les contenus que vous êtes autorisé à partager.",
+			"Dans l’application, utilisez le bouton Signaler sur le profil, la photo ou l’événement concerné. Le motif choisi est transmis aux administrateurs de votre association.",
 			"En cas d’abus ou de non-respect des présentes conditions, un administrateur peut intervenir (modération, suppression de contenu, suspension de compte).",
 		],
 	},
@@ -204,6 +210,8 @@ function useReducedMotion() {
 }
 
 export function CGU() {
+	const { isLoggedIn } = useAuth();
+	const deletePath = "/account/delete";
 	const reducedMotion = useReducedMotion();
 
 	// Scroll container (ton <section> est scrollable)
@@ -620,7 +628,7 @@ export function CGU() {
 													<>
 														{ " " }
 														<Link
-															to="/account/delete"
+															to={isLoggedIn ? deletePath : `/login?redirect=${encodeURIComponent(deletePath)}`}
 															className="text-blue font-semibold underline underline-offset-2 hover:text-sky"
 														>
 															Supprimer mon compte

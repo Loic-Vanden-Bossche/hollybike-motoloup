@@ -4,7 +4,7 @@
 */
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/loading_placeholders/text_loading_placeholder.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/loading_profile_picture.dart';
 

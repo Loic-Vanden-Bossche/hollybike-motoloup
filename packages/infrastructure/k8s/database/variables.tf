@@ -19,3 +19,13 @@ variable "database_password" {
   type        = string
   sensitive   = true
 }
+
+variable "postgres_image" {
+  description = "PostgreSQL container image"
+  type        = string
+}
+
+variable "storage_class" {
+  description = "Storage class used for PostgreSQL data"
+  type        = string
+}

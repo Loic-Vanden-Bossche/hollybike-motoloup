@@ -5,14 +5,13 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/http/downloader.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
-// ignore: depend_on_referenced_packages
 import 'package:http_parser/http_parser.dart';
 
 import '../../../user_journey/type/user_journey.dart';
@@ -210,14 +209,7 @@ class EventApi {
   }
 
   Future<EventExpense> uploadExpenseProof(int expenseId, File image) async {
-    final compressedImage = await FlutterImageCompress.compressWithFile(
-      image.path,
-      quality: 50,
-    );
-
-    if (compressedImage == null) {
-      throw Exception("Failed to compress image");
-    }
+    final compressedImage = await uploadJpeg(image);
 
     final formData = FormData.fromMap({
       'proof': MultipartFile.fromBytes(
@@ -244,14 +236,7 @@ class EventApi {
   }
 
   Future<Event> uploadEventImage(int eventId, File imageFile) async {
-    final compressedImage = await FlutterImageCompress.compressWithFile(
-      imageFile.path,
-      quality: 50,
-    );
-
-    if (compressedImage == null) {
-      throw Exception("Failed to compress image");
-    }
+    final compressedImage = await uploadJpeg(imageFile);
 
     final formData = FormData.fromMap({
       'image': MultipartFile.fromBytes(

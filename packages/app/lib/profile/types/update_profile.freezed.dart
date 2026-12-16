@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'update_profile.dart';
@@ -9,6 +9,7 @@ part of 'update_profile.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $UpdateProfileCopyWith<UpdateProfile> get copyWith => _$UpdateProfileCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UpdateProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.role, role) || other.role == role));
+  final _this = this as UpdateProfile;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UpdateProfile&&(identical(other.username, _this.username) || other.username == _this.username)&&(identical(other.role, _this.role) || other.role == _this.role));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,username,role);
+int get hashCode {
+  final _this = this as UpdateProfile;
+  return Object.hash(runtimeType,_this.username,_this.role);
+}
 
 @override
 String toString() {
-  return 'UpdateProfile(username: $username, role: $role)';
+  final _this = this as UpdateProfile;
+  return 'UpdateProfile(username: ${_this.username}, role: ${_this.role})';
 }
 
 
@@ -66,7 +72,7 @@ class _$UpdateProfileCopyWithImpl<$Res>
 /// Create a copy of UpdateProfile
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? username = null,Object? role = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(UpdateProfile(
 username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
 as String?,
@@ -223,16 +229,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UpdateProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.role, role) || other.role == role));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UpdateProfile&&(identical(other.username, username) || other.username == username)&&(identical(other.role, role) || other.role == role));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,username,role);
+int get hashCode {
+    return Object.hash(runtimeType,username,role);
+}
 
 @override
 String toString() {
-  return 'UpdateProfile(username: $username, role: $role)';
+    return 'UpdateProfile(username: $username, role: $role)';
 }
 
 

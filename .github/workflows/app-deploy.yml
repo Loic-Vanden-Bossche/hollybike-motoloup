@@ -44,7 +44,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -89,7 +89,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -144,7 +144,7 @@ jobs:
           releaseFiles: ${{ env.AAB_PATH }}
           whatsNewDirectory: packages/app/distribution/whatsnew
           track: internal
-          status: draft
+          status: completed
           changesNotSentForReview: ${{ inputs.play_changes_not_sent_for_review }}
 
       - name: Request run cancellation

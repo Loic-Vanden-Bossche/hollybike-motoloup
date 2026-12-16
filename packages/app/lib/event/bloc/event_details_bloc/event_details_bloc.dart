@@ -19,12 +19,10 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
   final int eventId;
 
   EventDetailsBloc({
-    required EventRepository eventRepository,
-    required EventParticipationRepository eventParticipationRepository,
+    required this._eventRepository,
+    required this._eventParticipationRepository,
     required this.eventId,
-  }) : _eventRepository = eventRepository,
-       _eventParticipationRepository = eventParticipationRepository,
-       super(const EventDetailsState()) {
+  }) : super(const EventDetailsState()) {
     on<SubscribeToEvent>(_onSubscribeToEvent);
     on<LoadEventDetails>(_onLoadEventDetails);
     on<PublishEvent>(_onPublishEvent);

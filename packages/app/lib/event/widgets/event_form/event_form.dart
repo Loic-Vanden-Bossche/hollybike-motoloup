@@ -4,7 +4,7 @@
 */
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_description_field.dart';

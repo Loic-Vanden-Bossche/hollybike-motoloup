@@ -14,18 +14,15 @@ _Journey _$JourneyFromJson(Map<String, dynamic> json) => _Journey(
   previewImage: json['preview_image'] as String?,
   previewImageKey: json['preview_image_key'] as String?,
   creator: MinimalUser.fromJson(json['creator'] as Map<String, dynamic>),
-  start:
-      json['start'] == null
-          ? null
-          : Position.fromJson(json['start'] as Map<String, dynamic>),
-  end:
-      json['end'] == null
-          ? null
-          : Position.fromJson(json['end'] as Map<String, dynamic>),
-  destination:
-      json['destination'] == null
-          ? null
-          : Position.fromJson(json['destination'] as Map<String, dynamic>),
+  start: json['start'] == null
+      ? null
+      : Position.fromJson(json['start'] as Map<String, dynamic>),
+  end: json['end'] == null
+      ? null
+      : Position.fromJson(json['end'] as Map<String, dynamic>),
+  destination: json['destination'] == null
+      ? null
+      : Position.fromJson(json['destination'] as Map<String, dynamic>),
   totalDistance: (json['totalDistance'] as num?)?.toInt(),
   minElevation: (json['minElevation'] as num?)?.toInt(),
   maxElevation: (json['maxElevation'] as num?)?.toInt(),

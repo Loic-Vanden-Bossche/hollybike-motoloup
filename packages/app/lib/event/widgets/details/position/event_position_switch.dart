@@ -2,12 +2,12 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/shared/widgets/switch_with_text.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
 import '../../../../positions/bloc/my_position/my_position_bloc.dart';
 import '../../../../positions/bloc/my_position/my_position_event.dart';
@@ -91,7 +91,7 @@ class EventPositionSwitch extends StatelessWidget {
   String getSwitchLabel(bool isRunning) {
     return isRunning
         ? 'Votre position est partagée avec les autres participants'
-        : 'Le partage de votre position désactivé';
+        : 'Partager ma position avec les participants';
   }
 
   void _onSelected(BuildContext context, bool isRunning, bool isLoading) {
@@ -104,7 +104,17 @@ class EventPositionSwitch extends StatelessWidget {
   }
 
   void _onStart(BuildContext context) async {
-    if (await _checkLocationPermission() && context.mounted) {
+    final accepted = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Partager votre position ?',
+      message: 'HollyBike collecte et envoie votre position précise au serveur '
+          'de votre association pour enregistrer votre trajet et le partager '
+          'en direct avec les participants de cet événement, même lorsque '
+          'l’application est en arrière-plan ou l’écran éteint. '
+          'Vous pouvez arrêter le partage ici à tout moment.',
+      confirmLabel: 'Partager',
+    );
+    if (accepted == true && context.mounted) {
       context.read<MyPositionBloc>().add(
         EnableSendPosition(
           eventId: eventDetails.event.id,
@@ -112,12 +122,6 @@ class EventPositionSwitch extends StatelessWidget {
         ),
       );
     }
-  }
-
-  Future<bool> _checkLocationPermission() async {
-    final perm = await Permission.location.request();
-    await Permission.notification.request();
-    return perm.isGranted;
   }
 
   void _cancelPositions(BuildContext context) {

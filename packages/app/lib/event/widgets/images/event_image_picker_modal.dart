@@ -4,7 +4,7 @@
 */
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/shared/utils/safe_set_state.dart';
 
@@ -23,6 +23,7 @@ class EventImagePickerModal extends StatefulWidget {
 
 class _EventImagePickerModalState extends State<EventImagePickerModal> {
   bool _loading = false;
+  bool _shareLocation = false;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +48,12 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
       child: ImagePickerModal(
         isLoading: _loading,
         mode: ImagePickerMode.multiple,
+        options: CheckboxListTile(
+          value: _shareLocation,
+          onChanged: (value) => setState(() => _shareLocation = value ?? false),
+          title: const Text('Partager le lieu et la date des photos'),
+          subtitle: const Text('Si disponibles, ces données seront envoyées au serveur et visibles sur la carte de la sortie.'),
+        ),
         onClose: () {
           Navigator.of(context).pop();
         },
@@ -56,6 +63,6 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
   }
 
   void onSubmit(BuildContext context, List<File> images) {
-    context.read<EventMyImagesBloc>().add(UploadEventImages(images: images));
+    context.read<EventMyImagesBloc>().add(UploadEventImages(images: images, shareLocation: _shareLocation));
   }
 }

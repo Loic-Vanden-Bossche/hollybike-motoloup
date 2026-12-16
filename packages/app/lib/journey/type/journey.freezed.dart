@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'journey.dart';
@@ -9,6 +9,7 @@ part of 'journey.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $JourneyCopyWith<Journey> get copyWith => _$JourneyCopyWithImpl<Journey>(this as
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Journey&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.file, file) || other.file == file)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.previewImage, previewImage) || other.previewImage == previewImage)&&(identical(other.previewImageKey, previewImageKey) || other.previewImageKey == previewImageKey)&&(identical(other.creator, creator) || other.creator == creator)&&(identical(other.start, start) || other.start == start)&&(identical(other.end, end) || other.end == end)&&(identical(other.destination, destination) || other.destination == destination)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss));
+  final _this = this as Journey;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Journey&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.file, _this.file) || other.file == _this.file)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.previewImage, _this.previewImage) || other.previewImage == _this.previewImage)&&(identical(other.previewImageKey, _this.previewImageKey) || other.previewImageKey == _this.previewImageKey)&&(identical(other.creator, _this.creator) || other.creator == _this.creator)&&(identical(other.start, _this.start) || other.start == _this.start)&&(identical(other.end, _this.end) || other.end == _this.end)&&(identical(other.destination, _this.destination) || other.destination == _this.destination)&&(identical(other.totalDistance, _this.totalDistance) || other.totalDistance == _this.totalDistance)&&(identical(other.minElevation, _this.minElevation) || other.minElevation == _this.minElevation)&&(identical(other.maxElevation, _this.maxElevation) || other.maxElevation == _this.maxElevation)&&(identical(other.totalElevationGain, _this.totalElevationGain) || other.totalElevationGain == _this.totalElevationGain)&&(identical(other.totalElevationLoss, _this.totalElevationLoss) || other.totalElevationLoss == _this.totalElevationLoss));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,file,createdAt,previewImage,previewImageKey,creator,start,end,destination,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss);
+int get hashCode {
+  final _this = this as Journey;
+  return Object.hash(runtimeType,_this.id,_this.name,_this.file,_this.createdAt,_this.previewImage,_this.previewImageKey,_this.creator,_this.start,_this.end,_this.destination,_this.totalDistance,_this.minElevation,_this.maxElevation,_this.totalElevationGain,_this.totalElevationLoss);
+}
 
 @override
 String toString() {
-  return 'Journey(id: $id, name: $name, file: $file, createdAt: $createdAt, previewImage: $previewImage, previewImageKey: $previewImageKey, creator: $creator, start: $start, end: $end, destination: $destination, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss)';
+  final _this = this as Journey;
+  return 'Journey(id: ${_this.id}, name: ${_this.name}, file: ${_this.file}, createdAt: ${_this.createdAt}, previewImage: ${_this.previewImage}, previewImageKey: ${_this.previewImageKey}, creator: ${_this.creator}, start: ${_this.start}, end: ${_this.end}, destination: ${_this.destination}, totalDistance: ${_this.totalDistance}, minElevation: ${_this.minElevation}, maxElevation: ${_this.maxElevation}, totalElevationGain: ${_this.totalElevationGain}, totalElevationLoss: ${_this.totalElevationLoss})';
 }
 
 
@@ -66,7 +72,7 @@ class _$JourneyCopyWithImpl<$Res>
 /// Create a copy of Journey
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? file = freezed,Object? createdAt = null,Object? previewImage = freezed,Object? previewImageKey = freezed,Object? creator = null,Object? start = freezed,Object? end = freezed,Object? destination = freezed,Object? totalDistance = freezed,Object? minElevation = freezed,Object? maxElevation = freezed,Object? totalElevationGain = freezed,Object? totalElevationLoss = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(Journey(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,file: freezed == file ? _self.file : file // ignore: cast_nullable_to_non_nullable
@@ -294,16 +300,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Journey&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.file, file) || other.file == file)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.previewImage, previewImage) || other.previewImage == previewImage)&&(identical(other.previewImageKey, previewImageKey) || other.previewImageKey == previewImageKey)&&(identical(other.creator, creator) || other.creator == creator)&&(identical(other.start, start) || other.start == start)&&(identical(other.end, end) || other.end == end)&&(identical(other.destination, destination) || other.destination == destination)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Journey&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.file, file) || other.file == file)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.previewImage, previewImage) || other.previewImage == previewImage)&&(identical(other.previewImageKey, previewImageKey) || other.previewImageKey == previewImageKey)&&(identical(other.creator, creator) || other.creator == creator)&&(identical(other.start, start) || other.start == start)&&(identical(other.end, end) || other.end == end)&&(identical(other.destination, destination) || other.destination == destination)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,name,file,createdAt,previewImage,previewImageKey,creator,start,end,destination,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss);
+int get hashCode {
+    return Object.hash(runtimeType,id,name,file,createdAt,previewImage,previewImageKey,creator,start,end,destination,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss);
+}
 
 @override
 String toString() {
-  return 'Journey(id: $id, name: $name, file: $file, createdAt: $createdAt, previewImage: $previewImage, previewImageKey: $previewImageKey, creator: $creator, start: $start, end: $end, destination: $destination, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss)';
+    return 'Journey(id: $id, name: $name, file: $file, createdAt: $createdAt, previewImage: $previewImage, previewImageKey: $previewImageKey, creator: $creator, start: $start, end: $end, destination: $destination, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss)';
 }
 
 

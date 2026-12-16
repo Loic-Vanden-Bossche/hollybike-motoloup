@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/event/widgets/expenses/currency_input.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';

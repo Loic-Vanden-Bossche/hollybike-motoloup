@@ -56,6 +56,14 @@ class UserJourney(id: EntityID<Int>) : IntEntity(id) {
 
 val userJourneyMapper: Mapper = mapOf(
 	"created_at" to UsersJourneys.createdAt,
+	"total_elevation_gain" to UsersJourneys.totalElevationGain,
+	"total_elevation_loss" to UsersJourneys.totalElevationLoss,
+	"total_distance" to UsersJourneys.totalDistance,
+	"min_elevation" to UsersJourneys.minElevation,
+	"max_elevation" to UsersJourneys.maxElevation,
+	"total_time" to UsersJourneys.totalTime,
+	"max_speed" to UsersJourneys.maxSpeed,
+	"avg_speed" to UsersJourneys.avgSpeed,
 )
 
 

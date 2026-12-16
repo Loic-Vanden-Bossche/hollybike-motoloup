@@ -120,7 +120,7 @@ class EventExpensesBloc extends Bloc<EventExpensesEvent, EventExpensesState> {
       emit(
         EventExpensesOperationSuccess(
           state,
-          successMessage: 'Rapport téléchargé.',
+          successMessage: 'Téléchargement du rapport lancé.',
         ),
       );
     } catch (e) {

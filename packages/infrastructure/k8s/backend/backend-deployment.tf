@@ -17,10 +17,6 @@ resource "kubernetes_deployment_v1" "backend" {
         }
       }
       spec {
-        image_pull_secrets {
-          name = var.docker_secret_name
-        }
-
         container {
           security_context {
             run_as_non_root = true

@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'websocket_read_notification.dart';
@@ -9,6 +9,7 @@ part of 'websocket_read_notification.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $WebsocketReadNotificationCopyWith<WebsocketReadNotification> get copyWith => _$
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketReadNotification&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId));
+  final _this = this as WebsocketReadNotification;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketReadNotification&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.notificationId, _this.notificationId) || other.notificationId == _this.notificationId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,notificationId);
+int get hashCode {
+  final _this = this as WebsocketReadNotification;
+  return Object.hash(runtimeType,_this.type,_this.notificationId);
+}
 
 @override
 String toString() {
-  return 'WebsocketReadNotification(type: $type, notificationId: $notificationId)';
+  final _this = this as WebsocketReadNotification;
+  return 'WebsocketReadNotification(type: ${_this.type}, notificationId: ${_this.notificationId})';
 }
 
 
@@ -66,7 +72,7 @@ class _$WebsocketReadNotificationCopyWithImpl<$Res>
 /// Create a copy of WebsocketReadNotification
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? notificationId = null,}) {
-  return _then(_self.copyWith(
+  return _then(WebsocketReadNotification(
 type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,notificationId: null == notificationId ? _self.notificationId : notificationId // ignore: cast_nullable_to_non_nullable
 as int,
@@ -223,16 +229,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketReadNotification&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketReadNotification&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,notificationId);
+int get hashCode {
+    return Object.hash(runtimeType,type,notificationId);
+}
 
 @override
 String toString() {
-  return 'WebsocketReadNotification(type: $type, notificationId: $notificationId)';
+    return 'WebsocketReadNotification(type: $type, notificationId: $notificationId)';
 }
 
 

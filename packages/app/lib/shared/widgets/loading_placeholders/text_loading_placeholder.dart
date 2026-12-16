@@ -4,7 +4,7 @@
 */
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/loading_placeholders/gradient_loading_placeholder.dart';
 
 class TextLoadingPlaceholder extends StatelessWidget {

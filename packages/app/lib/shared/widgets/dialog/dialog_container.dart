@@ -4,7 +4,7 @@
 */
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
 
 /// Legacy adapter for callers that supply an arbitrary [head] widget.

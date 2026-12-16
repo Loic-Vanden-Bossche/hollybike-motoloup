@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'weather_forecast_response.dart';
@@ -9,6 +9,7 @@ part of 'weather_forecast_response.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $WeatherForecastResponseCopyWith<WeatherForecastResponse> get copyWith => _$Weat
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WeatherForecastResponse&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.generationTimeMs, generationTimeMs) || other.generationTimeMs == generationTimeMs)&&(identical(other.utcOffsetSeconds, utcOffsetSeconds) || other.utcOffsetSeconds == utcOffsetSeconds)&&(identical(other.timezone, timezone) || other.timezone == timezone)&&(identical(other.timezoneAbbreviation, timezoneAbbreviation) || other.timezoneAbbreviation == timezoneAbbreviation)&&(identical(other.elevation, elevation) || other.elevation == elevation)&&(identical(other.hourlyUnits, hourlyUnits) || other.hourlyUnits == hourlyUnits)&&(identical(other.hourly, hourly) || other.hourly == hourly)&&(identical(other.dailyUnits, dailyUnits) || other.dailyUnits == dailyUnits)&&(identical(other.daily, daily) || other.daily == daily));
+  final _this = this as WeatherForecastResponse;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WeatherForecastResponse&&(identical(other.latitude, _this.latitude) || other.latitude == _this.latitude)&&(identical(other.longitude, _this.longitude) || other.longitude == _this.longitude)&&(identical(other.generationTimeMs, _this.generationTimeMs) || other.generationTimeMs == _this.generationTimeMs)&&(identical(other.utcOffsetSeconds, _this.utcOffsetSeconds) || other.utcOffsetSeconds == _this.utcOffsetSeconds)&&(identical(other.timezone, _this.timezone) || other.timezone == _this.timezone)&&(identical(other.timezoneAbbreviation, _this.timezoneAbbreviation) || other.timezoneAbbreviation == _this.timezoneAbbreviation)&&(identical(other.elevation, _this.elevation) || other.elevation == _this.elevation)&&(identical(other.hourlyUnits, _this.hourlyUnits) || other.hourlyUnits == _this.hourlyUnits)&&(identical(other.hourly, _this.hourly) || other.hourly == _this.hourly)&&(identical(other.dailyUnits, _this.dailyUnits) || other.dailyUnits == _this.dailyUnits)&&(identical(other.daily, _this.daily) || other.daily == _this.daily));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,latitude,longitude,generationTimeMs,utcOffsetSeconds,timezone,timezoneAbbreviation,elevation,hourlyUnits,hourly,dailyUnits,daily);
+int get hashCode {
+  final _this = this as WeatherForecastResponse;
+  return Object.hash(runtimeType,_this.latitude,_this.longitude,_this.generationTimeMs,_this.utcOffsetSeconds,_this.timezone,_this.timezoneAbbreviation,_this.elevation,_this.hourlyUnits,_this.hourly,_this.dailyUnits,_this.daily);
+}
 
 @override
 String toString() {
-  return 'WeatherForecastResponse(latitude: $latitude, longitude: $longitude, generationTimeMs: $generationTimeMs, utcOffsetSeconds: $utcOffsetSeconds, timezone: $timezone, timezoneAbbreviation: $timezoneAbbreviation, elevation: $elevation, hourlyUnits: $hourlyUnits, hourly: $hourly, dailyUnits: $dailyUnits, daily: $daily)';
+  final _this = this as WeatherForecastResponse;
+  return 'WeatherForecastResponse(latitude: ${_this.latitude}, longitude: ${_this.longitude}, generationTimeMs: ${_this.generationTimeMs}, utcOffsetSeconds: ${_this.utcOffsetSeconds}, timezone: ${_this.timezone}, timezoneAbbreviation: ${_this.timezoneAbbreviation}, elevation: ${_this.elevation}, hourlyUnits: ${_this.hourlyUnits}, hourly: ${_this.hourly}, dailyUnits: ${_this.dailyUnits}, daily: ${_this.daily})';
 }
 
 
@@ -66,7 +72,7 @@ class _$WeatherForecastResponseCopyWithImpl<$Res>
 /// Create a copy of WeatherForecastResponse
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? latitude = null,Object? longitude = null,Object? generationTimeMs = null,Object? utcOffsetSeconds = null,Object? timezone = null,Object? timezoneAbbreviation = null,Object? elevation = null,Object? hourlyUnits = null,Object? hourly = null,Object? dailyUnits = null,Object? daily = null,}) {
-  return _then(_self.copyWith(
+  return _then(WeatherForecastResponse(
 latitude: null == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
 as double,longitude: null == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
 as double,generationTimeMs: null == generationTimeMs ? _self.generationTimeMs : generationTimeMs // ignore: cast_nullable_to_non_nullable
@@ -277,16 +283,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WeatherForecastResponse&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.generationTimeMs, generationTimeMs) || other.generationTimeMs == generationTimeMs)&&(identical(other.utcOffsetSeconds, utcOffsetSeconds) || other.utcOffsetSeconds == utcOffsetSeconds)&&(identical(other.timezone, timezone) || other.timezone == timezone)&&(identical(other.timezoneAbbreviation, timezoneAbbreviation) || other.timezoneAbbreviation == timezoneAbbreviation)&&(identical(other.elevation, elevation) || other.elevation == elevation)&&(identical(other.hourlyUnits, hourlyUnits) || other.hourlyUnits == hourlyUnits)&&(identical(other.hourly, hourly) || other.hourly == hourly)&&(identical(other.dailyUnits, dailyUnits) || other.dailyUnits == dailyUnits)&&(identical(other.daily, daily) || other.daily == daily));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WeatherForecastResponse&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.generationTimeMs, generationTimeMs) || other.generationTimeMs == generationTimeMs)&&(identical(other.utcOffsetSeconds, utcOffsetSeconds) || other.utcOffsetSeconds == utcOffsetSeconds)&&(identical(other.timezone, timezone) || other.timezone == timezone)&&(identical(other.timezoneAbbreviation, timezoneAbbreviation) || other.timezoneAbbreviation == timezoneAbbreviation)&&(identical(other.elevation, elevation) || other.elevation == elevation)&&(identical(other.hourlyUnits, hourlyUnits) || other.hourlyUnits == hourlyUnits)&&(identical(other.hourly, hourly) || other.hourly == hourly)&&(identical(other.dailyUnits, dailyUnits) || other.dailyUnits == dailyUnits)&&(identical(other.daily, daily) || other.daily == daily));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,latitude,longitude,generationTimeMs,utcOffsetSeconds,timezone,timezoneAbbreviation,elevation,hourlyUnits,hourly,dailyUnits,daily);
+int get hashCode {
+    return Object.hash(runtimeType,latitude,longitude,generationTimeMs,utcOffsetSeconds,timezone,timezoneAbbreviation,elevation,hourlyUnits,hourly,dailyUnits,daily);
+}
 
 @override
 String toString() {
-  return 'WeatherForecastResponse(latitude: $latitude, longitude: $longitude, generationTimeMs: $generationTimeMs, utcOffsetSeconds: $utcOffsetSeconds, timezone: $timezone, timezoneAbbreviation: $timezoneAbbreviation, elevation: $elevation, hourlyUnits: $hourlyUnits, hourly: $hourly, dailyUnits: $dailyUnits, daily: $daily)';
+    return 'WeatherForecastResponse(latitude: $latitude, longitude: $longitude, generationTimeMs: $generationTimeMs, utcOffsetSeconds: $utcOffsetSeconds, timezone: $timezone, timezoneAbbreviation: $timezoneAbbreviation, elevation: $elevation, hourlyUnits: $hourlyUnits, hourly: $hourly, dailyUnits: $dailyUnits, daily: $daily)';
 }
 
 
@@ -387,16 +395,21 @@ $HourlyUnitsCopyWith<HourlyUnits> get copyWith => _$HourlyUnitsCopyWithImpl<Hour
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is HourlyUnits&&(identical(other.time, time) || other.time == time)&&(identical(other.temperature2m, temperature2m) || other.temperature2m == temperature2m)&&(identical(other.weatherCode, weatherCode) || other.weatherCode == weatherCode));
+  final _this = this as HourlyUnits;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is HourlyUnits&&(identical(other.time, _this.time) || other.time == _this.time)&&(identical(other.temperature2m, _this.temperature2m) || other.temperature2m == _this.temperature2m)&&(identical(other.weatherCode, _this.weatherCode) || other.weatherCode == _this.weatherCode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,time,temperature2m,weatherCode);
+int get hashCode {
+  final _this = this as HourlyUnits;
+  return Object.hash(runtimeType,_this.time,_this.temperature2m,_this.weatherCode);
+}
 
 @override
 String toString() {
-  return 'HourlyUnits(time: $time, temperature2m: $temperature2m, weatherCode: $weatherCode)';
+  final _this = this as HourlyUnits;
+  return 'HourlyUnits(time: ${_this.time}, temperature2m: ${_this.temperature2m}, weatherCode: ${_this.weatherCode})';
 }
 
 
@@ -425,7 +438,7 @@ class _$HourlyUnitsCopyWithImpl<$Res>
 /// Create a copy of HourlyUnits
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? time = null,Object? temperature2m = null,Object? weatherCode = null,}) {
-  return _then(_self.copyWith(
+  return _then(HourlyUnits(
 time: null == time ? _self.time : time // ignore: cast_nullable_to_non_nullable
 as String,temperature2m: null == temperature2m ? _self.temperature2m : temperature2m // ignore: cast_nullable_to_non_nullable
 as String,weatherCode: null == weatherCode ? _self.weatherCode : weatherCode // ignore: cast_nullable_to_non_nullable
@@ -584,16 +597,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _HourlyUnits&&(identical(other.time, time) || other.time == time)&&(identical(other.temperature2m, temperature2m) || other.temperature2m == temperature2m)&&(identical(other.weatherCode, weatherCode) || other.weatherCode == weatherCode));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _HourlyUnits&&(identical(other.time, time) || other.time == time)&&(identical(other.temperature2m, temperature2m) || other.temperature2m == temperature2m)&&(identical(other.weatherCode, weatherCode) || other.weatherCode == weatherCode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,time,temperature2m,weatherCode);
+int get hashCode {
+    return Object.hash(runtimeType,time,temperature2m,weatherCode);
+}
 
 @override
 String toString() {
-  return 'HourlyUnits(time: $time, temperature2m: $temperature2m, weatherCode: $weatherCode)';
+    return 'HourlyUnits(time: $time, temperature2m: $temperature2m, weatherCode: $weatherCode)';
 }
 
 
@@ -650,16 +665,21 @@ $HourlyCopyWith<Hourly> get copyWith => _$HourlyCopyWithImpl<Hourly>(this as Hou
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Hourly&&const DeepCollectionEquality().equals(other.time, time)&&const DeepCollectionEquality().equals(other.temperature2m, temperature2m)&&const DeepCollectionEquality().equals(other.weatherCode, weatherCode));
+  final _this = this as Hourly;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Hourly&&const DeepCollectionEquality().equals(other.time, _this.time)&&const DeepCollectionEquality().equals(other.temperature2m, _this.temperature2m)&&const DeepCollectionEquality().equals(other.weatherCode, _this.weatherCode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(time),const DeepCollectionEquality().hash(temperature2m),const DeepCollectionEquality().hash(weatherCode));
+int get hashCode {
+  final _this = this as Hourly;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.time),const DeepCollectionEquality().hash(_this.temperature2m),const DeepCollectionEquality().hash(_this.weatherCode));
+}
 
 @override
 String toString() {
-  return 'Hourly(time: $time, temperature2m: $temperature2m, weatherCode: $weatherCode)';
+  final _this = this as Hourly;
+  return 'Hourly(time: ${_this.time}, temperature2m: ${_this.temperature2m}, weatherCode: ${_this.weatherCode})';
 }
 
 
@@ -688,7 +708,7 @@ class _$HourlyCopyWithImpl<$Res>
 /// Create a copy of Hourly
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? time = null,Object? temperature2m = null,Object? weatherCode = null,}) {
-  return _then(_self.copyWith(
+  return _then(Hourly(
 time: null == time ? _self.time : time // ignore: cast_nullable_to_non_nullable
 as List<String>,temperature2m: null == temperature2m ? _self.temperature2m : temperature2m // ignore: cast_nullable_to_non_nullable
 as List<double?>,weatherCode: null == weatherCode ? _self.weatherCode : weatherCode // ignore: cast_nullable_to_non_nullable
@@ -827,7 +847,7 @@ return $default(_that.time,_that.temperature2m,_that.weatherCode);case _:
 @JsonSerializable()
 
 class _Hourly implements Hourly {
-  const _Hourly({required final  List<String> time, @JsonKey(name: 'temperature_2m') required final  List<double?> temperature2m, @JsonKey(name: 'weather_code') required final  List<int?> weatherCode}): _time = time,_temperature2m = temperature2m,_weatherCode = weatherCode;
+  const _Hourly({required  List<String> time, @JsonKey(name: 'temperature_2m') required  List<double?> temperature2m, @JsonKey(name: 'weather_code') required  List<int?> weatherCode}): _time = time,_temperature2m = temperature2m,_weatherCode = weatherCode;
   factory _Hourly.fromJson(Map<String, dynamic> json) => _$HourlyFromJson(json);
 
  final  List<String> _time;
@@ -865,16 +885,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Hourly&&const DeepCollectionEquality().equals(other._time, _time)&&const DeepCollectionEquality().equals(other._temperature2m, _temperature2m)&&const DeepCollectionEquality().equals(other._weatherCode, _weatherCode));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Hourly&&const DeepCollectionEquality().equals(other.time, _time)&&const DeepCollectionEquality().equals(other.temperature2m, _temperature2m)&&const DeepCollectionEquality().equals(other.weatherCode, _weatherCode));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(_time),const DeepCollectionEquality().hash(_temperature2m),const DeepCollectionEquality().hash(_weatherCode));
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_time),const DeepCollectionEquality().hash(_temperature2m),const DeepCollectionEquality().hash(_weatherCode));
+}
 
 @override
 String toString() {
-  return 'Hourly(time: $time, temperature2m: $temperature2m, weatherCode: $weatherCode)';
+    return 'Hourly(time: $time, temperature2m: $temperature2m, weatherCode: $weatherCode)';
 }
 
 
@@ -931,16 +953,21 @@ $DailyUnitsCopyWith<DailyUnits> get copyWith => _$DailyUnitsCopyWithImpl<DailyUn
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DailyUnits&&(identical(other.time, time) || other.time == time)&&(identical(other.weatherCode, weatherCode) || other.weatherCode == weatherCode)&&(identical(other.temperature2mMax, temperature2mMax) || other.temperature2mMax == temperature2mMax)&&(identical(other.temperature2mMin, temperature2mMin) || other.temperature2mMin == temperature2mMin)&&(identical(other.sunrise, sunrise) || other.sunrise == sunrise)&&(identical(other.sunset, sunset) || other.sunset == sunset));
+  final _this = this as DailyUnits;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DailyUnits&&(identical(other.time, _this.time) || other.time == _this.time)&&(identical(other.weatherCode, _this.weatherCode) || other.weatherCode == _this.weatherCode)&&(identical(other.temperature2mMax, _this.temperature2mMax) || other.temperature2mMax == _this.temperature2mMax)&&(identical(other.temperature2mMin, _this.temperature2mMin) || other.temperature2mMin == _this.temperature2mMin)&&(identical(other.sunrise, _this.sunrise) || other.sunrise == _this.sunrise)&&(identical(other.sunset, _this.sunset) || other.sunset == _this.sunset));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,time,weatherCode,temperature2mMax,temperature2mMin,sunrise,sunset);
+int get hashCode {
+  final _this = this as DailyUnits;
+  return Object.hash(runtimeType,_this.time,_this.weatherCode,_this.temperature2mMax,_this.temperature2mMin,_this.sunrise,_this.sunset);
+}
 
 @override
 String toString() {
-  return 'DailyUnits(time: $time, weatherCode: $weatherCode, temperature2mMax: $temperature2mMax, temperature2mMin: $temperature2mMin, sunrise: $sunrise, sunset: $sunset)';
+  final _this = this as DailyUnits;
+  return 'DailyUnits(time: ${_this.time}, weatherCode: ${_this.weatherCode}, temperature2mMax: ${_this.temperature2mMax}, temperature2mMin: ${_this.temperature2mMin}, sunrise: ${_this.sunrise}, sunset: ${_this.sunset})';
 }
 
 
@@ -969,7 +996,7 @@ class _$DailyUnitsCopyWithImpl<$Res>
 /// Create a copy of DailyUnits
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? time = null,Object? weatherCode = null,Object? temperature2mMax = null,Object? temperature2mMin = null,Object? sunrise = null,Object? sunset = null,}) {
-  return _then(_self.copyWith(
+  return _then(DailyUnits(
 time: null == time ? _self.time : time // ignore: cast_nullable_to_non_nullable
 as String,weatherCode: null == weatherCode ? _self.weatherCode : weatherCode // ignore: cast_nullable_to_non_nullable
 as String,temperature2mMax: null == temperature2mMax ? _self.temperature2mMax : temperature2mMax // ignore: cast_nullable_to_non_nullable
@@ -1134,16 +1161,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DailyUnits&&(identical(other.time, time) || other.time == time)&&(identical(other.weatherCode, weatherCode) || other.weatherCode == weatherCode)&&(identical(other.temperature2mMax, temperature2mMax) || other.temperature2mMax == temperature2mMax)&&(identical(other.temperature2mMin, temperature2mMin) || other.temperature2mMin == temperature2mMin)&&(identical(other.sunrise, sunrise) || other.sunrise == sunrise)&&(identical(other.sunset, sunset) || other.sunset == sunset));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _DailyUnits&&(identical(other.time, time) || other.time == time)&&(identical(other.weatherCode, weatherCode) || other.weatherCode == weatherCode)&&(identical(other.temperature2mMax, temperature2mMax) || other.temperature2mMax == temperature2mMax)&&(identical(other.temperature2mMin, temperature2mMin) || other.temperature2mMin == temperature2mMin)&&(identical(other.sunrise, sunrise) || other.sunrise == sunrise)&&(identical(other.sunset, sunset) || other.sunset == sunset));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,time,weatherCode,temperature2mMax,temperature2mMin,sunrise,sunset);
+int get hashCode {
+    return Object.hash(runtimeType,time,weatherCode,temperature2mMax,temperature2mMin,sunrise,sunset);
+}
 
 @override
 String toString() {
-  return 'DailyUnits(time: $time, weatherCode: $weatherCode, temperature2mMax: $temperature2mMax, temperature2mMin: $temperature2mMin, sunrise: $sunrise, sunset: $sunset)';
+    return 'DailyUnits(time: $time, weatherCode: $weatherCode, temperature2mMax: $temperature2mMax, temperature2mMin: $temperature2mMin, sunrise: $sunrise, sunset: $sunset)';
 }
 
 
@@ -1203,16 +1232,21 @@ $DailyCopyWith<Daily> get copyWith => _$DailyCopyWithImpl<Daily>(this as Daily, 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Daily&&const DeepCollectionEquality().equals(other.time, time)&&const DeepCollectionEquality().equals(other.weatherCode, weatherCode)&&const DeepCollectionEquality().equals(other.temperature2mMax, temperature2mMax)&&const DeepCollectionEquality().equals(other.temperature2mMin, temperature2mMin)&&const DeepCollectionEquality().equals(other.sunrise, sunrise)&&const DeepCollectionEquality().equals(other.sunset, sunset));
+  final _this = this as Daily;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Daily&&const DeepCollectionEquality().equals(other.time, _this.time)&&const DeepCollectionEquality().equals(other.weatherCode, _this.weatherCode)&&const DeepCollectionEquality().equals(other.temperature2mMax, _this.temperature2mMax)&&const DeepCollectionEquality().equals(other.temperature2mMin, _this.temperature2mMin)&&const DeepCollectionEquality().equals(other.sunrise, _this.sunrise)&&const DeepCollectionEquality().equals(other.sunset, _this.sunset));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(time),const DeepCollectionEquality().hash(weatherCode),const DeepCollectionEquality().hash(temperature2mMax),const DeepCollectionEquality().hash(temperature2mMin),const DeepCollectionEquality().hash(sunrise),const DeepCollectionEquality().hash(sunset));
+int get hashCode {
+  final _this = this as Daily;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.time),const DeepCollectionEquality().hash(_this.weatherCode),const DeepCollectionEquality().hash(_this.temperature2mMax),const DeepCollectionEquality().hash(_this.temperature2mMin),const DeepCollectionEquality().hash(_this.sunrise),const DeepCollectionEquality().hash(_this.sunset));
+}
 
 @override
 String toString() {
-  return 'Daily(time: $time, weatherCode: $weatherCode, temperature2mMax: $temperature2mMax, temperature2mMin: $temperature2mMin, sunrise: $sunrise, sunset: $sunset)';
+  final _this = this as Daily;
+  return 'Daily(time: ${_this.time}, weatherCode: ${_this.weatherCode}, temperature2mMax: ${_this.temperature2mMax}, temperature2mMin: ${_this.temperature2mMin}, sunrise: ${_this.sunrise}, sunset: ${_this.sunset})';
 }
 
 
@@ -1241,7 +1275,7 @@ class _$DailyCopyWithImpl<$Res>
 /// Create a copy of Daily
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? time = null,Object? weatherCode = null,Object? temperature2mMax = null,Object? temperature2mMin = null,Object? sunrise = null,Object? sunset = null,}) {
-  return _then(_self.copyWith(
+  return _then(Daily(
 time: null == time ? _self.time : time // ignore: cast_nullable_to_non_nullable
 as List<String>,weatherCode: null == weatherCode ? _self.weatherCode : weatherCode // ignore: cast_nullable_to_non_nullable
 as List<int?>,temperature2mMax: null == temperature2mMax ? _self.temperature2mMax : temperature2mMax // ignore: cast_nullable_to_non_nullable
@@ -1383,7 +1417,7 @@ return $default(_that.time,_that.weatherCode,_that.temperature2mMax,_that.temper
 @JsonSerializable()
 
 class _Daily implements Daily {
-  const _Daily({required final  List<String> time, @JsonKey(name: 'weather_code') required final  List<int?> weatherCode, @JsonKey(name: 'temperature_2m_max') required final  List<double?> temperature2mMax, @JsonKey(name: 'temperature_2m_min') required final  List<double?> temperature2mMin, @JsonKey(name: 'sunrise') required final  List<String?> sunrise, @JsonKey(name: 'sunset') required final  List<String?> sunset}): _time = time,_weatherCode = weatherCode,_temperature2mMax = temperature2mMax,_temperature2mMin = temperature2mMin,_sunrise = sunrise,_sunset = sunset;
+  const _Daily({required  List<String> time, @JsonKey(name: 'weather_code') required  List<int?> weatherCode, @JsonKey(name: 'temperature_2m_max') required  List<double?> temperature2mMax, @JsonKey(name: 'temperature_2m_min') required  List<double?> temperature2mMin, @JsonKey(name: 'sunrise') required  List<String?> sunrise, @JsonKey(name: 'sunset') required  List<String?> sunset}): _time = time,_weatherCode = weatherCode,_temperature2mMax = temperature2mMax,_temperature2mMin = temperature2mMin,_sunrise = sunrise,_sunset = sunset;
   factory _Daily.fromJson(Map<String, dynamic> json) => _$DailyFromJson(json);
 
  final  List<String> _time;
@@ -1442,16 +1476,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Daily&&const DeepCollectionEquality().equals(other._time, _time)&&const DeepCollectionEquality().equals(other._weatherCode, _weatherCode)&&const DeepCollectionEquality().equals(other._temperature2mMax, _temperature2mMax)&&const DeepCollectionEquality().equals(other._temperature2mMin, _temperature2mMin)&&const DeepCollectionEquality().equals(other._sunrise, _sunrise)&&const DeepCollectionEquality().equals(other._sunset, _sunset));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Daily&&const DeepCollectionEquality().equals(other.time, _time)&&const DeepCollectionEquality().equals(other.weatherCode, _weatherCode)&&const DeepCollectionEquality().equals(other.temperature2mMax, _temperature2mMax)&&const DeepCollectionEquality().equals(other.temperature2mMin, _temperature2mMin)&&const DeepCollectionEquality().equals(other.sunrise, _sunrise)&&const DeepCollectionEquality().equals(other.sunset, _sunset));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(_time),const DeepCollectionEquality().hash(_weatherCode),const DeepCollectionEquality().hash(_temperature2mMax),const DeepCollectionEquality().hash(_temperature2mMin),const DeepCollectionEquality().hash(_sunrise),const DeepCollectionEquality().hash(_sunset));
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_time),const DeepCollectionEquality().hash(_weatherCode),const DeepCollectionEquality().hash(_temperature2mMax),const DeepCollectionEquality().hash(_temperature2mMin),const DeepCollectionEquality().hash(_sunrise),const DeepCollectionEquality().hash(_sunset));
+}
 
 @override
 String toString() {
-  return 'Daily(time: $time, weatherCode: $weatherCode, temperature2mMax: $temperature2mMax, temperature2mMin: $temperature2mMin, sunrise: $sunrise, sunset: $sunset)';
+    return 'Daily(time: $time, weatherCode: $weatherCode, temperature2mMax: $temperature2mMax, temperature2mMin: $temperature2mMin, sunrise: $sunrise, sunset: $sunset)';
 }
 
 

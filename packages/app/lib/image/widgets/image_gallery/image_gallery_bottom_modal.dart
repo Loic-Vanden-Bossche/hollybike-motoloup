@@ -4,7 +4,8 @@
 */
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:hollybike/shared/widgets/report_button.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_event.dart';
@@ -62,7 +63,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
         }
 
         if (state is DownloadImageSuccess) {
-          Toast.showSuccessToast(context, 'Image téléchargée');
+          Toast.showSuccessToast(context, 'Téléchargement de la photo lancé.');
         }
 
         if (state is EventImageDetailsLoadFailure) {
@@ -79,6 +80,8 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
             _buildMetaRow(context),
             const SizedBox(height: 10),
             _buildActions(context),
+            if (!_isImageOwner)
+              ReportButton(kind: 'photo', target: widget.image.id, label: 'Signaler cette photo'),
             const SizedBox(height: 10),
             _buildDetailsPanel(context),
           ],

@@ -24,10 +24,6 @@ resource "kubernetes_deployment_v1" "frontend" {
       }
 
       spec {
-        image_pull_secrets {
-          name = var.docker_secret_name
-        }
-
         container {
           name              = "frontend"
           image             = var.image

@@ -25,6 +25,18 @@ variable "database_password" {
   sensitive   = true
 }
 
+variable "database_storage_class" {
+  description = "Storage class used for PostgreSQL data"
+  type        = string
+  default     = "local-path"
+}
+
+variable "postgres_image" {
+  description = "PostgreSQL container image"
+  type        = string
+  default     = "postgres:17.7-alpine"
+}
+
 variable "mapbox_public_access_token_secret" {
   description = "Mapbox public access token secret"
   type        = string
@@ -68,6 +80,24 @@ variable "storage_s3_username" {
   sensitive   = true
 }
 
+variable "storage_s3_storage_class" {
+  description = "Storage class used for MinIO bucket data"
+  type        = string
+  default     = "local-path-hdd2"
+}
+
+variable "minio_image" {
+  description = "MinIO server container image"
+  type        = string
+  default     = "minio/minio:RELEASE.2025-09-07T16-13-09Z"
+}
+
+variable "minio_mc_image" {
+  description = "MinIO client container image"
+  type        = string
+  default     = "minio/mc:RELEASE.2025-08-13T08-35-41Z"
+}
+
 variable "kubeconfig_path" {
   description = "Path to kubeconfig file"
   type        = string
@@ -95,4 +125,28 @@ variable "frontend_subdomain" {
 variable "repository_name" {
   description = "GitHub repository name"
   type        = string
+}
+
+variable "action_runner_image" {
+  description = "Container image used by GitHub Actions runner pods"
+  type        = string
+  default     = "ghcr.io/actions/actions-runner:2.339.1"
+}
+
+variable "action_runner_chart_version" {
+  description = "Version of the GitHub Actions runner scale-set Helm chart"
+  type        = string
+  default     = "0.14.2"
+}
+
+variable "action_runner_github_config_secret" {
+  description = "Existing ARC GitHub authentication secret in the actions-runner namespace"
+  type        = string
+  default     = "chbrx-runner-gha-rs-github-secret"
+}
+
+variable "action_runner_docker_secret" {
+  description = "Existing image-pull secret in the actions-runner namespace"
+  type        = string
+  default     = "ghcr-creds"
 }

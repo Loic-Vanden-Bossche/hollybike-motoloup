@@ -853,6 +853,18 @@ class UserTest : IntegrationSpec({
 	}
 
 	context("User meta-data") {
+		test("Should expose the journey sort columns on the profile list route") {
+			onPremiseTestApp {
+				it.get("/api/user-journeys/user/${UserStore.user1.id}/meta-data") {
+					auth(UserStore.admin1)
+				}.apply {
+					status shouldBe HttpStatusCode.OK
+					val columns = body<Map<String, String>>()
+					columns.keys.containsAll(listOf("avg_speed", "max_speed", "total_distance", "total_time")) shouldBe true
+				}
+			}
+		}
+
 		test("Should get user meta-data") {
 			onPremiseTestApp {
 				it.get("/api/users/meta-data") {

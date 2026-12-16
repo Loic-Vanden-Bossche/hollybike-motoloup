@@ -6,8 +6,10 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/widgets/account_link.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_bloc.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_event.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_state.dart';
@@ -266,6 +268,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                         context,
                                         currentProfile.email,
                                       ),
+                                      if (context.read<AuthBloc>().state.authSession?.host
+                                          case final String host) ...[
+                                        AccountLink(host: host),
+                                        AccountLink(host: host, delete: true),
+                                      ],
                                     ],
                                   ),
                                 ),

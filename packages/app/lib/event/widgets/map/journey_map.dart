@@ -8,7 +8,7 @@ import 'dart:developer';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_map_images/event_map_images_bloc.dart';
 import 'package:hollybike/event/bloc/event_map_images/event_map_images_state.dart';
@@ -122,10 +122,10 @@ class _JourneyMapState extends State<JourneyMap> {
 
           await Future.wait([
             if (geoJsonRaw != null)
-              map.style.addSource(
+              map.addSource(
                 GeoJsonSource(id: 'tracks', data: geoJsonRaw),
               ),
-            map.style.setLights(
+            map.setLights(
               AmbientLight(id: 'ambient-light', intensity: isDark ? 0.5 : 1),
               DirectionalLight(
                 castShadows: true,
@@ -136,7 +136,7 @@ class _JourneyMapState extends State<JourneyMap> {
                 direction: [0, 90],
               ),
             ),
-            map.style.addLayerAt(
+            map.addLayer(
               LineLayer(
                 id: 'tracks-layer',
                 sourceId: 'tracks',
@@ -336,16 +336,16 @@ class _JourneyMapState extends State<JourneyMap> {
 
   Future<void> _initHeatmap(MapboxMap map) async {
     try {
-      await map.style.addSource(
+      await map.addSource(
         GeoJsonSource(id: _heatmapSourceId, data: _emptyGeoJson),
       );
 
-      await map.style.addLayer(
+      await map.addLayer(
         HeatmapLayer(id: _heatmapLayerId, sourceId: _heatmapSourceId),
       );
 
       // Color ramp: transparent → teal → warm yellow → orange
-      await map.style.setStyleLayerProperty(
+      await map.setStyleLayerProperty(
         _heatmapLayerId,
         'heatmap-color',
         jsonEncode([
@@ -366,7 +366,7 @@ class _JourneyMapState extends State<JourneyMap> {
       );
 
       // Radius grows with zoom
-      await map.style.setStyleLayerProperty(
+      await map.setStyleLayerProperty(
         _heatmapLayerId,
         'heatmap-radius',
         jsonEncode([
@@ -383,7 +383,7 @@ class _JourneyMapState extends State<JourneyMap> {
       );
 
       // Fade out heatmap as you zoom in (individual pins take over)
-      await map.style.setStyleLayerProperty(
+      await map.setStyleLayerProperty(
         _heatmapLayerId,
         'heatmap-opacity',
         jsonEncode([
@@ -399,14 +399,14 @@ class _JourneyMapState extends State<JourneyMap> {
         ]),
       );
 
-      await map.style.setStyleLayerProperty(
+      await map.setStyleLayerProperty(
         _heatmapLayerId,
         'heatmap-intensity',
         1.2,
       );
 
       _heatmapSource =
-          await map.style.getSource(_heatmapSourceId) as GeoJsonSource?;
+          await map.getSource(_heatmapSourceId) as GeoJsonSource?;
     } catch (e) {
       log('Error initialising heatmap', error: e);
     }

@@ -3,6 +3,10 @@ name: Infrastructure
 on:
   workflow_call:
     inputs:
+      version:
+        description: "Container tag built by the calling release"
+        required: true
+        type: string
       externall_call:
         description: "Whether this run is triggered from another workflow"
         required: false
@@ -39,6 +43,9 @@ on:
       KUBE_CONFIG:
         description: "Kubernetes config (base64)"
         required: true
+      HOLLYBIKE_DEPLOY_CONFIG:
+        description: "Optional namespace-scoped config for application-only deployments (base64)"
+        required: false
   pull_request:
     branches:
       - main
@@ -59,7 +66,7 @@ concurrency:
 env:
   CI: true
   TF_IN_AUTOMATION: true
-  MOON_VERSION: "2.1.1"
+  MOON_VERSION: "2.6.10"
   AWS_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
   AWS_SECRET_ACCESS_KEY: ${{ secrets.SCW_SECRET_KEY }}
   REGISTRY: ghcr.io
@@ -81,7 +88,8 @@ defaults:
 jobs:
   deploy:
     name: Terraform Deploy
-    runs-on: self-hosted
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    runs-on: hollybike-runner
     permissions:
       actions: write
       contents: read
@@ -90,29 +98,46 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Decode kube config
+        env:
+          KUBE_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG || secrets.KUBE_CONFIG }}
+          APPLICATION_ONLY: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG != '' }}
         run: |
+          umask 077
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 --decode > ~/.kube/config
+          printf '%s' "$KUBE_CONFIG" | base64 --decode > ~/.kube/config
+          if [[ "$APPLICATION_ONLY" == true ]]; then
+            # Keep Helm and the shared ARC namespace outside application credentials.
+            echo 'TF_CLI_ARGS_plan=-target=module.backend -target=module.frontend -target=module.database -target=module.s3' >> "$GITHUB_ENV"
+            # A scoped release must preserve the live credentials, including signing keys.
+            cat > packages/infrastructure/k8s/backend/release_override.tf <<'EOF'
+          resource "kubernetes_secret_v1" "backend_env" {
+            lifecycle {
+              ignore_changes = [data]
+            }
+          }
+          EOF
+          fi
 
       - name: Set up Node.js for GitHub JavaScript actions
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '26'
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: "1.3.10"
+          bun-version: "1.4.5"
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: 1.14.7
+          terraform_version: 1.17.3
+          terraform_wrapper: false
 
       - name: Terraform format check
         id: fmt
@@ -122,96 +147,50 @@ jobs:
         id: validate
         run: bunx @moonrepo/cli@${{ env.MOON_VERSION }} run infrastructure:validate
 
-      - name: Normalize image names
-        id: image-names
-        run: |
-          echo "frontend=$(echo "${{ env.FRONTEND_IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
-          echo "backend=$(echo "${{ env.BACKEND_IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
-
-      - name: Get latest frontend image tag
-        id: frontend-image-version
-        working-directory: .github/scripts
+      - name: Select the release images
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          chmod +x get-latest-tag.sh
-          package_name="$(echo "${{ steps.image-names.outputs.frontend }}" | cut -d'/' -f2)"
-          echo "tag=$(./get-latest-tag.sh "$package_name")" >> "$GITHUB_OUTPUT"
+          # Infrastructure-only pushes keep the last published release.
+          version="$RELEASE_VERSION"
+          if [[ -z "$version" ]]; then
+            version=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/latest" | jq -er .tag_name)
+          fi
+          [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "TF_VAR_frontend_image=$REGISTRY/${FRONTEND_IMAGE_NAME,,}:$version" >> "$GITHUB_ENV"
+          echo "TF_VAR_backend_image=$REGISTRY/${BACKEND_IMAGE_NAME,,}:$version" >> "$GITHUB_ENV"
 
-      - name: Get latest backend image tag
-        id: backend-image-version
-        working-directory: .github/scripts
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Plan and reject resource deletions or replacements
+        working-directory: packages/infrastructure/k8s
         run: |
-          chmod +x get-latest-tag.sh
-          package_name="$(echo "${{ steps.image-names.outputs.backend }}" | cut -d'/' -f2)"
-          echo "tag=$(./get-latest-tag.sh "$package_name")" >> "$GITHUB_OUTPUT"
-
-      - name: Terraform plan
-        id: plan
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          TF_VAR_frontend_image: ${{ env.REGISTRY }}/${{ steps.image-names.outputs.frontend }}:${{ steps.frontend-image-version.outputs.tag }}
-          TF_VAR_backend_image: ${{ env.REGISTRY }}/${{ steps.image-names.outputs.backend }}:${{ steps.backend-image-version.outputs.tag }}
-        run: |
-          set +e
-          PLAN_OUTPUT=$(bunx @moonrepo/cli@${{ env.MOON_VERSION }} run infrastructure:plan 2>&1)
-          STATUS=$?
-          echo "stdout<<EOF" >> "$GITHUB_OUTPUT"
-          echo "$PLAN_OUTPUT" >> "$GITHUB_OUTPUT"
-          echo "EOF" >> "$GITHUB_OUTPUT"
-          exit $STATUS
-
-      - name: Comment plan on pull request
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v8
-        env:
-          PLAN: ${{ steps.plan.outputs.stdout }}
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const output = `#### Terraform Format: \`${{ steps.fmt.outcome }}\`
-            #### Terraform Validate: \`${{ steps.validate.outcome }}\`
-            #### Terraform Plan: \`${{ steps.plan.outcome }}\`
-
-            <details><summary>Show Plan</summary>
-
-            \`\`\`terraform
-            ${process.env.PLAN}
-            \`\`\`
-
-            </details>
-
-            *Actor: @${{ github.actor }}, Event: \`${{ github.event_name }}\`*`;
-
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: output
-            });
-
-      - name: Fail when Terraform plan fails
-        if: github.event_name == 'pull_request' && steps.plan.outcome == 'failure'
-        run: exit 1
+          terraform plan -input=false -no-color -out="$RUNNER_TEMP/deploy.tfplan" > "$RUNNER_TEMP/plan.log"
+          terraform show -json "$RUNNER_TEMP/deploy.tfplan" | jq -r '
+            .resource_changes[]? | select(.change.actions != ["no-op"]) |
+            [.address, (.change.actions | join(","))] | @tsv' | tee "$RUNNER_TEMP/changes.tsv"
+          cat "$RUNNER_TEMP/changes.tsv" >> "$GITHUB_STEP_SUMMARY"
+          if grep -qE '[[:space:],]delete(,|$)' "$RUNNER_TEMP/changes.tsv"; then
+            echo "::error::Refusing to delete or replace resources."
+            exit 1
+          fi
+          if [[ -n "${TF_CLI_ARGS_plan:-}" ]]; then
+            awk -F '\t' '$1 !~ /^module\.(frontend|backend)\.kubernetes_deployment_v1\.(frontend|backend)$/ || $2 != "update" {exit 1}' "$RUNNER_TEMP/changes.tsv"
+          fi
 
       - name: Terraform apply
         if: inputs.externall_call || (github.ref == 'refs/heads/main' && github.event_name == 'push')
-        env:
-          TF_VAR_frontend_image: ${{ env.REGISTRY }}/${{ steps.image-names.outputs.frontend }}:${{ steps.frontend-image-version.outputs.tag }}
-          TF_VAR_backend_image: ${{ env.REGISTRY }}/${{ steps.image-names.outputs.backend }}:${{ steps.backend-image-version.outputs.tag }}
-        run: bunx @moonrepo/cli@${{ env.MOON_VERSION }} run infrastructure:deploy
+        working-directory: packages/infrastructure/k8s
+        run: terraform apply -input=false -no-color "$RUNNER_TEMP/deploy.tfplan"
 
       - name: Request run cancellation
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh api -X POST "/repos/${{ github.repository }}/actions/workflows/cancel-on-job-failure.yml/dispatches" \
-            -f ref="${{ github.event.repository.default_branch }}" \
-            -f inputs[run_id]="${{ github.run_id }}"
+          curl -fsSL -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/workflows/cancel-on-job-failure.yml/dispatches" \
+            -d "$(jq -cn --arg ref '${{ github.event.repository.default_branch }}' --arg id "$GITHUB_RUN_ID" '{ref:$ref, inputs:{run_id:$id}}')"
 
 
 

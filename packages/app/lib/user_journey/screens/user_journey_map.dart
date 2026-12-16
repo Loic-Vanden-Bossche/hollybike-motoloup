@@ -11,7 +11,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' hide Visibility;
+import 'package:material_ui/material_ui.dart' hide Visibility;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/shared/types/geojson.dart';
 import 'package:hollybike/shared/utils/waiter.dart';
@@ -220,7 +220,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                   );
 
           await Future.wait([
-            map.style.setLights(
+            map.setLights(
               AmbientLight(id: 'ambient-light', intensity: isDark ? 0.5 : 1),
               DirectionalLight(
                 castShadows: true,
@@ -231,7 +231,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                 direction: [0, 90],
               ),
             ),
-            map.style.addLayerAt(
+            map.addLayer(
               FillExtrusionLayer(
                 id: '3d-buildings',
                 sourceId: 'composite',
@@ -259,7 +259,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
               ),
               buildingLayerPosition,
             ),
-            map.style.addSource(
+            map.addSource(
               GeoJsonSource(
                 id: _metricSourceId,
                 data: _emptyFeatureCollection(),
@@ -267,7 +267,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                 lineMetrics: true,
               ),
             ),
-            map.style.addLayerAt(
+            map.addLayer(
               LineLayer(
                 id: _metricLayerId,
                 sourceId: _metricSourceId,
@@ -287,7 +287,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
           ]);
 
           _metricSource =
-              await map.style.getSource(_metricSourceId) as GeoJsonSource?;
+              await map.getSource(_metricSourceId) as GeoJsonSource?;
 
           _trackAnnotationManager ??= await map.annotations
               .createPolylineAnnotationManager(below: labelLayerId);
@@ -361,7 +361,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
   }
 
   Future<String?> _resolveFirstTextSymbolLayerId(MapboxMap map) async {
-    final layers = await map.style.getStyleLayers();
+    final layers = await map.getStyleLayers();
 
     for (final layer in layers) {
       if (layer == null || layer.type != 'symbol') {
@@ -369,7 +369,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
       }
 
       try {
-        final textField = await map.style.getStyleLayerProperty(
+        final textField = await map.getStyleLayerProperty(
           layer.id,
           'text-field',
         );
@@ -466,13 +466,13 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
     await metricSource.updateGeoJSON(
       metric?.gradientSourceData ?? _emptyFeatureCollection(),
     );
-    await map.style.setStyleLayerProperty(
+    await map.setStyleLayerProperty(
       _metricLayerId,
       'visibility',
       metric == null ? 'none' : 'visible',
     );
     if (metric != null) {
-      await map.style.setStyleLayerProperty(
+      await map.setStyleLayerProperty(
         _metricLayerId,
         'line-gradient',
         metric.gradientExpression,

@@ -1,12 +1,12 @@
 tasks:
   lint:
-    command: "./gradlew help --warning-mode all --no-daemon"
+    script: "./gradlew help --warning-mode all --no-daemon"
 
   build:
-    command: "./gradlew build --project-prop=is_on_premise=true --no-daemon"
+    script: "./gradlew build --project-prop=is_on_premise=true --no-daemon"
 
   test:
-    command: "./gradlew test --project-prop=is_on_premise=true --no-daemon"
+    script: "./gradlew test --project-prop=is_on_premise=true --no-daemon"
 
   package:
     script: "./gradlew nativeCompile --project-prop=image_name=${IMAGE_NAME:-hollybike_server} --no-daemon"

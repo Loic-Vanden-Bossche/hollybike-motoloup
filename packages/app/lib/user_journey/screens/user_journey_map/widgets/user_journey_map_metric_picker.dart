@@ -36,7 +36,7 @@ class _MetricPicker extends StatelessWidget {
     );
     final dropdownMetrics = [
       ...primaryMetrics,
-      if (selectedHiddenMetric != null) selectedHiddenMetric,
+      ?selectedHiddenMetric,
     ];
 
     return Theme(

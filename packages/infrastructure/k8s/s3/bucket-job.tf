@@ -18,7 +18,7 @@ resource "kubernetes_job_v1" "create_minio_bucket" {
 
         container {
           name  = "mc"
-          image = "minio/mc:latest"
+          image = var.mc_image
 
           command = ["/bin/sh", "-c"]
           args = [

@@ -4,8 +4,9 @@
 */
 import 'dart:ui';
 
+import 'package:hollybike/shared/widgets/report_button.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture.dart';
@@ -123,6 +124,8 @@ class ProfileBanner extends StatelessWidget {
                               scheme: scheme,
                             )
                           : const SizedBox(width: 36),
+                      if (!canEdit)
+                        ReportButton(kind: 'user', target: profile.id, label: 'Signaler ce profil'),
                       onSettings != null
                           ? _NavButton(
                               icon: Icons.settings_rounded,

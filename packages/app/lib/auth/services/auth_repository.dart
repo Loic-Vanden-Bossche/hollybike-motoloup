@@ -20,10 +20,9 @@ class AuthRepository {
   ValueStream<AuthSession?> get connectedStream => _connectedSession.stream;
 
   AuthRepository({
-    required AuthApi authApi,
-    required AuthPersistence authPersistence,
-  }) : _authPersistence = authPersistence,
-       _authApi = authApi;
+    required this._authApi,
+    required this._authPersistence,
+  });
 
   set connected(AuthSession? session) => _connectedSession.add(session);
 

@@ -12,10 +12,9 @@ _EventParticipation _$EventParticipationFromJson(Map<String, dynamic> json) =>
       isImagesPublic: json['isImagesPublic'] as bool,
       role: $enumDecode(_$EventRoleEnumMap, json['role']),
       joinedDateTime: DateTime.parse(json['joinedDateTime'] as String),
-      journey:
-          json['journey'] == null
-              ? null
-              : UserJourney.fromJson(json['journey'] as Map<String, dynamic>),
+      journey: json['journey'] == null
+          ? null
+          : UserJourney.fromJson(json['journey'] as Map<String, dynamic>),
       stepJourneys:
           (json['stepJourneys'] as List<dynamic>?)
               ?.map(

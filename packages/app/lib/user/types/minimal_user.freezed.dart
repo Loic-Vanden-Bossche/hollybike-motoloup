@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'minimal_user.dart';
@@ -9,6 +9,7 @@ part of 'minimal_user.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -27,23 +28,29 @@ $MinimalUserCopyWith<MinimalUser> get copyWith => _$MinimalUserCopyWithImpl<Mini
 
 @override
 void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+  final _this = this as MinimalUser;
   properties
     ..add(DiagnosticsProperty('type', 'MinimalUser'))
-    ..add(DiagnosticsProperty('id', id))..add(DiagnosticsProperty('username', username))..add(DiagnosticsProperty('scope', scope))..add(DiagnosticsProperty('status', status))..add(DiagnosticsProperty('profilePicture', profilePicture))..add(DiagnosticsProperty('profilePictureKey', profilePictureKey))..add(DiagnosticsProperty('role', role));
+    ..add(DiagnosticsProperty('id', _this.id))..add(DiagnosticsProperty('username', _this.username))..add(DiagnosticsProperty('scope', _this.scope))..add(DiagnosticsProperty('status', _this.status))..add(DiagnosticsProperty('profilePicture', _this.profilePicture))..add(DiagnosticsProperty('profilePictureKey', _this.profilePictureKey))..add(DiagnosticsProperty('role', _this.role));
 }
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MinimalUser&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.status, status) || other.status == status)&&(identical(other.profilePicture, profilePicture) || other.profilePicture == profilePicture)&&(identical(other.profilePictureKey, profilePictureKey) || other.profilePictureKey == profilePictureKey)&&(identical(other.role, role) || other.role == role));
+  final _this = this as MinimalUser;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MinimalUser&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.username, _this.username) || other.username == _this.username)&&(identical(other.scope, _this.scope) || other.scope == _this.scope)&&(identical(other.status, _this.status) || other.status == _this.status)&&(identical(other.profilePicture, _this.profilePicture) || other.profilePicture == _this.profilePicture)&&(identical(other.profilePictureKey, _this.profilePictureKey) || other.profilePictureKey == _this.profilePictureKey)&&(identical(other.role, _this.role) || other.role == _this.role));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,scope,status,profilePicture,profilePictureKey,role);
+int get hashCode {
+  final _this = this as MinimalUser;
+  return Object.hash(runtimeType,_this.id,_this.username,_this.scope,_this.status,_this.profilePicture,_this.profilePictureKey,_this.role);
+}
 
 @override
 String toString({ DiagnosticLevel minLevel = DiagnosticLevel.info }) {
-  return 'MinimalUser(id: $id, username: $username, scope: $scope, status: $status, profilePicture: $profilePicture, profilePictureKey: $profilePictureKey, role: $role)';
+  final _this = this as MinimalUser;
+  return 'MinimalUser(id: ${_this.id}, username: ${_this.username}, scope: ${_this.scope}, status: ${_this.status}, profilePicture: ${_this.profilePicture}, profilePictureKey: ${_this.profilePictureKey}, role: ${_this.role})';
 }
 
 
@@ -72,7 +79,7 @@ class _$MinimalUserCopyWithImpl<$Res>
 /// Create a copy of MinimalUser
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? username = null,Object? scope = null,Object? status = null,Object? profilePicture = freezed,Object? profilePictureKey = freezed,Object? role = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(MinimalUser(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,username: null == username ? _self.username : username // ignore: cast_nullable_to_non_nullable
 as String,scope: null == scope ? _self.scope : scope // ignore: cast_nullable_to_non_nullable
@@ -238,23 +245,25 @@ Map<String, dynamic> toJson() {
 }
 @override
 void debugFillProperties(DiagnosticPropertiesBuilder properties) {
-  properties
+    properties
     ..add(DiagnosticsProperty('type', 'MinimalUser'))
     ..add(DiagnosticsProperty('id', id))..add(DiagnosticsProperty('username', username))..add(DiagnosticsProperty('scope', scope))..add(DiagnosticsProperty('status', status))..add(DiagnosticsProperty('profilePicture', profilePicture))..add(DiagnosticsProperty('profilePictureKey', profilePictureKey))..add(DiagnosticsProperty('role', role));
 }
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _MinimalUser&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.status, status) || other.status == status)&&(identical(other.profilePicture, profilePicture) || other.profilePicture == profilePicture)&&(identical(other.profilePictureKey, profilePictureKey) || other.profilePictureKey == profilePictureKey)&&(identical(other.role, role) || other.role == role));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _MinimalUser&&(identical(other.id, id) || other.id == id)&&(identical(other.username, username) || other.username == username)&&(identical(other.scope, scope) || other.scope == scope)&&(identical(other.status, status) || other.status == status)&&(identical(other.profilePicture, profilePicture) || other.profilePicture == profilePicture)&&(identical(other.profilePictureKey, profilePictureKey) || other.profilePictureKey == profilePictureKey)&&(identical(other.role, role) || other.role == role));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,username,scope,status,profilePicture,profilePictureKey,role);
+int get hashCode {
+    return Object.hash(runtimeType,id,username,scope,status,profilePicture,profilePictureKey,role);
+}
 
 @override
 String toString({ DiagnosticLevel minLevel = DiagnosticLevel.info }) {
-  return 'MinimalUser(id: $id, username: $username, scope: $scope, status: $status, profilePicture: $profilePicture, profilePictureKey: $profilePictureKey, role: $role)';
+    return 'MinimalUser(id: $id, username: $username, scope: $scope, status: $status, profilePicture: $profilePicture, profilePictureKey: $profilePictureKey, role: $role)';
 }
 
 

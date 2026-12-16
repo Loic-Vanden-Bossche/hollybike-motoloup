@@ -5,11 +5,12 @@
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
+import 'package:hollybike/auth/widgets/account_link.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 
 // Catppuccin blob accent colors — identical to Hud / LoginScreen constants
@@ -483,7 +484,17 @@ class _SignupScreenState extends State<SignupScreen>
           ),
           const SizedBox(height: 28),
 
-          // Submit
+          AccountLink(host: context.routeData.queryParams.getString('host')),
+          FormField<bool>(
+            initialValue: false,
+            validator: (accepted) => accepted == true ? null : 'Acceptez les CGU pour vous inscrire.',
+            builder: (field) => CheckboxListTile(
+              value: field.value,
+              onChanged: field.didChange,
+              title: const Text('J’accepte les conditions d’utilisation et les règles de publication.'),
+              subtitle: field.hasError ? Text(field.errorText!, style: TextStyle(color: scheme.error)) : null,
+            ),
+          ),
           _buildSubmitButton(context),
         ],
       ),

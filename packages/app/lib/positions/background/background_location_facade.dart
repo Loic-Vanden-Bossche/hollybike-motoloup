@@ -12,7 +12,6 @@ import 'background_location_shim.dart';
 class BackgroundLocationFacade {
   static const _fgsControl = MethodChannel('com.hollybike/fgs_control');
   static const _uiBridge = MethodChannel('com.hollybike/location_bridge');
-  static const _prefsKeyRunning = 'bg_location_running';
   static const _prefsKeyEventId = 'tracking_event_id';
   static const _methodPosition = 'position';
 
@@ -34,7 +33,7 @@ class BackgroundLocationFacade {
 
   Future<void> start(int eventId, AuthSession session) async {
     await _ensureNotificationPermission();
-    await _ensureLocationPermissionForTracking();
+    await _ensureForegroundLocationPermission();
     await _ensureLocationServicesEnabled();
 
     final prefs = await SharedPreferences.getInstance();
@@ -47,19 +46,28 @@ class BackgroundLocationFacade {
       'deviceId': session.deviceId,
       'eventId': eventId,
     });
-
-    await prefs.setBool(_prefsKeyRunning, true);
+    // Android may still be resuming the activity after a permission dialog.
+    if (!await _waitForService(true)) {
+      await stop(); // Cancel a pending start too. Never start tracking later.
+      throw TimeoutException('Tracking service did not start');
+    }
   }
 
   Future<void> stop() async {
-    final prefs = await SharedPreferences.getInstance();
     await _fgsControl.invokeMethod('stopLocation');
-    await prefs.setBool(_prefsKeyRunning, false);
+    await _waitForService(false);
+  }
+
+  Future<bool> _waitForService(bool expected) async {
+    for (var attempt = 0; attempt < 50; attempt++) {
+      if (await isTrackingRunning() == expected) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return await isTrackingRunning() == expected;
   }
 
   Future<bool> isTrackingRunning() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_prefsKeyRunning) ?? false;
+    return await _fgsControl.invokeMethod<bool>('isTracking') ?? false;
   }
 
   Future<void> _ensureLocationServicesEnabled() async {
@@ -68,24 +76,10 @@ class BackgroundLocationFacade {
     }
   }
 
-  Future<void> _ensureLocationPermissionForTracking() async {
-    await _ensureForegroundLocationPermission();
-    await _ensureBackgroundLocationPermission();
-  }
-
   Future<void> _ensureForegroundLocationPermission() async {
-    final hasForeground =
-        await Permission.locationWhenInUse.isGranted ||
-        await Permission.location.isGranted;
-    if (hasForeground) {
-      return;
-    }
+    if (await Permission.locationWhenInUse.isGranted) return;
 
-    var status = await Permission.locationWhenInUse.request();
-    if (!status.isGranted) {
-      status = await Permission.location.request();
-    }
-
+    final status = await Permission.locationWhenInUse.request();
     if (status.isPermanentlyDenied) {
       throw Exception(
         'Location permission permanently denied. Enable it in app settings.',
@@ -95,29 +89,6 @@ class BackgroundLocationFacade {
     if (!status.isGranted) {
       throw Exception('Foreground location permission denied');
     }
-  }
-
-  Future<void> _ensureBackgroundLocationPermission() async {
-    if (!Platform.isAndroid) {
-      return;
-    }
-
-    if (await Permission.locationAlways.isGranted) {
-      return;
-    }
-
-    final status = await Permission.locationAlways.request();
-    if (status.isGranted) {
-      return;
-    }
-
-    if (status.isPermanentlyDenied) {
-      throw Exception(
-        'Background location permission permanently denied. Enable "Allow all the time" in app settings.',
-      );
-    }
-
-    throw Exception('Background location permission denied');
   }
 
   Future<void> _ensureNotificationPermission() async {

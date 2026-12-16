@@ -4,7 +4,7 @@
 */
 
 import 'package:bloc/bloc.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 
 import '../background/notif_facade.dart';

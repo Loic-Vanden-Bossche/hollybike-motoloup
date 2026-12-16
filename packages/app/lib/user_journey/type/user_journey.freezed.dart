@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'user_journey.dart';
@@ -9,6 +9,7 @@ part of 'user_journey.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $UserJourneyCopyWith<UserJourney> get copyWith => _$UserJourneyCopyWithImpl<User
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserJourney&&(identical(other.id, id) || other.id == id)&&(identical(other.file, file) || other.file == file)&&(identical(other.name, name) || other.name == name)&&(identical(other.avgSpeed, avgSpeed) || other.avgSpeed == avgSpeed)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss)&&(identical(other.totalTime, totalTime) || other.totalTime == totalTime)&&(identical(other.maxSpeed, maxSpeed) || other.maxSpeed == maxSpeed)&&(identical(other.avgGForce, avgGForce) || other.avgGForce == avgGForce)&&(identical(other.maxGForce, maxGForce) || other.maxGForce == maxGForce)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.eventName, eventName) || other.eventName == eventName)&&(identical(other.stepName, stepName) || other.stepName == stepName)&&const DeepCollectionEquality().equals(other.isBetterThan, isBetterThan));
+  final _this = this as UserJourney;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is UserJourney&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.file, _this.file) || other.file == _this.file)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.avgSpeed, _this.avgSpeed) || other.avgSpeed == _this.avgSpeed)&&(identical(other.totalDistance, _this.totalDistance) || other.totalDistance == _this.totalDistance)&&(identical(other.minElevation, _this.minElevation) || other.minElevation == _this.minElevation)&&(identical(other.maxElevation, _this.maxElevation) || other.maxElevation == _this.maxElevation)&&(identical(other.totalElevationGain, _this.totalElevationGain) || other.totalElevationGain == _this.totalElevationGain)&&(identical(other.totalElevationLoss, _this.totalElevationLoss) || other.totalElevationLoss == _this.totalElevationLoss)&&(identical(other.totalTime, _this.totalTime) || other.totalTime == _this.totalTime)&&(identical(other.maxSpeed, _this.maxSpeed) || other.maxSpeed == _this.maxSpeed)&&(identical(other.avgGForce, _this.avgGForce) || other.avgGForce == _this.avgGForce)&&(identical(other.maxGForce, _this.maxGForce) || other.maxGForce == _this.maxGForce)&&(identical(other.createdAt, _this.createdAt) || other.createdAt == _this.createdAt)&&(identical(other.eventName, _this.eventName) || other.eventName == _this.eventName)&&(identical(other.stepName, _this.stepName) || other.stepName == _this.stepName)&&const DeepCollectionEquality().equals(other.isBetterThan, _this.isBetterThan));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,file,name,avgSpeed,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss,totalTime,maxSpeed,avgGForce,maxGForce,createdAt,eventName,stepName,const DeepCollectionEquality().hash(isBetterThan));
+int get hashCode {
+  final _this = this as UserJourney;
+  return Object.hash(runtimeType,_this.id,_this.file,_this.name,_this.avgSpeed,_this.totalDistance,_this.minElevation,_this.maxElevation,_this.totalElevationGain,_this.totalElevationLoss,_this.totalTime,_this.maxSpeed,_this.avgGForce,_this.maxGForce,_this.createdAt,_this.eventName,_this.stepName,const DeepCollectionEquality().hash(_this.isBetterThan));
+}
 
 @override
 String toString() {
-  return 'UserJourney(id: $id, file: $file, name: $name, avgSpeed: $avgSpeed, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss, totalTime: $totalTime, maxSpeed: $maxSpeed, avgGForce: $avgGForce, maxGForce: $maxGForce, createdAt: $createdAt, eventName: $eventName, stepName: $stepName, isBetterThan: $isBetterThan)';
+  final _this = this as UserJourney;
+  return 'UserJourney(id: ${_this.id}, file: ${_this.file}, name: ${_this.name}, avgSpeed: ${_this.avgSpeed}, totalDistance: ${_this.totalDistance}, minElevation: ${_this.minElevation}, maxElevation: ${_this.maxElevation}, totalElevationGain: ${_this.totalElevationGain}, totalElevationLoss: ${_this.totalElevationLoss}, totalTime: ${_this.totalTime}, maxSpeed: ${_this.maxSpeed}, avgGForce: ${_this.avgGForce}, maxGForce: ${_this.maxGForce}, createdAt: ${_this.createdAt}, eventName: ${_this.eventName}, stepName: ${_this.stepName}, isBetterThan: ${_this.isBetterThan})';
 }
 
 
@@ -66,7 +72,7 @@ class _$UserJourneyCopyWithImpl<$Res>
 /// Create a copy of UserJourney
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? file = null,Object? name = freezed,Object? avgSpeed = freezed,Object? totalDistance = freezed,Object? minElevation = freezed,Object? maxElevation = freezed,Object? totalElevationGain = freezed,Object? totalElevationLoss = freezed,Object? totalTime = freezed,Object? maxSpeed = freezed,Object? avgGForce = freezed,Object? maxGForce = freezed,Object? createdAt = null,Object? eventName = freezed,Object? stepName = freezed,Object? isBetterThan = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(UserJourney(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,file: null == file ? _self.file : file // ignore: cast_nullable_to_non_nullable
 as String,name: freezed == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -219,7 +225,7 @@ return $default(_that.id,_that.file,_that.name,_that.avgSpeed,_that.totalDistanc
 @JsonSerializable()
 
 class _UserJourney extends UserJourney {
-  const _UserJourney({required this.id, required this.file, this.name, @JsonKey(name: 'avg_speed') required this.avgSpeed, @JsonKey(name: 'total_distance') required this.totalDistance, @JsonKey(name: 'min_elevation') required this.minElevation, @JsonKey(name: 'max_elevation') required this.maxElevation, @JsonKey(name: 'total_elevation_gain') required this.totalElevationGain, @JsonKey(name: 'total_elevation_loss') required this.totalElevationLoss, @JsonKey(name: 'total_time') required this.totalTime, @JsonKey(name: 'max_speed') required this.maxSpeed, @JsonKey(name: 'avg_g_force') required this.avgGForce, @JsonKey(name: 'max_g_force') required this.maxGForce, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'event_name') this.eventName, @JsonKey(name: 'step_name') this.stepName, @JsonKey(name: 'is_better_than') required final  Map<String, double>? isBetterThan}): _isBetterThan = isBetterThan,super._();
+  const _UserJourney({required this.id, required this.file, this.name, @JsonKey(name: 'avg_speed') required this.avgSpeed, @JsonKey(name: 'total_distance') required this.totalDistance, @JsonKey(name: 'min_elevation') required this.minElevation, @JsonKey(name: 'max_elevation') required this.maxElevation, @JsonKey(name: 'total_elevation_gain') required this.totalElevationGain, @JsonKey(name: 'total_elevation_loss') required this.totalElevationLoss, @JsonKey(name: 'total_time') required this.totalTime, @JsonKey(name: 'max_speed') required this.maxSpeed, @JsonKey(name: 'avg_g_force') required this.avgGForce, @JsonKey(name: 'max_g_force') required this.maxGForce, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'event_name') this.eventName, @JsonKey(name: 'step_name') this.stepName, @JsonKey(name: 'is_better_than') required  Map<String, double>? isBetterThan}): _isBetterThan = isBetterThan,super._();
   factory _UserJourney.fromJson(Map<String, dynamic> json) => _$UserJourneyFromJson(json);
 
 @override final  int id;
@@ -261,16 +267,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserJourney&&(identical(other.id, id) || other.id == id)&&(identical(other.file, file) || other.file == file)&&(identical(other.name, name) || other.name == name)&&(identical(other.avgSpeed, avgSpeed) || other.avgSpeed == avgSpeed)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss)&&(identical(other.totalTime, totalTime) || other.totalTime == totalTime)&&(identical(other.maxSpeed, maxSpeed) || other.maxSpeed == maxSpeed)&&(identical(other.avgGForce, avgGForce) || other.avgGForce == avgGForce)&&(identical(other.maxGForce, maxGForce) || other.maxGForce == maxGForce)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.eventName, eventName) || other.eventName == eventName)&&(identical(other.stepName, stepName) || other.stepName == stepName)&&const DeepCollectionEquality().equals(other._isBetterThan, _isBetterThan));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _UserJourney&&(identical(other.id, id) || other.id == id)&&(identical(other.file, file) || other.file == file)&&(identical(other.name, name) || other.name == name)&&(identical(other.avgSpeed, avgSpeed) || other.avgSpeed == avgSpeed)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss)&&(identical(other.totalTime, totalTime) || other.totalTime == totalTime)&&(identical(other.maxSpeed, maxSpeed) || other.maxSpeed == maxSpeed)&&(identical(other.avgGForce, avgGForce) || other.avgGForce == avgGForce)&&(identical(other.maxGForce, maxGForce) || other.maxGForce == maxGForce)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.eventName, eventName) || other.eventName == eventName)&&(identical(other.stepName, stepName) || other.stepName == stepName)&&const DeepCollectionEquality().equals(other.isBetterThan, _isBetterThan));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,file,name,avgSpeed,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss,totalTime,maxSpeed,avgGForce,maxGForce,createdAt,eventName,stepName,const DeepCollectionEquality().hash(_isBetterThan));
+int get hashCode {
+    return Object.hash(runtimeType,id,file,name,avgSpeed,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss,totalTime,maxSpeed,avgGForce,maxGForce,createdAt,eventName,stepName,const DeepCollectionEquality().hash(_isBetterThan));
+}
 
 @override
 String toString() {
-  return 'UserJourney(id: $id, file: $file, name: $name, avgSpeed: $avgSpeed, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss, totalTime: $totalTime, maxSpeed: $maxSpeed, avgGForce: $avgGForce, maxGForce: $maxGForce, createdAt: $createdAt, eventName: $eventName, stepName: $stepName, isBetterThan: $isBetterThan)';
+    return 'UserJourney(id: $id, file: $file, name: $name, avgSpeed: $avgSpeed, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss, totalTime: $totalTime, maxSpeed: $maxSpeed, avgGForce: $avgGForce, maxGForce: $maxGForce, createdAt: $createdAt, eventName: $eventName, stepName: $stepName, isBetterThan: $isBetterThan)';
 }
 
 

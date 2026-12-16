@@ -40,6 +40,7 @@ import { UserJourney } from "./events/UserJourney.tsx";
 import { ChangePassword } from "./changePassword/ChangePassword.tsx";
 import { NotFound } from "./page/NotFound.tsx";
 import { DeleteAccount } from "./account/DeleteAccount.tsx";
+import { Reports } from "./reports/Reports.tsx";
 import { Account } from "./account/Account.tsx";
 import { useUser } from "./user/useUser.tsx";
 import { EUserScope } from "./types/EUserScope.ts";
@@ -101,6 +102,10 @@ export function App() {
 			{
 				path: "users",
 				element: <ListUser/>,
+			},
+			{
+				path: "reports",
+				element: <Reports/>,
 			},
 			{
 				path: "users/:id",
