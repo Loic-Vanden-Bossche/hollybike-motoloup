@@ -18,6 +18,7 @@ import {
 	ArrowUp, Search, X,
 } from "lucide-preact";
 import { Link } from "react-router-dom";
+import { useAuth } from "../auth/context.tsx";
 
 interface PolicySection {
 	id: string;
@@ -206,6 +207,8 @@ function useReducedMotion() {
 }
 
 export function CGU() {
+	const { isLoggedIn } = useAuth();
+	const deletePath = "/account/delete";
 	const reducedMotion = useReducedMotion();
 
 	// Scroll container (ton <section> est scrollable)
@@ -622,7 +625,7 @@ export function CGU() {
 													<>
 														{ " " }
 														<Link
-															to="/account/delete"
+															to={isLoggedIn ? deletePath : `/login?redirect=${encodeURIComponent(deletePath)}`}
 															className="text-blue font-semibold underline underline-offset-2 hover:text-sky"
 														>
 															Supprimer mon compte
