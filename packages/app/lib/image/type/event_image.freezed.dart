@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'event_image.dart';
@@ -9,6 +9,7 @@ part of 'event_image.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $EventImageCopyWith<EventImage> get copyWith => _$EventImageCopyWithImpl<EventIm
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventImage&&(identical(other.id, id) || other.id == id)&&(identical(other.key, key) || other.key == key)&&(identical(other.url, url) || other.url == url)&&(identical(other.size, size) || other.size == size)&&(identical(other.width, width) || other.width == width)&&(identical(other.height, height) || other.height == height));
+  final _this = this as EventImage;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventImage&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.key, _this.key) || other.key == _this.key)&&(identical(other.url, _this.url) || other.url == _this.url)&&(identical(other.size, _this.size) || other.size == _this.size)&&(identical(other.width, _this.width) || other.width == _this.width)&&(identical(other.height, _this.height) || other.height == _this.height));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,key,url,size,width,height);
+int get hashCode {
+  final _this = this as EventImage;
+  return Object.hash(runtimeType,_this.id,_this.key,_this.url,_this.size,_this.width,_this.height);
+}
 
 @override
 String toString() {
-  return 'EventImage(id: $id, key: $key, url: $url, size: $size, width: $width, height: $height)';
+  final _this = this as EventImage;
+  return 'EventImage(id: ${_this.id}, key: ${_this.key}, url: ${_this.url}, size: ${_this.size}, width: ${_this.width}, height: ${_this.height})';
 }
 
 
@@ -66,7 +72,7 @@ class _$EventImageCopyWithImpl<$Res>
 /// Create a copy of EventImage
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? key = null,Object? url = null,Object? size = null,Object? width = null,Object? height = null,}) {
-  return _then(_self.copyWith(
+  return _then(EventImage(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,key: null == key ? _self.key : key // ignore: cast_nullable_to_non_nullable
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
@@ -231,16 +237,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventImage&&(identical(other.id, id) || other.id == id)&&(identical(other.key, key) || other.key == key)&&(identical(other.url, url) || other.url == url)&&(identical(other.size, size) || other.size == size)&&(identical(other.width, width) || other.width == width)&&(identical(other.height, height) || other.height == height));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventImage&&(identical(other.id, id) || other.id == id)&&(identical(other.key, key) || other.key == key)&&(identical(other.url, url) || other.url == url)&&(identical(other.size, size) || other.size == size)&&(identical(other.width, width) || other.width == width)&&(identical(other.height, height) || other.height == height));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,key,url,size,width,height);
+int get hashCode {
+    return Object.hash(runtimeType,id,key,url,size,width,height);
+}
 
 @override
 String toString() {
-  return 'EventImage(id: $id, key: $key, url: $url, size: $size, width: $width, height: $height)';
+    return 'EventImage(id: $id, key: $key, url: $url, size: $size, width: $width, height: $height)';
 }
 
 

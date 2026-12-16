@@ -4,12 +4,11 @@
 */
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/image/type/image_picker_mode.dart';
 import 'package:hollybike/image/utils/image_picker/img.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import 'image_picker_button_container.dart';
 
@@ -44,8 +43,6 @@ class ImagePickerGalleryButton extends StatelessWidget {
   }
 
   Future<List<Img>> _pickImagesWithNativePicker() async {
-    await Permission.accessMediaLocation.request();
-
     final rawResults = await _mediaPickerChannel.invokeListMethod<dynamic>(
       'pickGalleryImages',
       {'multiple': mode != ImagePickerMode.single},

@@ -9,12 +9,12 @@
 // coverage:ignore-file
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+
 import 'dart:io' as _i23;
 
 import 'package:auto_route/auto_route.dart' as _i15;
 import 'package:collection/collection.dart' as _i21;
 import 'package:flutter/foundation.dart' as _i24;
-import 'package:flutter/material.dart' as _i16;
 import 'package:hollybike/auth/screens/login_screen.dart' as _i9;
 import 'package:hollybike/auth/screens/signup_screen.dart' as _i13;
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart'
@@ -39,6 +39,7 @@ import 'package:hollybike/profile/screens/profile_screen.dart' as _i11;
 import 'package:hollybike/search/screens/search_screen.dart' as _i12;
 import 'package:hollybike/shared/routes/loading_route.dart' as _i8;
 import 'package:hollybike/user_journey/screens/user_journey_map.dart' as _i14;
+import 'package:material_ui/material_ui.dart' as _i16;
 
 /// generated route for
 /// [_i1.EditProfileScreen]

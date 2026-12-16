@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Lo�c Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/events_bloc/events_bloc.dart';
 import 'package:hollybike/event/widgets/events_list/events_list_placeholder.dart';
@@ -101,7 +101,7 @@ class _EventsListFragmentState<T extends EventsBloc>
                     fit: StackFit.expand,
                     children: [
                       ...previousChildren,
-                      if (currentChild != null) currentChild,
+                      ?currentChild,
                     ],
                   ),
               transitionBuilder:

@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'websocket_event_updated.dart';
@@ -9,6 +9,7 @@ part of 'websocket_event_updated.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $WebsocketEventUpdatedCopyWith<WebsocketEventUpdated> get copyWith => _$Websocke
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketEventUpdated&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId)&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.description, description) || other.description == description)&&(identical(other.start, start) || other.start == start)&&(identical(other.image, image) || other.image == image)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.ownerName, ownerName) || other.ownerName == ownerName));
+  final _this = this as WebsocketEventUpdated;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketEventUpdated&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.notificationId, _this.notificationId) || other.notificationId == _this.notificationId)&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.description, _this.description) || other.description == _this.description)&&(identical(other.start, _this.start) || other.start == _this.start)&&(identical(other.image, _this.image) || other.image == _this.image)&&(identical(other.ownerId, _this.ownerId) || other.ownerId == _this.ownerId)&&(identical(other.ownerName, _this.ownerName) || other.ownerName == _this.ownerName));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,notificationId,id,name,description,start,image,ownerId,ownerName);
+int get hashCode {
+  final _this = this as WebsocketEventUpdated;
+  return Object.hash(runtimeType,_this.type,_this.notificationId,_this.id,_this.name,_this.description,_this.start,_this.image,_this.ownerId,_this.ownerName);
+}
 
 @override
 String toString() {
-  return 'WebsocketEventUpdated(type: $type, notificationId: $notificationId, id: $id, name: $name, description: $description, start: $start, image: $image, ownerId: $ownerId, ownerName: $ownerName)';
+  final _this = this as WebsocketEventUpdated;
+  return 'WebsocketEventUpdated(type: ${_this.type}, notificationId: ${_this.notificationId}, id: ${_this.id}, name: ${_this.name}, description: ${_this.description}, start: ${_this.start}, image: ${_this.image}, ownerId: ${_this.ownerId}, ownerName: ${_this.ownerName})';
 }
 
 
@@ -66,7 +72,7 @@ class _$WebsocketEventUpdatedCopyWithImpl<$Res>
 /// Create a copy of WebsocketEventUpdated
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? notificationId = null,Object? id = null,Object? name = null,Object? description = freezed,Object? start = null,Object? image = freezed,Object? ownerId = null,Object? ownerName = null,}) {
-  return _then(_self.copyWith(
+  return _then(WebsocketEventUpdated(
 type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,notificationId: null == notificationId ? _self.notificationId : notificationId // ignore: cast_nullable_to_non_nullable
 as int,id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
@@ -237,16 +243,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketEventUpdated&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId)&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.description, description) || other.description == description)&&(identical(other.start, start) || other.start == start)&&(identical(other.image, image) || other.image == image)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.ownerName, ownerName) || other.ownerName == ownerName));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketEventUpdated&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId)&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.description, description) || other.description == description)&&(identical(other.start, start) || other.start == start)&&(identical(other.image, image) || other.image == image)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.ownerName, ownerName) || other.ownerName == ownerName));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,notificationId,id,name,description,start,image,ownerId,ownerName);
+int get hashCode {
+    return Object.hash(runtimeType,type,notificationId,id,name,description,start,image,ownerId,ownerName);
+}
 
 @override
 String toString() {
-  return 'WebsocketEventUpdated(type: $type, notificationId: $notificationId, id: $id, name: $name, description: $description, start: $start, image: $image, ownerId: $ownerId, ownerName: $ownerName)';
+    return 'WebsocketEventUpdated(type: $type, notificationId: $notificationId, id: $id, name: $name, description: $description, start: $start, image: $image, ownerId: $ownerId, ownerName: $ownerName)';
 }
 
 

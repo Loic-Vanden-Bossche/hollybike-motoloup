@@ -17,7 +17,7 @@ class RealtimeNotificationsFacade {
 
   StreamSubscription<RemoteMessage>? _onMessageSubscription;
   StreamSubscription<RemoteMessage>? _onMessageOpenedAppSubscription;
-  StreamSubscription<String>? _onTokenRefreshSubscription;
+  StreamSubscription<String>? _onRegisteredSubscription;
   AuthSession? _activeSession;
 
   Future<bool> connectNotifications(AuthSession session) async {
@@ -33,7 +33,6 @@ class RealtimeNotificationsFacade {
     }
 
     _activeSession = session;
-    await _registerCurrentToken(session);
 
     await _onMessageSubscription?.cancel();
     _onMessageSubscription = FirebaseMessaging.onMessage.listen(
@@ -70,12 +69,18 @@ class RealtimeNotificationsFacade {
       }
     }
 
-    await _onTokenRefreshSubscription?.cancel();
-    _onTokenRefreshSubscription = _messaging.onTokenRefresh.listen((token) {
+    await _onRegisteredSubscription?.cancel();
+    _onRegisteredSubscription = _messaging.onRegistered.listen((token) {
       final activeSession = _activeSession;
       if (activeSession == null) return;
       _registerToken(activeSession, token);
     });
+    try {
+      await _messaging.register();
+    } catch (_) {
+      await _onRegisteredSubscription?.cancel();
+      return false;
+    }
 
     return true;
   }
@@ -88,8 +93,8 @@ class RealtimeNotificationsFacade {
     _onMessageSubscription = null;
     await _onMessageOpenedAppSubscription?.cancel();
     _onMessageOpenedAppSubscription = null;
-    await _onTokenRefreshSubscription?.cancel();
-    _onTokenRefreshSubscription = null;
+    await _onRegisteredSubscription?.cancel();
+    _onRegisteredSubscription = null;
 
     if (activeSession != null) {
       await _unregisterToken(activeSession);
@@ -126,18 +131,6 @@ class RealtimeNotificationsFacade {
       return false;
     } catch (_) {
       return false;
-    }
-  }
-
-  Future<void> _registerCurrentToken(AuthSession session) async {
-    try {
-      final token = await _messaging.getToken();
-      if (token == null || token.isEmpty) {
-        return;
-      }
-      await _registerToken(session, token);
-    } catch (_) {
-      // Best effort token registration.
     }
   }
 

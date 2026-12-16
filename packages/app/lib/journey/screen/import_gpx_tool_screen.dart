@@ -6,11 +6,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../shared/utils/one_shot_guard.dart';
 
@@ -85,8 +84,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
               useShouldInterceptFetchRequest: true,
               javaScriptEnabled: true,
               incognito: false,
-              clearCache: false,
-              geolocationEnabled: true,
+              geolocationEnabled: false,
               mediaPlaybackRequiresUserGesture: true,
               isInspectable: false,
             ),
@@ -128,25 +126,6 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                   if (!maybeText.contains('<gpx')) return;
                   _onGpxDownloaded(context, writeTempFile(bytes));
                 },
-              );
-            },
-
-            onGeolocationPermissionsShowPrompt: (controller, origin) async {
-              _log('onGeolocationPermissionsShowPrompt origin=$origin');
-
-              var status = await Permission.locationWhenInUse.status;
-              if (!status.isGranted) {
-                status = await Permission.locationWhenInUse.request();
-                _log('Re-requested OS location permission: $status');
-              }
-
-              final allow = status.isGranted;
-              _log('Granting geolocation to web origin=$origin -> $allow');
-
-              return GeolocationPermissionShowPromptResponse(
-                origin: origin,
-                allow: allow,
-                retain: true,
               );
             },
 
@@ -226,10 +205,10 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
               return Future.value(request);
             },
 
-            onDownloadStartRequest: (controller, data) async {
+            onDownloadStarting: (controller, data) async {
               final requestUrl = data.url.toString();
               _log(
-                'onDownloadStartRequest: $requestUrl '
+                'onDownloadStarting: $requestUrl '
                 'mime=${data.mimeType} contentDisposition=${data.contentDisposition} '
                 'userAgent=${data.userAgent}',
               );
@@ -243,9 +222,9 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                 );
                 final decoded = Uri.decodeFull(cleanUrl);
                 _log('data: length=${decoded.length}');
-                if (!decoded.contains('<gpx')) return;
+                if (!decoded.contains('<gpx')) return null;
                 _onGpxDownloaded(context, writeTempFile(utf8.encode(decoded)));
-                return;
+                return null;
               }
 
               // blob: URLs -> DO NOT fetch (CSP). The early JS injector captures these blobs
@@ -262,7 +241,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                   })();
                 """,
                 );
-                return;
+                return null;
               }
 
               // Regular http/https
@@ -278,11 +257,12 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
               _log(
                 'HTTP response: ${response.statusCode} len=${response.bodyBytes.length}',
               );
-              if (!response.body.contains('<gpx')) return;
+              if (!response.body.contains('<gpx')) return null;
 
               if (context.mounted) {
                 _onGpxDownloaded(context, writeTempFile(response.bodyBytes));
               }
+              return null;
             },
           ),
         ),

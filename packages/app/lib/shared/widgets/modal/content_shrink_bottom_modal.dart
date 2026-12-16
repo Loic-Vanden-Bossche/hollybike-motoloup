@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ContentShrinkBottomModal extends StatefulWidget {
   final Widget modalContent;
@@ -166,7 +166,7 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
               // current animation fraction.
               SizeTransition(
                 sizeFactor: _animation,
-                axisAlignment: -1.0,
+                alignment: Alignment.topCenter,
                 child: PopScope(
                   canPop: !_isOpen,
                   onPopInvokedWithResult: _onPopInvokedWithResult,

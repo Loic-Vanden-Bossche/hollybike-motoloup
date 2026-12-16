@@ -3,7 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loic Vanden Bossche
 */
 import 'package:add_2_calendar_new/add_2_calendar_new.dart' as add2cal;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/widgets/details/status/event_details_status.dart';
 import 'package:hollybike/shared/widgets/app_toast.dart';

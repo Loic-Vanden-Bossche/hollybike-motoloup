@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/profile/widgets/profile_journeys.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 import 'package:hollybike/user/types/minimal_user.dart';

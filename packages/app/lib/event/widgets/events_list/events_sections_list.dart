@@ -3,7 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/ui/widgets/slivers/glass_sliver_headers.dart';
 
 import '../../../app/app_router.gr.dart';

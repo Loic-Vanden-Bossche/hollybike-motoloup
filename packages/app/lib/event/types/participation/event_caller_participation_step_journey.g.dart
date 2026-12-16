@@ -10,10 +10,9 @@ _EventCallerParticipationStepJourney
 _$EventCallerParticipationStepJourneyFromJson(Map<String, dynamic> json) =>
     _EventCallerParticipationStepJourney(
       stepId: (json['stepId'] as num).toInt(),
-      journey:
-          json['journey'] == null
-              ? null
-              : UserJourney.fromJson(json['journey'] as Map<String, dynamic>),
+      journey: json['journey'] == null
+          ? null
+          : UserJourney.fromJson(json['journey'] as Map<String, dynamic>),
       hasRecordedPositions: json['hasRecordedPositions'] as bool,
     );
 

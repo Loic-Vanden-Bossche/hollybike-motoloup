@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'event_image_details.dart';
@@ -9,6 +9,7 @@ part of 'event_image_details.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $EventImageDetailsCopyWith<EventImageDetails> get copyWith => _$EventImageDetail
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventImageDetails&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.owner, owner) || other.owner == owner)&&(identical(other.event, event) || other.event == event)&&(identical(other.position, position) || other.position == position)&&(identical(other.takenDateTime, takenDateTime) || other.takenDateTime == takenDateTime)&&(identical(other.uploadDateTime, uploadDateTime) || other.uploadDateTime == uploadDateTime));
+  final _this = this as EventImageDetails;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is EventImageDetails&&(identical(other.isOwner, _this.isOwner) || other.isOwner == _this.isOwner)&&(identical(other.owner, _this.owner) || other.owner == _this.owner)&&(identical(other.event, _this.event) || other.event == _this.event)&&(identical(other.position, _this.position) || other.position == _this.position)&&(identical(other.takenDateTime, _this.takenDateTime) || other.takenDateTime == _this.takenDateTime)&&(identical(other.uploadDateTime, _this.uploadDateTime) || other.uploadDateTime == _this.uploadDateTime));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,isOwner,owner,event,position,takenDateTime,uploadDateTime);
+int get hashCode {
+  final _this = this as EventImageDetails;
+  return Object.hash(runtimeType,_this.isOwner,_this.owner,_this.event,_this.position,_this.takenDateTime,_this.uploadDateTime);
+}
 
 @override
 String toString() {
-  return 'EventImageDetails(isOwner: $isOwner, owner: $owner, event: $event, position: $position, takenDateTime: $takenDateTime, uploadDateTime: $uploadDateTime)';
+  final _this = this as EventImageDetails;
+  return 'EventImageDetails(isOwner: ${_this.isOwner}, owner: ${_this.owner}, event: ${_this.event}, position: ${_this.position}, takenDateTime: ${_this.takenDateTime}, uploadDateTime: ${_this.uploadDateTime})';
 }
 
 
@@ -66,7 +72,7 @@ class _$EventImageDetailsCopyWithImpl<$Res>
 /// Create a copy of EventImageDetails
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? isOwner = null,Object? owner = null,Object? event = null,Object? position = freezed,Object? takenDateTime = freezed,Object? uploadDateTime = null,}) {
-  return _then(_self.copyWith(
+  return _then(EventImageDetails(
 isOwner: null == isOwner ? _self.isOwner : isOwner // ignore: cast_nullable_to_non_nullable
 as bool,owner: null == owner ? _self.owner : owner // ignore: cast_nullable_to_non_nullable
 as MinimalUser,event: null == event ? _self.event : event // ignore: cast_nullable_to_non_nullable
@@ -261,16 +267,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventImageDetails&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.owner, owner) || other.owner == owner)&&(identical(other.event, event) || other.event == event)&&(identical(other.position, position) || other.position == position)&&(identical(other.takenDateTime, takenDateTime) || other.takenDateTime == takenDateTime)&&(identical(other.uploadDateTime, uploadDateTime) || other.uploadDateTime == uploadDateTime));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _EventImageDetails&&(identical(other.isOwner, isOwner) || other.isOwner == isOwner)&&(identical(other.owner, owner) || other.owner == owner)&&(identical(other.event, event) || other.event == event)&&(identical(other.position, position) || other.position == position)&&(identical(other.takenDateTime, takenDateTime) || other.takenDateTime == takenDateTime)&&(identical(other.uploadDateTime, uploadDateTime) || other.uploadDateTime == uploadDateTime));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,isOwner,owner,event,position,takenDateTime,uploadDateTime);
+int get hashCode {
+    return Object.hash(runtimeType,isOwner,owner,event,position,takenDateTime,uploadDateTime);
+}
 
 @override
 String toString() {
-  return 'EventImageDetails(isOwner: $isOwner, owner: $owner, event: $event, position: $position, takenDateTime: $takenDateTime, uploadDateTime: $uploadDateTime)';
+    return 'EventImageDetails(isOwner: $isOwner, owner: $owner, event: $event, position: $position, takenDateTime: $takenDateTime, uploadDateTime: $uploadDateTime)';
 }
 
 

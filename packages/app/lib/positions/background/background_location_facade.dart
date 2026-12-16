@@ -34,7 +34,7 @@ class BackgroundLocationFacade {
 
   Future<void> start(int eventId, AuthSession session) async {
     await _ensureNotificationPermission();
-    await _ensureLocationPermissionForTracking();
+    await _ensureForegroundLocationPermission();
     await _ensureLocationServicesEnabled();
 
     final prefs = await SharedPreferences.getInstance();
@@ -68,24 +68,10 @@ class BackgroundLocationFacade {
     }
   }
 
-  Future<void> _ensureLocationPermissionForTracking() async {
-    await _ensureForegroundLocationPermission();
-    await _ensureBackgroundLocationPermission();
-  }
-
   Future<void> _ensureForegroundLocationPermission() async {
-    final hasForeground =
-        await Permission.locationWhenInUse.isGranted ||
-        await Permission.location.isGranted;
-    if (hasForeground) {
-      return;
-    }
+    if (await Permission.locationWhenInUse.isGranted) return;
 
-    var status = await Permission.locationWhenInUse.request();
-    if (!status.isGranted) {
-      status = await Permission.location.request();
-    }
-
+    final status = await Permission.locationWhenInUse.request();
     if (status.isPermanentlyDenied) {
       throw Exception(
         'Location permission permanently denied. Enable it in app settings.',
@@ -95,29 +81,6 @@ class BackgroundLocationFacade {
     if (!status.isGranted) {
       throw Exception('Foreground location permission denied');
     }
-  }
-
-  Future<void> _ensureBackgroundLocationPermission() async {
-    if (!Platform.isAndroid) {
-      return;
-    }
-
-    if (await Permission.locationAlways.isGranted) {
-      return;
-    }
-
-    final status = await Permission.locationAlways.request();
-    if (status.isGranted) {
-      return;
-    }
-
-    if (status.isPermanentlyDenied) {
-      throw Exception(
-        'Background location permission permanently denied. Enable "Allow all the time" in app settings.',
-      );
-    }
-
-    throw Exception('Background location permission denied');
   }
 
   Future<void> _ensureNotificationPermission() async {

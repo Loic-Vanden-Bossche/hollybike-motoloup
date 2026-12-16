@@ -3,12 +3,12 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import '../../event/types/event.dart';
 
 Future<PlatformFile?> getJourneyFile(BuildContext context, Event event) async {
-  final FilePickerResult? result = await FilePicker.pickFiles(
+  final result = await FilePicker.pickFile(
     type: FileType.any,
   );
 
@@ -16,7 +16,7 @@ Future<PlatformFile?> getJourneyFile(BuildContext context, Event event) async {
     return null;
   }
 
-  final extension = result.files.single.extension;
+  final extension = result.extension;
 
   if (!context.mounted) return null;
 
@@ -32,5 +32,5 @@ Future<PlatformFile?> getJourneyFile(BuildContext context, Event event) async {
     return null;
   }
 
-  return result.files.single;
+  return result;
 }

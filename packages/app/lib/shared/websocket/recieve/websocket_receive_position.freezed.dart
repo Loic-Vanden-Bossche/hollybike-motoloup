@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'websocket_receive_position.dart';
@@ -9,6 +9,7 @@ part of 'websocket_receive_position.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $WebsocketReceivePositionCopyWith<WebsocketReceivePosition> get copyWith => _$We
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketReceivePosition&&(identical(other.type, type) || other.type == type)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.altitude, altitude) || other.altitude == altitude)&&(identical(other.time, time) || other.time == time)&&(identical(other.speed, speed) || other.speed == speed)&&(identical(other.userId, userId) || other.userId == userId));
+  final _this = this as WebsocketReceivePosition;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketReceivePosition&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.latitude, _this.latitude) || other.latitude == _this.latitude)&&(identical(other.longitude, _this.longitude) || other.longitude == _this.longitude)&&(identical(other.altitude, _this.altitude) || other.altitude == _this.altitude)&&(identical(other.time, _this.time) || other.time == _this.time)&&(identical(other.speed, _this.speed) || other.speed == _this.speed)&&(identical(other.userId, _this.userId) || other.userId == _this.userId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,latitude,longitude,altitude,time,speed,userId);
+int get hashCode {
+  final _this = this as WebsocketReceivePosition;
+  return Object.hash(runtimeType,_this.type,_this.latitude,_this.longitude,_this.altitude,_this.time,_this.speed,_this.userId);
+}
 
 @override
 String toString() {
-  return 'WebsocketReceivePosition(type: $type, latitude: $latitude, longitude: $longitude, altitude: $altitude, time: $time, speed: $speed, userId: $userId)';
+  final _this = this as WebsocketReceivePosition;
+  return 'WebsocketReceivePosition(type: ${_this.type}, latitude: ${_this.latitude}, longitude: ${_this.longitude}, altitude: ${_this.altitude}, time: ${_this.time}, speed: ${_this.speed}, userId: ${_this.userId})';
 }
 
 
@@ -66,7 +72,7 @@ class _$WebsocketReceivePositionCopyWithImpl<$Res>
 /// Create a copy of WebsocketReceivePosition
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? latitude = null,Object? longitude = null,Object? altitude = null,Object? time = null,Object? speed = null,Object? userId = null,}) {
-  return _then(_self.copyWith(
+  return _then(WebsocketReceivePosition(
 type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,latitude: null == latitude ? _self.latitude : latitude // ignore: cast_nullable_to_non_nullable
 as double,longitude: null == longitude ? _self.longitude : longitude // ignore: cast_nullable_to_non_nullable
@@ -233,16 +239,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketReceivePosition&&(identical(other.type, type) || other.type == type)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.altitude, altitude) || other.altitude == altitude)&&(identical(other.time, time) || other.time == time)&&(identical(other.speed, speed) || other.speed == speed)&&(identical(other.userId, userId) || other.userId == userId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketReceivePosition&&(identical(other.type, type) || other.type == type)&&(identical(other.latitude, latitude) || other.latitude == latitude)&&(identical(other.longitude, longitude) || other.longitude == longitude)&&(identical(other.altitude, altitude) || other.altitude == altitude)&&(identical(other.time, time) || other.time == time)&&(identical(other.speed, speed) || other.speed == speed)&&(identical(other.userId, userId) || other.userId == userId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,latitude,longitude,altitude,time,speed,userId);
+int get hashCode {
+    return Object.hash(runtimeType,type,latitude,longitude,altitude,time,speed,userId);
+}
 
 @override
 String toString() {
-  return 'WebsocketReceivePosition(type: $type, latitude: $latitude, longitude: $longitude, altitude: $altitude, time: $time, speed: $speed, userId: $userId)';
+    return 'WebsocketReceivePosition(type: $type, latitude: $latitude, longitude: $longitude, altitude: $altitude, time: $time, speed: $speed, userId: $userId)';
 }
 
 

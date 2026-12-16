@@ -4,7 +4,7 @@
 */
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_event.dart';

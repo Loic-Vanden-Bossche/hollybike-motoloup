@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'websocket_added_to_event.dart';
@@ -9,6 +9,7 @@ part of 'websocket_added_to_event.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $WebsocketAddedToEventCopyWith<WebsocketAddedToEvent> get copyWith => _$Websocke
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketAddedToEvent&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId)&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name));
+  final _this = this as WebsocketAddedToEvent;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WebsocketAddedToEvent&&(identical(other.type, _this.type) || other.type == _this.type)&&(identical(other.notificationId, _this.notificationId) || other.notificationId == _this.notificationId)&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.name, _this.name) || other.name == _this.name));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,notificationId,id,name);
+int get hashCode {
+  final _this = this as WebsocketAddedToEvent;
+  return Object.hash(runtimeType,_this.type,_this.notificationId,_this.id,_this.name);
+}
 
 @override
 String toString() {
-  return 'WebsocketAddedToEvent(type: $type, notificationId: $notificationId, id: $id, name: $name)';
+  final _this = this as WebsocketAddedToEvent;
+  return 'WebsocketAddedToEvent(type: ${_this.type}, notificationId: ${_this.notificationId}, id: ${_this.id}, name: ${_this.name})';
 }
 
 
@@ -66,7 +72,7 @@ class _$WebsocketAddedToEventCopyWithImpl<$Res>
 /// Create a copy of WebsocketAddedToEvent
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? type = null,Object? notificationId = null,Object? id = null,Object? name = null,}) {
-  return _then(_self.copyWith(
+  return _then(WebsocketAddedToEvent(
 type: null == type ? _self.type : type // ignore: cast_nullable_to_non_nullable
 as String,notificationId: null == notificationId ? _self.notificationId : notificationId // ignore: cast_nullable_to_non_nullable
 as int,id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
@@ -227,16 +233,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketAddedToEvent&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId)&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _WebsocketAddedToEvent&&(identical(other.type, type) || other.type == type)&&(identical(other.notificationId, notificationId) || other.notificationId == notificationId)&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,type,notificationId,id,name);
+int get hashCode {
+    return Object.hash(runtimeType,type,notificationId,id,name);
+}
 
 @override
 String toString() {
-  return 'WebsocketAddedToEvent(type: $type, notificationId: $notificationId, id: $id, name: $name)';
+    return 'WebsocketAddedToEvent(type: $type, notificationId: $notificationId, id: $id, name: $name)';
 }
 
 

@@ -13,10 +13,9 @@ _EventCallerParticipation _$EventCallerParticipationFromJson(
   isImagesPublic: json['isImagesPublic'] as bool,
   role: $enumDecode(_$EventRoleEnumMap, json['role']),
   joinedDateTime: DateTime.parse(json['joinedDateTime'] as String),
-  journey:
-      json['journey'] == null
-          ? null
-          : UserJourney.fromJson(json['journey'] as Map<String, dynamic>),
+  journey: json['journey'] == null
+      ? null
+      : UserJourney.fromJson(json['journey'] as Map<String, dynamic>),
   hasRecordedPositions: json['hasRecordedPositions'] as bool,
   stepJourneys:
       (json['stepJourneys'] as List<dynamic>?)

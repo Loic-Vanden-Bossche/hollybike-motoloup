@@ -4,14 +4,15 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.util.Log
 import androidx.core.view.WindowCompat
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.hollybike.hollybike.tracking.TrackingForegroundService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -25,7 +26,6 @@ private const val NAV_INTENT_CHANNEL = "com.hollybike/nav_intent"
 class MainActivity : FlutterActivity() {
 	private val channel = "com.hollybike/fgs_control"
 	private val mediaPickerChannel = "com.hollybike/media_picker"
-	private val mediaPickerLogTag = "NativeMediaPicker"
 	private val singleMediaPickerRequestCode = 1101
 	private val multipleMediaPickerRequestCode = 1102
 	private var isUiResumed = false
@@ -100,6 +100,21 @@ class MainActivity : FlutterActivity() {
 				else -> result.notImplemented()
 			}
 		}
+
+		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hollybike/qr")
+			.setMethodCallHandler { call, result ->
+				if (call.method != "scan") {
+					result.notImplemented()
+					return@setMethodCallHandler
+				}
+				val options = GmsBarcodeScannerOptions.Builder()
+					.setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+					.build()
+				GmsBarcodeScanning.getClient(this, options).startScan()
+					.addOnSuccessListener { result.success(it.rawValue) }
+					.addOnCanceledListener { result.success(null) }
+					.addOnFailureListener { result.error("scan_failed", it.message, null) }
+			}
 
 		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channel)
 			.setMethodCallHandler { call, result ->
@@ -264,22 +279,8 @@ class MainActivity : FlutterActivity() {
 	private fun buildPickedMediaPayload(uri: Uri): Map<String, Any?>? {
 		return try {
 			val copiedFile = copyUriToCache(uri) ?: return null
-			val exifLocation = readExifLocation(uri)
-			if (exifLocation == null) {
-				Log.d(mediaPickerLogTag, "EXIF GPS missing for uri=$uri copiedPath=${copiedFile.absolutePath}")
-			} else {
-				Log.d(
-					mediaPickerLogTag,
-					"EXIF GPS present for uri=$uri copiedPath=${copiedFile.absolutePath} lat=${exifLocation.first} lng=${exifLocation.second}",
-				)
-			}
-			hashMapOf(
-				"path" to copiedFile.absolutePath,
-				"latitude" to exifLocation?.first,
-				"longitude" to exifLocation?.second,
-			)
-		} catch (error: Exception) {
-			Log.e(mediaPickerLogTag, "Failed to build picked media payload for uri=$uri", error)
+			mapOf("path" to copiedFile.absolutePath)
+		} catch (_: Exception) {
 			null
 		}
 	}
@@ -312,49 +313,6 @@ class MainActivity : FlutterActivity() {
 			}
 
 			return it.getString(index)
-		}
-	}
-
-	private fun readExifLocation(uri: Uri): Pair<Double, Double>? {
-		val targetUri = requireOriginalUri(uri)
-		readExifLocationFromUri(targetUri)?.let { return it }
-
-		if (targetUri != uri) {
-			Log.d(mediaPickerLogTag, "Falling back to picker uri for EXIF read: $uri")
-			readExifLocationFromUri(uri)?.let { return it }
-		}
-
-		return null
-	}
-
-	private fun readExifLocationFromUri(uri: Uri): Pair<Double, Double>? {
-		return try {
-			contentResolver.openInputStream(uri)?.use { input ->
-				val exif = ExifInterface(input)
-				val latLong = FloatArray(2)
-				if (exif.getLatLong(latLong)) {
-					return Pair(latLong[0].toDouble(), latLong[1].toDouble())
-				}
-			}
-
-			null
-		} catch (error: Exception) {
-			Log.d(mediaPickerLogTag, "EXIF read failed for uri=$uri", error)
-			null
-		}
-	}
-
-	private fun requireOriginalUri(uri: Uri): Uri {
-		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-			return uri
-		}
-
-		return try {
-			MediaStore.setRequireOriginal(uri)
-		} catch (_: UnsupportedOperationException) {
-			uri
-		} catch (_: SecurityException) {
-			uri
 		}
 	}
 }

@@ -4,7 +4,7 @@
 */
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A generic glass-effect dialog consistent with [GlassBottomModal].
 ///

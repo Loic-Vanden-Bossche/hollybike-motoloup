@@ -4,7 +4,7 @@
 */
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
 

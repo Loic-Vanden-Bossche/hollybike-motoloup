@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'paginated_list.dart';
@@ -9,6 +9,7 @@ part of 'paginated_list.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $PaginatedListCopyWith<T, PaginatedList<T>> get copyWith => _$PaginatedListCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PaginatedList<T>&&(identical(other.page, page) || other.page == page)&&(identical(other.totalPages, totalPages) || other.totalPages == totalPages)&&(identical(other.perPage, perPage) || other.perPage == perPage)&&(identical(other.totalItems, totalItems) || other.totalItems == totalItems)&&const DeepCollectionEquality().equals(other.items, items));
+  final _this = this as PaginatedList<T>;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PaginatedList<T>&&(identical(other.page, _this.page) || other.page == _this.page)&&(identical(other.totalPages, _this.totalPages) || other.totalPages == _this.totalPages)&&(identical(other.perPage, _this.perPage) || other.perPage == _this.perPage)&&(identical(other.totalItems, _this.totalItems) || other.totalItems == _this.totalItems)&&const DeepCollectionEquality().equals(other.items, _this.items));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,page,totalPages,perPage,totalItems,const DeepCollectionEquality().hash(items));
+int get hashCode {
+  final _this = this as PaginatedList<T>;
+  return Object.hash(runtimeType,_this.page,_this.totalPages,_this.perPage,_this.totalItems,const DeepCollectionEquality().hash(_this.items));
+}
 
 @override
 String toString() {
-  return 'PaginatedList<$T>(page: $page, totalPages: $totalPages, perPage: $perPage, totalItems: $totalItems, items: $items)';
+  final _this = this as PaginatedList<T>;
+  return 'PaginatedList<$T>(page: ${_this.page}, totalPages: ${_this.totalPages}, perPage: ${_this.perPage}, totalItems: ${_this.totalItems}, items: ${_this.items})';
 }
 
 
@@ -66,7 +72,7 @@ class _$PaginatedListCopyWithImpl<T,$Res>
 /// Create a copy of PaginatedList
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? page = null,Object? totalPages = null,Object? perPage = null,Object? totalItems = null,Object? items = null,}) {
-  return _then(_self.copyWith(
+  return _then(PaginatedList(
 page: null == page ? _self.page : page // ignore: cast_nullable_to_non_nullable
 as int,totalPages: null == totalPages ? _self.totalPages : totalPages // ignore: cast_nullable_to_non_nullable
 as int,perPage: null == perPage ? _self.perPage : perPage // ignore: cast_nullable_to_non_nullable
@@ -207,7 +213,7 @@ return $default(_that.page,_that.totalPages,_that.perPage,_that.totalItems,_that
 @JsonSerializable(genericArgumentFactories: true)
 
 class _PaginatedList<T> extends PaginatedList<T> {
-  const _PaginatedList({required this.page, @JsonKey(name: "total_page") required this.totalPages, @JsonKey(name: "per_page") required this.perPage, @JsonKey(name: "total_data") required this.totalItems, @JsonKey(name: "data") required final  List<T> items}): _items = items,super._();
+  const _PaginatedList({required this.page, @JsonKey(name: "total_page") required this.totalPages, @JsonKey(name: "per_page") required this.perPage, @JsonKey(name: "total_data") required this.totalItems, @JsonKey(name: "data") required  List<T> items}): _items = items,super._();
   factory _PaginatedList.fromJson(Map<String, dynamic> json,T Function(Object?) fromJsonT) => _$PaginatedListFromJson(json,fromJsonT);
 
 @override final  int page;
@@ -235,16 +241,18 @@ Map<String, dynamic> toJson(Object? Function(T) toJsonT) {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _PaginatedList<T>&&(identical(other.page, page) || other.page == page)&&(identical(other.totalPages, totalPages) || other.totalPages == totalPages)&&(identical(other.perPage, perPage) || other.perPage == perPage)&&(identical(other.totalItems, totalItems) || other.totalItems == totalItems)&&const DeepCollectionEquality().equals(other._items, _items));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _PaginatedList<T>&&(identical(other.page, page) || other.page == page)&&(identical(other.totalPages, totalPages) || other.totalPages == totalPages)&&(identical(other.perPage, perPage) || other.perPage == perPage)&&(identical(other.totalItems, totalItems) || other.totalItems == totalItems)&&const DeepCollectionEquality().equals(other.items, _items));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,page,totalPages,perPage,totalItems,const DeepCollectionEquality().hash(_items));
+int get hashCode {
+    return Object.hash(runtimeType,page,totalPages,perPage,totalItems,const DeepCollectionEquality().hash(_items));
+}
 
 @override
 String toString() {
-  return 'PaginatedList<$T>(page: $page, totalPages: $totalPages, perPage: $perPage, totalItems: $totalItems, items: $items)';
+    return 'PaginatedList<$T>(page: $page, totalPages: $totalPages, perPage: $perPage, totalItems: $totalItems, items: $items)';
 }
 
 

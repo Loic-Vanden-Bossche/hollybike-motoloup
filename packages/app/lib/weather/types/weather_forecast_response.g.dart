@@ -55,14 +55,12 @@ Map<String, dynamic> _$HourlyUnitsToJson(_HourlyUnits instance) =>
 
 _Hourly _$HourlyFromJson(Map<String, dynamic> json) => _Hourly(
   time: (json['time'] as List<dynamic>).map((e) => e as String).toList(),
-  temperature2m:
-      (json['temperature_2m'] as List<dynamic>)
-          .map((e) => (e as num?)?.toDouble())
-          .toList(),
-  weatherCode:
-      (json['weather_code'] as List<dynamic>)
-          .map((e) => (e as num?)?.toInt())
-          .toList(),
+  temperature2m: (json['temperature_2m'] as List<dynamic>)
+      .map((e) => (e as num?)?.toDouble())
+      .toList(),
+  weatherCode: (json['weather_code'] as List<dynamic>)
+      .map((e) => (e as num?)?.toInt())
+      .toList(),
 );
 
 Map<String, dynamic> _$HourlyToJson(_Hourly instance) => <String, dynamic>{
@@ -92,18 +90,15 @@ Map<String, dynamic> _$DailyUnitsToJson(_DailyUnits instance) =>
 
 _Daily _$DailyFromJson(Map<String, dynamic> json) => _Daily(
   time: (json['time'] as List<dynamic>).map((e) => e as String).toList(),
-  weatherCode:
-      (json['weather_code'] as List<dynamic>)
-          .map((e) => (e as num?)?.toInt())
-          .toList(),
-  temperature2mMax:
-      (json['temperature_2m_max'] as List<dynamic>)
-          .map((e) => (e as num?)?.toDouble())
-          .toList(),
-  temperature2mMin:
-      (json['temperature_2m_min'] as List<dynamic>)
-          .map((e) => (e as num?)?.toDouble())
-          .toList(),
+  weatherCode: (json['weather_code'] as List<dynamic>)
+      .map((e) => (e as num?)?.toInt())
+      .toList(),
+  temperature2mMax: (json['temperature_2m_max'] as List<dynamic>)
+      .map((e) => (e as num?)?.toDouble())
+      .toList(),
+  temperature2mMin: (json['temperature_2m_min'] as List<dynamic>)
+      .map((e) => (e as num?)?.toDouble())
+      .toList(),
   sunrise: (json['sunrise'] as List<dynamic>).map((e) => e as String?).toList(),
   sunset: (json['sunset'] as List<dynamic>).map((e) => e as String?).toList(),
 );

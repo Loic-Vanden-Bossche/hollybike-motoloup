@@ -5,7 +5,7 @@
 import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture.dart';

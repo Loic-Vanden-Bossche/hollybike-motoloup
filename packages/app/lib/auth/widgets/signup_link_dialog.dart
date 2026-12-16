@@ -3,11 +3,10 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
-import 'package:native_qr/native_qr.dart';
 
 import '../../shared/utils/is_valid_signup_link.dart';
 
@@ -222,9 +221,16 @@ class _SignupLinkDialogState extends State<SignupLinkDialog> {
   }
 
   void _onScanQrCode() async {
-    final result = await NativeQr().get();
-    if (result != null) {
-      _handleUrlFound(result);
+    try {
+      final result = await const MethodChannel(
+        'com.hollybike/qr',
+      ).invokeMethod<String>('scan');
+      if (mounted && result != null) _handleUrlFound(result);
+    } on PlatformException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Scan indisponible. Collez le lien reçu.')),
+      );
     }
   }
 
