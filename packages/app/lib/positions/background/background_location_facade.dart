@@ -46,10 +46,24 @@ class BackgroundLocationFacade {
       'deviceId': session.deviceId,
       'eventId': eventId,
     });
+    // Android may still be resuming the activity after a permission dialog.
+    if (!await _waitForService(true)) {
+      await stop(); // Cancel a pending start too. Never start tracking later.
+      throw TimeoutException('Tracking service did not start');
+    }
   }
 
   Future<void> stop() async {
     await _fgsControl.invokeMethod('stopLocation');
+    await _waitForService(false);
+  }
+
+  Future<bool> _waitForService(bool expected) async {
+    for (var attempt = 0; attempt < 50; attempt++) {
+      if (await isTrackingRunning() == expected) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    return await isTrackingRunning() == expected;
   }
 
   Future<bool> isTrackingRunning() async {
