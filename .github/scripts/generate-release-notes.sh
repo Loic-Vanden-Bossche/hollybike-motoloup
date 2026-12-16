@@ -18,7 +18,7 @@ if [ -n "${previous_tag}" ]; then
   range_label="${range}"
   commit_count="$(git rev-list --count "${range}" || echo 0)"
   commit_log="$(git log --no-merges --pretty=format:'- %s (%h)' "${range}")"
-  changed_files="$(git diff --name-only "${range}" | sed 's/^/- /' | head -n 300)"
+  changed_files="$(git diff --name-only "${range}" | sed -n '1,300s/^/- /p')"
 else
   range="HEAD~200..HEAD"
   range_label="last 200 commits"

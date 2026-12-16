@@ -144,7 +144,7 @@ jobs:
           releaseFiles: ${{ env.AAB_PATH }}
           whatsNewDirectory: packages/app/distribution/whatsnew
           track: internal
-          status: draft
+          status: completed
           changesNotSentForReview: ${{ inputs.play_changes_not_sent_for_review }}
 
       - name: Request run cancellation

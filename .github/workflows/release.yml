@@ -154,6 +154,8 @@ jobs:
       - build-backend
       - build-frontend
     uses: ./.github/workflows/infrastructure.yml
+    with:
+      version: ${{ inputs.version }}
     secrets:
       SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}

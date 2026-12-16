@@ -130,7 +130,7 @@ variable "repository_name" {
 variable "action_runner_image" {
   description = "Container image used by GitHub Actions runner pods"
   type        = string
-  default     = "ghcr.io/loic-vanden-bossche/chbrx-infrastructure-runner:latest"
+  default     = "ghcr.io/actions/actions-runner:2.339.1"
 }
 
 variable "action_runner_chart_version" {
