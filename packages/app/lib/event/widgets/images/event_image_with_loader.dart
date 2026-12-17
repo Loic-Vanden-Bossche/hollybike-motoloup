@@ -31,13 +31,14 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 420),
+    duration: const Duration(milliseconds: 240),
+    reverseDuration: const Duration(milliseconds: 150),
   );
 
   // Checkmark springs in with elastic bounce, snaps out quickly.
   late final Animation<double> _checkmarkScale = CurvedAnimation(
     parent: _controller,
-    curve: Curves.elasticOut,
+    curve: Curves.easeOutBack,
     reverseCurve: Curves.easeInCubic,
   );
 
@@ -58,7 +59,10 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
   void didUpdateWidget(EventImageWithLoader oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isSelected == oldWidget.isSelected) return;
-    if (widget.isSelected) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        oldWidget.image.id != widget.image.id) {
+      _controller.value = widget.isSelected ? 1 : 0;
+    } else if (widget.isSelected) {
       _controller.forward();
     } else {
       _controller.reverse();
@@ -75,12 +79,17 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
     return AnimatedScale(
       scale: widget.isSelected ? 0.93 : 1.0,
-      duration: const Duration(milliseconds: 200),
+      duration: duration,
       curve: Curves.easeOutCubic,
       child: AspectRatio(
-        aspectRatio: widget.image.width / widget.image.height,
+        aspectRatio: widget.image.width > 0 && widget.image.height > 0
+            ? widget.image.width / widget.image.height
+            : 1,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Stack(
@@ -89,17 +98,18 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
                 child: Hero(
                   tag: 'event_image_${widget.image.id}',
                   child: CachedNetworkImage(
+                    fadeInDuration: duration,
+                    fadeOutDuration: duration,
                     cacheKey: widget.image.key,
                     imageUrl: widget.image.url,
                     fit: BoxFit.cover,
-                    progressIndicatorBuilder:
-                        (context, url, downloadProgress) {
+                    progressIndicatorBuilder: (context, url, downloadProgress) {
                       final progress = _getProgress(
                         downloadProgress.downloaded,
                         widget.image.size,
                       );
                       return AnimatedOpacity(
-                        duration: const Duration(milliseconds: 200),
+                        duration: duration,
                         opacity: progress,
                         child: const GradientLoadingPlaceholder(),
                       );
@@ -166,7 +176,7 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: duration,
                     curve: Curves.easeOutCubic,
                     decoration: BoxDecoration(
                       border: Border.all(
@@ -209,12 +219,7 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
   }
 
   double _getProgress(int downloaded, int total) {
-    if (downloaded == total) {
-      return 0.2;
-    } else if (downloaded == 0) {
-      return 0.2;
-    } else {
-      return ((downloaded / total) - 1) * -1;
-    }
+    if (total <= 0) return 1;
+    return (1 - downloaded / total).clamp(.2, 1);
   }
 }

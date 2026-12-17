@@ -122,6 +122,8 @@ class _EventsScreenState extends State<EventsScreen>
             ),
           ];
 
+          final shortTabs = MediaQuery.sizeOf(context).width - 176 <
+              MediaQuery.textScalerOf(context).scale(105);
           return Hud(
             appBar: TopBar(
               noPadding: true,
@@ -142,9 +144,11 @@ class _EventsScreenState extends State<EventsScreen>
                     GlassTabItem(
                       icon: tab.icon,
                       label: tab.title,
-                      shortLabel: index == EventListTab.user.index
-                          ? 'Mes sorties'
-                          : null,
+                      shortLabel: switch (EventListTab.values[index]) {
+                        EventListTab.user => shortTabs ? 'Moi' : 'Mes sorties',
+                        EventListTab.future => shortTabs ? 'Sorties' : null,
+                        EventListTab.archived => null,
+                      },
                     ),
                 ],
               ),

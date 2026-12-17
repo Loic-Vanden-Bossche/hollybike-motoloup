@@ -46,10 +46,32 @@ class EventsSectionsList extends StatefulWidget {
   State<EventsSectionsList> createState() => _EventsSectionsListState();
 }
 
-class _EventsSectionsListState extends State<EventsSectionsList> {
+class _EventsSectionsListState extends State<EventsSectionsList>
+    with SingleTickerProviderStateMixin {
+  late final _entrance = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 330),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _entrance.forward();
+  }
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  late final _initialIds = widget.events.take(4).map((e) => e.id).toList();
+
   @override
   Widget build(BuildContext context) {
     final sections = getEventSections(widget.events);
+    // Stagger the initial viewport only. Recycled cards must be visible immediately.
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final scheme = Theme.of(context).colorScheme;
 
     // Transparent phantom sliver occupies the top-bar area.
@@ -97,20 +119,24 @@ class _EventsSectionsListState extends State<EventsSectionsList> {
                     onTap: (uniqueKey) =>
                         _navigateToEventDetails(context, event, uniqueKey),
                   );
-                  if (MediaQuery.disableAnimationsOf(context)) return card;
-                  final delay = index.clamp(0, 4) * 38;
-                  return TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: Duration(milliseconds: 350 + delay),
-                    curve: Interval(
-                      delay / (350 + delay),
-                      1,
-                      curve: Curves.easeOutCubic,
-                    ),
-                    builder: (context, value, child) => Transform.translate(
-                      offset: Offset(0, 18 * (1 - value)),
-                      child: Opacity(opacity: value, child: child),
-                    ),
+                  final order = _initialIds.indexOf(event.id);
+                  if (reduced || order < 0) return card;
+                  return AnimatedBuilder(
+                    animation: _entrance,
+                    builder: (context, child) {
+                      final value = Interval(
+                        order * .08,
+                        .76 + order * .08,
+                        curve: Curves.easeOutCubic,
+                      ).transform(_entrance.value);
+                      return Transform.translate(
+                        offset: Offset(0, 10 * (1 - value)),
+                        child: Opacity(
+                          opacity: .45 + .55 * value,
+                          child: child,
+                        ),
+                      );
+                    },
                     child: card,
                   );
                 }, childCount: section.events.length),

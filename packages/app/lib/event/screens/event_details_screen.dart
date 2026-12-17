@@ -55,7 +55,6 @@ const _kEventDetailsTabBarBodyHeight = 52.0;
 const _kEventDetailsTabBarHorizontalInset = 16.0;
 const _kEventDetailsTabBarVerticalInset = 0.0;
 const _kEventDetailsTopBarContentHeight = 56.0;
-const _kEventDetailsHeaderHeight = 260.0;
 const _kEventDetailsTopBarPinThreshold = 24.00;
 
 class Args {
@@ -187,11 +186,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         if (!_interceptBackOnMap) return;
-        await _scrollController.animateTo(
-          0,
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-        );
+        await _moveHeaderTo(0);
       },
       child: BlocListener<EventDetailsBloc, EventDetailsState>(
         listener: (context, state) {
@@ -366,11 +361,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   Future<void> _handleBackNavigation() async {
     if (_shouldScrollMapToTopFirst()) {
-      await _scrollController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
+      await _moveHeaderTo(0);
       return;
     }
 
@@ -408,7 +399,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
     final topUiHeight = statusBarInset + _kEventDetailsTopBarContentHeight;
     final triggerOffset =
-        _kEventDetailsHeaderHeight -
+        _scrollController.position.maxScrollExtent -
         topUiHeight +
         _kEventDetailsTopBarPinThreshold;
 
@@ -426,20 +417,18 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
           );
         }
 
-        return AnimatedCrossFade(
-          duration: const Duration(milliseconds: 300),
-          firstChild:
-              state.eventDetails == null
-                  ? const SizedBox()
-                  : TabBarView(
-                    controller: _tabController,
-                    children: _getTabs(state.eventDetails!),
-                  ),
-          secondChild: const Center(child: CircularProgressIndicator()),
-          crossFadeState:
-              state is EventDetailsLoadInProgress && state.eventDetails == null
-                  ? CrossFadeState.showSecond
-                  : CrossFadeState.showFirst,
+        final details = state.eventDetails;
+        final content = details == null
+            ? const Center(child: CircularProgressIndicator())
+            : TabBarView(
+                controller: _tabController,
+                children: _getTabs(details),
+              );
+        if (MediaQuery.disableAnimationsOf(context)) return content;
+        return AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          child: content,
         );
       },
     );
@@ -516,6 +505,18 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     ];
   }
 
+  Future<void> _moveHeaderTo(double offset) async {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.jumpTo(offset);
+      return;
+    }
+    await _scrollController.animateTo(
+      offset,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   void _scrollMapToFullscreen() {
     if (!_scrollController.hasClients) return;
 
@@ -524,11 +525,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
     if ((target - current).abs() < 24) return;
 
-    _scrollController.animateTo(
-      target,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    _moveHeaderTo(target);
   }
 
   Future<void> _refreshEventDetails() {
@@ -699,7 +696,9 @@ class _EventDetailsPinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
     return SizedBox.expand(
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(end: topOffset),
-        duration: const Duration(milliseconds: 160),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         builder: (context, animatedTopOffset, child) {
           return Transform.translate(
@@ -709,7 +708,9 @@ class _EventDetailsPinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
         },
         child: AnimatedOpacity(
           opacity: isHidden ? 0.0 : 1.0,
-          duration: const Duration(milliseconds: 220),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
           curve: Curves.easeInOutCubic,
           child: IgnorePointer(
             ignoring: isHidden,

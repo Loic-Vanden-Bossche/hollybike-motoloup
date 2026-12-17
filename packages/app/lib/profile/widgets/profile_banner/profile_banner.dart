@@ -197,8 +197,9 @@ class ProfileBanner extends StatelessWidget {
                       ),
                       child: Text(
                         '${association!.name}  ·  ${profile.role ?? "Membre"}',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.65),
+                          color: scheme.onPrimary.withValues(alpha: 0.75),
                           fontSize: 11,
                           fontVariations: const [FontVariation.weight(600)],
                         ),
@@ -218,12 +219,15 @@ class ProfileBanner extends StatelessWidget {
                           color: scheme.onPrimary.withValues(alpha: 0.38),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          email!,
-                          style: TextStyle(
-                            color: scheme.onPrimary.withValues(alpha: 0.38),
-                            fontSize: 12,
-                            fontVariations: const [FontVariation.weight(500)],
+                        Flexible(
+                          child: Text(
+                            email!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: scheme.onPrimary.withValues(alpha: 0.72),
+                              fontSize: 12,
+                              fontVariations: const [FontVariation.weight(500)],
+                            ),
                           ),
                         ),
                       ],
@@ -258,14 +262,17 @@ class ProfileBanner extends StatelessWidget {
                               color: scheme.secondary,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              'Modifier le profil',
-                              style: TextStyle(
-                                color: scheme.secondary,
-                                fontSize: 12,
-                                fontVariations: const [
-                                  FontVariation.weight(650),
-                                ],
+                            Flexible(
+                              child: Text(
+                                'Modifier le profil',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: scheme.secondary,
+                                  fontSize: 12,
+                                  fontVariations: const [
+                                    FontVariation.weight(650),
+                                  ],
+                                ),
                               ),
                             ),
                           ],

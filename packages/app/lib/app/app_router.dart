@@ -6,6 +6,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/guards/auth_guard.dart';
+import 'package:hollybike/event/widgets/event_cover.dart';
 
 @AutoRouterConfig()
 class AppRouter extends RootStackRouter {
@@ -26,7 +27,7 @@ class AppRouter extends RootStackRouter {
       guards: [AuthGuard(authPersistence: authPersistence)],
       page: EventDetailsRoute.page,
       path: '/event-details',
-      transitionsBuilder: TransitionsBuilders.fadeIn,
+      transitionsBuilder: eventDetailsTransition,
     ),
     CustomRoute(
       guards: [AuthGuard(authPersistence: authPersistence)],

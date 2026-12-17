@@ -187,8 +187,10 @@ class NavBar extends StatelessWidget {
     final icon = isSelected
         ? children[index].selectedIcon
         : children[index].icon;
-    const animationDuration = Duration(milliseconds: 220);
-    final iconScale = isSelected ? 0.82 : 1.0;
+    final animationDuration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 190);
+    final iconScale = isSelected ? 1.0 : .92;
 
     return Container(
       color: Colors.transparent,

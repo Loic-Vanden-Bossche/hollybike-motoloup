@@ -28,7 +28,9 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
     return SizedBox.expand(
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: target),
-        duration: const Duration(milliseconds: 220),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         builder: (context, t, child) {
           final horizontalMargin = baseHorizontalMargin + lerpDouble(0, 16, t)!;
@@ -68,17 +70,22 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                           color: colorScheme.secondary,
                         ),
                       ),
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          letterSpacing: 0.3,
-                          color: colorScheme.onPrimary.withValues(
-                            alpha: lerpDouble(0.65, 0.75, t)!,
-                          ),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                letterSpacing: 0.3,
+                                color: colorScheme.onPrimary.withValues(
+                                  alpha: lerpDouble(0.65, 0.75, t)!,
+                                ),
+                              ),
                         ),
                       ),
                       if (badgeText != null) ...[
-                        const Spacer(),
+                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,

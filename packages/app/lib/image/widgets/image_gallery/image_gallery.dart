@@ -58,6 +58,10 @@ class _ImageGalleryState extends State<ImageGallery> {
 
   @override
   Widget build(BuildContext context) {
+    final columns = (MediaQuery.sizeOf(context).width / 152).floor().clamp(
+      2,
+      5,
+    );
     if (widget.error) {
       return SliverFillRemaining(
         hasScrollBody: false,
@@ -67,9 +71,7 @@ class _ImageGalleryState extends State<ImageGallery> {
             child: _StatusCard(
               icon: Icons.cloud_off_rounded,
               title: 'Impossible de charger les photos',
-              subtitle:
-                  widget.errorMessage ??
-                  'Une erreur est survenue lors du chargement des images. Veuillez réessayer.',
+              subtitle: widget.errorMessage ?? 'Une erreur est survenue lors du chargement des images. Veuillez réessayer.',
               actionLabel: 'Réessayer',
               onAction: widget.onRefresh,
             ),
@@ -86,8 +88,8 @@ class _ImageGalleryState extends State<ImageGallery> {
             final isTall = index.isEven;
             return _LoadingTile(isTall: isTall);
           }, childCount: 12),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
             childAspectRatio: 0.78,
@@ -112,7 +114,7 @@ class _ImageGalleryState extends State<ImageGallery> {
     return SliverPadding(
       padding: widget.contentPadding,
       sliver: SliverMasonryGrid.count(
-        crossAxisCount: 3,
+        crossAxisCount: columns,
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
         childCount: widget.images.length,
@@ -120,6 +122,7 @@ class _ImageGalleryState extends State<ImageGallery> {
           final image = widget.images[index];
 
           return EventImageWithLoader(
+            key: ValueKey(image.id),
             image: image,
             isSelected: widget.selectedImageIds?.contains(image.id) ?? false,
             onTap: () => widget.onImageTap(image),

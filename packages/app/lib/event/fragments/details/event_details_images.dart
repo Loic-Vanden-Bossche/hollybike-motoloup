@@ -57,10 +57,9 @@ class EventDetailsImages extends StatelessWidget {
                   scrollController: scrollController,
                   contentPadding: EdgeInsets.fromLTRB(12, 0, 12, bottomPadding),
                   emptyPlaceholder: _buildPlaceholder(context),
-                  errorMessage:
-                      state is ImageListPageLoadFailure
-                          ? state.errorMessage
-                          : null,
+                  errorMessage: state is ImageListPageLoadFailure
+                      ? state.errorMessage
+                      : null,
                   onRefresh: () => _refreshImages(context),
                   onLoadNextPage: () => _loadNextPage(context),
                   images: state.images,
@@ -90,10 +89,9 @@ class EventDetailsImages extends StatelessWidget {
       title: "Aucune photo ajoutée sur cet évènement",
       actionLabel: isParticipating ? 'Ajouter des photos' : null,
       onAction: isParticipating ? onAddPhotos : null,
-      subtitle:
-          isParticipating
-              ? null
-              : "Rejoignez l'événement pour pouvoir partager des photos.",
+      subtitle: isParticipating
+          ? null
+          : "Rejoignez l'événement pour pouvoir partager des photos.",
     );
   }
 
@@ -122,89 +120,37 @@ class _ImagesHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final label = imageCount == 1 ? 'photo' : 'photos';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: scheme.primaryContainer.withValues(alpha: 0.52),
-        border: Border.all(color: scheme.onPrimary.withValues(alpha: 0.12)),
-      ),
-      child: Row(
+    final label = imageCount == 1 ? '1 photo' : '$imageCount photos';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scheme.secondary.withValues(alpha: 0.18),
-              border: Border.all(
-                color: scheme.secondary.withValues(alpha: 0.36),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.photo_library_outlined,
+                color: scheme.secondary,
+                size: 20,
               ),
-            ),
-            child: Icon(Icons.photo_library_outlined, color: scheme.secondary),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Galerie de l’événement',
-                  style: TextStyle(
-                    color: scheme.onPrimary,
-                    fontSize: 15,
-                    fontVariations: const [FontVariation.weight(700)],
-                  ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '$imageCount $label disponibles',
-                  style: TextStyle(
-                    color: scheme.onPrimary.withValues(alpha: 0.70),
-                    fontSize: 12,
-                    fontVariations: const [FontVariation.weight(540)],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
           if (isParticipating)
-            GestureDetector(
-              onTap: onAddPhotos,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: scheme.secondary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(50),
-                  border: Border.all(
-                    color: scheme.secondary.withValues(alpha: 0.35),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.add_a_photo_outlined,
-                      size: 14,
-                      color: scheme.secondary,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Ajouter',
-                      style: TextStyle(
-                        color: scheme.secondary,
-                        fontSize: 12,
-                        fontVariations: const [FontVariation.weight(650)],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            FilledButton.tonalIcon(
+              onPressed: onAddPhotos,
+              icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+              label: const Text('Ajouter'),
             ),
         ],
       ),

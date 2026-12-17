@@ -27,7 +27,7 @@ class EmptyJourneyPreviewCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(21),
         child: Container(
           width: double.infinity,
-          height: double.infinity,
+          constraints: const BoxConstraints(minHeight: 132),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(21),
             gradient: LinearGradient(
@@ -46,6 +46,7 @@ class EmptyJourneyPreviewCard extends StatelessWidget {
                 width: 72,
                 child: Lottie.asset(
                   'assets/lottie/lottie_journey.json',
+                  animate: !MediaQuery.disableAnimationsOf(context),
                   repeat: false,
                 ),
               ),

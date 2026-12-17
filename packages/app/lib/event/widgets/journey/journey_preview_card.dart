@@ -17,6 +17,7 @@ import '../../bloc/event_journey_bloc/event_journey_event.dart';
 import '../../bloc/event_journey_bloc/event_journey_state.dart';
 import 'journey_import_modal_from_type.dart';
 import 'journey_preview_card_container.dart';
+import 'journey_stats.dart';
 
 class JourneyPreviewCard extends StatelessWidget {
   final EventDetails eventDetails;
@@ -60,8 +61,8 @@ class JourneyPreviewCard extends StatelessWidget {
     if (steps.isEmpty && !loadingOperation) {
       if (!canAddJourney) return const SizedBox.shrink();
 
-      return SizedBox(
-        height: 140,
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 140),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(22),
           child: UploadJourneyMenu(
@@ -75,12 +76,16 @@ class JourneyPreviewCard extends StatelessWidget {
       );
     }
 
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return loadingOperation
+          ? SizedBox(height: 140, child: _buildLoadingCard(context))
+          : _buildSteps(context, steps);
+    }
     return AnimatedCrossFade(
-      duration: const Duration(milliseconds: 400),
-      crossFadeState:
-          loadingOperation
-              ? CrossFadeState.showSecond
-              : CrossFadeState.showFirst,
+      duration: const Duration(milliseconds: 220),
+      crossFadeState: loadingOperation
+          ? CrossFadeState.showSecond
+          : CrossFadeState.showFirst,
       firstChild: _buildSteps(context, steps),
       secondChild: SizedBox(height: 140, child: _buildLoadingCard(context)),
     );
@@ -93,21 +98,25 @@ class JourneyPreviewCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         JourneyPreviewCardContainer(
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
             children: [
               Text(
-                'Etapes',
+                'Étapes',
                 style: TextStyle(
                   color: scheme.onPrimary,
                   fontSize: 14,
                   fontVariations: const [FontVariation.weight(700)],
                 ),
               ),
-              const Spacer(),
               if (canAddJourney)
                 GestureDetector(
                   onTap: () => _onAddStep(context),
                   child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.add_rounded,
@@ -132,6 +141,7 @@ class JourneyPreviewCard extends StatelessWidget {
         const SizedBox(height: 8),
         ...steps.map(
           (step) => Padding(
+            key: ValueKey(step.id),
             padding: const EdgeInsets.only(bottom: 8),
             child: _buildAnimatedStepCard(context, step),
           ),
@@ -141,24 +151,31 @@ class JourneyPreviewCard extends StatelessWidget {
   }
 
   Widget _buildAnimatedStepCard(BuildContext context, EventJourneyStep step) {
+    final child = step.isCurrent
+        ? _buildCurrentStepCard(context, step)
+        : _buildCompactStepCard(context, step);
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     return AnimatedSize(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeInOutCubic,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 180),
         switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          return FadeTransition(
-            opacity: animation,
-            child: SizeTransition(sizeFactor: animation, child: child),
-          );
-        },
-        child:
-            step.isCurrent
-                ? _buildCurrentStepCard(context, step)
-                : _buildCompactStepCard(context, step),
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            for (final old in previous)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(child: old),
+              ),
+            ?current,
+          ],
+        ),
+        child: child,
       ),
     );
   }
@@ -174,18 +191,6 @@ class JourneyPreviewCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  step.name ?? 'Etape ${step.position}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: scheme.onPrimary,
-                    fontSize: 14,
-                    fontVariations: const [FontVariation.weight(700)],
-                  ),
-                ),
-              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
@@ -201,15 +206,26 @@ class JourneyPreviewCard extends StatelessWidget {
                   ),
                 ),
               ),
+              const Spacer(),
               if (eventDetails.canEditJourney) ...[
                 const SizedBox(width: 4),
                 _buildStepActions(context, step, forceWithoutSetCurrent: true),
               ],
             ],
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 120,
+          const SizedBox(height: 8),
+          Text(
+            step.name ?? 'Étape ${step.position}',
+            style: TextStyle(
+              color: scheme.onPrimary,
+              fontSize: 16,
+              height: 1.25,
+              fontVariations: const [FontVariation.weight(700)],
+            ),
+          ),
+          const SizedBox(height: 12),
+          AspectRatio(
+            aspectRatio: 5 / 3,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: JourneyImage(
@@ -219,50 +235,7 @@ class JourneyPreviewCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              _metricChip(
-                context,
-                icon: Icons.route_outlined,
-                label: step.journey.distanceLabel,
-              ),
-              const SizedBox(width: 8),
-              _metricChip(
-                context,
-                icon: Icons.north_east_rounded,
-                label: '${step.journey.totalElevationGain ?? 0} m',
-              ),
-              const SizedBox(width: 8),
-              _metricChip(
-                context,
-                icon: Icons.south_east_rounded,
-                label: '${step.journey.totalElevationLoss ?? 0} m',
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _metricChip(
-                context,
-                icon: Icons.vertical_align_bottom_rounded,
-                label: '${step.journey.minElevation ?? 0} m',
-              ),
-              _metricChip(
-                context,
-                icon: Icons.terrain_rounded,
-                label: '${step.journey.maxElevation ?? 0} m',
-              ),
-              if (step.journey.readablePartialLocation != null)
-                _metricChip(
-                  context,
-                  icon: Icons.location_on_outlined,
-                  label: step.journey.readablePartialLocation!,
-                ),
-            ],
-          ),
+          JourneyStats(journey: step.journey),
         ],
       ),
     );
@@ -307,9 +280,7 @@ class JourneyPreviewCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        step.name ?? 'Etape ${step.position}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        step.name ?? 'Étape ${step.position}',
                         style: TextStyle(
                           color: scheme.onPrimary,
                           fontSize: 13,
@@ -354,53 +325,18 @@ class JourneyPreviewCard extends StatelessWidget {
         color: scheme.onPrimary.withValues(alpha: 0.7),
       ),
       onSelected: (action) => _onStepAction(context, step, action),
-      itemBuilder:
-          (_) => [
-            const PopupMenuItem(
-              value: _StepAction.rename,
-              child: Text('Renommer'),
-            ),
-            if (!step.isCurrent && !forceWithoutSetCurrent)
-              const PopupMenuItem(
-                value: _StepAction.setCurrent,
-                child: Text('Definir comme actuelle'),
-              ),
-            PopupMenuItem(
-              value: _StepAction.remove,
-              child: Text('Retirer', style: TextStyle(color: scheme.error)),
-            ),
-          ],
-    );
-  }
-
-  Widget _metricChip(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: scheme.onPrimary.withValues(alpha: 0.08),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: scheme.onPrimary.withValues(alpha: 0.70)),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: scheme.onPrimary.withValues(alpha: 0.85),
-              fontSize: 11,
-              fontVariations: const [FontVariation.weight(600)],
-            ),
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: _StepAction.rename, child: Text('Renommer')),
+        if (!step.isCurrent && !forceWithoutSetCurrent)
+          const PopupMenuItem(
+            value: _StepAction.setCurrent,
+            child: Text('Définir comme actuelle'),
           ),
-        ],
-      ),
+        PopupMenuItem(
+          value: _StepAction.remove,
+          child: Text('Retirer', style: TextStyle(color: scheme.error)),
+        ),
+      ],
     );
   }
 
@@ -409,15 +345,14 @@ class JourneyPreviewCard extends StatelessWidget {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       context: context,
-      builder:
-          (_) => BlocProvider.value(
-            value: context.read<EventJourneyBloc>(),
-            child: JourneyModal(
-              journey: step.journey,
-              stepId: step.id,
-              onViewOnMap: onViewOnMap,
-            ),
-          ),
+      builder: (_) => BlocProvider.value(
+        value: context.read<EventJourneyBloc>(),
+        child: JourneyModal(
+          journey: step.journey,
+          stepId: step.id,
+          onViewOnMap: onViewOnMap,
+        ),
+      ),
     );
   }
 
@@ -430,7 +365,7 @@ class JourneyPreviewCard extends StatelessWidget {
       case _StepAction.rename:
         final name = await _askStepName(
           context,
-          initialValue: step.name ?? 'Etape ${step.position}',
+          initialValue: step.name ?? 'Étape ${step.position}',
         );
         if (name == null) return;
         if (!context.mounted) return;
@@ -470,7 +405,7 @@ class JourneyPreviewCard extends StatelessWidget {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Nom de l\'etape'),
+          title: const Text('Nom de l\'étape'),
           content: TextField(
             controller: controller,
             decoration: const InputDecoration(hintText: 'Ex: Aller'),
@@ -482,8 +417,8 @@ class JourneyPreviewCard extends StatelessWidget {
               child: const Text('Annuler'),
             ),
             TextButton(
-              onPressed:
-                  () => Navigator.of(dialogContext).pop(controller.text.trim()),
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text.trim()),
               child: const Text('Valider'),
             ),
           ],
@@ -515,11 +450,7 @@ class JourneyPreviewCard extends StatelessWidget {
 
     if (type == null || !context.mounted) return;
 
-    journeyImportModalFromType(
-      context,
-      type,
-      eventDetails.event,
-    );
+    journeyImportModalFromType(context, type, eventDetails.event);
   }
 
   Widget _buildLoadingCard(BuildContext context) {
