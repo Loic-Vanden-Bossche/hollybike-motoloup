@@ -124,13 +124,13 @@ class GlassTabBar extends StatelessWidget {
                       splashFactory: NoSplash.splashFactory,
                       tabs: [
                         for (final (i, item) in items.indexed)
-                          Tab(
-                            height: 44,
-                            child: Padding(
-                              padding: EdgeInsetsDirectional.only(
-                                start: i == 0 ? 0 : gap / 2,
-                                end: i == items.length - 1 ? 0 : gap / 2,
-                              ),
+                          Padding(
+                            padding: EdgeInsetsDirectional.only(
+                              start: i == 0 ? 0 : gap / 2,
+                              end: i == items.length - 1 ? 0 : gap / 2,
+                            ),
+                            child: Tab(
+                              height: 44,
                               child: Tooltip(
                                 message: item.label,
                                 excludeFromSemantics: true,
