@@ -60,6 +60,68 @@ function shell(script, env = {}) {
   return {code: result.exitCode, output: result.stdout.toString().trim()}
 }
 
+test('only an explicit single-file request at the tip of main passes validation', () => {
+  const relay = config('release-request')
+  expect(relay.on.push).toEqual({branches: ['main'], paths: ['.github/release-request']})
+  const job = relay.jobs.request
+  expect(job.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/main'")
+  expect(relay.permissions).toEqual({contents: 'read'})
+  const validate = (overrides = {}) => shell(`
+    dir=$(mktemp -d)
+    cd "$dir"
+    trap 'rm -f .github/release-request output; rmdir .github "$dir"' EXIT
+    mkdir .github
+    printf '%s\\n' "$VALUE" > .github/release-request
+    GITHUB_OUTPUT=output
+    gh() { echo "$LATEST"; }
+    git() {
+      case "$1 $2" in
+        'show -s') if [[ "$3" == '--format=%P' ]]; then echo parent; else echo "$SUBJECT"; fi ;;
+        'diff --name-only') echo "$FILES" ;;
+        *) return 1 ;;
+      esac
+    }
+    ${job.steps.find(step => step.id === 'request').run}
+    cat output
+  `, {
+    BEFORE: 'parent', GITHUB_SHA: 'tested', LATEST: 'tested', GITHUB_REPOSITORY: 'example/app',
+    FILES: '.github/release-request', VALUE: '2.1.5', SUBJECT: 'chore(release): request 2.1.5',
+    ...overrides,
+  })
+  expect(validate()).toEqual({code: 0, output: 'value=2.1.5'})
+  expect(validate({VALUE: 'check', SUBJECT: 'chore(release): request check'}).output).toBe('value=check')
+  for (const invalid of [{BEFORE: 'other'}, {LATEST: 'newer'}, {SUBJECT: 'fix: update'},
+    {FILES: '.github/release-request\nREADME.md'}, {VALUE: '2.1.5\nother=1'}]) {
+    expect(validate(invalid).code).not.toBe(0)
+  }
+})
+
+test('the isolated dispatch job uses a temporary token and check cannot deploy', () => {
+  const {check, dispatch} = workflow('release-request')
+  expect(check.if).toBe("github.event_name == 'workflow_dispatch'")
+  expect(check.permissions).toEqual({})
+  expect(dispatch.needs).toBe('request')
+  expect(dispatch.permissions).toEqual({actions: 'write'})
+  expect(dispatch.steps).toHaveLength(1)
+  expect(dispatch.steps[0].env.GH_TOKEN).toBe('${{ github.token }}')
+  const run = (request, token = 'fixture') => shell('gh() { echo "$*"; }\n' + dispatch.steps[0].run, {
+    GITHUB_REPOSITORY: 'example/app', GITHUB_SHA: 'tested', REQUEST: request, GH_TOKEN: token,
+  })
+  const base = 'api --method POST repos/example/app/actions/workflows/'
+  expect(run('check')).toEqual({code: 0, output: base + 'release-request.yml/dispatches -f ref=main'})
+  expect(run('2.1.5')).toEqual({code: 0, output: base +
+    'release.yml/dispatches -f ref=main -f inputs[version]=2.1.5 -f inputs[expected_sha]=tested'})
+  expect(run('2.1.5', '').code).not.toBe(0)
+  expect(run('').code).not.toBe(0)
+  const validate = release['generate-image-changelog'].steps.find(step => step.name === 'Check release version')
+  expect(validate.env.EXPECTED_SHA).toBe('${{ inputs.expected_sha }}')
+  const verify = sha => shell('git() { echo 2.1.4; }\n' + validate.run, {
+    GITHUB_REF: 'refs/heads/main', VERSION: '2.1.5', EXPECTED_SHA: 'tested', GITHUB_SHA: sha,
+  }).code
+  expect(verify('tested')).toBe(0)
+  expect(verify('other')).not.toBe(0)
+})
+
 test('only the full release may publish to the Play internal track', () => {
   const callers = []
   const uploads = []

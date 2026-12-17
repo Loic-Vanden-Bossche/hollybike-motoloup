@@ -142,6 +142,8 @@ PR workflows use Moon affected/CI mode where configured (`moon ci ...`), while r
 
 Use **Release Pipeline** on `main` for every publication, including changes confined to Android. The API, web app, GitHub release and Google Play internal track share a version. Play uploads require a published GitHub release tagged at the tested commit. If the Play upload fails, retry the failed jobs in that release run.
 
+An authorized release request can also start the same pipeline from GitHub. On `main`, change only `.github/release-request` in a single commit. Its contents must be the requested version and the commit subject must be `chore(release): request <version>`. This starts a full deployment. Use `check` in both places to test dispatch without deploying. The request job verifies the commit, and a separate job uses a temporary GitHub Actions token to dispatch the workflow. No personal token is required.
+
 ## Dependabot
 
 Dependabot is configured in `.github/dependabot.yml` for:

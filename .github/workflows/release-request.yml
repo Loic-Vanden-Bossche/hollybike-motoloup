@@ -1,0 +1,79 @@
+name: Release request
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Dispatch check (no deployment)' || 'Validate release request' }}
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release-request']
+  # A check dispatches this harmless job to prove the token has Actions write access.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo "Dispatch received. No release requested."
+
+  request:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      value: ${{ steps.request.outputs.value }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Validate the request before accessing the dispatch token
+        id: request
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=.github/release-request
+          [[ "$(git show -s --format=%P HEAD)" == "$BEFORE" ]] || exit 1
+          [[ "$(git diff --name-only "$BEFORE" HEAD)" == "$file" ]] || exit 1
+          [[ -f "$file" && ! -L "$file" ]] || exit 1
+          request=$(cat "$file")
+          [[ "$request" == check || "$request" =~ ^[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || exit 1
+          [[ "$(git show -s --format=%s HEAD)" == "chore(release): request $request" ]] || exit 1
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]] || {
+            echo "::error::This request no longer points to the current main commit"
+            exit 1
+          }
+          echo "value=$request" >> "$GITHUB_OUTPUT"
+
+  dispatch:
+    needs: request
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the full release or verify access
+        shell: bash
+        env:
+          REQUEST: ${{ needs.request.outputs.value }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?Missing GitHub Actions token}"
+          api="repos/$GITHUB_REPOSITORY/actions/workflows"
+          if [[ "$REQUEST" == check ]]; then
+            gh api --method POST "$api/release-request.yml/dispatches" -f ref=main
+          elif [[ "$REQUEST" =~ ^[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+            gh api --method POST "$api/release.yml/dispatches" -f ref=main \
+              -f "inputs[version]=$REQUEST" -f "inputs[expected_sha]=$GITHUB_SHA"
+          else
+            echo "::error::Invalid release request"
+            exit 1
+          fi

@@ -12,6 +12,10 @@ on:
         description: "Release version (example: 2.1.5)"
         required: true
         type: string
+      expected_sha:
+        description: "Commit vérifié par Release request (laisser vide pour un lancement manuel)"
+        required: false
+        type: string
       create-executables:
         description: "Build release executables (APK + on-prem binaries)"
         required: false
@@ -50,8 +54,14 @@ jobs:
 
       - name: Check release version
         shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Select main"; exit 1; }
+          if [[ -n "${EXPECTED_SHA:-}" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::main changed between the release request and dispatch"
+            exit 1
+          fi
           [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || {
             echo "::error::Expected major.minor.patch"
             exit 1
