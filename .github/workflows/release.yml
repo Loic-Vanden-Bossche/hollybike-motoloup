@@ -68,10 +68,15 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+  e2e:
+    needs: generate-image-changelog
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
 
   check-deployment:
     name: 1) Check release plan
-    needs: generate-image-changelog
+    needs: e2e
     permissions:
       contents: read
       packages: read
@@ -84,110 +89,39 @@ jobs:
       SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
 
-  e2e:
-    needs: generate-image-changelog
-    permissions:
-      contents: read
-    uses: ./.github/workflows/e2e.yml
-
-  build-backend:
-    name: 2) API Build
-    needs:
-      - check-deployment
-      - generate-image-changelog
+  build:
+    name: 2) Build ${{ matrix.component }}
+    needs: [generate-image-changelog, check-deployment]
+    strategy:
+      fail-fast: true
+      matrix:
+        component: [api, web, android]
     permissions:
       contents: read
       packages: write
-    uses: ./.github/workflows/build-backend.yml
+    uses: ./.github/workflows/release-build.yml
     with:
+      component: ${{ matrix.component }}
       version: ${{ inputs.version }}
       image_description: ${{ needs.generate-image-changelog.outputs.image_notes }}
-
-  build-frontend:
-    name: 2) Web Build
-    needs:
-      - check-deployment
-      - generate-image-changelog
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/build-frontend.yml
-    with:
-      version: ${{ inputs.version }}
-      image_description: ${{ needs.generate-image-changelog.outputs.image_notes }}
-    secrets:
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
-
-  build-backend-on-premises:
-    name: 2) API On-Prem Build
-    if: inputs.create-executables
-    needs:
-      - build-frontend
-    permissions:
-      contents: read
-    uses: ./.github/workflows/build-backend-on-premises.yml
-    with:
-      version: ${{ inputs.version }}
-
-  build-app:
-    name: 2) Android Build
-    needs: check-deployment
-    permissions:
-      contents: read
-    uses: ./.github/workflows/app-build.yml
-    with:
-      version: ${{ inputs.version }}
       create-executables: ${{ inputs.create-executables }}
     secrets:
-      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-      ANDROID_KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
-      ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
-      MAPBOX_DOWNLOADS_TOKEN: ${{ secrets.MAPBOX_DOWNLOADS_TOKEN }}
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
+      ANDROID_KEYSTORE: ${{ matrix.component == 'android' && secrets.ANDROID_KEYSTORE || '' }}
+      ANDROID_KEY_PROPERTIES: ${{ matrix.component == 'android' && secrets.ANDROID_KEY_PROPERTIES || '' }}
+      ANDROID_GOOGLE_SERVICES_JSON: ${{ matrix.component == 'android' && secrets.ANDROID_GOOGLE_SERVICES_JSON || '' }}
+      MAPBOX_DOWNLOADS_TOKEN: ${{ matrix.component == 'android' && secrets.MAPBOX_DOWNLOADS_TOKEN || '' }}
+      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ matrix.component != 'api' && secrets.MAPBOX_PUBLIC_ACCESS_TOKEN || '' }}
 
-  deploy-app:
-    name: 3) Deploy Android
-    permissions:
-      contents: read
-    needs:
-      - build-app
-      - deploy-infrastructure
-    uses: ./.github/workflows/app-deploy.yml
-    with:
-      version: ${{ inputs.version }}
-      play_changes_not_sent_for_review: ${{ inputs.play_changes_not_sent_for_review }}
-    secrets:
-      PRODUCTION_CREDENTIAL_FILE: ${{ secrets.PRODUCTION_CREDENTIAL_FILE }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-
-  deploy-infrastructure:
-    name: 3) Deploy Terraform
-    permissions:
-      contents: read
-      packages: read
-    needs:
-      - e2e
-      - build-app
-      - build-backend
-      - build-frontend
-    uses: ./.github/workflows/infrastructure.yml
-    with:
-      version: ${{ inputs.version }}
-    secrets:
-      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
-      SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
-      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
-
-  generate-release-changelog:
-    name: 4) Generate Release Changelog
+  prepare:
+    name: 3) Verify artifacts and prepare release
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    needs:
-      - deploy-app
-      - deploy-infrastructure
+      actions: read
+    needs: build
     outputs:
       notes: ${{ steps.changelog-output.outputs.notes }}
+      app_notes: ${{ steps.changelog-output.outputs.app_notes }}
     env:
       VERSION: ${{ inputs.version }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -198,10 +132,41 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify required artifacts and Play configuration before deployment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXECUTABLES: ${{ inputs.create-executables }}
+          PLAY_ACCOUNT: ${{ secrets.PRODUCTION_CREDENTIAL_FILE }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$PLAY_ACCOUNT" | base64 --decode | jq -se '
+            length == 1 and (.[0] | .type == "service_account" and
+              (.client_email | strings | length > 0) and (.private_key | strings | length > 0))
+          ' >/dev/null; then
+            echo "::error::Missing or invalid Play service account"
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '.artifacts[] | select(.expired == false and .size_in_bytes > 0) | .name' > "$RUNNER_TEMP/artifacts"
+          required=(Android-AAB)
+          if [[ "$EXECUTABLES" == true ]]; then
+            required+=(Android Backend-Linux Backend-Windows)
+          fi
+          for artifact in "${required[@]}"; do
+            grep -Fxq "HollyBike-$VERSION-$artifact" "$RUNNER_TEMP/artifacts" || {
+              echo "::error::Missing artifact $artifact"
+              exit 1
+            }
+          done
+
       - name: Generate release notes with OpenAI
         run: |
           chmod +x .github/scripts/generate-release-notes.sh
           ./.github/scripts/generate-release-notes.sh "${VERSION}" "RELEASE_NOTES.md" "full"
+          ./.github/scripts/generate-release-notes.sh "${VERSION}" "APP_RELEASE_NOTES.txt" "app"
+          test -s RELEASE_NOTES.md
+          test -s APP_RELEASE_NOTES.txt
 
       - name: Export release changelog output
         id: changelog-output
@@ -209,6 +174,9 @@ jobs:
           {
             echo "notes<<EOF"
             cat RELEASE_NOTES.md
+            echo "EOF"
+            echo "app_notes<<EOF"
+            cat APP_RELEASE_NOTES.txt
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
@@ -219,29 +187,58 @@ jobs:
           path: RELEASE_NOTES.md
           retention-days: 7
 
+  version-images:
+    name: 4) Publish verified image versions
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify both candidates before tagging either image
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/promote-images.sh "candidate-$GITHUB_RUN_ID" "$VERSION"
+
+  deploy-infrastructure:
+    name: 5) Deploy Terraform
+    permissions:
+      contents: read
+      packages: read
+    needs: version-images
+    uses: ./.github/workflows/infrastructure.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets:
+      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
+      SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+
+  deploy-app:
+    name: 6) Deploy Android
+    permissions:
+      contents: read
+    needs:
+      - prepare
+      - deploy-infrastructure
+    uses: ./.github/workflows/app-deploy.yml
+    with:
+      version: ${{ inputs.version }}
+      release-notes: ${{ needs.prepare.outputs.app_notes }}
+      play_changes_not_sent_for_review: ${{ inputs.play_changes_not_sent_for_review }}
+    secrets:
+      PRODUCTION_CREDENTIAL_FILE: ${{ secrets.PRODUCTION_CREDENTIAL_FILE }}
 
   create-release:
-    name: 5) Create GitHub Release
-    if: >
-      always() &&
-      needs.generate-image-changelog.result == 'success' &&
-      needs.generate-release-changelog.result == 'success' &&
-      needs.build-backend.result == 'success' &&
-      needs.build-frontend.result == 'success' &&
-      needs.build-app.result == 'success' &&
-      needs.deploy-app.result == 'success' &&
-      needs.deploy-infrastructure.result == 'success' &&
-      (needs.build-backend-on-premises.result == 'success' || needs.build-backend-on-premises.result == 'skipped')
+    name: 7) Publish release
+    needs: [prepare, deploy-app]
     runs-on: ubuntu-latest
-    needs:
-      - generate-image-changelog
-      - generate-release-changelog
-      - build-backend
-      - build-frontend
-      - build-backend-on-premises
-      - build-app
-      - deploy-app
-      - deploy-infrastructure
     permissions:
       contents: write
     env:
@@ -263,7 +260,7 @@ jobs:
 
       - name: Write release notes file
         env:
-          RELEASE_NOTES: ${{ needs.generate-release-changelog.outputs.notes }}
+          RELEASE_NOTES: ${{ needs.prepare.outputs.notes }}
         run: printf '%s\n' "$RELEASE_NOTES" > RELEASE_NOTES.md
 
       - name: Create release
@@ -288,3 +285,22 @@ jobs:
               --title "$title" \
               --notes-file RELEASE_NOTES.md
           fi
+
+  promote-latest:
+    name: 8) Update latest after publication
+    needs: create-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote the released images to latest
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash .github/scripts/promote-images.sh "$VERSION" latest

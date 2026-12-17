@@ -21,52 +21,14 @@ on:
       PRODUCTION_CREDENTIAL_FILE:
         description: "Google Play service account JSON (base64)"
         required: true
-      OPENAI_API_KEY:
-        description: "OpenAI API key for app release notes generation"
-        required: false
 
 env:
   CI: true
 
 jobs:
-  generate-app-release-notes:
-    name: Generate App Release Notes
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      app_notes: ${{ steps.notes-output.outputs.app_notes }}
-    env:
-      VERSION: ${{ inputs.version }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      OPENAI_MODEL: ${{ vars.RELEASE_NOTES_MODEL }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Generate app release notes
-        run: |
-          chmod +x .github/scripts/generate-release-notes.sh
-          ./.github/scripts/generate-release-notes.sh "${VERSION}" "APP_RELEASE_NOTES.txt" "app"
-
-      - name: Export app notes output
-        id: notes-output
-        run: |
-          {
-            echo "app_notes<<EOF"
-            cat APP_RELEASE_NOTES.txt
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
-
   deploy:
     name: Play Store Deploy
     runs-on: ubuntu-latest
-    needs:
-      - generate-app-release-notes
     permissions:
       contents: read
     defaults:
@@ -75,7 +37,6 @@ jobs:
         shell: bash
     env:
       AAB_PATH: packages/app/hollybike-Android-${{ inputs.version }}.aab
-      SERVICE_ACCOUNT_PATH: store_credentials.json
 
     steps:
       - name: Checkout code
@@ -90,25 +51,20 @@ jobs:
           path: packages/app
 
       - name: Decode service account file
-        run: echo "${{ secrets.PRODUCTION_CREDENTIAL_FILE }}" | base64 --decode > "${{ env.SERVICE_ACCOUNT_PATH }}"
+        env:
+          PLAY_ACCOUNT: ${{ secrets.PRODUCTION_CREDENTIAL_FILE }}
+        run: |
+          umask 077
+          printf '%s' "$PLAY_ACCOUNT" | base64 --decode > "$RUNNER_TEMP/hollybike-play.json"
 
       - name: Write Play Store release notes
         env:
           VERSION: ${{ inputs.version }}
-          GENERATED_APP_NOTES: ${{ needs.generate-app-release-notes.outputs.app_notes }}
           INPUT_RELEASE_NOTES: ${{ inputs['release-notes'] }}
         run: |
           mkdir -p distribution/whatsnew
 
-          notes=""
-
-          if [ -n "${GENERATED_APP_NOTES}" ]; then
-            notes="${GENERATED_APP_NOTES}"
-          elif [ -n "${INPUT_RELEASE_NOTES}" ]; then
-            notes="${INPUT_RELEASE_NOTES}"
-          else
-            notes="Improvements and fixes."
-          fi
+          notes="${INPUT_RELEASE_NOTES:-Improvements and fixes.}"
 
           # Convert markdown-like content to a Play Store "What's new" plain text.
           sanitized="$(
@@ -140,10 +96,15 @@ jobs:
       - name: Deploy to Play Store (internal testing)
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
-          serviceAccountJson: packages/app/${{ env.SERVICE_ACCOUNT_PATH }}
+          serviceAccountJson: ${{ runner.temp }}/hollybike-play.json
           packageName: com.hollybike.hollybike
           releaseFiles: ${{ env.AAB_PATH }}
           whatsNewDirectory: packages/app/distribution/whatsnew
           tracks: internal
           status: completed
           changesNotSentForReview: ${{ inputs.play_changes_not_sent_for_review }}
+
+
+      - name: Remove temporary Play credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hollybike-play.json"

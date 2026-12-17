@@ -12,10 +12,14 @@ tasks:
 
   package:
     script: |
+      if [ -n "${CANDIDATE:-}" ]; then
+        set -- -t "$REGISTRY/$IMAGE_NAME:$CANDIDATE"
+      else
+        set -- -t "$REGISTRY/$IMAGE_NAME:$VERSION" -t "$REGISTRY/$IMAGE_NAME:latest"
+      fi
       docker buildx build \
         --push \
-        -t "$REGISTRY/$IMAGE_NAME:latest" \
-        -t "$REGISTRY/$IMAGE_NAME:$VERSION" \
+        "$@" \
         --build-arg OCI_IMAGE_DESCRIPTION="${IMAGE_DESCRIPTION:-HollyBike frontend web application}" \
         --annotation "index:org.opencontainers.image.description=${IMAGE_DESCRIPTION:-HollyBike frontend web application}" \
         .

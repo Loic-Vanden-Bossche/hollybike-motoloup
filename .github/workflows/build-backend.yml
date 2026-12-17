@@ -12,6 +12,9 @@ on:
         description: "Release version"
         required: true
         type: string
+      candidate:
+        type: boolean
+        default: false
       image_description:
         description: "OCI image description"
         required: false
@@ -106,6 +109,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           EXECUTABLE: hollybike_server
+          CANDIDATE: ${{ inputs.candidate && format('candidate-{0}', github.run_id) || '' }}
           IMAGE_DESCRIPTION: ${{ inputs.image_description }}
         run: |
           IMAGE_NAME="$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
