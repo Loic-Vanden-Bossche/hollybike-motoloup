@@ -273,21 +273,23 @@ class UserEventPositionService(
 	fun getParticipationStepJourneys(
 		participation: EventParticipation
 	): List<TEventCallerParticipationStepJourney> = transaction(db) {
-		EventParticipationStepJourney.find {
+		val open = UsersEventsPositions.select(UsersEventsPositions.journeyStep)
+			.where { UsersEventsPositions.participation eq participation.id }
+			.withDistinct().mapNotNull { it[UsersEventsPositions.journeyStep]?.value }.toSet()
+		val completed = EventParticipationStepJourney.find {
 			EventParticipationStepJourneys.participation eq participation.id
-		}.sortedBy { it.step.position }
-			.map { mapping ->
-				TEventCallerParticipationStepJourney(
-					stepId = mapping.step.id.value,
-					journey = TUserJourney(
-						mapping.journey,
-						getIsBetterThanForUserJourneyInTransaction(mapping.journey),
-						mapping.step.event.name,
-						mapping.step.name
-					),
-					hasRecordedPositions = false
-				)
-			}
+		}.associateBy { it.step.id.value }
+		val ids = open + completed.keys
+		if (ids.isEmpty()) return@transaction emptyList()
+		EventJourneyStep.find { EventJourneySteps.id inList ids }.sortedBy { it.position }.map { step ->
+			TEventCallerParticipationStepJourney(
+				stepId = step.id.value,
+				journey = completed[step.id.value]?.journey?.let {
+					TUserJourney(it, getIsBetterThanForUserJourneyInTransaction(it), step.event.name, step.name)
+				},
+				hasRecordedPositions = step.id.value in open
+			)
+		}
 	}
 
 	fun getJourneyEventAndStepNames(userJourney: UserJourney): Pair<String?, String?> = transaction(db) {

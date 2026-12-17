@@ -128,6 +128,9 @@ class EventParticipationController(
 	}
 
 	private fun Route.getParticipationsMetaData() {
+		get<Events.Id.Participations.Candidates.MetaData> {
+			call.respond((userMapper + eventMapper + eventParticipationMapper).getMapperData())
+		}
 		get<Events.Id.Participations.MetaData> {
 			call.respond((userMapper + eventMapper + eventParticipationMapper).getMapperData())
 		}

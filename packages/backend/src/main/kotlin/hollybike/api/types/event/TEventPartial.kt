@@ -35,7 +35,7 @@ data class TEventPartial(
 	val participantsCount: Int,
 	val distance: Int? = null
 ) {
-	constructor(entity: Event, distance: Int?) : this(
+	constructor(entity: Event, distance: Int?, viewBudget: Boolean = false) : this(
 		id = entity.id.value,
 		name = entity.name,
 		description = entity.description,
@@ -48,7 +48,7 @@ data class TEventPartial(
 		createDateTime = entity.createDateTime,
 		updateDateTime = entity.updateDateTime,
 		association = TPartialAssociation(entity.association),
-		budget = entity.budget,
+		budget = if (viewBudget) entity.budget else null,
 		participantsCount = entity.participants.count { it.isJoined },
 		distance = distance
 	)

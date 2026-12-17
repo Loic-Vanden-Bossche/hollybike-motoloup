@@ -34,6 +34,9 @@ class Events(val api: API = API()) {
 		@Resource("image")
 		class UploadImage(val image: Id)
 
+		@Resource("summary")
+		class Summary(val summary: Id)
+
 		@Resource("cancel")
 		class Cancel(val cancel: Id)
 
@@ -79,7 +82,10 @@ class Events(val api: API = API()) {
 			class ImagesVisibility(val participations: Participations)
 
 			@Resource("candidates")
-			class Candidates(val participations: Participations)
+			class Candidates(val participations: Participations) {
+				@Resource("meta-data")
+				class MetaData(val candidates: Candidates)
+			}
 
 			@Resource("add-users")
 			class AddUsers(val participations: Participations)

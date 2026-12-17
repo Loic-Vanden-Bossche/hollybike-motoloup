@@ -11,6 +11,7 @@ import hollybike.api.exceptions.EventNotFoundException
 import hollybike.api.exceptions.NotParticipatingToEventException
 import hollybike.api.repository.*
 import hollybike.api.types.event.EEventStatus
+import hollybike.api.types.user.EUserStatus
 import hollybike.api.types.event.participation.EEventRole
 import hollybike.api.types.websocket.AddedToEventNotification
 import hollybike.api.types.websocket.RemovedFromEventNotification
@@ -45,10 +46,11 @@ class EventParticipationService(
 
 	private fun eventCandidatesQuery(
 		caller: User,
-		eventId: Int,
+		event: Event,
 		searchParam: SearchParam,
 		withPagination: Boolean = true
 	): Query {
+		val eventId = event.id.value
 		return Users
 			.leftJoin(
 				EventParticipations,
@@ -62,7 +64,7 @@ class EventParticipationService(
 			)
 			.selectAll()
 			.applyParam(searchParam, withPagination)
-			.andWhere { (Users.association eq caller.association.id) and (Users.id neq caller.id) }
+			.andWhere { (Users.association eq event.association.id) and (Users.status eq EUserStatus.Enabled.value) and (Users.id neq caller.id) }
 	}
 
 	private fun findEvent(caller: User, eventId: Int): Event? {
@@ -76,18 +78,15 @@ class EventParticipationService(
 		eventId: Int,
 		searchParam: SearchParam
 	): Result<List<Pair<User, EventParticipation?>>> = transaction(db) {
-		findEvent(caller, eventId)
+		val event = findEvent(caller, eventId)
 			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
-		val query = eventCandidatesQuery(caller, eventId, searchParam)
+		val query = eventCandidatesQuery(caller, event, searchParam)
 
 		Result.success(
 			query.map { row ->
-				User.wrapRow(row) to try {
+				User.wrapRow(row) to row.getOrNull(EventParticipations.id)?.let {
 					EventParticipation.wrapRow(row).load(EventParticipation::event, Event::owner)
-				} catch (e: Throwable) {
-					println(e)
-					null
 				}
 			}.toList()
 		)
@@ -98,10 +97,10 @@ class EventParticipationService(
 		eventId: Int,
 		searchParam: SearchParam
 	): Result<Long> = transaction(db) {
-		findEvent(caller, eventId)
+		val event = findEvent(caller, eventId)
 			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
-		val query = eventCandidatesQuery(caller, eventId, searchParam, false)
+		val query = eventCandidatesQuery(caller, event, searchParam, false)
 
 		Result.success(query.count())
 	}
@@ -140,7 +139,7 @@ class EventParticipationService(
 		}
 
 	fun participateEvent(caller: User, eventId: Int): Result<EventParticipation> = transaction(db) {
-		findEvent(caller, eventId)
+		val event = findEvent(caller, eventId)
 			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
 		val eventParticipation = EventParticipation.find {
@@ -149,8 +148,11 @@ class EventParticipationService(
 
 		return@transaction if (eventParticipation != null && eventParticipation.isJoined) {
 			Result.failure(AlreadyParticipatingToEventException("Vous participez déjà à cet événement"))
+		} else if (EEventStatus.fromEvent(event) !in listOf(EEventStatus.Scheduled, EEventStatus.Now)) {
+			Result.failure(EventActionDeniedException("Les inscriptions sont fermées"))
 		} else if (eventParticipation != null) {
 			eventParticipation.isJoined = true
+			eventParticipation.leftDateTime = null
 			eventParticipation.joinedDateTime = Clock.System.now()
 
 			Result.success(eventParticipation)
@@ -228,10 +230,22 @@ class EventParticipationService(
 			return@suspendTransaction Result.failure(EventActionDeniedException("Seul l'organisateur peut ajouter des participants"))
 		}
 
-		val users = User.find { Users.id inList userIds }
-
-		if(event.status != EEventStatus.Pending) {
-			notificationService.send(users.toList(), AddedToEventNotification(event.id.value, event.name), caller)
+		if (EEventStatus.fromEvent(event) in listOf(EEventStatus.Cancelled, EEventStatus.Finished)) {
+			return@suspendTransaction Result.failure(EventActionDeniedException("Les inscriptions sont fermées"))
+		}
+		val users = User.find {
+			(Users.id inList userIds) and (Users.association eq event.association.id) and
+				(Users.status eq EUserStatus.Enabled.value)
+		}.toList()
+		if (users.size != userIds.distinct().size) {
+			return@suspendTransaction Result.failure(EventActionDeniedException("Membre indisponible pour cette association"))
+		}
+		if (EventParticipation.count((EventParticipations.event eq eventId) and
+				(EventParticipations.user inList userIds) and (EventParticipations.isJoined eq true)) > 0) {
+			return@suspendTransaction Result.failure(AlreadyParticipatingToEventException("Un membre est déjà inscrit"))
+		}
+		if (event.status != EEventStatus.Pending) {
+			notificationService.send(users, AddedToEventNotification(event.id.value, event.name), caller)
 		}
 
 		Result.success(
@@ -248,6 +262,7 @@ class EventParticipationService(
 					}.load(EventParticipation::user, EventParticipation::journey)
 				} else if (userParticipation.isJoined.not()) {
 					userParticipation.isJoined = true
+					userParticipation.leftDateTime = null
 					userParticipation.joinedDateTime = Clock.System.now()
 
 					userParticipation

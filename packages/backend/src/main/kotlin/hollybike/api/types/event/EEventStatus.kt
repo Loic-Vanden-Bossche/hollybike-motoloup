@@ -6,6 +6,7 @@ package hollybike.api.types.event
 
 import hollybike.api.repository.Event
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.time.Duration.Companion.hours
 
 enum class EEventStatus(val value: Int) {
@@ -18,37 +19,12 @@ enum class EEventStatus(val value: Int) {
 	companion object {
 		operator fun get(value: Int) = EEventStatus.entries.first { it.value == value }
 
-		fun fromEvent(event: Event): EEventStatus {
-			val now = Clock.System.now()
+		fun fromEvent(event: Event): EEventStatus =
+			at(event.status, event.startDateTime, event.endDateTime, Clock.System.now())
 
-			if (event.startDateTime > now) {
-				return event.status
-			}
-
-			if (event.endDateTime != null && event.endDateTime!! > now) {
-				return if (event.status == Scheduled) {
-					Now
-				} else {
-					event.status
-				}
-			}
-
-			if (event.endDateTime == null) {
-				val endDateTime = event.startDateTime + 4.hours
-				if (endDateTime > now) {
-					return if (event.status == Scheduled) {
-						Now
-					} else {
-						event.status
-					}
-				}
-			}
-
-			return Finished
+		internal fun at(status: EEventStatus, start: Instant, end: Instant?, now: Instant): EEventStatus {
+			if (status != Scheduled || start > now) return status
+			return if (now < (end ?: start + 4.hours)) Now else Finished
 		}
 	}
 }
-
-
-
-

@@ -14,6 +14,8 @@ import hollybike.api.repository.EventParticipation
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.event.participation.EEventRole
 import hollybike.api.types.event.EEventStatus
+import hollybike.api.types.event.TEventSummary
+import hollybike.api.types.event.TEventFinances
 import hollybike.api.types.user.EUserScope
 import hollybike.api.types.websocket.DeleteEventNotification
 import hollybike.api.types.websocket.EventStatusUpdateNotification
@@ -94,7 +96,7 @@ class EventService(
 		val participation = event.participants.find { it.user.id == user.id }
 			?: return Result.failure(EventActionDeniedException("Vous ne participez pas à cet événement"))
 
-		if (participation.role != EEventRole.Organizer) {
+		if (!participation.isJoined || participation.role != EEventRole.Organizer) {
 			return Result.failure(EventActionDeniedException("Seul l'organisateur peut modifier l'événement"))
 		}
 
@@ -184,11 +186,7 @@ class EventService(
 				Events.id to SortOrder.ASC
 			)
 
-		if (caller.scope != EUserScope.Root) {
-			eventsQuery.andWhere {
-				Events.association eq caller.association.id
-			}
-		}
+		eventsQuery.andWhere { eventUserCondition(caller) }
 
 		return eventsQuery
 	}
@@ -306,7 +304,7 @@ class EventService(
 	fun getAllEvents(caller: User, searchParam: SearchParam): List<Event> = transaction(db) {
 		Event.wrapRows(
 			eventsQuery(caller, searchParam)
-		).with(Event::owner, Event::association, Event::participants).toList()
+		).with(Event::owner, Event::association, Event::participants, EventParticipation::user).toList()
 	}
 
 	fun countAllEvents(caller: User, searchParam: SearchParam): Long = transaction(db) {
@@ -326,7 +324,7 @@ class EventService(
 	fun getFutureEvents(caller: User, searchParam: SearchParam): List<Event> = transaction(db) {
 		Event.wrapRows(
 			eventsQuery(caller, searchParam).andWhere { futureEventsCondition() }
-		).with(Event::owner, Event::association, Event::participants).toList()
+		).with(Event::owner, Event::association, Event::participants, EventParticipation::user).toList()
 	}
 
 	fun countFutureEvents(caller: User, searchParam: SearchParam): Long = transaction(db) {
@@ -336,7 +334,7 @@ class EventService(
 	fun getParticipatingEvents(caller: User, searchParam: SearchParam): List<Event> = transaction(db) {
 		Event.wrapRows(
 			participatingEventsQuery(caller, searchParam)
-		).with(Event::owner, Event::association, Event::participants).toList()
+		).with(Event::owner, Event::association, Event::participants, EventParticipation::user).toList()
 	}
 
 	fun countParticipatingEvents(caller: User, searchParam: SearchParam): Long = transaction(db) {
@@ -353,11 +351,48 @@ class EventService(
 	fun getArchivedEvents(caller: User, searchParam: SearchParam): List<Event> = transaction(db) {
 		Event.wrapRows(
 			eventsQuery(caller, searchParam).andWhere { archivedEventsCondition() }
-		).with(Event::owner, Event::association, Event::participants).toList()
+		).with(Event::owner, Event::association, Event::participants, EventParticipation::user).toList()
 	}
 
 	fun countArchivedEvents(caller: User, searchParam: SearchParam): Long = transaction(db) {
 		eventsQuery(caller, searchParam, pagination = false).andWhere { archivedEventsCondition() }.count()
+	}
+
+	fun summary(caller: User, id: Int, expenseService: ExpenseService): TEventSummary? = transaction(db) {
+		val event = getEvent(caller, id) ?: return@transaction null
+		val joined = event.participants.filter { it.isJoined }
+		val riders = joined.map { it.user.id }.toSet()
+		val visibleOwners = if (caller.id in riders) event.participants.toList()
+			else event.participants.filter { it.isImagesPublic }
+		val photos = EventImage.count((EventImages.event eq id) and
+			(EventImages.owner inList visibleOwners.map { it.user.id }))
+		val steps = getEventJourneyStepsForEvent(id).map { it.journey }
+		val tracks = UsersJourneys.select(UsersJourneys.user, UsersJourneys.totalDistance, UsersJourneys.totalTime)
+			.where { (UsersJourneys.event eq id) and (UsersJourneys.user inList riders) }.toList()
+		// Positions are removed when the recording is finalized. Count riders, never GPS samples.
+		val open = UsersEventsPositions.select(UsersEventsPositions.user).withDistinct()
+			.where { (UsersEventsPositions.event eq id) and (UsersEventsPositions.user inList riders) }.count()
+		val finances = if (expenseService.authorizeBudget(caller, event)) {
+			val spent = Expenses.select(Expenses.amount).where { Expenses.event eq id }
+				.sumOf { it[Expenses.amount].toLong() }
+			TEventFinances(event.budget, spent)
+		} else null
+		TEventSummary(
+			participants = joined.size,
+			completedRiders = tracks.map { it[UsersJourneys.user] }.distinct().size,
+			openRecordings = open.toInt(),
+			steps = steps.size,
+			plannedMeters = steps.takeIf { it.isNotEmpty() && it.all { j -> j.totalDistance != null } }
+				?.sumOf { it.totalDistance!!.toLong() },
+			elevationGainMeters = steps.takeIf { it.isNotEmpty() && it.all { j -> j.totalElevationGain != null } }
+				?.sumOf { it.totalElevationGain!! },
+			recordedMeters = tracks.takeIf { it.isNotEmpty() && it.all { row -> row[UsersJourneys.totalDistance] != null } }
+				?.sumOf { it[UsersJourneys.totalDistance]!! },
+			recordedSeconds = tracks.takeIf { it.isNotEmpty() && it.all { row -> row[UsersJourneys.totalTime] != null } }
+				?.sumOf { it[UsersJourneys.totalTime]!! },
+			photos = photos,
+			finances = finances
+		)
 	}
 
 	fun getEventWithParticipation(caller: User, id: Int): Triple<Event, EventParticipation?, List<EventJourneyStep>>? = transaction(db) {
@@ -555,7 +590,7 @@ class EventService(
 		position: Int?
 	): Result<List<EventJourneyStep>> = transaction(db) {
 		val event = findEventIfOrganizer(eventId, caller).getOrElse { return@transaction Result.failure(it) }
-		val journey = Journey.find { Journeys.id eq journeyId }.firstOrNull() ?: return@transaction Result.failure(
+		val journey = Journey.find { (Journeys.id eq journeyId) and (Journeys.association eq event.association.id) }.firstOrNull() ?: return@transaction Result.failure(
 			JourneyNotFoundException("Trajet $journeyId introuvable")
 		)
 
@@ -565,6 +600,9 @@ class EventService(
 		}
 
 		val normalizedName = name?.trim()?.takeIf { it.isNotBlank() }
+		if (normalizedName != null && normalizedName.length > 255) {
+			return@transaction Result.failure(BadRequestException("Le nom de l’étape dépasse 255 caractères"))
+		}
 
 		val insertPosition = when (position) {
 			null -> currentSteps.size + 1
@@ -576,7 +614,7 @@ class EventService(
 			}
 		}
 
-		currentSteps.filter { it.position >= insertPosition }.forEach { it.position += 1 }
+		currentSteps.filter { it.position >= insertPosition }.asReversed().forEach { it.position += 1; it.flush() }
 
 		val createdStep = EventJourneyStep.new {
 			this.event = event
@@ -607,41 +645,14 @@ class EventService(
 		val step = EventJourneyStep.find {
 			(EventJourneySteps.id eq stepId) and (EventJourneySteps.event eq eventId)
 		}.firstOrNull() ?: return@transaction Result.failure(
-			EventJourneyStepNotFoundException("�tape $stepId introuvable")
+			EventJourneyStepNotFoundException("Étape $stepId introuvable")
 		)
-		val removedMappings = EventParticipationStepJourney.find {
-			EventParticipationStepJourneys.step eq step.id
-		}.toList()
-		val remainingCount =
-			EventJourneyStep.count(
-				(EventJourneySteps.event eq eventId) and (EventJourneySteps.id neq step.id)
-			).toInt()
-
-		removedMappings.forEach { mapping ->
-			val candidateJourney = mapping.journey
-			val participation = mapping.participation
-
-			if (remainingCount > 0) {
-				candidateJourney.event = null
-				candidateJourney.eventJourneyStep = null
-			} else {
-				val hasOtherNoStepJourney = UserJourney.find {
-					(UsersJourneys.user eq participation.user.id) and
-						(UsersJourneys.event eq event.id) and
-						UsersJourneys.eventJourneyStep.isNull() and
-						(UsersJourneys.id neq candidateJourney.id)
-				}.limit(1).firstOrNull() != null
-
-				if (hasOtherNoStepJourney) {
-					candidateJourney.event = null
-					candidateJourney.eventJourneyStep = null
-				} else {
-					candidateJourney.event = event
-					candidateJourney.eventJourneyStep = null
-				}
-			}
-
-			mapping.delete()
+		if (EventParticipationStepJourney.count(EventParticipationStepJourneys.step eq step.id) > 0 ||
+			UserJourney.count(UsersJourneys.eventJourneyStep eq step.id) > 0 ||
+			UserEventPosition.count(UsersEventsPositions.journeyStep eq step.id) > 0) {
+			return@transaction Result.failure(EventActionDeniedException(
+				"Cette étape contient des enregistrements et ne peut pas être retirée."
+			))
 		}
 
 		val removedPosition = step.position
@@ -649,7 +660,7 @@ class EventService(
 		step.delete()
 
 		val remaining = getEventJourneyStepsForEvent(eventId).toMutableList()
-		remaining.filter { it.position > removedPosition }.forEach { it.position -= 1 }
+		remaining.filter { it.position > removedPosition }.forEach { it.position -= 1; it.flush() }
 
 		if (wasCurrent && remaining.isNotEmpty()) {
 			remaining.forEach { it.isCurrent = false }
@@ -681,6 +692,9 @@ class EventService(
 		)
 
 		val normalizedName = name?.trim()?.takeIf { it.isNotBlank() }
+		if (normalizedName != null && normalizedName.length > 255) {
+			return@transaction Result.failure(BadRequestException("Le nom de l’étape dépasse 255 caractères"))
+		}
 		step.name = normalizedName
 		Result.success(getEventJourneyStepsForEvent(eventId))
 	}
@@ -698,7 +712,10 @@ class EventService(
 			EventJourneyStepNotFoundException("Étape $stepId introuvable")
 		)
 
-		EventJourneyStep.find { EventJourneySteps.event eq eventId }.forEach { it.isCurrent = false }
+		EventJourneyStep.find { EventJourneySteps.event eq eventId }.filter { it.isCurrent }.forEach {
+			it.isCurrent = false
+			it.flush()
+		}
 		step.isCurrent = true
 		syncLegacyParticipationJourneysForCurrentStep(eventId)
 
@@ -714,6 +731,7 @@ class EventService(
 		endDate: Instant?,
 		budget: Int?
 	): Result<Event> {
+		if (budget != null && budget < 0) return Result.failure(BadRequestException("Budget négatif"))
 		checkEventInputDates(startDate, endDate).onFailure { return Result.failure(it) }
 		checkEventTextFields(name, description).onFailure { return Result.failure(it) }
 
@@ -760,9 +778,9 @@ class EventService(
 				}
 		}.apply {
 			onSuccess { event ->
-				if(event.status != EEventStatus.Pending) {
+				if(event.status == EEventStatus.Scheduled) {
 					notificationService.send(
-						event.participants.filter { it.role == EEventRole.Organizer }.map { it.user }.toList(),
+						event.participants.filter { it.isJoined }.map { it.user },
 						UpdateEventNotification(event),
 						caller
 					)
@@ -782,7 +800,7 @@ class EventService(
 		}.firstOrNull()
 			?: return@suspendTransaction Result.failure(EventActionDeniedException("Vous ne participez pas à cet événement"))
 
-		if (participation.role != EEventRole.Organizer) {
+		if (!participation.isJoined || participation.role != EEventRole.Organizer) {
 			return@suspendTransaction Result.failure(EventActionDeniedException("Seul l'organisateur peut modifier le statut de l'événement"))
 		}
 
@@ -815,16 +833,21 @@ class EventService(
 				}
 			}
 
-			EEventStatus.Scheduled -> Unit
+			EEventStatus.Scheduled -> {
+				if (event.status !in listOf(EEventStatus.Pending, EEventStatus.Cancelled) ||
+					event.startDateTime <= Clock.System.now()) {
+					return@suspendTransaction Result.failure(InvalidDateException("Choisissez une date de départ future avant de publier"))
+				}
+			}
 			EEventStatus.Now -> Unit
 		}
 
 		event.status = status
 
 		if(status != EEventStatus.Pending && oldStatus != EEventStatus.Pending) {
-			notificationService.send(event.participants.map { it.user }.toList(), EventStatusUpdateNotification(event, oldStatus), caller)
+			notificationService.send(event.participants.filter { it.isJoined }.map { it.user }, EventStatusUpdateNotification(event, oldStatus), caller)
 		} else if(oldStatus == EEventStatus.Pending && status == EEventStatus.Scheduled) {
-			notificationService.sendToAssociation(caller.association.id.value, NewEventNotification(event), caller)
+			notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller)
 		}
 
 		Result.success(Unit)

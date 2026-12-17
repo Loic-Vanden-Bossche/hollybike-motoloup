@@ -4,6 +4,8 @@
 */
 package hollybike.api.routing.controller
 
+import hollybike.api.utils.writeCsvRow
+
 import hollybike.api.plugins.user
 import hollybike.api.repository.associationMapper
 import hollybike.api.repository.eventMapper
@@ -51,6 +53,11 @@ class EventController(
 				getFutureEvents()
 				getParticipatingEvents()
 				getArchivedEvents()
+				get<Events.Id.Summary> { route ->
+					val summary = eventService.summary(call.user, route.summary.id, expenseService)
+						?: return@get call.respond(HttpStatusCode.NotFound, "Évènement introuvable")
+					call.respond(summary)
+				}
 				getEventDetails()
 				getEventExpenseReport()
 				getEvent()
@@ -85,7 +92,7 @@ class EventController(
 			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countAllEvents(call.user, params)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value]) }, params, totalEvents))
+			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, params, totalEvents))
 		}
 	}
 
@@ -97,7 +104,7 @@ class EventController(
 			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countFutureEvents(call.user, searchParam)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value]) }, searchParam, totalEvents))
+			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, searchParam, totalEvents))
 		}
 	}
 
@@ -120,7 +127,7 @@ class EventController(
 			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countParticipatingEvents(call.user, searchParam)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value]) }, searchParam, totalEvents))
+			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, searchParam, totalEvents))
 		}
 	}
 
@@ -132,7 +139,7 @@ class EventController(
 			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countArchivedEvents(call.user, searchParam)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value]) }, searchParam, totalEvents))
+			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, searchParam, totalEvents))
 		}
 	}
 
@@ -185,9 +192,9 @@ class EventController(
 			}
 
 			call.respondOutputStream(ContentType.Text.CSV) {
-				write("name,description,amount,date\n".toByteArray(Charsets.UTF_8))
+				write("name,description,amount,date\r\n".toByteArray(Charsets.UTF_8))
 				expenses.forEach { e ->
-					write("${e.name},\"${e.description ?: ""}\",${e.amount},${e.date}\n".toByteArray(Charsets.UTF_8))
+					writeCsvRow(e.name, e.description, e.amount, e.date)
 				}
 			}
 		}

@@ -33,7 +33,6 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.charsets.*
 import io.ktor.utils.io.jvm.javaio.*
-import kotlinx.datetime.LocalDate
 import kotlin.math.ceil
 import kotlin.time.Instant
 
@@ -357,13 +356,13 @@ class AssociationController(
 
 	private fun Route.getAssociationYearlyReport() {
 		get<Associations.Id.Expenses.Year.YearParam<API>>(EUserScope.Admin) {
-			val startOfYear = LocalDate(it.year, 1, 1)
-			val endOfThisYear = LocalDate(it.year, 12, 31)
+			val startOfYear = Instant.parse("${it.year}-01-01T00:00:00Z")
+			val endOfThisYear = Instant.parse("${it.year + 1}-01-01T00:00:00Z")
 			val param = SearchParam(null, listOf(), mutableListOf(), 0, 20, eventMapper + expenseMapper)
-			val total = expenseService.getAllCount(call.user, param)
-			param.perPage = total.toInt()
+			param.filter.add(Filter(Events.association, it.yearParent.expenses.id.id.toString(), FilterMode.EQUAL))
 			param.filter.add(Filter(Expenses.date, startOfYear.toString(), FilterMode.GREATER_THAN_EQUAL))
 			param.filter.add(Filter(Expenses.date, endOfThisYear.toString(), FilterMode.LOWER_THAN))
+			param.perPage = expenseService.getAllCount(call.user, param).toInt()
 			val expenses = expenseService.getAll(call.user, param)
 			call.respondExpensesCsv(expenses)
 		}
@@ -372,6 +371,7 @@ class AssociationController(
 	private fun Route.getAssociationPeriodReport() {
 		get<Associations.Id.Expenses<API>>(EUserScope.Admin) {
 			val param = SearchParam(null, listOf(), mutableListOf(), 0, 20, eventMapper + expenseMapper)
+			param.filter.add(Filter(Events.association, it.id.id.toString(), FilterMode.EQUAL))
 			call.request.queryParameters["start"]?.let { s ->
 				val start = Instant.parse(s)
 				param.filter.add(Filter(Expenses.date, start.toString(), FilterMode.GREATER_THAN_EQUAL))
@@ -407,9 +407,9 @@ class AssociationController(
 
 	private suspend fun ApplicationCall.respondExpensesCsv(expenses: List<Expense>) {
 		respondOutputStream(ContentType.Text.CSV) {
-			write("name,id_event,name_event,description,amount,date\n".toByteArray(Charsets.UTF_8))
+			write("name,id_event,name_event,description,amount,date\r\n".toByteArray(Charsets.UTF_8))
 			expenses.forEach { expense ->
-				write("${expense.name},${expense.event.id.value},${expense.event.name},\"${expense.description ?: ""}\",${expense.amount},${expense.date}\n".toByteArray(Charsets.UTF_8))
+				writeCsvRow(expense.name, expense.event.id.value, expense.event.name, expense.description, expense.amount, expense.date)
 			}
 		}
 	}

@@ -37,7 +37,7 @@ class ExpenseService(
 	private fun authorizeGetOrUpdateOrDelete(caller: User, expense: Expense): Boolean = when (caller.scope) {
 		EUserScope.Root -> true
 		EUserScope.Admin -> expense.event.association.id == caller.association.id
-		EUserScope.User -> expense.event.participants.any { it.user.id == caller.id && it.role == EEventRole.Organizer }
+		EUserScope.User -> expense.event.participants.any { it.isJoined && it.user.id == caller.id && it.role == EEventRole.Organizer }
 	}
 
 	private infix fun Expense?.getIfAllowed(caller: User) =
@@ -46,7 +46,7 @@ class ExpenseService(
 	private fun authorizeCreate(caller: User, event: Event): Boolean = when (caller.scope) {
 		EUserScope.Root -> true
 		EUserScope.Admin -> event.association.id == caller.association.id
-		EUserScope.User -> event.participants.any { it.user.id == caller.id && it.role == EEventRole.Organizer }
+		EUserScope.User -> event.participants.any { it.isJoined && it.user.id == caller.id && it.role == EEventRole.Organizer }
 	}
 
 	private fun authorizeParticipant(callerParticipation: EventParticipation, caller: User, event: Event): Boolean = when {
@@ -59,7 +59,7 @@ class ExpenseService(
 	fun authorizeBudget(caller: User, event: Event): Boolean = when (caller.scope) {
 		EUserScope.Root -> true
 		EUserScope.Admin -> event.association.id == caller.association.id
-		EUserScope.User -> event.participants.any { it.user.id == caller.id && it.role == EEventRole.Organizer }
+		EUserScope.User -> event.participants.any { it.isJoined && it.user.id == caller.id && it.role == EEventRole.Organizer }
 	}
 
 	fun getExpense(caller: User, id: Int): Expense? = transaction(db) {

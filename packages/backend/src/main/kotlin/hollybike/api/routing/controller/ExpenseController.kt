@@ -99,6 +99,9 @@ class ExpenseController(
 	private fun Route.updateExpense() {
 		patch<Expenses.Id> { it ->
 			val updateExpense = call.receive<TUpdateExpense>()
+			if (updateExpense.amount != null && updateExpense.amount < 1) {
+				return@patch call.respond(HttpStatusCode.BadRequest, "Le montant doit être supérieur à 0")
+			}
 			val expense = expenseService.getExpense(call.user, it.id) ?: run {
 				return@patch call.respond(HttpStatusCode.NotFound, "La dépense n'existe pas")
 			}
