@@ -223,7 +223,7 @@ export function ListInvitations() {
 							height={"min(54vw, 36dvh)"}
 							width={"min(54vw, 36dvh)"}
 							imageSettings={{
-								src: "/logo.png",
+								src: "/logo.png?v=virage",
 								height: 25,
 								width: 25,
 								excavate: true,
@@ -256,7 +256,7 @@ export function ListInvitations() {
 						size={500}
 						includeMargin={true}
 						imageSettings={{
-							src: "/logo.png",
+							src: "/logo.png?v=virage",
 							height: 100,
 							width: 100,
 							excavate: true,

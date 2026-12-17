@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <!-- The road cuts into the ridge so it stays visible after Android applies a tint. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="
+        M43,8 a6,6 0,1 0,0 12 a6,6 0,1 0,0 -12
+        M5,43 L23,13 Q24.5,10.5 26,13 L36,28.5 L40,23 Q41.5,21 43,23 L59,43
+        H45 C53,32 17,36 33,26 C15,29 16,37 31,39 Q40,40 25,43 Z
+        M14,54 C15,50 21,47 32,45 H43 Q27,50 28,54 Z"/>
+</vector>

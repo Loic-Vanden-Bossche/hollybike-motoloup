@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 const _main = 'android/app/src/main';
 const _res = '$_main/res';
+const _web = '../frontend/public';
 
 Future<Uint8List> _render(
   int width,
@@ -55,7 +56,7 @@ Future<Uint8List> _icon(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('Render HollyBike launcher and splash artwork', () async {
+  test('Render the HollyBike app and web artwork', () async {
     await (FontLoader(
       'Inter',
     )..addFont(rootBundle.load('fonts/Inter-Variable.ttf'))).load();
@@ -72,13 +73,31 @@ void main() {
         title.paint(canvas, Offset(-title.width / 2, -title.height / 2));
       }),
     );
+    // Keep the public filenames used by invitation QR codes and existing emails.
+    await File('$_web/cropped-logo.png').writeAsBytes(
+      await _render(600, 168, (canvas) {
+        canvas.scale(3);
+        canvas.translate((200 - title.width - 66) / 2, 1);
+        const HollyMarkPainter().paint(canvas, const Size.square(54));
+        title.paint(canvas, Offset(66, (54 - title.height) / 2));
+      }),
+    );
     title.dispose();
+    await File('$_web/logo.png')
+        .writeAsBytes(await _icon(192, 192, tile: true));
+    final favicons = [
+      for (final px in [16, 32, 48, 64])
+        img.decodePng(await _icon(px, px.toDouble(), tile: true))!,
+    ];
+    await File('$_web/favicon.ico')
+        .writeAsBytes(img.IcoEncoder().encodeImages(favicons));
 
     // Adaptive icons use a 108 dp canvas. Keep the motif inside the safe circle.
     await File('$_res/drawable-xxxhdpi/ic_launcher_foreground.png')
         .writeAsBytes(await _icon(432, 272));
-    await File('$_main/ic_launcher-playstore.png')
-        .writeAsBytes(await _icon(512, 480, opaque: true));
+    final icon = await _icon(512, 480, opaque: true);
+    await File('$_main/ic_launcher-playstore.png').writeAsBytes(icon);
+    await File('$_web/icon.png').writeAsBytes(icon);
     for (final (density, px) in [
       ('mdpi', 48),
       ('hdpi', 72),

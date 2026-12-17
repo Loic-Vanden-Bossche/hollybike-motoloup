@@ -36,12 +36,12 @@ main.dark {
 	display: inline-flex;
 	align-items: center;
 	font-size: 1.48rem;
-	font-weight: 850;
-	letter-spacing: -.055em;
+	font-weight: 810;
+	letter-spacing: -.048em;
 	color: var(--ink);
 }
-.brand span, .brand svg { color: var(--action); }
-.brand svg { width: 1.62em; margin-right: .38em; }
+.brand span { color: var(--action); }
+.brand img { width: 1.8em; height: 1.8em; margin-right: .4em; flex: none; }
 .login-view .brand { font-size: 1.95rem; }
 .theme-picker {
 	display: inline-flex;

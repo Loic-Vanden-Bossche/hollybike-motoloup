@@ -1,11 +1,9 @@
+import mark from "./holly-mark.svg";
+
 export function Brand() {
 	return (
 		<span className={"brand"}>
-			<svg viewBox={"0 0 48 48"} aria-hidden={"true"}>
-				<rect width={48} height={48} rx={15} fill={"currentColor"}/>
-				<circle cx={34} cy={13} r={4} fill={"#ffbd67"}/>
-				<path d={"M6 32L19 12L27 25L31 20L42 35H29L19 20L11 32Z"} fill={"var(--on-action)"}/>
-			</svg>
+			<img src={mark} width={64} height={64} alt={""}/>
 			Holly<span>Bike</span>
 		</span>
 	);

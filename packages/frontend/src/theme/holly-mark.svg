@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Match HollyMarkPainter. Without motion the complete mark is visible. -->
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #sun { animation: sunrise 875ms 200ms cubic-bezier(.215,.61,.355,1) backwards }
+      #summits { animation: rise 675ms cubic-bezier(.215,.61,.355,1) backwards }
+      #trace { animation: climb 1025ms 225ms cubic-bezier(.645,.045,.355,1) backwards }
+    }
+    @keyframes sunrise { from { transform: translateY(16px) } }
+    @keyframes rise { from { transform: translateY(4px) } }
+    /* Sweep along the switchbacks without revealing the next bend early. */
+    @keyframes climb {
+      from { clip-path: view-box polygon(0 56px, 22px 56px, 33px 56px, 49px 56px, 49px 60px, 0 60px) }
+      20%  { clip-path: view-box polygon(0 42px, 22px 43px, 33px 52px, 49px 58px, 49px 60px, 0 60px) }
+      36%  { clip-path: view-box polygon(0 42px, 22px 42px, 33px 40px, 49px 49px, 49px 60px, 0 60px) }
+      48%  { clip-path: view-box polygon(0 42px, 22px 42px, 33px 39px, 49px 31px, 49px 60px, 0 60px) }
+      62%  { clip-path: view-box polygon(0 42px, 22px 41px, 33px 32px, 49px 31px, 49px 60px, 0 60px) }
+      76%  { clip-path: view-box polygon(0 29px, 22px 32px, 33px 31px, 49px 31px, 49px 60px, 0 60px) }
+      to   { clip-path: view-box polygon(0 21px, 22px 21px, 33px 21px, 49px 21px, 49px 60px, 0 60px) }
+    }
+  </style>
+  <defs>
+    <linearGradient id="tile" x2="1" y2="1">
+      <stop stop-color="#104650"/>
+      <stop offset="1" stop-color="#09212d"/>
+    </linearGradient>
+    <linearGradient id="ridge" gradientUnits="userSpaceOnUse" x2="64" y2="64">
+      <stop stop-color="#83ffe0"/>
+      <stop offset="1" stop-color="#16b9a2"/>
+    </linearGradient>
+  </defs>
+  <rect x=".6" y=".6" width="62.8" height="62.8" rx="17.4" fill="url(#tile)" stroke="#55e1c3" stroke-opacity=".21" stroke-width="1.2"/>
+  <circle id="sun" cx="43" cy="14" r="6" fill="#ff994f"/>
+  <g id="summits">
+    <path d="M5 43L23 13Q24.5 10.5 26 13L36 28.5L40 23Q41.5 21 43 23L59 43Z" fill="url(#ridge)"/>
+    <path d="M5 43L23 13Q24.5 10.5 26 13L32.5 23L24 19.5L13 43Z" fill="#effffc"/>
+    <path d="M14 53C16 43 42 44 37 40C34 37 19 38 22 32Q24 28.5 32 27.5C16 34 33 33 40 36C57 43 27 47 28 53Z"
+      id="trace" fill="#f1fffb" stroke="#092530" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"/>
+  </g>
+</svg>
