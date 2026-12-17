@@ -32,13 +32,13 @@ class EventStatusFeed extends StatelessWidget {
               state is MyPositionLoading,
               state.eventId == eventDetails.event.id,
             ),
-            EventPositionSwitch(eventDetails: eventDetails),
-            if (state.eventId == eventDetails.event.id && state.status == MyPositionStatus.error)
-              const Text('Suivi indisponible. Vérifiez le GPS, les autorisations et la connexion.'),
-            if (state.eventId == eventDetails.event.id && state.isRunning && state.lastLocation == null)
-              const Text('En attente d’une position GPS…'),
+            EventPositionSwitch(eventDetails: eventDetails, state: state),
             if (!eventDetails.isOrganizer)
-              ReportButton(kind: 'event', target: eventDetails.event.id, label: 'Signaler cet événement'),
+              ReportButton(
+                kind: 'event',
+                target: eventDetails.event.id,
+                label: 'Signaler cet événement',
+              ),
           ],
         );
       },

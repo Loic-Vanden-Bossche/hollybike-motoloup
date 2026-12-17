@@ -14,6 +14,9 @@ import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Api extends Fake implements EventApi {
+  _Api({required this.spent});
+  final int spent;
+
   @override
   Future<EventSummary> getSummary(int eventId) async => EventSummary.fromJson({
     'participants': 16,
@@ -25,7 +28,7 @@ class _Api extends Fake implements EventApi {
     'elevationGainMeters': 1860,
     'recordedMeters': 1762200,
     'recordedSeconds': 197400,
-    'finances': {'spent': 36750, 'budget': 42000},
+    'finances': {'spent': spent, 'budget': 42000},
   });
 }
 
@@ -46,12 +49,13 @@ void main() {
       addTearDown(tester.view.reset);
       final theme = light ? HollyTheme.light : HollyTheme.dark;
       final key = GlobalKey();
+      final spent = width == 320 ? 123456789 : 36750;
       Future<void> render(String name, Widget child) async {
         await tester.pumpWidget(
           RepaintBoundary(
             key: key,
             child: RepositoryProvider.value(
-              value: EventRepository(eventApi: _Api()),
+              value: EventRepository(eventApi: _Api(spent: spent)),
               child: MaterialApp(
                 localizationsDelegates: GlobalMaterialLocalizations.delegates,
                 supportedLocales: const [Locale('fr', 'FR')],
@@ -105,6 +109,22 @@ void main() {
         ),
       );
       expect(find.text('Bilan de la sortie'), findsOneWidget);
+      expect(find.text('54 h 50 min'), findsOneWidget);
+      expect(find.text(formatEventMoney(spent)), findsOneWidget);
+      expect(find.text(formatEventMoney(42000 - spent)), findsOneWidget);
+      if (spent > 42000) {
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator),
+              )
+              .value,
+          1,
+        );
+        await tester.ensureVisible(find.text('Solde'));
+        await tester.pumpAndSettle();
+        await capture(tester, key, 'budget-$width-$mode');
+      }
       await render(
         'creation',
         EventFormModal(

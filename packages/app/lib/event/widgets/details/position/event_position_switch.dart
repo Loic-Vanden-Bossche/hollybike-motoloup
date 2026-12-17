@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/shared/widgets/switch_with_text.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
 import '../../../../positions/bloc/my_position/my_position_bloc.dart';
@@ -15,99 +16,134 @@ import '../../../../positions/bloc/my_position/my_position_state.dart';
 
 class EventPositionSwitch extends StatelessWidget {
   final EventDetails eventDetails;
+  final MyPositionState state;
 
-  const EventPositionSwitch({super.key, required this.eventDetails});
+  const EventPositionSwitch({
+    super.key,
+    required this.eventDetails,
+    required this.state,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<MyPositionBloc, MyPositionState>(
-      builder: (context, state) {
-        final isLoading = state is MyPositionLoading;
+    final eligible =
+        eventDetails.isParticipating &&
+        eventDetails.callerParticipation?.journey == null &&
+        eventDetails.event.status == EventStatusState.now;
+    final current = state.eventId == eventDetails.event.id;
+    final failed = current && state.status == MyPositionStatus.error;
+    final visible = eligible || state.isRunning || failed;
 
-        final isEligible =
-            eventDetails.callerParticipation != null &&
-            eventDetails.callerParticipation?.journey == null &&
-            eventDetails.event.status == EventStatusState.now;
-
-        final isTracking = state.isRunning;
-        final isCurrentEvent = state.eventId == eventDetails.event.id;
-        final isShown = isEligible || isTracking;
-
-        return AnimatedSize(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          child:
-              isShown
-                  ? Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _switchContent(
-                      context,
-                      state,
-                      isCurrentEvent || !isTracking,
-                      isLoading,
-                    ),
-                  )
-                  : const SizedBox(width: double.infinity),
-        );
-      },
+    return AnimatedSize(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: visible
+          ? Padding(
+              padding: const EdgeInsets.only(top: RideSpacing.gap),
+              child: _switchContent(context, current, failed, eligible),
+            )
+          : const SizedBox(width: double.infinity),
     );
   }
 
   Widget _switchContent(
     BuildContext context,
-    MyPositionState state,
-    bool isCurrent,
-    bool isLoading,
+    bool current,
+    bool failed,
+    bool eligible,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    final running = state.isRunning;
+    final elsewhere = running && !current;
+    final waiting =
+        current &&
+        running &&
+        eventDetails.callerParticipation?.hasRecordedPositions != true;
+    final (icon, tone, title, caption) = switch (state) {
+      _ when elsewhere => (
+        Icons.location_on_outlined,
+        scheme.secondary,
+        'Partage de position actif',
+        'Sur une autre sortie',
+      ),
+      _ when failed => (
+        Icons.location_off_outlined,
+        scheme.error,
+        'Suivi GPS indisponible',
+        'Vérifiez le GPS, les autorisations et la connexion.',
+      ),
+      _ when waiting => (
+        Icons.gps_not_fixed_rounded,
+        scheme.tertiary,
+        'Suivi GPS activé',
+        'En attente de position…',
+      ),
+      MyPositionState(isRunning: true) => (
+        Icons.gps_fixed_rounded,
+        scheme.secondary,
+        'Suivi GPS activé',
+        'Partage avec les participants',
+      ),
+      _ => (
+        Icons.location_on_outlined,
+        scheme.onPrimaryContainer,
+        'Partager ma position',
+        'Avec les participants',
+      ),
+    };
 
-    if (!isCurrent) {
-      return Row(
-        children: [
-          Icon(Icons.location_on_rounded, color: scheme.secondary, size: 16),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Votre position est partagée sur un autre événement',
-              style: TextStyle(
-                color: scheme.onPrimary.withValues(alpha: 0.75),
-                fontSize: 13,
-                fontVariations: const [FontVariation.weight(550)],
-              ),
-            ),
+    final leading = CircleAvatar(
+      radius: 17,
+      backgroundColor: tone.withValues(alpha: .12),
+      child: Icon(icon, size: 19, color: tone),
+    );
+    final subtitle = Text(
+      caption,
+      style: TextStyle(
+        color: failed || waiting ? tone : scheme.onPrimaryContainer,
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    if (elsewhere || (!eligible && !running)) {
+      return ListTile(
+        leading: leading,
+        title: Text(
+          title,
+          style: TextStyle(
+            color: scheme.onPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
           ),
-        ],
+        ),
+        subtitle: subtitle,
+        tileColor: scheme.primaryContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       );
     }
-
-    return SwitchWithText(
-      alignment: SwitchAlignment.right,
-      text: getSwitchLabel(state.isRunning),
-      value: state.isRunning,
-      onChange: () => _onSelected(context, state.isRunning, isLoading),
+    return MergeSemantics(
+      child: SwitchWithText(
+        alignment: SwitchAlignment.right,
+        leading: leading,
+        text: title,
+        subtitle: subtitle,
+        value: running,
+        onChange: state is MyPositionLoading
+            ? null
+            : () => running ? _cancelPositions(context) : _onStart(context),
+      ),
     );
-  }
-
-  String getSwitchLabel(bool isRunning) {
-    return isRunning
-        ? 'Suivi GPS activé pour cette sortie'
-        : 'Partager ma position avec les participants';
-  }
-
-  void _onSelected(BuildContext context, bool isRunning, bool isLoading) {
-    if (isLoading) return;
-    if (isRunning) {
-      _cancelPositions(context);
-    } else {
-      _onStart(context);
-    }
   }
 
   void _onStart(BuildContext context) async {
     final accepted = await showGlassConfirmationDialog(
       context: context,
       title: 'Partager votre position ?',
-      message: 'HollyBike collecte et envoie votre position précise au serveur '
+      message:
+          'HollyBike collecte et envoie votre position précise au serveur '
           'de votre association pour enregistrer votre trajet et le partager '
           'en direct avec les participants de cet événement, même lorsque '
           'l’application est en arrière-plan ou l’écran éteint. '

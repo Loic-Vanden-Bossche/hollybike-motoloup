@@ -34,24 +34,23 @@ class EventSummary {
   String get route => '$steps étape${steps > 1 ? "s" : ""}';
   String get gallery => '$photos photo${photos > 1 ? "s" : ""}';
 
-  List<String> get details {
-    final duration = Duration(seconds: recordedSeconds ?? 0);
-    String km(num meters) =>
-        NumberFormat('#,##0.0', 'fr_FR').format(meters / 1000);
+  String _distance(num meters) =>
+      '${NumberFormat('#,##0.0', 'fr_FR').format(meters / 1000)} km';
+
+  String? get plannedDistance =>
+      plannedMeters == null ? null : _distance(plannedMeters!);
+  String? get recordedDistance =>
+      recordedMeters == null ? null : _distance(recordedMeters!);
+  String? get recordedDuration {
+    if (recordedSeconds == null) return null;
+    final duration = Duration(seconds: recordedSeconds!);
+    final seconds = duration.inSeconds % 60;
     return [
-      '$completedRiders avec trajet terminé',
-      if (openRecordings > 0) 'Enregistrements ouverts · $openRecordings',
-      if (plannedMeters != null) '${km(plannedMeters!)} km prévus',
-      if (elevationGainMeters != null) 'D+ ${elevationGainMeters!.round()} m',
-      if (recordedMeters != null) '${km(recordedMeters!)} km cumulés',
-      if (recordedSeconds != null)
-        'Durée cumulée · ${duration.inHours} h ${duration.inMinutes % 60} min ${duration.inSeconds % 60} s',
-    ];
+      if (duration.inHours > 0) '${duration.inHours} h',
+      if (duration.inMinutes > 0) '${duration.inMinutes % 60} min',
+      if (seconds != 0 || duration.inSeconds == 0) '$seconds s',
+    ].join(' ');
   }
 
-  List<String> get finances => [
-    if (spent != null) 'Dépenses · ${formatEventMoney(spent!)}',
-    if (budget != null && spent != null)
-      'Budget · ${formatEventMoney(budget!)} · Solde ${formatEventMoney(budget! - spent!)}',
-  ];
+  int? get balance => spent == null || budget == null ? null : budget! - spent!;
 }

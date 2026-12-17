@@ -1,3 +1,7 @@
+import 'package:hollybike/event/services/event/event_api.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/event/types/event_summary.dart';
+import 'package:hollybike/shared/widgets/switch_with_text.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/journey/service/journey_repository.dart';
@@ -77,9 +81,22 @@ class _ProfileEvents extends Fake implements UserEventsBloc {
 
 class _Position extends Fake implements MyPositionBloc {
   @override
-  MyPositionState get state => const MyPositionState();
+  final MyPositionState state;
+  _Position([this.state = const MyPositionState()]);
   @override
   Stream<MyPositionState> get stream => const Stream.empty();
+}
+
+class _LiveApi extends Fake implements EventApi {
+  @override
+  Future<EventSummary> getSummary(int eventId) async => EventSummary.fromJson({
+    'participants': 1,
+    'completedRiders': 0,
+    'steps': 0,
+    'photos': 0,
+    'openRecordings': 1,
+    'finances': {'spent': 0},
+  });
 }
 
 void main() {
@@ -92,6 +109,100 @@ void main() {
     description: 'Rendez-vous à Chambéry avec le plein fait. Sortie courte en direction du lac puis goûter collectif à Aix-les-Bains. Confirmation météo le matin même.',
   );
   exerciseDetails(event);
+
+  for (final (width, scale, mode, recorded, failed) in [
+    (411.0, 1.0, ThemeMode.dark, true, false),
+    (360.0, 1.0, ThemeMode.light, false, false),
+    (320.0, 1.6, ThemeMode.dark, false, true),
+  ]) {
+    testWidgets('Suivi de la sortie et état GPS à ${width}px', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 940);
+      addTearDown(tester.view.reset);
+      final rider = EventParticipation(
+        user: MinimalUser.empty(),
+        isImagesPublic: true,
+        role: EventRole.organizer,
+        joinedDateTime: event.startDate,
+        journey: null,
+      );
+      final details = EventDetails.empty().copyWith(
+        event: event.copyWith(
+          name: 'Trajet 2',
+          status: EventStatusState.now,
+          startDate: DateTime(2026, 12, 17, 18, 45),
+          description: null,
+        ),
+        previewParticipants: [rider],
+        previewParticipantsCount: 1,
+        callerParticipation: rider.toEventCallerParticipation().copyWith(
+          hasRecordedPositions: recorded,
+        ),
+      );
+      final gps = MyPositionState(
+        eventId: event.id,
+        status: failed ? MyPositionStatus.error : MyPositionStatus.success,
+        isRunning: !failed,
+      );
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          darkTheme: HollyTheme.dark,
+          themeMode: mode,
+          home: MultiBlocProvider(
+            providers: [
+              RepositoryProvider<JourneyRepository>.value(value: _Journeys()),
+              RepositoryProvider<ImageRepository>.value(value: _Images()),
+              RepositoryProvider.value(
+                value: EventRepository(eventApi: _LiveApi()),
+              ),
+              BlocProvider<EventDetailsBloc>.value(value: _Details(details)),
+              BlocProvider<MyPositionBloc>.value(value: _Position(gps)),
+            ],
+            child: MediaQuery(
+              data: MediaQueryData(
+                size: Size(width, 940),
+                padding: const EdgeInsets.only(top: 42, bottom: 24),
+                viewPadding: const EdgeInsets.only(top: 42, bottom: 24),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: RepaintBoundary(
+                key: key,
+                child: EventDetailsScreen(
+                  event: details.event.toMinimalEvent(),
+                  animate: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(
+        find.text('Terminer le parcours'),
+        recorded ? findsOneWidget : findsNothing,
+      );
+      final waiting = find.textContaining('En attente de position');
+      expect(waiting, recorded || failed ? findsNothing : findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SwitchWithText),
+          matching: failed
+              ? find.text('Suivi GPS indisponible')
+              : recorded
+              ? find.text('Partage avec les participants')
+              : waiting,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Enregistrements ouverts'), findsOneWidget);
+      expect(find.text(formatEventMoney(0)), findsOneWidget);
+      expect(find.text('Budget'), findsNothing);
+      await capture(tester, key, 'suivi-${mode.name}-${width.round()}');
+    });
+  }
 
   for (final count in [3, 8]) {
     testWidgets('Profil · mois sous les onglets avec $count sorties', (

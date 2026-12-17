@@ -9,6 +9,8 @@ enum SwitchAlignment { left, right }
 class SwitchWithText extends StatelessWidget {
   final void Function()? onChange;
   final String text;
+  final Widget? leading;
+  final Widget? subtitle;
   final bool value;
   final SwitchAlignment alignment;
 
@@ -17,6 +19,8 @@ class SwitchWithText extends StatelessWidget {
     required this.onChange,
     required this.text,
     required this.value,
+    this.leading,
+    this.subtitle,
     this.alignment = SwitchAlignment.left,
   });
 
@@ -48,22 +52,31 @@ class SwitchWithText extends StatelessWidget {
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
 
+    final separateSubtitle =
+        subtitle != null && MediaQuery.textScalerOf(context).scale(13) > 17;
     final label = Expanded(
-      child: Text(
-        text,
-        softWrap: true,
-        style: TextStyle(
-          color: scheme.onPrimary.withValues(alpha: 0.88),
-          fontSize: 13,
-          fontVariations: const [FontVariation.weight(600)],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 3,
+        children: [
+          Text(
+            text,
+            softWrap: true,
+            style: TextStyle(
+              color: scheme.onPrimary.withValues(alpha: 0.88),
+              fontSize: 13,
+              fontVariations: const [FontVariation.weight(600)],
+            ),
+          ),
+          if (!separateSubtitle) ?subtitle,
+        ],
       ),
     );
 
-    final rowChildren =
-        alignment == SwitchAlignment.left
-            ? [switchWidget, const SizedBox(width: 10), label]
-            : [label, const SizedBox(width: 10), switchWidget];
+    final rowChildren = alignment == SwitchAlignment.left
+        ? [switchWidget, const SizedBox(width: 10), label]
+        : [label, const SizedBox(width: 10), switchWidget];
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -74,19 +87,31 @@ class SwitchWithText extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          color:
-              value
-                  ? scheme.onPrimary.withValues(alpha: 0.12)
-                  : scheme.onPrimary.withValues(alpha: 0.06),
+          color: value
+              ? scheme.secondaryContainer
+              : scheme.onPrimary.withValues(alpha: 0.06),
           border: Border.all(
-            color:
-                value
-                    ? scheme.secondary.withValues(alpha: 0.35)
-                    : scheme.onPrimary.withValues(alpha: 0.14),
+            color: value
+                ? scheme.secondary.withValues(alpha: 0.35)
+                : scheme.onPrimary.withValues(alpha: 0.14),
             width: 1,
           ),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: rowChildren),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 10)],
+                ...rowChildren,
+              ],
+            ),
+            if (separateSubtitle) subtitle!,
+          ],
+        ),
       ),
     );
   }

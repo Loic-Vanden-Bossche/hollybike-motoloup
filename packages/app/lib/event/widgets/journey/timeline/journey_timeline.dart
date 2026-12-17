@@ -72,8 +72,8 @@ class JourneyTimeline extends StatelessWidget {
         children: [
           _buildHeader(context, loading: false),
           const SizedBox(height: RideSpacing.gap),
-          SizedBox(
-            height: 140,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 140),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(22),
               child: UploadJourneyMenu(

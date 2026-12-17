@@ -59,7 +59,9 @@ void main() {
       await tester.tap(find.byTooltip('Actualiser'));
       await tester.pumpAndSettle();
       expect(find.text('Bilan de la sortie'), findsOneWidget);
-      expect(find.textContaining('2 avec trajet terminé'), findsOneWidget);
+      expect(find.text('Trajets terminés'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Enregistrements ouverts'), findsNothing);
       expect(find.textContaining('Dépenses'), findsNothing);
       expect(api.calls, 2);
     },
@@ -150,20 +152,21 @@ void main() {
       'recordedSeconds': 3635,
     };
     final member = EventSummary.fromJson(data);
-    expect(member.finances, isEmpty);
-    expect(member.details.join(' '), contains('10,2 km cumulés'));
-    expect(member.details.join(' '), contains('1 h 0 min 35 s'));
+    expect(member.spent, isNull);
+    expect(member.balance, isNull);
+    expect(member.recordedDistance, '10,2 km');
+    expect(member.recordedDuration, '1 h 0 min 35 s');
     final admin = EventSummary.fromJson({
       ...data,
       'finances': {'spent': 1250, 'budget': 4550},
     });
-    expect(admin.finances.last, contains('33,00'));
+    expect(admin.balance, 3300);
     expect(
       EventSummary.fromJson({
         ...data,
         'finances': {'spent': 0},
-      }).finances.last,
-      contains('0,00'),
+      }).spent,
+      0,
     );
   });
 
