@@ -1,0 +1,1 @@
+Orange buttons now have clean, rounded edges. Event details, galleries and profiles are easier to read, even at larger text sizes. The registration badge and participant photos adapt to the screen width. Maps open and close more smoothly, and routes are processed in the background.

@@ -1,0 +1,1 @@
+Les boutons orange retrouvent des contours arrondis. Les fiches de sortie, les galeries et les profils gagnent en lisibilité, même avec du texte agrandi. Le badge « Inscrit » et les avatars s’adaptent à la largeur de l’écran. Les cartes s’ouvrent et se ferment plus progressivement, et le calcul des tracés s’effectue en arrière-plan.

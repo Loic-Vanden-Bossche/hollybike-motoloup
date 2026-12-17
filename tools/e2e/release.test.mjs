@@ -60,6 +60,32 @@ function shell(script, env = {}) {
   return {code: result.exitCode, output: result.stdout.toString().trim()}
 }
 
+test('standalone Play uploads require a manual run on main and a successful Android build', () => {
+  const internal = config('app-internal')
+  expect(Object.keys(internal.on)).toEqual(['workflow_dispatch'])
+  expect(internal.concurrency).toEqual(config('release').concurrency)
+  expect(Object.keys(internal.jobs).sort()).toEqual(['android', 'validate'])
+  const {validate, android} = internal.jobs
+  const check = (version, branch = 'main') => shell(validate.steps[0].run, {
+    GITHUB_REF: 'refs/heads/' + branch, VERSION: version,
+  }).code
+  const version = internal.on.workflow_dispatch.inputs.version.default
+  expect(check(version)).toBe(0)
+  expect(check(version, 'feature')).not.toBe(0)
+  expect(check('2.1.4/../other')).not.toBe(0)
+  expect(android.needs).toBe('validate')
+  expect(android.uses).toBe('./.github/workflows/app.yml')
+  expect(android.with['deploy-to-play']).toBe(true)
+  expect(workflow('app').deploy.needs).toBe('build')
+  const upload = workflow('app-deploy').deploy.steps.find(step => step.uses?.startsWith('r0adkll/'))
+  expect(upload.with.tracks).toBe('internal')
+  for (const locale of ['fr-FR', 'en-US']) {
+    const notes = read('.github/play/' + version + '/' + locale + '.txt').trim()
+    expect(notes.length).toBeGreaterThan(0)
+    expect(notes.length).toBeLessThanOrEqual(500)
+  }
+})
+
 for (const [project, task, component] of [['backend', 'publish', 'api'], ['frontend', 'package', 'web']]) {
   test(project + ' stages only the run-specific candidate', () => {
     expect(workflow('release-build')[component].with.candidate).toBe(true)
