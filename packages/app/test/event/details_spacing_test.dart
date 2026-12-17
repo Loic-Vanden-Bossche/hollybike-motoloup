@@ -14,7 +14,12 @@ import 'package:hollybike/event/types/participation/event_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
 import 'package:hollybike/event/widgets/details/event_details_scroll_wrapper.dart';
-import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
+import 'package:hollybike/event/bloc/events_bloc/events_event.dart';
+import 'package:hollybike/event/bloc/events_bloc/events_state.dart';
+import 'package:hollybike/event/bloc/events_bloc/user_events_bloc.dart';
+import 'package:hollybike/event/fragments/profile_events.dart';
+import 'package:hollybike/event/widgets/event_preview_card/event_preview_card.dart';
+import 'package:hollybike/shared/utils/dates.dart';
 import 'package:hollybike/event/widgets/details/event_participations_preview.dart';
 import 'package:hollybike/event/widgets/details/status/event_details_status.dart';
 import 'package:hollybike/image/services/image_repository.dart';
@@ -60,6 +65,16 @@ class _Details extends Fake implements EventDetailsBloc {
   void add(EventDetailsEvent event) {}
 }
 
+class _ProfileEvents extends Fake implements UserEventsBloc {
+  _ProfileEvents(this.state);
+  @override
+  final EventsState state;
+  @override
+  Stream<EventsState> get stream => Stream.value(state);
+  @override
+  void add(EventsEvent event) {}
+}
+
 class _Position extends Fake implements MyPositionBloc {
   @override
   MyPositionState get state => const MyPositionState();
@@ -78,48 +93,108 @@ void main() {
   );
   exerciseDetails(event);
 
-  testWidgets('Profil · le mois reste sous les onglets pendant le défilement', (
-    tester,
-  ) async {
-    final outer = ScrollController();
-    addTearDown(outer.dispose);
-    final events = List.generate(
-      8,
-      (id) => event.toMinimalEvent().copyWith(id: id),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: BlocProvider<MyPositionBloc>.value(
-            value: _Position(),
-            child: NestedScrollView(
-              controller: outer,
-              headerSliverBuilder: (_, _) => const [
-                SliverToBoxAdapter(child: SizedBox(height: 220)),
-                PinnedTabHeader(topInset: 42, child: Text('Onglets')),
+  for (final count in [3, 8]) {
+    testWidgets('Profil · mois sous les onglets avec $count sorties', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(411, 920);
+      addTearDown(tester.view.reset);
+      final outer = ScrollController();
+      addTearDown(outer.dispose);
+      final december = DateTime(DateTime.now().year + 1, 12, 17);
+      final january = DateTime(december.year + 1, 1, 17);
+      final events = List.generate(
+        count,
+        (id) => event.toMinimalEvent().copyWith(
+          id: id,
+          startDate: id < 3 ? december : january,
+        ),
+      );
+      const bottomBar = SizedBox(height: 124);
+      final userEvents = _ProfileEvents(
+        EventsState(
+          events: events,
+          status: EventStatus.success,
+          hasMore: false,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            extendBody: true,
+            bottomNavigationBar: bottomBar,
+            body: MultiBlocProvider(
+              providers: [
+                BlocProvider<MyPositionBloc>.value(value: _Position()),
+                BlocProvider<UserEventsBloc>.value(value: userEvents),
               ],
-              body: EventsSectionsList(
-                events: events,
-                isNested: true,
-                hasMore: false,
+              child: NestedScrollView(
+                controller: outer,
+                headerSliverBuilder: (_, _) => const [
+                  SliverToBoxAdapter(child: SizedBox(height: 220)),
+                  PinnedTabHeader(topInset: 54, child: Text('Onglets')),
+                ],
+                body: ProfileEvents(
+                  isMe: true,
+                  username: 'Camille',
+                  scrollController: outer,
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    for (final offset in [0.0, 200.0, 220.0, 330.0]) {
-      outer.jumpTo(offset);
-      await tester.pumpAndSettle();
-      final tabs = tester.getRect(find.text('Onglets'));
-      expect(tabs.top, greaterThanOrEqualTo(42));
-      expect(
-        tester.getTopLeft(find.byType(RideTrail)).dy,
-        greaterThan(tabs.bottom),
       );
-    }
-  });
+      await tester.pumpAndSettle();
+      final inner = tester
+          .state<NestedScrollViewState>(find.byType(NestedScrollView))
+          .innerController;
+      final viewport = find.descendant(
+        of: find.byType(ProfileEvents),
+        matching: find.byType(CustomScrollView),
+      );
+      void checkMonth(DateTime date) {
+        final tabs = tester.getRect(find.text('Onglets'));
+        final month = tester.getRect(find.text(getMonthWithDistantYear(date)));
+        final art = tester.getRect(
+          find.byWidgetPredicate(
+            (w) => w is RideTrail && w.month == date.month,
+          ),
+        );
+        expect(tabs.top, greaterThanOrEqualTo(54));
+        expect(
+          tester.getTopLeft(viewport).dy,
+          greaterThanOrEqualTo(tabs.bottom),
+        );
+        expect(month.top, greaterThan(tabs.bottom));
+        expect(art.top, greaterThan(tabs.bottom));
+        expect(art.center.dy, closeTo(month.center.dy, 1));
+      }
+
+      for (final offset in [0.0, 200.0, 220.0]) {
+        outer.jumpTo(offset);
+        await tester.pumpAndSettle();
+        checkMonth(december);
+      }
+      if (count == 3) {
+        expect(inner.position.maxScrollExtent, 0);
+        final label = find.text(getMonthWithDistantYear(december));
+        final first = tester.getTopLeft(find.byType(EventPreviewCard).first);
+        expect(first.dy, greaterThan(tester.getBottomLeft(label).dy));
+      } else {
+        inner.jumpTo(120);
+        await tester.pumpAndSettle();
+        checkMonth(december);
+        inner.jumpTo(inner.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        checkMonth(january);
+        expect(
+          tester.getBottomLeft(find.byType(EventPreviewCard).last).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.byWidget(bottomBar)).dy),
+        );
+      }
+    });
+  }
 
   testWidgets(
     'Carte · masquer et restaurer les onglets ajuste la place disponible',

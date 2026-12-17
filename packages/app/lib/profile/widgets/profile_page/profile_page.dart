@@ -107,10 +107,16 @@ class _ProfilePageState extends State<ProfilePage> {
               isScrollable: true,
               tabAlignment: TabAlignment.center,
               margin: EdgeInsets.zero,
-              items: const [
-                GlassTabItem(icon: Icons.event_rounded, label: 'Évènements'),
-                GlassTabItem(icon: Icons.image_rounded, label: 'Photos'),
-                GlassTabItem(icon: Icons.route_rounded, label: 'Trajets'),
+              items: [
+                GlassTabItem(
+                  icon: Icons.event_rounded,
+                  label: 'Évènements',
+                  shortLabel: MediaQuery.textScalerOf(context).scale(14) > 17
+                      ? 'Sorties'
+                      : null,
+                ),
+                const GlassTabItem(icon: Icons.image_rounded, label: 'Photos'),
+                const GlassTabItem(icon: Icons.route_rounded, label: 'Trajets'),
               ],
             ),
           ),

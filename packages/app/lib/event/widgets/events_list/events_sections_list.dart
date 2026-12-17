@@ -29,7 +29,6 @@ class EventsSectionsList extends StatefulWidget {
   final ScrollController? controller;
   final ScrollPhysics physics;
   final bool prioritizeUpcomingFirst;
-  final double extraBottomPadding;
 
   const EventsSectionsList({
     super.key,
@@ -38,7 +37,6 @@ class EventsSectionsList extends StatefulWidget {
     this.isNested = false,
     this.controller,
     this.prioritizeUpcomingFirst = false,
-    this.extraBottomPadding = 0,
     this.physics = const BouncingScrollPhysics(
       parent: AlwaysScrollableScrollPhysics(),
     ),
@@ -82,33 +80,17 @@ class _EventsSectionsListState extends State<EventsSectionsList>
     // Stagger the initial viewport only. Recycled cards must be visible immediately.
     final reduced = MediaQuery.disableAnimationsOf(context);
 
-    // Scaffold already includes the app bar in padding.top. On a profile
-    // the tabs take that role and their extent changes as the banner folds.
-    final topInset = MediaQuery.paddingOf(context).top + _topBarGap;
-    final tabs = widget.isNested
-        ? NestedScrollView.sliverOverlapAbsorberHandleFor(context)
-        : null;
-
-    // With Scaffold.extendBody: true, MediaQuery.padding.bottom inside the body
-    // includes the floating BottomBar height.
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final totalBottomPadding = bottomPadding + widget.extraBottomPadding;
-
-    return CustomScrollView(
+    // Scaffold padding already accounts for the floating bottom bar.
+    final insets = MediaQuery.paddingOf(context);
+    final topInset = widget.isNested ? 0.0 : insets.top + _topBarGap;
+    final list = CustomScrollView(
       controller: widget.controller,
       physics: widget.physics,
       slivers: [
-        if (tabs == null)
+        if (!widget.isNested)
           SliverPersistentHeader(
             pinned: true,
             delegate: PinnedSpacerHeaderDelegate(height: topInset),
-          )
-        else
-          SliverLayoutBuilder(
-            builder: (context, _) => SliverPersistentHeader(
-              pinned: true,
-              delegate: PinnedSpacerHeaderDelegate(height: tabs.layoutExtent!),
-            ),
           ),
 
         // ── Month sections ────────────────────────────────────────────────
@@ -118,7 +100,7 @@ class _EventsSectionsListState extends State<EventsSectionsList>
               _MonthHeader(
                 title: section.title,
                 month: section.events.first.startDate.toLocal().month,
-                pinnedInset: () => tabs?.layoutExtent ?? topInset,
+                pinnedInset: topInset,
                 reveal: reduced ? kAlwaysCompleteAnimation : _trail,
               ),
               SliverList(
@@ -166,8 +148,19 @@ class _EventsSectionsListState extends State<EventsSectionsList>
           ),
         ),
 
-        SliverToBoxAdapter(child: SizedBox(height: totalBottomPadding)),
+        SliverToBoxAdapter(child: SizedBox(height: insets.bottom)),
       ],
+    );
+    if (!widget.isNested) return list;
+
+    // On profiles the tabs live in the outer viewport. Read their measured
+    // height after layout and pin months inside the space below them.
+    final tabs = NestedScrollView.sliverOverlapAbsorberHandleFor(context);
+    return LayoutBuilder(
+      builder: (context, _) => Padding(
+        padding: EdgeInsets.only(top: tabs.layoutExtent!),
+        child: list,
+      ),
     );
   }
 
@@ -215,7 +208,7 @@ class _EventsSectionsListState extends State<EventsSectionsList>
 class _MonthHeader extends StatefulWidget {
   final String title;
   final int month;
-  final double Function() pinnedInset;
+  final double pinnedInset;
   final Animation<double> reveal;
 
   const _MonthHeader({
@@ -266,7 +259,7 @@ class _MonthHeaderState extends State<_MonthHeader> {
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final scroll = position.pixels.clamp(0.0, double.infinity);
-        final start = constraints.precedingScrollExtent - widget.pinnedInset();
+        final start = constraints.precedingScrollExtent - widget.pinnedInset;
         // Preview the bends ahead, converging on the same road position as
         // the outgoing month at the pinning point. Never assume card heights.
         final ahead = (start - scroll).clamp(0.0, double.infinity);
