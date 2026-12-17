@@ -12,6 +12,7 @@ import 'package:hollybike/event/screens/events_screen.dart';
 import 'package:hollybike/event/services/event/event_api.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -19,6 +20,8 @@ import 'package:hollybike/shared/types/paginated_list.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _EventsApi extends Fake implements EventApi {
+  List<MinimalEvent> future = [];
+  List<MinimalEvent> archived = [];
   final participations = Completer<List<MinimalEvent>>();
 
   @override
@@ -29,9 +32,12 @@ class _EventsApi extends Fake implements EventApi {
     int? userId,
     String? query,
   }) async {
-    final items = requestType == 'participating'
-        ? await participations.future
-        : <MinimalEvent>[];
+    final items = switch (requestType) {
+      'participating' => await participations.future,
+      'future' => future,
+      'archived' => archived,
+      _ => <MinimalEvent>[],
+    };
     return PaginatedList(
       page: page,
       perPage: eventsPerPage,
@@ -114,6 +120,24 @@ Future<void> _finishTransition(WidgetTester tester) async {
 void main() {
   group('Aperçu des sorties', () {
     loadVisualFonts();
+    final demo = MinimalEvent.empty().copyWith(
+      id: 16,
+      name: 'Café d’hiver à Montmélian',
+      startDate: DateTime.now().add(const Duration(days: 2)),
+      participantsCount: 9,
+      distance: 124500,
+    );
+    exerciseGlobalTabs(
+      [demo],
+      [
+        demo.copyWith(
+          id: 8,
+          name: 'Roselend et Iseran • La grande traversée',
+          status: EventStatusState.finished,
+          startDate: DateTime(2026, 8, 8),
+        ),
+      ],
+    );
     for (final mode in ['day', 'night']) {
       testWidgets('Liste sur téléphone $mode', (tester) async {
         tester.view.devicePixelRatio = 1;
@@ -223,4 +247,48 @@ void main() {
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.archived.index);
   });
+}
+
+void exerciseGlobalTabs(
+  List<MinimalEvent> future,
+  List<MinimalEvent> archived, {
+  Future<void> Function(WidgetTester)? prepare,
+}) {
+  for (final (width, scale, dark) in [
+    (390, 1.0, false),
+    (360, 1.0, true),
+    (320, 2.0, true),
+  ]) {
+    testWidgets('Sorties à venir et archivées · $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width.toDouble(), 812);
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await prepare?.call(tester);
+      final key = GlobalKey();
+      final api = _EventsApi()
+        ..future = future
+        ..archived = archived;
+      final tabs = await _open(
+        tester,
+        api,
+        boundary: key,
+        theme: dark ? HollyTheme.dark : HollyTheme.light,
+      );
+      api.participations.complete([]);
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(tabs.index, EventListTab.future.index);
+      expect(find.text(future.first.name), findsOneWidget);
+      if (scale == 2) expect(find.text('Sorties'), findsOneWidget);
+      await capture(tester, key, 'accueil-$width');
+      await tester.tap(find.byType(Tab).last);
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(tabs.index, EventListTab.archived.index);
+      expect(find.text(archived.first.name), findsOneWidget);
+      await capture(tester, key, 'archives-$width');
+    });
+  }
 }
