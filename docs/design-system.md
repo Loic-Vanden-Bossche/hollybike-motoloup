@@ -1,66 +1,33 @@
-# Design System - Glassmorphism Modern (Catppuccin)
+# HollyBike design system · Virage
 
-## Aesthetic
-Apple Vision Pro / Glassmorphism aesthetic. Frosted glass surfaces, backdrop blur, soft gradient background blobs, layered translucent depth, generous rounded corners, smooth transitions.
+Virage takes its cues from mountain passes. A summit and a sunrise identify the app, and fine contour lines sit behind the interface. Keep the centre of each card quiet so dates, routes and distances are easy to scan. Use Inter for both platforms, with compact bold headings, normal body text and tabular digits for times and amounts.
 
-## Flutter Color Tokens
+## Day and night
 
-These are the canonical color values used in `packages/app/lib/theme/bloc/theme_bloc.dart`.
-All Flutter widgets reference `Theme.of(context).colorScheme.*`.
+Use the paired values in `packages/frontend/src/theme/palette.ts` and `packages/app/lib/theme/holly_theme.dart`. The web chart options and CSS variables come from the same palette. In Flutter the historical `primary` field is the page background.
 
-### Catppuccin Palette Mapping
+| Role | Web token | Flutter field | Day | Night |
+|---|---|---|---|---|
+| Page | base | primary | `#eff5f4` | `#0a151c` |
+| Card | mantle | primaryContainer | `#ffffff` | `#13252e` |
+| Deep layer | crust | surface | `#e0ebea` | `#060f15` |
+| Heading and body | text | onPrimary | `#132e36` | `#ecf7f6` |
+| Supporting text | subtext-0 | onPrimaryContainer | `#48616a` | `#a7bfc3` |
+| Action and live ride | teal | secondary | `#00695f` | `#55e1c3` |
+| Action label | --on-action | onSecondary | `#ffffff` | `#0a151c` |
+| Scheduled ride / route | sapphire | HollyTheme.scheduled | `#215fad` | `#90bfff` |
+| Photos | mauve | HollyTheme.gallery | `#72569e` | `#c5afff` |
+| Pending / budget | yellow | tertiary | `#a45108` | `#ffc071` |
+| Cancellation / error | red | error | `#bc3049` | `#ff899a` |
 
-| Role | Catppuccin name | Dark (Mocha) | Light (Latte) |
-|------|-----------------|-------------|---------------|
-| App background | base | `#1e1e2e` | `#eff1f5` |
-| Card / surface bg | mantle | `#181825` | `#e6e9ef` |
-| Deep background | crust | `#11111b` | `#dce0e8` |
-| Primary text | text | `#cdd6f4` | `#4c4f69` |
-| Secondary text | subtext-0 | `#a6adc8` | `#6c6f85` |
-| Accent (teal) | teal | `#94e2d5` | `#179299` |
-| Error (red) | red | `#f38ba8` | `#d20f39` |
+- Keep the teal action colour consistent across the product. The legacy Tailwind `blue` utilities alias teal. Use sapphire for a planned ride, muted ink for a completed ride and a text label alongside each status colour.
+- Use 20–24 px corners for panels, 14 px for actions and a 10–14% ink border. Cards use about 90% opacity to keep contours subtle. Keep labels opaque. Check contrast against the actual surface in both modes.
+- Use the three settings **Clair**, **Sombre**, **Système** in that order. Start with the system preference and store overrides on the current device. Keep transitions brief (220 ms) and honour reduced motion.
+- Use `Brand` and `Contours` on the web, `HollyBrand` and `RideBackdrop` on mobile. Application launcher icons are separate assets.
 
-### Flutter `ColorScheme` Fields
+## Visual checks
 
-| Field | Dark | Light | Semantic use |
-|-------|------|-------|--------------|
-| `primary` | `#1e1e2e` | `#eff1f5` | Main app background (Scaffold bg) |
-| `primaryContainer` | `#181825` | `#e6e9ef` | Card / glass surface base |
-| `onPrimary` | `#cdd6f4` | `#4c4f69` | **Primary text** — full opacity on `primary` bg |
-| `onPrimaryContainer` | `#a6adc8` | `#6c6f85` | Secondary text / icon color |
-| `surface` | `#11111b` | `#dce0e8` | Deepest background layer |
-| `onSurface` | `#bac2de` | `#4c4f69` | Text on surface |
-| `secondary` | `#94e2d5` | `#179299` | Teal accent — CTAs, badges, active states |
-| `error` | `#f38ba8` | `#d20f39` | Destructive actions, errors |
-
-### Alpha Usage Conventions
-
-Glass and hierarchy effects use `withValues(alpha:)` on `onPrimary`:
-
-| Alpha | Semantic use |
-|-------|-------------|
-| `1.0 – 0.80` | Primary text, active icons |
-| `0.55 – 0.65` | Secondary text, descriptions |
-| `0.30 – 0.45` | Tertiary labels, hints |
-| `0.10 – 0.14` | Borders, dividers |
-| `0.05 – 0.08` | Subtle fills |
-
-Glass surfaces use `primaryContainer.withValues(alpha: 0.60)` + `onPrimary/0.10` border.
-Teal pill buttons use `secondary.withValues(alpha: 0.15)` fill + `secondary/0.40` border.
-Ghost buttons use `primaryContainer/0.55` fill + `onPrimary/0.12` border.
-
-### Web (Tailwind/Catppuccin) ↔ Flutter Mapping
-
-| Web class | Flutter field |
-|-----------|--------------|
-| `bg-base` / `bg-mantle` | `primary` / `primaryContainer` |
-| `text-text` | `onPrimary` |
-| `text-subtext-0` | `onPrimaryContainer` |
-| `bg-crust` | `surface` |
-| `text-teal` / `bg-teal` | `secondary` |
-| `text-red` | `error` |
-| `bg-surface-0/30 backdrop-blur-xl` | `primaryContainer.withValues(alpha:0.60)` + `BackdropFilter.blur(18)` |
-| `border-surface-2/30` | `onPrimary.withValues(alpha:0.10)` border |
+Run `HOLLYBIKE_VISUAL_DIR=/path/to/captures flutter test --no-pub --concurrency=1` from `packages/app` for paired Flutter renders. Check the same web pages in both modes at phone and desktop sizes. In system mode, change the OS preference without reloading. Check a manual override again after a reload.
 
 ---
 
@@ -88,8 +55,8 @@ import { clsx } from 'clsx';
 // CORE DESIGN TOKENS
 // ============================================================
 
-// Background: bg-mantle (main app bg), bg-crust (deepest layer)
-// Cards/Surfaces: bg-surface-0/30 with backdrop-blur-xl + border border-surface-2/30 + rounded-3xl
+// Background: bg-base (main app bg), bg-crust (deepest layer)
+// Cards/Surfaces: ui-glass-panel
 // Primary action: bg-blue text-crust, shadow-lg shadow-blue/20
 // Secondary action: bg-surface-0/40 backdrop-blur-md border border-surface-2/30, rounded-2xl
 // Text hierarchy: text-text (primary), text-subtext-0 (secondary), text-subtext-1 (tertiary/label)
@@ -141,8 +108,8 @@ const StatCard = ({ title, value, icon: Icon, trend, colorClass }: { title: stri
 
 const StatusBadge = ({ status }: { status: 'Complété' | 'En attente' | 'Annulé' | 'Actif' }) => {
   const styles: Record<string, string> = {
-    'Complété': 'bg-green/10 text-green border-green/20',
-    'Actif': 'bg-green/10 text-green border-green/20',
+    'Complété': 'bg-surface-0/40 text-subtext-1 border-surface-2/20',
+    'Actif': 'bg-teal/10 text-teal border-teal/20',
     'En attente': 'bg-yellow/10 text-yellow border-yellow/20',
     'Annulé': 'bg-red/10 text-red border-red/20',
   };
@@ -279,9 +246,9 @@ const StatusBadge = ({ status }: { status: 'Complété' | 'En attente' | 'Annul�
 // LOGIN PAGE
 // ============================================================
 
-// Full-screen centered with background blobs
+// Full-screen centered over the contour pattern
 // Login card: GlassCard with generous padding "p-10"
-// Logo area: gradient or glass treatment
+// Place Brand above the card and ThemePicker below it
 
 // ============================================================
 // SCROLLBAR (already handled in main CSS)
