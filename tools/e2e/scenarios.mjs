@@ -126,6 +126,28 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   assert.ok(uploaded.file)
   const steps = await request('POST', base + '/journey-steps', admin, {journey_id: journey.id, name: 'Départ'})
   assert.equal(steps.journey_steps.length, 1)
+  await request('POST', base + '/journey-steps', admin, {journey_id: journey.id}, [409])
+  const routes = [journey.id]
+  for (const name of ['Col', 'Retour']) {
+    const next = await request('POST', '/journeys', admin, {name: name + ' ' + suffix})
+    await request('POST', '/journeys/' + next.id + '/file', admin, gpx)
+    await request('POST', base + '/journey-steps', admin, {journey_id: next.id, name})
+    routes.push(next.id)
+  }
+  const itinerary = await request('GET', base + '/journey-steps', admin)
+  assert.deepEqual(itinerary.journey_steps.map(s => s.journey_id), routes)
+  const second = itinerary.journey_steps[1].id
+  await request('PATCH', base + '/journey-steps/' + second, admin, {name: 'Sommet'})
+  await request('PATCH', base + '/journey-steps/' + second + '/current', admin)
+  const details = await request('GET', base + '/details', admin)
+  assert.equal(details.current_step_id, second)
+  assert.equal(details.journey_steps[1].name, 'Sommet')
+  const edit = {name: 'Sortie, Alpes ' + suffix, start_date: date(1440), end_date: date(1620), budget: 4550}
+  await request('PUT', base, admin, {...edit, budget: -1}, [400])
+  await request('PUT', base, admin, edit)
+  const saved = await request('GET', base, admin)
+  assert.equal(saved.budget, 4550)
+  assert.equal(Date.parse(saved.start_date_time), Date.parse(edit.start_date))
   await request('PATCH', base + '/schedule', admin)
   assert.equal((await request('GET', base, member)).status, 'Scheduled')
   await request('POST', base + '/participations', member)
@@ -140,11 +162,21 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   await request('PATCH', base + '/participations/' + profile.id + '/demote', admin)
   const gallery = await request('POST', base + '/images', member, photo('images'))
   assert.equal(gallery.length, 1)
+  const memberStats = await request('GET', base + '/summary', member)
+  assert.equal(memberStats.photos, 1)
+  assert.equal(memberStats.steps, 3)
+  assert.equal(memberStats.participants, 2)
+  assert.ok(memberStats.plannedMeters > 0)
+  assert.ok(memberStats.finances == null)
+  assert.ok((await request('GET', base, member)).budget == null)
   await request('GET', '/events/images/' + gallery[0].id, member)
   const otherClub = await login('admin2@hollybike.chbrx.com', 'test')
+  await request('GET', base + '/summary', otherClub, undefined, [404])
   const outsider = await subscribe(event.id, otherClub, false)
   outsider.close()
   const report = {kind: 'photo', target: gallery[0].id, reason: 'privacy'}
+  const outsiderProfile = await request('GET', '/users/me', otherClub)
+  await request('POST', base + '/participations/add-users', admin, {userIds: [outsiderProfile.id]}, [403])
   await request('POST', '/reports', otherClub, report, [404])
   await request('POST', '/reports', admin, report, [202])
   await request('POST', '/reports', admin, report, [202])
@@ -164,15 +196,89 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
     await request('DELETE', '/reports/' + record.id, admin, undefined, [204])
   }
   const expense = await request('POST', '/expenses', admin, {
-    name: 'Carburant', amount: 1250, date: date(0), event: event.id,
+    name: 'Carburant, "Été"', description: 'Ligne 1\nLigne 2', amount: 1250, date: date(0), event: event.id,
   })
+  await request('PATCH', '/expenses/' + expense.id, admin, {amount: -5}, [400])
   await request('PUT', '/expenses/' + expense.id + '/proof', admin, photo('proof'))
   const csv = await request('GET', base + '/expenses/report', admin)
-  assert.match(csv, /Carburant/)
+  const clubCsv = await request('GET', '/associations/' + saved.association.id + '/expenses', admin)
+  for (const report of [csv, clubCsv]) {
+    assert.ok(report.includes('"Carburant, ""Été"""'))
+    assert.ok(report.includes('"Ligne 1\nLigne 2",1250,'))
+  }
+  assert.ok(clubCsv.includes('"' + edit.name + '"'))
+  const yearCsv = await request('GET', '/associations/' + saved.association.id + '/expenses/year/' + now.getUTCFullYear(), admin)
+  assert.ok(yearCsv.includes('"' + edit.name + '"'))
+  const summary = await request('GET', base + '/summary', admin)
+  assert.equal(summary.finances.budget, 4550)
+  assert.equal(summary.finances.spent, 1250)
   await request('DELETE', '/expenses/' + expense.id, admin)
   await request('PATCH', base + '/cancel', admin)
   assert.equal((await request('GET', base, admin)).status, 'Cancelled')
+  await request('PATCH', base + '/schedule', admin)
+  const restored = await request('GET', base + '/details', member)
+  assert.equal(restored.event.status, 'Scheduled')
+  assert.equal(restored.callerParticipation.userId, profile.id)
+  await request('GET', base + '/participations/candidates/meta-data', admin)
+  await request('DELETE', '/journeys/' + routes[0], admin, undefined, [403])
+  const memberList = await request('GET', '/events/participating', member)
+  const preview = memberList.data.find(e => e.id === event.id)
+  assert.ok(preview && preview.budget == null)
+  await request('PUT', base, admin, {...edit, start_date: date(-10), end_date: date(60)})
+  assert.equal((await request('GET', base, member)).status, 'Now')
+  const rider = await subscribe(event.id, member, true)
+  const viewer = await subscribe(event.id, admin, true)
+  let received = 0
+  viewer.onmessage = ({data}) => {
+    if (JSON.parse(data).data.type === 'receive-user-position') received++
+  }
+  try {
+    let seconds = 0
+    for (const [index, step] of itinerary.journey_steps.slice(0, 2).entries()) {
+      const stepPath = base + '/journey-steps/' + step.id
+      await request('PATCH', stepPath + '/current', admin)
+      for (let i = 0; i < 5; i++) {
+        const sample = {
+          type: 'send-user-position', latitude: 45.19 + i * 0.0002, longitude: 5.72 + index * 0.01,
+          altitude: 220 + i, speed: 5, heading: 0, acceleration_x: 0, acceleration_y: 0,
+          acceleration_z: 9.81, accuracy: 3, speed_accuracy: 1,
+          time: new Date(+now - 120000 + (index * 30 + i * 5) * 1000).toISOString(),
+        }
+        rider.send(JSON.stringify({channel: '/event/' + event.id, data: sample}))
+        for (let wait = 0; received <= index * 5 + i && wait < 100; wait++) await Bun.sleep(50)
+        assert.equal(received, index * 5 + i + 1, 'Position not received by the second participant')
+      }
+      assert.equal((await request('GET', base + '/summary', admin)).openRecordings, 1)
+      const participants = await request('GET', base + '/participations', admin)
+      assert.ok(participants.data.find(p => p.user.id === profile.id).stepJourneys.some(
+        s => s.stepId === step.id && s.hasRecordedPositions))
+      await request('DELETE', stepPath, admin, undefined, [403])
+      const savedRide = await request('POST', stepPath + '/participations/me/journey/terminate', member)
+      assert.ok(savedRide.total_distance > 0 && savedRide.total_time > 0)
+      seconds += savedRide.total_time
+      await request('DELETE', stepPath, admin, undefined, [403])
+      const stats = await request('GET', base + '/summary', admin)
+      assert.equal(stats.completedRiders, 1)
+      assert.equal(stats.openRecordings, 0)
+      assert.equal(stats.recordedSeconds, seconds)
+      assert.ok(stats.recordedMeters > 0)
+    }
+  } finally {
+    rider.close()
+    viewer.close()
+  }
+  await request('PATCH', base + '/finish', admin)
+  assert.equal((await request('GET', base, member)).status, 'Finished')
+  assert.equal((await request('GET', base + '/summary', member)).completedRiders, 1)
   const draft = await create('Brouillon')
+  const draftBase = '/events/' + draft.id
+  await request('POST', draftBase + '/participations/add-users', admin, {userIds: [profile.id]})
+  assert.ok(!(await request('GET', '/events/participating', member)).data.some(e => e.id === draft.id))
+  await request('GET', draftBase + '/summary', member, undefined, [404])
+  await request('PATCH', draftBase + '/schedule', admin)
+  await request('PATCH', draftBase + '/cancel', admin)
+  await request('DELETE', draftBase + '/participations', member)
+  await request('POST', draftBase + '/participations', member, undefined, [403])
   await request('DELETE', '/events/' + draft.id, admin)
   const change = '/users/password/' + memberEmail
   await request('POST', change + '/send')
