@@ -68,34 +68,15 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
-  e2e:
-    needs: generate-image-changelog
-    permissions:
-      contents: read
-    uses: ./.github/workflows/e2e.yml
-
-  check-deployment:
-    name: 1) Check release plan
-    needs: e2e
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/infrastructure.yml
-    with:
-      version: ${{ inputs.version }}
-      externall_call: false
-    secrets:
-      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
-      SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
-      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
-
+  # A single cancellation boundary for the checks and candidate builds.
+  # Deployments stay outside it and require successful completion of every entry.
   build:
-    name: 2) Build ${{ matrix.component }}
-    needs: [generate-image-changelog, check-deployment]
+    name: 2) Check and build / ${{ matrix.component }}
+    needs: generate-image-changelog
     strategy:
       fail-fast: true
       matrix:
-        component: [api, web, android]
+        component: [api, android, e2e, web, plan]
     permissions:
       contents: read
       packages: write
@@ -106,11 +87,14 @@ jobs:
       image_description: ${{ needs.generate-image-changelog.outputs.image_notes }}
       create-executables: ${{ inputs.create-executables }}
     secrets:
+      HOLLYBIKE_DEPLOY_CONFIG: ${{ matrix.component == 'plan' && secrets.HOLLYBIKE_DEPLOY_CONFIG || '' }}
+      SCW_ACCESS_KEY_ID: ${{ matrix.component == 'plan' && secrets.SCW_ACCESS_KEY_ID || '' }}
+      SCW_SECRET_KEY: ${{ matrix.component == 'plan' && secrets.SCW_SECRET_KEY || '' }}
       ANDROID_KEYSTORE: ${{ matrix.component == 'android' && secrets.ANDROID_KEYSTORE || '' }}
       ANDROID_KEY_PROPERTIES: ${{ matrix.component == 'android' && secrets.ANDROID_KEY_PROPERTIES || '' }}
       ANDROID_GOOGLE_SERVICES_JSON: ${{ matrix.component == 'android' && secrets.ANDROID_GOOGLE_SERVICES_JSON || '' }}
       MAPBOX_DOWNLOADS_TOKEN: ${{ matrix.component == 'android' && secrets.MAPBOX_DOWNLOADS_TOKEN || '' }}
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ matrix.component != 'api' && secrets.MAPBOX_PUBLIC_ACCESS_TOKEN || '' }}
+      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ (matrix.component == 'android' || matrix.component == 'web') && secrets.MAPBOX_PUBLIC_ACCESS_TOKEN || '' }}
 
   prepare:
     name: 3) Verify artifacts and prepare release

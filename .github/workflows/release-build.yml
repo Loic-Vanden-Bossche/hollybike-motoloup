@@ -16,6 +16,12 @@ on:
         type: boolean
         required: true
     secrets:
+      HOLLYBIKE_DEPLOY_CONFIG:
+        required: false
+      SCW_ACCESS_KEY_ID:
+        required: false
+      SCW_SECRET_KEY:
+        required: false
       ANDROID_KEYSTORE:
         required: false
       ANDROID_KEY_PROPERTIES:
@@ -27,9 +33,28 @@ on:
       MAPBOX_PUBLIC_ACCESS_TOKEN:
         required: false
 
-# Each matrix entry calls only its own builder. The web artifact is also
-# required by both on-prem builds, which must finish before the matrix passes.
+# Only the optional on-prem builds need another component's artifact.
 jobs:
+  e2e:
+    if: inputs.component == 'e2e'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+
+  plan:
+    if: inputs.component == 'plan'
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/infrastructure.yml
+    with:
+      version: ${{ inputs.version }}
+      externall_call: false
+    secrets:
+      HOLLYBIKE_DEPLOY_CONFIG: ${{ secrets.HOLLYBIKE_DEPLOY_CONFIG }}
+      SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+
   api:
     if: inputs.component == 'api'
     permissions:

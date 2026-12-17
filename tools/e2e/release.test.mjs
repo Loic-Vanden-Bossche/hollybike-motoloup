@@ -4,13 +4,14 @@ import {resolve} from 'node:path'
 
 const root = resolve(import.meta.dir, '../..')
 const read = path => readFileSync(resolve(root, path), 'utf8')
-const workflow = name => Bun.YAML.parse(read('.github/workflows/' + name + '.yml')).jobs
+const config = name => Bun.YAML.parse(read('.github/workflows/' + name + '.yml'))
+const workflow = name => config(name).jobs
 const release = workflow('release')
 
 // A skipped or failed dependency must block every subsequent release stage.
 // No job here should override GitHub's default success() condition.
 test('release gates block publication on failure or cancellation', () => {
-  const stages = ['generate-image-changelog', 'e2e', 'check-deployment', 'build', 'prepare',
+  const stages = ['generate-image-changelog', 'build', 'prepare',
     'version-images', 'deploy-infrastructure', 'deploy-app', 'create-release', 'promote-latest']
   for (const [index, stage] of stages.entries()) {
     const job = release[stage]
@@ -19,19 +20,36 @@ test('release gates block publication on failure or cancellation', () => {
     expect(job['continue-on-error']).toBeUndefined()
     for (const step of job.steps ?? []) expect(step['continue-on-error']).toBeUndefined()
   }
-  expect(release['check-deployment'].with.externall_call).toBe(false)
+  expect(config('release').concurrency['cancel-in-progress']).toBe(false)
 })
 
-test('all requested builders participate in fail-fast, including optional binaries', () => {
+test('checks and builds start together and fail fast within the same release', () => {
   const builders = workflow('release-build')
+  expect(release.build.needs).toBe('generate-image-changelog')
   expect(release.build.strategy['fail-fast']).toBe(true)
-  expect(release.build.strategy.matrix.component.sort()).toEqual(['android', 'api', 'web'])
-  for (const component of release.build.strategy.matrix.component) {
+  const components = release.build.strategy.matrix.component
+  expect([...components].sort()).toEqual(['android', 'api', 'e2e', 'plan', 'web'])
+  expect(release.build.strategy['max-parallel'] ?? components.length).toBeGreaterThanOrEqual(components.length)
+  for (const component of components) {
     expect(builders[component].if).toBe("inputs.component == '" + component + "'")
+    expect(builders[component].needs).toBeUndefined()
+    expect(builders[component]['continue-on-error']).toBeUndefined()
   }
+  expect(builders.e2e.uses).toBe('./.github/workflows/e2e.yml')
   expect(builders['on-premises'].needs).toBe('web')
   expect(builders['on-premises'].if).toContain('inputs.create-executables')
   expect(workflow('build-backend-on-premises')['build-backend-on-premises'].strategy['fail-fast']).toBe(true)
+})
+
+test('the parallel Terraform job can only plan and E2E receives no deployment secrets', () => {
+  const {plan, e2e} = workflow('release-build')
+  expect(plan.uses).toBe(release['deploy-infrastructure'].uses)
+  expect(plan.with.externall_call).toBe(false)
+  expect(e2e.secrets).toBeUndefined()
+  expect(e2e.permissions).toEqual({contents: 'read'})
+  for (const secret of Object.keys(plan.secrets)) {
+    expect(release.build.secrets[secret]).toContain("matrix.component == 'plan' && secrets." + secret + " || ''")
+  }
 })
 
 function shell(script, env = {}) {
