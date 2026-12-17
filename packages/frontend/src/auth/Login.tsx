@@ -8,6 +8,10 @@ import {
 import {
 	Eye, EyeOff,
 } from "lucide-preact";
+import {
+	Brand, Contours,
+} from "../theme/Brand.tsx";
+import { ThemePicker } from "../theme/ThemePicker.tsx";
 import { useAuth } from "./context.tsx";
 import {
 	Link,
@@ -66,16 +70,13 @@ export default function () {
 	]);
 
 	return (
-		<div className={"login-view w-full h-full flex justify-center bg-mantle relative overflow-y-auto"}>
+		<div className={"login-view ride-canvas w-full h-full flex justify-center bg-mantle relative overflow-y-auto"}>
+			<Contours/>
 			<form onSubmit={(e) => { e.preventDefault(); login(); }} className={"relative z-10 w-full max-w-md mx-4 my-auto py-5"}>
+				<div className={"mb-6 flex justify-center"}><Brand/></div>
 				<Card className={"flex flex-col items-center gap-5 p-6 sm:p-10"}>
-					{ /* Logo */ }
-					<div className={"w-48 h-16 rounded-2xl overflow-hidden bg-logo flex items-center justify-center border border-surface-2/20 mb-2"}>
-						<img alt={"HOLLYBIKE"} src={"/icon.png"} />
-					</div>
-
-					<div className={"text-center"}>
-						<h1 className={"text-2xl font-bold tracking-tight"}>Bienvenue</h1>
+					<div className={"w-full"}>
+						<h1 className={"text-2xl font-bold tracking-tight"}>Connexion</h1>
 						<p className={"text-subtext-0 text-sm mt-1"}>Connectez-vous à votre espace de gestion</p>
 					</div>
 
@@ -118,18 +119,19 @@ export default function () {
 					</Button>
 
 					<button
-						className={"text-sm text-subtext-0 hover:text-blue transition-colors"}
+						className={"text-sm text-teal font-semibold hover:underline"}
 						type={"button"} onClick={() => setVisible(true)}
 					>
 						Mot de passe oublié ?
 					</button>
 					<Link
-						className={"text-[11px] text-subtext-1/80 hover:text-subtext-0 transition-colors"}
+						className={"text-xs text-subtext-0 hover:text-text transition-colors"}
 						to={"/privacy-policy"}
 					>
 						CGU et confidentialité
 					</Link>
 				</Card>
+				<div className={"mt-4 flex justify-center"}><ThemePicker/></div>
 			</form>
 
 			<Modal visible={visible} setVisible={setVisible} title={"Mot de passe oublié"}>

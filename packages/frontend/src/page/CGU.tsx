@@ -6,6 +6,9 @@
 import {
 	useEffect, useMemo, useState, useRef,
 } from "preact/hooks";
+import {
+	Brand, Contours,
+} from "../theme/Brand.tsx";
 import { Card } from "../components/Card/Card.tsx";
 import {
 	Building2,
@@ -362,7 +365,7 @@ export function CGU() {
 	return (
 		<section
 			ref={containerRef}
-			className="relative bg-mantle w-full h-full overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8"
+			className="relative ride-canvas w-full h-full overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-8"
 		>
 			{ /* Progress bar (top) */ }
 			<div
@@ -380,11 +383,7 @@ export function CGU() {
 				</div>
 			</div>
 
-			{ /* Background blobs */ }
-			<div className="absolute top-[-12%] left-[-8%] w-[38%] h-[38%] bg-mauve/10 blur-[120px] rounded-full pointer-events-none" />
-			<div className="absolute bottom-[-8%] right-[-6%] w-[34%] h-[34%] bg-blue/10 blur-[120px] rounded-full pointer-events-none" />
-			<div className="absolute top-[24%] right-[14%] w-[22%] h-[22%] bg-pink/5 blur-[100px] rounded-full pointer-events-none" />
-
+			<Contours/>
 			<div className="relative z-10 max-w-6xl mx-auto flex flex-col gap-4 sm:gap-6">
 				{ /* HERO */ }
 				<Card className="p-6 sm:p-8">
@@ -402,9 +401,7 @@ export function CGU() {
 						</div>
 
 						<div className="space-y-2">
-							<div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-surface-2/30 bg-logo p-2">
-								<img alt="HollyBike logo" src="/icon.png" className="h-full w-full object-contain" />
-							</div>
+							<Brand/>
 							<h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-text">
 								Politique de confidentialité et Conditions générales d’utilisation
 							</h1>

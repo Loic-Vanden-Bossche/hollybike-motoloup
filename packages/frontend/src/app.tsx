@@ -17,7 +17,7 @@ import { useTheme } from "./theme/context.tsx";
 import { Root } from "./Root.tsx";
 import { Home } from "./home/Home.tsx";
 import { clsx } from "clsx";
-import { useSystemDarkMode } from "./utils/systemDarkMode.ts";
+
 import { ListAssociations } from "./associations/listAssociations/ListAssociations.tsx";
 import { Association } from "./associations/Association.tsx";
 import { ListUser } from "./user/listUser/ListUser.tsx";
@@ -51,7 +51,7 @@ export function App() {
 	const auth = useAuth();
 	const { user } = useUser();
 	const theme = useTheme();
-	const systemDark = useSystemDarkMode();
+
 	const isRegularUser = user?.scope === EUserScope.User;
 	const publicRoute = useMemo(() => [
 		"/login",
@@ -254,10 +254,11 @@ export function App() {
 		publicRoute,
 	]);
 
-	const themeDark = useMemo(() => theme.theme === "dark" || theme.theme === "os" && systemDark, [theme.theme]);
+	const themeDark = theme.dark;
 
 	return (
 		<main
+			style={theme.palette.variables}
 			className={clsx(themeDark && "dark", "fixed inset-0 w-full min-h-dvh overflow-x-hidden text-text")}
 		>
 			<RouterProvider router={ router } />

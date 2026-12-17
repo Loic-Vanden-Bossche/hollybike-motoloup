@@ -1,39 +1,95 @@
-/* Shared depth and contrast for Latte and Mocha. */
+/* Virage · shared with the mobile ColorScheme. */
 main {
 	color-scheme: light;
-	--glass: rgba(255,255,255,.62);
-	--edge: rgba(76,79,105,.13);
-	--ink: #30344f;
-	--action: #174fc5;
-	--lift: 0 10px 32px rgba(39,44,82,.07), 0 1px 3px rgba(39,44,82,.04);
+	--glass: rgba(var(--color-mantle),.89);
+	--edge: rgba(var(--color-text),.13);
+	--ink: rgb(var(--color-text));
+	--action: rgb(var(--color-teal));
+	--on-action: #fff;
+	--lift: 0 12px 30px rgba(13,50,54,.06), 0 2px 3px rgba(13,50,54,.03);
+	background-color: rgb(var(--color-base));
+	accent-color: var(--action);
 }
 main.dark {
 	color-scheme: dark;
-	--glass: rgba(var(--color-base),.78);
-	--edge: rgba(205,214,244,.14);
-	--ink: #e6ebff;
-	--action: #a4c7ff;
-	--lift: 0 10px 32px rgba(0,0,0,.18);
+	--on-action: rgb(var(--color-base));
+	--lift: 0 12px 32px rgba(0,0,0,.2);
 }
+.ride-canvas {
+	isolation: isolate;
+	background-color: rgb(var(--color-base));
+	background-image: radial-gradient(ellipse at 92% 6%,rgba(var(--color-teal),.12),transparent 46%),
+		radial-gradient(ellipse at 8% 98%,rgba(var(--color-yellow),.07),transparent 42%);
+}
+.contours {
+	position: absolute;
+	pointer-events: none;
+	z-index: -1;
+	right: 0;
+	top: 0;
+	width: min(94vw,920px);
+	color: var(--action);
+	opacity: .12;
+	mask-image: linear-gradient(90deg, transparent, black 27%);
+}
+.brand {
+	display: inline-flex;
+	align-items: center;
+	font-size: 1.48rem;
+	font-weight: 850;
+	letter-spacing: -.055em;
+	color: var(--ink);
+}
+.brand span, .brand svg { color: var(--action); }
+.brand svg { width: 1.62em; margin-right: .38em; }
+.login-view .brand { font-size: 1.95rem; }
+.theme-picker {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--edge);
+	border-radius: 1rem;
+	background: var(--glass);
+}
+.theme-picker button {
+	display: grid;
+	place-items: center;
+	width: 42px;
+	height: 40px;
+	border-radius: .75rem;
+	color: rgb(var(--color-subtext-0));
+}
+.theme-picker button:hover { background: rgba(var(--color-teal),.09); }
+.theme-picker button[aria-pressed=true] { background: var(--action); color: var(--on-action); }
+@media (prefers-reduced-motion: no-preference) {
+	.theme-picker button, .ui-control, .ride-canvas, main, main .ui-glass-panel:not(aside) {
+		transition: color .22s, background-color .22s, border-color .22s, box-shadow .22s, translate .22s;
+	}
+	.theme-picker button:active { scale: .93; }
+	.theme-picker button[aria-pressed=true] svg { animation: dial .32s ease-out; }
+}
+@keyframes dial { from { transform: rotate(-35deg) scale(.74); } }
 main :is(h1,h2,h3) { color: var(--ink); letter-spacing: -.025em; font-weight: 720; }
 main .ui-glass-panel, main .ui-popover-panel {
-	background: linear-gradient(125deg, rgba(var(--color-blue),.035), transparent 60%), var(--glass);
+	background-color: var(--glass);
 	border-color: var(--edge);
 	box-shadow: var(--lift);
 }
-main .ui-popover-panel { background-color: rgb(var(--color-base)); }
+main .ui-popover-panel { background-color: rgb(var(--color-mantle)); }
 main .ui-control:not(.ui-control-disabled) { background-color: rgba(var(--color-base),.65); border-color: var(--edge); }
 main .ui-control::placeholder { color: rgb(var(--color-subtext-0)); }
 main .ui-control:focus-visible { border-color: var(--action); box-shadow: 0 0 0 3px rgba(var(--color-blue),.15); }
 main :is(a,button,[tabindex]):focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
 main :is(a,button:enabled) { cursor: pointer; }
+main .theme-picker button[aria-pressed=true]:focus-visible { outline-color: var(--on-action); }
 main .ui-button.bg-blue {
-	background: linear-gradient(115deg,#245de0,#4747cb);
-	color: white;
+	background: var(--action);
+	color: var(--on-action);
 	border-color: transparent;
-	box-shadow: 0 5px 14px rgba(44,78,206,.2);
+	border-radius: 14px;
+	box-shadow: 0 5px 14px rgba(var(--color-teal),.17);
 }
-main.dark .ui-button.bg-blue { background: linear-gradient(115deg,#89b4fa,#b4befe); color: #11111b; }
 main .nav-entry { min-height: 44px; overflow-wrap: anywhere; color: rgb(var(--color-subtext-1)); }
 main .nav-entry[aria-current] {
 	color: var(--action);
@@ -41,13 +97,9 @@ main .nav-entry[aria-current] {
 	border-color: rgba(var(--color-blue),.18);
 	font-weight: 650;
 }
-.login-view {
-	background-image: radial-gradient(ellipse at 75% 90%,rgba(var(--color-teal),.16),transparent 52%),
-		radial-gradient(ellipse at 20% 5%,rgba(var(--color-blue),.14),transparent 58%);
-}
 .login-view .ui-glass-panel { padding: clamp(1.25rem,6vw,2.5rem); }
 .ui-list { container-type: inline-size; }
-main .list-panel { background: rgba(var(--color-base),.44); box-shadow: none; border-radius: 1rem; }
+main .list-panel { background: rgba(var(--color-base),.68); box-shadow: none; border-radius: 1rem; }
 .list-panel :is(th,td) {
 	padding: .9rem .75rem;
 	white-space: normal;
@@ -74,12 +126,12 @@ main .list-panel { background: rgba(var(--color-base),.44); box-shadow: none; bo
 }
 .ride-status::before { content: ""; height: .45rem; width: .45rem; border-radius: 50%; background: rgb(var(--tone)); }
 .ride-status[data-status="Now"] { --tone: var(--color-teal); }
-.ride-status[data-status="Scheduled"] { --tone: var(--color-blue); }
+.ride-status[data-status="Scheduled"] { --tone: var(--color-sapphire); }
 .ride-status[data-status="Cancelled"] { --tone: var(--color-red); }
-.ride-status[data-status="Finished"] { --tone: var(--color-mauve); }
+.ride-status[data-status="Pending"] { --tone: var(--color-yellow); }
 .ride-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: .75rem; }
 .ride-stats > :is(div,a) {
-	--tone: var(--color-blue);
+	--tone: var(--color-teal);
 	display: flex;
 	flex-direction: column;
 	align-items: start;
@@ -90,7 +142,7 @@ main .list-panel { background: rgba(var(--color-base),.44); box-shadow: none; bo
 	border-radius: 1rem;
 	overflow-wrap: anywhere;
 }
-.ride-stats > :nth-child(2) { --tone: var(--color-teal); }
+.ride-stats > :nth-child(2) { --tone: var(--color-sapphire); }
 .ride-stats > :nth-child(3) { --tone: var(--color-mauve); }
 .ride-stats > :nth-child(4) { --tone: var(--color-peach); }
 .ride-stats svg { color: rgb(var(--tone)); margin-bottom: .35rem; }
@@ -106,7 +158,7 @@ main .list-panel { background: rgba(var(--color-base),.44); box-shadow: none; bo
 	.list-panel tbody tr {
 		display: grid;
 		gap: .45rem;
-		background-color: rgba(var(--color-base),.6);
+		background-color: rgba(var(--color-base),.85);
 		padding: 1rem;
 		border: 1px solid var(--edge);
 		border-radius: 1rem;

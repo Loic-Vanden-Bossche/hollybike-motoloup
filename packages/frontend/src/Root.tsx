@@ -3,7 +3,7 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import { Header } from "./header/Header.tsx";
-import { useTheme } from "./theme/context.tsx";
+import { Contours } from "./theme/Brand.tsx";
 import {
 	matchPath, Outlet, useLocation, useNavigate,
 } from "react-router-dom";
@@ -27,7 +27,6 @@ import {
 } from "./home/onboardingActions.ts";
 
 export function Root() {
-	const theme = useTheme();
 	const { user } = useUser();
 	const location = useLocation();
 	const navigate = useNavigate();
@@ -157,17 +156,13 @@ export function Root() {
 		>
 			<div
 				className={clsx(
-					"bg-mantle box-border h-dvh overflow-hidden p-3 sm:p-4 md:p-6",
+					"ride-canvas box-border h-dvh overflow-hidden p-3 sm:p-4 md:p-6",
 					"flex flex-col gap-4 sm:gap-6 md:pl-64",
 					"transition-all duration-200 relative",
 				)}
 			>
-				{ /* Background blobs for glassmorphism ambient depth */ }
-				<div className="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] bg-mauve/10 blur-[120px] rounded-full pointer-events-none" />
-				<div className="fixed bottom-[0%] right-[-5%] w-[35%] h-[35%] bg-blue/10 blur-[120px] rounded-full pointer-events-none" />
-				<div className="fixed top-[20%] right-[10%] w-[25%] h-[25%] bg-pink/5 blur-[100px] rounded-full pointer-events-none" />
-
-				<Header setTheme={theme.set}/>
+				<Contours/>
+				<Header/>
 				<div className={"flex-1 min-h-0 overflow-hidden"}>
 					<div className={"h-full overflow-y-auto overflow-x-hidden pr-1 flex flex-col gap-4 sm:gap-6"}>
 						{ onboardingMode &&

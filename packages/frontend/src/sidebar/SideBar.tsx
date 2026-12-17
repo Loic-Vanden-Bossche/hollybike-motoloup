@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { Brand } from "../theme/Brand.tsx";
 import { SideBarMenu } from "./SideBarMenu.tsx";
 import { useUser } from "../user/useUser.tsx";
 import { useMemo } from "preact/hooks";
@@ -62,16 +63,8 @@ export function SideBar() {
 				onClick={e => e.stopPropagation()}
 			>
 				{ /* Logo */ }
-				<Link className={"self-stretch"} to={"/"}>
-					<div
-						className={clsx(
-							"flex overflow-hidden h-16 rounded-2xl",
-							"relative justify-center items-center bg-logo",
-							"border border-surface-2/20",
-						)}
-					>
-						<img alt={"HOLLYBIKE"} className={"text-black text-3xl italic"} src={"/icon.png"}/>
-					</div>
+				<Link className={"self-stretch py-3 text-center"} to={"/"}>
+					<Brand/>
 				</Link>
 
 				{ /* Close button (mobile) */ }

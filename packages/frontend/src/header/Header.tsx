@@ -2,7 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
-import { Theme } from "../theme/context.tsx";
+import { ThemePicker } from "../theme/ThemePicker.tsx";
 import {
 	DropDown,
 	DropDownElement,
@@ -10,22 +10,16 @@ import {
 import { useUser } from "../user/useUser.tsx";
 import { useAuth } from "../auth/context.tsx";
 import { useMemo } from "preact/hooks";
-import {
-	Sun, Moon, Monitor, Menu,
-} from "lucide-preact";
-import { ReactElement } from "react";
+import { Menu } from "lucide-preact";
+
 import { useSideBar } from "../sidebar/useSideBar.tsx";
-import "./Header.css";
 import { clsx } from "clsx";
 import {
 	matchPath, useLocation, useNavigate,
 } from "react-router-dom";
 import { useOnboardingMode } from "../home/OnboardingModeContext.tsx";
 
-interface HeaderProps { setTheme: (theme: Theme) => void }
-
-export function Header(props: HeaderProps) {
-	const { setTheme } = props;
+export function Header() {
 	const { user } = useUser();
 	const { disconnect } = useAuth();
 	const { setVisible } = useSideBar();
@@ -171,27 +165,6 @@ export function Header(props: HeaderProps) {
 		};
 	}, [location.pathname]);
 
-	const dropdownOptions = useMemo<[Theme, ReactElement, string][]>(
-		() => [
-			[
-				"light",
-				<Sun size={16} />,
-				"Clair",
-			],
-			[
-				"dark",
-				<Moon size={16} />,
-				"Sombre",
-			],
-			[
-				"os",
-				<Monitor size={16} />,
-				"Système",
-			],
-		],
-		[],
-	);
-
 	return (
 		<header className={"flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 relative z-10"}>
 			<div className={"flex items-center gap-3 min-w-0 w-full sm:w-auto"}>
@@ -216,27 +189,12 @@ export function Header(props: HeaderProps) {
 					</p>
 				</div>
 			</div>
-			<div className={"flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end"}>
+			<div className={"flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end flex-wrap sm:flex-nowrap"}>
 				{ onboardingMode &&
 					<span className={"inline-flex text-xs px-2.5 sm:px-3 py-2 rounded-xl border border-blue/30 bg-blue/10 text-blue font-semibold whitespace-nowrap"}>
 						Onboarding requis
 					</span> }
-				<DropDown text={"Thème"}>
-					{ dropdownOptions.map(([
-						theme,
-						icon,
-						text,
-					]) =>
-						<DropDownElement
-							onClick={(e) => {
-								e.stopPropagation();
-								setTheme(theme);
-							}}
-						>
-							{ icon }
-							{ text }
-						</DropDownElement>) }
-				</DropDown>
+				<ThemePicker/>
 				<DropDown text={user?.username}>
 					<DropDownElement onClick={() => navigate("/account")}>Mon compte</DropDownElement>
 					<DropDownElement onClick={disconnect}>Se déconnecter</DropDownElement>

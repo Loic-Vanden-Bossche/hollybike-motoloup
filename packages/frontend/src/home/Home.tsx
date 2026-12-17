@@ -33,7 +33,7 @@ import {
 } from "lucide-preact";
 import { completeOnboardingStep } from "./onboardingActions.ts";
 import { useTheme } from "../theme/context.tsx";
-import { useSystemDarkMode } from "../utils/systemDarkMode.ts";
+
 
 export function Home() {
 	const onboarding = useApi<TOnboarding>("/associations/me/onboarding", []);
@@ -45,64 +45,7 @@ export function Home() {
 	const [advancing, setAdvancing] = useState(false);
 	const [showOnboardingSummary, setShowOnboardingSummary] = useState(false);
 	const user = useUser();
-	const theme = useTheme();
-	const systemDark = useSystemDarkMode();
-
-	const themeDark = useMemo(
-		() => theme.theme === "dark" || theme.theme === "os" && systemDark,
-		[theme.theme, systemDark],
-	);
-
-	const chartColors = useMemo(() => {
-		const fallback = {
-			text: themeDark ? "rgb(186, 194, 222)" : "rgb(92, 95, 119)",
-			textStrong: themeDark ? "rgb(205, 214, 244)" : "rgb(76, 79, 105)",
-			axisLine: themeDark ? "rgba(88, 91, 112, 0.5)" : "rgba(172, 176, 190, 0.5)",
-			splitLine: themeDark ? "rgba(88, 91, 112, 0.25)" : "rgba(172, 176, 190, 0.25)",
-			tooltipBg: themeDark ? "rgba(24,24,37,0.95)" : "rgba(239,241,245,0.95)",
-			tooltipBorder: themeDark ? "rgba(108,112,134,0.5)" : "rgba(172,176,190,0.55)",
-			tooltipText: themeDark ? "rgba(205,214,244,1)" : "rgba(76,79,105,1)",
-			blue: themeDark ? "rgba(137, 180, 250, 0.95)" : "rgba(30, 102, 245, 0.95)",
-			yellow: themeDark ? "rgba(249, 226, 175, 0.95)" : "rgba(223, 142, 29, 0.95)",
-			green: themeDark ? "rgba(166, 227, 161, 0.95)" : "rgba(64, 160, 43, 0.95)",
-			teal: themeDark ? "rgba(148, 226, 213, 0.95)" : "rgba(23, 146, 153, 0.95)",
-			red: themeDark ? "rgba(243, 139, 168, 0.95)" : "rgba(210, 15, 57, 0.95)",
-			lavender: themeDark ? "rgba(180, 190, 254, 0.95)" : "rgba(114, 135, 253, 0.95)",
-			mauve: themeDark ? "rgba(203, 166, 247, 0.95)" : "rgba(136, 57, 239, 0.95)",
-			surface: themeDark ? "rgba(88, 91, 112, 0.9)" : "rgba(172, 176, 190, 0.9)",
-		};
-
-		if (typeof window === "undefined") {
-			return fallback;
-		}
-
-		const root = document.querySelector("main") ?? document.documentElement;
-		const styles = window.getComputedStyle(root);
-		const read = (name: string, defaultValue: string) => {
-			const value = styles.getPropertyValue(name).trim();
-			return value.length === 0 ? defaultValue : value;
-		};
-		const rgb = (name: string, defaultValue: string) => `rgb(${read(name, defaultValue)})`;
-		const rgba = (name: string, alpha: number, defaultValue: string) => `rgba(${read(name, defaultValue)}, ${alpha})`;
-
-		return {
-			text: rgb("--color-subtext-1", themeDark ? "186, 194, 222" : "92, 95, 119"),
-			textStrong: rgb("--color-text", themeDark ? "205, 214, 244" : "76, 79, 105"),
-			axisLine: rgba("--color-surface-2", 0.5, themeDark ? "88, 91, 112" : "172, 176, 190"),
-			splitLine: rgba("--color-surface-2", 0.25, themeDark ? "88, 91, 112" : "172, 176, 190"),
-			tooltipBg: themeDark ? "rgba(24,24,37,0.95)" : "rgba(239,241,245,0.95)",
-			tooltipBorder: rgba("--color-overlay-0", 0.5, themeDark ? "108, 112, 134" : "156, 160, 176"),
-			tooltipText: rgb("--color-text", themeDark ? "205, 214, 244" : "76, 79, 105"),
-			blue: rgba("--color-blue", 0.95, themeDark ? "137, 180, 250" : "30, 102, 245"),
-			yellow: rgba("--color-yellow", 0.95, themeDark ? "249, 226, 175" : "223, 142, 29"),
-			green: rgba("--color-green", 0.95, themeDark ? "166, 227, 161" : "64, 160, 43"),
-			teal: rgba("--color-teal", 0.95, themeDark ? "148, 226, 213" : "23, 146, 153"),
-			red: rgba("--color-red", 0.95, themeDark ? "243, 139, 168" : "210, 15, 57"),
-			lavender: rgba("--color-lavender", 0.95, themeDark ? "180, 190, 254" : "114, 135, 253"),
-			mauve: rgba("--color-mauve", 0.95, themeDark ? "203, 166, 247" : "136, 57, 239"),
-			surface: rgba("--color-surface-2", 0.9, themeDark ? "88, 91, 112" : "172, 176, 190"),
-		};
-	}, [themeDark]);
+	const chartColors = useTheme().palette.charts;
 
 	const steps = useMemo(() => getOnboardingSteps({
 		userId: user.user?.id,
@@ -185,7 +128,7 @@ export function Home() {
 			{
 				key: "scheduled",
 				label: "Planifiés",
-				color: chartColors.blue,
+				color: chartColors.sapphire,
 			},
 			{
 				key: "pending",
@@ -195,12 +138,12 @@ export function Home() {
 			{
 				key: "now",
 				label: "En cours",
-				color: chartColors.green,
+				color: chartColors.teal,
 			},
 			{
 				key: "finished",
 				label: "Terminés",
-				color: chartColors.teal,
+				color: chartColors.text,
 			},
 			{
 				key: "cancelled",
