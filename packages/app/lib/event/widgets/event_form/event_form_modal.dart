@@ -63,7 +63,7 @@ class _EventFormModalState extends State<EventFormModal> {
           _handleClose();
         },
         child: GlassBottomModal(
-          maxContentHeight: 440,
+          maxContentHeight: MediaQuery.sizeOf(context).height * .85,
           child: AbsorbPointer(
             absorbing: saving,
             child: EventForm(

@@ -29,21 +29,29 @@ class EventSummary {
       spent = json['finances']?['spent'] as int?,
       budget = json['finances']?['budget'] as int?;
 
-  List<String> get lines {
+  String get registrations =>
+      '$participants inscrit${participants > 1 ? "s" : ""}';
+  String get route => '$steps étape${steps > 1 ? "s" : ""}';
+  String get gallery => '$photos photo${photos > 1 ? "s" : ""}';
+
+  List<String> get details {
     final duration = Duration(seconds: recordedSeconds ?? 0);
-    String km(num meters) => NumberFormat('0.0', 'fr_FR').format(meters / 1000);
+    String km(num meters) =>
+        NumberFormat('#,##0.0', 'fr_FR').format(meters / 1000);
     return [
-      '$participants inscrit(s) · $completedRiders avec trajet terminé',
-      if (openRecordings > 0) '$openRecordings enregistrement(s) ouvert(s)',
-      '$steps étape(s) · $photos photo(s)',
+      '$completedRiders avec trajet terminé',
+      if (openRecordings > 0) 'Enregistrements ouverts · $openRecordings',
       if (plannedMeters != null) '${km(plannedMeters!)} km prévus',
       if (elevationGainMeters != null) 'D+ ${elevationGainMeters!.round()} m',
       if (recordedMeters != null) '${km(recordedMeters!)} km cumulés',
       if (recordedSeconds != null)
         'Durée cumulée · ${duration.inHours} h ${duration.inMinutes % 60} min ${duration.inSeconds % 60} s',
-      if (spent != null) 'Dépenses · ${formatEventMoney(spent!)}',
-      if (budget != null && spent != null)
-        'Budget · ${formatEventMoney(budget!)} · Solde ${formatEventMoney(budget! - spent!)}',
     ];
   }
+
+  List<String> get finances => [
+    if (spent != null) 'Dépenses · ${formatEventMoney(spent!)}',
+    if (budget != null && spent != null)
+      'Budget · ${formatEventMoney(budget!)} · Solde ${formatEventMoney(budget! - spent!)}',
+  ];
 }

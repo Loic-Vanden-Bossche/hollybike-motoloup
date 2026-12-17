@@ -24,33 +24,36 @@ class GlassPickerField extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return SizedBox(
-      height: height,
-      width: width,
-      child: Stack(
-        children: [
-          TextField(
-            controller: TextEditingController(text: text),
-            readOnly: true,
-            style: TextStyle(color: scheme.onPrimary),
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: labelText,
-              suffixIcon: Icon(
-                icon,
-                color: scheme.onPrimary.withValues(alpha: 0.62),
-                size: 18,
+    return Semantics(
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: height),
+            child: SizedBox(
+              width: width,
+              child: InputDecorator(
+                decoration: buildGlassInputDecoration(
+                  context,
+                  labelText: labelText,
+                  suffixIcon: Icon(
+                    icon,
+                    color: scheme.onPrimary.withValues(alpha: .78),
+                    size: 18,
+                  ),
+                ),
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: scheme.onPrimary),
+                ),
               ),
             ),
           ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

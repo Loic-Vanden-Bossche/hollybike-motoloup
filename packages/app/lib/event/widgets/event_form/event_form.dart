@@ -90,14 +90,19 @@ class _EventFormState extends State<EventForm> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
+              tooltip: "Fermer",
               icon: const Icon(Icons.close),
               onPressed: widget.onClose,
             ),
-            ElevatedButton(
-              onPressed: () {
-                _onSubmit();
-              },
-              child: Text(widget.submitButtonText),
+            Flexible(
+              child: ElevatedButton.icon(
+                onPressed: _onSubmit,
+                icon: const Icon(Icons.check_rounded),
+                label: Text(
+                  widget.submitButtonText,
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
           ],
         ),
@@ -141,7 +146,14 @@ class _EventFormState extends State<EventForm> {
         },
       ),
       const SizedBox(height: 15),
-      buildDatesInputs(),
+      AnimatedSize(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: buildDatesInputs(),
+      ),
     ];
   }
 
@@ -268,10 +280,9 @@ class _EventFormState extends State<EventForm> {
 
   void _onSubmit() {
     if (_formKey.currentState!.validate()) {
-      final description =
-          _descriptionController.text.trim().isNotEmpty
-              ? _descriptionController.text
-              : null;
+      final description = _descriptionController.text.trim().isNotEmpty
+          ? _descriptionController.text
+          : null;
 
       final initialData = widget.initialData;
 
@@ -281,22 +292,28 @@ class _EventFormState extends State<EventForm> {
           minute: _startTime.minute,
         );
 
-        final endDate =
-            _selectEndDate
-                ? _dateRange.end.copyWith(
-                  hour: _endTime.hour,
-                  minute: _endTime.minute,
-                )
-                : null;
+        final endDate = _selectEndDate
+            ? _dateRange.end.copyWith(
+                hour: _endTime.hour,
+                minute: _endTime.minute,
+              )
+            : null;
 
-        if (startDate.hour != _startTime.hour || startDate.minute != _startTime.minute ||
-            (endDate != null && (endDate.hour != _endTime.hour || endDate.minute != _endTime.minute))) {
-          showEventDateWarningDialog(context, "Cette heure locale n'existe pas. Choisissez une autre heure.");
+        if (startDate.hour != _startTime.hour ||
+            startDate.minute != _startTime.minute ||
+            (endDate != null &&
+                (endDate.hour != _endTime.hour ||
+                    endDate.minute != _endTime.minute))) {
+          showEventDateWarningDialog(
+            context,
+            "Cette heure locale n'existe pas. Choisissez une autre heure.",
+          );
           return;
         }
-        if (widget.enforceNoPastDates && (initialData == null ||
-            !startDate.isAtSameMomentAs(initialData.startDate) ||
-            endDate?.toUtc() != initialData.endDate?.toUtc())) {
+        if (widget.enforceNoPastDates &&
+            (initialData == null ||
+                !startDate.isAtSameMomentAs(initialData.startDate) ||
+                endDate?.toUtc() != initialData.endDate?.toUtc())) {
           final now = DateTime.now();
           if (startDate.isBefore(now) ||
               (endDate != null && endDate.isBefore(now))) {
@@ -364,19 +381,26 @@ class _EventFormState extends State<EventForm> {
       );
     }
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        SizedBox(
-          width: 180,
-          child: EventDateInput(date: _date, onDateChanged: _onDateChanged),
-        ),
-        EventTimeInput(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final date = EventDateInput(date: _date, onDateChanged: _onDateChanged);
+        final time = EventTimeInput(
           label: "Heure",
           time: _startTime,
           onTimeChanged: _onStartTimeChanged,
-        ),
-      ],
+        );
+        if (constraints.maxWidth < 330 ||
+            MediaQuery.textScalerOf(context).scale(16) > 18) {
+          return Column(children: [date, const SizedBox(height: 16), time]);
+        }
+        return Row(
+          children: [
+            Expanded(flex: 5, child: date),
+            const SizedBox(width: 12),
+            Expanded(flex: 4, child: time),
+          ],
+        );
+      },
     );
   }
 }

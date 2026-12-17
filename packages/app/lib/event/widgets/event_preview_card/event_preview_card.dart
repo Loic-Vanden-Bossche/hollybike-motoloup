@@ -4,8 +4,12 @@
 */
 import 'dart:ui';
 
+import 'package:intl/intl.dart';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../../types/event_summary.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/widgets/event_status.dart';
@@ -60,7 +64,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
         child: Container(
-          height: 166,
+          constraints: const BoxConstraints(minHeight: 150),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             gradient: LinearGradient(
@@ -83,12 +87,32 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
               onTap: () => widget.onTap(_uniqueKey),
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: Row(
-                  children: [
-                    SizedBox(width: 126, child: _buildMediaPane(context)),
-                    const SizedBox(width: 12),
-                    Expanded(child: _buildDetailsPane(context, scheme)),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final mediaWidth = (constraints.maxWidth * .36).clamp(
+                      86.0,
+                      148.0,
+                    );
+                    return Stack(
+                      children: [
+                        Positioned(
+                          top: 0,
+                          bottom: 0,
+                          left: 0,
+                          width: mediaWidth,
+                          child: _buildMediaPane(context),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            left: mediaWidth + 12,
+                            top: 4,
+                            bottom: 4,
+                          ),
+                          child: _buildDetailsPane(context, scheme),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -108,30 +132,31 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
         if (_animate)
           Hero(
             tag: 'event-name-$_uniqueKey',
-            flightShuttleBuilder: (
-              flightContext,
-              animation,
-              flightDirection,
-              fromHeroContext,
-              toHeroContext,
-            ) {
-              final shuttle = (toHeroContext.widget as Hero).child;
-              return Material(
-                color: Colors.transparent,
-                child: ClipRect(
-                  child: SizedBox.expand(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: shuttle,
+            flightShuttleBuilder:
+                (
+                  flightContext,
+                  animation,
+                  flightDirection,
+                  fromHeroContext,
+                  toHeroContext,
+                ) {
+                  final shuttle = (toHeroContext.widget as Hero).child;
+                  return Material(
+                    color: Colors.transparent,
+                    child: ClipRect(
+                      child: SizedBox.expand(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: shuttle,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
             child: _buildTitle(context, scheme),
           ),
         if (!_animate) _buildTitle(context, scheme),
@@ -139,40 +164,39 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
         _buildStatusRow(scheme),
         const SizedBox(height: 10),
         _buildStatsRow(scheme),
-        const Spacer(),
       ],
     );
   }
 
   Widget _buildMediaPane(BuildContext context) {
-    final heroMedia =
-        _animate
-            ? Hero(
-              tag: 'event-image-$_uniqueKey',
-              flightShuttleBuilder: (
-                flightContext,
-                animation,
-                flightDirection,
-                fromHeroContext,
-                toHeroContext,
-              ) {
-                final shuttle = _buildMediaHeroLayer(
+    final heroMedia = _animate
+        ? Hero(
+            tag: 'event-image-$_uniqueKey',
+            flightShuttleBuilder:
+                (
                   flightContext,
-                  enableDateBlur: false,
-                );
-
-                if (flightDirection == HeroFlightDirection.pop) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: shuttle,
+                  animation,
+                  flightDirection,
+                  fromHeroContext,
+                  toHeroContext,
+                ) {
+                  final shuttle = _buildMediaHeroLayer(
+                    flightContext,
+                    enableDateBlur: false,
                   );
-                }
 
-                return shuttle;
-              },
-              child: _buildMediaHeroLayer(context, enableDateBlur: true),
-            )
-            : _buildMediaHeroLayer(context, enableDateBlur: true);
+                  if (flightDirection == HeroFlightDirection.pop) {
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: shuttle,
+                    );
+                  }
+
+                  return shuttle;
+                },
+            child: _buildMediaHeroLayer(context, enableDateBlur: true),
+          )
+        : _buildMediaHeroLayer(context, enableDateBlur: true);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
@@ -190,9 +214,6 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
         fontVariations: const [FontVariation.weight(700)],
         fontSize: 15,
         height: 1.15,
-        shadows: const [
-          Shadow(offset: Offset(0, 1), blurRadius: 4, color: Colors.black45),
-        ],
       ),
     );
   }
@@ -237,7 +258,10 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         color: Colors.black.withValues(alpha: 0.35),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.15),
+          width: 1,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -268,13 +292,12 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child:
-          enableBlur
-              ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: badgeContent,
-              )
-              : badgeContent,
+      child: enableBlur
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: badgeContent,
+            )
+          : badgeContent,
     );
   }
 
@@ -284,13 +307,12 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      errorBuilder:
-          (context, error, stackTrace) => ColoredBox(
-            color: Colors.black.withValues(alpha: 0.25),
-            child: const Center(
-              child: Icon(Icons.photo, color: Colors.white70, size: 20),
-            ),
-          ),
+      errorBuilder: (context, error, stackTrace) => ColoredBox(
+        color: Colors.black.withValues(alpha: 0.25),
+        child: const Center(
+          child: Icon(Icons.photo, color: Colors.white70, size: 20),
+        ),
+      ),
     );
   }
 
@@ -346,7 +368,8 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
   }
 
   Widget _buildMetaRow(BuildContext context, ColorScheme scheme) {
-    return Row(
+    return Wrap(
+      runSpacing: 6,
       children: [
         _buildChip(
           icon: Icons.schedule_rounded,
@@ -371,92 +394,69 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
   }
 
   Widget _buildStatsRow(ColorScheme scheme) {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildStatItem(
-            icon: Icons.account_balance_wallet_rounded,
-            label: 'Budget',
-            value: _formatBudget(widget.event.budget),
-            scheme: scheme,
-          ),
+    final metrics = [
+      if (widget.event.distance != null)
+        (
+          Icons.route_rounded,
+          'Distance',
+          _formatDistance(widget.event.distance!),
         ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _buildStatItem(
-            icon: Icons.route_rounded,
-            label: 'Distance',
-            value: _formatDistance(widget.event.distance),
-            scheme: scheme,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: _buildStatItem(
-            icon: Icons.people_alt_rounded,
-            label: 'Participants',
-            value: widget.event.participantsCount.toString(),
-            scheme: scheme,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatItem({
-    required IconData icon,
-    required String label,
-    required String value,
-    required ColorScheme scheme,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: scheme.onPrimary.withValues(alpha: 0.08),
-        border: Border.all(
-          color: scheme.onPrimary.withValues(alpha: 0.1),
-          width: 1,
-        ),
+      (
+        Icons.people_alt_rounded,
+        'Participants',
+        widget.event.participantsCount.toString(),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                icon,
-                size: 11,
-                color: scheme.onPrimary.withValues(alpha: 0.7),
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: scheme.onPrimary.withValues(alpha: 0.7),
-                    fontSize: 9,
-                    fontVariations: const [FontVariation.weight(550)],
-                  ),
+      if (widget.event.budget != null)
+        (
+          Icons.account_balance_wallet_rounded,
+          'Budget',
+          formatEventMoney(widget.event.budget!),
+        ),
+    ];
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (icon, label, value) in metrics)
+          Tooltip(
+            message: label,
+            excludeFromSemantics: true,
+            child: Semantics(
+              label: '$label, $value',
+              excludeSemantics: true,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: scheme.secondary.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 16,
+                      color: scheme.brightness == Brightness.dark
+                          ? scheme.secondary
+                          : scheme.onPrimary,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        value,
+                        style: TextStyle(
+                          color: scheme.onPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: scheme.onPrimary,
-              fontSize: 12,
-              fontVariations: const [FontVariation.weight(700)],
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -500,21 +500,9 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
     return '$hours:$minutes';
   }
 
-  String _formatBudget(int? budget) {
-    if (budget == null) {
-      return '—';
-    }
-    return formatEventMoney(budget);
-  }
-
-  String _formatDistance(int? distance) {
-    if (distance == null) {
-      return '—';
-    }
-    if (distance >= 1000) {
-      return '${(distance / 1000).toStringAsFixed(1)} km';
-    }
-    return '$distance m';
+  String _formatDistance(int distance) {
+    if (distance < 1000) return '$distance m';
+    return "${NumberFormat('#,##0.#', 'fr_FR').format(distance / 1000)} km";
   }
 
   String _getUniqueKey() {

@@ -1,3 +1,7 @@
+import '../visual_helpers.dart';
+
+import 'package:hollybike/theme/bloc/theme_bloc.dart';
+
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
@@ -61,7 +65,12 @@ class _Position extends Fake implements MyPositionBloc {
   Stream<MyPositionState> get stream => const Stream.empty();
 }
 
-Future<TabController> _open(WidgetTester tester, _EventsApi api) async {
+Future<TabController> _open(
+  WidgetTester tester,
+  _EventsApi api, {
+  GlobalKey? boundary,
+  ThemeData? theme,
+}) async {
   final router = RootStackRouter.build(
     routes: [
       NamedRouteDef(
@@ -81,7 +90,14 @@ Future<TabController> _open(WidgetTester tester, _EventsApi api) async {
           BlocProvider<ProfileBloc>.value(value: _Profile()),
           BlocProvider<MyPositionBloc>.value(value: _Position()),
         ],
-        child: MaterialApp.router(routerConfig: router.config()),
+        child: RepaintBoundary(
+          key: boundary,
+          child: MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            routerConfig: router.config(),
+          ),
+        ),
       ),
     ),
   );
@@ -96,6 +112,57 @@ Future<void> _finishTransition(WidgetTester tester) async {
 }
 
 void main() {
+  group('Aperçu des sorties', () {
+    loadVisualFonts();
+    testWidgets('Liste sur téléphone', (tester) async {
+      final bloc = ThemeBloc();
+      addTearDown(bloc.close);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final api = _EventsApi();
+      await _open(tester, api, boundary: key, theme: bloc.getThemeData);
+      final rides = [
+        for (final (index, name) in [
+          'Boucle du lac d’Annecy',
+          'Les cols du Vercors',
+          'Balade en Chartreuse',
+        ].indexed)
+          MinimalEvent.empty().copyWith(
+            id: index + 1,
+            name: name,
+            startDate: DateTime.now().add(Duration(days: 7 * (index + 1))),
+            participantsCount: 12 - index,
+            distance: 124000,
+            budget: index == 0 ? 12350 : null,
+          ),
+      ];
+      await tester.runAsync(() async {
+        for (final ride in rides) {
+          await precacheImage(ride.imageProvider, key.currentContext!);
+        }
+      });
+      api.participations.complete(rides);
+      await _finishTransition(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Boucle du lac d’Annecy'), findsOneWidget);
+      expect(find.text('124 km'), findsWidgets);
+      await capture(tester, key, 'sorties-390');
+      tester.view.physicalSize = const Size(320, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _finishTransition(tester);
+      await capture(tester, key, 'sorties-320');
+      await tester.tap(find.byType(Tab).at(1));
+      await _finishTransition(tester);
+      expect(find.text('Aucun événement à venir'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 750));
+      await capture(tester, key, 'vide-320');
+    });
+  });
+
   testWidgets('empty memberships open the global tab only once', (
     tester,
   ) async {

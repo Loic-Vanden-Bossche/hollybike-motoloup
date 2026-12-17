@@ -35,7 +35,7 @@ class EventFormDescriptionField extends StatelessWidget {
       style: TextStyle(color: scheme.onPrimary),
       decoration: buildGlassInputDecoration(
         context,
-        labelText: 'Description (optionnel)',
+        labelText: 'Description',
         suffixIcon: Icon(
           Icons.description_outlined,
           color: scheme.onPrimary.withValues(alpha: 0.62),

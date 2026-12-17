@@ -24,39 +24,41 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     ),
   );
 
-  final ColorScheme _darkColorScheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xff1e1e2e),
-    brightness: Brightness.dark,
-  ).copyWith(
-    error: const Color(0xfff38ba8),
-    primary: const Color(0xff1e1e2e),
-    primaryContainer: const Color(0xff181825),
-    onPrimary: const Color(0xffcdd6f4),
-    onPrimaryContainer: const Color(0xffa6adc8),
-    surface: const Color(0xff11111b),
-    onSurface: const Color(0xffbac2de),
-    onSurfaceVariant: const Color(0xffcdd6f4),
-    surfaceContainer: const Color(0xff1e1e2e),
-    outline: const Color(0xffcdd6f4),
-    secondary: const Color(0xff94e2d5),
-  );
+  final ColorScheme _darkColorScheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xff1e1e2e),
+        brightness: Brightness.dark,
+      ).copyWith(
+        error: const Color(0xfff38ba8),
+        primary: const Color(0xff1e1e2e),
+        primaryContainer: const Color(0xff181825),
+        onPrimary: const Color(0xffcdd6f4),
+        onPrimaryContainer: const Color(0xffa6adc8),
+        surface: const Color(0xff11111b),
+        onSurface: const Color(0xffbac2de),
+        onSurfaceVariant: const Color(0xffcdd6f4),
+        surfaceContainer: const Color(0xff1e1e2e),
+        outline: const Color(0xffcdd6f4),
+        secondary: const Color(0xff94e2d5),
+      );
 
-  final ColorScheme _brightColorScheme = ColorScheme.fromSeed(
-    seedColor: const Color(0xffeff1f5),
-    brightness: Brightness.light,
-  ).copyWith(
-    error: const Color(0xffd20f39),
-    primary: const Color(0xffeff1f5),
-    primaryContainer: const Color(0xffe6e9ef),
-    onPrimary: const Color(0xff4c4f69),
-    onPrimaryContainer: const Color(0xff6c6f85),
-    surface: const Color(0xffdce0e8),
-    onSurface: const Color(0xff4c4f69),
-    onSurfaceVariant: const Color(0xff5c5f77),
-    surfaceContainer: const Color(0xffeff1f5),
-    outline: const Color(0xff5c5f77),
-    secondary: const Color(0xff179299),
-  );
+  final ColorScheme _brightColorScheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xffeff1f5),
+        brightness: Brightness.light,
+      ).copyWith(
+        error: const Color(0xffd20f39),
+        primary: const Color(0xffeff1f5),
+        primaryContainer: const Color(0xffe6e9ef),
+        onPrimary: const Color(0xff4c4f69),
+        onPrimaryContainer: const Color(0xff6c6f85),
+        surface: const Color(0xffdce0e8),
+        onSurface: const Color(0xff4c4f69),
+        onSurfaceVariant: const Color(0xff5c5f77),
+        surfaceContainer: const Color(0xffeff1f5),
+        outline: const Color(0xff5c5f77),
+        secondary: const Color(0xff179299),
+      );
 
   ThemeBloc() : super(const ThemeInitial()) {
     on<ThemeSwitch>((event, emit) {
@@ -138,23 +140,17 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
   }
 
   ElevatedButtonThemeData get _elevatedButtonTheme {
-    if (state.isDark) {
-      return ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _darkColorScheme.onPrimary,
-          foregroundColor: _darkColorScheme.primary,
-          textStyle: _textTheme.titleSmall?.copyWith(
-            color: _darkColorScheme.primary,
-          ),
-        ),
-      );
-    }
     return ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: _brightColorScheme.onPrimary,
-        foregroundColor: _brightColorScheme.primary,
+        minimumSize: const Size(48, 48),
+        backgroundColor: state.isDark
+            ? _colorScheme.secondary
+            : const Color(0xff12676c),
+        foregroundColor: state.isDark ? _colorScheme.primary : Colors.white,
+        elevation: 0,
         textStyle: _textTheme.titleSmall?.copyWith(
-          color: _brightColorScheme.primary,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -245,9 +241,7 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
 
   ProgressIndicatorThemeData get _indicatorTheme {
     // Use teal accent — consistent with explicit uses in the app
-    return ProgressIndicatorThemeData(
-      color: _colorScheme.secondary,
-    );
+    return ProgressIndicatorThemeData(color: _colorScheme.secondary);
   }
 
   ThemeData get getThemeData {

@@ -46,8 +46,7 @@ class EventTimeInput extends StatelessWidget {
         padding: const EdgeInsets.only(right: 10),
         child: Text(
           '${formatDate(date!)} à',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+
           style: TextStyle(
             color: scheme.onPrimary.withValues(alpha: 0.78),
             fontSize: 12,
@@ -60,24 +59,31 @@ class EventTimeInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final picker = GlassPickerField(
+      text: time.format(context),
+      labelText: label,
+      icon: Icons.access_time,
+
+      onTap: () {
+        Timer(const Duration(milliseconds: 200), () {
+          showTimePicker(
+            context: context,
+            initialTime: time,
+          ).then(_onTimeChanged);
+        });
+      },
+    );
+    if (date == null) return picker;
+    if (MediaQuery.textScalerOf(context).scale(16) > 18) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text(formatDate(date!)), const SizedBox(height: 10), picker],
+      );
+    }
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         getText(context),
-        GlassPickerField(
-          text: time.format(context),
-          labelText: label,
-          icon: Icons.access_time,
-          width: 130,
-          onTap: () {
-            Timer(const Duration(milliseconds: 200), () {
-              showTimePicker(
-                context: context,
-                initialTime: time,
-              ).then(_onTimeChanged);
-            });
-          },
-        ),
+        Expanded(flex: 2, child: picker),
       ],
     );
   }

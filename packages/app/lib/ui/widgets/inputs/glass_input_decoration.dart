@@ -12,25 +12,29 @@ InputDecoration buildGlassInputDecoration(
     suffixIcon: suffixIcon,
     labelStyle: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.75)),
     filled: true,
-    fillColor: scheme.onPrimary.withValues(alpha: 0.06),
+    floatingLabelStyle: TextStyle(
+      color: scheme.onPrimary,
+      fontWeight: FontWeight.w600,
+    ),
+    fillColor: scheme.primary.withValues(alpha: 0.66),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(
-        color: scheme.onPrimary.withValues(alpha: 0.14),
+        color: scheme.onPrimary.withValues(alpha: 0.22),
         width: 1,
       ),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(
-        color: scheme.secondary.withValues(alpha: 0.55),
+        color: scheme.secondary.withValues(alpha: 0.85),
         width: 1.4,
       ),
     ),
     errorBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(
-        color: scheme.error.withValues(alpha: 0.55),
+        color: scheme.error.withValues(alpha: 0.85),
         width: 1.2,
       ),
     ),

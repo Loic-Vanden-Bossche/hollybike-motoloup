@@ -79,34 +79,31 @@ class _EventsListFragmentState<T extends EventsBloc>
         child: BlocBuilder<T, EventsState>(
           builder: (context, state) {
             final isListVisible = state.events.isNotEmpty;
-            final viewKey =
-                isListVisible ? 'list' : 'placeholder-${state.status.name}';
-            final view =
-                isListVisible
-                    ? EventsList(
-                      hasMore: state.hasMore,
-                      events: state.events,
-                      onNextPageRequested: widget.onNextPageRequested,
-                      onRefreshRequested: widget.onRefreshRequested,
-                      prioritizeUpcomingFirst: widget.prioritizeUpcomingFirst,
-                    )
-                    : _buildPlaceholder(context, state);
+            final viewKey = isListVisible
+                ? 'list'
+                : 'placeholder-${state.status.name}';
+            final view = isListVisible
+                ? EventsList(
+                    hasMore: state.hasMore,
+                    events: state.events,
+                    onNextPageRequested: widget.onNextPageRequested,
+                    onRefreshRequested: widget.onRefreshRequested,
+                    prioritizeUpcomingFirst: widget.prioritizeUpcomingFirst,
+                  )
+                : _buildPlaceholder(context, state);
 
             return AnimatedSwitcher(
-              duration: const Duration(milliseconds: 320),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 320),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
-              layoutBuilder:
-                  (currentChild, previousChildren) => Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ...previousChildren,
-                      ?currentChild,
-                    ],
-                  ),
-              transitionBuilder:
-                  (child, animation) =>
-                      FadeTransition(opacity: animation, child: child),
+              layoutBuilder: (currentChild, previousChildren) => Stack(
+                fit: StackFit.expand,
+                children: [...previousChildren, ?currentChild],
+              ),
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
               child: KeyedSubtree(key: ValueKey(viewKey), child: view),
             );
           },
@@ -144,7 +141,7 @@ class _EventsListFragmentState<T extends EventsBloc>
         );
       case EventStatus.success:
         return ScrollablePlaceholder(
-          padding: MediaQuery.of(context).size.width * 0.2,
+          padding: MediaQuery.of(context).size.width * 0.08,
           child: EmptyStatePlaceholder(
             icon: Icons.calendar_month_rounded,
             title: widget.placeholderText,

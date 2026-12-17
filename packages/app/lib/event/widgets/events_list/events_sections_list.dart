@@ -91,27 +91,27 @@ class _EventsSectionsListState extends State<EventsSectionsList> {
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final event = section.events[index];
 
-                  return TweenAnimationBuilder(
-                    tween: Tween<double>(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOut,
-                    builder: (context, double value, child) {
-                      return Transform.translate(
-                        offset: Offset(30 * (1 - value), 0),
-                        child: Opacity(
-                          opacity: value,
-                          child: EventPreviewCard(
-                            event: event,
-                            onTap:
-                                (uniqueKey) => _navigateToEventDetails(
-                                  context,
-                                  event,
-                                  uniqueKey,
-                                ),
-                          ),
-                        ),
-                      );
-                    },
+                  final card = EventPreviewCard(
+                    key: ValueKey(event.id),
+                    event: event,
+                    onTap: (uniqueKey) =>
+                        _navigateToEventDetails(context, event, uniqueKey),
+                  );
+                  if (MediaQuery.disableAnimationsOf(context)) return card;
+                  final delay = index.clamp(0, 4) * 38;
+                  return TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: Duration(milliseconds: 350 + delay),
+                    curve: Interval(
+                      delay / (350 + delay),
+                      1,
+                      curve: Curves.easeOutCubic,
+                    ),
+                    builder: (context, value, child) => Transform.translate(
+                      offset: Offset(0, 18 * (1 - value)),
+                      child: Opacity(opacity: value, child: child),
+                    ),
+                    child: card,
                   );
                 }, childCount: section.events.length),
               ),
@@ -144,7 +144,9 @@ class _EventsSectionsListState extends State<EventsSectionsList> {
 
       final date = event.startDate.toLocal();
       final previous = i == 0 ? null : sortedEvents[i - 1].startDate.toLocal();
-      if (previous == null || date.month != previous.month || date.year != previous.year) {
+      if (previous == null ||
+          date.month != previous.month ||
+          date.year != previous.year) {
         groupedEvents.add([]);
       }
 

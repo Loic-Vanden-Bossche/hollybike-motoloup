@@ -150,19 +150,19 @@ void main() {
       'recordedSeconds': 3635,
     };
     final member = EventSummary.fromJson(data);
-    expect(member.lines.join(' '), isNot(contains('Dépenses')));
-    expect(member.lines.join(' '), contains('10,2 km cumulés'));
-    expect(member.lines.join(' '), contains('1 h 0 min 35 s'));
+    expect(member.finances, isEmpty);
+    expect(member.details.join(' '), contains('10,2 km cumulés'));
+    expect(member.details.join(' '), contains('1 h 0 min 35 s'));
     final admin = EventSummary.fromJson({
       ...data,
       'finances': {'spent': 1250, 'budget': 4550},
     });
-    expect(admin.lines.last, contains('33,00'));
+    expect(admin.finances.last, contains('33,00'));
     expect(
       EventSummary.fromJson({
         ...data,
         'finances': {'spent': 0},
-      }).lines.last,
+      }).finances.last,
       contains('0,00'),
     );
   });

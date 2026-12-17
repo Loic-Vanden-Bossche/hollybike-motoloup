@@ -130,13 +130,23 @@ class _EventsScreenState extends State<EventsScreen>
                 controller: _controller,
                 isScrollable: true,
                 tabAlignment: TabAlignment.center,
-                margin: const EdgeInsets.symmetric(horizontal: 24),
+                compactIndex:
+                    MediaQuery.sizeOf(context).width <
+                        MediaQuery.textScalerOf(context).scale(520)
+                    ? _currentTab
+                    : null,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
                 tabBarPadding: const EdgeInsets.symmetric(horizontal: 8),
-                items: tabs
-                    .map(
-                      (tab) => GlassTabItem(icon: tab.icon, label: tab.title),
-                    )
-                    .toList(),
+                items: [
+                  for (final (index, tab) in tabs.indexed)
+                    GlassTabItem(
+                      icon: tab.icon,
+                      label: tab.title,
+                      shortLabel: index == EventListTab.user.index
+                          ? 'Mes sorties'
+                          : null,
+                    ),
+                ],
               ),
             ),
             floatingActionButton: _getFloatingActionButton(),

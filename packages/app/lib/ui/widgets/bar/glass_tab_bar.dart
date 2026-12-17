@@ -9,14 +9,20 @@ import 'package:material_ui/material_ui.dart';
 class GlassTabItem {
   final IconData icon;
   final String label;
+  final String? shortLabel;
 
-  const GlassTabItem({required this.icon, required this.label});
+  const GlassTabItem({
+    required this.icon,
+    required this.label,
+    this.shortLabel,
+  });
 }
 
 class GlassTabBar extends StatelessWidget {
   final TabController? controller;
   final List<GlassTabItem> items;
   final bool isScrollable;
+  final int? compactIndex;
   final TabAlignment? tabAlignment;
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry tabBarPadding;
@@ -24,6 +30,7 @@ class GlassTabBar extends StatelessWidget {
   const GlassTabBar({
     super.key,
     this.controller,
+    this.compactIndex,
     required this.items,
     this.isScrollable = false,
     this.tabAlignment,
@@ -54,6 +61,9 @@ class GlassTabBar extends StatelessWidget {
             ),
             child: TabBar(
               controller: controller,
+              labelPadding: compactIndex == null
+                  ? null
+                  : const EdgeInsets.symmetric(horizontal: 10),
               isScrollable: isScrollable,
               tabAlignment: isScrollable ? tabAlignment : null,
               dividerColor: Colors.transparent,
@@ -62,37 +72,67 @@ class GlassTabBar extends StatelessWidget {
               indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
               indicator: BoxDecoration(
                 borderRadius: BorderRadius.circular(50),
-                color: scheme.secondary.withValues(alpha: 0.20),
+                gradient: LinearGradient(
+                  colors: [
+                    scheme.secondary.withValues(alpha: .24),
+                    scheme.secondary.withValues(alpha: .10),
+                  ],
+                ),
                 border: Border.all(
                   color: scheme.secondary.withValues(alpha: 0.30),
                   width: 1,
                 ),
               ),
-              labelColor: scheme.secondary,
-              unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.55),
+              labelColor: scheme.brightness == Brightness.dark
+                  ? scheme.secondary
+                  : const Color(0xff105c61),
+              unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.78),
               labelStyle: Theme.of(context).textTheme.titleSmall,
               unselectedLabelStyle: Theme.of(context).textTheme.titleSmall,
               overlayColor: WidgetStateProperty.all(Colors.transparent),
               splashFactory: NoSplash.splashFactory,
-              tabs:
-                  items
-                      .map(
-                        (item) => Tab(
-                          height: 36,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(item.icon, size: 14),
-                                const SizedBox(width: 6),
-                                Text(item.label),
-                              ],
+              tabs: [
+                for (final (index, item) in items.indexed)
+                  Tab(
+                    height: 44,
+                    child: Tooltip(
+                      message: item.label,
+                      excludeFromSemantics: true,
+                      child: Semantics(
+                        label: item.label,
+                        excludeSemantics: true,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              item.icon,
+                              size: compactIndex == null ? 16 : 20,
                             ),
-                          ),
+                            if (compactIndex == null ||
+                                compactIndex == index) ...[
+                              const SizedBox(width: 6),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: compactIndex == null
+                                      ? double.infinity
+                                      : (MediaQuery.sizeOf(context).width - 176)
+                                            .clamp(72, 300),
+                                ),
+                                child: Text(
+                                  compactIndex == null
+                                      ? item.label
+                                      : item.shortLabel ?? item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      )
-                      .toList(),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
