@@ -4,6 +4,7 @@
 */
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/theme/widgets/ride_trail.dart';
 import 'package:hollybike/ui/widgets/slivers/glass_sliver_headers.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -107,6 +108,15 @@ class _EventsSectionsListState extends State<EventsSectionsList>
                   title: section.title,
                   colorScheme: scheme,
                   height: _kMonthHeaderHeight,
+                  trailing: section == sections.first
+                      ? const SizedBox(
+                          width: 144,
+                          child: AspectRatio(
+                            aspectRatio: 540 / 170,
+                            child: RideTrail(),
+                          ),
+                        )
+                      : null,
                 ),
               ),
               SliverList(

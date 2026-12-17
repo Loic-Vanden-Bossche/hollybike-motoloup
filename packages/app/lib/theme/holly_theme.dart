@@ -9,6 +9,34 @@ extension RideColors on ColorScheme {
       brightness == Brightness.dark ? const Color(0xff0a151c) : Colors.white;
 }
 
+/// A narrow highlight along the top edge and a shaded lower lip.
+/// The transparent layer preserves the Material ink, focus and pressed states.
+class CopperFinish extends StatelessWidget {
+  const CopperFinish({super.key, required this.child});
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0, .055, .50, .95, 1],
+          colors: [
+            Color(0x42ffffff),
+            Color(0x18ffffff),
+            Color(0x00ffffff),
+            Color(0x140e0802),
+            Color(0x300e0802),
+          ],
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// Virage. See packages/frontend/src/theme/palette.ts for the web equivalents.
 abstract final class HollyTheme {
   static Color scheduled(Brightness brightness) => brightness == Brightness.dark
@@ -68,20 +96,39 @@ abstract final class HollyTheme {
       ),
       titleSmall: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
     );
-    final buttonStyle = ElevatedButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      backgroundColor: scheme.copper,
-      foregroundColor: scheme.onCopper,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      disabledBackgroundColor: Color.alphaBlend(
-        muted.withValues(alpha: .13),
-        card,
-      ),
-      disabledForegroundColor: muted,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      elevation: 0,
-      textStyle: typography.titleSmall?.copyWith(fontFamily: 'Inter'),
-    );
+    final buttonStyle =
+        ElevatedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          backgroundColor: scheme.copper,
+          foregroundColor: scheme.onCopper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          disabledBackgroundColor: Color.alphaBlend(
+            muted.withValues(alpha: .13),
+            card,
+          ),
+          disabledForegroundColor: muted,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          surfaceTintColor: Colors.transparent,
+          shadowColor: scheme.copper.withValues(alpha: night ? .62 : .54),
+          animationDuration: const Duration(milliseconds: 140),
+          backgroundBuilder: (_, states, child) =>
+              states.contains(WidgetState.disabled)
+              ? child!
+              : CopperFinish(child: child),
+          textStyle: typography.titleSmall?.copyWith(fontFamily: 'Inter'),
+        ).copyWith(
+          elevation: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) return 0;
+            if (states.contains(WidgetState.pressed)) return 1;
+            if (states.contains(WidgetState.focused) ||
+                states.contains(WidgetState.hovered)) {
+              return 6;
+            }
+            return 4;
+          }),
+        );
     return ThemeData(
       useMaterial3: true,
       fontFamily: 'Inter',

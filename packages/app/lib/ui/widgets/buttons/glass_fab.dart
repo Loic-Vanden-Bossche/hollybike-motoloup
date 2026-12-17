@@ -27,59 +27,78 @@ class _GlassFabState extends State<GlassFab> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 140);
+    return AnimatedScale(
+      scale: _isPressed ? .96 : 1,
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        decoration: ShapeDecoration(
+          shape: const StadiumBorder(),
+          shadows: [
+            BoxShadow(
+              color: scheme.copper.withValues(alpha: _isPressed ? .15 : .32),
+              offset: Offset(0, _isPressed ? 2 : 7),
+              blurRadius: _isPressed ? 5 : 17,
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .16),
+              offset: const Offset(0, 2),
+              blurRadius: _isPressed ? 2 : 5,
+            ),
+          ],
+        ),
+        child: Material(
+          color: scheme.copper,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: widget.onPressed,
+            onHighlightChanged: (pressed) =>
+                setState(() => _isPressed = pressed),
+            splashColor: scheme.onCopper.withValues(alpha: .14),
+            child: CopperFinish(child: _content(context, scheme)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, ColorScheme scheme) {
     final compact =
         MediaQuery.sizeOf(context).width < 350 &&
         widget.icon == Icons.add_rounded;
-    return AnimatedScale(
-      scale: _isPressed ? 0.96 : 1,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 140),
-      curve: Curves.easeOutCubic,
-      child: Material(
-        color: scheme.copper,
-        shadowColor: scheme.copper.withValues(alpha: .4),
-        elevation: _isPressed ? 1 : 5,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: widget.onPressed,
-          onHighlightChanged: (pressed) => setState(() => _isPressed = pressed),
-          splashColor: scheme.onCopper.withValues(alpha: .14),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 54),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 16 : 20,
-                vertical: 12,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 54),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 16 : 20,
+          vertical: 12,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (compact)
+              Tooltip(
+                message: widget.label,
+                child: Icon(widget.icon, size: 22, color: scheme.onCopper),
+              )
+            else ...[
+              Icon(widget.icon, size: 21, color: scheme.onCopper),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  widget.label,
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(color: scheme.onCopper),
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (compact)
-                    Tooltip(
-                      message: widget.label,
-                      child: Icon(
-                        widget.icon,
-                        size: 22,
-                        color: scheme.onCopper,
-                      ),
-                    )
-                  else ...[
-                    Icon(widget.icon, size: 21, color: scheme.onCopper),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        widget.label,
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(color: scheme.onCopper),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+            ],
+          ],
         ),
       ),
     );

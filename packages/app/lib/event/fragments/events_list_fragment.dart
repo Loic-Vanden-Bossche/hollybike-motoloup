@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/events_bloc/events_bloc.dart';
 import 'package:hollybike/event/widgets/events_list/events_list_placeholder.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
+import 'package:hollybike/theme/widgets/holly_mark.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:lottie/lottie.dart';
 
@@ -117,7 +118,23 @@ class _EventsListFragmentState<T extends EventsBloc>
       case EventStatus.loading:
         return ScrollablePlaceholder(
           padding: MediaQuery.of(context).size.width * 0.2,
-          child: const Center(child: CircularProgressIndicator()),
+          child: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HollyMark(size: 64),
+                SizedBox(height: 16),
+                SizedBox(
+                  width: 84,
+                  child: LinearProgressIndicator(
+                    semanticsLabel: 'Chargement des évènements',
+                    borderRadius: BorderRadius.all(Radius.circular(4)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         );
       case EventStatus.error:
         return ScrollablePlaceholder(

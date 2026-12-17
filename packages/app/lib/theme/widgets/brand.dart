@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'holly_mark.dart';
+
 class HollyBrand extends StatelessWidget {
   const HollyBrand({super.key});
 
@@ -14,33 +16,9 @@ class HollyBrand extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: scheme.secondary,
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: CustomPaint(painter: _Summit(scheme.onSecondary)),
-            ),
+            const HollyMark(),
             const SizedBox(width: 12),
-            Text.rich(
-              TextSpan(
-                text: 'Holly',
-                children: [
-                  TextSpan(
-                    text: 'Bike',
-                    style: TextStyle(color: scheme.secondary),
-                  ),
-                ],
-              ),
-              style: TextStyle(
-                color: scheme.onPrimary,
-                fontSize: 30,
-                letterSpacing: -1.6,
-                fontVariations: const [FontVariation.weight(850)],
-              ),
-            ),
+            Text.rich(hollyWordmark(scheme)),
           ],
         ),
       ),
@@ -48,32 +26,22 @@ class HollyBrand extends StatelessWidget {
   }
 }
 
-class _Summit extends CustomPainter {
-  const _Summit(this.ink);
-  final Color ink;
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawCircle(
-      const Offset(34, 13),
-      4,
-      Paint()..color = const Color(0xffffbd67),
-    );
-    final road = Path()
-      ..moveTo(6, 32)
-      ..lineTo(19, 12)
-      ..lineTo(27, 25)
-      ..lineTo(31, 20)
-      ..lineTo(42, 35)
-      ..lineTo(29, 35)
-      ..lineTo(19, 20)
-      ..lineTo(11, 32)
-      ..close();
-    canvas.drawPath(road, Paint()..color = ink);
-  }
-
-  @override
-  bool shouldRepaint(_Summit oldDelegate) => ink != oldDelegate.ink;
-}
+TextSpan hollyWordmark(ColorScheme scheme) => TextSpan(
+  text: 'Holly',
+  style: TextStyle(
+    fontFamily: 'Inter',
+    color: scheme.onPrimary,
+    fontSize: 30,
+    letterSpacing: -1.45,
+    fontVariations: const [FontVariation.weight(810)],
+  ),
+  children: [
+    TextSpan(
+      text: 'Bike',
+      style: TextStyle(color: scheme.secondary),
+    ),
+  ],
+);
 
 class RideBackdrop extends StatelessWidget {
   const RideBackdrop({super.key});

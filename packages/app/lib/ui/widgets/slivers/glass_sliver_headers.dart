@@ -6,6 +6,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
   final String title;
   final ColorScheme colorScheme;
   final String? badgeText;
+  final Widget? trailing;
   final double height;
   final double baseHorizontalMargin;
 
@@ -13,6 +14,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.title,
     required this.colorScheme,
     this.badgeText,
+    this.trailing,
     this.height = 52,
     this.baseHorizontalMargin = 0,
   });
@@ -71,6 +73,9 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                         ),
                       ),
                       Expanded(
+                        flex: MediaQuery.textScalerOf(context).scale(14) > 20
+                            ? 3
+                            : 1,
                         child: Text(
                           title,
                           maxLines: 1,
@@ -84,6 +89,13 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                               ),
                         ),
                       ),
+                      if (trailing != null)
+                        Flexible(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: trailing,
+                          ),
+                        ),
                       if (badgeText != null) ...[
                         const SizedBox(width: 6),
                         Container(
@@ -134,6 +146,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant GlassSectionHeaderDelegate oldDelegate) {
     return oldDelegate.title != title ||
         oldDelegate.badgeText != badgeText ||
+        oldDelegate.trailing != trailing ||
         oldDelegate.colorScheme != colorScheme ||
         oldDelegate.height != height ||
         oldDelegate.baseHorizontalMargin != baseHorizontalMargin;
