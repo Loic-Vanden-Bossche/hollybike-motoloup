@@ -1,272 +1,150 @@
-/*
-  Hollybike Back-office web application
-  Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
-*/
-import { Input } from "../components/Input/Input.tsx";
-import { TextArea } from "../components/Input/TextArea.tsx";
-import { InputCalendar } from "../components/Calendar/InputCalendar.tsx";
+import { useState } from "preact/hooks";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import { Button } from "../components/Button/Button.tsx";
+import { ButtonDanger } from "../components/Button/ButtonDanger.tsx";
+import { Card } from "../components/Card/Card.tsx";
 import { api } from "../utils/useApi.ts";
 import { TEvent } from "../types/TEvent.ts";
-import { toast } from "react-toastify";
-import { Card } from "../components/Card/Card.tsx";
+import { TEventSummary } from "../types/TEventDetail.ts";
 import {
-	Dispatch, StateUpdater, useEffect, useRef, useState,
-} from "preact/hooks";
-import { ButtonDanger } from "../components/Button/ButtonDanger.tsx";
-import { useNavigate } from "react-router-dom";
-import { EEventStatus } from "../types/EEventStatus.ts";
-import { DoReload } from "../utils/useReload.ts";
+	EEventStatus, EEventStatusToString,
+} from "../types/EEventStatus.ts";
+import {
+	cents, euros, instant, localMinute,
+} from "./eventValues.ts";
+import { useUnsavedEvent } from "./useUnsavedEvent.ts";
 
-
-interface EventInfoProps {
-	eventData: TEvent,
-	setEventData: Dispatch<StateUpdater<TEvent>>,
-	id: number,
-	doReload: DoReload
+interface Props {
+	event: TEvent,
+	steps: number,
+	editable: boolean,
+	organizer: boolean,
+	onSaved: (event: TEvent) => void,
+	doReload: () => void
 }
 
-export function EventInfo(props: EventInfoProps) {
+function fields(event: TEvent) {
+	return {
+		name: event.name,
+		description: event.description ?? "",
+		start: localMinute(event.start_date_time),
+		end: localMinute(event.end_date_time),
+		budget: event.budget == null ? "" : (event.budget / 100).toFixed(2),
+	};
+}
+
+export function EventInfo({
+	event, steps, editable, organizer, onSaved, doReload,
+}: Props) {
 	const navigate = useNavigate();
-	const [confirm, setConfirm] = useState(false);
+	const [draft, setDraft] = useState<ReturnType<typeof fields>>();
+	const form = draft ?? fields(event);
+	const dirty = JSON.stringify(form) !== JSON.stringify(fields(event));
+	const allowLeave = useUnsavedEvent(dirty);
+	const [busy, setBusy] = useState(false);
+	const url = `/events/${event.id}`;
 	const {
-		eventData, setEventData, id,
-	} = props;
-	const [budgetText, setBudgetText] = useState("");
-	const toMinute = (timestamp: number | null) => timestamp === null ? null : Math.floor(timestamp / 60000);
-	const initialDates = useRef<{
-		start: number,
-		end: number | null
-	}>({
-		start: eventData.start_date_time.getTime(),
-		end: eventData.end_date_time?.getTime() ?? null,
+		Pending, Cancelled, Scheduled, Now,
+	} = EEventStatus;
+	const update = (key: keyof typeof form, value: string) => setDraft({
+		...form,
+		[key]: value,
 	});
-	useEffect(() => {
-		setBudgetText(eventData.budget ? (eventData.budget / 100).toFixed(2) : "");
-	}, [eventData.budget]);
-	useEffect(() => {
-		initialDates.current = {
-			start: eventData.start_date_time.getTime(),
-			end: eventData.end_date_time?.getTime() ?? null,
-		};
-	}, [eventData.id, eventData.update_date_time]);
+
+	async function submit(action: "save" | "schedule" | "finish" | "cancel" | "delete") {
+		if (busy || !editable) { return; }
+		const start = instant(form.start, event.start_date_time);
+		const end = instant(form.end, event.end_date_time);
+		const budget = cents(form.budget);
+		const publishing = action === "schedule";
+		if (publishing || action === "save") {
+			if (!form.name.trim() || !start || form.end && (!end || end <= start)) {
+				return toast.warn("Vérifiez le nom et les dates. La fin doit suivre le départ.");
+			}
+			if (form.budget && budget === undefined) { return toast.warn("Saisissez un montant positif avec deux décimales au maximum."); }
+			if (publishing) {
+				if (start.getTime() <= Date.now()) { return toast.warn("Choisissez une date de départ future avant de publier."); }
+				const recap = [
+					event.status === Cancelled ? "Republier et prévenir les inscrits ?" : "Enregistrer et publier ?",
+					form.name,
+					start.toLocaleString("fr-FR"),
+					end?.toLocaleString("fr-FR") ?? "Fin non précisée",
+					steps ? `${steps} étape(s)` : "Aucun itinéraire",
+					budget == null ? "Budget non renseigné" : euros(budget),
+					form.description.trim() || "Description non renseignée",
+				];
+				if (!window.confirm(recap.join("\n"))) { return; }
+			}
+		}
+		setBusy(true);
+		try {
+			if (action === "delete") {
+				if (!window.confirm("Supprimer définitivement cette sortie ?")) { return; }
+				const res = await api(url, { method: "DELETE" });
+				if (res.status !== 200 && res.status !== 204) { return toast.error(res.message); }
+				allowLeave();
+				navigate("/events");
+				return;
+			}
+			if (action === "finish" || action === "cancel") {
+				const summary = await api<TEventSummary>(`${url}/summary`);
+				if (!summary.data) { return toast.error("Impossible de vérifier les participations. Réessayez."); }
+				const message = action === "finish" ?
+					`Terminer la sortie ? ${summary.data.openRecordings} enregistrement(s) encore ouvert(s).` :
+					`Annuler la sortie et prévenir les ${summary.data.participants} inscrit(s) ?`;
+				if (!window.confirm(message)) { return; }
+			}
+			if (action === "save" || publishing && dirty) {
+				const res = await api<TEvent>(url, {
+					method: "PUT",
+					body: {
+						name: form.name.trim(),
+						description: form.description.trim() || null,
+						start_date: start,
+						end_date: end ?? null,
+						budget: budget ?? null,
+					},
+				});
+				if (!res.data || res.status !== 200) { return toast.error(res.message ?? "Enregistrement impossible"); }
+				onSaved(res.data);
+				setDraft(undefined);
+				if (!publishing) {
+					doReload();
+					return toast.success("Modifications enregistrées");
+				}
+			}
+			const res = await api(`${url}/${action}`, { method: "PATCH" });
+			if (res.status !== 200) { return toast.error(res.message ?? "Échec du changement de statut"); }
+			doReload();
+			toast.success(publishing ? "Sortie publiée" : action === "cancel" ? "Sortie annulée" : "Sortie terminée");
+		} catch {
+			toast.error("Connexion interrompue. Vérifiez le statut de la sortie avant de réessayer.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	const input = "ui-control w-full min-w-0 px-3 py-2.5";
 	return (
-		<Card className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center 2xl:overflow-auto"}>
-			<p className={"text-sm font-medium text-subtext-1"}>Nom</p>
-			<Input
-				value={eventData.name} onInput={e => setEventData(prev => ({
-					...prev,
-					name: e.currentTarget.value,
-				}))}
-			/>
-			<p className={"text-sm font-medium text-subtext-1"}>Description</p>
-			<TextArea
-				value={eventData.description} onInput={e => setEventData(prev => (
-					{
-						...prev,
-						description: e.currentTarget.value,
-					}
-				))}
-			/>
-			<p className={"text-sm font-medium text-subtext-1"}>Date de début</p>
-			<InputCalendar
-				value={eventData.start_date_time} setValue={(d) => {
-					if (d !== undefined) {
-						if (typeof d === "function") {
-							setEventData(prev => ({
-								...prev,
-								start_date_time: d(prev.start_date_time)!,
-							}));
-						} else {
-							setEventData(prev => ({
-								...prev,
-								start_date_time: d,
-							}));
-						}
-					}
-				}}
-				time
-			/>
-			<p className={"text-sm font-medium text-subtext-1"}>Date de fin</p>
-			<InputCalendar
-				value={eventData.end_date_time} setValue={(d) => {
-					if (typeof d === "function") {
-						setEventData(prev => ({
-							...prev,
-							end_date_time: d(prev.end_date_time),
-						}));
-					} else {
-						setEventData(prev => ({
-							...prev,
-							end_date_time: d,
-						}));
-					}
-				}}
-				time
-			/>
-			<p className={"text-sm font-medium text-subtext-1"}>Budget</p>
-			<Input
-				value={budgetText}
-				type={"number"}
-				onInput={e => setBudgetText(e.currentTarget.value)}
-			/>
-			<p className={"text-sm font-medium text-subtext-1"}>Statut</p>
-			<EventStatus status={eventData.status} id={eventData.id} doReload={props.doReload}/>
-			<Button
-				className={"w-full sm:w-auto justify-self-stretch sm:justify-self-start"}
-				onClick={() => {
-					const start = eventData.start_date_time.getTime();
-					const end = eventData.end_date_time?.getTime() ?? null;
-					const hasDateChanges =
-						toMinute(start) !== toMinute(initialDates.current.start) ||
-						toMinute(end) !== toMinute(initialDates.current.end);
-					const isTerminated = eventData.status === EEventStatus.Finished || eventData.status === EEventStatus.Cancelled;
-					if (hasDateChanges && eventData.status === EEventStatus.Now) {
-						toast("Impossible de modifier les dates d'un événement en cours.", { type: "warning" });
-						return;
-					}
-					if (hasDateChanges && isTerminated) {
-						const now = Date.now();
-						if (start < now || end !== null && end < now) {
-							toast("Pour un événement terminé, les dates modifiées ne peuvent pas être dans le passé.", { type: "warning" });
-							return;
-						}
-					}
-					api<TEvent>(`/events/${id}`, {
-						method: "PUT",
-						body: {
-							name: eventData.name,
-							description: eventData.description,
-							start_date: hasDateChanges ? eventData.start_date_time : new Date(initialDates.current.start),
-							end_date: hasDateChanges ?
-								eventData.end_date_time :
-								initialDates.current.end === null ?
-									null :
-									new Date(initialDates.current.end),
-							budget: budgetText !== "" ? parseFloat(budgetText) * 100 : undefined,
-						},
-					}).then((res) => {
-						if (res.status === 200 && res.data !== undefined) {
-							setEventData(res.data);
-							initialDates.current = {
-								start: res.data.start_date_time.getTime(),
-								end: res.data.end_date_time?.getTime() ?? null,
-							};
-							toast("Évènement mis à jour", { type: "success" });
-						} else if (res.status === 404 || res.status === 400) {
-							toast(res.message, { type: "warning" });
-						}
-					});
-				}}
-			>
-				Sauvegarder
-			</Button>
-			<ButtonDanger
-				className={"w-full sm:w-auto justify-self-stretch sm:justify-self-end"}
-				onClick={() => {
-					if (eventData.status === EEventStatus.Now) {
-						toast("Impossible de supprimer un événement en cours.", { type: "warning" });
-						return;
-					}
-					if (confirm) {
-						api(`/events/${eventData.id}`, { method: "DELETE" }).then((res) => {
-							if (res.status === 200) {
-								navigate("/events");
-								toast("Évènement supprimé", { type: "success" });
-							} else {
-								toast(res.message, { type: "error" });
-							}
-						});
-					} else {
-						setConfirm(true);
-						setTimeout(() => {
-							setConfirm(false);
-						}, 5000);
-					}
-				}}
-			>
-				{ confirm ? "Êtes vous sur ?" : "Supprimer l'évènement" }
-			</ButtonDanger>
+		<Card>
+			<h2 className={"text-xl font-bold mb-4"}>Sortie · { EEventStatusToString(event.status) }</h2>
+			<fieldset disabled={busy || !editable} className={"grid gap-4 sm:grid-cols-2 min-w-0"}>
+				<label>Nom<input className={input} value={form.name} maxLength={100} onInput={e => update("name", e.currentTarget.value)}/></label>
+				<label>Budget (€)<input className={input} inputMode={"decimal"} value={form.budget} onInput={e => update("budget", e.currentTarget.value)}/></label>
+				<label>Départ<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.start} onInput={e => update("start", e.currentTarget.value)}/></label>
+				<label>Fin<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.end} onInput={e => update("end", e.currentTarget.value)}/></label>
+				<label className={"sm:col-span-2"}>Description<textarea className={input} maxLength={1000} value={form.description} onInput={e => update("description", e.currentTarget.value)}/></label>
+				{ editable &&
+					<div className={"sm:col-span-2 flex flex-wrap gap-3"}>
+						<Button disabled={!dirty} onClick={() => submit("save")}>Enregistrer</Button>
+						{ organizer && (event.status === Pending || event.status === Cancelled) &&
+							<Button onClick={() => submit("schedule")}>{ event.status === Cancelled ? "Enregistrer et republier" : "Enregistrer et publier" }</Button> }
+						{ organizer && event.status === Scheduled && <ButtonDanger disabled={dirty} onClick={() => submit("cancel")}>Annuler la sortie</ButtonDanger> }
+						{ organizer && event.status === Now && <Button disabled={dirty} onClick={() => submit("finish")}>Terminer la sortie</Button> }
+						{ event.status !== Now && <ButtonDanger onClick={() => submit("delete")}>Supprimer</ButtonDanger> }
+					</div> }
+			</fieldset>
 		</Card>
 	);
-}
-
-interface EventStatusProps {
-	status: EEventStatus,
-	id: number,
-	doReload: DoReload
-}
-
-function EventStatus(props: EventStatusProps) {
-	if (props.status === EEventStatus.Pending) {
-		return (
-			<Button
-				onClick={async () => {
-					const resp = await api(`/events/${props.id}/schedule`, { method: "PATCH" });
-					if (resp.status === 200) {
-						toast("Évènement publié", { type: "success" });
-						props.doReload();
-					} else {
-						toast(resp.message, { type: "error" });
-					}
-				}}
-			>Publier
-			</Button>
-		);
-	}
-	if (props.status === EEventStatus.Scheduled) {
-		return (
-			<ButtonDanger
-				onClick={async () => {
-					const resp = await api(`/events/${props.id}/cancel`, { method: "PATCH" });
-					if (resp.status === 200) {
-						toast("Évènement annulé", { type: "warning" });
-						props.doReload();
-					} else {
-						toast(resp.message, { type: "error" });
-					}
-				}}
-			>Annuler
-			</ButtonDanger>
-		);
-	}
-	if (props.status === EEventStatus.Cancelled) {
-		return (
-			<Button
-				onClick={async () => {
-					const resp = await api(`/events/${props.id}/pend`, { method: "PATCH" });
-					if (resp.status === 200) {
-						toast("Évènement rétabli", { type: "success" });
-						props.doReload();
-					} else {
-						toast(resp.message, { type: "error" });
-					}
-				}}
-			>Rétablir
-			</Button>
-		);
-	}
-
-	if (props.status === EEventStatus.Now) {
-		return (
-			<ButtonDanger
-				onClick={async () => {
-					const resp = await api(`/events/${props.id}/finish`, { method: "PATCH" });
-					if (resp.status === 200) {
-						toast("Évènement terminé", { type: "success" });
-						props.doReload();
-					} else {
-						toast(resp.message, { type: "error" });
-					}
-				}}
-			>Terminer
-			</ButtonDanger>
-		);
-	}
-
-	if (props.status === EEventStatus.Finished) {
-		return <span className={"inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-surface-1/40 text-subtext-0 border border-surface-2/20"}>Terminé</span>;
-	}
-
-	return null;
 }

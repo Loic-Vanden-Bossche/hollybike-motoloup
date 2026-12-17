@@ -1,184 +1,178 @@
-/*
-  Hollybike Back-office web application
-  Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
-*/
+import { useState } from "preact/hooks";
+import { toast } from "react-toastify";
 import { Card } from "../components/Card/Card.tsx";
-import { FileInput } from "../components/Input/FileInput.tsx";
-import {
-	useCallback,
-	useEffect, useState,
-} from "preact/hooks";
 import { Button } from "../components/Button/Button.tsx";
+import { ButtonDanger } from "../components/Button/ButtonDanger.tsx";
 import {
 	api, apiRaw, useApi,
 } from "../utils/useApi.ts";
-import { DoReload } from "../utils/useReload.ts";
 import { TEventDetail } from "../types/TEventDetail.ts";
-import { Input } from "../components/Input/Input.tsx";
 import { TJourney } from "../types/TJourney.ts";
-import { toast } from "react-toastify";
-import { positionToString } from "../utils/positionToString.ts";
-import { distanceToHumanReadable } from "../utils/distanceToHumanReadable.ts";
-import { useUser } from "../user/useUser.tsx";
 import { TList } from "../types/TList.ts";
-import { Select } from "../components/Select/Select.tsx";
 
-interface EventJourneyProps {
-	eventDetail?: TEventDetail,
-	doReload: DoReload
+interface Props {
+	detail: TEventDetail,
+	editable: boolean,
+	doReload: () => void
 }
 
-export function EventJourney(props: EventJourneyProps) {
-	const [file, setFile] = useState<File | null>(null);
+export function EventJourney({
+	detail, editable, doReload,
+}: Props) {
+	const {
+		event, journey_steps: steps,
+	} = detail;
+	const [file, setFile] = useState<File>();
+	const [selected, setSelected] = useState("");
 	const [name, setName] = useState("");
-	const [total, setTotal] = useState(20);
-	const [journey, setJourney] = useState<number>();
-	const { user } = useUser();
-	const journeys = useApi<TList<TJourney>>(
-		`/journeys?id_association=eq:${user?.id}&per_page=${total}`,
-		[user?.id],
-		{ if: user !== null },
+	const [busy, setBusy] = useState(false);
+	const [pendingUpload, setPendingUpload] = useState<number>();
+	const [uploaded, setUploaded] = useState<number>();
+	const [pageSize, setPageSize] = useState(50);
+	const [generation, setGeneration] = useState(0);
+	const library = useApi<TList<TJourney>>(
+		`/journeys?id_association=eq:${event.association.id}&per_page=${pageSize}`,
+		[generation],
+		{ if: editable },
 	);
-	useEffect(() => {
-		if (journeys.status === 200 && journeys.data) {
-			setTotal(journeys.data.total_data);
-		}
-	}, [journeys]);
-	useEffect(() => {
-		setName(props.eventDetail?.journey?.name ?? "");
-	}, [props.eventDetail?.journey?.name]);
+	const available = library.data?.data.filter(j => j.file && !steps.some(s => s.journey_id === j.id)) ?? [];
+	const base = `/events/${event.id}/journey-steps`;
 
-	const createJourney = useCallback(async () => {
-		if (name !== "" && file) {
-			const res = await api<TJourney>("/journeys", {
-				method: "POST",
-				body: {
-					name: name,
-					association: props.eventDetail?.event?.id ?? -1,
-				},
-			});
-			if (res.status === 201 && res.data) {
-				const fd = new FormData();
-				fd.append("file", file);
-				const fileRes = await apiRaw<TJourney>(`/journeys/${res.data.id}/file`, undefined, {
-					method: "POST",
-					body: fd,
-				});
-				if (fileRes.status === 200) {
-					const joinRes = await api(`/events/${props.eventDetail?.event.id}/journey`, {
-						method: "POST",
-						body: { journey_id: fileRes.data?.id },
+	async function change(action: "add" | "rename" | "remove" | "activate", step?: typeof steps[number]) {
+		if (busy) { return; }
+		setBusy(true);
+		try {
+			let res;
+			if (step) {
+				const url = `${base}/${step.id}`;
+				if (action === "remove") {
+					if (!window.confirm("Retirer cette étape de la sortie ? Le trajet restera dans la bibliothèque.")) { return; }
+					res = await api(url, { method: "DELETE" });
+				} else if (action === "rename") {
+					const label = window.prompt("Nom de l’étape", step.name ?? step.journey.name)?.trim();
+					if (!label) { return; }
+					res = await api(url, {
+						method: "PATCH",
+						body: { name: label },
 					});
-					if (joinRes.status === 200) {
-						props.doReload();
-						toast("Trajet créer", { type: "success" });
-					}
 				} else {
-					toast(fileRes.message, { type: "error" });
+					res = await api(`${url}/current`, { method: "PATCH" });
 				}
 			} else {
-				toast(res.message, { type: "error" });
+				let id = uploaded ?? Number(selected);
+				const label = name.trim() || file?.name.replace(/\.gpx$/i, "") || available.find(j => j.id === id)?.name;
+				if (!id && file) {
+					const xml = new DOMParser().parseFromString(await file.text(), "application/xml");
+					if (xml.documentElement.localName !== "gpx" || xml.querySelectorAll("trkpt, rtept").length < 2) {
+						return toast.error("Fichier GPX invalide. Deux points au minimum sont nécessaires.");
+					}
+					if (pendingUpload) {
+						id = pendingUpload;
+					} else {
+						const created = await api<TJourney>("/journeys", {
+							method: "POST",
+							body: {
+								name: label,
+								association: event.association.id,
+							},
+						});
+						if (!created.data) { return toast.error(created.message ?? "Création impossible"); }
+						({ id } = created.data);
+						setPendingUpload(id);
+					}
+					const body = new FormData();
+					body.append("file", file);
+					const upload = await apiRaw(`/journeys/${id}/file`, undefined, {
+						method: "POST",
+						body,
+					});
+					if (upload.status !== 200) {
+						// Only discard the empty journey created by this request on a definitive rejection.
+						if ([
+							400,
+							413,
+							415,
+							422,
+						].includes(upload.status)) {
+							await api(`/journeys/${id}`, { method: "DELETE" });
+							setPendingUpload(undefined);
+						}
+						return toast.error(upload.message ?? "Import interrompu. Vérifiez la bibliothèque.");
+					}
+					setUploaded(id);
+					setPendingUpload(undefined);
+				}
+				if (!id) { return; }
+				res = await api(base, {
+					method: "POST",
+					body: {
+						journey_id: id,
+						name: label,
+					},
+				});
 			}
-		}
-	}, [
-		props.eventDetail?.event?.id,
-		props.doReload,
-		toast,
-		file,
-	]);
-
-	const setEventJourney = useCallback(async () => {
-		const res = await api(`/events/${props.eventDetail?.event?.id}/journey`, {
-			method: "POST",
-			body: { journey_id: journey },
-		});
-		if (res.status === 200) {
-			toast("Trajet mis à jour", { type: "success" });
-			props.doReload();
-		} else {
-			toast(res.message, { type: "error" });
-		}
-	}, [
-		props.eventDetail?.event.id,
-		journey,
-		props.doReload,
-	]);
-
-	const updateJourney = useCallback(async () => {
-		if (name !== "" && file && props.eventDetail?.journey) {
-			const fd = new FormData();
-			fd.append("file", file);
-			const fileRes = await apiRaw<TJourney>(`/journeys/${props.eventDetail.journey.id}/file`, undefined, {
-				method: "POST",
-				body: fd,
-			});
-			if (fileRes.status === 200) {
-				props.doReload();
-				toast("Trajet mis à jour", { type: "success" });
-			} else {
-				toast(fileRes.message, { type: "error" });
+			if (res.status !== 200) {
+				doReload();
+				return toast.error(res.message ?? "Étape non enregistrée");
 			}
+			if (!step) {
+				setSelected("");
+				setFile(undefined);
+				setName("");
+				setUploaded(undefined);
+				setGeneration(n => n + 1);
+			}
+			doReload();
+			toast.success("Itinéraire mis à jour");
+		} catch {
+			toast.error("Import interrompu. Vérifiez la bibliothèque avant de réessayer.");
+		} finally {
+			setBusy(false);
 		}
-	}, [
-		props.eventDetail?.journey,
-		props.doReload,
-		toast,
-		file,
-	]);
+	}
 
 	return (
-		<Card className={"grid grid-cols-[1fr_3fr] gap-4 items-center 2xl:overflow-y-auto"}>
-			<h2 className={"col-span-2 text-xl font-bold tracking-tight"}>Trajet: <span className={"text-subtext-0"}>{ props.eventDetail?.journey?.name ?? "Aucun trajet" }</span></h2>
-			<p className={"text-sm font-medium text-subtext-1"}>Nom</p>
-			<Input placeholder={"Nom"} value={name} onInput={e => setName(e.currentTarget.value)}/>
-			<p className={"text-sm font-medium text-subtext-1"}>Fichier</p>
-			<FileInput value={file} setValue={setFile} placeholder={"Fichier"} accept={".geojson,.gpx"}/>
-			<p className={"text-sm font-medium text-subtext-1"}>Depuis la bibliothèque</p>
-			<Select
-				options={journeys.data?.data?.map(j => ({
-					name: j.name,
-					value: j.id,
-				})) ?? []}
-				onChange={v => setJourney(parseInt(v?.toString() ?? ""))}
-			/>
-			{ props.eventDetail?.journey &&
-				<>
-					<p>Départ</p>
-					<p>{ positionToString(props.eventDetail.journey.start) }</p>
-					<p>Arrivée</p>
-					<p>{ positionToString(props.eventDetail.journey.end) }</p>
-					<p>Destination</p>
-					<p>{ positionToString(props.eventDetail.journey.destination) }</p>
-					<p>Distance totale</p>
-					<p>{ distanceToHumanReadable(props.eventDetail.journey.totalDistance) }</p>
-					<div className={"flex gap-4 col-span-2"}>
-						<p>Altitude max: { distanceToHumanReadable(props.eventDetail.journey.maxElevation) }</p>
-						<p>Altitude min: { distanceToHumanReadable(props.eventDetail.journey.minElevation) }</p>
-						<p>Dénivelé positif: { distanceToHumanReadable(props.eventDetail.journey.totalElevationGain) }</p>
-						<p>Dénivelé négatif: { distanceToHumanReadable(props.eventDetail.journey.totalElevationLoss) }</p>
-					</div>
-				</> }
-			<Button
-				disabled={(name === "" || file === null) && journey === undefined}
-				className={"col-span-2 justify-self-center"}
-				onClick={async () => {
-					if (!props.eventDetail?.journey) {
-						if (name && file) {
-							await createJourney();
-						} else {
-							await setEventJourney();
-						}
-					} else {
-						if (journey) {
-							await setEventJourney();
-						} else {
-							await updateJourney();
-						}
-					}
-				}}
-			>
-				Envoyer
-			</Button>
+		<Card className={"space-y-4"}>
+			<h2 className={"text-xl font-bold"}>Itinéraire · { steps.length } étape(s)</h2>
+			{ steps.length === 0 && <p>Aucune étape prévue.</p> }
+			{ steps.map(step =>
+				<section key={step.id} className={"space-y-2 border-b border-surface-2 pb-4"}>
+					<h3 className={"font-semibold"}>{ step.position }. { step.name || step.journey.name }
+						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
+					</h3>
+					{ step.journey.preview_image && <img className={"w-full max-h-64 object-contain rounded-xl"} src={step.journey.preview_image} alt={step.journey.name}/> }
+					<p>{ step.journey.name } · { step.journey.totalDistance == null ? "Distance indisponible" : `${(step.journey.totalDistance / 1000).toFixed(1) } km` }
+						{ step.journey.totalElevationGain != null && ` · D+ ${Math.round(step.journey.totalElevationGain)} m` }
+					</p>
+					{ editable &&
+						<div className={"flex gap-2 flex-wrap"}>
+							{ !step.is_current && <Button disabled={busy} onClick={() => change("activate", step)}>Activer</Button> }
+							<Button disabled={busy} onClick={() => change("rename", step)}>Renommer</Button>
+							<ButtonDanger disabled={busy} onClick={() => change("remove", step)}>Retirer</ButtonDanger>
+						</div> }
+				</section>) }
+			{ editable &&
+				<fieldset disabled={busy} className={"grid gap-3 min-w-0"}>
+					<label>Bibliothèque
+						<select className={"ui-control p-2 w-full"} value={selected} disabled={!!file} onChange={e => setSelected(e.currentTarget.value)}>
+							<option value={""}>Choisir un trajet</option>
+							{ available.map(j => <option key={j.id} value={j.id}>{ j.name }</option>) }
+						</select>
+					</label>
+					{ (library.data?.total_data ?? 0) > pageSize && <Button onClick={() => setPageSize(n => n + 50)}>Afficher plus</Button> }
+					{ library.status !== 0 && !library.data && <Button onClick={() => setGeneration(n => n + 1)}>Recharger la bibliothèque</Button> }
+					<label>Ou importer un GPX
+						<input
+							key={generation} className={"block max-w-full"} disabled={!!selected} type={"file"} accept={".gpx"} onChange={(e) => {
+								setFile(e.currentTarget.files?.[0]);
+								setPendingUpload(undefined);
+								setUploaded(undefined);
+							}}
+						/>
+					</label>
+					<input className={"ui-control p-2"} placeholder={"Nom de l’étape (facultatif)"} maxLength={100} value={name} onInput={e => setName(e.currentTarget.value)}/>
+					<Button loading={busy} disabled={!selected && !file} onClick={() => change("add")}>{ uploaded ? "Réessayer l’association du trajet" : "Ajouter une étape" }</Button>
+				</fieldset> }
 		</Card>
 	);
 }

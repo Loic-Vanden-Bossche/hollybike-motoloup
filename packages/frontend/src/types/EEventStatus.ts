@@ -22,7 +22,7 @@ export const eventStatus = [
 
 export const eventStatusOptions: Option[] = [
 	{
-		name: "En attente",
+		name: "Brouillon",
 		value: EEventStatus.Pending,
 	},
 	{
@@ -30,11 +30,11 @@ export const eventStatusOptions: Option[] = [
 		value: EEventStatus.Scheduled,
 	},
 	{
-		name: "Annuler",
+		name: "Annulé",
 		value: EEventStatus.Cancelled,
 	},
 	{
-		name: "Terminer",
+		name: "Terminé",
 		value: EEventStatus.Finished,
 	},
 	{
@@ -45,10 +45,10 @@ export const eventStatusOptions: Option[] = [
 
 export function EEventStatusToString(v: EEventStatus) {
 	switch (v) {
-		case EEventStatus.Pending: return "En attente";
+		case EEventStatus.Pending: return "Brouillon";
 		case EEventStatus.Scheduled: return "Prévu";
-		case EEventStatus.Cancelled: return "Annuler";
-		case EEventStatus.Finished: return "Terminer";
+		case EEventStatus.Cancelled: return "Annulé";
+		case EEventStatus.Finished: return "Terminé";
 		case EEventStatus.Now: return "En cours";
 	}
 }

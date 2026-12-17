@@ -24,8 +24,11 @@ interface ModalAddParticipantsProps {
 }
 
 export function ModalAddParticipants(props: ModalAddParticipantsProps) {
+	const [busy, setBusy] = useState(false);
 	const [userIds, setUserIds] = useState<number[]>([]);
 	const addCandidates = useCallback(() => {
+		if (busy || !userIds.length) { return; }
+		setBusy(true);
 		api(`/events/${props.eventId}/participations/add-users`, {
 			method: "POST",
 			if: props.eventId !== -1,
@@ -39,8 +42,10 @@ export function ModalAddParticipants(props: ModalAddParticipantsProps) {
 			} else {
 				toast(res.message, { type: "error" });
 			}
-		});
+		}).finally(() => setBusy(false));
 	}, [
+		busy,
+		props.eventId,
 		userIds,
 		setUserIds,
 		toast,
@@ -52,11 +57,11 @@ export function ModalAddParticipants(props: ModalAddParticipantsProps) {
 		<Modal visible={props.visible} setVisible={props.setVisible}>
 			<div className={"mt-4"}>
 				<List
-					action={<Button onClick={addCandidates}>Ajouter</Button>}
+					action={<Button disabled={busy || !userIds.length} onClick={addCandidates}>Ajouter</Button>}
 					if={props.eventId !== -1}
 					columns={[
 						{
-							name: "Nom d'utlisateur",
+							name: "Nom d’utilisateur",
 							id: "username",
 						},
 						{
@@ -73,7 +78,7 @@ export function ModalAddParticipants(props: ModalAddParticipantsProps) {
 						<Cell>{ u.username }</Cell>,
 						<Cell>{ EUserScopeToString(u.scope) }</Cell>,
 						<Cell>{ u.role }</Cell>,
-						<Cell>{ u.event_role === undefined ? <CheckBox
+						<Cell>{ u.event_role == null ? <CheckBox
 							checked={userIds.includes(u.id)}
 							toggle={() => {
 								let tmp = [...userIds];

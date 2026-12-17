@@ -17,19 +17,20 @@ import {
 } from "preact/hooks";
 import { api } from "../utils/useApi.ts";
 import { toast } from "react-toastify";
-import {
-	DoReload, useReload,
-} from "../utils/useReload.ts";
+import { DoReload } from "../utils/useReload.ts";
 import { ModalAddParticipants } from "./ModalAddParticipants.tsx";
 import { Link } from "react-router-dom";
 import { Card } from "../components/Card/Card.tsx";
 
-interface EventParticipantsProps { event: TEvent }
+interface EventParticipantsProps {
+	event: TEvent,
+	editable: boolean,
+	onChange: () => void,
+	refresh: boolean
+}
 
 export function EventParticipant(props: EventParticipantsProps) {
-	const {
-		reload, doReload,
-	} = useReload();
+	const doReload = () => { props.onChange(); };
 	const [visible, setVisible] = useState(false);
 	const removeParticipant = useCallback((userId: number) => {
 		api(`/events/${props.event.id}/participations/${userId}`, { method: "DELETE" }).then((res) => {
@@ -48,7 +49,7 @@ export function EventParticipant(props: EventParticipantsProps) {
 	return (
 		<Card>
 			<List
-				action={<Button onClick={() => setVisible(true)}>Ajouter des participants</Button>}
+				action={props.editable && <Button onClick={() => setVisible(true)}>Ajouter des participants</Button>}
 				if={props.event.id !== -1}
 				columns={[
 					{
@@ -80,28 +81,30 @@ export function EventParticipant(props: EventParticipantsProps) {
 						id: "",
 					},
 				]}
-				reload={reload}
+				reload={props.refresh}
 				baseUrl={`/events/${props.event.id}/participations`}
 				line={(p: TEventParticipation) =>
 					[
 						<Cell>{ p.user.id === props.event.owner.id ? <Star size={16} className={"text-yellow"} /> : undefined }</Cell>,
 						<Cell>{ p.user.username }</Cell>,
-						<Cell><EventRole role={p.role} eventId={props.event.id} userId={p.user.id} doReload={doReload}/></Cell>,
+						<Cell>{ props.editable ? <EventRole role={p.role} eventId={props.event.id} userId={p.user.id} doReload={doReload}/> : p.role === EEventRole.Member ? "Membre" : "Organisateur" }</Cell>,
 						<Cell>{ dateTimeToFrenchString(p.joinedDateTime, false) }</Cell>,
-						<Cell>{ p.isImagePublic ? "Publiques" : "Privées" }</Cell>,
+						<Cell>{ p.isImagesPublic ? "Publiques" : "Privées" }</Cell>,
 						<Cell>
-							{ p.journey !== undefined ?
-								<Link to={`/user-journey/${p.journey.id}`}><ExternalLink size={16} /></Link> :
-								undefined }
+							{ p.stepJourneys?.some(s => s.hasRecordedPositions) && <p>Enregistrement ouvert</p> }
+							{ p.stepJourneys?.some(s => s.journey) ?
+								p.stepJourneys.map(s => s.journey &&
+									<Link key={s.stepId} className={"flex items-center gap-1"} to={`/user-journey/${s.journey.id}`}>Étape terminée <ExternalLink size={16}/></Link>) :
+								p.journey ? <Link to={`/user-journey/${p.journey.id}`}>Terminé <ExternalLink size={16}/></Link> : "Inscrit" }
 						</Cell>,
 						<Cell>
-							{ p.user.id !== props.event.owner.id ?
+							{ props.editable && p.user.id !== props.event.owner.id ?
 								<Trash2 size={16} className={"cursor-pointer text-red hover:text-red/80 transition-colors"} onClick={() => removeParticipant(p.user.id)}/> :
 								undefined }
 						</Cell>,
 					]}
 			/>
-			<ModalAddParticipants visible={visible} setVisible={setVisible} eventId={props.event.id} doReload={doReload}/>
+			{ visible && <ModalAddParticipants visible={visible} setVisible={setVisible} eventId={props.event.id} doReload={doReload}/> }
 		</Card>
 	);
 }

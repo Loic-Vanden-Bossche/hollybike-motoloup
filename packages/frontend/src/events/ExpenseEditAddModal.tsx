@@ -2,9 +2,10 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { cents } from "./eventValues.ts";
 import { TExpense } from "../types/TExpense.ts";
 import {
-	Dispatch, StateUpdater, useCallback, useEffect, useState,
+	Dispatch, StateUpdater, useEffect, useState,
 } from "preact/hooks";
 import { RedStar } from "../components/RedStar/RedStar.tsx";
 import { Input } from "../components/Input/Input.tsx";
@@ -45,120 +46,61 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 	const [date, setDate] = useState<Date | undefined>(new Date());
 	const [amount, setAmount] = useState("");
 	const [proof, setProof] = useState<File | null>(null);
-	const reset = useCallback(() => {
-		setVisible(false);
-		doReload();
-		toast("Dépense ajoutée", { type: "success" });
-		setName("");
-		setDescription("");
-		setDate(new Date());
-		setAmount("");
+	const [busy, setBusy] = useState(false);
+	const [savedId, setSavedId] = useState<number>();
+	useEffect(() => {
+		if (!visible) { return; }
+		const current = type === "edit" ? data : undefined;
+		setName(current?.name ?? "");
+		setDescription(current?.description);
+		setDate(current?.date ?? new Date());
+		setAmount(current ? (current.amount / 100).toFixed(2) : "");
 		setProof(null);
-		setData(undefined);
+		setSavedId(current?.id);
 	}, [
-		setVisible,
-		doReload,
-		toast,
-		setName,
-		setDescription,
-		setDate,
-		setAmount,
-		setProof,
-		setData,
+		visible,
+		type,
+		data,
 	]);
-	const add = useCallback(() => {
-		api<TExpense>("/expenses", {
-			method: "POST",
-			body: {
-				name: name,
-				description: description === "" ? undefined : description,
-				date: date,
-				amount: Math.round(parseFloat(amount) * 100),
-				event: eventId,
-			},
-		}).then(async (res) => {
-			if (res.status === 201) {
-				if (proof !== null) {
-					const fd = new FormData();
-					fd.append("file", proof);
-					apiRaw(`/expenses/${res.data?.id}/proof`, undefined, {
-						method: "PUT",
-						body: fd,
-					}).then((res) => {
-						if (res.status === 200) {
-							reset();
-						} else {
-							toast(res.message, { type: "error" });
-						}
-					});
-				} else {
-					reset();
-				}
-			} else {
-				toast(res.message, { type: "error" });
-			}
-		});
-	}, [
-		name,
-		description,
-		date,
-		amount,
-		eventId,
-		reset,
-		proof,
-	]);
-	const edit = useCallback(() => {
-		if (data) {
-			api<TExpense>(`/expenses/${data?.id}`, {
-				method: "PATCH",
+
+	async function save() {
+		if (busy) { return; }
+		const value = cents(amount);
+		if (!name.trim() || !value || !date) { return toast.warn("Vérifiez le nom, la date et le montant de la dépense."); }
+		setBusy(true);
+		try {
+			const res = await api<TExpense>(savedId ? `/expenses/${savedId}` : "/expenses", {
+				method: savedId ? "PATCH" : "POST",
 				body: {
-					name: name,
-					description: description === "" ? undefined : description,
-					date: date,
-					amount: Math.round(parseFloat(amount) * 100),
+					name: name.trim(),
+					description,
+					date,
+					amount: value,
 					event: eventId,
 				},
-			}).then(async (res) => {
-				if (res.status === 200) {
-					if (proof !== null) {
-						const fd = new FormData();
-						fd.append("file", proof);
-						apiRaw(`/expenses/${res.data?.id}/proof`, undefined, {
-							method: "PUT",
-							body: fd,
-						}).then((res) => {
-							if (res.status === 200) {
-								reset();
-							} else {
-								toast(res.message, { type: "error" });
-							}
-						});
-					} else {
-						reset();
-					}
-				} else {
-					toast(res.message, { type: "error" });
-				}
 			});
+			if (!res.data) { return toast.error(res.message ?? "Dépense non enregistrée"); }
+			setSavedId(res.data.id);
+			if (proof) {
+				const body = new FormData();
+				body.append("proof", proof);
+				const upload = await apiRaw(`/expenses/${res.data.id}/proof`, undefined, {
+					method: "PUT",
+					body,
+				});
+				if (upload.status !== 200) {
+					doReload();
+					return toast.warn("Dépense enregistrée. Réessayez l’envoi du justificatif.");
+				}
+			}
+			doReload();
+			setVisible(false);
+			setData(undefined);
+			toast.success("Dépense enregistrée");
+		} finally {
+			setBusy(false);
 		}
-	}, [
-		name,
-		description,
-		date,
-		amount,
-		eventId,
-		reset,
-		proof,
-	]);
-	useEffect(() => {
-		if (data) {
-			setName(data.name);
-			setDescription(data.description);
-			setDate(new Date());
-			setAmount((data.amount / 100).toFixed(2));
-			setProof(null);
-		}
-	}, [data]);
+	}
 	return (
 		<Modal visible={visible} setVisible={setVisible}>
 			<div className={"grid grid-cols-2 items-center gap-2 mt-2"}>
@@ -179,22 +121,14 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 				<p>Somme <RedStar/></p>
 				<Input
 					placeholder={"Somme"}
-					type={"number"}
+					type={"text"}
 					value={amount}
 					onInput={e => setAmount(e.currentTarget.value)}
 				/>
 				<p>Preuve d'achat</p>
 				<FileInput value={proof} setValue={setProof} placeholder={"Preuve d'achat"}/>
-				<Button
-					className={"col-span-2 justify-self-center"} onClick={async () => {
-						if (type === "add") {
-							add();
-						} else if (type === "edit") {
-							edit();
-						}
-					}}
-				>
-					Ajouter
+				<Button className={"col-span-2 justify-self-center"} loading={busy} onClick={save}>
+					{ savedId ? "Enregistrer" : "Ajouter" }
 				</Button>
 			</div>
 		</Modal>

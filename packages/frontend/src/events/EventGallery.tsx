@@ -16,7 +16,10 @@ import { Button } from "../components/Button/Button.tsx";
 import { useReload } from "../utils/useReload.ts";
 import { toast } from "react-toastify";
 
-interface EventGalleryProps { eventId: number }
+interface EventGalleryProps {
+	eventId: number,
+	onChange: () => void
+}
 
 export function EventGallery(props: EventGalleryProps) {
 	const {
@@ -26,6 +29,7 @@ export function EventGallery(props: EventGalleryProps) {
 	const [page, setPage] = useState(0);
 	const [file, setFile] = useState<File | null>(null);
 	const [done, setDone] = useState(false);
+	const [uploading, setUploading] = useState(false);
 	useEffect(() => {
 		api<TList<TEventImage>>(
 			`/events/images?per_page=20&page=${page}&sort=upload_date_time.desc&id_event=eq:${props.eventId}`,
@@ -49,16 +53,17 @@ export function EventGallery(props: EventGalleryProps) {
 		reload,
 	]);
 	return (
-		<Card className={"overflow-hidden flex flex-col min-h-96 2xl:max-w-[50%] grid-flow-row"}>
-			<div className={"flex justify-between gap-4 items-center mb-4"}>
+		<Card className={"overflow-hidden flex flex-col min-h-96 max-h-[36rem] grid-flow-row"}>
+			<div className={"flex flex-wrap justify-between gap-4 items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>Galerie</h2>
-				<div className={"flex items-center gap-2"}>
+				<div className={"flex flex-wrap items-center gap-2"}>
 					<FileInput value={file} placeholder={"Ajouter une image"} setValue={setFile}/>
 					<Button
-						disabled={file === null} onClick={() => {
-							if (file !== null) {
+						loading={uploading} disabled={file === null} onClick={() => {
+							if (file !== null && !uploading) {
+								setUploading(true);
 								const fd = new FormData();
-								fd.append("file", file);
+								fd.append("images", file);
 								apiRaw(`/events/${props.eventId}/images`, undefined, {
 									body: fd,
 									method: "POST",
@@ -68,9 +73,13 @@ export function EventGallery(props: EventGalleryProps) {
 										toast("Image ajoutée", { type: "success" });
 										setPage(0);
 										setDone(false);
+										setFile(null);
+										props.onChange();
 										doReload();
+									} else {
+										toast.error(res.message ?? "Impossible d’ajouter la photo");
 									}
-								});
+								}).finally(() => setUploading(false));
 							}
 						}}
 					>Valider
@@ -79,7 +88,7 @@ export function EventGallery(props: EventGalleryProps) {
 			</div>
 			<div
 				className={"overflow-y-auto grow grid grid-cols-2 gap-2"} onScroll={(e) => {
-					const bottom = e.currentTarget.scrollHeight - e.currentTarget.scrollTop === e.currentTarget.clientHeight;
+					const bottom = e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= e.currentTarget.clientHeight + 1;
 					if (bottom && ! done) {
 						setPage(prev => prev + 1);
 					}

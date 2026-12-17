@@ -9,7 +9,12 @@ import { TUserJourney } from "./TUserJourney.ts";
 export interface TEventParticipation {
 	user: TUserPartial,
 	role: EEventRole,
-	isImagePublic: boolean,
+	isImagesPublic: boolean,
 	joinedDateTime: Date,
-	journey?: TUserJourney
+	journey?: TUserJourney | null,
+	stepJourneys?: {
+		stepId: number,
+		journey?: TUserJourney | null,
+		hasRecordedPositions: boolean
+	}[]
 }

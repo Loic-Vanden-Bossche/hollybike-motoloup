@@ -7,6 +7,6 @@ import { EEventRole } from "./EEventRole.ts";
 export interface TEventCallerParticipation {
 	role: EEventRole,
 	userId: number,
-	isImagePublic: boolean,
+	isImagesPublic: boolean,
 	joinedDateTime: Date
 }
