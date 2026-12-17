@@ -13,14 +13,15 @@ Use the paired values in `packages/frontend/src/theme/palette.ts` and `packages/
 | Deep layer | crust | surface | `#e0ebea` | `#060f15` |
 | Heading and body | text | onPrimary | `#132e36` | `#ecf7f6` |
 | Supporting text | subtext-0 | onPrimaryContainer | `#48616a` | `#a7bfc3` |
-| Action and live ride | teal | secondary | `#00695f` | `#55e1c3` |
-| Action label | --on-action | onSecondary | `#ffffff` | `#0a151c` |
+| Brand, links, selection and live ride | teal | secondary | `#00695f` | `#55e1c3` |
+| Primary action | copper | copper | `#b04416` | `#ff9456` |
+| Action label | --on-action | onCopper / onSecondary | `#ffffff` | `#0a151c` |
 | Scheduled ride / route | sapphire | HollyTheme.scheduled | `#215fad` | `#90bfff` |
 | Photos | mauve | HollyTheme.gallery | `#72569e` | `#c5afff` |
 | Pending / budget | yellow | tertiary | `#a45108` | `#ffc071` |
 | Cancellation / error | red | error | `#bc3049` | `#ff899a` |
 
-- Keep the teal action colour consistent across the product. The legacy Tailwind `blue` utilities alias teal. Use sapphire for a planned ride, muted ink for a completed ride and a text label alongside each status colour.
+- Use copper for the main action in each task, such as joining a ride, publishing it or saving a form. Give supporting actions like refresh a teal outline. Keep destructive actions red. In Flutter use FilledButton, ElevatedButton or GlassFab and the RideColors extension for custom surfaces. The legacy Tailwind `blue` utilities alias teal. Use sapphire for a planned ride, muted ink for a completed ride and a text label alongside each status colour.
 - Use 20–24 px corners for panels, 14 px for actions and a 10–14% ink border. Cards use about 90% opacity to keep contours subtle. Keep labels opaque. Check contrast against the actual surface in both modes.
 - Use the three settings **Clair**, **Sombre**, **Système** in that order. Start with the system preference and store overrides on the current device. Keep transitions brief (220 ms) and honour reduced motion.
 - Use `Brand` and `Contours` on the web, `HollyBrand` and `RideBackdrop` on mobile. Application launcher icons are separate assets.
@@ -57,8 +58,8 @@ import { clsx } from 'clsx';
 
 // Background: bg-base (main app bg), bg-crust (deepest layer)
 // Cards/Surfaces: ui-glass-panel
-// Primary action: bg-blue text-crust, shadow-lg shadow-blue/20
-// Secondary action: bg-surface-0/40 backdrop-blur-md border border-surface-2/30, rounded-2xl
+// Primary action uses --color-copper with --on-action
+// Secondary action uses a tinted surface and a teal label
 // Text hierarchy: text-text (primary), text-subtext-0 (secondary), text-subtext-1 (tertiary/label)
 // Accent colors: text-blue, text-mauve, text-teal, text-pink, text-green, text-yellow, text-red, text-peach
 // Shadows: shadow-[0_8px_32px_0_rgba(0,0,0,0.15)] for glass cards
@@ -127,14 +128,10 @@ const StatusBadge = ({ status }: { status: 'Complété' | 'En attente' | 'Annul�
 // BUTTONS
 // ============================================================
 
-// Primary Button (main CTA)
-// className="flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-blue text-crust font-bold shadow-lg shadow-blue/20 transition-all hover:brightness-110 active:scale-95"
-
-// Secondary/Ghost Button
-// className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-surface-0/40 backdrop-blur-md border border-surface-2/30 text-text font-medium transition-all hover:bg-surface-0/60 active:scale-95"
-
-// Danger Button
-// className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-red/10 text-red border border-red/20 font-medium transition-all hover:bg-red/20 active:scale-95"
+// Use the shared Button component. Loading disables activation.
+<Button loading={saving}>Enregistrer</Button>
+<Button tone={"secondary"}>Actualiser</Button>
+<ButtonDanger>Supprimer</ButtonDanger>
 
 // Pagination Button (active)
 // className="px-4 py-1.5 rounded-lg bg-surface-2/40 border border-surface-2/60 text-text hover:bg-surface-2/60 transition-colors"
@@ -188,10 +185,11 @@ const StatusBadge = ({ status }: { status: 'Complété' | 'En attente' | 'Annul�
 // MODAL
 // ============================================================
 
-// Backdrop: "fixed inset-0 bg-crust/40 backdrop-blur-sm z-50 flex items-center justify-center"
-// Modal card: GlassCard with "p-8 max-w-lg w-full mx-4"
-// Modal title: "text-xl font-bold mb-4"
-// Close button: "p-2 rounded-xl hover:bg-surface-0/40 text-subtext-1 hover:text-text transition-all"
+// Modal opens a native dialog. Give every dialog a title and check
+// that Escape returns focus to the control that opened it.
+<Modal title={"Inviter des membres"} visible={open} setVisible={setOpen}>
+  {content}
+</Modal>
 
 // ============================================================
 // BACKGROUND BLOBS (ambient depth)
@@ -214,16 +212,15 @@ const StatusBadge = ({ status }: { status: 'Complété' | 'En attente' | 'Annul�
 // SELECT
 // ============================================================
 
-// Select container: "bg-surface-1/30 border border-surface-2/30 rounded-xl py-2.5 px-4 flex items-center justify-between cursor-pointer hover:border-surface-2/50 transition-all"
-// Options dropdown: GlassCard style, "absolute top-full left-0 w-full mt-1 bg-surface-0/60 backdrop-blur-xl border border-surface-2/30 rounded-xl overflow-hidden z-50"
-// Option item: "px-4 py-2.5 hover:bg-surface-0/40 transition-colors cursor-pointer"
+// Use the shared Select with a native picker and a descriptive label.
+<Select label={"Association"} options={options} value={id} onChange={setId} searchable />
 
 // ============================================================
 // CHECKBOX
 // ============================================================
 
-// Unchecked: "w-5 h-5 rounded-lg border-2 border-surface-2 bg-surface-1/30 transition-all hover:border-blue/50"
-// Checked: "w-5 h-5 rounded-lg bg-blue border-2 border-blue flex items-center justify-center text-crust transition-all"
+// Use a labelled native checkbox with a 44 px hit target.
+<CheckBox label={user.username} checked={selected} toggle={toggle}/>
 
 // ============================================================
 // CALENDAR
