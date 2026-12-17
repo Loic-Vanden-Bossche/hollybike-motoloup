@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (example: 2.1.1)"
+        description: "Release version (example: 2.1.5)"
         required: true
         type: string
       create-executables:
@@ -48,14 +48,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Generate release notes with OpenAI
+      - name: Check release version
+        shell: bash
         run: |
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Select main"; exit 1; }
-          [[ "$VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "::error::Expected major.minor.patch"; exit 1; }
-          if git rev-parse --verify --quiet "refs/tags/$VERSION"; then
-            echo "::error::Release tag already exists"
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || {
+            echo "::error::Expected major.minor.patch"
+            exit 1
+          }
+          # Play accepted 2.1.3 and 2.1.4 without corresponding GitHub tags.
+          latest=$( { echo 2.1.4; git tag --list; } | grep -Ex '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)
+          if [[ "$VERSION" == "$latest" ]] || ! printf '%s\n' "$latest" "$VERSION" | sort -VC; then
+            echo "::error::Choose a version newer than $latest"
             exit 1
           fi
+
+      - name: Generate release notes with OpenAI
+        run: |
           chmod +x .github/scripts/generate-release-notes.sh
           ./.github/scripts/generate-release-notes.sh "${VERSION}" "IMAGE_RELEASE_NOTES.txt" "image"
 
@@ -180,6 +189,14 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check GitHub can tag the tested workflow revision before deployment
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- .github/workflows || {
+            echo "::error::Workflows changed during the build. Start a new release from main."
+            exit 1
+          }
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -204,24 +221,9 @@ jobs:
       SCW_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY_ID }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
 
-  deploy-app:
-    name: 6) Deploy Android
-    permissions:
-      contents: read
-    needs:
-      - prepare
-      - deploy-infrastructure
-    uses: ./.github/workflows/app-deploy.yml
-    with:
-      version: ${{ inputs.version }}
-      release-notes: ${{ needs.prepare.outputs.app_notes }}
-      play_changes_not_sent_for_review: ${{ inputs.play_changes_not_sent_for_review }}
-    secrets:
-      PRODUCTION_CREDENTIAL_FILE: ${{ secrets.PRODUCTION_CREDENTIAL_FILE }}
-
   create-release:
-    name: 7) Publish release
-    needs: [prepare, deploy-app]
+    name: 6) Publish release
+    needs: [prepare, deploy-infrastructure]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -270,9 +272,24 @@ jobs:
               --notes-file RELEASE_NOTES.md
           fi
 
+  deploy-app:
+    name: 7) Deploy Android
+    permissions:
+      contents: read
+    needs:
+      - prepare
+      - create-release
+    uses: ./.github/workflows/app-deploy.yml
+    with:
+      version: ${{ inputs.version }}
+      release-notes: ${{ needs.prepare.outputs.app_notes }}
+      play_changes_not_sent_for_review: ${{ inputs.play_changes_not_sent_for_review }}
+    secrets:
+      PRODUCTION_CREDENTIAL_FILE: ${{ secrets.PRODUCTION_CREDENTIAL_FILE }}
+
   promote-latest:
     name: 8) Update latest after publication
-    needs: create-release
+    needs: deploy-app
     runs-on: ubuntu-latest
     permissions:
       contents: read

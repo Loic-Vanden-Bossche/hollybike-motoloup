@@ -134,11 +134,13 @@ GitHub Actions workflows remain split by domain and call Moon tasks internally:
 - `.github/workflows/build-frontend.yml`
 - `.github/workflows/build-backend.yml`
 - `.github/workflows/build-backend-on-premises.yml`
-- `.github/workflows/app.yml`
+- `.github/workflows/app-build.yml` and `.github/workflows/app-deploy.yml`
 - `.github/workflows/infrastructure.yml`
 - `.github/workflows/release.yml`
 
 PR workflows use Moon affected/CI mode where configured (`moon ci ...`), while release/deploy paths use explicit `moon run ...` task targets.
+
+Use **Release Pipeline** on `main` for every publication, including changes confined to Android. The API, web app, GitHub release and Google Play internal track share a version. Play uploads require a published GitHub release tagged at the tested commit. If the Play upload fails, retry the failed jobs in that release run.
 
 ## Dependabot
 

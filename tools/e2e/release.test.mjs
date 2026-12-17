@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {readFileSync} from 'node:fs'
+import {readdirSync, readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 
 const root = resolve(import.meta.dir, '../..')
@@ -12,7 +12,7 @@ const release = workflow('release')
 // No job here should override GitHub's default success() condition.
 test('release gates block publication on failure or cancellation', () => {
   const stages = ['generate-image-changelog', 'build', 'prepare',
-    'version-images', 'deploy-infrastructure', 'deploy-app', 'create-release', 'promote-latest']
+    'version-images', 'deploy-infrastructure', 'create-release', 'deploy-app', 'promote-latest']
   for (const [index, stage] of stages.entries()) {
     const job = release[stage]
     if (index) expect([].concat(job.needs)).toContain(stages[index - 1])
@@ -60,30 +60,78 @@ function shell(script, env = {}) {
   return {code: result.exitCode, output: result.stdout.toString().trim()}
 }
 
-test('standalone Play uploads require a manual run on main and a successful Android build', () => {
-  const internal = config('app-internal')
-  expect(Object.keys(internal.on)).toEqual(['workflow_dispatch'])
-  expect(internal.concurrency).toEqual(config('release').concurrency)
-  expect(Object.keys(internal.jobs).sort()).toEqual(['android', 'validate'])
-  const {validate, android} = internal.jobs
-  const check = (version, branch = 'main') => shell(validate.steps[0].run, {
-    GITHUB_REF: 'refs/heads/' + branch, VERSION: version,
-  }).code
-  const version = internal.on.workflow_dispatch.inputs.version.default
-  expect(check(version)).toBe(0)
-  expect(check(version, 'feature')).not.toBe(0)
-  expect(check('2.1.4/../other')).not.toBe(0)
-  expect(android.needs).toBe('validate')
-  expect(android.uses).toBe('./.github/workflows/app.yml')
-  expect(android.with['deploy-to-play']).toBe(true)
-  expect(workflow('app').deploy.needs).toBe('build')
-  const upload = workflow('app-deploy').deploy.steps.find(step => step.uses?.startsWith('r0adkll/'))
-  expect(upload.with.tracks).toBe('internal')
-  for (const locale of ['fr-FR', 'en-US']) {
-    const notes = read('.github/play/' + version + '/' + locale + '.txt').trim()
-    expect(notes.length).toBeGreaterThan(0)
-    expect(notes.length).toBeLessThanOrEqual(500)
+test('only the full release may publish to the Play internal track', () => {
+  const callers = []
+  const uploads = []
+  for (const file of readdirSync(resolve(root, '.github/workflows'))) {
+    if (!/\.ya?ml$/.test(file)) continue
+    for (const [name, job] of Object.entries(Bun.YAML.parse(read('.github/workflows/' + file)).jobs)) {
+      if (job.uses?.endsWith('/app-deploy.yml')) callers.push([file, name])
+      for (const step of job.steps ?? []) {
+        if (step.uses?.startsWith('r0adkll/upload-google-play@')) uploads.push([file, step.with.tracks])
+      }
+    }
   }
+  expect(callers).toEqual([['release.yml', 'deploy-app']])
+  expect(uploads).toEqual([['app-deploy.yml', 'internal']])
+  expect(Object.keys(config('app-deploy').on)).toEqual(['workflow_call'])
+  for (const name of ['build', 'deploy-infrastructure', 'deploy-app']) {
+    expect(release[name].with.version).toBe('${{ inputs.version }}')
+  }
+  expect(release['create-release'].env.VERSION).toBe('${{ inputs.version }}')
+})
+
+test('release versions must exceed both the Play history and the latest stable tag', () => {
+  const script = release['generate-image-changelog'].steps.find(step => step.name === 'Check release version').run
+  const verify = (version, latest = '2.1.2', branch = 'main') => shell(
+    'git() { echo "$LATEST"; }\n' + script,
+    {GITHUB_REF: 'refs/heads/' + branch, VERSION: version, LATEST: latest},
+  ).code
+  for (const version of ['2.1.2', '2.1.3', '2.1.4', '2.01.005', '2.1.5/../other']) {
+    expect(verify(version)).not.toBe(0)
+  }
+  expect(verify('2.1.5')).toBe(0)
+  expect(verify('2.1.5', '2.1.2', 'feature')).not.toBe(0)
+  expect(verify('2.1.8', '2.1.10')).not.toBe(0)
+  expect(verify('2.1.10', '2.1.10')).not.toBe(0)
+  expect(verify('2.1.10', '2.1.9')).toBe(0)
+})
+
+test('workflow changes during a build block deployment before image publication', () => {
+  const steps = release['version-images'].steps
+  const index = steps.findIndex(step => step.run?.includes('git diff --quiet'))
+  expect(index).toBeGreaterThan(0)
+  expect(index).toBeLessThan(steps.findIndex(step => step.run?.includes('promote-images.sh')))
+  const check = (changed) => shell(`
+    git() {
+      if [[ "$1" == fetch ]]; then return 0; fi
+      [[ "$*" == "diff --quiet tested FETCH_HEAD -- .github/workflows" && "$CHANGED" == no ]]
+    }
+    ${steps[index].run}
+  `, {GITHUB_SHA: 'tested', CHANGED: changed}).code
+  expect(check('no')).toBe(0)
+  expect(check('yes')).not.toBe(0)
+})
+
+test('Play rejects standalone calls, missing releases and tags for other commits', () => {
+  const steps = workflow('app-deploy').deploy.steps
+  const index = steps.findIndex(step => step.run?.includes('gh release view'))
+  expect(index).toBeGreaterThan(0)
+  expect(index).toBeLessThan(steps.findIndex(step => step.name === 'Decode service account file'))
+  const check = (overrides = {}) => shell(`
+    gh() { [[ "$3" == "$VERSION" ]] || return 1; echo "$PUBLISHED"; }
+    git() { [[ "$3" == "refs/tags/$VERSION^{commit}" ]] || return 1; echo "$TARGET"; }
+    ${steps[index].run}
+  `, {
+    VERSION: '2.1.5', GITHUB_SHA: 'tested', GITHUB_REPOSITORY: 'example/app',
+    CALLER_REF: 'example/app/.github/workflows/release.yml@refs/heads/main',
+    PUBLISHED: '2.1.5', TARGET: 'tested', ...overrides,
+  }).code
+  expect(check()).toBe(0)
+  expect(check({CALLER_REF: 'example/app/.github/workflows/app.yml@refs/heads/main'})).not.toBe(0)
+  expect(check({PUBLISHED: ''})).not.toBe(0)
+  expect(check({PUBLISHED: '2.1.4'})).not.toBe(0)
+  expect(check({TARGET: 'other'})).not.toBe(0)
 })
 
 for (const [project, task, component] of [['backend', 'publish', 'api'], ['frontend', 'package', 'web']]) {

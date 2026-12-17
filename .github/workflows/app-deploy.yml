@@ -44,6 +44,24 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify the published GitHub release matches this build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALLER_REF: ${{ github.workflow_ref }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$CALLER_REF" == "$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main" ]] || {
+            echo "::error::Only Release Pipeline on main may publish to Play"
+            exit 1
+          }
+          tag=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft \
+            --jq 'select(.isDraft == false) | .tagName')
+          [[ "$tag" == "$VERSION" && "$(git rev-parse --verify "refs/tags/${VERSION}^{commit}")" == "$GITHUB_SHA" ]] || {
+            echo "::error::A published release for this exact version and commit is required"
+            exit 1
+          }
+
       - name: Download AAB artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
