@@ -65,7 +65,7 @@ export function SideBar() {
 				<Link className={"self-stretch"} to={"/"}>
 					<div
 						className={clsx(
-							"flex overflow-hidden h-20 rounded-2xl",
+							"flex overflow-hidden h-16 rounded-2xl",
 							"relative justify-center items-center bg-logo",
 							"border border-surface-2/20",
 						)}
@@ -107,7 +107,7 @@ export function SideBar() {
 						to={"/privacy-policy"}
 						onClick={() => setVisible(false)}
 					>
-						CGU et confidentialite
+						CGU et confidentialité
 					</Link>
 				</div>
 			</aside>

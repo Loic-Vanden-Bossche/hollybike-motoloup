@@ -71,7 +71,7 @@ export function EChart({
 		}
 		setVisible(false);
 		chartRef.current.setOption({
-			animation: "auto",
+			animation: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
 			animationDuration: 1_000,
 			animationDurationUpdate: 500,
 			animationEasing: "cubicInOut",

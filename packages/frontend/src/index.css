@@ -3,6 +3,7 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 @import "tailwindcss";
+@import "./polish.css";
 @config "../tailwind.config.js";
 
 :root {
@@ -10,8 +11,7 @@
 }
 
 * {
-	font-family: Inter, sans-serif;
-	font-weight: 500;
+	font-family: "Inter Variable", Arial, sans-serif;
 	scroll-behavior: smooth;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(var(--color-overlay-0), 1) transparent;

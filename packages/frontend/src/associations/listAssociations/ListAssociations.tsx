@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { TAssociation } from "../../types/TAssociation.ts";
 import { List } from "../../components/List/List.tsx";
 import { Cell } from "../../components/List/Cell.tsx";
-import { ExternalLink } from "lucide-preact";
+import { Link } from "react-router-dom";
 import { Button } from "../../components/Button/Button.tsx";
 import { useSideBar } from "../../sidebar/useSideBar.tsx";
 import { Card } from "../../components/Card/Card.tsx";
@@ -50,23 +50,14 @@ export function ListAssociations() {
 						name: "Image",
 						id: "profile_picture",
 					},
-					{
-						name: "",
-						id: "",
-					},
 				]}
 				line={(d: TAssociation) => [
-					<Cell>{ d.name }</Cell>,
+					<Cell><Link className={"record-link"} to={`/associations/${d.id}`}>{ d.name }</Link></Cell>,
 					<Cell>{ EAssociationStatusToString(d.status) }</Cell>,
 					<Cell>
 						{ d.picture !== undefined ?
 							<img className={"max-h-10 rounded-lg"} src={d.picture} alt={`Image de l'association ${d.name}`}/> :
 							<p>Aucune image</p> }
-					</Cell>,
-					<Cell
-						className={"cursor-pointer"}
-						onClick={() => navigate(`/associations/${d.id}`)}
-					><ExternalLink size={16} />
 					</Cell>,
 				]}
 			/>

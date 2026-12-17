@@ -2,6 +2,10 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import {
+	CalendarDays, Mail, Route, Users,
+} from "lucide-preact";
+import { Link } from "react-router-dom";
 import { Card } from "../components/Card/Card.tsx";
 import { useApi } from "../utils/useApi.ts";
 import { TOnboarding } from "../types/TOnboarding.ts";
@@ -180,7 +184,7 @@ export function Home() {
 		const statuses = [
 			{
 				key: "scheduled",
-				label: "Planifies",
+				label: "Planifiés",
 				color: chartColors.blue,
 			},
 			{
@@ -195,12 +199,12 @@ export function Home() {
 			},
 			{
 				key: "finished",
-				label: "Termines",
+				label: "Terminés",
 				color: chartColors.teal,
 			},
 			{
 				key: "cancelled",
-				label: "Annules",
+				label: "Annulés",
 				color: chartColors.red,
 			},
 		];
@@ -215,8 +219,8 @@ export function Home() {
 			grid: {
 				left: 8,
 				right: 8,
-				bottom: 0,
-				top: 48,
+				bottom: 12,
+				top: 64,
 				containLabel: true,
 			},
 			legend: {
@@ -268,12 +272,12 @@ export function Home() {
 		}
 
 		const labels = [
-			"Crees",
+			"Créés",
 			"Actifs",
-			"Utilises",
-			"Expires",
-			"Desactives",
-			"Satures",
+			"Utilisés",
+			"Expirés",
+			"Désactivés",
+			"Saturés",
 		];
 		const values = [
 			insightsData.invitation_funnel.total_created,
@@ -403,7 +407,7 @@ export function Home() {
 
 		const labelByKey: Record<string, string> = {
 			enabled: "Actifs",
-			disabled: "Desactives",
+			disabled: "Désactivés",
 		};
 
 		return {
@@ -571,43 +575,86 @@ export function Home() {
 
 			<Card>
 				<div className={"flex flex-col gap-1 mb-4"}>
-					<h2 className={"text-xl font-bold tracking-tight"}>Insights association</h2>
+					<h2 className={"text-xl font-bold tracking-tight"}>Activité de l’association</h2>
 					<p className={"text-sm text-subtext-1"}>
-						Vue operationnelle des evenements, invitations, trajets et utilisateurs.
+						Retrouvez les chiffres clés et accédez aux listes de votre association.
 					</p>
 				</div>
 
+				{ insightsData && user.user?.association &&
+					<div className={"ride-stats dashboard-links mb-6"}>
+						{ ([
+							[
+								"events",
+								CalendarDays,
+								"Événements",
+								insightsData.journey_adoption.total_events,
+							],
+							[
+								"journeys",
+								Route,
+								"Trajets",
+								insightsData.journey_adoption.total_journeys,
+							],
+							[
+								"invitations",
+								Mail,
+								"Invitations actives",
+								insightsData.invitation_funnel.active_links,
+							],
+							[
+								"users",
+								Users,
+								"Utilisateurs",
+								insightsData.users_by_status.reduce((sum, item) => sum + item.count, 0),
+							],
+						] as const).map(([
+							path,
+							Icon,
+							label,
+							count,
+						]) =>
+							<Link key={path} to={`/associations/${user.user?.association?.id}/${path}`}>
+								<Icon/><strong>{ count }</strong><span>{ label }</span>
+							</Link>) }
+					</div> }
 				{ insights.status === 0 &&
-					<p className={"text-sm text-subtext-1"}>Chargement des insights...</p> }
+					<p className={"text-sm text-subtext-1"}>Chargement des statistiques…</p> }
 
 				{ insights.status !== 0 && insights.status !== 200 &&
 					<p className={"text-sm text-red"}>
-						Impossible de charger les insights ({ insights.message ?? `code ${insights.status}` }).
+						Impossible de charger les statistiques ({ insights.message ?? `code ${insights.status}` }).
 					</p> }
 
 				{ insights.status === 200 && insightsData && eventsByMonthOption && invitationFunnelOption && journeyAdoptionOption && userStatusOption && lastLoginOption &&
 					<div className={"grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6"}>
 						<Card className={"bg-surface-0/15"}>
-							<h3 className={"text-base font-semibold text-text mb-1"}>Evenements par mois</h3>
+							<h3 className={"text-base font-semibold text-text mb-1"}>Événements par mois</h3>
 							<p className={"text-xs text-subtext-1 mb-3"}>Volume mensuel par statut</p>
 							<EChart option={eventsByMonthOption} height={320} />
 						</Card>
 
 						<Card className={"bg-surface-0/15"}>
-							<h3 className={"text-base font-semibold text-text mb-1"}>Funnel invitations</h3>
-							<p className={"text-xs text-subtext-1 mb-3"}>Creation, activite et usure des liens</p>
-							<EChart option={invitationFunnelOption} height={320} />
+							<h3 className={"text-base font-semibold text-text mb-1"}>Liens d’invitation</h3>
+							<p className={"text-xs text-subtext-1 mb-3"}>Création, utilisation et validité des liens</p>
+							{ insightsData.invitation_funnel.total_created > 0 ?
+								<EChart option={invitationFunnelOption} height={320} /> :
+								<div className={"min-h-48 flex flex-col gap-4 items-center justify-center text-center"}>
+									<Mail size={36} className={"text-blue"}/>
+									<p>Aucun lien d’invitation créé.</p>
+									<Link className={"ui-trigger px-4 py-3"} to={"/invitations/new"}>Créer une invitation</Link>
+								</div> }
 						</Card>
 
 						<Card className={"bg-surface-0/15"}>
-							<h3 className={"text-base font-semibold text-text mb-1"}>Adoption des trajets</h3>
-							<p className={"text-xs text-subtext-1 mb-3"}>Part des evenements relies a un trajet</p>
+							<h3 className={"text-base font-semibold text-text mb-1"}>Itinéraires associés</h3>
+							<p className={"text-xs text-subtext-1 mb-3"}>Part des événements avec un trajet</p>
 							<EChart option={journeyAdoptionOption} height={320} />
 						</Card>
 
 						<Card className={"bg-surface-0/15"}>
 							<h3 className={"text-base font-semibold text-text mb-1"}>Utilisateurs</h3>
-							<p className={"text-xs text-subtext-1 mb-3"}>Statut des comptes et recence de connexion</p>
+							<p className={"text-xs text-subtext-1 mb-3"}>État des comptes et dernière connexion</p>
 							<div className={"grid grid-cols-1 gap-4"}>
 								<EChart option={userStatusOption} height={250} />
 								<EChart option={lastLoginOption} height={230} />

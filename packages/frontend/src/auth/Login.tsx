@@ -5,6 +5,9 @@
 import {
 	useCallback, useEffect, useState,
 } from "preact/hooks";
+import {
+	Eye, EyeOff,
+} from "lucide-preact";
 import { useAuth } from "./context.tsx";
 import {
 	Link,
@@ -22,6 +25,7 @@ import success = toast.success;
 export default function () {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
+	const [showPassword, setShowPassword] = useState(false);
 	const [visible, setVisible] = useState(false);
 	const [forgotMail, setForgotMail] = useState("");
 
@@ -62,16 +66,11 @@ export default function () {
 	]);
 
 	return (
-		<div className={"w-full h-full flex justify-center items-center bg-mantle relative overflow-hidden"}>
-			{ /* Background blobs */ }
-			<div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-mauve/10 blur-[120px] rounded-full pointer-events-none" />
-			<div className="absolute bottom-[0%] right-[-5%] w-[35%] h-[35%] bg-blue/10 blur-[120px] rounded-full pointer-events-none" />
-			<div className="absolute top-[20%] right-[10%] w-[25%] h-[25%] bg-pink/5 blur-[100px] rounded-full pointer-events-none" />
-
-			<form onSubmit={e => e.preventDefault()} className={"relative z-10 w-full max-w-md mx-4"}>
-				<Card className={"flex flex-col items-center gap-6 !p-10"}>
+		<div className={"login-view w-full h-full flex justify-center bg-mantle relative overflow-y-auto"}>
+			<form onSubmit={(e) => { e.preventDefault(); login(); }} className={"relative z-10 w-full max-w-md mx-4 my-auto py-5"}>
+				<Card className={"flex flex-col items-center gap-5 p-6 sm:p-10"}>
 					{ /* Logo */ }
-					<div className={"w-full h-20 rounded-2xl overflow-hidden bg-logo flex items-center justify-center border border-surface-2/20 mb-2"}>
+					<div className={"w-48 h-16 rounded-2xl overflow-hidden bg-logo flex items-center justify-center border border-surface-2/20 mb-2"}>
 						<img alt={"HOLLYBIKE"} src={"/icon.png"} />
 					</div>
 
@@ -82,8 +81,9 @@ export default function () {
 
 					<div className={"flex flex-col gap-4 w-full"}>
 						<div className={"flex flex-col gap-1.5"}>
-							<label className={"text-sm font-medium text-subtext-1"}>Email</label>
+							<label className={"text-sm font-medium text-subtext-1"} htmlFor={"login-email"}>E-mail</label>
 							<Input
+								id={"login-email"}
 								type={"email"}
 								placeholder="votre@email.fr"
 								value={email}
@@ -91,9 +91,18 @@ export default function () {
 							/>
 						</div>
 						<div className={"flex flex-col gap-1.5"}>
-							<label className={"text-sm font-medium text-subtext-1"}>Mot de passe</label>
+							<label className={"text-sm font-medium text-subtext-1"} htmlFor={"login-password"}>Mot de passe</label>
 							<Input
-								type={"password"}
+								id={"login-password"} type={showPassword ? "text" : "password"}
+								rightIcon={
+									<button
+										type={"button"} className={"flex items-center justify-center h-full w-7"}
+										aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+										onClick={() => setShowPassword(value => !value)}
+									>
+										{ showPassword ? <EyeOff size={18}/> : <Eye size={18}/> }
+									</button>
+								}
 								placeholder="Votre mot de passe"
 								value={password}
 								onInput={e => setPassword(e.currentTarget.value)}
@@ -103,16 +112,14 @@ export default function () {
 
 					<Button
 						className={"w-full justify-center"}
-						onClick={() => {
-							login();
-						}}
+						type={"submit"}
 					>
 						Se connecter
 					</Button>
 
 					<button
 						className={"text-sm text-subtext-0 hover:text-blue transition-colors"}
-						onClick={() => setVisible(true)}
+						type={"button"} onClick={() => setVisible(true)}
 					>
 						Mot de passe oublié ?
 					</button>
@@ -120,7 +127,7 @@ export default function () {
 						className={"text-[11px] text-subtext-1/80 hover:text-subtext-0 transition-colors"}
 						to={"/privacy-policy"}
 					>
-						CGU et confidentialite
+						CGU et confidentialité
 					</Link>
 				</Card>
 			</form>

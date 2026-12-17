@@ -54,9 +54,11 @@ export function useApi<T>(
 	);
 
 	useEffect(() => {
+		let active = true;
 		api<T>(url, options).then((res) => {
-			setResult(res);
+			if (active) { setResult(res); }
 		});
+		return () => { active = false; };
 	}, [
 		url,
 		opt,

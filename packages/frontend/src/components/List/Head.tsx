@@ -47,16 +47,17 @@ export function Head(props: HeadProps) {
 				"text-xs uppercase tracking-widest text-subtext-1",
 				"whitespace-nowrap",
 				props.sortable && props.sort && props.setSortOrder && "cursor-pointer hover:text-text transition-colors",
-			)} onClick={onClick}
+			)}
+			aria-sort={props.sortable ? props.sort?.order === "asc" ? "ascending" : props.sort?.order === "desc" ? "descending" : "none" : undefined}
 			style={{ width: props.width ?? "auto" }}
 		>
-			<span className={"inline-flex items-center gap-1"}>
+			<button disabled={!props.sortable} onClick={onClick} className={"inline-flex items-center gap-1 text-left uppercase"}>
 				{ props.children }
 				{ props.sortable &&
 					( props.sort?.order === "asc" ?
 						<ChevronUp size={14} /> :
 						props.sort?.order === "desc" && <ChevronDown size={14} /> ) }
-			</span>
+			</button>
 		</th>
 	);
 }

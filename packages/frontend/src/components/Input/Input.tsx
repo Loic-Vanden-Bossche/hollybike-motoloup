@@ -25,6 +25,7 @@ interface InputProps {
 	value: string,
 	type?: keyof typeof inputTypes,
 	placeholder?: string,
+	id?: string,
 	className?: string,
 	leftIcon?: ComponentChildren
 	rightIcon?: ComponentChildren,
@@ -41,11 +42,13 @@ export const Input = forwardRef((props: InputProps, ref: ForwardedRef<HTMLDivEle
 				{ props.leftIcon }
 			</i> }
 		<input
+			id={props.id}
+			aria-label={props.id ? undefined : props.placeholder}
 			disabled={props.disabled === true}
 			onFocusIn={props.onFocusIn} onFocusOut={props.onFocusOut}
 			value={props.value} onInput={props.onInput} {...inputTypes[props.type ?? "text"]} placeholder={props.placeholder}
 			className={clsx(
-				"ui-control w-full px-3 py-2.5",
+				"ui-control min-w-0 w-full px-3 py-2.5",
 				"disabled:border-surface-2/20 disabled:bg-surface-1/20 disabled:text-subtext-0 disabled:cursor-not-allowed",
 				props.leftIcon && "border-l-0 rounded-l-none",
 				props.rightIcon && "border-r-0 rounded-r-none",

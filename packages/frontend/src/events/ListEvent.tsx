@@ -9,7 +9,7 @@ import {
 import { Cell } from "../components/List/Cell.tsx";
 import { TEvent } from "../types/TEvent.ts";
 import { Button } from "../components/Button/Button.tsx";
-import { ExternalLink } from "lucide-preact";
+import { Plus } from "lucide-preact";
 import { dateTimeToFrenchString } from "../components/Calendar/InputCalendar.tsx";
 import {
 	useEffect, useMemo,
@@ -20,7 +20,7 @@ import { TAssociation } from "../types/TAssociation.ts";
 import { useUser } from "../user/useUser.tsx";
 import { EUserScope } from "../types/EUserScope.ts";
 import { Card } from "../components/Card/Card.tsx";
-import { EEventStatusToString } from "../types/EEventStatus.ts";
+import { EventStatus } from "./EventStatus.tsx";
 
 export function ListEvent() {
 	const { id } = useParams();
@@ -71,10 +71,6 @@ export function ListEvent() {
 			<List
 				columns={[
 					{
-						name: "",
-						id: "",
-					},
-					{
 						name: "Nom",
 						id: "name",
 					},
@@ -109,11 +105,8 @@ export function ListEvent() {
 					},
 				]} filter={filter}
 				baseUrl={"/events"} line={(e: TEvent) => [
-					<Cell className={"cursor-pointer"} onClick={() => navigate(`/events/${e.id}`)}>
-						<ExternalLink size={16} />
-					</Cell>,
 					<Cell>
-						{ e.name }
+						<Link className={"record-link"} to={`/events/${e.id}`}>{ e.name }</Link>
 					</Cell>,
 					<Cell>
 						{ e.description }
@@ -125,7 +118,7 @@ export function ListEvent() {
 						{ e.end_date_time ? dateTimeToFrenchString(e.end_date_time, false) : "Jamais" }
 					</Cell>,
 					<Cell>
-						{ EEventStatusToString(e.status) }
+						<EventStatus status={e.status}/>
 					</Cell>,
 					<Cell>
 						<Link to={`/users/${e.owner.id}`}>
@@ -146,7 +139,7 @@ export function ListEvent() {
 				]}
 				action={
 					<Button onClick={() => navigate("/events/new")}>
-						Créer un événement
+						<Plus size={18}/>Créer un événement
 					</Button>
 				}
 			/>

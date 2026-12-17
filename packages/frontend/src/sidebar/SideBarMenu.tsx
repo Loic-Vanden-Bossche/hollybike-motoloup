@@ -8,7 +8,22 @@ import {
 } from "react-router-dom";
 import { ComponentChildren } from "preact";
 import { clsx } from "clsx";
+import {
+	Building2, CalendarDays, Flag, Mail, Route, Settings, User, Users,
+} from "lucide-preact";
+import { useUser } from "../user/useUser.tsx";
+import { EUserScope } from "../types/EUserScope.ts";
 import { useSideBar } from "./useSideBar.tsx";
+
+const icons = new Map([
+	["events", CalendarDays],
+	["users", Users],
+	["invitations", Mail],
+	["journeys", Route],
+	["reports", Flag],
+	["conf", Settings],
+	["account", User],
+]);
 
 interface SideBarMenuProps {
 	to: string,
@@ -20,9 +35,14 @@ interface SideBarMenuProps {
 export function SideBarMenu(props: SideBarMenuProps) {
 	const { setVisible } = useSideBar();
 	const location = useLocation();
-	const isActive = location.pathname === props.to;
+	const { user } = useUser();
+	const section = props.to.split("/").pop() ?? "";
+	const Icon = icons.get(section) ?? Building2;
+	const path = user?.scope === EUserScope.Root ? props.to : props.to.replace(/^\/associations\/\d+\//, "/");
+	const isActive = location.pathname === props.to || location.pathname === path ||
+		icons.has(section) && location.pathname.startsWith(`${path}/`);
 	const className = clsx(
-		"flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition-all font-medium",
+		"nav-entry flex items-center gap-2 px-2 py-2.5 rounded-xl text-sm transition-all font-medium",
 		isActive ?
 			"bg-surface-0/50 text-text border border-surface-2/30" :
 			"text-subtext-0 hover:bg-surface-0/40 hover:text-text",
@@ -36,7 +56,7 @@ export function SideBarMenu(props: SideBarMenuProps) {
 				className={className}
 				aria-disabled={"true"}
 			>
-				{ props.children }
+				<Icon size={17} className={"shrink-0"}/><span>{ props.children }</span>
 			</div>
 		);
 	}
@@ -44,10 +64,11 @@ export function SideBarMenu(props: SideBarMenuProps) {
 	return (
 		<Link
 			className={className}
+			aria-current={isActive ? "page" : undefined}
 			to={props.to}
 			onClick={() => setVisible(false)}
 		>
-			{ props.children }
+			<Icon size={17} className={"shrink-0"}/><span>{ props.children }</span>
 		</Link>
 	);
 }

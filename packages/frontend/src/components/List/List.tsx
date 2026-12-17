@@ -10,7 +10,10 @@ import {
 	useCallback,
 	useEffect, useMemo, useState,
 } from "preact/hooks";
-import { Search as SearchIcon } from "lucide-preact";
+import { ColumnLabel } from "./Cell.tsx";
+import {
+	Search as SearchIcon, SearchX,
+} from "lucide-preact";
 import { Input } from "../Input/Input.tsx";
 import { ComponentChildren } from "preact";
 import { TList } from "../../types/TList.ts";
@@ -48,6 +51,7 @@ export function List<T>(props: ListProps<T>) {
 	const setOrder = useCallback((col: string) => {
 		if (sort[col] !== undefined) {
 			return (order: "asc" | "desc" | "none") => {
+				setPage(0);
 				const tmp = { ...sort[col] };
 				tmp.order = order;
 				const res = { ...sort };
@@ -79,7 +83,7 @@ export function List<T>(props: ListProps<T>) {
 	}, [props.filter]);
 
 	const data = useApi<TList<T>>(
-		`${props.baseUrl}?page=${page}&per_page=${props.perPage ?? 10}&query=${search}${orderQuery}${filterQuery}`,
+		`${props.baseUrl}?page=${page}&per_page=${props.perPage ?? 10}&query=${encodeURIComponent(search)}${orderQuery}${filterQuery}`,
 		[
 			props.baseUrl,
 			props.perPage,
@@ -91,6 +95,11 @@ export function List<T>(props: ListProps<T>) {
 		{ if: props.if },
 	);
 
+	useEffect(() => {
+		const lastPage = Math.max(0, (data.data?.total_page ?? 1) - 1);
+		if (page > lastPage && data.data) { setPage(lastPage); }
+	}, [data.data, page]);
+
 	const onPageChange = useCallback((e: { currentTarget: HTMLInputElement }) => {
 		const p = parseInt(e.currentTarget.value);
 		if (!isNaN(p) && p > 0 && p <= (data.data?.total_page ?? 1)) {
@@ -99,14 +108,14 @@ export function List<T>(props: ListProps<T>) {
 	}, [setPage, data.data?.total_page]);
 
 	return (
-		<div className={"flex flex-col grow gap-6"}>
+		<div className={"ui-list flex flex-col grow min-w-0 gap-4"}>
 			{ /* Toolbar */ }
-			<div className={"flex flex-col sm:flex-row sm:items-center gap-3 justify-between"}>
+			<div className={"list-toolbar flex flex-wrap items-center gap-3 justify-between"}>
 				<Input
-					value={search} onInput={e => setSearch(e.currentTarget.value ?? "")}
+					value={search} onInput={(e) => { setPage(0); setSearch(e.currentTarget.value); }}
 					placeholder={"Rechercher..."} className={"w-full sm:w-72"} leftIcon={<SearchIcon size={16} />}
 				/>
-				<div className={"w-full sm:w-auto flex justify-end"}>
+				<div className={"list-actions flex justify-end"}>
 					{ props.action }
 				</div>
 			</div>
@@ -115,12 +124,12 @@ export function List<T>(props: ListProps<T>) {
 			{ /* Glass Table Container */ }
 			<div
 				className={clsx(
-					"relative overflow-hidden",
+					"list-panel relative overflow-hidden",
 					"ui-glass-panel",
 				)}
 			>
 				<div className={"overflow-x-auto"}>
-					<table className={"table-fixed min-w-[720px] md:min-w-full"}>
+					<table className={"w-full"}>
 						<thead>
 							<tr className={"border-b border-surface-1/20"}>
 								{ props.columns.map((c) => {
@@ -148,19 +157,27 @@ export function List<T>(props: ListProps<T>) {
 						<tbody className={"divide-y divide-surface-1/10"}>
 							{ data.data?.data?.map(d =>
 								<tr className={"group transition-colors hover:bg-surface-0/20"}>
-									{ props.line(d).filter((_, i) => props.columns[i]?.visible !== false) }
+									{ props.line(d).map((cell, i) => props.columns[i]?.visible !== false &&
+										<ColumnLabel.Provider value={props.columns[i]?.name ?? ""}>{ cell }</ColumnLabel.Provider>) }
 								</tr>) }
 						</tbody>
 					</table>
 				</div>
 
-				{ /* Pagination Footer */ }
+				{ !data.data?.data?.length &&
+					<div role={"status"} className={"flex flex-col items-center text-center gap-3 p-8 text-sm"}>
+						<SearchX className={"text-blue"} size={28}/>
+						{ data.status === 0 ? "Chargement…" : !data.data ? "Chargement impossible." :
+							search ? "Aucun résultat pour cette recherche." : "Aucun élément pour le moment." }
+						{ search && <button className={"ui-trigger px-3 py-2"} onClick={() => { setSearch(""); setPage(0); }}>Effacer la recherche</button> }
+					</div> }
+				{ (data.data?.total_page ?? 0) > 1 &&
 				<div className={"px-4 sm:px-6 py-4 border-t border-surface-1/30 bg-surface-0/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"}>
 					<p className={"text-sm text-subtext-1"}>
 						Page{ " " }
 						<input
 							className={"ui-control w-8 rounded-lg py-0.5 text-center"}
-							value={data.data?.total_page === 0 ? 0 : page + 1}
+							aria-label={"Page"} value={page + 1}
 							onInput={onPageChange}
 						/>
 						{ " " }sur <span className={"text-text font-medium"}>{ data.data?.total_page }</span>
@@ -192,7 +209,7 @@ export function List<T>(props: ListProps<T>) {
 							Suivant
 						</button>
 					</div>
-				</div>
+				</div> }
 			</div>
 		</div>
 	);

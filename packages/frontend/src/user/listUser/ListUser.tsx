@@ -14,7 +14,6 @@ import { TAssociation } from "../../types/TAssociation.ts";
 import {
 	useEffect, useMemo,
 } from "preact/hooks";
-import { ExternalLink } from "lucide-preact";
 import { equals } from "../../utils/equals.ts";
 import { Card } from "../../components/Card/Card.tsx";
 import { EUserStatusToString } from "../../types/EUserStatus.ts";
@@ -73,19 +72,14 @@ export function ListUser() {
 		<Card>
 			<List
 				line={(u: TUser) => [
-					<Cell><Link to={`/users/${u.id}`}><ExternalLink size={16} /></Link></Cell>,
 					<Cell>{ u.email }</Cell>,
-					<Cell>{ u.username }</Cell>,
+					<Cell><Link className={"record-link"} to={`/users/${u.id}`}>{ u.username }</Link></Cell>,
 					<Cell>{ EUserScopeToString(u.scope) }</Cell>,
 					<Cell>{ EUserStatusToString(u.status) }</Cell>,
-					<Cell>{ new Date(u.last_login).toLocaleString() }</Cell>,
+					<Cell>{ u.last_login ? new Date(u.last_login).toLocaleString("fr-FR") : "Jamais" }</Cell>,
 					<Cell><Link to={`/associations/${u.association.id}`}>{ u.association.name }</Link></Cell>,
 				]}
 				columns={[
-					{
-						name: "",
-						id: "",
-					},
 					{
 						name: "Mail",
 						id: "email",
@@ -96,7 +90,7 @@ export function ListUser() {
 						id: "username",
 					},
 					{
-						name: "Role",
+						name: "Rôle",
 						id: "scope",
 					},
 					{
@@ -104,7 +98,7 @@ export function ListUser() {
 						id: "status",
 					},
 					{
-						name: "Dernière Connexion",
+						name: "Dernière connexion",
 						id: "last_login",
 					},
 					{

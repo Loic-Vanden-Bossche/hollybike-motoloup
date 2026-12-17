@@ -133,7 +133,7 @@ export function EventJourney({
 
 	return (
 		<Card className={"space-y-4"}>
-			<h2 className={"text-xl font-bold"}>Itinéraire · { steps.length } étape(s)</h2>
+			<h2 className={"text-xl font-bold"}>Itinéraire{ steps.length > 0 && ` · ${steps.length} étape${steps.length > 1 ? "s" : ""}` }</h2>
 			{ steps.length === 0 && <p>Aucune étape prévue.</p> }
 			{ steps.map(step =>
 				<section key={step.id} className={"space-y-2 border-b border-surface-2 pb-4"}>

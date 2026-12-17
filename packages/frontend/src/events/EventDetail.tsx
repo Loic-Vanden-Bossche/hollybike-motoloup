@@ -1,4 +1,7 @@
 import {
+	Camera, Route, Users, Wallet, RefreshCw,
+} from "lucide-preact";
+import {
 	Navigate, useParams,
 } from "react-router-dom";
 import {
@@ -66,6 +69,7 @@ function EventPage({ id }: { id: string }) {
 	const editable = organizer || user?.scope === EUserScope.Root;
 	const finished = data.status === EEventStatus.Finished;
 	const stats = summary.data;
+	const km = (meters: number) => (meters / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 	const money = stats?.finances;
 	return (
 		<div className={"grid gap-6 w-full min-w-0"}>
@@ -73,22 +77,26 @@ function EventPage({ id }: { id: string }) {
 				{ failed && <p role={"alert"}>Actualisation impossible. Les informations affichées peuvent être anciennes.</p> }
 				<div className={"flex flex-wrap gap-3 justify-between items-center mb-3"}>
 					<h2 className={"text-xl font-bold"}>{ finished ? "Bilan de la sortie" : "Vue d’ensemble" }</h2>
-					<Button onClick={doReload}>Actualiser</Button>
+					<Button onClick={doReload}><RefreshCw size={16}/>Actualiser</Button>
 				</div>
 				{ stats ?
-					<div className={"grid gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
-						<p>{ stats.participants } inscrit(s) · { stats.completedRiders } avec trajet terminé</p>
-						<p>{ stats.steps } étape(s) · { stats.plannedMeters == null ? "Distance non renseignée" : `${(stats.plannedMeters / 1000).toFixed(1) } km prévus` }
-							{ stats.elevationGainMeters != null && ` · D+ ${Math.round(stats.elevationGainMeters)} m` }
-						</p>
-						<p>{ stats.photos } photo(s)</p>
-						{ stats.openRecordings > 0 && <p>{ stats.openRecordings } enregistrement(s) ouvert(s)</p> }
-						{ stats.recordedMeters != null && <p>{ (stats.recordedMeters / 1000).toFixed(1) } km cumulés</p> }
-						{ stats.recordedSeconds != null && <p>Durée cumulée · { Math.floor(stats.recordedSeconds / 3600) } h { Math.floor(stats.recordedSeconds / 60) % 60 } min { stats.recordedSeconds % 60 } s</p> }
+					<div className={"ride-stats"}>
+						<div><Users/><strong>{ stats.participants } inscrit{ stats.participants > 1 && "s" }</strong>
+							<span>{ stats.completedRiders } avec trajet terminé</span>
+							{ stats.openRecordings > 0 && <span>Enregistrements ouverts · { stats.openRecordings }</span> }
+						</div>
+						<div><Route/><strong>{ stats.steps } étape{ stats.steps > 1 && "s" }</strong>
+							<span>{ stats.plannedMeters == null ? "Distance non renseignée" : `${km(stats.plannedMeters)} km prévus` }
+								{ stats.elevationGainMeters != null && ` · D+ ${Math.round(stats.elevationGainMeters)} m` }
+							</span>
+							{ stats.recordedMeters != null && <span>{ km(stats.recordedMeters) } km cumulés</span> }
+							{ stats.recordedSeconds != null && <span>Durée cumulée · { Math.floor(stats.recordedSeconds / 3600) } h { Math.floor(stats.recordedSeconds / 60) % 60 } min { stats.recordedSeconds % 60 } s</span> }
+						</div>
+						<div><Camera/><strong>{ stats.photos } photo{ stats.photos > 1 && "s" }</strong><span>Galerie de la sortie</span></div>
 						{ money &&
-							<p>Dépenses · { euros(money.spent) }
-								{ money.budget != null && ` / ${euros(money.budget)} · Solde ${euros(money.budget - money.spent)}` }
-							</p> }
+							<div><Wallet/><strong>{ euros(money.spent) }</strong><span>Dépenses{ money.budget != null && ` sur ${euros(money.budget)}` }</span>
+								{ money.budget != null && <span>Solde · { euros(money.budget - money.spent) }</span> }
+							</div> }
 					</div> :
 					<p>{ summary.status === 0 ? "Chargement…" : "Bilan indisponible. Actualisez pour réessayer." }</p> }
 			</Card>

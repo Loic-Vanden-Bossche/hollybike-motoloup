@@ -1,3 +1,4 @@
+import { EventStatus } from "./EventStatus.tsx";
 import { useState } from "preact/hooks";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -7,9 +8,7 @@ import { Card } from "../components/Card/Card.tsx";
 import { api } from "../utils/useApi.ts";
 import { TEvent } from "../types/TEvent.ts";
 import { TEventSummary } from "../types/TEventDetail.ts";
-import {
-	EEventStatus, EEventStatusToString,
-} from "../types/EEventStatus.ts";
+import { EEventStatus } from "../types/EEventStatus.ts";
 import {
 	cents, euros, instant, localMinute,
 } from "./eventValues.ts";
@@ -70,7 +69,7 @@ export function EventInfo({
 					form.name,
 					start.toLocaleString("fr-FR"),
 					end?.toLocaleString("fr-FR") ?? "Fin non précisée",
-					steps ? `${steps} étape(s)` : "Aucun itinéraire",
+					steps ? `${steps} étape${steps > 1 ? "s" : ""}` : "Aucun itinéraire",
 					budget == null ? "Budget non renseigné" : euros(budget),
 					form.description.trim() || "Description non renseignée",
 				];
@@ -128,7 +127,7 @@ export function EventInfo({
 	const input = "ui-control w-full min-w-0 px-3 py-2.5";
 	return (
 		<Card>
-			<h2 className={"text-xl font-bold mb-4"}>Sortie · { EEventStatusToString(event.status) }</h2>
+			<h2 className={"text-xl font-bold mb-4"}>Sortie <EventStatus status={event.status}/></h2>
 			<fieldset disabled={busy || !editable} className={"grid gap-4 sm:grid-cols-2 min-w-0"}>
 				<label>Nom<input className={input} value={form.name} maxLength={100} onInput={e => update("name", e.currentTarget.value)}/></label>
 				<label>Budget (€)<input className={input} inputMode={"decimal"} value={form.budget} onInput={e => update("budget", e.currentTarget.value)}/></label>

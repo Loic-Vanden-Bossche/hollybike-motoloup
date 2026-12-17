@@ -1,0 +1,173 @@
+/* Shared depth and contrast for Latte and Mocha. */
+main {
+	color-scheme: light;
+	--glass: rgba(255,255,255,.62);
+	--edge: rgba(76,79,105,.13);
+	--ink: #30344f;
+	--action: #174fc5;
+	--lift: 0 10px 32px rgba(39,44,82,.07), 0 1px 3px rgba(39,44,82,.04);
+}
+main.dark {
+	color-scheme: dark;
+	--glass: rgba(var(--color-base),.78);
+	--edge: rgba(205,214,244,.14);
+	--ink: #e6ebff;
+	--action: #a4c7ff;
+	--lift: 0 10px 32px rgba(0,0,0,.18);
+}
+main :is(h1,h2,h3) { color: var(--ink); letter-spacing: -.025em; font-weight: 720; }
+main .ui-glass-panel, main .ui-popover-panel {
+	background: linear-gradient(125deg, rgba(var(--color-blue),.035), transparent 60%), var(--glass);
+	border-color: var(--edge);
+	box-shadow: var(--lift);
+}
+main .ui-popover-panel { background-color: rgb(var(--color-base)); }
+main .ui-control:not(.ui-control-disabled) { background-color: rgba(var(--color-base),.65); border-color: var(--edge); }
+main .ui-control::placeholder { color: rgb(var(--color-subtext-0)); }
+main .ui-control:focus-visible { border-color: var(--action); box-shadow: 0 0 0 3px rgba(var(--color-blue),.15); }
+main :is(a,button,[tabindex]):focus-visible { outline: 2px solid var(--action); outline-offset: -2px; }
+main :is(a,button:enabled) { cursor: pointer; }
+main .ui-button.bg-blue {
+	background: linear-gradient(115deg,#245de0,#4747cb);
+	color: white;
+	border-color: transparent;
+	box-shadow: 0 5px 14px rgba(44,78,206,.2);
+}
+main.dark .ui-button.bg-blue { background: linear-gradient(115deg,#89b4fa,#b4befe); color: #11111b; }
+main .nav-entry { min-height: 44px; overflow-wrap: anywhere; color: rgb(var(--color-subtext-1)); }
+main .nav-entry[aria-current] {
+	color: var(--action);
+	background: rgba(var(--color-blue),.1);
+	border-color: rgba(var(--color-blue),.18);
+	font-weight: 650;
+}
+.login-view {
+	background-image: radial-gradient(ellipse at 75% 90%,rgba(var(--color-teal),.16),transparent 52%),
+		radial-gradient(ellipse at 20% 5%,rgba(var(--color-blue),.14),transparent 58%);
+}
+.login-view .ui-glass-panel { padding: clamp(1.25rem,6vw,2.5rem); }
+.ui-list { container-type: inline-size; }
+main .list-panel { background: rgba(var(--color-base),.44); box-shadow: none; border-radius: 1rem; }
+.list-panel :is(th,td) {
+	padding: .9rem .75rem;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.list-panel th { overflow-wrap: normal; font-size: .69rem; letter-spacing: .065em; background: rgba(var(--color-surface-0),.38); }
+.list-panel td { font-variant-numeric: tabular-nums; }
+.list-panel td a { color: var(--action); }
+.list-panel td a:hover { text-decoration: underline; }
+.record-link { font-weight: 680; }
+.ride-status {
+	--tone: var(--color-subtext-1);
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	vertical-align: middle;
+	white-space: nowrap;
+	font: 650 .77rem/1.5 "Inter Variable",Arial,sans-serif;
+	letter-spacing: 0;
+	padding: .23rem .6rem;
+	border-radius: 99px;
+	color: color-mix(in srgb, rgb(var(--tone)), var(--ink) 35%);
+	background: rgba(var(--tone),.12);
+}
+.ride-status::before { content: ""; height: .45rem; width: .45rem; border-radius: 50%; background: rgb(var(--tone)); }
+.ride-status[data-status="Now"] { --tone: var(--color-teal); }
+.ride-status[data-status="Scheduled"] { --tone: var(--color-blue); }
+.ride-status[data-status="Cancelled"] { --tone: var(--color-red); }
+.ride-status[data-status="Finished"] { --tone: var(--color-mauve); }
+.ride-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr)); gap: .75rem; }
+.ride-stats > :is(div,a) {
+	--tone: var(--color-blue);
+	display: flex;
+	flex-direction: column;
+	align-items: start;
+	gap: .22rem;
+	padding: 1rem;
+	background: linear-gradient(130deg,rgba(var(--tone),.1),rgba(var(--tone),.025));
+	border: 1px solid rgba(var(--tone),.17);
+	border-radius: 1rem;
+	overflow-wrap: anywhere;
+}
+.ride-stats > :nth-child(2) { --tone: var(--color-teal); }
+.ride-stats > :nth-child(3) { --tone: var(--color-mauve); }
+.ride-stats > :nth-child(4) { --tone: var(--color-peach); }
+.ride-stats svg { color: rgb(var(--tone)); margin-bottom: .35rem; }
+.ride-stats strong { color: var(--ink); font-size: 1.15rem; }
+.ride-stats span { font-size: .82rem; }
+@container (max-width: 46rem) {
+	main .list-panel { background: transparent; border: 0; border-radius: 0; }
+	.list-panel :is(table,tbody) { display: block; }
+	.list-panel thead { display: flex; flex-wrap: wrap; gap: .5rem; }
+	.list-panel thead tr { display: contents; }
+	.list-panel th { display: none; }
+	.list-panel th[aria-sort] { display: block; border-radius: .6rem; padding: .5rem; margin-bottom: .6rem; }
+	.list-panel tbody tr {
+		display: grid;
+		gap: .45rem;
+		background-color: rgba(var(--color-base),.6);
+		padding: 1rem;
+		border: 1px solid var(--edge);
+		border-radius: 1rem;
+		margin-bottom: .7rem;
+	}
+	.list-panel tr td { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; padding: 0; }
+	.list-panel tr td:empty { display: none; }
+	.list-panel td:not([data-label=""])::before {
+		content: attr(data-label);
+		font-size: .78rem;
+		color: rgb(var(--color-subtext-1));
+		flex: 1 0 32%;
+	}
+	.list-panel td:has(.record-link)::before { display: none; }
+	.record-link { font-size: 1.05rem; }
+	.list-toolbar > div { width: 100%; }
+	.list-actions:empty { display: none; }
+	.list-actions > button:only-child { width: 100%; }
+}
+@keyframes rise-in {
+	from { opacity: 0; translate: 0 9px; }
+	to { opacity: 1; translate: 0 0; }
+}
+@keyframes live-ring { 70%,100% { box-shadow: 0 0 0 6px rgba(var(--tone),0); } 0% { box-shadow: 0 0 0 0 rgba(var(--tone),.42); } }
+@media (prefers-reduced-motion: no-preference) {
+	.ui-glass-panel:not(aside), .ui-popover-panel, .list-panel tbody tr, .ride-stats > :is(div,a) {
+		animation: rise-in .38s cubic-bezier(.2,.8,.2,1) backwards;
+	}
+	:is(.list-panel tbody,.ride-stats) > :nth-child(2) { animation-delay: 50ms; }
+	:is(.list-panel tbody,.ride-stats) > :nth-child(3) { animation-delay: 100ms; }
+	:is(.list-panel tbody,.ride-stats) > :nth-child(n+4) { animation-delay: 150ms; }
+	.ride-status[data-status="Now"]::before { animation: live-ring 1.8s 2; }
+	.nav-entry svg, .ui-button svg, .ui-button { transition: transform .24s ease, box-shadow .24s ease; }
+	@media (hover: hover) {
+		.nav-entry:hover svg { transform: translateX(2px) rotate(-6deg); }
+		.ui-button:enabled:hover { transform: translateY(-2px); }
+		.ui-button:enabled:hover svg { transform: rotate(12deg); }
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		scroll-behavior: auto !important;
+		animation-duration: .01ms !important;
+		animation-delay: 0s !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: .01ms !important;
+	}
+}
+.dashboard-links > a {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	gap: 0 .85rem;
+}
+.dashboard-links > a svg { grid-row: span 2; margin: 0; }
+.dashboard-links > a strong { font-size: 1.6rem; line-height: 1.2; }
+@media (prefers-reduced-motion: no-preference) {
+	.dashboard-links > a { transition: transform .24s ease; animation: rise-in .45s backwards; }
+	.dashboard-links > a:hover { transform: translateY(-3px); }
+}
+@media (max-width: 600px) {
+	.dashboard-links, .ride-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+	.ride-stats > :is(div,a) { display: flex; padding: .8rem; }
+}

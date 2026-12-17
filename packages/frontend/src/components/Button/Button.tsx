@@ -7,7 +7,7 @@ import { clsx } from "clsx";
 import { useMemo } from "preact/hooks";
 
 export interface ButtonProps {
-	onClick: (e: MouseEvent) => void,
+	onClick?: (e: MouseEvent) => void,
 	children: ComponentChildren,
 	className?: string,
 	type?: "button" | "submit" | "reset",
@@ -24,7 +24,7 @@ export function Button(props: ButtonProps) {
 			onClick={props.onClick}
 			className={
 				clsx(
-					"flex h-11 items-center justify-center gap-2 px-5 rounded-xl font-semibold text-sm border transition-all",
+					"ui-button flex min-h-11 py-2 items-center justify-center gap-2 px-5 rounded-xl font-semibold text-sm border transition-all",
 					"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/30",
 					props.className,
 					disabled ?
