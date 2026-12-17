@@ -1,13 +1,44 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/theme/widgets/month_trail_painter.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The decorative switchbacks from the web dashboard. Keep separate from GPS data.
 class RideTrail extends StatelessWidget {
-  const RideTrail({super.key});
+  final int? month;
+  final ValueListenable<double>? distance;
+  final Animation<double> reveal;
+
+  const RideTrail({super.key})
+    : month = null,
+      distance = null,
+      reveal = kAlwaysCompleteAnimation;
+
+  const RideTrail.month({
+    super.key,
+    required int this.month,
+    required ValueListenable<double> this.distance,
+    required this.reveal,
+  }) : assert(month >= 1 && month <= 12);
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (month case final int month) {
+      return IgnorePointer(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            size: const Size(540, 190),
+            painter: MonthTrailPainter(
+              scheme: scheme,
+              month: month,
+              distance: distance!,
+              reveal: reveal,
+            ),
+          ),
+        ),
+      );
+    }
     return IgnorePointer(
       child: RepaintBoundary(
         child: TweenAnimationBuilder<double>(

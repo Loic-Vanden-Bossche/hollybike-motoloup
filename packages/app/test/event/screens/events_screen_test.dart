@@ -13,6 +13,8 @@ import 'package:hollybike/event/services/event/event_api.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
+import 'package:hollybike/theme/widgets/ride_trail.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -127,6 +129,73 @@ void main() {
       participantsCount: 9,
       distance: 124500,
     );
+    for (final reduced in [false, true]) {
+      testWidgets(
+        'Tracé continu de décembre à janvier · mouvement réduit $reduced',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 812);
+          addTearDown(tester.view.reset);
+          final scroll = ScrollController();
+          addTearDown(scroll.dispose);
+          final year = DateTime.now().year + 1;
+          final months = [12, 12, 13, 13, 14, 15, 16, 17];
+          final events = [
+            for (final (id, m) in months.indexed)
+              demo.copyWith(id: id, startDate: DateTime(year, m, id + 1)),
+          ];
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: HollyTheme.dark,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(390, 812),
+                  disableAnimations: reduced,
+                ),
+                child: Scaffold(
+                  body: BlocProvider<MyPositionBloc>.value(
+                    value: _Position(),
+                    child: EventsSectionsList(
+                      controller: scroll,
+                      hasMore: false,
+                      events: events,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          Finder header(int m) =>
+              find.byWidgetPredicate((w) => w is RideTrail && w.month == m);
+          double distance(int m) =>
+              tester.widget<RideTrail>(header(m)).distance!.value;
+          final origin = tester.getCenter(header(12)).dy;
+          final january = tester.getCenter(header(1)).dy - origin;
+          final preview = distance(1);
+          final start = distance(12);
+          expect(preview, isNot(start));
+          Future<void> jump(double offset) async {
+            scroll.jumpTo(offset);
+            await tester.pumpAndSettle();
+          }
+
+          await jump(80);
+          expect(tester.getCenter(header(12)).dy, closeTo(origin, .1));
+          expect(distance(12), reduced ? start : greaterThan(start));
+          await jump(january);
+          expect(tester.getCenter(header(1)).dy, closeTo(origin, .1));
+          expect(distance(1), reduced ? preview : closeTo(distance(12), .1));
+          await jump(january + 110);
+          expect(distance(1), reduced ? preview : greaterThan(january));
+          expect(header(2), findsOneWidget);
+          await jump(0);
+          expect(distance(12), start);
+          expect(distance(1), closeTo(preview, .1));
+          expect(tester.widget<RideTrail>(header(12)).reveal.value, 1);
+        },
+      );
+    }
     exerciseGlobalTabs(
       [demo],
       [

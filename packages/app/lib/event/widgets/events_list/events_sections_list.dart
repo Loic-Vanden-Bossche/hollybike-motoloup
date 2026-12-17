@@ -49,7 +49,12 @@ class EventsSectionsList extends StatefulWidget {
 }
 
 class _EventsSectionsListState extends State<EventsSectionsList>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  // Share the reveal so a recycled header never starts drawing from zero.
+  late final _trail = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+  );
   late final _entrance = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 330),
@@ -59,10 +64,12 @@ class _EventsSectionsListState extends State<EventsSectionsList>
   void initState() {
     super.initState();
     _entrance.forward();
+    _trail.forward();
   }
 
   @override
   void dispose() {
+    _trail.dispose();
     _entrance.dispose();
     super.dispose();
   }
@@ -74,7 +81,6 @@ class _EventsSectionsListState extends State<EventsSectionsList>
     final sections = getEventSections(widget.events);
     // Stagger the initial viewport only. Recycled cards must be visible immediately.
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final scheme = Theme.of(context).colorScheme;
 
     // Scaffold already includes the app bar in padding.top. On a profile
     // the tabs take that role and their extent changes as the banner folds.
@@ -109,22 +115,11 @@ class _EventsSectionsListState extends State<EventsSectionsList>
         ...sections.map(
           (section) => SliverMainAxisGroup(
             slivers: [
-              SliverPersistentHeader(
-                pinned: true,
-                delegate: GlassSectionHeaderDelegate(
-                  title: section.title,
-                  colorScheme: scheme,
-                  height: _kMonthHeaderHeight,
-                  trailing: section == sections.first
-                      ? const SizedBox(
-                          width: 144,
-                          child: AspectRatio(
-                            aspectRatio: 540 / 170,
-                            child: RideTrail(),
-                          ),
-                        )
-                      : null,
-                ),
+              _MonthHeader(
+                title: section.title,
+                month: section.events.first.startDate.toLocal().month,
+                pinnedInset: () => tabs?.layoutExtent ?? topInset,
+                reveal: reduced ? kAlwaysCompleteAnimation : _trail,
               ),
               SliverList(
                 delegate: SliverChildBuilderDelegate((context, index) {
@@ -213,6 +208,71 @@ class _EventsSectionsListState extends State<EventsSectionsList>
   ) {
     context.router.push(
       EventDetailsRoute(event: event, animate: true, uniqueKey: uniqueKey),
+    );
+  }
+}
+
+class _MonthHeader extends StatefulWidget {
+  final String title;
+  final int month;
+  final double Function() pinnedInset;
+  final Animation<double> reveal;
+
+  const _MonthHeader({
+    required this.title,
+    required this.month,
+    required this.pinnedInset,
+    required this.reveal,
+  });
+
+  @override
+  State<_MonthHeader> createState() => _MonthHeaderState();
+}
+
+class _MonthHeaderState extends State<_MonthHeader> {
+  final _distance = ValueNotifier(0.0);
+
+  @override
+  void dispose() {
+    _distance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final header = SliverPersistentHeader(
+      pinned: true,
+      delegate: GlassSectionHeaderDelegate(
+        title: widget.title,
+        colorScheme: Theme.of(context).colorScheme,
+        height: _kMonthHeaderHeight,
+        trailing: SizedBox(
+          width: 144,
+          child: AspectRatio(
+            aspectRatio: 540 / 170,
+            child: RideTrail.month(
+              month: widget.month,
+              distance: _distance,
+              reveal: widget.reveal,
+            ),
+          ),
+        ),
+      ),
+    );
+    // Repaint just the illustration. Reuse the glass header and its label
+    // while the list moves, even when a profile banner changes height.
+    final position = Scrollable.of(context, axis: Axis.vertical).position;
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final scroll = position.pixels.clamp(0.0, double.infinity);
+        final start = constraints.precedingScrollExtent - widget.pinnedInset();
+        // Preview the bends ahead, converging on the same road position as
+        // the outgoing month at the pinning point. Never assume card heights.
+        final ahead = (start - scroll).clamp(0.0, double.infinity);
+        _distance.value = reduced ? widget.month * 100.0 : scroll + ahead * .58;
+        return header;
+      },
     );
   }
 }
