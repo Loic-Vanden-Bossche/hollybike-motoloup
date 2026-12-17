@@ -52,12 +52,9 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create:
-          (context) => EditProfileBloc(
-            profileRepository: RepositoryProvider.of<ProfileRepository>(
-              context,
-            ),
-          ),
+      create: (context) => EditProfileBloc(
+        profileRepository: RepositoryProvider.of<ProfileRepository>(context),
+      ),
       child: Builder(
         builder: (blocContext) {
           return BlocConsumer<EditProfileBloc, EditProfileState>(
@@ -138,8 +135,9 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
                           fontSize: 14,
                           fontVariations: const [FontVariation.weight(500)],
                         ),
-                        onEditingComplete:
-                            isLoading ? null : () => _onSubmit(blocContext),
+                        onEditingComplete: isLoading
+                            ? null
+                            : () => _onSubmit(blocContext),
                         validator: _emailValidator,
                         decoration: buildGlassInputDecoration(
                           context,
@@ -155,84 +153,13 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
                   ),
                 ),
                 actions: [
-                  // Cancel — ghost pill
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(50),
-                        border: Border.all(
-                          color: scheme.onPrimary.withValues(alpha: 0.12),
-                          width: 1,
-                        ),
-                      ),
-                      child: Text(
-                        'Annuler',
-                        style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.65),
-                          fontSize: 13,
-                          fontVariations: const [FontVariation.weight(600)],
-                        ),
-                      ),
-                    ),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Annuler'),
                   ),
-                  // Submit — teal pill with inline loading
-                  GestureDetector(
-                    onTap: isLoading ? null : () => _onSubmit(blocContext),
-                    child: AnimatedOpacity(
-                      opacity: isLoading ? 0.6 : 1.0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 9,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.secondary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(50),
-                          border: Border.all(
-                            color: scheme.secondary.withValues(alpha: 0.40),
-                            width: 1,
-                          ),
-                        ),
-                        child:
-                            isLoading
-                                ? SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    color: scheme.secondary,
-                                    strokeWidth: 1.8,
-                                  ),
-                                )
-                                : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.send_rounded,
-                                      size: 14,
-                                      color: scheme.secondary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Envoyer',
-                                      style: TextStyle(
-                                        color: scheme.secondary,
-                                        fontSize: 13,
-                                        fontVariations: const [
-                                          FontVariation.weight(650),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                      ),
-                    ),
+                  FilledButton(
+                    onPressed: isLoading ? null : () => _onSubmit(blocContext),
+                    child: Text(isLoading ? 'Envoi…' : 'Envoyer'),
                   ),
                 ],
               );
@@ -254,9 +181,8 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
     if (inputText == null || inputText.isEmpty) {
       return "Ce champ ne peut pas être vide.";
     }
-    if (!RegExp(
-      r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$",
-    ).hasMatch(inputText)) {
+    if (!RegExp(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
+        .hasMatch(inputText)) {
       return "Adresse email invalide.";
     }
     return null;

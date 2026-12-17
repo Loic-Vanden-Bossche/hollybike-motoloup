@@ -140,3 +140,30 @@ class _Contours extends CustomPainter {
   @override
   bool shouldRepaint(_Contours oldDelegate) => color != oldDelegate.color;
 }
+
+class AuthPanel extends StatelessWidget {
+  final Widget child;
+  const AuthPanel({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 448),
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        color: scheme.primaryContainer.withValues(alpha: .92),
+        border: Border.all(color: scheme.onPrimary.withValues(alpha: .13)),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.surface.withValues(alpha: .28),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
+}

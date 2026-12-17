@@ -212,7 +212,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
       style: TextStyle(
         color: scheme.onPrimary,
         fontVariations: const [FontVariation.weight(700)],
-        fontSize: 15,
+        fontSize: 16,
         height: 1.15,
       ),
     );
@@ -253,13 +253,14 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
     final day = getMinimalDay(date);
     final dayNum = date.day.toString();
 
+    final scheme = Theme.of(context).colorScheme;
     final badgeContent = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        color: Colors.black.withValues(alpha: 0.35),
+        color: scheme.primaryContainer.withValues(alpha: .96),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.15),
+          color: scheme.secondary.withValues(alpha: .18),
           width: 1,
         ),
       ),
@@ -267,21 +268,21 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            day,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 9,
-              fontVariations: [FontVariation.weight(700)],
+            day.toUpperCase(),
+            style: TextStyle(
+              color: scheme.secondary,
+              fontSize: 10,
+              fontVariations: const [FontVariation.weight(700)],
               letterSpacing: 0.5,
               decoration: TextDecoration.none,
             ),
           ),
           Text(
             dayNum,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontVariations: [FontVariation.weight(800)],
+            style: TextStyle(
+              color: scheme.onPrimary,
+              fontSize: 18,
+              fontVariations: const [FontVariation.weight(800)],
               height: 1.1,
               decoration: TextDecoration.none,
             ),

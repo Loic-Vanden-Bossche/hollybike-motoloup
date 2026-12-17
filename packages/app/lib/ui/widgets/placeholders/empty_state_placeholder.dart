@@ -56,20 +56,8 @@ class EmptyStatePlaceholder extends StatelessWidget {
           ],
           if (hasAction) ...[
             const SizedBox(height: 16),
-            FilledButton.tonalIcon(
+            FilledButton.icon(
               onPressed: onAction,
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.secondary.withValues(alpha: .14),
-                foregroundColor: scheme.brightness == Brightness.dark
-                    ? scheme.secondary
-                    : scheme.onPrimary,
-                minimumSize: const Size(48, 48),
-                textStyle: Theme.of(context).textTheme.titleSmall,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-              ),
               icon: Icon(actionIcon, size: 18),
               label: Text(actionLabel!, textAlign: TextAlign.center),
             ),

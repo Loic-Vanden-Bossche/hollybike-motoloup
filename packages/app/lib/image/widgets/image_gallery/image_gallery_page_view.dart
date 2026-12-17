@@ -78,7 +78,10 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
     final currentImage = this.currentImage;
 
     if (currentImage == null) {
-      return Container(color: Colors.black);
+      return Scaffold(
+        appBar: AppBar(title: const Text('Galerie')),
+        body: const Center(child: Text('Photo indisponible')),
+      );
     }
 
     return BlocListener<EventImageDetailsBloc, EventImageDetailsState>(
@@ -101,6 +104,7 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
               modalOpened: modalOpened,
               backgroundColor: Colors.transparent,
               appBarOpacity: _currentControlsOpacity,
+              positionLabel: '${currentPage + 1} / ${widget.images.length}',
               onStatusChanged: (opened) {
                 safeSetState(() {
                   modalOpened = opened;
@@ -127,64 +131,62 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
                   }
                 },
                 controller: controller,
-                physics:
-                    isZoomed || modalOpened || _isDraggingToClose
-                        ? const NeverScrollableScrollPhysics()
-                        : const AlwaysScrollableScrollPhysics(),
+                physics: isZoomed || modalOpened || _isDraggingToClose
+                    ? const NeverScrollableScrollPhysics()
+                    : const AlwaysScrollableScrollPhysics(),
                 itemCount: widget.images.length,
                 itemBuilder: (context, index) {
                   final image = widget.images[index];
 
-                  final hero =
-                      index == currentPage
-                          ? PhotoViewHeroAttributes(
-                            tag: 'event_image_${image.id}',
-                            flightShuttleBuilder: (
-                              flightContext,
-                              animation,
-                              direction,
-                              fromContext,
-                              toContext,
-                            ) {
-                              final child = Image(
-                                image: CachedNetworkImageProvider(
-                                  image.url,
-                                  cacheKey: image.key,
-                                ),
-                                fit: BoxFit.cover,
-                              );
-
-                              if (direction == HeroFlightDirection.pop) {
-                                return ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: child,
+                  final hero = index == currentPage
+                      ? PhotoViewHeroAttributes(
+                          tag: 'event_image_${image.id}',
+                          flightShuttleBuilder:
+                              (
+                                flightContext,
+                                animation,
+                                direction,
+                                fromContext,
+                                toContext,
+                              ) {
+                                final child = Image(
+                                  image: CachedNetworkImageProvider(
+                                    image.url,
+                                    cacheKey: image.key,
+                                  ),
+                                  fit: BoxFit.cover,
                                 );
-                              }
 
-                              return child;
-                            },
-                          )
-                          : null;
+                                if (direction == HeroFlightDirection.pop) {
+                                  return ClipRRect(
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: child,
+                                  );
+                                }
+
+                                return child;
+                              },
+                        )
+                      : null;
 
                   return AnimatedContainer(
                     duration: Duration(
                       milliseconds: _isDraggingToClose ? 0 : 180,
                     ),
                     curve: Curves.easeOut,
-                    transform:
-                        Matrix4.identity()
-                          ..translateByDouble(
-                            index == currentPage ? _dragOffset.dx : 0.0,
-                            index == currentPage ? _dragOffset.dy : 0.0,
-                            0.0,
-                            1.0,
-                          )
-                          ..scaleByDouble(
-                            index == currentPage ? _currentDragScale : 1.0,
-                            index == currentPage ? _currentDragScale : 1.0,
-                            1.0,
-                            1.0,
-                          ),
+                    transform: Matrix4.identity()
+                      ..translateByDouble(
+                        index == currentPage ? _dragOffset.dx : 0.0,
+                        index == currentPage ? _dragOffset.dy : 0.0,
+                        0.0,
+                        1.0,
+                      )
+                      ..scaleByDouble(
+                        index == currentPage ? _currentDragScale : 1.0,
+                        index == currentPage ? _currentDragScale : 1.0,
+                        1.0,
+                        1.0,
+                      ),
                     transformAlignment: Alignment.center,
                     child: PhotoView(
                       initialScale: PhotoViewComputedScale.contained,

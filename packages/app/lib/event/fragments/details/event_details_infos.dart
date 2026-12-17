@@ -2,7 +2,6 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,40 +55,37 @@ class EventDetailsInfos extends StatelessWidget {
                 EventStatusFeed(eventDetails: eventDetails),
                 const SizedBox(height: 16),
 
-                if (event.status == EventStatusState.finished || event.status == EventStatusState.now)
+                if (event.status == EventStatusState.finished ||
+                    event.status == EventStatusState.now)
                   EventSummaryCard(details: eventDetails),
 
                 // ── PARTICIPANTS ─────────────────────────────────────
                 _sectionLabel(context, 'PARTICIPANTS'),
                 const SizedBox(height: 8),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
                   children: [
-                    Expanded(
-                      child: EventParticipationsPreview(
-                        event: event,
-                        previewParticipants: previewParticipants,
-                        previewParticipantsCount: previewParticipantsCount,
-                        onTap: () {
-                          Timer(const Duration(milliseconds: 100), () {
-                            context.router.push(
-                              EventParticipationsRoute(
-                                eventDetails: eventDetails,
-                                participationPreview: previewParticipants,
-                                eventDetailsBloc:
-                                    context.read<EventDetailsBloc>(),
-                              ),
-                            );
-                          });
-                        },
+                    EventParticipationsPreview(
+                      event: event,
+                      previewParticipants: previewParticipants,
+                      previewParticipantsCount: previewParticipantsCount,
+                      onTap: () => context.router.push(
+                        EventParticipationsRoute(
+                          eventDetails: eventDetails,
+                          participationPreview: previewParticipants,
+                          eventDetailsBloc: context.read<EventDetailsBloc>(),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    EventJoinButton(
-                      isJoined: eventDetails.isParticipating,
-                      canJoin: eventDetails.canJoin,
-                      onJoin: _onJoin,
-                    ),
+                    if (eventDetails.isParticipating || eventDetails.canJoin)
+                      EventJoinButton(
+                        isJoined: eventDetails.isParticipating,
+                        canJoin: eventDetails.canJoin,
+                        onJoin: _onJoin,
+                      ),
                   ],
                 ),
 
@@ -100,14 +96,19 @@ class EventDetailsInfos extends StatelessWidget {
                 // ── ITINÉRAIRE ───────────────────────────────────────
                 if (eventDetails.journeySteps.isNotEmpty ||
                     eventDetails.canEditJourney ||
-                    (eventDetails.callerParticipation?.stepJourneys.isNotEmpty ?? false)) ...[
+                    (eventDetails
+                            .callerParticipation
+                            ?.stepJourneys
+                            .isNotEmpty ??
+                        false)) ...[
                   const SizedBox(height: 20),
                   BlocProvider<EventJourneyBloc>(
                     create: (context) => EventJourneyBloc(
                       journeyRepository:
                           RepositoryProvider.of<JourneyRepository>(context),
-                      eventRepository:
-                          RepositoryProvider.of<EventRepository>(context),
+                      eventRepository: RepositoryProvider.of<EventRepository>(
+                        context,
+                      ),
                     ),
                     child: JourneyTimeline(
                       eventDetails: eventDetails,

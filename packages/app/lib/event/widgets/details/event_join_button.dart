@@ -57,47 +57,8 @@ class EventJoinButton extends StatelessWidget {
     );
   }
 
-  Widget _buildJoinButton(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return GestureDetector(
-      onTap: () => onJoin(context),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(50),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(50),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                scheme.secondary.withValues(alpha: 0.85),
-                scheme.secondary.withValues(alpha: 0.65),
-              ],
-            ),
-            border: Border.all(
-              color: scheme.secondary.withValues(alpha: 0.45),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.secondary.withValues(alpha: 0.28),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Text(
-            'Rejoindre',
-            style: TextStyle(
-              color: scheme.surface,
-              fontSize: 12,
-              fontVariations: const [FontVariation.weight(700)],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildJoinButton(BuildContext context) => FilledButton(
+    onPressed: () => onJoin(context),
+    child: const Text('Rejoindre'),
+  );
 }

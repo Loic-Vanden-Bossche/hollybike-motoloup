@@ -1,3 +1,9 @@
+import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/app/app_router.dart';
+import 'package:hollybike/event/widgets/details/event_join_button.dart';
+import 'package:hollybike/search/widgets/search_placeholder/initial_search_placeholder.dart';
+import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
@@ -45,6 +51,7 @@ void main() {
         (c.secondary, c.primary),
         (c.secondary, c.primaryContainer),
         (c.onSecondary, c.secondary),
+        (c.onCopper, c.copper),
         (c.error, c.primaryContainer),
       ]) {
         final a = ink.computeLuminance() + .05;
@@ -164,4 +171,133 @@ void main() {
     await tester.pumpAndSettle();
     expect(active(), Brightness.light);
   });
+
+  for (final (theme, name) in [
+    (HollyTheme.light, 'day'),
+    (HollyTheme.dark, 'night'),
+  ]) {
+    testWidgets('Inscription par invitation et consentement · $name', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 950);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bloc = ThemeBloc(null);
+      addTearDown(bloc.close);
+      final router = AppRouter(authPersistence: _Persistence());
+      addTearDown(router.dispose);
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<AuthBloc>.value(value: _Auth()),
+              BlocProvider<ThemeBloc>.value(value: bloc),
+            ],
+            child: MaterialApp.router(
+              debugShowCheckedModeBanner: false,
+              theme: theme,
+              routerConfig: router.config(
+                deepLinkBuilder: (_) =>
+                    DeepLink.path('/invite?host=https%3A%2F%2Fexample.invalid'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Inscription'), findsOneWidget);
+      await capture(tester, key, 'signup-$name');
+      final submit = find.text("S'inscrire");
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text('Acceptez les CGU pour vous inscrire.'), findsOneWidget);
+    });
+
+    testWidgets('Recherche et effacement sur écran étroit · $name', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final requests = <String>[];
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            home: Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    const SizedBox(height: 12),
+                    TopBarSearchInput(
+                      focusNode: focus,
+                      onSearchRequested: requests.add,
+                    ),
+                    Expanded(
+                      child: InitialSearchPlaceholder(
+                        onButtonTap: focus.requestFocus,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await capture(tester, key, 'search-$name');
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(focus.hasFocus, isTrue);
+      await tester.enterText(find.byType(TextFormField), 'Annecy');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Effacer la recherche'));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(requests, ['']);
+    });
+
+    testWidgets('Rejoindre une sortie et confirmer à 320 px · $name', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      bool? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: EventJoinButton(
+                canJoin: true,
+                isJoined: false,
+                onJoin: (context) async {
+                  result = await showGlassConfirmationDialog(
+                    context: context,
+                    title: 'Rejoindre la sortie',
+                    message: 'Confirmer votre inscription ?',
+                    confirmLabel: 'Confirmer mon inscription',
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Rejoindre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmer mon inscription'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    });
+  }
 }

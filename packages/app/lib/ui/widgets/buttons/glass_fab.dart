@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassFab extends StatefulWidget {
@@ -26,6 +27,9 @@ class _GlassFabState extends State<GlassFab> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final compact =
+        MediaQuery.sizeOf(context).width < 350 &&
+        widget.icon == Icons.add_rounded;
     return AnimatedScale(
       scale: _isPressed ? 0.96 : 1,
       duration: MediaQuery.disableAnimationsOf(context)
@@ -33,31 +37,45 @@ class _GlassFabState extends State<GlassFab> {
           : const Duration(milliseconds: 140),
       curve: Curves.easeOutCubic,
       child: Material(
-        color: scheme.secondary,
-        shadowColor: scheme.secondary.withValues(alpha: .4),
+        color: scheme.copper,
+        shadowColor: scheme.copper.withValues(alpha: .4),
         elevation: _isPressed ? 1 : 5,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: widget.onPressed,
           onHighlightChanged: (pressed) => setState(() => _isPressed = pressed),
-          splashColor: scheme.onSecondary.withValues(alpha: .14),
+          splashColor: scheme.onCopper.withValues(alpha: .14),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 54),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 16 : 20,
+                vertical: 12,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(widget.icon, size: 21, color: scheme.onSecondary),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      widget.label,
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(color: scheme.onSecondary),
+                  if (compact)
+                    Tooltip(
+                      message: widget.label,
+                      child: Icon(
+                        widget.icon,
+                        size: 22,
+                        color: scheme.onCopper,
+                      ),
+                    )
+                  else ...[
+                    Icon(widget.icon, size: 21, color: scheme.onCopper),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(color: scheme.onCopper),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

@@ -107,8 +107,6 @@ class _ProfileModalState extends State<ProfileModal> {
   }
 
   Widget _addAccountButton(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
@@ -120,18 +118,6 @@ class _ProfileModalState extends State<ProfileModal> {
             ),
           );
         },
-        style: FilledButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          backgroundColor: scheme.secondaryContainer,
-          foregroundColor: scheme.secondary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: scheme.secondary.withValues(alpha: 0.35),
-              width: 1,
-            ),
-          ),
-        ),
         icon: const Icon(Icons.add_rounded, size: 20),
         label: const Text('Ajouter un compte'),
       ),

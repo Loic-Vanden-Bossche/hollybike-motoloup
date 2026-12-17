@@ -34,10 +34,8 @@ class EditProfileScreen extends StatefulWidget implements AutoRouteWrapper {
   @override
   Widget wrappedRoute(context) {
     return BlocProvider(
-      create:
-          (context) => EditProfileBloc(
-            profileRepository: context.read<ProfileRepository>(),
-          ),
+      create: (context) =>
+          EditProfileBloc(profileRepository: context.read<ProfileRepository>()),
       child: this,
     );
   }
@@ -77,10 +75,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   void _onSubmit() {
     if (_formKey.currentState!.validate()) {
-      final description =
-          _descriptionController.text.isEmpty
-              ? null
-              : _descriptionController.text;
+      final description = _descriptionController.text.isEmpty
+          ? null
+          : _descriptionController.text;
 
       context.read<EditProfileBloc>().add(
         SaveProfileChanges(
@@ -126,18 +123,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           if (state is EditProfileLoadInProgress ||
               state is ResetPasswordInProgress) {
             _overlay = OverlayEntry(
-              builder:
-                  (_) => Positioned.fill(
-                    child: Container(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          color: Theme.of(context).colorScheme.secondary,
-                          strokeWidth: 2.5,
-                        ),
-                      ),
+              builder: (_) => Positioned.fill(
+                child: Container(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: Theme.of(context).colorScheme.secondary,
+                      strokeWidth: 2.5,
                     ),
                   ),
+                ),
+              ),
             );
             Overlay.of(context).insert(_overlay!);
           }
@@ -268,7 +264,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                         context,
                                         currentProfile.email,
                                       ),
-                                      if (context.read<AuthBloc>().state.authSession?.host
+                                      if (context
+                                              .read<AuthBloc>()
+                                              .state
+                                              .authSession
+                                              ?.host
                                           case final String host) ...[
                                         AccountLink(host: host),
                                         AccountLink(host: host, delete: true),
@@ -571,39 +571,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildSaveButton(BuildContext context, bool isLoading) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: isLoading ? null : _onSubmit,
-      child: AnimatedOpacity(
-        opacity: isLoading ? 0.5 : 1.0,
-        duration: const Duration(milliseconds: 200),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: scheme.secondary.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: scheme.secondary.withValues(alpha: 0.40),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.save_rounded, size: 16, color: scheme.secondary),
-              const SizedBox(width: 8),
-              Text(
-                'Sauvegarder',
-                style: TextStyle(
-                  color: scheme.secondary,
-                  fontSize: 14,
-                  fontVariations: const [FontVariation.weight(650)],
-                ),
-              ),
-            ],
-          ),
-        ),
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: isLoading ? null : _onSubmit,
+        icon: const Icon(Icons.save_rounded, size: 18),
+        label: Text(isLoading ? 'Enregistrement…' : 'Sauvegarder'),
       ),
     );
   }
@@ -633,8 +606,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     showGlassConfirmationDialog(
       context: context,
       title: 'Service indisponible',
-      message:
-          "La réinitialisation du mot de passe n'est pas disponible, veuillez contacter un administrateur.",
+      message: "La réinitialisation du mot de passe n'est pas disponible, veuillez contacter un administrateur.",
       showCancel: false,
       confirmLabel: 'Ok',
     );
@@ -643,11 +615,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void _showUpdatePasswordModal(BuildContext context, String email) {
     showDialog<void>(
       context: context,
-      builder:
-          (_) => BlocProvider.value(
-            value: context.read<EditProfileBloc>(),
-            child: UpdatePasswordModal(email: email),
-          ),
+      builder: (_) => BlocProvider.value(
+        value: context.read<EditProfileBloc>(),
+        child: UpdatePasswordModal(email: email),
+      ),
     );
   }
 
@@ -655,15 +626,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder:
-          (_) => ProfilePictureImagePickerModal(
-            onImageSelected: (file) {
-              setState(() {
-                _selectedImage = file;
-                _touched = true;
-              });
-            },
-          ),
+      builder: (_) => ProfilePictureImagePickerModal(
+        onImageSelected: (file) {
+          setState(() {
+            _selectedImage = file;
+            _touched = true;
+          });
+        },
+      ),
     );
   }
 }

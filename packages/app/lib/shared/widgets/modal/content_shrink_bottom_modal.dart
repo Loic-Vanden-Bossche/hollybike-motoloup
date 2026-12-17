@@ -12,6 +12,7 @@ class ContentShrinkBottomModal extends StatefulWidget {
   final Color backgroundColor;
   final bool showAppBar;
   final double appBarOpacity;
+  final String? positionLabel;
   final void Function(bool opened)? onStatusChanged;
 
   const ContentShrinkBottomModal({
@@ -24,6 +25,7 @@ class ContentShrinkBottomModal extends StatefulWidget {
     this.backgroundColor = Colors.black,
     this.showAppBar = true,
     this.appBarOpacity = 1,
+    this.positionLabel,
   });
 
   @override
@@ -104,8 +106,10 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
   void _onVerticalDragUpdate(DragUpdateDetails details) {
     // Convert pixel delta to a 0–1 fraction of natural content height.
     final contentH = _contentNaturalHeight;
-    _controller.value =
-        (_controller.value - details.delta.dy / contentH).clamp(0.0, 1.0);
+    _controller.value = (_controller.value - details.delta.dy / contentH).clamp(
+      0.0,
+      1.0,
+    );
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
@@ -135,16 +139,46 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
       extendBody: true,
-      appBar:
-          widget.showAppBar
-              ? AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                automaticallyImplyLeading: false,
-                leading: _buildLeading(widget.appBarOpacity.clamp(0.0, 1.0)),
-                actions: _buildActions(widget.appBarOpacity.clamp(0.0, 1.0)),
-              )
-              : null,
+      appBar: widget.showAppBar
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              centerTitle: true,
+              flexibleSpace: Opacity(
+                opacity: widget.appBarOpacity.clamp(0, 1),
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black87,
+                        Colors.black54,
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              title: widget.positionLabel == null
+                  ? null
+                  : Opacity(
+                      opacity: widget.appBarOpacity.clamp(0, 1),
+                      child: Text(
+                        widget.positionLabel!,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+              elevation: 0,
+              automaticallyImplyLeading: false,
+              leading: _buildLeading(widget.appBarOpacity.clamp(0.0, 1.0)),
+              actions: _buildActions(widget.appBarOpacity.clamp(0.0, 1.0)),
+            )
+          : null,
       body: GestureDetector(
         onVerticalDragUpdate: widget.enableDrag ? _onVerticalDragUpdate : null,
         onVerticalDragEnd: widget.enableDrag ? _onVerticalDragEnd : null,
@@ -195,9 +229,7 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
         duration: const Duration(milliseconds: 140),
         curve: Curves.easeOut,
         opacity: opacity,
-        child: BackButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        child: BackButton(onPressed: () => Navigator.of(context).maybePop()),
       ),
     );
   }
@@ -214,6 +246,7 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
           curve: Curves.easeOut,
           opacity: opacity,
           child: IconButton(
+            tooltip: 'Détails de la photo',
             onPressed: _openModal,
             icon: const Icon(Icons.more_vert_rounded),
           ),

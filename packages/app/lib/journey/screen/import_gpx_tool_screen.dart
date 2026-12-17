@@ -34,6 +34,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
   InAppWebViewController? _controller;
 
   bool _popped = false;
+  int _progress = 0;
   bool _allowSystemPop = true;
   final OneShotGuard _gpxDownloadGuard = OneShotGuard();
 
@@ -76,6 +77,31 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
         }();
       },
       child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Importer un tracé'),
+          leading: IconButton(
+            tooltip: 'Fermer',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: _forceClose,
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Actualiser',
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () => _controller?.reload(),
+            ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(3),
+            child: _progress == 100
+                ? const SizedBox(height: 3)
+                : LinearProgressIndicator(
+                    minHeight: 3,
+                    value: _progress == 0 ? null : _progress / 100,
+                    semanticsLabel: 'Chargement de la carte',
+                  ),
+          ),
+        ),
         body: SafeArea(
           child: InAppWebView(
             initialUrlRequest: URLRequest(url: WebUri(widget.url)),
@@ -129,6 +155,11 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
               );
             },
 
+            onProgressChanged: (_, progress) {
+              if (mounted && _progress != progress) {
+                setState(() => _progress = progress);
+              }
+            },
             onLoadStart: (controller, url) async {
               await _refreshCanPop();
               _log('onLoadStart: $url');
@@ -234,7 +265,8 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                 );
                 // Nothing to do here; the JS hook should have already sent gpxText/gpxBase64.
                 await controller.evaluateJavascript(
-                  source: """
+                  source:
+                      """
                   (function(){
                     window.__HB_log && window.__HB_log('Flutter pinged after blob download start');
                     if (window.__HB_tryEmitPendingBlob) window.__HB_tryEmitPendingBlob(${"jsonEncode(requestUrl)"});

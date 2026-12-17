@@ -2,7 +2,6 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:ui';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,13 +12,8 @@ import 'package:hollybike/auth/types/signup_dto.dart';
 import 'package:hollybike/auth/widgets/account_link.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 
-// Catppuccin blob accent colors — identical to Hud / LoginScreen constants
-const _kDarkMauve = Color(0xffcba6f7);
-const _kDarkBlue = Color(0xff89b4fa);
-const _kDarkPink = Color(0xfff5c2e7);
-const _kLightMauve = Color(0xff8839ef);
-const _kLightBlue = Color(0xff1e66f5);
-const _kLightPink = Color(0xffea76cb);
+import 'package:hollybike/theme/widgets/brand.dart';
+import 'package:hollybike/theme/widgets/theme_button.dart';
 
 @RoutePage()
 class SignupScreen extends StatefulWidget {
@@ -63,12 +57,10 @@ class _SignupScreenState extends State<SignupScreen>
       duration: const Duration(milliseconds: 650),
     );
     _fadeIn = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideIn = Tween<Offset>(
-      begin: const Offset(0, 0.07),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
-    );
+    _slideIn = Tween<Offset>(begin: const Offset(0, 0.07), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _animController.forward();
   }
@@ -107,19 +99,17 @@ class _SignupScreenState extends State<SignupScreen>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final popContext = context.routeData.queryParams.getString('popContext', '');
-
-    final mauve = isDark ? _kDarkMauve : _kLightMauve;
-    final blue = isDark ? _kDarkBlue : _kLightBlue;
-    final pink = isDark ? _kDarkPink : _kLightPink;
+    final popContext = context.routeData.queryParams.getString(
+      'popContext',
+      '',
+    );
 
     return Scaffold(
       backgroundColor: scheme.primary,
       resizeToAvoidBottomInset: true,
       body: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
-          if (state is! AuthFailure) {
+          if (state is AuthConnected) {
             if (popContext == 'connected') {
               context.router.maybePop();
             } else if (popContext.isEmpty) {
@@ -132,140 +122,44 @@ class _SignupScreenState extends State<SignupScreen>
             final error = state is AuthFailure ? state.message : null;
 
             return Stack(
+              fit: StackFit.expand,
               children: [
-                // ── Ambient background blobs ──────────────────────────────
-                Positioned.fill(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final w = constraints.maxWidth;
-                      final h = constraints.maxHeight;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Positioned(
-                            top: h * -0.10,
-                            left: w * -0.10,
-                            child: IgnorePointer(
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(
-                                  sigmaX: 80,
-                                  sigmaY: 80,
-                                ),
-                                child: Container(
-                                  width: w * 0.55,
-                                  height: h * 0.55,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: mauve.withValues(alpha: 0.14),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            bottom: 0,
-                            right: w * -0.05,
-                            child: IgnorePointer(
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(
-                                  sigmaX: 80,
-                                  sigmaY: 80,
-                                ),
-                                child: Container(
-                                  width: w * 0.45,
-                                  height: h * 0.45,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: blue.withValues(alpha: 0.14),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: h * 0.20,
-                            right: w * 0.10,
-                            child: IgnorePointer(
-                              child: ImageFiltered(
-                                imageFilter: ImageFilter.blur(
-                                  sigmaX: 70,
-                                  sigmaY: 70,
-                                ),
-                                child: Container(
-                                  width: w * 0.30,
-                                  height: h * 0.30,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: pink.withValues(alpha: 0.08),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-
-                // ── Scrollable content ────────────────────────────────────
+                const Positioned.fill(child: RideBackdrop()),
                 SafeArea(
                   child: FadeTransition(
                     opacity: _fadeIn,
                     child: SlideTransition(
                       position: _slideIn,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          return SingleChildScrollView(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const SizedBox(height: 32),
-                                  _buildLogo(context),
-                                  const SizedBox(height: 36),
-                                  _buildCard(context, error),
-                                  const SizedBox(height: 32),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              if (popContext == 'connected')
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: BackButton(
+                                    onPressed: () => context.router.maybePop(),
+                                  ),
+                                ),
+                              const SizedBox(height: 12),
+                              const HollyBrand(),
+                              const SizedBox(height: 24),
+                              _buildCard(context, error),
+                              const SizedBox(height: 18),
+                              const ThemePicker(),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-
-                // ── Back button (popContext == connected) ─────────────────
-                if (popContext == 'connected')
-                  Positioned(
-                    top: MediaQuery.of(context).padding.top + 12,
-                    left: 16,
-                    child: GestureDetector(
-                      onTap: () => context.router.maybePop(),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: scheme.primaryContainer.withValues(alpha: 0.55),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: scheme.onPrimary.withValues(alpha: 0.12),
-                            width: 1,
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.arrow_back_rounded,
-                          size: 18,
-                          color: scheme.onPrimary.withValues(alpha: 0.80),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             );
           },
@@ -273,57 +167,6 @@ class _SignupScreenState extends State<SignupScreen>
       ),
     );
   }
-
-  // ── Logo ──────────────────────────────────────────────────────────────────
-
-  Widget _buildLogo(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: scheme.secondary.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: scheme.secondary.withValues(alpha: 0.30),
-              width: 1.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.secondary.withValues(alpha: 0.18),
-                blurRadius: 32,
-                spreadRadius: 2,
-              ),
-            ],
-          ),
-          child: Icon(Icons.route_rounded, size: 32, color: scheme.secondary),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Hollybike',
-          style: TextStyle(
-            color: scheme.onPrimary,
-            fontSize: 30,
-            fontVariations: const [FontVariation.weight(800)],
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Créez votre compte',
-          style: TextStyle(
-            color: scheme.onPrimary.withValues(alpha: 0.45),
-            fontSize: 13,
-            fontVariations: const [FontVariation.weight(500)],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Glass card ────────────────────────────────────────────────────────────
 
   Widget _buildCard(BuildContext context, String? error) {
     final scheme = Theme.of(context).colorScheme;
@@ -344,9 +187,9 @@ class _SignupScreenState extends State<SignupScreen>
           ),
           const SizedBox(height: 4),
           Text(
-            'Saisissez les informations de votre nouveau compte.',
+            'Créez votre compte pour rejoindre votre association.',
             style: TextStyle(
-              color: scheme.onPrimary.withValues(alpha: 0.50),
+              color: scheme.onPrimaryContainer,
               fontSize: 13,
               fontVariations: const [FontVariation.weight(450)],
             ),
@@ -380,7 +223,7 @@ class _SignupScreenState extends State<SignupScreen>
               suffixIcon: Icon(
                 Icons.account_circle_rounded,
                 size: 17,
-                color: scheme.onPrimary.withValues(alpha: 0.30),
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ),
@@ -406,7 +249,7 @@ class _SignupScreenState extends State<SignupScreen>
               suffixIcon: Icon(
                 Icons.alternate_email_rounded,
                 size: 17,
-                color: scheme.onPrimary.withValues(alpha: 0.30),
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ),
@@ -429,15 +272,18 @@ class _SignupScreenState extends State<SignupScreen>
             decoration: buildGlassInputDecoration(
               context,
               labelText: 'Mot de passe',
-              suffixIcon: GestureDetector(
-                onTap: () =>
+              suffixIcon: IconButton(
+                tooltip: _obscurePassword
+                    ? 'Afficher le mot de passe'
+                    : 'Masquer le mot de passe',
+                onPressed: () =>
                     setState(() => _obscurePassword = !_obscurePassword),
-                child: Icon(
+                icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_off_rounded
                       : Icons.visibility_rounded,
                   size: 17,
-                  color: scheme.onPrimary.withValues(alpha: 0.35),
+                  color: scheme.onPrimaryContainer,
                 ),
               ),
             ),
@@ -469,15 +315,18 @@ class _SignupScreenState extends State<SignupScreen>
             decoration: buildGlassInputDecoration(
               context,
               labelText: 'Confirmer le mot de passe',
-              suffixIcon: GestureDetector(
-                onTap: () =>
+              suffixIcon: IconButton(
+                tooltip: _obscureConfirm
+                    ? 'Afficher le mot de passe'
+                    : 'Masquer le mot de passe',
+                onPressed: () =>
                     setState(() => _obscureConfirm = !_obscureConfirm),
-                child: Icon(
+                icon: Icon(
                   _obscureConfirm
                       ? Icons.visibility_off_rounded
                       : Icons.visibility_rounded,
                   size: 17,
-                  color: scheme.onPrimary.withValues(alpha: 0.35),
+                  color: scheme.onPrimaryContainer,
                 ),
               ),
             ),
@@ -487,95 +336,36 @@ class _SignupScreenState extends State<SignupScreen>
           AccountLink(host: context.routeData.queryParams.getString('host')),
           FormField<bool>(
             initialValue: false,
-            validator: (accepted) => accepted == true ? null : 'Acceptez les CGU pour vous inscrire.',
+            validator: (accepted) => accepted == true
+                ? null
+                : 'Acceptez les CGU pour vous inscrire.',
             builder: (field) => CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: scheme.secondary,
+              checkColor: scheme.onSecondary,
               value: field.value,
               onChanged: field.didChange,
-              title: const Text('J’accepte les conditions d’utilisation et les règles de publication.'),
-              subtitle: field.hasError ? Text(field.errorText!, style: TextStyle(color: scheme.error)) : null,
+              title: const Text(
+                'J’accepte les conditions d’utilisation et les règles de publication.',
+                style: TextStyle(fontSize: 14),
+              ),
+              subtitle: field.hasError
+                  ? Text(
+                      field.errorText!,
+                      style: TextStyle(color: scheme.error),
+                    )
+                  : null,
             ),
           ),
+          const SizedBox(height: 12),
           _buildSubmitButton(context),
         ],
       ),
     );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: Stack(
-        children: [
-          // Base gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.62),
-                    scheme.primary.withValues(alpha: 0.48),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Teal blob — top-left
-          Positioned(
-            top: -70,
-            left: -50,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: Container(
-                  width: 170,
-                  height: 170,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.secondary.withValues(alpha: 0.18),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Tertiary blob — bottom-right
-          Positioned(
-            bottom: -60,
-            right: -30,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-                child: Container(
-                  width: 180,
-                  height: 180,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.tertiary.withValues(alpha: 0.14),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Backdrop blur + border + content
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: scheme.onPrimary.withValues(alpha: 0.10),
-                  width: 1,
-                ),
-              ),
-              padding: const EdgeInsets.all(24),
-              child: formContent,
-            ),
-          ),
-        ],
-      ),
-    );
+    return AuthPanel(child: formContent);
   }
-
-  // ── Error banner ──────────────────────────────────────────────────────────
 
   Widget _buildErrorBanner(BuildContext context, String error) {
     final scheme = Theme.of(context).colorScheme;
@@ -614,41 +404,14 @@ class _SignupScreenState extends State<SignupScreen>
 
   // ── Submit button ─────────────────────────────────────────────────────────
 
-  Widget _buildSubmitButton(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: () => _onSubmit(context),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: scheme.secondary.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: scheme.secondary.withValues(alpha: 0.40),
-            width: 1,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.person_add_rounded, size: 16, color: scheme.secondary),
-            const SizedBox(width: 8),
-            Text(
-              "S'inscrire",
-              style: TextStyle(
-                color: scheme.secondary,
-                fontSize: 14,
-                fontVariations: const [FontVariation.weight(700)],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── Validators ────────────────────────────────────────────────────────────
+  Widget _buildSubmitButton(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: FilledButton.icon(
+      onPressed: () => _onSubmit(context),
+      icon: const Icon(Icons.person_add_rounded, size: 18),
+      label: const Text("S'inscrire"),
+    ),
+  );
 
   String? _inputValidator(String? value) {
     if (value == null || value.isEmpty) {
@@ -661,9 +424,8 @@ class _SignupScreenState extends State<SignupScreen>
     if (value == null || value.isEmpty) {
       return 'Ce champ ne peut pas être vide.';
     }
-    if (!RegExp(
-      r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
-    ).hasMatch(value)) {
+    if (!RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
+        .hasMatch(value)) {
       return 'Adresse email invalide.';
     }
     return null;

@@ -17,9 +17,10 @@ class InitialSearchPlaceholder extends StatelessWidget {
         padding: const EdgeInsets.all(32),
         child: EmptyStatePlaceholder(
           icon: Icons.search_rounded,
-          title: 'Rechercher',
-          subtitle: 'Trouvez des évènements et des riders par leur nom',
-          actionLabel: 'Commencer la recherche',
+          title: 'Sorties et membres',
+          subtitle: 'Trouvez une sortie ou un membre par son nom.',
+          actionLabel: 'Rechercher',
+          actionIcon: Icons.search_rounded,
           onAction: onButtonTap,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         ),

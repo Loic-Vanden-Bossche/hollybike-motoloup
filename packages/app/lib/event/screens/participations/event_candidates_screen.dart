@@ -2,7 +2,6 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,10 +16,14 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/bar/top_bar.dart';
 import '../../../shared/widgets/bar/top_bar_title.dart';
 import '../../../shared/widgets/hud/hud.dart';
+
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
+
 import '../../services/event/event_repository.dart';
 import '../../services/participation/event_participation_repository.dart';
-import 'package:lottie/lottie.dart';
+
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
+import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
 
 const _kTopBarContentHeight = 46.0;
 
@@ -36,13 +39,12 @@ class EventCandidatesScreen extends StatefulWidget implements AutoRouteWrapper {
   @override
   Widget wrappedRoute(context) {
     return BlocProvider<EventCandidatesBloc>(
-      create:
-          (context) => EventCandidatesBloc(
-            eventId: eventId,
-            eventParticipationsRepository:
-                RepositoryProvider.of<EventParticipationRepository>(context),
-            eventRepository: RepositoryProvider.of<EventRepository>(context),
-          )..add(SubscribeToEventCandidates()),
+      create: (context) => EventCandidatesBloc(
+        eventId: eventId,
+        eventParticipationsRepository:
+            RepositoryProvider.of<EventParticipationRepository>(context),
+        eventRepository: RepositoryProvider.of<EventRepository>(context),
+      )..add(SubscribeToEventCandidates()),
       child: this,
     );
   }
@@ -50,7 +52,7 @@ class EventCandidatesScreen extends StatefulWidget implements AutoRouteWrapper {
 
 class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
   late ScrollController _scrollController;
-  Timer? _searchDebounceTimer;
+
   String _searchQuery = "";
 
   final List<int> _selectedCandidates = [];
@@ -86,7 +88,6 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
   void dispose() {
     super.dispose();
     _scrollController.dispose();
-    _searchDebounceTimer?.cancel();
   }
 
   @override
@@ -172,10 +173,11 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
                             (context, index) {
                               final candidatesChildCount =
                                   state.candidates.isEmpty
-                                      ? 0
-                                      : (state.candidates.length * 2) - 1;
-                              final loadingIndex =
-                                  state.hasMore ? candidatesChildCount : -1;
+                                  ? 0
+                                  : (state.candidates.length * 2) - 1;
+                              final loadingIndex = state.hasMore
+                                  ? candidatesChildCount
+                                  : -1;
 
                               if (state.hasMore && index == loadingIndex) {
                                 return const Padding(
@@ -221,132 +223,49 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
     );
   }
 
-  Widget _buildSearchBox(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+  Widget _buildSearchBox(BuildContext context) => TopBarSearchInput(
+    hint: 'Rechercher un membre',
+    inset: 0,
+    defaultValue: _searchQuery,
+    onSearchRequested: (query) {
+      if (_searchQuery == query) return;
+      setState(() => _searchQuery = query);
+      _searchCandidates(query);
+    },
+  );
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        color: scheme.primaryContainer.withValues(alpha: 0.58),
-        border: Border.all(
-          color: scheme.onPrimary.withValues(alpha: 0.12),
-          width: 1,
-        ),
-      ),
-      child: TextField(
-        decoration: InputDecoration(
-          border: InputBorder.none,
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            color: scheme.onPrimary.withValues(alpha: 0.6),
-          ),
-          hintText: "Rechercher un utilisateur",
-          hintStyle: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.45)),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 14,
-          ),
-        ),
-        onChanged: _onSearchCandidates,
-      ),
-    );
-  }
+  Widget _buildEmptyState() => Padding(
+    padding: const EdgeInsets.all(20),
+    child: EmptyStatePlaceholder(
+      icon: _searchQuery.isEmpty
+          ? Icons.group_rounded
+          : Icons.person_search_rounded,
+      title: _searchQuery.isEmpty
+          ? 'Tous les membres sont inscrits'
+          : 'Aucun membre trouvé',
+      subtitle: _searchQuery.isEmpty ? null : 'Essayez un autre nom.',
+    ),
+  );
 
-  Widget _buildEmptyState() {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 30),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 100,
-              child: Lottie.asset(
-                'assets/lottie/lottie_calendar_placeholder.json',
-                repeat: false,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _searchQuery.isEmpty
-                  ? "Tous les utilisateurs sont déjà inscrits"
-                  : "Aucun utilisateur trouvé",
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: scheme.onPrimary.withValues(alpha: 0.86),
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _searchQuery.isEmpty
-                  ? "Aucun candidat supplémentaire disponible pour cet événement."
-                  : "Essayez un autre terme de recherche.",
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onPrimary.withValues(alpha: 0.6),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+  Widget _buildErrorState(String errorMessage, double topInset) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: EdgeInsets.fromLTRB(24, topInset + 32, 24, 24),
+    children: [
+      EmptyStatePlaceholder(
+        icon: Icons.cloud_off_rounded,
+        title: 'Membres indisponibles',
+        subtitle: errorMessage,
+        actionIcon: Icons.refresh_rounded,
+        actionLabel: 'Réessayer',
+        onAction: () => _searchCandidates(_searchQuery),
       ),
-    );
-  }
-
-  Widget _buildErrorState(String errorMessage, double topInset) {
-    final scheme = Theme.of(context).colorScheme;
-    return CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverToBoxAdapter(child: SizedBox(height: topInset + 32)),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                color: scheme.error.withValues(alpha: 0.12),
-                border: Border.all(
-                  color: scheme.error.withValues(alpha: 0.35),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.error_outline_rounded, color: scheme.error),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      errorMessage,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: scheme.error),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+    ],
+  );
 
   void _addCandidates() {
     context.read<EventCandidatesBloc>().add(
       AddCandidates(eventId: widget.eventId, userIds: _selectedCandidates),
     );
-  }
-
-  void _onSearchCandidates(String query) {
-    setState(() {
-      _searchQuery = query;
-    });
-    if (_searchDebounceTimer?.isActive ?? false) _searchDebounceTimer?.cancel();
-    _searchDebounceTimer = Timer(const Duration(milliseconds: 500), () {
-      _searchCandidates(query);
-    });
   }
 
   void _refreshCandidates() {
@@ -443,14 +362,12 @@ class _CandidatesSummary extends StatelessWidget {
                       ? 'Sélectionnez des utilisateurs à ajouter.'
                       : '$selectedCount sélectionné${selectedCount > 1 ? 's' : ''}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color:
-                        selectedCount == 0
-                            ? scheme.onPrimary.withValues(alpha: 0.62)
-                            : scheme.secondary,
-                    fontVariations:
-                        selectedCount == 0
-                            ? null
-                            : const [FontVariation.weight(700)],
+                    color: selectedCount == 0
+                        ? scheme.onPrimary.withValues(alpha: 0.62)
+                        : scheme.secondary,
+                    fontVariations: selectedCount == 0
+                        ? null
+                        : const [FontVariation.weight(700)],
                   ),
                 ),
               ],

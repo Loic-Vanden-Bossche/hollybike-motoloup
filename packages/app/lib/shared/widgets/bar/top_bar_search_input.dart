@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 class TopBarSearchInput extends StatefulWidget {
   final String? defaultValue;
+  final String hint;
+  final double inset;
   final FocusNode? focusNode;
   final void Function(String) onSearchRequested;
 
@@ -17,6 +19,8 @@ class TopBarSearchInput extends StatefulWidget {
     required this.onSearchRequested,
     this.focusNode,
     this.defaultValue,
+    this.hint = 'Rechercher',
+    this.inset = 16,
   });
 
   @override
@@ -36,18 +40,18 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
     return Material(
       type: MaterialType.transparency,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: EdgeInsets.symmetric(horizontal: widget.inset),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(50),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Container(
-              height: 36,
+              height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(50),
-                color: scheme.primary.withValues(alpha: 0.60),
+                color: scheme.primaryContainer.withValues(alpha: 0.94),
                 border: Border.all(
-                  color: scheme.onPrimary.withValues(alpha: 0.10),
+                  color: scheme.onPrimary.withValues(alpha: 0.15),
                   width: 1,
                 ),
               ),
@@ -55,36 +59,38 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
                 focusNode: _focusNode,
                 textInputAction: TextInputAction.search,
                 textAlignVertical: TextAlignVertical.center,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: scheme.onPrimary.withValues(alpha: 0.86),
-                ),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.86)),
                 onEditingComplete: _handleEditingCompletion,
                 onTapOutside: _handleOutsideTap,
                 onChanged: _handleChange,
                 decoration: InputDecoration(
-                  hintText: "Recherche",
-                  hintStyle: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: scheme.onPrimary.withValues(alpha: 0.55),
-                  ),
+                  hintText: widget.hint,
+                  hintStyle: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(color: scheme.onPrimaryContainer),
                   contentPadding: const EdgeInsets.only(right: 10),
                   isDense: true,
                   prefixIcon: Icon(
                     Icons.search,
                     color: scheme.secondary,
-                    size: 17,
+                    size: 20,
                   ),
-                  suffixIcon:
-                      hasValue
-                          ? IconButton(
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: scheme.onPrimary.withValues(alpha: 0.55),
-                              size: 16,
-                            ),
-                            splashRadius: 16,
-                            onPressed: _handleClear,
-                          )
-                          : null,
+                  suffixIcon: hasValue
+                      ? IconButton(
+                          tooltip: 'Effacer la recherche',
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: scheme.onPrimaryContainer,
+                            size: 20,
+                          ),
+                          splashRadius: 16,
+                          onPressed: _handleClear,
+                        )
+                      : null,
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(50),
+                    borderSide: BorderSide(color: scheme.secondary, width: 1.5),
+                  ),
                   border: InputBorder.none,
                 ),
                 controller: _controller,

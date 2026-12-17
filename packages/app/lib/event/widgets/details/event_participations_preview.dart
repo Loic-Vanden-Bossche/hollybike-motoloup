@@ -40,8 +40,8 @@ class EventParticipationsPreview extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  scheme.primary.withValues(alpha: 0.56),
-                  scheme.primary.withValues(alpha: 0.42),
+                  scheme.primaryContainer.withValues(alpha: .96),
+                  scheme.primaryContainer.withValues(alpha: .86),
                 ],
               ),
               border: Border.all(
@@ -55,11 +55,11 @@ class EventParticipationsPreview extends StatelessWidget {
               children: [
                 _buildAvatarStack(context, scheme),
                 const SizedBox(width: 10),
-                _buildCountText(scheme),
+                Flexible(child: _buildCountText(scheme)),
                 const SizedBox(width: 4),
                 Icon(
                   Icons.chevron_right_rounded,
-                  color: scheme.onPrimary.withValues(alpha: 0.35),
+                  color: scheme.secondary,
                   size: 16,
                 ),
               ],
@@ -96,38 +96,37 @@ class EventParticipationsPreview extends StatelessWidget {
       width: (shown.length * avatarRadius) + avatarRadius,
       child: Stack(
         alignment: Alignment.topLeft,
-        children:
-            shown.asMap().entries.map((entry) {
-              final participation = entry.value;
-              final index = entry.key;
+        children: shown.asMap().entries.map((entry) {
+          final participation = entry.value;
+          final index = entry.key;
 
-              final avatar = Hero(
-                tag: "user-${participation.user.id}-profile-picture",
-                child: Container(
-                  width: _avatarSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: scheme.primaryContainer,
-                      width: _borderSize,
-                    ),
-                  ),
-                  child: UserProfilePicture(
-                    url: participation.user.profilePicture,
-                    profilePictureKey: participation.user.profilePictureKey,
-                    radius: avatarRadius,
-                  ),
+          final avatar = Hero(
+            tag: "user-${participation.user.id}-profile-picture",
+            child: Container(
+              width: _avatarSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: scheme.primaryContainer,
+                  width: _borderSize,
                 ),
-              );
+              ),
+              child: UserProfilePicture(
+                url: participation.user.profilePicture,
+                profilePictureKey: participation.user.profilePictureKey,
+                radius: avatarRadius,
+              ),
+            ),
+          );
 
-              if (index == 0) return avatar;
+          if (index == 0) return avatar;
 
-              return Positioned(
-                top: -_borderSize,
-                left: avatarRadius * index.toDouble(),
-                child: avatar,
-              );
-            }).toList(),
+          return Positioned(
+            top: -_borderSize,
+            left: avatarRadius * index.toDouble(),
+            child: avatar,
+          );
+        }).toList(),
       ),
     );
   }
@@ -143,7 +142,7 @@ class EventParticipationsPreview extends StatelessWidget {
       return Text(
         'Aucun participant',
         style: style.copyWith(
-          color: scheme.onPrimary.withValues(alpha: 0.55),
+          color: scheme.onPrimaryContainer,
           fontVariations: const [FontVariation.weight(500)],
         ),
       );

@@ -125,7 +125,11 @@ class ProfileBanner extends StatelessWidget {
                             )
                           : const SizedBox(width: 36),
                       if (!canEdit)
-                        ReportButton(kind: 'user', target: profile.id, label: 'Signaler ce profil'),
+                        ReportButton(
+                          kind: 'user',
+                          target: profile.id,
+                          label: 'Signaler ce profil',
+                        ),
                       onSettings != null
                           ? _NavButton(
                               icon: Icons.settings_rounded,
@@ -292,25 +296,16 @@ class _NavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer.withValues(alpha: 0.55),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: scheme.onPrimary.withValues(alpha: 0.12),
-            width: 1,
-          ),
-        ),
-        child: Icon(
-          icon,
-          size: 18,
-          color: scheme.onPrimary.withValues(alpha: 0.80),
-        ),
+    return IconButton(
+      onPressed: onTap,
+      tooltip: icon == Icons.settings_rounded ? 'Paramètres' : 'Retour',
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(48),
+        foregroundColor: scheme.onPrimary,
+        backgroundColor: scheme.primaryContainer.withValues(alpha: .92),
+        side: BorderSide(color: scheme.onPrimary.withValues(alpha: .13)),
       ),
+      icon: Icon(icon, size: 20),
     );
   }
 }

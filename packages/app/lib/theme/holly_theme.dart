@@ -1,5 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Reserve copper for the next primary action. Selection and links stay teal.
+extension RideColors on ColorScheme {
+  Color get copper => brightness == Brightness.dark
+      ? const Color(0xffff9456)
+      : const Color(0xffb04416);
+  Color get onCopper =>
+      brightness == Brightness.dark ? const Color(0xff0a151c) : Colors.white;
+}
+
 /// Virage. See packages/frontend/src/theme/palette.ts for the web equivalents.
 abstract final class HollyTheme {
   static Color scheduled(Brightness brightness) => brightness == Brightness.dark
@@ -61,9 +70,15 @@ abstract final class HollyTheme {
     );
     final buttonStyle = ElevatedButton.styleFrom(
       minimumSize: const Size(48, 48),
-      backgroundColor: action,
-      foregroundColor: onAction,
+      backgroundColor: scheme.copper,
+      foregroundColor: scheme.onCopper,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      disabledBackgroundColor: Color.alphaBlend(
+        muted.withValues(alpha: .13),
+        card,
+      ),
+      disabledForegroundColor: muted,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       elevation: 0,
       textStyle: typography.titleSmall?.copyWith(fontFamily: 'Inter'),
     );
@@ -88,12 +103,30 @@ abstract final class HollyTheme {
         focusColor: action,
         floatingLabelStyle: TextStyle(color: ink),
       ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? action : null,
+        ),
+        checkColor: WidgetStatePropertyAll(onAction),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: action,
+          side: BorderSide(color: action.withValues(alpha: .32)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          minimumSize: const Size(48, 48),
+        ),
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(style: buttonStyle),
       filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: action,
-        foregroundColor: onAction,
-        extendedTextStyle: typography.titleSmall?.copyWith(color: onAction),
+        backgroundColor: scheme.copper,
+        foregroundColor: scheme.onCopper,
+        extendedTextStyle: typography.titleSmall?.copyWith(
+          color: scheme.onCopper,
+        ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(foregroundColor: action),

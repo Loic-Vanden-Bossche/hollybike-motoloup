@@ -47,7 +47,7 @@ class ProfilePicture extends StatelessWidget {
             child: Center(
               child: Icon(
                 Icons.add_a_photo_outlined,
-                color: const Color(0xffcdd6f4),
+                color: Colors.white,
                 size: size / 3,
               ),
             ),

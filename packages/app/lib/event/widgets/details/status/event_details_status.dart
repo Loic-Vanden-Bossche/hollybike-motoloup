@@ -71,12 +71,29 @@ class EventDetailsStatusBadge extends StatelessWidget {
                     horizontal: 16,
                     vertical: 14,
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(child: _buildStatus(context, statusColor)),
-                      const SizedBox(width: 8),
-                      _buildAction(context, isLoading, statusColor),
-                    ],
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final label = _buildStatus(context, statusColor);
+                      if (onAction == null || actionText == null) return label;
+                      final button = FilledButton(
+                        onPressed: isLoading ? null : onAction,
+                        child: Text(actionText!, textAlign: TextAlign.center),
+                      );
+                      if (constraints.maxWidth < 440 ||
+                          MediaQuery.textScalerOf(context).scale(14) > 16) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [label, const SizedBox(height: 12), button],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: label),
+                          const SizedBox(width: 12),
+                          button,
+                        ],
+                      );
+                    },
                   ),
                 ),
                 // Loading progress bar at the bottom of the card
@@ -160,39 +177,6 @@ class EventDetailsStatusBadge extends StatelessWidget {
         );
       },
       separatorWidth: 12,
-    );
-  }
-
-  Widget _buildAction(BuildContext context, bool isLoading, Color statusColor) {
-    if (actionText == null || onAction == null) {
-      return const SizedBox.shrink();
-    }
-
-    return GestureDetector(
-      onTap: isLoading ? null : onAction,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 200),
-        opacity: isLoading ? 0.45 : 1.0,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(50),
-            color: statusColor.withValues(alpha: 0.15),
-            border: Border.all(
-              color: statusColor.withValues(alpha: 0.40),
-              width: 1,
-            ),
-          ),
-          child: Text(
-            actionText!,
-            style: TextStyle(
-              color: statusColor,
-              fontSize: 11,
-              fontVariations: const [FontVariation.weight(700)],
-            ),
-          ),
-        ),
-      ),
     );
   }
 

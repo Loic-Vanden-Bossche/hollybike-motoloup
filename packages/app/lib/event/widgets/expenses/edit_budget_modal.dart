@@ -50,7 +50,6 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final label = widget.addMode ? 'Ajouter un budget' : 'Modifier le budget';
     final confirmLabel = widget.addMode ? 'Ajouter' : 'Modifier';
 
@@ -67,10 +66,7 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
             FilteringTextInputFormatter.digitsOnly,
             CurrencyInputFormatter(),
           ],
-          decoration: buildGlassInputDecoration(
-            context,
-            labelText: 'Budget',
-          ),
+          decoration: buildGlassInputDecoration(context, labelText: 'Budget'),
           validator: (value) {
             if (CurrencyInputFormatter.cents(value) == null) {
               return 'Veuillez entrer un budget';
@@ -80,63 +76,11 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
         ),
       ),
       actions: [
-        // Cancel
-        GestureDetector(
-          onTap: () => Navigator.of(context).pop(),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(50),
-              color: scheme.primaryContainer.withValues(alpha: 0.55),
-              border: Border.all(
-                color: scheme.onPrimary.withValues(alpha: 0.12),
-                width: 1,
-              ),
-            ),
-            child: Text(
-              'Annuler',
-              style: TextStyle(
-                color: scheme.onPrimary.withValues(alpha: 0.65),
-                fontSize: 13,
-                fontVariations: const [FontVariation.weight(600)],
-              ),
-            ),
-          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Annuler'),
         ),
-        // Confirm
-        GestureDetector(
-          onTap: _onSubmit,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(50),
-              color: scheme.secondary.withValues(alpha: 0.15),
-              border: Border.all(
-                color: scheme.secondary.withValues(alpha: 0.40),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  widget.addMode ? Icons.add_rounded : Icons.check_rounded,
-                  size: 14,
-                  color: scheme.secondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  confirmLabel,
-                  style: TextStyle(
-                    color: scheme.secondary,
-                    fontSize: 13,
-                    fontVariations: const [FontVariation.weight(650)],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        FilledButton(onPressed: _onSubmit, child: Text(confirmLabel)),
       ],
     );
   }

@@ -39,10 +39,9 @@ Future<bool?> showGlassConfirmationDialog({
             ),
           _DialogActionButton(
             label: confirmLabel,
-            style:
-                destructiveConfirm
-                    ? _DialogActionStyle.destructive
-                    : _DialogActionStyle.primary,
+            style: destructiveConfirm
+                ? _DialogActionStyle.destructive
+                : _DialogActionStyle.primary,
             onTap: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
@@ -80,57 +79,23 @@ class _DialogActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    Color textColor() {
-      switch (style) {
-        case _DialogActionStyle.neutral:
-          return scheme.onPrimary.withValues(alpha: 0.72);
-        case _DialogActionStyle.primary:
-          return scheme.secondary;
-        case _DialogActionStyle.destructive:
-          return scheme.error;
-      }
-    }
-
-    Color backgroundColor() {
-      switch (style) {
-        case _DialogActionStyle.neutral:
-          return scheme.primaryContainer.withValues(alpha: 0.45);
-        case _DialogActionStyle.primary:
-          return scheme.secondary.withValues(alpha: 0.15);
-        case _DialogActionStyle.destructive:
-          return scheme.error.withValues(alpha: 0.15);
-      }
-    }
-
-    Color borderColor() {
-      switch (style) {
-        case _DialogActionStyle.neutral:
-          return scheme.onPrimary.withValues(alpha: 0.12);
-        case _DialogActionStyle.primary:
-          return scheme.secondary.withValues(alpha: 0.42);
-        case _DialogActionStyle.destructive:
-          return scheme.error.withValues(alpha: 0.42);
-      }
-    }
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(50),
-          color: backgroundColor(),
-          border: Border.all(color: borderColor(), width: 1),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: textColor(),
-            fontSize: 13,
-            fontVariations: const [FontVariation.weight(650)],
-          ),
-        ),
+    return switch (style) {
+      _DialogActionStyle.primary => FilledButton(
+        onPressed: onTap,
+        child: Text(label),
       ),
-    );
+      _DialogActionStyle.neutral => TextButton(
+        onPressed: onTap,
+        child: Text(label),
+      ),
+      _DialogActionStyle.destructive => OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: scheme.error,
+          side: BorderSide(color: scheme.error.withValues(alpha: .45)),
+        ),
+        child: Text(label),
+      ),
+    };
   }
 }

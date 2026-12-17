@@ -3,11 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:auto_route/annotations.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/widgets.dart';
-import 'package:hollybike/shared/widgets/loading_background.dart';
-import 'package:hollybike/shared/widgets/loading_title.dart';
+import 'package:hollybike/theme/widgets/brand.dart';
 
 @RoutePage()
 class LoadingRoute extends StatelessWidget {
@@ -15,9 +12,29 @@ class LoadingRoute extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Stack(
-      alignment: Alignment.center,
-      children: [LoadingBackground(), LoadingTitle()],
+    return const Scaffold(
+      body: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(child: RideBackdrop()),
+          SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HollyBrand(),
+                SizedBox(height: 24),
+                SizedBox(
+                  width: 128,
+                  child: LinearProgressIndicator(
+                    semanticsLabel: 'Chargement de HollyBike',
+                    borderRadius: BorderRadius.all(Radius.circular(4)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

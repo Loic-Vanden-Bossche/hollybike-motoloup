@@ -350,10 +350,13 @@ class _LoginScreenState extends State<LoginScreen>
             decoration: buildGlassInputDecoration(
               context,
               labelText: 'Mot de passe',
-              suffixIcon: GestureDetector(
-                onTap: () =>
+              suffixIcon: IconButton(
+                tooltip: _obscurePassword
+                    ? 'Afficher le mot de passe'
+                    : 'Masquer le mot de passe',
+                onPressed: () =>
                     setState(() => _obscurePassword = !_obscurePassword),
-                child: Icon(
+                icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_off_rounded
                       : Icons.visibility_rounded,
@@ -395,23 +398,7 @@ class _LoginScreenState extends State<LoginScreen>
       ),
     );
 
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 448),
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        color: scheme.primaryContainer.withValues(alpha: .92),
-        border: Border.all(color: scheme.onPrimary.withValues(alpha: .13)),
-        boxShadow: [
-          BoxShadow(
-            color: scheme.surface.withValues(alpha: .28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: formContent,
-    );
+    return AuthPanel(child: formContent);
   }
 
   // ── Error banner ──────────────────────────────────────────────────────────

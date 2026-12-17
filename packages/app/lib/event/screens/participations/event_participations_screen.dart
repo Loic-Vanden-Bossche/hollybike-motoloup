@@ -23,7 +23,8 @@ import '../../services/event/event_repository.dart';
 import '../../services/participation/event_participation_repository.dart';
 import '../../types/participation/event_participation.dart';
 import '../../widgets/participations/event_participation_card.dart';
-import 'package:lottie/lottie.dart';
+
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 
 const _kTopBarContentHeight = 46.0;
 
@@ -50,17 +51,12 @@ class EventParticipationsScreen extends StatefulWidget
     return MultiBlocProvider(
       providers: [
         BlocProvider<EventParticipationBloc>(
-          create:
-              (context) => EventParticipationBloc(
-                eventId: eventDetails.event.id,
-                eventParticipationsRepository:
-                    RepositoryProvider.of<EventParticipationRepository>(
-                      context,
-                    ),
-                eventRepository: RepositoryProvider.of<EventRepository>(
-                  context,
-                ),
-              )..add(SubscribeToEventParticipations()),
+          create: (context) => EventParticipationBloc(
+            eventId: eventDetails.event.id,
+            eventParticipationsRepository:
+                RepositoryProvider.of<EventParticipationRepository>(context),
+            eventRepository: RepositoryProvider.of<EventRepository>(context),
+          )..add(SubscribeToEventParticipations()),
         ),
         if (eventDetailsBloc != null)
           BlocProvider<EventDetailsBloc>.value(value: eventDetailsBloc!),
@@ -184,10 +180,11 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
                           (context, index) {
                             final participantsChildCount =
                                 state.participants.isEmpty
-                                    ? 0
-                                    : (state.participants.length * 2) - 1;
-                            final loadingIndex =
-                                isLoading ? participantsChildCount : -1;
+                                ? 0
+                                : (state.participants.length * 2) - 1;
+                            final loadingIndex = isLoading
+                                ? participantsChildCount
+                                : -1;
 
                             if (isLoading && index == loadingIndex) {
                               return const Padding(
@@ -250,79 +247,32 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 30),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 110,
-              child: Lottie.asset(
-                'assets/lottie/lottie_calendar_placeholder.json',
-                repeat: false,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Aucun participant trouvé',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: scheme.onPrimary.withValues(alpha: 0.88),
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              widget.eventDetails.isOrganizer
-                  ? 'Invitez des membres pour commencer à constituer votre groupe.'
-                  : 'Cette liste se remplira lorsque de nouveaux membres rejoindront la sortie.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: scheme.onPrimary.withValues(alpha: 0.62),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+  Widget _buildEmptyState() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: EmptyStatePlaceholder(
+        icon: Icons.groups_rounded,
+        title: 'Aucun participant',
+        subtitle: widget.eventDetails.isOrganizer
+            ? 'Invitez des membres à rejoindre cette sortie.'
+            : 'Les membres inscrits à cette sortie apparaîtront ici.',
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _buildErrorState(String errorMessage) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            color: scheme.error.withValues(alpha: 0.12),
-            border: Border.all(
-              color: scheme.error.withValues(alpha: 0.35),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.error_outline_rounded, color: scheme.error),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  errorMessage,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: scheme.error),
-                ),
-              ),
-            ],
-          ),
-        ),
+  Widget _buildErrorState(String errorMessage) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: EmptyStatePlaceholder(
+        icon: Icons.cloud_off_rounded,
+        title: 'Participants indisponibles',
+        subtitle: errorMessage,
+        actionIcon: Icons.refresh_rounded,
+        actionLabel: 'Réessayer',
+        onAction: _refreshParticipants,
       ),
-    );
-  }
+    ),
+  );
 
   void _loadNextPage() {
     context.read<EventParticipationBloc>().add(

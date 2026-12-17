@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart' hide Visibility;
 import 'package:hollybike/shared/types/geojson.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/shared/utils/waiter.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_action_icon.dart';
@@ -111,16 +112,16 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
           builder: (context) {
             if (_mapError) {
               return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text("Erreur lors du chargement de la carte"),
-                    const SizedBox(height: 16),
-                    ElevatedButton(
-                      onPressed: () => context.router.maybePop(),
-                      child: const Text("Retour"),
-                    ),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: EmptyStatePlaceholder(
+                    icon: Icons.map_outlined,
+                    title: 'Carte indisponible',
+                    subtitle: 'Impossible de charger le tracé pour le moment.',
+                    actionLabel: 'Retour',
+                    actionIcon: Icons.arrow_back_rounded,
+                    onAction: () => context.router.maybePop(),
+                  ),
                 ),
               );
             }
@@ -163,7 +164,16 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                   child: IgnorePointer(
                     child: Container(
                       color: Theme.of(context).scaffoldBackgroundColor,
-                      child: const Center(child: CircularProgressIndicator()),
+                      child: const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(),
+                            SizedBox(height: 16),
+                            Text('Chargement du tracé…'),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -209,13 +219,12 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
           final metrics = _buildMetricLayers(geoJsonRaw);
           final labelLayerId = await _resolveFirstTextSymbolLayerId(map);
           final buildingLayerPosition = _layerPositionBelow(labelLayerId);
-          final initialMetric =
-              metrics.isEmpty
-                  ? null
-                  : metrics.firstWhere(
-                    (metric) => metric.key == 'speed',
-                    orElse: () => metrics.first,
-                  );
+          final initialMetric = metrics.isEmpty
+              ? null
+              : metrics.firstWhere(
+                  (metric) => metric.key == 'speed',
+                  orElse: () => metrics.first,
+                );
 
           await Future.wait([
             map.setLights(
@@ -273,10 +282,9 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                 lineCap: LineCap.ROUND,
                 lineWidth: 6,
                 lineEmissiveStrength: 1,
-                visibility:
-                    initialMetric == null
-                        ? Visibility.NONE
-                        : Visibility.VISIBLE,
+                visibility: initialMetric == null
+                    ? Visibility.NONE
+                    : Visibility.VISIBLE,
                 lineGradientExpression:
                     initialMetric?.gradientExpression ?? _fallbackGradient(),
               ),

@@ -35,8 +35,6 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return GlassDialog(
       title: 'Ajouter une dépense',
       onClose: () => Navigator.of(context).pop(),
@@ -90,59 +88,11 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
         ),
       ),
       actions: [
-        // Cancel
-        GestureDetector(
-          onTap: () => Navigator.of(context).pop(),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(50),
-              color: scheme.primaryContainer.withValues(alpha: 0.55),
-              border: Border.all(
-                color: scheme.onPrimary.withValues(alpha: 0.12),
-                width: 1,
-              ),
-            ),
-            child: Text(
-              'Annuler',
-              style: TextStyle(
-                color: scheme.onPrimary.withValues(alpha: 0.65),
-                fontSize: 13,
-                fontVariations: const [FontVariation.weight(600)],
-              ),
-            ),
-          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Annuler'),
         ),
-        // Confirm
-        GestureDetector(
-          onTap: _onSubmit,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(50),
-              color: scheme.secondary.withValues(alpha: 0.15),
-              border: Border.all(
-                color: scheme.secondary.withValues(alpha: 0.40),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add_rounded, size: 14, color: scheme.secondary),
-                const SizedBox(width: 6),
-                Text(
-                  'Ajouter',
-                  style: TextStyle(
-                    color: scheme.secondary,
-                    fontSize: 13,
-                    fontVariations: const [FontVariation.weight(650)],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        FilledButton(onPressed: _onSubmit, child: const Text('Ajouter')),
       ],
     );
   }

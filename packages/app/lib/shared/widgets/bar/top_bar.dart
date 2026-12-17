@@ -32,7 +32,7 @@ class TopBar extends StatelessWidget {
           right: suffix == null ? 0 : horizontalInset,
         ),
         child: SizedBox(
-          height: 46,
+          height: 48,
           child: Stack(
             fit: StackFit.expand,
             children:
@@ -50,41 +50,38 @@ class TopBar extends StatelessWidget {
     );
   }
 
-  List<Widget> _renderFix(Widget? fix) =>
-      fix == null
-          ? [const SizedBox()]
-          : [SizedBox(height: double.infinity, child: fix)];
+  List<Widget> _renderFix(Widget? fix) => fix == null
+      ? [const SizedBox()]
+      : [SizedBox(height: double.infinity, child: fix)];
 
-  List<Widget> _renderTitle() =>
-      title == null
-          ? <Widget>[]
-          : <Widget>[
-            AnimatedPadding(
-              duration: const Duration(milliseconds: 200),
-              padding: EdgeInsets.only(
-                left: prefix == null ? 0 : 48,
-                right: suffix == null ? 0 : 48,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Hero(
-                      tag: "top_bar_title",
-                      transitionOnUserGestures: true,
-                      child:
-                          useTitleContainer
-                              ? BarContainer(
-                                alignment: Alignment.center,
-                                margin: EdgeInsets.symmetric(
-                                  horizontal: noPadding ? 8 : 16,
-                                ),
-                                child: title,
-                              )
-                              : title!,
-                    ),
-                  ),
-                ],
-              ),
+  List<Widget> _renderTitle() => title == null
+      ? <Widget>[]
+      : <Widget>[
+          AnimatedPadding(
+            duration: const Duration(milliseconds: 200),
+            padding: EdgeInsets.only(
+              left: prefix == null ? 0 : 48,
+              right: suffix == null ? 0 : 48,
             ),
-          ];
+            child: Row(
+              children: [
+                Expanded(
+                  child: Hero(
+                    tag: "top_bar_title",
+                    transitionOnUserGestures: true,
+                    child: useTitleContainer
+                        ? BarContainer(
+                            alignment: Alignment.center,
+                            margin: EdgeInsets.symmetric(
+                              horizontal: noPadding ? 8 : 16,
+                            ),
+                            child: title,
+                          )
+                        : title!,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ];
 }
