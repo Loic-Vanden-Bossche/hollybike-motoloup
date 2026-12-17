@@ -37,7 +37,12 @@ try {
   await new Promise(ok => probe.close(ok))
   await command(['bun', 'run', 'build', '--outDir', join(dir, 'front')],
     join(root, 'packages/frontend'), {VITE_BACKEND_BASE_URL: '/api'})
-  await command([...(win ? ['cmd.exe', '/c', 'gradlew.bat'] : ['./gradlew']),
+  // Retry dependency resolution in CI before creating any fixtures or running scenarios.
+  const gradle = win ? ['cmd.exe', '/c', 'gradlew.bat'] : ['./gradlew']
+  if (!win && process.env.GITHUB_ACTIONS === 'true') {
+    gradle.unshift('bash', join(root, '.github/scripts/retry-download.sh'))
+  }
+  await command([...gradle,
     '-I', join(import.meta.dir, 'classpath.gradle'), 'e2eClasspath',
     '-Pis_on_premise=true', '--max-workers=2'], join(root, 'packages/backend'),
     {HOLLYBIKE_E2E_DIR: dir})

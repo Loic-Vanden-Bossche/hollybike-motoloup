@@ -3,13 +3,15 @@
 set -euo pipefail
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
+# Gradle can report a failed plugin marker download without the HTTP status.
+download_error='status code (429|502|503|504)|Too Many Requests|Connection reset|Read timed out|Temporary failure in name resolution|could not resolve plugin artifact .*\.gradle\.plugin:'
 for attempt in 1 2 3; do
   if "$@" 2>&1 | tee "$log"; then
     exit 0
   else
     status=$?
   fi
-  if [[ "$attempt" == 3 ]] || ! grep -Eiq 'status code (429|502|503|504)|Too Many Requests|Connection reset|Read timed out|Temporary failure in name resolution' "$log"; then
+  if [[ "$attempt" == 3 ]] || ! grep -Eiq "$download_error" "$log"; then
     exit "$status"
   fi
   delay=$((attempt * 30))
