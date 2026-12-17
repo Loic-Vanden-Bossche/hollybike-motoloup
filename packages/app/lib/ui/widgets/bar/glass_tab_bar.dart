@@ -61,28 +61,16 @@ class GlassTabBar extends StatelessWidget {
             ),
             child: TabBar(
               controller: controller,
-              labelPadding: compactIndex == null
-                  ? null
-                  : const EdgeInsets.symmetric(horizontal: 10),
+              labelPadding: compactIndex == null ? null : EdgeInsets.zero,
               isScrollable: isScrollable,
               tabAlignment: isScrollable ? tabAlignment : null,
               dividerColor: Colors.transparent,
               padding: tabBarPadding,
               indicatorSize: TabBarIndicatorSize.tab,
               indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
-              indicator: BoxDecoration(
-                borderRadius: BorderRadius.circular(50),
-                gradient: LinearGradient(
-                  colors: [
-                    scheme.secondary.withValues(alpha: .14),
-                    scheme.secondary.withValues(alpha: .10),
-                  ],
-                ),
-                border: Border.all(
-                  color: scheme.secondary.withValues(alpha: 0.30),
-                  width: 1,
-                ),
-              ),
+              indicator: compactIndex == null
+                  ? _indicator(scheme)
+                  : const BoxDecoration(),
               labelColor: scheme.secondary,
               unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.78),
               labelStyle: Theme.of(context).textTheme.titleSmall,
@@ -99,34 +87,20 @@ class GlassTabBar extends StatelessWidget {
                       child: Semantics(
                         label: item.label,
                         excludeSemantics: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              item.icon,
-                              size: compactIndex == null ? 16 : 20,
-                            ),
-                            if (compactIndex == null ||
-                                compactIndex == index) ...[
-                              const SizedBox(width: 6),
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth: compactIndex == null
-                                      ? double.infinity
-                                      : (MediaQuery.sizeOf(context).width - 176)
-                                            .clamp(72, 300),
-                                ),
-                                child: Text(
-                                  compactIndex == null
-                                      ? item.label
-                                      : item.shortLabel ?? item.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                        child: compactIndex == null
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(item.icon, size: 16),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    item.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              )
+                            : _compactTab(context, index, item, scheme),
                       ),
                     ),
                   ),
@@ -136,5 +110,98 @@ class GlassTabBar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  BoxDecoration _indicator(ColorScheme scheme, [double opacity = 1]) =>
+      BoxDecoration(
+        borderRadius: BorderRadius.circular(50),
+        gradient: LinearGradient(
+          colors: [
+            scheme.secondary.withValues(alpha: .14 * opacity),
+            scheme.secondary.withValues(alpha: .10 * opacity),
+          ],
+        ),
+        border: Border.all(
+          color: scheme.secondary.withValues(alpha: .30 * opacity),
+          width: 1,
+        ),
+      );
+
+  Widget _compactTab(
+    BuildContext context,
+    int index,
+    GlassTabItem item,
+    ColorScheme scheme,
+  ) {
+    final tabs = controller ?? DefaultTabController.of(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final maxWidth = (MediaQuery.sizeOf(context).width - 176).clamp(
+      72.0,
+      300.0,
+    );
+
+    // Keep the pill attached to its contents as the tab widths change.
+    return AnimatedBuilder(
+      animation: tabs.animation!,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 6),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: Text(
+            item.shortLabel ?? item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      builder: (context, label) {
+        final amount = reduced
+            ? (compactIndex == index ? 1.0 : 0.0)
+            : Curves.easeInOut.transform(_selection(tabs, index));
+        return DecoratedBox(
+          decoration: _indicator(scheme, amount),
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(item.icon, size: 20),
+                if (amount > 0)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: amount,
+                    child: Transform.scale(
+                      scale: amount,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Opacity(
+                        opacity: const Interval(
+                          .35,
+                          1,
+                          curve: Curves.easeInOut,
+                        ).transform(amount),
+                        child: label,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  double _selection(TabController tabs, int index) {
+    final position = tabs.animation!.value;
+    // A direct tap can skip a tab. Only the two endpoints exchange labels.
+    if (tabs.indexIsChanging && (tabs.index - tabs.previousIndex).abs() > 1) {
+      final progress =
+          ((position - tabs.previousIndex) / (tabs.index - tabs.previousIndex))
+              .clamp(0.0, 1.0);
+      if (index == tabs.previousIndex) return 1 - progress;
+      return index == tabs.index ? progress : 0;
+    }
+    return (1 - (position - index).abs()).clamp(0.0, 1.0);
   }
 }

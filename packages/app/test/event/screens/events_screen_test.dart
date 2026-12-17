@@ -283,12 +283,54 @@ void exerciseGlobalTabs(
       expect(find.text(future.first.name), findsOneWidget);
       if (scale == 2) expect(find.text('Sorties'), findsOneWidget);
       await capture(tester, key, 'accueil-$width');
-      await tester.tap(find.byType(Tab).last);
+      final source = find.byType(Tab).at(1);
+      final destination = find.byType(Tab).last;
+      final initial = tester.getSize(source).width;
+      final collapsed = tester.getSize(destination).width;
+      await tester.tap(destination);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      await capture(tester, key, 'nav-$width-75');
+      final outgoing = tester.getSize(source).width;
+      final incoming = tester.getSize(destination).width;
+      await tester.pump(const Duration(milliseconds: 75));
+      await capture(tester, key, 'nav-$width-150');
       await _finishTransition(tester);
-      await _finishTransition(tester);
+      expect(outgoing, inExclusiveRange(collapsed, initial));
+      expect(
+        incoming,
+        inExclusiveRange(collapsed, tester.getSize(destination).width),
+      );
       expect(tabs.index, EventListTab.archived.index);
       expect(find.text(archived.first.name), findsOneWidget);
       await capture(tester, key, 'archives-$width');
+
+      // Pull back towards the middle, then release before the page changes.
+      final gesture = await tester.startGesture(Offset(40, 320));
+      await gesture.moveBy(const Offset(32, 0));
+      await tester.pump();
+      await gesture.moveBy(Offset(width * .32, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await capture(tester, key, 'drag-$width');
+      expect(
+        tester.getSize(source).width,
+        inExclusiveRange(collapsed, initial),
+      );
+      await gesture.moveBy(Offset(-width * .32, 0));
+      await tester.pump();
+      await gesture.up();
+      await _finishTransition(tester);
+      expect(tabs.index, EventListTab.archived.index);
+      expect(tester.getSize(source).width, closeTo(collapsed, .01));
+
+      // Tapping the far tab should never reveal the middle tab's label.
+      await tester.tap(find.byType(Tab).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getSize(source).width, closeTo(collapsed, .01));
+      await _finishTransition(tester);
+      expect(tabs.index, EventListTab.user.index);
     });
   }
 }
