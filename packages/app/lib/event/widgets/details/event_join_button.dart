@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EventJoinButton extends StatelessWidget {
@@ -29,7 +30,10 @@ class EventJoinButton extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(50),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: RideSpacing.inset,
+          vertical: RideSpacing.gap,
+        ),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(50),
           color: scheme.secondary.withValues(alpha: 0.14),
@@ -42,7 +46,7 @@ class EventJoinButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.check_circle_rounded, color: scheme.secondary, size: 14),
-            const SizedBox(width: 6),
+            const SizedBox(width: RideSpacing.small),
             Text(
               'Inscrit',
               style: TextStyle(

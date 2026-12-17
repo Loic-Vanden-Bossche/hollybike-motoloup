@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
@@ -58,7 +59,7 @@ class JourneyTimeline extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(context, loading: false),
-          const SizedBox(height: 8),
+          const SizedBox(height: RideSpacing.gap),
           _buildLoadingCard(context),
         ],
       );
@@ -70,7 +71,7 @@ class JourneyTimeline extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(context, loading: false),
-          const SizedBox(height: 8),
+          const SizedBox(height: RideSpacing.gap),
           SizedBox(
             height: 140,
             child: ClipRRect(

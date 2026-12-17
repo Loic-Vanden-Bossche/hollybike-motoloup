@@ -4,6 +4,7 @@
 */
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -66,7 +67,10 @@ class _BottomBarState extends State<BottomBar> {
 
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 6, 24, 8),
+            padding: const EdgeInsets.symmetric(
+              horizontal: RideSpacing.inset,
+              vertical: RideSpacing.small,
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(

@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
@@ -51,7 +52,9 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                 filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: RideSpacing.inset,
+                  ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(radius),
                     color: colorScheme.primary.withValues(alpha: 0.6 * t),
@@ -66,7 +69,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                       Container(
                         width: 3,
                         height: 14,
-                        margin: const EdgeInsets.only(right: 10),
+                        margin: const EdgeInsets.only(right: RideSpacing.small),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(2),
                           color: colorScheme.secondary,

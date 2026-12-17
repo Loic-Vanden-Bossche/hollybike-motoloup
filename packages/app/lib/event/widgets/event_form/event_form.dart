@@ -4,6 +4,7 @@
 */
 import 'dart:async';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
@@ -111,7 +112,10 @@ class _EventFormState extends State<EventForm> {
             controller: _scrollController,
             scrollDirection: Axis.vertical,
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 15, top: 12),
+              padding: const EdgeInsets.only(
+                bottom: RideSpacing.inset,
+                top: RideSpacing.gap,
+              ),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -137,7 +141,7 @@ class _EventFormState extends State<EventForm> {
     if (!widget.canEditDates) return const [];
 
     return [
-      const SizedBox(height: 10),
+      const SizedBox(height: RideSpacing.gap),
       SwitchWithText(
         value: _selectEndDate,
         text: "Définir une durée",

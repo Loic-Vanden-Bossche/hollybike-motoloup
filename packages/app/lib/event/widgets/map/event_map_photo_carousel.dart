@@ -4,6 +4,7 @@
 */
 import 'dart:ui' as ui;
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/image/type/geolocated_event_image.dart';
@@ -108,7 +109,7 @@ class _EventMapPhotoCarouselState extends State<EventMapPhotoCarousel> {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: RideSpacing.gap),
               _ToggleButton(
                 isExpanded: _isExpanded,
                 onPressed: () {
@@ -126,14 +127,14 @@ class _EventMapPhotoCarouselState extends State<EventMapPhotoCarousel> {
           // ── Body (AnimatedSize) ──────────────────────────────────────────
           ClipRect(
             child: AnimatedSize(
-              duration: const Duration(milliseconds: 220),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
               curve: Curves.easeInOutCubic,
               alignment: Alignment.topCenter,
               child: _isExpanded
                   ? Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const SizedBox(height: 10),
+                        const SizedBox(height: RideSpacing.gap),
                         SizedBox(
                           height: kCarouselCardHeight,
                           child: PageView.builder(
@@ -203,7 +204,7 @@ class _ToggleButton extends StatelessWidget {
           ),
           child: AnimatedRotation(
             turns: isExpanded ? 0.5 : 0,
-            duration: const Duration(milliseconds: 220),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
             curve: Curves.easeInOutCubic,
             child: Icon(
               Icons.keyboard_arrow_down,

@@ -4,6 +4,7 @@
 */
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassTabItem {
@@ -34,7 +35,10 @@ class GlassTabBar extends StatelessWidget {
     required this.items,
     this.isScrollable = false,
     this.tabAlignment,
-    this.margin = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    this.margin = const EdgeInsets.symmetric(
+      horizontal: RideSpacing.inset,
+      vertical: RideSpacing.small,
+    ),
     this.tabBarPadding = const EdgeInsets.symmetric(horizontal: 4),
   });
 
@@ -135,10 +139,9 @@ class GlassTabBar extends StatelessWidget {
   ) {
     final tabs = controller ?? DefaultTabController.of(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final maxWidth = (MediaQuery.sizeOf(context).width - 176).clamp(
-      72.0,
-      300.0,
-    );
+    final available = MediaQuery.sizeOf(context).width - 56;
+    final tabWidth = ((available - 112) / items.length).clamp(40.0, 64.0);
+    final maxWidth = (available - tabWidth * items.length).clamp(72.0, 300.0);
 
     // Keep the pill attached to its contents as the tab widths change.
     return AnimatedBuilder(
@@ -156,13 +159,13 @@ class GlassTabBar extends StatelessWidget {
       ),
       builder: (context, label) {
         final amount = reduced
-            ? (compactIndex == index ? 1.0 : 0.0)
+            ? (tabs.index == index ? 1.0 : 0.0)
             : Curves.easeInOut.transform(_selection(tabs, index));
         return DecoratedBox(
           decoration: _indicator(scheme, amount),
           child: Container(
             height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: EdgeInsets.symmetric(horizontal: (tabWidth - 20) / 2),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

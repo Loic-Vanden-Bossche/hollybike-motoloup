@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../types/participation/event_candidate.dart';
@@ -33,7 +34,7 @@ class EventCandidateCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: isDisabled ? null : onTap,
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: RideSpacing.inset, vertical: RideSpacing.gap),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             color:

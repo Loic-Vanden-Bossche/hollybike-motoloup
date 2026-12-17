@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/widgets/event_loading_profile_picture.dart';
@@ -49,20 +50,31 @@ class EventParticipationsPreview extends StatelessWidget {
                 width: 1,
               ),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildAvatarStack(context, scheme),
-                const SizedBox(width: 10),
-                Flexible(child: _buildCountText(scheme)),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: scheme.secondary,
-                  size: 16,
-                ),
-              ],
+            padding: const EdgeInsets.symmetric(
+              horizontal: RideSpacing.inset,
+              vertical: RideSpacing.gap,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Reserve a line for the count and chevron before fitting faces.
+                final countWidth =
+                    MediaQuery.textScalerOf(context).scale(12) * 8;
+                final available = constraints.maxWidth - countWidth - 28;
+                final faces = (available / (_avatarSize / 2)).floor() - 1;
+                return Row(
+                  children: [
+                    _buildAvatarStack(scheme, faces.clamp(1, 4)),
+                    const SizedBox(width: RideSpacing.small),
+                    Expanded(child: _buildCountText(scheme)),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: scheme.secondary,
+                      size: 16,
+                    ),
+                  ],
+                );
+              },
             ),
           ),
           Positioned.fill(
@@ -79,7 +91,7 @@ class EventParticipationsPreview extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatarStack(BuildContext context, ColorScheme scheme) {
+  Widget _buildAvatarStack(ColorScheme scheme, int faces) {
     if (previewParticipants.isEmpty) {
       return Icon(
         Icons.people_alt_rounded,
@@ -88,7 +100,7 @@ class EventParticipationsPreview extends StatelessWidget {
       );
     }
 
-    final shown = previewParticipants.take(4).toList();
+    final shown = previewParticipants.take(faces).toList();
     final avatarRadius = _avatarSize / 2;
 
     return SizedBox(
@@ -104,6 +116,7 @@ class EventParticipationsPreview extends StatelessWidget {
             tag: "user-${participation.user.id}-profile-picture",
             child: Container(
               width: _avatarSize,
+              height: _avatarSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
@@ -122,7 +135,7 @@ class EventParticipationsPreview extends StatelessWidget {
           if (index == 0) return avatar;
 
           return Positioned(
-            top: -_borderSize,
+            top: 0,
             left: avatarRadius * index.toDouble(),
             child: avatar,
           );

@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -151,7 +152,7 @@ class _SignupScreenState extends State<SignupScreen>
                               const HollyBrand(),
                               const SizedBox(height: 24),
                               _buildCard(context, error),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: RideSpacing.inset),
                               const ThemePicker(),
                             ],
                           ),
@@ -227,7 +228,7 @@ class _SignupScreenState extends State<SignupScreen>
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: RideSpacing.inset),
 
           // Email
           TextFormField(
@@ -253,7 +254,7 @@ class _SignupScreenState extends State<SignupScreen>
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: RideSpacing.inset),
 
           // Password
           TextFormField(
@@ -288,7 +289,7 @@ class _SignupScreenState extends State<SignupScreen>
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: RideSpacing.inset),
 
           // Confirm password
           TextFormField(
@@ -331,7 +332,7 @@ class _SignupScreenState extends State<SignupScreen>
               ),
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: RideSpacing.section),
 
           AccountLink(host: context.routeData.queryParams.getString('host')),
           FormField<bool>(
@@ -378,7 +379,10 @@ class _SignupScreenState extends State<SignupScreen>
           width: 1,
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: RideSpacing.inset,
+        vertical: RideSpacing.gap,
+      ),
       child: Row(
         children: [
           Icon(

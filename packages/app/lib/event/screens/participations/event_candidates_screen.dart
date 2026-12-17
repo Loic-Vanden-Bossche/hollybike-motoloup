@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -142,13 +143,23 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
                     SliverToBoxAdapter(child: SizedBox(height: topInset + 6)),
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        padding: const EdgeInsets.fromLTRB(
+                          RideSpacing.inset,
+                          0,
+                          RideSpacing.inset,
+                          RideSpacing.gap,
+                        ),
                         child: _buildSearchBox(context),
                       ),
                     ),
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        padding: const EdgeInsets.fromLTRB(
+                          RideSpacing.inset,
+                          0,
+                          RideSpacing.inset,
+                          RideSpacing.gap,
+                        ),
                         child: _CandidatesSummary(
                           selectedCount: _selectedCandidates.length,
                           totalVisible: state.candidates.length,
@@ -167,7 +178,13 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
                       )
                     else
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
+                        padding: EdgeInsets.fromLTRB(
+                          RideSpacing.inset,
+                          0,
+                          RideSpacing.inset,
+                          RideSpacing.fabClearance +
+                              MediaQuery.viewPaddingOf(context).bottom,
+                        ),
                         sliver: SliverList(
                           delegate: SliverChildBuilderDelegate(
                             (context, index) {
@@ -310,7 +327,10 @@ class _CandidatesSummary extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: RideSpacing.inset,
+        vertical: RideSpacing.gap,
+      ),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         gradient: LinearGradient(

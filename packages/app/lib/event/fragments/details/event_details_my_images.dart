@@ -4,6 +4,7 @@
 */
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -153,8 +154,10 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
               child: BlocBuilder<EventMyImagesBloc, ImageListState>(
                 builder: (context, state) {
                   final imageCount = state.images.length;
-                  final bottomPadding = (_selectionMode ? 96.0 : 126.0) +
-                      MediaQuery.paddingOf(context).bottom;
+                  final bottomPadding = MediaQuery.viewPaddingOf(context).bottom +
+                      (_selectionMode ? 96.0 : widget.isParticipating
+                          ? RideSpacing.fabClearance
+                          : RideSpacing.section);
 
                   return EventDetailsTabScrollWrapper(
                     sliverChild: true,
@@ -164,7 +167,7 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
                         if (widget.isParticipating)
                           SliverToBoxAdapter(
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                              padding: const EdgeInsets.fromLTRB(RideSpacing.inset, 0, RideSpacing.inset, RideSpacing.gap),
                               child: _MyImagesHeader(
                                 imageCount: imageCount,
                                 isImagesPublic: widget.isImagesPublic,
@@ -180,9 +183,9 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
                         ImageGallery(
                           scrollController: widget.scrollController,
                           contentPadding: EdgeInsets.fromLTRB(
-                            12,
+                            RideSpacing.inset,
                             0,
-                            12,
+                            RideSpacing.inset,
                             bottomPadding,
                           ),
                           emptyPlaceholder: _buildPlaceholder(context),

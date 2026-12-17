@@ -5,6 +5,7 @@
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -194,7 +195,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                     children: [
                                       // ── INFORMATIONS section ──────────────
                                       _sectionLabel(context, 'INFORMATIONS'),
-                                      const SizedBox(height: 10),
+                                      const SizedBox(height: RideSpacing.small),
                                       TextFormField(
                                         controller: _usernameController,
                                         keyboardType: TextInputType.name,
@@ -226,7 +227,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 14),
+                                      const SizedBox(height: RideSpacing.inset),
                                       TextFormField(
                                         controller: _descriptionController,
                                         autocorrect: true,
@@ -255,11 +256,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(height: 28),
+                                      const SizedBox(
+                                        height: RideSpacing.section,
+                                      ),
 
                                       // ── SÉCURITÉ section ──────────────────
                                       _sectionLabel(context, 'SÉCURITÉ'),
-                                      const SizedBox(height: 10),
+                                      const SizedBox(height: RideSpacing.small),
                                       _buildPasswordRow(
                                         context,
                                         currentProfile.email,
@@ -377,7 +380,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(16, topPadding + 12, 16, 22),
+              padding: EdgeInsets.fromLTRB(
+                RideSpacing.inset,
+                topPadding + RideSpacing.gap,
+                RideSpacing.inset,
+                RideSpacing.section,
+              ),
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
@@ -416,7 +424,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: RideSpacing.inset),
 
                   // Editable avatar
                   GestureDetector(

@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
@@ -62,15 +63,10 @@ class EventDetailsStatusBadge extends StatelessWidget {
                 width: 1,
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            child: Stack(
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
+                  padding: const EdgeInsets.all(RideSpacing.inset),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final label = _buildStatus(context, statusColor);
@@ -96,25 +92,17 @@ class EventDetailsStatusBadge extends StatelessWidget {
                     },
                   ),
                 ),
-                // Loading progress bar at the bottom of the card
-                AnimatedCrossFade(
-                  duration: const Duration(milliseconds: 150),
-                  crossFadeState: isLoading
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: const SizedBox(height: 3, width: double.infinity),
-                  secondChild: ClipRRect(
-                    borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(22),
-                      bottomRight: Radius.circular(22),
-                    ),
+                if (isLoading)
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
                     child: LinearProgressIndicator(
                       backgroundColor: statusColor.withValues(alpha: 0.15),
                       valueColor: AlwaysStoppedAnimation<Color>(statusColor),
                       minHeight: 3,
                     ),
                   ),
-                ),
               ],
             ),
           ),

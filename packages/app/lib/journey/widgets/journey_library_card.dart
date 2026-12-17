@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/journey/type/journey.dart';
 import 'package:hollybike/journey/widgets/journey_image.dart';
@@ -29,7 +30,7 @@ class JourneyLibraryCard extends StatelessWidget {
       child: InkWell(
         onTap: () => onSelected(journey),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(RideSpacing.inset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

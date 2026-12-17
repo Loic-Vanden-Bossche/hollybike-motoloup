@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/widgets/journey/journey_modal_header.dart';
 import 'package:hollybike/journey/widgets/journey_image.dart';
@@ -52,11 +53,11 @@ class JourneyModal extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: RideSpacing.inset),
 
             // Location info
             JourneyLocation(journey: journey, sizeFactor: 1.5),
-            const SizedBox(height: 14),
+            const SizedBox(height: RideSpacing.inset),
 
             JourneyStats(journey: journey),
             const SizedBox(height: 4),

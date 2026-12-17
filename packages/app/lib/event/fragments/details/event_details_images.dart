@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -36,7 +37,8 @@ class EventDetailsImages extends StatelessWidget {
       child: BlocBuilder<EventImagesBloc, ImageListState>(
         builder: (context, state) {
           final imageCount = state.images.length;
-          final bottomPadding = 126 + MediaQuery.paddingOf(context).bottom;
+          final bottomPadding =
+              RideSpacing.section + MediaQuery.viewPaddingOf(context).bottom;
 
           return EventDetailsTabScrollWrapper(
             sliverChild: true,
@@ -45,7 +47,12 @@ class EventDetailsImages extends StatelessWidget {
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                    padding: const EdgeInsets.fromLTRB(
+                      RideSpacing.inset,
+                      0,
+                      RideSpacing.inset,
+                      RideSpacing.gap,
+                    ),
                     child: _ImagesHeader(
                       imageCount: imageCount,
                       isParticipating: isParticipating,
@@ -55,7 +62,12 @@ class EventDetailsImages extends StatelessWidget {
                 ),
                 ImageGallery(
                   scrollController: scrollController,
-                  contentPadding: EdgeInsets.fromLTRB(12, 0, 12, bottomPadding),
+                  contentPadding: EdgeInsets.fromLTRB(
+                    RideSpacing.inset,
+                    0,
+                    RideSpacing.inset,
+                    bottomPadding,
+                  ),
                   emptyPlaceholder: _buildPlaceholder(context),
                   errorMessage: state is ImageListPageLoadFailure
                       ? state.errorMessage

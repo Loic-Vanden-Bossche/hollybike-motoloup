@@ -15,9 +15,6 @@ class ProfileAddSessionButton extends StatelessWidget {
       constraints: const BoxConstraints.tightFor(width: double.infinity),
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-          ),
           padding: const EdgeInsets.all(16),
           backgroundColor: Theme.of(context).colorScheme.onPrimary,
         ),
@@ -34,10 +31,10 @@ class ProfileAddSessionButton extends StatelessWidget {
           children: [
             Icon(Icons.add),
             SizedBox(width: 8),
-            Text(
+            Flexible(child: Text(
               "Ajouter un compte",
               style: TextStyle(fontVariations: [FontVariation.weight(700)]),
-            ),
+            )),
           ],
         ),
       ),

@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
@@ -41,7 +42,7 @@ class ProfileModalList extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+          padding: const EdgeInsets.all(RideSpacing.gap),
           child: BlocBuilder<AuthBloc, AuthState>(
             builder: (context, state) {
               return AsyncRenderer(
@@ -65,7 +66,7 @@ class ProfileModalList extends StatelessWidget {
       return Center(
         heightFactor: 1,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+          padding: const EdgeInsets.symmetric(horizontal: RideSpacing.inset, vertical: RideSpacing.inset),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -209,7 +210,7 @@ class _SessionTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          padding: const EdgeInsets.all(RideSpacing.gap),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             color:
@@ -325,7 +326,7 @@ class _SessionTileLoading extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      padding: const EdgeInsets.all(RideSpacing.gap),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         color:

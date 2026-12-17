@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/theme/widgets/brand.dart';
 import 'package:hollybike/theme/widgets/theme_button.dart';
 
@@ -197,7 +198,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 const HollyBrand(),
                                 const SizedBox(height: 24),
                                 _buildCard(context, isLoading, error),
-                                const SizedBox(height: 18),
+                                const SizedBox(height: RideSpacing.inset),
                                 const ThemePicker(),
                                 const SizedBox(height: 32),
                               ],
@@ -305,7 +306,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: RideSpacing.inset),
 
           // ── Email field ───────────────────────────────────────────────────
           TextFormField(
@@ -331,7 +332,7 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: RideSpacing.inset),
 
           // ── Password field ────────────────────────────────────────────────
           TextFormField(
@@ -386,11 +387,11 @@ class _LoginScreenState extends State<LoginScreen>
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: RideSpacing.section),
 
           // ── Submit button ─────────────────────────────────────────────────
           _buildSubmitButton(context, isLoading),
-          const SizedBox(height: 20),
+          const SizedBox(height: RideSpacing.section),
 
           // ── Sign-up row ───────────────────────────────────────────────────
           _buildSignupRow(context),
@@ -414,7 +415,10 @@ class _LoginScreenState extends State<LoginScreen>
           width: 1,
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: RideSpacing.inset,
+        vertical: RideSpacing.gap,
+      ),
       child: Row(
         children: [
           Icon(

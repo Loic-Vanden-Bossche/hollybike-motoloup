@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,11 +8,13 @@ import '../event_cover.dart';
 class EventDetailsHeader extends StatelessWidget {
   final MinimalEvent event;
   final bool animate;
+  final double? statusBarInset;
   final String uniqueKey;
 
   const EventDetailsHeader({
     super.key,
     required this.animate,
+    this.statusBarInset,
     required this.event,
     required this.uniqueKey,
   });
@@ -30,10 +33,12 @@ class EventDetailsHeader extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 260),
         alignment: Alignment.bottomLeft,
         padding: EdgeInsets.fromLTRB(
-          18,
-          MediaQuery.viewPaddingOf(context).top + 90,
-          18,
-          20,
+          RideSpacing.inset,
+          (statusBarInset ?? MediaQuery.viewPaddingOf(context).top) +
+              60 +
+              RideSpacing.gap,
+          RideSpacing.inset,
+          RideSpacing.inset,
         ),
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -81,7 +86,7 @@ class EventDetailsHeader extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: RideSpacing.gap),
             Text(
               event.name,
               style: TextStyle(

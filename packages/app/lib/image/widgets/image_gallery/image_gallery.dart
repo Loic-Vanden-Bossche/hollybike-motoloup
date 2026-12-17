@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
@@ -67,7 +68,7 @@ class _ImageGalleryState extends State<ImageGallery> {
         hasScrollBody: false,
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: RideSpacing.inset),
             child: _StatusCard(
               icon: Icons.cloud_off_rounded,
               title: 'Impossible de charger les photos',
@@ -104,7 +105,7 @@ class _ImageGalleryState extends State<ImageGallery> {
         child: Align(
           alignment: const Alignment(0, -0.4),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: RideSpacing.inset),
             child: widget.emptyPlaceholder,
           ),
         ),
@@ -165,7 +166,10 @@ class _StatusCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      padding: const EdgeInsets.symmetric(
+        horizontal: RideSpacing.inset,
+        vertical: RideSpacing.inset,
+      ),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         color: scheme.primaryContainer.withValues(alpha: 0.52),
@@ -175,7 +179,7 @@ class _StatusCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, color: scheme.error, size: 26),
-          const SizedBox(height: 10),
+          const SizedBox(height: RideSpacing.gap),
           Text(
             title,
             textAlign: TextAlign.center,
@@ -195,7 +199,7 @@ class _StatusCard extends StatelessWidget {
               fontVariations: const [FontVariation.weight(520)],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: RideSpacing.inset),
           ElevatedButton(onPressed: onAction, child: Text(actionLabel)),
         ],
       ),

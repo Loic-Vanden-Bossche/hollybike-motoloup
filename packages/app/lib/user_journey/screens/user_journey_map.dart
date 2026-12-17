@@ -2,17 +2,17 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:convert';
 import 'dart:developer';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart' hide Visibility;
-import 'package:hollybike/shared/types/geojson.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/ui/widgets/map_surface.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/shared/utils/waiter.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar.dart';
@@ -22,8 +22,9 @@ import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
-part 'user_journey_map/models/user_journey_metric_layer.dart';
-part 'user_journey_map/user_journey_map_metric_building.dart';
+import 'user_journey_map/models/user_journey_metric_layer.dart';
+import 'user_journey_map/user_journey_map_metric_building.dart';
+
 part 'user_journey_map/widgets/user_journey_map_metric_picker.dart';
 part 'user_journey_map/widgets/user_journey_map_metric_legend.dart';
 
@@ -46,51 +47,15 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
   static const _topOverlayOffset = 62.0;
   static const _metricSourceId = 'track-metric-source';
   static const _metricLayerId = 'track-metric-layer';
-  static const _defaultBucketColors = <int>[
-    0xFF2DC4B2,
-    0xFF3BB3C3,
-    0xFF669EC4,
-    0xFF8B88B6,
-    0xFFA2719B,
-    0xFFAA5E79,
-    0xFFB44A57,
-    0xFFD83A2E,
-  ];
-  static const _metricLabels = <String, String>{
-    'speed': 'Vitesse',
-    'accuracyM': 'Precision',
-    'gpsSpeedMps': 'Vitesse GPS',
-    'speedDeltaGpsMinusEkfMps': 'Ecart GPS-EKF',
-    'ekfVxMps': 'EKF Vx',
-    'ekfVyMps': 'EKF Vy',
-    'ekfSpeedMps': 'Vitesse EKF',
-    'headingDeg': 'Cap',
-    'dtSeconds': 'Delta temps',
-    'segmentDistanceM': 'Distance segment',
-    'cumulativeDistanceM': 'Distance cumulee',
-    'elevationDeltaM': 'Delta altitude',
-    'cumulativeElevationGainM': 'Denivele positif',
-    'cumulativeElevationLossM': 'Denivele negatif',
-    'linearAccelerationMps2': 'Acceleration lineaire',
-    'gForce': 'Force G',
-    'jerkMps3': 'Jerk',
-    'rawAltitude': 'Altitude',
-    'rawLatitude': 'Latitude brute',
-    'rawLongitude': 'Longitude brute',
-    'smoothedLatitude': 'Latitude lissee',
-    'smoothedLongitude': 'Longitude lissée',
-  };
-  static const _baseTraceColor = 0xFF3457D5;
+  static const _trackBuilder = JourneyTrackBuilder();
 
   bool _mapLoading = true;
   bool _mapError = false;
   MapboxMap? _map;
-  PolylineAnnotationManager? _trackAnnotationManager;
   PointAnnotationManager? _cursorAnnotationManager;
   PointAnnotation? _cursorAnnotation;
   Uint8List? _cursorMarkerImage;
-  GeoJsonSource? _metricSource;
-  List<_MetricLayer> _metricLayers = const [];
+  List<JourneyMetricLayer> _metricLayers = const [];
   List<List<double>> _trackCoordinates = const [];
   int? _selectedChartPointIndex;
   String? _selectedMetricKey;
@@ -128,19 +93,24 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
 
             return Stack(
               children: <Widget>[
-                MapWidget(
-                  gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-                    Factory<OneSequenceGestureRecognizer>(
-                      () => EagerGestureRecognizer(),
-                    ),
-                  },
-                  key: const ValueKey("mapWidget"),
-                  onMapCreated: _onMapCreated,
+                MapSurface(
+                  transition: ModalRoute.of(context)?.animation,
+                  loading: _mapLoading,
+                  loadingLabel: 'Chargement du tracé…',
+                  child: MapWidget(
+                    gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                      Factory<OneSequenceGestureRecognizer>(
+                        () => EagerGestureRecognizer(),
+                      ),
+                    },
+                    key: const ValueKey("mapWidget"),
+                    onMapCreated: _onMapCreated,
+                  ),
                 ),
                 if (!_mapLoading && _metricLayers.isNotEmpty) ...[
                   Positioned(
-                    left: 16,
-                    right: 16,
+                    left: RideSpacing.inset,
+                    right: RideSpacing.inset,
                     bottom: 0,
                     child: SafeArea(
                       top: false,
@@ -158,25 +128,6 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                     ),
                   ),
                 ],
-                AnimatedOpacity(
-                  opacity: _mapLoading ? 1 : 0,
-                  duration: const Duration(milliseconds: 500),
-                  child: IgnorePointer(
-                    child: Container(
-                      color: Theme.of(context).scaffoldBackgroundColor,
-                      child: const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(),
-                            SizedBox(height: 16),
-                            Text('Chargement du tracé…'),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               ],
             );
           },
@@ -185,7 +136,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
     );
   }
 
-  _MetricLayer? get _selectedMetric {
+  JourneyMetricLayer? get _selectedMetric {
     final selectedMetricKey = _selectedMetricKey;
     if (selectedMetricKey == null) {
       return null;
@@ -201,6 +152,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
   }
 
   void _onMapCreated(MapboxMap map) {
+    if (!mounted) return;
     _map = map;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = Theme.of(context).colorScheme.primary;
@@ -211,13 +163,16 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                 ? "mapbox://styles/mapbox/navigation-night-v1"
                 : "mapbox://styles/mapbox/navigation-day-v1",
           ),
-          _getGeoJsonData(widget.fileUrl),
+          _getGeoJsonData(widget.fileUrl)
+              .then((raw) => compute(_trackBuilder.parse, raw)),
         )
         .then((values) async {
-          final (_, geoJsonRaw) = values;
-          final coordinates = _extractCoordinatesFromGeoJson(geoJsonRaw);
-          final metrics = _buildMetricLayers(geoJsonRaw);
+          if (!mounted) return;
+          final (_, track) = values;
+          final coordinates = track.coordinates;
+          final metrics = track.metrics;
           final labelLayerId = await _resolveFirstTextSymbolLayerId(map);
+          if (!mounted) return;
           final buildingLayerPosition = _layerPositionBelow(labelLayerId);
           final initialMetric = metrics.isEmpty
               ? null
@@ -269,47 +224,39 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
             map.addSource(
               GeoJsonSource(
                 id: _metricSourceId,
-                data: _emptyFeatureCollection(),
+                data: track.source,
                 tolerance: 0,
                 lineMetrics: true,
               ),
             ),
-            map.addLayer(
-              LineLayer(
-                id: _metricLayerId,
-                sourceId: _metricSourceId,
-                lineJoin: LineJoin.ROUND,
-                lineCap: LineCap.ROUND,
-                lineWidth: 6,
-                lineEmissiveStrength: 1,
-                visibility: initialMetric == null
-                    ? Visibility.NONE
-                    : Visibility.VISIBLE,
-                lineGradientExpression:
-                    initialMetric?.gradientExpression ?? _fallbackGradient(),
-              ),
-              _layerPositionBelow(labelLayerId),
-            ),
           ]);
-
-          _metricSource =
-              await map.getSource(_metricSourceId) as GeoJsonSource?;
-
-          _trackAnnotationManager ??= await map.annotations
-              .createPolylineAnnotationManager(below: labelLayerId);
-          _cursorAnnotationManager ??= await map.annotations
-              .createPointAnnotationManager(below: labelLayerId);
-          _cursorMarkerImage ??= await _buildCursorMarkerImage(primaryColor);
-          await _cursorAnnotationManager!.setIconAllowOverlap(true);
-          await _cursorAnnotationManager!.setIconIgnorePlacement(true);
-          await _trackAnnotationManager!.setLineCap(LineCap.ROUND);
-          await _refreshTraceAnnotations(
-            coordinates: coordinates,
-            metric: initialMetric,
+          if (!mounted) return;
+          await map.addLayer(
+            LineLayer(
+              id: _metricLayerId,
+              sourceId: _metricSourceId,
+              lineJoin: LineJoin.ROUND,
+              lineCap: LineCap.ROUND,
+              lineWidth: 6,
+              lineEmissiveStrength: 1,
+              lineGradientExpression:
+                  initialMetric?.gradientExpression ??
+                  _trackBuilder.baseGradient(),
+            ),
+            _layerPositionBelow(labelLayerId),
           );
-
-          final bbox = GeoJSON.fromJsonString(geoJsonRaw).dynamicBBox();
-
+          if (!mounted) return;
+          if (initialMetric != null) {
+            _cursorAnnotationManager = await map.annotations
+                .createPointAnnotationManager(below: labelLayerId);
+            if (!mounted) return;
+            _cursorMarkerImage = await _buildCursorMarkerImage(primaryColor);
+            if (!mounted) return;
+            await _cursorAnnotationManager!.setIconAllowOverlap(true);
+            await _cursorAnnotationManager!.setIconIgnorePlacement(true);
+          }
+          if (!mounted) return;
+          final bbox = track.bounds;
           final bounds = CoordinateBounds(
             southwest: Point(coordinates: Position(bbox[0], bbox[1])),
             northeast: Point(coordinates: Position(bbox[2], bbox[3])),
@@ -329,31 +276,20 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
             cameraOptions,
           );
 
+          if (!mounted) return;
           await map.setBounds(CameraBoundsOptions(bounds: cameraBounds));
-          await map.setCamera(cameraOptions);
-
-          await Future.delayed(const Duration(milliseconds: 100));
-
-          if (!mounted) {
-            return;
+          if (!mounted) return;
+          if (cameraOptions.zoom != null) {
+            cameraOptions.zoom = cameraOptions.zoom! + .9;
           }
-
+          await map.setCamera(cameraOptions);
+          if (!mounted) return;
           setState(() {
             _metricLayers = metrics;
             _trackCoordinates = coordinates;
             _selectedMetricKey = initialMetric?.key;
             _mapLoading = false;
           });
-
-          await map.easeTo(
-            CameraOptions(
-              center: cameraOptions.center,
-              zoom: (cameraOptions.zoom ?? 0) + 0.9,
-              bearing: cameraOptions.bearing,
-              pitch: cameraOptions.pitch,
-            ),
-            MapAnimationOptions(duration: 600),
-          );
         })
         .catchError((e) {
           log('Error while loading map', error: e);
@@ -408,7 +344,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
       return;
     }
 
-    final metric = _metricLayers.cast<_MetricLayer?>().firstWhere(
+    final metric = _metricLayers.cast<JourneyMetricLayer?>().firstWhere(
       (item) => item?.key == metricKey,
       orElse: () => null,
     );
@@ -417,10 +353,13 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
       return;
     }
 
-    await _refreshTraceAnnotations(
-      coordinates: _trackCoordinates,
-      metric: metric,
+    // Geometry never changes when switching metrics, only its paint.
+    await _map!.setStyleLayerProperty(
+      _metricLayerId,
+      'line-gradient',
+      metric?.gradientExpression ?? _trackBuilder.baseGradient(),
     );
+    if (!mounted) return;
     await _setSelectedChartPointIndex(null);
 
     if (!mounted) {
@@ -443,47 +382,6 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
     setState(() {
       _metricsExpanded = !_metricsExpanded;
     });
-  }
-
-  Future<void> _refreshTraceAnnotations({
-    required List<List<double>> coordinates,
-    required _MetricLayer? metric,
-  }) async {
-    final trackAnnotationManager = _trackAnnotationManager;
-    final metricSource = _metricSource;
-    final map = _map;
-    if (trackAnnotationManager == null || metricSource == null || map == null) {
-      return;
-    }
-
-    await trackAnnotationManager.deleteAll();
-
-    await trackAnnotationManager.create(
-      PolylineAnnotationOptions(
-        geometry: LineString(coordinates: _toPositions(coordinates)),
-        lineColor: _baseTraceColor,
-        lineJoin: LineJoin.ROUND,
-        lineWidth: 5,
-        lineOpacity: metric == null ? 1 : 0,
-        lineEmissiveStrength: 1,
-      ),
-    );
-
-    await metricSource.updateGeoJSON(
-      metric?.gradientSourceData ?? _emptyFeatureCollection(),
-    );
-    await map.setStyleLayerProperty(
-      _metricLayerId,
-      'visibility',
-      metric == null ? 'none' : 'visible',
-    );
-    if (metric != null) {
-      await map.setStyleLayerProperty(
-        _metricLayerId,
-        'line-gradient',
-        metric.gradientExpression,
-      );
-    }
   }
 
   Future<void> _setSelectedChartPointIndex(int? chartPointIndex) async {
@@ -595,6 +493,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
       size.toInt(),
     );
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
     return bytes!.buffer.asUint8List();
   }
 
@@ -616,11 +515,12 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
         pixel.y >= topInset &&
         pixel.y <= (screenSize.height - bottomInset);
 
-    if (isVisible) {
+    if (!mounted || isVisible) {
       return;
     }
 
     final cameraState = await map.getCameraState();
+    if (!mounted) return;
     await map.easeTo(
       CameraOptions(
         center: point,
@@ -629,7 +529,9 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
         pitch: cameraState.pitch,
         padding: cameraState.padding,
       ),
-      MapAnimationOptions(duration: 180),
+      MapAnimationOptions(
+        duration: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+      ),
     );
   }
 }

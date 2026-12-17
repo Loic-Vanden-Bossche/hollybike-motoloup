@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/association/types/association.dart';
@@ -23,8 +24,8 @@ import '../../widgets/profile_images.dart';
 import '../../widgets/profile_journeys.dart';
 
 const _kProfileTabBarBodyHeight = 52.0;
-const _kProfileTabBarHorizontalInset = 14.0;
-const _kProfileTabBarVerticalInset = 0.0;
+const _kProfileTabBarHorizontalInset = RideSpacing.inset;
+const _kProfileTabBarVerticalInset = RideSpacing.small;
 
 class ProfilePage extends StatefulWidget {
   final int? id;
@@ -113,11 +114,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   delegate: _ProfilePinnedTabBarDelegate(
                     height: tabBarHeight,
                     statusBarInset: statusBarInset,
-                    child: const GlassTabBar(
+                    child: GlassTabBar(
+                      compactIndex: MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(440)
+                          ? DefaultTabController.of(context).index : null,
                       isScrollable: true,
                       tabAlignment: TabAlignment.center,
                       margin: EdgeInsets.zero,
-                      items: [
+                      items: const [
                         GlassTabItem(
                           icon: Icons.event_rounded,
                           label: 'Évènements',

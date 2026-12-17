@@ -3,9 +3,11 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'dart:async';
+
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:hollybike/ui/widgets/map_surface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +22,6 @@ import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart
 import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dart';
 import 'package:hollybike/shared/types/geojson.dart';
 import 'package:hollybike/shared/utils/waiter.dart';
-import 'package:hollybike/shared/websocket/recieve/websocket_receive_position.dart';
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
@@ -32,7 +33,9 @@ class JourneyMapController {
   _JourneyMapState? _state;
 
   void _attach(_JourneyMapState state) => _state = state;
-  void _detach() => _state = null;
+  void _detach(_JourneyMapState state) {
+    if (identical(_state, state)) _state = null;
+  }
 
   Future<void> showMarkerFor(GeolocatedEventImage image) async =>
       _state?._showMarkerFor(image);
@@ -46,6 +49,7 @@ class JourneyMapController {
 // ── Widget ────────────────────────────────────────────────────────────────────
 
 class JourneyMap extends StatefulWidget {
+  final TabController tabController;
   final MinimalJourney? journey;
   final bool showLivePositions;
   final JourneyMapController controller;
@@ -54,6 +58,7 @@ class JourneyMap extends StatefulWidget {
 
   const JourneyMap({
     super.key,
+    required this.tabController,
     required this.journey,
     this.showLivePositions = true,
     required this.controller,
@@ -72,7 +77,7 @@ class _JourneyMapState extends State<JourneyMap> {
   MapboxMap? _map;
   GeoJsonSource? _heatmapSource;
   PhotoMapMarkerManager? _markerManager;
-  String? _geoJsonRaw;
+  GeoJSON? _trackBounds;
   StreamSubscription<UserPositionsState>? _positionsSubscription;
 
   bool _mapLoading = true;
@@ -87,7 +92,7 @@ class _JourneyMapState extends State<JourneyMap> {
 
   @override
   void dispose() {
-    widget.controller._detach();
+    widget.controller._detach(this);
     _markerManager?.hide();
     _positionsSubscription?.cancel();
     super.dispose();
@@ -95,12 +100,14 @@ class _JourneyMapState extends State<JourneyMap> {
 
   // ── Map creation ───────────────────────────────────────────────────────────
 
-  Future<String> _getGeoJsonData(String fileUrl) async {
+  Future<(String, GeoJSON)> _getGeoJsonData(String fileUrl) async {
     final response = await http.get(Uri.parse(fileUrl));
-    return response.body;
+    final raw = response.body;
+    return (raw, await compute(GeoJSON.fromJsonString, raw));
   }
 
   void _onMapCreated(MapboxMap map) {
+    if (!mounted) return;
     _map = map;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final file = widget.journey?.file;
@@ -115,15 +122,12 @@ class _JourneyMapState extends State<JourneyMap> {
         )
         .then((values) async {
           if (!mounted) return;
-          final (_, geoJsonRaw) = values;
-          _geoJsonRaw = geoJsonRaw;
-          final userPositionsBloc = BlocProvider.of<UserPositionsBloc>(context);
+          final (_, track) = values;
+          _trackBounds = track?.$2;
+          final userPositionsBloc = context.read<UserPositionsBloc>();
 
           await Future.wait([
-            if (geoJsonRaw != null)
-              map.addSource(
-                GeoJsonSource(id: 'tracks', data: geoJsonRaw),
-              ),
+            if (track != null) _addTrack(map, track.$1),
             map.setLights(
               AmbientLight(id: 'ambient-light', intensity: isDark ? 0.5 : 1),
               DirectionalLight(
@@ -135,153 +139,92 @@ class _JourneyMapState extends State<JourneyMap> {
                 direction: [0, 90],
               ),
             ),
-            map.addLayer(
-              LineLayer(
-                id: 'tracks-layer',
-                sourceId: 'tracks',
-                lineJoin: LineJoin.ROUND,
-                lineCap: LineCap.ROUND,
-                lineColor: 0xFF3457D5,
-                lineWidth: 5,
-                lineEmissiveStrength: 1,
-              ),
-              LayerPosition(above: 'traffic-bridge-road-link-navigation'),
-            ),
             _initHeatmap(map),
             _initPhotoMarker(map),
-            map.annotations.createPointAnnotationManager().then((
-              pointManager,
-            ) async {
-              if (!mounted) return;
-              final journeyPositionManager = JourneyPositionManager(
-                pointManager: pointManager,
-                context: context,
-              );
-              final initialPositions =
-                  widget.showLivePositions
-                      ? userPositionsBloc.state.userPositions
-                      : const <WebsocketReceivePosition>[];
-
-              _positionsSubscription?.cancel();
-              Timer(const Duration(seconds: 1), () {
-                journeyPositionManager.updatePositions(initialPositions);
-                _positionsSubscription = userPositionsBloc.stream.listen((
-                  state,
-                ) {
-                  final visiblePositions =
-                      widget.showLivePositions
-                          ? state.userPositions
-                          : const <WebsocketReceivePosition>[];
-                  journeyPositionManager.updatePositions(visiblePositions);
-                  _setCameraOptions(visiblePositions, map, updateMode: true);
-                });
-              });
-            }),
           ]);
+          if (!mounted) return;
+          if (widget.showLivePositions) {
+            final points = await map.annotations.createPointAnnotationManager();
+            if (!mounted) return;
+            final manager = JourneyPositionManager(
+              pointManager: points,
+              context: context,
+            );
+            manager.updatePositions(userPositionsBloc.state.userPositions);
+            _positionsSubscription = userPositionsBloc.stream.listen((state) {
+              if (!mounted) return;
+              manager.updatePositions(state.userPositions);
+              if (!_mapLoading) _frameMap(map, updateBoundsOnly: true);
+            });
+          }
 
-          final userPositions =
-              widget.showLivePositions
-                  ? userPositionsBloc.state.userPositions
-                  : const <WebsocketReceivePosition>[];
-          final cameraOptions = await _setCameraOptions(userPositions, map);
-
+          final images = _images;
+          await Future.wait([
+            _frameMap(map),
+            if (images.isNotEmpty) _updateHeatmap(images),
+          ]);
+          if (!mounted) return;
           setState(() => _mapLoading = false);
           widget.onMapLoaded();
-
-          await map.easeTo(
-            CameraOptions(
-              center: cameraOptions.center,
-              zoom: (cameraOptions.zoom ?? 0) + 0.9,
-              bearing: cameraOptions.bearing,
-              pitch: cameraOptions.pitch,
-            ),
-            MapAnimationOptions(duration: 600),
-          );
-
-          if (!mounted) return;
-
-          // Catch-up: images may have loaded before map was ready.
-          final imagesState = context.read<EventMapImagesBloc>().state;
-          if (imagesState is EventMapImagesLoaded &&
-              imagesState.images.isNotEmpty) {
-            await _updateHeatmap(imagesState.images);
-            await _fitAllImages(imagesState.images);
-          }
+          // Photos can arrive during the native camera call.
+          if (!identical(images, _images)) _photosChanged();
         })
         .catchError((error) {
+          if (!mounted) return;
           if (kDebugMode) print('Error loading map: $error');
           setState(() => _mapLoading = false);
         });
   }
 
-  // ── Camera ─────────────────────────────────────────────────────────────────
-
-  Future<CameraOptions> _setCameraOptions(
-    List<WebsocketReceivePosition> userPositions,
-    MapboxMap map, {
-    bool updateMode = false,
-  }) async {
-    final userCoordinates =
-        userPositions
-            .map(
-              (p) => Coordinate(longitude: p.longitude, latitude: p.latitude),
-            )
-            .toList();
-
-    final geoJson = _geoJsonRaw;
-    final bbox =
-        geoJson == null
-            ? GeoJSON.calculateBbox(userCoordinates)
-            : GeoJSON.fromJsonString(
-              geoJson,
-            ).dynamicBBox(extraValues: userCoordinates);
-
-    final bounds = CoordinateBounds(
-      southwest: Point(coordinates: Position(bbox[0], bbox[1])),
-      northeast: Point(coordinates: Position(bbox[2], bbox[3])),
-      infiniteBounds: false,
+  Future<void> _addTrack(MapboxMap map, String raw) async {
+    await map.addSource(GeoJsonSource(id: 'tracks', data: raw));
+    if (!mounted) return;
+    await map.addLayer(
+      LineLayer(
+        id: 'tracks-layer',
+        sourceId: 'tracks',
+        lineJoin: LineJoin.ROUND,
+        lineCap: LineCap.ROUND,
+        lineColor: 0xFF3457D5,
+        lineWidth: 5,
+        lineEmissiveStrength: 1,
+      ),
+      LayerPosition(above: 'traffic-bridge-road-link-navigation'),
     );
-
-    final cameraOptions = await map.cameraForCoordinateBounds(
-      bounds,
-      MbxEdgeInsets(top: 0, left: 0, right: 0, bottom: 0),
-      null,
-      30,
-      null,
-      null,
-    );
-
-    await map.setBounds(CameraBoundsOptions(bounds: bounds));
-
-    if (!updateMode) {
-      await map.setCamera(cameraOptions);
-    }
-
-    return cameraOptions;
   }
 
-  Future<void> _fitAllImages(List<GeolocatedEventImage> images) async {
+  List<GeolocatedEventImage> get _images {
+    final state = context.read<EventMapImagesBloc>().state;
+    return state is EventMapImagesLoaded ? state.images : const [];
+  }
+
+  void _photosChanged() {
     final map = _map;
-    if (map == null || images.isEmpty) return;
+    if (map == null || _mapLoading) return;
+    _updateHeatmap(_images);
+    _frameMap(map, animate: true);
+  }
 
-    final imageCoordinates =
-        images
-            .map(
-              (img) => Coordinate(
-                longitude: img.position.longitude,
-                latitude: img.position.latitude,
-              ),
-            )
-            .toList();
-
-    final geoJson = _geoJsonRaw;
+  Future<void> _frameMap(
+    MapboxMap map, {
+    bool updateBoundsOnly = false,
+    bool animate = false,
+  }) async {
+    final images = _images;
+    final coordinates = [
+      if (widget.showLivePositions)
+        for (final p in context.read<UserPositionsBloc>().state.userPositions)
+          Coordinate(longitude: p.longitude, latitude: p.latitude),
+      for (final image in images)
+        Coordinate(
+          longitude: image.position.longitude,
+          latitude: image.position.latitude,
+        ),
+    ];
+    if (_trackBounds == null && coordinates.isEmpty) return;
     final bbox =
-        geoJson == null
-            ? GeoJSON.calculateBbox(imageCoordinates)
-            : GeoJSON.fromJsonString(
-              geoJson,
-            ).dynamicBBox(extraValues: imageCoordinates);
-
+        _trackBounds?.dynamicBBox(extraValues: coordinates) ??
+        GeoJSON.calculateBbox(coordinates);
     final bounds = CoordinateBounds(
       southwest: Point(coordinates: Position(bbox[0], bbox[1])),
       northeast: Point(coordinates: Position(bbox[2], bbox[3])),
@@ -289,27 +232,35 @@ class _JourneyMapState extends State<JourneyMap> {
     );
 
     await map.setBounds(CameraBoundsOptions(bounds: bounds));
-
-    final cameraOptions = await map.cameraForCoordinateBounds(
+    if (updateBoundsOnly || !mounted) return;
+    final padding = images.isEmpty ? 0.0 : 40.0;
+    final options = await map.cameraForCoordinateBounds(
       bounds,
       MbxEdgeInsets(
-        top: 40,
-        left: 40,
-        right: 40,
-        bottom: kCarouselTotalHeight + 40,
+        top: padding,
+        left: padding,
+        right: padding,
+        bottom: images.isEmpty ? 0 : kCarouselTotalHeight + padding,
       ),
       null,
-      null,
+      images.isEmpty ? 30 : null,
       null,
       null,
     );
-
-    await map.easeTo(cameraOptions, MapAnimationOptions(duration: 600));
+    if (!mounted) return;
+    if (images.isEmpty && options.zoom != null) {
+      options.zoom = options.zoom! + .9;
+    }
+    if (animate && !MediaQuery.disableAnimationsOf(context)) {
+      await map.easeTo(options, MapAnimationOptions(duration: 220));
+    } else {
+      await map.setCamera(options);
+    }
   }
 
   Future<void> _panCameraTo(GeolocatedEventImage image) async {
     final map = _map;
-    if (map == null) return;
+    if (!mounted || map == null) return;
 
     await map.easeTo(
       CameraOptions(
@@ -327,7 +278,9 @@ class _JourneyMapState extends State<JourneyMap> {
           bottom: kCarouselTotalHeight + 16,
         ),
       ),
-      MapAnimationOptions(duration: 500),
+      MapAnimationOptions(
+        duration: MediaQuery.disableAnimationsOf(context) ? 0 : 280,
+      ),
     );
   }
 
@@ -404,8 +357,7 @@ class _JourneyMapState extends State<JourneyMap> {
         1.2,
       );
 
-      _heatmapSource =
-          await map.getSource(_heatmapSourceId) as GeoJsonSource?;
+      _heatmapSource = await map.getSource(_heatmapSourceId) as GeoJsonSource?;
     } catch (e) {
       log('Error initialising heatmap', error: e);
     }
@@ -422,22 +374,18 @@ class _JourneyMapState extends State<JourneyMap> {
   }
 
   static String _buildHeatmapGeoJson(List<GeolocatedEventImage> images) {
-    final features =
-        images
-            .map(
-              (img) => {
-                'type': 'Feature',
-                'geometry': {
-                  'type': 'Point',
-                  'coordinates': [
-                    img.position.longitude,
-                    img.position.latitude,
-                  ],
-                },
-                'properties': <String, dynamic>{},
-              },
-            )
-            .toList();
+    final features = images
+        .map(
+          (img) => {
+            'type': 'Feature',
+            'geometry': {
+              'type': 'Point',
+              'coordinates': [img.position.longitude, img.position.latitude],
+            },
+            'properties': <String, dynamic>{},
+          },
+        )
+        .toList();
 
     return jsonEncode({'type': 'FeatureCollection', 'features': features});
   }
@@ -456,7 +404,7 @@ class _JourneyMapState extends State<JourneyMap> {
     );
     await manager.init();
     if (!mounted) return;
-    setState(() => _markerManager = manager);
+    _markerManager = manager;
   }
 
   Future<void> _showMarkerFor(GeolocatedEventImage image) async {
@@ -469,54 +417,41 @@ class _JourneyMapState extends State<JourneyMap> {
   Widget build(BuildContext context) {
     return BlocListener<EventMapImagesBloc, EventMapImagesState>(
       listener: (context, state) {
-        if (state is EventMapImagesLoaded && state.images.isNotEmpty) {
-          _updateHeatmap(state.images);
-          _fitAllImages(state.images);
-        }
+        if (state is EventMapImagesLoaded) _photosChanged();
       },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Listener(
-            onPointerDown: (_) {
-              _pointerDown = true;
-              _interactionDispatched = false;
-            },
-            onPointerMove: (_) {
-              if (_pointerDown && !_interactionDispatched) {
-                _interactionDispatched = true;
-                widget.onMapInteractionStart?.call();
-              }
-            },
-            onPointerUp: (_) {
-              _pointerDown = false;
-              _interactionDispatched = false;
-            },
-            onPointerCancel: (_) {
-              _pointerDown = false;
-              _interactionDispatched = false;
-            },
-            child: MapWidget(
-              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-                Factory<OneSequenceGestureRecognizer>(
-                  () => EagerGestureRecognizer(),
-                ),
-              },
-              key: const ValueKey('mapWidget'),
-              onMapCreated: _onMapCreated,
-            ),
-          ),
-          AnimatedOpacity(
-            opacity: _mapLoading ? 1 : 0,
-            duration: const Duration(milliseconds: 500),
-            child: IgnorePointer(
-              child: Container(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                child: const Center(child: CircularProgressIndicator()),
+      child: MapSurface(
+        transition: widget.tabController.animation,
+        target: widget.tabController.length - 1.0,
+        loading: _mapLoading,
+        child: Listener(
+          onPointerDown: (_) {
+            _pointerDown = true;
+            _interactionDispatched = false;
+          },
+          onPointerMove: (_) {
+            if (_pointerDown && !_interactionDispatched) {
+              _interactionDispatched = true;
+              widget.onMapInteractionStart?.call();
+            }
+          },
+          onPointerUp: (_) {
+            _pointerDown = false;
+            _interactionDispatched = false;
+          },
+          onPointerCancel: (_) {
+            _pointerDown = false;
+            _interactionDispatched = false;
+          },
+          child: MapWidget(
+            gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+              Factory<OneSequenceGestureRecognizer>(
+                () => EagerGestureRecognizer(),
               ),
-            ),
+            },
+            key: const ValueKey('mapWidget'),
+            onMapCreated: _onMapCreated,
           ),
-        ],
+        ),
       ),
     );
   }

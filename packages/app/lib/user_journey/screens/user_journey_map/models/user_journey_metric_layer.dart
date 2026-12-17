@@ -1,6 +1,6 @@
-part of '../../user_journey_map.dart';
+import 'package:fl_chart/fl_chart.dart';
 
-class _MetricLayer {
+class JourneyMetricLayer {
   final String key;
   final String label;
   final double minValue;
@@ -10,9 +10,8 @@ class _MetricLayer {
   final List<int> chartCoordinateIndices;
   final double chartMaxX;
   final List<Object> gradientExpression;
-  final String gradientSourceData;
 
-  const _MetricLayer({
+  const JourneyMetricLayer({
     required this.key,
     required this.label,
     required this.minValue,
@@ -22,6 +21,5 @@ class _MetricLayer {
     required this.chartCoordinateIndices,
     required this.chartMaxX,
     required this.gradientExpression,
-    required this.gradientSourceData,
   });
 }

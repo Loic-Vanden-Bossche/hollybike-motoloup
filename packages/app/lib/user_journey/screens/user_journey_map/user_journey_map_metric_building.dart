@@ -1,37 +1,87 @@
-part of '../user_journey_map.dart';
+import 'dart:convert';
+import 'dart:math' as math;
 
-extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
+import 'package:fl_chart/fl_chart.dart';
+import 'package:hollybike/shared/types/geojson.dart';
+
+import 'models/user_journey_metric_layer.dart';
+
+class JourneyTrackBuilder {
+  const JourneyTrackBuilder();
+
+  static const _defaultBucketColors = <int>[
+    0xFF2DC4B2,
+    0xFF3BB3C3,
+    0xFF669EC4,
+    0xFF8B88B6,
+    0xFFA2719B,
+    0xFFAA5E79,
+    0xFFB44A57,
+    0xFFD83A2E,
+  ];
+  static const _metricLabels = <String, String>{
+    'speed': 'Vitesse',
+    'accuracyM': 'Precision',
+    'gpsSpeedMps': 'Vitesse GPS',
+    'speedDeltaGpsMinusEkfMps': 'Ecart GPS-EKF',
+    'ekfVxMps': 'EKF Vx',
+    'ekfVyMps': 'EKF Vy',
+    'ekfSpeedMps': 'Vitesse EKF',
+    'headingDeg': 'Cap',
+    'dtSeconds': 'Delta temps',
+    'segmentDistanceM': 'Distance segment',
+    'cumulativeDistanceM': 'Distance cumulee',
+    'elevationDeltaM': 'Delta altitude',
+    'cumulativeElevationGainM': 'Denivele positif',
+    'cumulativeElevationLossM': 'Denivele negatif',
+    'linearAccelerationMps2': 'Acceleration lineaire',
+    'gForce': 'Force G',
+    'jerkMps3': 'Jerk',
+    'rawAltitude': 'Altitude',
+    'rawLatitude': 'Latitude brute',
+    'rawLongitude': 'Longitude brute',
+    'smoothedLatitude': 'Latitude lissee',
+    'smoothedLongitude': 'Longitude lissée',
+  };
+  static const baseTraceColor = 0xFF3457D5;
+
   String _styleColor(int color) {
     final rgb = color & 0x00FFFFFF;
     return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
-  List<_MetricLayer> _buildMetricLayers(String geoJsonRaw) {
-    final decoded = jsonDecode(geoJsonRaw);
-    final root =
-        decoded is Map<String, dynamic>
-            ? decoded
-            : Map<String, dynamic>.from(decoded as Map);
+  // Pure worker entry point. Never send the screen or Mapbox handles to compute.
+  ({
+    List<double> bounds,
+    List<List<double>> coordinates,
+    List<JourneyMetricLayer> metrics,
+    String source,
+  })
+  parse(String raw) {
+    final root = jsonDecode(raw) as Map<String, dynamic>;
     final feature = _extractFeature(root);
-    if (feature == null) {
-      return const [];
-    }
+    final geometry = _asMap(feature?['geometry']);
+    final coordinates = _parseCoordinates(geometry?['coordinates']);
+    if (coordinates.length < 2) throw const FormatException('Tracé incomplet');
+    final properties = _asMap(feature?['properties']);
+    return (
+      bounds: GeoJSON.fromJson(root).dynamicBBox(),
+      coordinates: coordinates,
+      metrics: properties == null
+          ? <JourneyMetricLayer>[]
+          : _buildMetricLayers(coordinates, properties),
+      source: jsonEncode({'type': 'LineString', 'coordinates': coordinates}),
+    );
+  }
 
-    final geometry = _asMap(feature['geometry']);
-    final properties = _asMap(feature['properties']);
-
-    if (geometry == null || properties == null) {
-      return const [];
-    }
-
-    final coordinates = _parseCoordinates(geometry['coordinates']);
-    if (coordinates.length < 2) {
-      return const [];
-    }
-
+  List<JourneyMetricLayer> _buildMetricLayers(
+    List<List<double>> coordinates,
+    Map<String, dynamic> properties,
+  ) {
+    final progressStops = _buildLineProgressStops(coordinates);
     final timeValues = _buildTimeValues(properties, coordinates.length);
 
-    final metrics = <_MetricLayer>[];
+    final metrics = <JourneyMetricLayer>[];
     for (final entry in properties.entries) {
       final values = _parseNumericArray(entry.value);
       if (values == null) {
@@ -43,6 +93,7 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
         values: values,
         coordinates: coordinates,
         timeValues: timeValues,
+        progressStops: progressStops,
       );
 
       if (metric != null) {
@@ -52,21 +103,6 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
 
     metrics.sort((a, b) => a.label.compareTo(b.label));
     return metrics;
-  }
-
-  List<List<double>> _extractCoordinatesFromGeoJson(String geoJsonRaw) {
-    final decoded = jsonDecode(geoJsonRaw);
-    final root =
-        decoded is Map<String, dynamic>
-            ? decoded
-            : Map<String, dynamic>.from(decoded as Map);
-    final feature = _extractFeature(root);
-    final geometry = feature == null ? null : _asMap(feature['geometry']);
-    if (geometry == null) {
-      return const [];
-    }
-
-    return _parseCoordinates(geometry['coordinates']);
   }
 
   Map<String, dynamic>? _extractFeature(Map<String, dynamic> root) {
@@ -85,7 +121,8 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     return null;
   }
 
-  _MetricLayer? _buildMetricLayer({
+  JourneyMetricLayer? _buildMetricLayer({
+    required List<double> progressStops,
     required String key,
     required List<double> values,
     required List<List<double>> coordinates,
@@ -106,10 +143,9 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
 
     final segmentValues = <double>[];
     for (var index = 0; index < segmentCount; index++) {
-      final valueIndex =
-          supportsPointAlignedValues
-              ? index + 1
-              : math.min(index, values.length - 1);
+      final valueIndex = supportsPointAlignedValues
+          ? index + 1
+          : math.min(index, values.length - 1);
       final value = values[valueIndex];
       if (value.isFinite) {
         segmentValues.add(value);
@@ -131,47 +167,9 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
       }
     }
 
-    final features = <Map<String, dynamic>>[];
-    for (var index = 0; index < segmentCount; index++) {
-      final valueIndex =
-          supportsPointAlignedValues
-              ? index + 1
-              : math.min(index, values.length - 1);
-      final value = values[valueIndex];
-      if (!value.isFinite) {
-        continue;
-      }
-
-      final startValueIndex =
-          supportsPointAlignedValues
-              ? index
-              : math.max(0, math.min(index - 1, values.length - 1));
-      final startValue = values[startValueIndex];
-      final startMetricValue = startValue.isFinite ? startValue : value;
-      features.addAll(
-        _buildGradientFeatures(
-          start: coordinates[index],
-          end: coordinates[index + 1],
-          startValue: startMetricValue,
-          endValue: value,
-          metricKey: key,
-          metricValue: value,
-          minValue: minValue,
-          maxValue: maxValue,
-          palette: palette,
-        ),
-      );
-    }
-
-    if (features.isEmpty) {
-      return null;
-    }
-
-    return _MetricLayer(
+    return JourneyMetricLayer(
       key: key,
-      label:
-          _UserJourneyMapScreenState._metricLabels[key] ??
-          _prettifyMetricKey(key),
+      label: _metricLabels[key] ?? _prettifyMetricKey(key),
       minValue: minValue,
       maxValue: maxValue,
       chartSpots: _buildChartSpots(
@@ -188,7 +186,7 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
       ),
       chartMaxX: timeValues.isEmpty ? 0 : timeValues.last,
       gradientExpression: _buildMetricGradientExpression(
-        coordinates: coordinates,
+        progressStops: progressStops,
         values: values,
         minValue: minValue,
         maxValue: maxValue,
@@ -196,16 +194,6 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
         palette: palette,
       ),
       paletteColors: palette,
-      gradientSourceData: jsonEncode({
-        'type': 'FeatureCollection',
-        'features': [
-          {
-            'type': 'Feature',
-            'properties': {'metricKey': key},
-            'geometry': {'type': 'LineString', 'coordinates': coordinates},
-          },
-        ],
-      }),
     );
   }
 
@@ -232,84 +220,6 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     }
 
     return times;
-  }
-
-  int _bucketIndexForPalette(
-    double value,
-    double minValue,
-    double maxValue,
-    List<int> palette,
-  ) {
-    if (maxValue <= minValue) {
-      return 0;
-    }
-
-    final normalized = ((value - minValue) / (maxValue - minValue)).clamp(
-      0.0,
-      1.0,
-    );
-    final bucket = (normalized * (palette.length - 1)).floor();
-    return bucket.clamp(0, palette.length - 1);
-  }
-
-  List<Map<String, dynamic>> _buildGradientFeatures({
-    required List<double> start,
-    required List<double> end,
-    required double startValue,
-    required double endValue,
-    required String metricKey,
-    required double metricValue,
-    required double minValue,
-    required double maxValue,
-    required List<int> palette,
-  }) {
-    const subdivisions = 6;
-    final features = <Map<String, dynamic>>[];
-
-    for (var index = 0; index < subdivisions; index++) {
-      final t0 = index / subdivisions;
-      final t1 = (index + 1) / subdivisions;
-      final subStart = _interpolateCoordinate(start, end, t0);
-      final subEnd = _interpolateCoordinate(start, end, t1);
-      final subValue = startValue + ((endValue - startValue) * ((t0 + t1) / 2));
-
-      features.add({
-        'type': 'Feature',
-        'properties': {
-          'metricKey': metricKey,
-          'metricValue': metricValue,
-          'bucket': _bucketIndexForPalette(
-            subValue,
-            minValue,
-            maxValue,
-            palette,
-          ),
-          'color': _interpolatedMetricColor(
-            subValue,
-            minValue,
-            maxValue,
-            palette,
-          ),
-        },
-        'geometry': {
-          'type': 'LineString',
-          'coordinates': [subStart, subEnd],
-        },
-      });
-    }
-
-    return features;
-  }
-
-  List<double> _interpolateCoordinate(
-    List<double> start,
-    List<double> end,
-    double t,
-  ) {
-    return <double>[
-      start[0] + ((end[0] - start[0]) * t),
-      start[1] + ((end[1] - start[1]) * t),
-    ];
   }
 
   String _interpolatedMetricColor(
@@ -350,23 +260,13 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
   }
 
   List<Object> _buildMetricGradientExpression({
-    required List<List<double>> coordinates,
+    required List<double> progressStops,
     required List<double> values,
     required double minValue,
     required double maxValue,
     required bool supportsPointAlignedValues,
     required List<int> palette,
   }) {
-    final pointValues = <double>[];
-    for (var index = 0; index < coordinates.length; index++) {
-      final valueIndex =
-          supportsPointAlignedValues
-              ? index
-              : math.min(index, values.length - 1);
-      pointValues.add(values[valueIndex]);
-    }
-
-    final progressStops = _buildLineProgressStops(coordinates);
     final expression = <Object>[
       'interpolate',
       ['linear'],
@@ -374,7 +274,10 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     ];
 
     for (var index = 0; index < progressStops.length; index++) {
-      final value = pointValues[index];
+      final value =
+          values[supportsPointAlignedValues
+              ? index
+              : math.min(index, values.length - 1)];
       expression.add(progressStops[index]);
       expression.add(
         _interpolatedMetricColor(value, minValue, maxValue, palette),
@@ -408,7 +311,9 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
       );
     }
 
-    final normalized = cumulative.map((value) => value / totalDistance).toList();
+    final normalized = cumulative
+        .map((value) => value / totalDistance)
+        .toList();
     normalized[0] = 0;
 
     // Mapbox interpolate stops must be strictly increasing.
@@ -422,7 +327,10 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     final last = normalized.last;
     if (last <= 0) {
       final lastIndex = normalized.length - 1;
-      return List<double>.generate(normalized.length, (index) => index / lastIndex);
+      return List<double>.generate(
+        normalized.length,
+        (index) => index / lastIndex,
+      );
     }
 
     if (last > 1) {
@@ -442,14 +350,8 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     return math.sqrt((dx * dx) + (dy * dy));
   }
 
-  String _emptyFeatureCollection() {
-    return jsonEncode({'type': 'FeatureCollection', 'features': const []});
-  }
-
-  List<Object> _fallbackGradient() {
-    final color = _styleColor(
-      _UserJourneyMapScreenState._defaultBucketColors.first,
-    );
+  List<Object> baseGradient() {
+    final color = _styleColor(baseTraceColor);
     return <Object>[
       'interpolate',
       ['linear'],
@@ -532,7 +434,7 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
           0xFF581C87,
         ];
       default:
-        return _UserJourneyMapScreenState._defaultBucketColors;
+        return _defaultBucketColors;
     }
   }
 
@@ -547,20 +449,17 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     }
 
     final spots = <FlSpot>[];
-    final count =
-        supportsPointAlignedValues
-            ? math.min(pointCount, values.length)
-            : math.min(pointCount - 1, values.length);
+    final count = supportsPointAlignedValues
+        ? math.min(pointCount, values.length)
+        : math.min(pointCount - 1, values.length);
 
     for (var index = 0; index < count; index++) {
-      final valueIndex =
-          supportsPointAlignedValues
-              ? index
-              : math.min(index, values.length - 1);
-      final xIndex =
-          supportsPointAlignedValues
-              ? index
-              : math.min(index + 1, timeValues.length - 1);
+      final valueIndex = supportsPointAlignedValues
+          ? index
+          : math.min(index, values.length - 1);
+      final xIndex = supportsPointAlignedValues
+          ? index
+          : math.min(index + 1, timeValues.length - 1);
       final value = values[valueIndex];
       if (!value.isFinite) {
         continue;
@@ -583,20 +482,17 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     }
 
     final coordinateIndices = <int>[];
-    final count =
-        supportsPointAlignedValues
-            ? math.min(pointCount, values.length)
-            : math.min(pointCount - 1, values.length);
+    final count = supportsPointAlignedValues
+        ? math.min(pointCount, values.length)
+        : math.min(pointCount - 1, values.length);
 
     for (var index = 0; index < count; index++) {
-      final valueIndex =
-          supportsPointAlignedValues
-              ? index
-              : math.min(index, values.length - 1);
-      final xIndex =
-          supportsPointAlignedValues
-              ? index
-              : math.min(index + 1, timeValues.length - 1);
+      final valueIndex = supportsPointAlignedValues
+          ? index
+          : math.min(index, values.length - 1);
+      final xIndex = supportsPointAlignedValues
+          ? index
+          : math.min(index + 1, timeValues.length - 1);
       final value = values[valueIndex];
       if (!value.isFinite) {
         continue;
@@ -665,12 +561,6 @@ extension _UserJourneyMapMetricBuilding on _UserJourneyMapScreenState {
     }
 
     return null;
-  }
-
-  List<Position> _toPositions(List<List<double>> coordinates) {
-    return coordinates
-        .map((coordinate) => Position(coordinate[0], coordinate[1]))
-        .toList();
   }
 
   String _prettifyMetricKey(String key) {

@@ -4,6 +4,7 @@
 */
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/shared/widgets/report_button.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -101,7 +102,12 @@ class ProfileBanner extends StatelessWidget {
             filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(16, topPadding + 12, 16, 22),
+              padding: EdgeInsets.fromLTRB(
+                RideSpacing.inset,
+                topPadding + RideSpacing.gap,
+                RideSpacing.inset,
+                RideSpacing.section,
+              ),
               decoration: BoxDecoration(
                 border: Border(
                   bottom: BorderSide(

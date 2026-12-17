@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -38,108 +39,122 @@ class EventDetailsInfos extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final event = eventDetails.event;
-    final previewParticipants = eventDetails.previewParticipants;
-    final previewParticipantsCount = eventDetails.previewParticipantsCount;
-
+    final bottom = eventDetails.isOrganizer
+        ? RideSpacing.fabClearance
+        : RideSpacing.section;
     return EventDetailsTabScrollWrapper(
       scrollViewKey: 'event_details_infos_${event.id}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Content with consistent horizontal padding
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                EventStatusFeed(eventDetails: eventDetails),
-                const SizedBox(height: 16),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          RideSpacing.inset,
+          0,
+          RideSpacing.inset,
+          bottom + MediaQuery.viewPaddingOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            EventStatusFeed(eventDetails: eventDetails),
+            const SizedBox(height: RideSpacing.inset),
 
-                if (event.status == EventStatusState.finished ||
-                    event.status == EventStatusState.now)
-                  EventSummaryCard(details: eventDetails),
+            if (event.status == EventStatusState.finished ||
+                event.status == EventStatusState.now)
+              EventSummaryCard(details: eventDetails),
 
-                // ── PARTICIPANTS ─────────────────────────────────────
-                _sectionLabel(context, 'PARTICIPANTS'),
-                const SizedBox(height: 8),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    EventParticipationsPreview(
-                      event: event,
-                      previewParticipants: previewParticipants,
-                      previewParticipantsCount: previewParticipantsCount,
-                      onTap: () => context.router.push(
-                        EventParticipationsRoute(
-                          eventDetails: eventDetails,
-                          participationPreview: previewParticipants,
-                          eventDetailsBloc: context.read<EventDetailsBloc>(),
-                        ),
-                      ),
-                    ),
-                    if (eventDetails.isParticipating || eventDetails.canJoin)
-                      EventJoinButton(
-                        isJoined: eventDetails.isParticipating,
-                        canJoin: eventDetails.canJoin,
-                        onJoin: _onJoin,
-                      ),
-                  ],
-                ),
+            // ── PARTICIPANTS ─────────────────────────────────────
+            _sectionLabel(context, 'PARTICIPANTS'),
+            const SizedBox(height: RideSpacing.gap),
+            _participants(context),
+            if (event.description?.trim().isNotEmpty ?? false) ...[
+              const SizedBox(height: RideSpacing.gap),
+              EventDetailsDescription(description: event.description),
+            ],
 
-                // Description (self-explanatory, no section label)
-                const SizedBox(height: 12),
-                EventDetailsDescription(description: event.description),
-
-                // ── ITINÉRAIRE ───────────────────────────────────────
-                if (eventDetails.journeySteps.isNotEmpty ||
-                    eventDetails.canEditJourney ||
-                    (eventDetails
-                            .callerParticipation
-                            ?.stepJourneys
-                            .isNotEmpty ??
-                        false)) ...[
-                  const SizedBox(height: 20),
-                  BlocProvider<EventJourneyBloc>(
-                    create: (context) => EventJourneyBloc(
-                      journeyRepository:
-                          RepositoryProvider.of<JourneyRepository>(context),
-                      eventRepository: RepositoryProvider.of<EventRepository>(
-                        context,
-                      ),
-                    ),
-                    child: JourneyTimeline(
-                      eventDetails: eventDetails,
-                      onViewOnMap: onViewOnMap,
-                    ),
+            // ── ITINÉRAIRE ───────────────────────────────────────
+            if (eventDetails.journeySteps.isNotEmpty ||
+                eventDetails.canEditJourney) ...[
+              const SizedBox(height: RideSpacing.section),
+              BlocProvider<EventJourneyBloc>(
+                create: (context) => EventJourneyBloc(
+                  journeyRepository: RepositoryProvider.of<JourneyRepository>(
+                    context,
                   ),
-                ],
+                  eventRepository: RepositoryProvider.of<EventRepository>(
+                    context,
+                  ),
+                ),
+                child: JourneyTimeline(
+                  eventDetails: eventDetails,
+                  onViewOnMap: onViewOnMap,
+                ),
+              ),
+            ],
 
-                // ── MÉTÉO ────────────────────────────────────────────
-                if (eventDetails.journey?.destination != null) ...[
-                  const SizedBox(height: 20),
-                  _sectionLabel(context, 'MÉTÉO'),
-                  const SizedBox(height: 8),
-                  WeatherForecastCard(eventDetails: eventDetails),
-                ],
+            // ── MÉTÉO ────────────────────────────────────────────
+            if (eventDetails.journey?.destination != null) ...[
+              const SizedBox(height: RideSpacing.section),
+              _sectionLabel(context, 'MÉTÉO'),
+              const SizedBox(height: RideSpacing.gap),
+              WeatherForecastCard(eventDetails: eventDetails),
+            ],
 
-                // ── DÉPENSES ─────────────────────────────────────────
-                if (eventDetails.expenses != null ||
-                    eventDetails.totalExpense != null) ...[
-                  const SizedBox(height: 20),
-                  _sectionLabel(context, 'DÉPENSES'),
-                  const SizedBox(height: 8),
-                  ExpensesPreviewCard(eventDetails: eventDetails),
-                ],
-
-                const SizedBox(height: 90),
-              ],
-            ),
-          ),
-        ],
+            // ── DÉPENSES ─────────────────────────────────────────
+            if (eventDetails.expenses != null ||
+                eventDetails.totalExpense != null) ...[
+              const SizedBox(height: RideSpacing.section),
+              _sectionLabel(context, 'DÉPENSES'),
+              const SizedBox(height: RideSpacing.gap),
+              ExpensesPreviewCard(eventDetails: eventDetails),
+            ],
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _participants(BuildContext context) {
+    final preview = EventParticipationsPreview(
+      event: eventDetails.event,
+      previewParticipants: eventDetails.previewParticipants,
+      previewParticipantsCount: eventDetails.previewParticipantsCount,
+      onTap: () => context.router.push(
+        EventParticipationsRoute(
+          eventDetails: eventDetails,
+          participationPreview: eventDetails.previewParticipants,
+          eventDetailsBloc: context.read<EventDetailsBloc>(),
+        ),
+      ),
+    );
+    if (!eventDetails.isParticipating && !eventDetails.canJoin) return preview;
+    final action = EventJoinButton(
+      isJoined: eventDetails.isParticipating,
+      canJoin: eventDetails.canJoin,
+      onJoin: _onJoin,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textSize = MediaQuery.textScalerOf(context).scale(12);
+        if (constraints.maxWidth < 100 + 17 * textSize) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              preview,
+              const SizedBox(height: RideSpacing.gap),
+              if (eventDetails.isParticipating)
+                Align(alignment: AlignmentDirectional.centerEnd, child: action)
+              else
+                action,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: preview),
+            const SizedBox(width: RideSpacing.gap),
+            action,
+          ],
+        );
+      },
     );
   }
 

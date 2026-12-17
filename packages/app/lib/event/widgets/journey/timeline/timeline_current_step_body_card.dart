@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
@@ -57,7 +58,7 @@ class TimelineCurrentStepBodyCard extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(RideSpacing.inset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -88,7 +89,7 @@ class TimelineCurrentStepBodyCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: RideSpacing.gap),
                         Wrap(
                           spacing: 8,
                           runSpacing: 6,
@@ -175,7 +176,7 @@ class TimelineCurrentStepBodyCard extends StatelessWidget {
 
     // Divider with "MON TRAJET" label
     final divider = <Widget>[
-      const SizedBox(height: 14),
+      const SizedBox(height: RideSpacing.inset),
       Row(
         children: [
           Expanded(
@@ -203,7 +204,7 @@ class TimelineCurrentStepBodyCard extends StatelessWidget {
           ),
         ],
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: RideSpacing.gap),
     ];
 
     if (journey != null) {

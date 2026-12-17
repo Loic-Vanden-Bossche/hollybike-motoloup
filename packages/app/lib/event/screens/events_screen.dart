@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Lo�c Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -122,7 +123,8 @@ class _EventsScreenState extends State<EventsScreen>
             ),
           ];
 
-          final shortTabs = MediaQuery.sizeOf(context).width - 176 <
+          final shortTabs =
+              MediaQuery.sizeOf(context).width - 176 <
               MediaQuery.textScalerOf(context).scale(105);
           return Hud(
             appBar: TopBar(
@@ -137,7 +139,9 @@ class _EventsScreenState extends State<EventsScreen>
                         MediaQuery.textScalerOf(context).scale(520)
                     ? _currentTab
                     : null,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
+                margin: const EdgeInsets.symmetric(
+                  horizontal: RideSpacing.inset,
+                ),
                 tabBarPadding: const EdgeInsets.symmetric(horizontal: 8),
                 items: [
                   for (final (index, tab) in tabs.indexed)

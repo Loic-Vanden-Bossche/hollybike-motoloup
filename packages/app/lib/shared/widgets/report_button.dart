@@ -26,7 +26,7 @@ class ReportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton.icon(
     icon: const Icon(Icons.flag_outlined, size: 18),
-    label: Text(label),
+    label: Text(label, textAlign: TextAlign.center),
     onPressed: () async {
       final reason = await showDialog<String>(
         context: context,

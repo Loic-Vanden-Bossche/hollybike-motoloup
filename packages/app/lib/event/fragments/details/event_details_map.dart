@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
@@ -19,6 +20,7 @@ import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 import 'package:lottie/lottie.dart';
 
 class EventDetailsMap extends StatefulWidget {
+  final TabController tabController;
   final int eventId;
   final List<EventJourneyStep> journeySteps;
   final int? currentStepId;
@@ -31,6 +33,7 @@ class EventDetailsMap extends StatefulWidget {
 
   const EventDetailsMap({
     super.key,
+    required this.tabController,
     required this.eventId,
     required this.journeySteps,
     required this.currentStepId,
@@ -53,7 +56,8 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
   @override
   void initState() {
     super.initState();
-    _selectedStepId = _defaultSelectedStepId();
+    _selectedStepId = widget.journeySteps.any((s) => s.id == widget.focusedStepId)
+        ? widget.focusedStepId : _defaultSelectedStepId();
     context.read<UserPositionsBloc>().add(
       SubscribeToUserPositions(eventId: widget.eventId),
     );
@@ -136,12 +140,12 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
           child: SliverFillRemaining(
             hasScrollBody: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.fromLTRB(RideSpacing.inset, 0, RideSpacing.inset, RideSpacing.inset),
               child: Column(
                 children: [
                   if (widget.journeySteps.length > 1) ...[
                     _buildStepSelector(context),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: RideSpacing.gap),
                   ],
                   Expanded(
                     child: _MapCard(
@@ -152,6 +156,7 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
                             key: ValueKey(
                               'journey-map-${selectedJourney?.id}-${_showLivePositions ? 1 : 0}',
                             ),
+                            tabController: widget.tabController,
                             journey: selectedJourney,
                             showLivePositions: _showLivePositions,
                             controller: _mapController,
@@ -178,7 +183,7 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
       ..sort((a, b) => a.position - b.position);
 
     return SizedBox(
-      height: 36,
+      height: 24 + MediaQuery.textScalerOf(context).scale(16),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: steps.length,
@@ -195,9 +200,9 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
               });
             },
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: RideSpacing.gap, vertical: RideSpacing.small),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(100),
                 color:
@@ -216,7 +221,7 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    step.name ?? 'Etape ${step.position}',
+                    step.name ?? 'Étape ${step.position}',
                     style: TextStyle(
                       color: selected ? scheme.secondary : scheme.onPrimary,
                       fontSize: 12,
@@ -258,11 +263,11 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
             minimum: const EdgeInsets.only(bottom: 24),
             child: AnimatedSlide(
               offset: show ? Offset.zero : const Offset(0, 1),
-              duration: const Duration(milliseconds: 380),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
               curve: show ? Curves.easeOutCubic : Curves.easeInCubic,
               child: AnimatedOpacity(
                 opacity: show ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 280),
+                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
                 child:
                     show
                         ? EventMapPhotoCarousel(

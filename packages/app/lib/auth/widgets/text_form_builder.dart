@@ -78,9 +78,6 @@ class _TextFormBuilderState extends State<TextFormBuilder> {
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.onPrimary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             onPressed: _handleFormSubmit,
             child: Text(

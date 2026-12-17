@@ -61,7 +61,10 @@ class _GlassFabState extends State<GlassFab> {
             onHighlightChanged: (pressed) =>
                 setState(() => _isPressed = pressed),
             splashColor: scheme.onCopper.withValues(alpha: .14),
-            child: CopperFinish(child: _content(context, scheme)),
+            child: CopperFinish(
+              shape: const StadiumBorder(),
+              child: _content(context, scheme),
+            ),
           ),
         ),
       ),

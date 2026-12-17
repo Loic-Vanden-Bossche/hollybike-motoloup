@@ -5,6 +5,7 @@
 
 import 'dart:async';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -47,13 +48,14 @@ import '../services/event/event_repository.dart';
 import '../types/event_details.dart';
 import '../widgets/details/event_details_actions_menu.dart';
 import '../widgets/images/show_event_images_picker.dart';
+
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
 enum EventDetailsTab { info, photos, myPhotos, map }
 
 const _kEventDetailsTabBarBodyHeight = 52.0;
-const _kEventDetailsTabBarHorizontalInset = 16.0;
-const _kEventDetailsTabBarVerticalInset = 0.0;
+const _kEventDetailsTabBarHorizontalInset = RideSpacing.inset;
+const _kEventDetailsTabBarVerticalInset = RideSpacing.small;
 const _kEventDetailsTopBarContentHeight = 56.0;
 const _kEventDetailsTopBarPinThreshold = 24.00;
 
@@ -83,13 +85,12 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
   @override
   Widget wrappedRoute(context) {
     return BlocProvider(
-      create:
-          (context) => EventDetailsBloc(
-            eventRepository: RepositoryProvider.of<EventRepository>(context),
-            eventParticipationRepository:
-                RepositoryProvider.of<EventParticipationRepository>(context),
-            eventId: event.id,
-          )..add(SubscribeToEvent()),
+      create: (context) => EventDetailsBloc(
+        eventRepository: RepositoryProvider.of<EventRepository>(context),
+        eventParticipationRepository:
+            RepositoryProvider.of<EventParticipationRepository>(context),
+        eventId: event.id,
+      )..add(SubscribeToEvent()),
       child: this,
     );
   }
@@ -98,7 +99,8 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
 class _EventDetailsScreenState extends State<EventDetailsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
-    length: 4,
+    length: EventDetailsTab.values.length,
+    animationDuration: const Duration(milliseconds: 240),
     vsync: this,
     initialIndex: 0,
   );
@@ -125,7 +127,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
     _tabController.animation?.addListener(() {
       final newTab =
-          EventDetailsTab.values[_tabController.animation!.value.round()];
+          EventDetailsTab.values[_tabController.indexIsChanging
+              ? _tabController.index
+              : _tabController.animation!.value.round()];
 
       if (currentTab != newTab) {
         setState(() {
@@ -171,7 +175,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   void dispose() {
     _trackingNavSubscription?.cancel();
     _tabController.dispose();
-    _scrollController.removeListener(_syncBackInterception);
+    _scrollController.dispose();
     _myImagesSelectionActive.dispose();
     super.dispose();
   }
@@ -220,33 +224,28 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
             context.router.removeWhere((route) {
               if (route.path == '/event-participations') {
-                final eventId =
-                    route
-                        .argsAs(
-                          orElse:
-                              () => EventParticipationsRouteArgs(
-                                eventDetails: EventDetails.empty(),
-                                participationPreview: [],
-                              ),
-                        )
-                        .eventDetails
-                        .event
-                        .id;
+                final eventId = route
+                    .argsAs(
+                      orElse: () => EventParticipationsRouteArgs(
+                        eventDetails: EventDetails.empty(),
+                        participationPreview: [],
+                      ),
+                    )
+                    .eventDetails
+                    .event
+                    .id;
 
                 return eventId == widget.event.id;
               }
 
               if (route.path == "/event-details") {
-                final eventId =
-                    route
-                        .argsAs(
-                          orElse:
-                              () => EventDetailsRouteArgs(
-                                event: MinimalEvent.empty(),
-                              ),
-                        )
-                        .event
-                        .id;
+                final eventId = route
+                    .argsAs(
+                      orElse: () =>
+                          EventDetailsRouteArgs(event: MinimalEvent.empty()),
+                    )
+                    .event
+                    .id;
 
                 return eventId == widget.event.id;
               }
@@ -260,25 +259,23 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
             return MultiBlocProvider(
               providers: [
                 BlocProvider<EventImagesBloc>(
-                  create:
-                      (context) => EventImagesBloc(
-                        eventId: widget.event.id,
-                        imageRepository: RepositoryProvider.of<ImageRepository>(
-                          context,
-                        ),
-                      ),
+                  create: (context) => EventImagesBloc(
+                    eventId: widget.event.id,
+                    imageRepository: RepositoryProvider.of<ImageRepository>(
+                      context,
+                    ),
+                  ),
                 ),
                 BlocProvider(
-                  create:
-                      (context) => EventMyImagesBloc(
-                        eventId: widget.event.id,
-                        imageRepository: RepositoryProvider.of<ImageRepository>(
-                          context,
-                        ),
-                        eventRepository: RepositoryProvider.of<EventRepository>(
-                          context,
-                        ),
-                      ),
+                  create: (context) => EventMyImagesBloc(
+                    eventId: widget.event.id,
+                    imageRepository: RepositoryProvider.of<ImageRepository>(
+                      context,
+                    ),
+                    eventRepository: RepositoryProvider.of<EventRepository>(
+                      context,
+                    ),
+                  ),
                 ),
               ],
               child: Hud(
@@ -298,6 +295,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                     return <Widget>[
                       SliverToBoxAdapter(
                         child: EventDetailsHeader(
+                          statusBarInset: statusBarInset,
                           event:
                               state.eventDetails?.event.toMinimalEvent() ??
                               widget.event,
@@ -322,6 +320,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                                 currentTab == EventDetailsTab.map,
                             child: GlassTabBar(
                               controller: _tabController,
+                              compactIndex:
+                                  MediaQuery.sizeOf(context).width < 560 ||
+                                      MediaQuery.textScalerOf(context)
+                                              .scale(14) >
+                                          16
+                                  ? currentTab.index
+                                  : null,
                               isScrollable: true,
                               tabAlignment: TabAlignment.center,
                               margin: EdgeInsets.zero,
@@ -441,9 +446,17 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         child: EventDetailsInfos(
           eventDetails: eventDetails,
           onViewOnMap: (stepId) {
-            _focusedMapStepId = stepId;
-            _mapFocusRequestVersion++;
-            _tabController.animateTo(3);
+            if (!mounted) return;
+            setState(() {
+              _focusedMapStepId = stepId;
+              _mapFocusRequestVersion++;
+            });
+            _tabController.animateTo(
+              EventDetailsTab.map.index,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : null,
+            );
           },
         ),
       ),
@@ -468,29 +481,26 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       MultiBlocProvider(
         providers: [
           BlocProvider(
-            create:
-                (context) => UserPositionsBloc(
-                  authPersistence: Provider.of<AuthPersistence>(
-                    context,
-                    listen: false,
-                  ),
-                  profileRepository: RepositoryProvider.of<ProfileRepository>(
-                    context,
-                  ),
-                  canSeeUserPositions: eventDetails.isParticipating,
-                ),
+            create: (context) => UserPositionsBloc(
+              authPersistence: Provider.of<AuthPersistence>(
+                context,
+                listen: false,
+              ),
+              profileRepository: RepositoryProvider.of<ProfileRepository>(
+                context,
+              ),
+              canSeeUserPositions: eventDetails.isParticipating,
+            ),
           ),
           BlocProvider(
-            create:
-                (context) => EventMapImagesBloc(
-                  eventId: eventDetails.event.id,
-                  imageRepository: RepositoryProvider.of<ImageRepository>(
-                    context,
-                  ),
-                )..add(LoadEventMapImages()),
+            create: (context) => EventMapImagesBloc(
+              eventId: eventDetails.event.id,
+              imageRepository: RepositoryProvider.of<ImageRepository>(context),
+            )..add(LoadEventMapImages()),
           ),
         ],
         child: EventDetailsMap(
+          tabController: _tabController,
           eventId: eventDetails.event.id,
           journeySteps: eventDetails.journeySteps,
           currentStepId: eventDetails.currentStepId,
@@ -505,20 +515,34 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     ];
   }
 
+  double? _headerTarget;
+
   Future<void> _moveHeaderTo(double offset) async {
+    if (!mounted || !_scrollController.hasClients || _headerTarget == offset) {
+      return;
+    }
     if (MediaQuery.disableAnimationsOf(context)) {
       _scrollController.jumpTo(offset);
       return;
     }
-    await _scrollController.animateTo(
-      offset,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    _headerTarget = offset;
+    try {
+      await _scrollController.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      if (_headerTarget == offset) _headerTarget = null;
+    }
   }
 
   void _scrollMapToFullscreen() {
-    if (!_scrollController.hasClients) return;
+    if (!mounted ||
+        currentTab != EventDetailsTab.map ||
+        !_scrollController.hasClients) {
+      return;
+    }
 
     final target = _scrollController.position.maxScrollExtent;
     final current = _scrollController.offset;
@@ -552,8 +576,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     final confirmed = await showGlassConfirmationDialog(
       context: context,
       title: "Terminer le parcours",
-      message:
-          "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
+      message: "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
       cancelLabel: "Annuler",
       confirmLabel: "Terminer",
     );
@@ -611,12 +634,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                     return GlassFab(
                       icon: Icons.add_a_photo_outlined,
                       label: 'Ajouter des photos',
-                      onPressed:
-                          () => showEventImagesPicker(
-                            providerContext,
-                            eventDetails.event.id,
-                            bloc: providerContext.read<EventMyImagesBloc>(),
-                          ),
+                      onPressed: () => showEventImagesPicker(
+                        providerContext,
+                        eventDetails.event.id,
+                        bloc: providerContext.read<EventMyImagesBloc>(),
+                      ),
                     );
                   },
                 );
@@ -664,7 +686,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   Future<bool> _onEdit(EventFormData formData) async {
     final bloc = context.read<EventDetailsBloc>();
-    final result = bloc.stream.firstWhere((s) => s is EventOperationSuccess || s is EventOperationFailure);
+    final result = bloc.stream.firstWhere(
+      (s) => s is EventOperationSuccess || s is EventOperationFailure,
+    );
     bloc.add(EditEvent(formData: formData));
     return await result is EventOperationSuccess;
   }
@@ -691,7 +715,7 @@ class _EventDetailsPinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final topOffset = isPinned ? pinnedTopOffset : 0.0;
+    final topOffset = isPinned && !isHidden ? pinnedTopOffset : 0.0;
 
     return SizedBox.expand(
       child: TweenAnimationBuilder<double>(

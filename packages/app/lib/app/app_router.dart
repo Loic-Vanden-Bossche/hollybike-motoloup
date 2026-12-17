@@ -7,6 +7,7 @@ import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/guards/auth_guard.dart';
 import 'package:hollybike/event/widgets/event_cover.dart';
+import 'package:hollybike/ui/widgets/map_surface.dart';
 
 @AutoRouterConfig()
 class AppRouter extends RootStackRouter {
@@ -76,7 +77,9 @@ class AppRouter extends RootStackRouter {
       guards: [AuthGuard(authPersistence: authPersistence)],
       page: UserJourneyMapRoute.page,
       path: '/user-journey-map',
-      transitionsBuilder: TransitionsBuilders.fadeIn,
+      duration: const Duration(milliseconds: 240),
+      reverseDuration: const Duration(milliseconds: 190),
+      transitionsBuilder: mapTransition,
     ),
     CustomRoute(
       guards: [AuthGuard(authPersistence: authPersistence)],

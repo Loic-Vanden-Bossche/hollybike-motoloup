@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassBottomModal extends StatelessWidget {
@@ -13,8 +14,16 @@ class GlassBottomModal extends StatelessWidget {
     super.key,
     required this.child,
     this.maxContentHeight = double.infinity,
-    this.margin = const EdgeInsets.fromLTRB(10, 0, 10, 0),
-    this.contentPadding = const EdgeInsets.fromLTRB(14, 10, 14, 6),
+    this.margin = const EdgeInsets.fromLTRB(
+      RideSpacing.gap,
+      0,
+      RideSpacing.gap,
+      0,
+    ),
+    this.contentPadding = const EdgeInsets.symmetric(
+      horizontal: RideSpacing.inset,
+      vertical: RideSpacing.gap,
+    ),
     this.showGrabber = true,
   });
 
@@ -114,7 +123,7 @@ class GlassBottomModal extends StatelessWidget {
                       children: [
                         if (showGrabber) ...[
                           _buildGrabber(scheme),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: RideSpacing.gap),
                         ],
                         ConstrainedBox(
                           constraints: BoxConstraints(

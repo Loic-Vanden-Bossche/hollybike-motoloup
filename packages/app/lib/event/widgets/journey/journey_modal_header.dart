@@ -20,10 +20,11 @@ class JourneyModalHeader extends StatelessWidget {
     return Align(
       alignment: Alignment.centerRight,
       child: FilledButton.tonalIcon(
-        onPressed: () {
+        onPressed: () async {
           final route = ModalRoute.of(context);
           if (route?.isCurrent != true) return;
           Navigator.of(context).pop();
+          await route!.completed;
           onViewOnMap(stepId);
         },
         icon: const Icon(Icons.map_outlined, size: 18),

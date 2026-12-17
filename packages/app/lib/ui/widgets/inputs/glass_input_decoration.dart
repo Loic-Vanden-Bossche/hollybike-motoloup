@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 InputDecoration buildGlassInputDecoration(
@@ -45,6 +46,9 @@ InputDecoration buildGlassInputDecoration(
         width: 1.4,
       ),
     ),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    contentPadding: const EdgeInsets.symmetric(
+      horizontal: RideSpacing.inset,
+      vertical: RideSpacing.inset,
+    ),
   );
 }

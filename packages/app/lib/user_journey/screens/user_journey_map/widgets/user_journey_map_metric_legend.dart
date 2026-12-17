@@ -1,8 +1,8 @@
 part of '../../user_journey_map.dart';
 
 class _MetricLegend extends StatelessWidget {
-  final _MetricLayer? metric;
-  final List<_MetricLayer> metrics;
+  final JourneyMetricLayer? metric;
+  final List<JourneyMetricLayer> metrics;
   final String? selectedMetricKey;
   final ValueChanged<String?> onMetricChanged;
   final bool isExpanded;
@@ -43,7 +43,7 @@ class _MetricLegend extends StatelessWidget {
                   onChanged: onMetricChanged,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: RideSpacing.gap),
               _MetricLegendToggleButton(
                 isExpanded: effectiveExpanded,
                 onPressed: metric == null ? null : onToggleExpanded,
@@ -52,7 +52,7 @@ class _MetricLegend extends StatelessWidget {
           ),
           ClipRect(
             child: AnimatedSize(
-              duration: const Duration(milliseconds: 220),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
               curve: Curves.easeInOutCubic,
               alignment: Alignment.topCenter,
               child:
@@ -100,7 +100,7 @@ class _MetricLegend extends StatelessWidget {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: RideSpacing.gap),
                           SizedBox(
                             height: 150,
                             child: _MetricChart(
@@ -234,7 +234,7 @@ class _MetricLegendToggleButton extends StatelessWidget {
           ),
           child: AnimatedRotation(
             turns: isExpanded ? 0.5 : 0,
-            duration: const Duration(milliseconds: 220),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
             curve: Curves.easeInOutCubic,
             child: Icon(
               Icons.keyboard_arrow_down,
@@ -250,7 +250,7 @@ class _MetricLegendToggleButton extends StatelessWidget {
 }
 
 class _MetricChart extends StatelessWidget {
-  final _MetricLayer metric;
+  final JourneyMetricLayer metric;
   final int? selectedChartPointIndex;
   final ValueChanged<int?> onPointSelected;
 

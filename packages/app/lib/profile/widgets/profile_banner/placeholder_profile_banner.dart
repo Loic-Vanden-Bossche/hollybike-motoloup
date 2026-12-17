@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/loading_profile_picture.dart';
 
@@ -38,7 +39,12 @@ class PlaceholderProfileBanner extends StatelessWidget {
           ),
           Container(
             width: double.infinity,
-            padding: EdgeInsets.fromLTRB(16, topPadding + 12, 16, 22),
+            padding: EdgeInsets.fromLTRB(
+              RideSpacing.inset,
+              topPadding + RideSpacing.gap,
+              RideSpacing.inset,
+              RideSpacing.section,
+            ),
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(

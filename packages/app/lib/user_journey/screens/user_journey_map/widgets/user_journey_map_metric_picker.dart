@@ -11,7 +11,7 @@ class _MetricPicker extends StatelessWidget {
   static const _moreOptionValue = '__more_metrics__';
 
   final String? selectedMetricKey;
-  final List<_MetricLayer> metrics;
+  final List<JourneyMetricLayer> metrics;
   final ValueChanged<String?> onChanged;
 
   const _MetricPicker({
@@ -30,7 +30,7 @@ class _MetricPicker extends StatelessWidget {
         metrics
             .where((metric) => !_primaryMetricKeys.contains(metric.key))
             .toList();
-    final selectedHiddenMetric = hiddenMetrics.cast<_MetricLayer?>().firstWhere(
+    final selectedHiddenMetric = hiddenMetrics.cast<JourneyMetricLayer?>().firstWhere(
       (metric) => metric?.key == selectedMetricKey,
       orElse: () => null,
     );
@@ -77,7 +77,7 @@ class _MetricPicker extends StatelessWidget {
               value: null,
               child: _MetricOptionLabel(
                 label: 'Trace de base',
-                paletteColors: [_UserJourneyMapScreenState._baseTraceColor],
+                paletteColors: [JourneyTrackBuilder.baseTraceColor],
                 chartSpots: [],
               ),
             ),
@@ -116,7 +116,7 @@ class _MetricPicker extends StatelessWidget {
                       shrinkWrap: true,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                          padding: const EdgeInsets.fromLTRB(RideSpacing.inset, RideSpacing.inset, RideSpacing.inset, RideSpacing.small),
                           child: Text(
                             'Plus de metriques',
                             style: Theme.of(
@@ -157,7 +157,7 @@ class _MetricPicker extends StatelessWidget {
               (context) => [
                 const _MetricOptionLabel(
                   label: 'Trace de base',
-                  paletteColors: [_UserJourneyMapScreenState._baseTraceColor],
+                  paletteColors: [JourneyTrackBuilder.baseTraceColor],
                   chartSpots: [],
                   selected: true,
                 ),

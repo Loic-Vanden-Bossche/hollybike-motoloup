@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -39,7 +40,7 @@ class ProfileImages extends StatelessWidget {
             scrollViewKey: 'profile_images',
             child: ImageGallery(
               scrollController: scrollController,
-              contentPadding: EdgeInsets.fromLTRB(12, 0, 12, bottomPadding),
+              contentPadding: EdgeInsets.fromLTRB(RideSpacing.inset, 0, RideSpacing.inset, bottomPadding),
               emptyPlaceholder: _buildPlaceholder(context),
               onRefresh: () => _refreshImages(context),
               onLoadNextPage: () => _loadNextPage(context),

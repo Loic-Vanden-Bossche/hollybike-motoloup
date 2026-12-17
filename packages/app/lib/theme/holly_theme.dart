@@ -12,14 +12,23 @@ extension RideColors on ColorScheme {
 /// A narrow highlight along the top edge and a shaded lower lip.
 /// The transparent layer preserves the Material ink, focus and pressed states.
 class CopperFinish extends StatelessWidget {
-  const CopperFinish({super.key, required this.child});
+  static const buttonShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.all(Radius.circular(14)),
+  );
+  const CopperFinish({
+    super.key,
+    this.shape = buttonShape,
+    required this.child,
+  });
+  final ShapeBorder shape;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
+      decoration: ShapeDecoration(
+        shape: shape,
+        gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           stops: [0, .055, .50, .95, 1],
@@ -101,9 +110,7 @@ abstract final class HollyTheme {
           minimumSize: const Size(48, 48),
           backgroundColor: scheme.copper,
           foregroundColor: scheme.onCopper,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: CopperFinish.buttonShape,
           disabledBackgroundColor: Color.alphaBlend(
             muted.withValues(alpha: .13),
             card,
@@ -160,9 +167,7 @@ abstract final class HollyTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: action,
           side: BorderSide(color: action.withValues(alpha: .32)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: CopperFinish.buttonShape,
           minimumSize: const Size(48, 48),
         ),
       ),
