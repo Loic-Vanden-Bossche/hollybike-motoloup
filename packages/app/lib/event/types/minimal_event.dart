@@ -34,8 +34,6 @@ sealed class MinimalEvent with _$MinimalEvent {
     int? distance,
   }) = _MinimalEvent;
 
-  Color get color => Event.getStatusColor(status);
-
   factory MinimalEvent.fromJson(JsonMap json) => _$MinimalEventFromJson(json);
 
   factory MinimalEvent.empty() => MinimalEvent(

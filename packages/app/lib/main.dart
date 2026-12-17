@@ -28,6 +28,7 @@ import 'package:hollybike/search/bloc/search_event.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/http/downloader.dart';
 import 'package:hollybike/theme/bloc/theme_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hollybike/user_journey/services/user_journey_api.dart';
 import 'package:hollybike/user_journey/services/user_journey_repository.dart';
 import 'package:provider/provider.dart';
@@ -64,7 +65,13 @@ void main() async {
 
   TrackingNavIntent.initialize();
 
-  runApp(const MyApp());
+  SharedPreferences? preferences;
+  try {
+    preferences = await SharedPreferences.getInstance();
+  } catch (_) {
+    // Appearance defaults to the system preference when storage is unavailable.
+  }
+  runApp(MyApp(preferences: preferences));
 }
 
 class NetworkImageCache extends WidgetsFlutterBinding {
@@ -77,7 +84,8 @@ class NetworkImageCache extends WidgetsFlutterBinding {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  final SharedPreferences? preferences;
+  const MyApp({super.key, this.preferences});
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -230,7 +238,9 @@ class _MyAppState extends State<MyApp> {
                           notifications: RealtimeNotificationsFacade(),
                         ),
                   ),
-                  BlocProvider<ThemeBloc>(create: (context) => ThemeBloc()),
+                  BlocProvider<ThemeBloc>(
+                    create: (context) => ThemeBloc(widget.preferences),
+                  ),
                   BlocProvider<ProfileBloc>(
                     lazy: false,
                     create:

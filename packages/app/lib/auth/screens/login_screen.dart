@@ -2,7 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:ui';
+import 'package:hollybike/theme/widgets/brand.dart';
+import 'package:hollybike/theme/widgets/theme_button.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
@@ -14,14 +15,6 @@ import 'package:hollybike/auth/widgets/forgot_password_modal.dart';
 import 'package:hollybike/auth/widgets/signup_link_dialog.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-// Catppuccin blob accent colors — identical to Hud constants
-const _kDarkMauve = Color(0xffcba6f7);
-const _kDarkBlue = Color(0xff89b4fa);
-const _kDarkPink = Color(0xfff5c2e7);
-const _kLightMauve = Color(0xff8839ef);
-const _kLightBlue = Color(0xff1e66f5);
-const _kLightPink = Color(0xffea76cb);
 
 @RoutePage()
 class LoginScreen extends StatefulWidget {
@@ -76,12 +69,10 @@ class _LoginScreenState extends State<LoginScreen>
       duration: const Duration(milliseconds: 650),
     );
     _fadeIn = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideIn = Tween<Offset>(
-      begin: const Offset(0, 0.07),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
-    );
+    _slideIn = Tween<Offset>(begin: const Offset(0, 0.07), end: Offset.zero)
+        .animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
+        );
 
     _loadSavedLoginDefaults();
     _animController.forward();
@@ -161,12 +152,6 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final mauve = isDark ? _kDarkMauve : _kLightMauve;
-    final blue = isDark ? _kDarkBlue : _kLightBlue;
-    final pink = isDark ? _kDarkPink : _kLightPink;
-
     return Scaffold(
       backgroundColor: scheme.primary,
       resizeToAvoidBottomInset: true,
@@ -187,81 +172,7 @@ class _LoginScreenState extends State<LoginScreen>
 
           return Stack(
             children: [
-              // ── Ambient background blobs (same pattern as Hud) ─────────────
-              Positioned.fill(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final w = constraints.maxWidth;
-                    final h = constraints.maxHeight;
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned(
-                          top: h * -0.10,
-                          left: w * -0.10,
-                          child: IgnorePointer(
-                            child: ImageFiltered(
-                              imageFilter: ImageFilter.blur(
-                                sigmaX: 80,
-                                sigmaY: 80,
-                              ),
-                              child: Container(
-                                width: w * 0.55,
-                                height: h * 0.55,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: mauve.withValues(alpha: 0.14),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          right: w * -0.05,
-                          child: IgnorePointer(
-                            child: ImageFiltered(
-                              imageFilter: ImageFilter.blur(
-                                sigmaX: 80,
-                                sigmaY: 80,
-                              ),
-                              child: Container(
-                                width: w * 0.45,
-                                height: h * 0.45,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: blue.withValues(alpha: 0.14),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: h * 0.20,
-                          right: w * 0.10,
-                          child: IgnorePointer(
-                            child: ImageFiltered(
-                              imageFilter: ImageFilter.blur(
-                                sigmaX: 70,
-                                sigmaY: 70,
-                              ),
-                              child: Container(
-                                width: w * 0.30,
-                                height: h * 0.30,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: pink.withValues(alpha: 0.08),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-
+              const Positioned.fill(child: RideBackdrop()),
               // ── Scrollable content ────────────────────────────────────────
               SafeArea(
                 child: FadeTransition(
@@ -283,9 +194,11 @@ class _LoginScreenState extends State<LoginScreen>
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const SizedBox(height: 32),
-                                _buildLogo(context),
-                                const SizedBox(height: 36),
+                                const HollyBrand(),
+                                const SizedBox(height: 24),
                                 _buildCard(context, isLoading, error),
+                                const SizedBox(height: 18),
+                                const ThemePicker(),
                                 const SizedBox(height: 32),
                               ],
                             ),
@@ -332,53 +245,6 @@ class _LoginScreenState extends State<LoginScreen>
 
   // ── Logo area ─────────────────────────────────────────────────────────────
 
-  Widget _buildLogo(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            color: scheme.secondary.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: scheme.secondary.withValues(alpha: 0.30),
-              width: 1.5,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: scheme.secondary.withValues(alpha: 0.18),
-                blurRadius: 32,
-                spreadRadius: 2,
-              ),
-            ],
-          ),
-          child: Icon(Icons.route_rounded, size: 32, color: scheme.secondary),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Hollybike',
-          style: TextStyle(
-            color: scheme.onPrimary,
-            fontSize: 30,
-            fontVariations: const [FontVariation.weight(800)],
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Plateforme de groupe moto',
-          style: TextStyle(
-            color: scheme.onPrimary.withValues(alpha: 0.45),
-            fontSize: 13,
-            fontVariations: const [FontVariation.weight(500)],
-          ),
-        ),
-      ],
-    );
-  }
-
   // ── Glass card ────────────────────────────────────────────────────────────
 
   Widget _buildCard(BuildContext context, bool isLoading, String? error) {
@@ -403,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen>
           Text(
             'Entrez vos identifiants pour accéder à la plateforme.',
             style: TextStyle(
-              color: scheme.onPrimary.withValues(alpha: 0.50),
+              color: scheme.onPrimaryContainer,
               fontSize: 13,
               fontVariations: const [FontVariation.weight(450)],
             ),
@@ -435,7 +301,7 @@ class _LoginScreenState extends State<LoginScreen>
               suffixIcon: Icon(
                 Icons.dns_rounded,
                 size: 17,
-                color: scheme.onPrimary.withValues(alpha: 0.30),
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ),
@@ -461,7 +327,7 @@ class _LoginScreenState extends State<LoginScreen>
               suffixIcon: Icon(
                 Icons.alternate_email_rounded,
                 size: 17,
-                color: scheme.onPrimary.withValues(alpha: 0.30),
+                color: scheme.onPrimaryContainer,
               ),
             ),
           ),
@@ -492,7 +358,7 @@ class _LoginScreenState extends State<LoginScreen>
                       ? Icons.visibility_off_rounded
                       : Icons.visibility_rounded,
                   size: 17,
-                  color: scheme.onPrimary.withValues(alpha: 0.35),
+                  color: scheme.onPrimaryContainer,
                 ),
               ),
             ),
@@ -529,78 +395,22 @@ class _LoginScreenState extends State<LoginScreen>
       ),
     );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: Stack(
-        children: [
-          // Base gradient fill
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.62),
-                    scheme.primary.withValues(alpha: 0.48),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Teal blob — top-left (clipped by ClipRRect, bleeds into blur)
-          Positioned(
-            top: -70,
-            left: -50,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: Container(
-                  width: 170,
-                  height: 170,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.secondary.withValues(alpha: 0.18),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Tertiary blob — bottom-right
-          Positioned(
-            bottom: -60,
-            right: -30,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-                child: Container(
-                  width: 180,
-                  height: 180,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.tertiary.withValues(alpha: 0.14),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // BackdropFilter blurs everything below (gradient + blobs)
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: scheme.onPrimary.withValues(alpha: 0.10),
-                  width: 1,
-                ),
-              ),
-              padding: const EdgeInsets.all(24),
-              child: formContent,
-            ),
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 448),
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        color: scheme.primaryContainer.withValues(alpha: .92),
+        border: Border.all(color: scheme.onPrimary.withValues(alpha: .13)),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.surface.withValues(alpha: .28),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
+      child: formContent,
     );
   }
 
@@ -645,54 +455,19 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildSubmitButton(BuildContext context, bool isLoading) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: isLoading ? null : _onSubmit,
-      child: AnimatedOpacity(
-        opacity: isLoading ? 0.6 : 1.0,
-        duration: const Duration(milliseconds: 200),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: scheme.secondary.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: scheme.secondary.withValues(alpha: 0.40),
-              width: 1,
-            ),
-          ),
-          child:
-              isLoading
-                  ? Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        color: scheme.secondary,
-                        strokeWidth: 2,
-                      ),
-                    ),
-                  )
-                  : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.login_rounded,
-                        size: 16,
-                        color: scheme.secondary,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Se connecter',
-                        style: TextStyle(
-                          color: scheme.secondary,
-                          fontSize: 14,
-                          fontVariations: const [FontVariation.weight(700)],
-                        ),
-                      ),
-                    ],
-                  ),
-        ),
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: isLoading ? null : _onSubmit,
+        child: isLoading
+            ? SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  color: scheme.onSecondary,
+                  strokeWidth: 2,
+                ),
+              )
+            : const Text('Se connecter'),
       ),
     );
   }
@@ -701,13 +476,13 @@ class _LoginScreenState extends State<LoginScreen>
 
   Widget _buildSignupRow(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      alignment: WrapAlignment.center,
       children: [
         Text(
           "Pas encore de compte ? ",
           style: TextStyle(
-            color: scheme.onPrimary.withValues(alpha: 0.45),
+            color: scheme.onPrimaryContainer,
             fontSize: 13,
             fontVariations: const [FontVariation.weight(450)],
           ),
@@ -732,18 +507,16 @@ class _LoginScreenState extends State<LoginScreen>
   void _showForgotPasswordModal(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder:
-          (_) => ForgotPasswordModal(
-            formatHostFromInput: _formatHostFromInput,
-          ),
+      builder: (_) =>
+          ForgotPasswordModal(formatHostFromInput: _formatHostFromInput),
     );
   }
 
   Future<void> _signupLinkDialogBuilder(BuildContext context) {
     return showDialog(
       context: context,
-      builder:
-          (BuildContext context) => SignupLinkDialog(canPop: widget.canPop),
+      builder: (BuildContext context) =>
+          SignupLinkDialog(canPop: widget.canPop),
     );
   }
 }

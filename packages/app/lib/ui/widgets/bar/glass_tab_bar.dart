@@ -53,7 +53,7 @@ class GlassTabBar extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(50),
-              color: scheme.primary.withValues(alpha: 0.60),
+              color: scheme.primaryContainer.withValues(alpha: .92),
               border: Border.all(
                 color: scheme.onPrimary.withValues(alpha: 0.10),
                 width: 1,
@@ -74,7 +74,7 @@ class GlassTabBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(50),
                 gradient: LinearGradient(
                   colors: [
-                    scheme.secondary.withValues(alpha: .24),
+                    scheme.secondary.withValues(alpha: .14),
                     scheme.secondary.withValues(alpha: .10),
                   ],
                 ),
@@ -83,9 +83,7 @@ class GlassTabBar extends StatelessWidget {
                   width: 1,
                 ),
               ),
-              labelColor: scheme.brightness == Brightness.dark
-                  ? scheme.secondary
-                  : const Color(0xff105c61),
+              labelColor: scheme.secondary,
               unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.78),
               labelStyle: Theme.of(context).textTheme.titleSmall,
               unselectedLabelStyle: Theme.of(context).textTheme.titleSmall,

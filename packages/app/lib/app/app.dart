@@ -14,12 +14,15 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/guards/auth_stream.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/notification/background/notification_nav_intent.dart';
+
 import 'app_router.gr.dart';
+
 import 'package:hollybike/notification/bloc/notification_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
 import 'package:hollybike/positions/background/tracking_nav_intent.dart';
 import 'package:hollybike/theme/bloc/theme_bloc.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -45,9 +48,8 @@ class _AppState extends State<App> {
   void initState() {
     super.initState();
 
-    initializeDateFormatting(
-      "fr_FR",
-    ).then((value) => Intl.defaultLocale = "fr_FR");
+    initializeDateFormatting("fr_FR")
+        .then((value) => Intl.defaultLocale = "fr_FR");
 
     MapboxOptions.setAccessToken(
       const String.fromEnvironment('PUBLIC_ACCESS_TOKEN'),
@@ -69,7 +71,9 @@ class _AppState extends State<App> {
 
     // Warm-start: navigate whenever the tracking notification is tapped while
     // the app is already running.
-    _navSubscription = TrackingNavIntent.stream.listen(_navigateToTrackingEvent);
+    _navSubscription = TrackingNavIntent.stream.listen(
+      _navigateToTrackingEvent,
+    );
     _notificationNavSubscription = NotificationNavIntent.stream.listen(
       _navigateFromNotification,
     );
@@ -91,7 +95,9 @@ class _AppState extends State<App> {
   Future<void> _navigateToTrackingEvent(int eventId) async {
     try {
       final details = await _eventRepository.fetchEventDetails(eventId);
-      appRouter.navigate(EventDetailsRoute(event: details.event.toMinimalEvent()));
+      appRouter.navigate(
+        EventDetailsRoute(event: details.event.toMinimalEvent()),
+      );
     } catch (_) {
       // Best effort — if the fetch fails, the user stays on the current screen.
     }
@@ -108,7 +114,8 @@ class _AppState extends State<App> {
         final switchedAccount =
             previousSession != null &&
             currentSession != null &&
-            _sessionIdentity(previousSession) != _sessionIdentity(currentSession);
+            _sessionIdentity(previousSession) !=
+                _sessionIdentity(currentSession);
 
         if (disconnected) {
           _stopAllBackgroundServices(context);
@@ -133,31 +140,35 @@ class _AppState extends State<App> {
 
         _lastAuthSession = currentSession;
       },
-      child: BlocBuilder<ThemeBloc, ThemeState>(
-        builder: (context, state) {
-          return AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle(
-              systemNavigationBarContrastEnforced: false,
-              systemStatusBarContrastEnforced: false,
-              systemNavigationBarIconBrightness:
-                  state.isDark ? Brightness.light : Brightness.dark,
-              statusBarIconBrightness:
-                  state.isDark ? Brightness.light : Brightness.dark,
-            ),
-            child: Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: MaterialApp.router(
-                localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                supportedLocales: const [Locale('fr', 'FR')],
-                title: 'Hollybike',
-                theme: BlocProvider.of<ThemeBloc>(context).getThemeData,
-                routerConfig: appRouter.config(
-                  reevaluateListenable: authChangeNotifier,
-                ),
+      child: BlocBuilder<ThemeBloc, ThemeMode>(
+        builder: (context, mode) => MaterialApp.router(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('fr', 'FR')],
+          title: 'HollyBike',
+          theme: HollyTheme.light,
+          darkTheme: HollyTheme.dark,
+          themeMode: mode,
+          themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          routerConfig: appRouter.config(
+            reevaluateListenable: authChangeNotifier,
+          ),
+          builder: (context, child) {
+            final icons = Theme.of(context).brightness == Brightness.dark
+                ? Brightness.light
+                : Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                systemNavigationBarContrastEnforced: false,
+                systemStatusBarContrastEnforced: false,
+                systemNavigationBarIconBrightness: icons,
+                statusBarIconBrightness: icons,
               ),
-            ),
-          );
-        },
+              child: child!,
+            );
+          },
+        ),
       ),
     );
   }
@@ -175,5 +186,6 @@ class _AppState extends State<App> {
     context.read<MyPositionBloc>().add(DisableSendPositions());
   }
 
-  String _sessionIdentity(AuthSession session) => '${session.host}|${session.email}';
+  String _sessionIdentity(AuthSession session) =>
+      '${session.host}|${session.email}';
 }

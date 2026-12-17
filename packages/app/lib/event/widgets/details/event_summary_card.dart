@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../services/event/event_repository.dart';
@@ -105,13 +106,19 @@ class _SummaryContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final accent = scheme.brightness == Brightness.dark
-        ? scheme.secondary
-        : const Color(0xff12676c);
+    final accent = scheme.secondary;
     final metrics = [
-      (Icons.people_outline, data.registrations),
-      (Icons.route_outlined, data.route),
-      (Icons.photo_library_outlined, data.gallery),
+      (Icons.people_outline, data.registrations, accent),
+      (
+        Icons.route_outlined,
+        data.route,
+        HollyTheme.scheduled(scheme.brightness),
+      ),
+      (
+        Icons.photo_library_outlined,
+        data.gallery,
+        HollyTheme.gallery(scheme.brightness),
+      ),
     ];
     final spent = data.spent;
     final budget = data.budget;
@@ -136,7 +143,7 @@ class _SummaryContent extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,
                 children: [
-                  for (final (index, (icon, label)) in metrics.indexed)
+                  for (final (index, (icon, label, tone)) in metrics.indexed)
                     Flexible(
                       fit: compact ? FlexFit.loose : FlexFit.tight,
                       child: Transform.translate(
@@ -147,10 +154,10 @@ class _SummaryContent extends StatelessWidget {
                             horizontal: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: scheme.primary.withValues(alpha: .8),
+                            color: tone.withValues(alpha: .075),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: scheme.onPrimary.withValues(alpha: .09),
+                              color: tone.withValues(alpha: .17),
                             ),
                           ),
                           child: Flex(
@@ -160,7 +167,7 @@ class _SummaryContent extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             spacing: 6,
                             children: [
-                              Icon(icon, size: 22, color: accent),
+                              Icon(icon, size: 22, color: tone),
                               Text(
                                 label,
                                 textAlign: TextAlign.center,

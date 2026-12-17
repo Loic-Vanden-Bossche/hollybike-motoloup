@@ -21,7 +21,6 @@ import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dar
 import 'package:hollybike/shared/types/geojson.dart';
 import 'package:hollybike/shared/utils/waiter.dart';
 import 'package:hollybike/shared/websocket/recieve/websocket_receive_position.dart';
-import 'package:hollybike/theme/bloc/theme_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
@@ -103,7 +102,7 @@ class _JourneyMapState extends State<JourneyMap> {
 
   void _onMapCreated(MapboxMap map) {
     _map = map;
-    final isDark = BlocProvider.of<ThemeBloc>(context).state.isDark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final file = widget.journey?.file;
 
     waitConcurrently(

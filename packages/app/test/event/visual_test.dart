@@ -9,7 +9,7 @@ import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/event/widgets/details/event_summary_card.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
-import 'package:hollybike/theme/bloc/theme_bloc.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,20 +35,16 @@ void main() {
 
   for (final (width, light, scale) in [
     (360, false, 1.0),
+    (360, true, 1.0),
     (412, true, 1.0),
     (320, true, 1.35),
   ]) {
-    testWidgets('Sortie à $width px, échelle $scale', (tester) async {
+    final mode = light ? 'day' : 'night';
+    testWidgets('Sortie à $width px, échelle $scale, $mode', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width.toDouble(), 800);
       addTearDown(tester.view.reset);
-      final bloc = ThemeBloc();
-      addTearDown(bloc.close);
-      if (light) {
-        bloc.add(ThemeSwitch());
-        await tester.pump();
-      }
-      final theme = bloc.getThemeData;
+      final theme = light ? HollyTheme.light : HollyTheme.dark;
       final key = GlobalKey();
       Future<void> render(String name, Widget child) async {
         await tester.pumpWidget(
@@ -79,7 +75,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await capture(tester, key, '$name-$width');
+        await capture(tester, key, '$name-$width-$mode');
       }
 
       final details = EventDetails.empty();
@@ -119,7 +115,7 @@ void main() {
       await tester.tap(find.text('Définir une durée'));
       await tester.pumpAndSettle();
       expect(find.text('Heure de fin'), findsOneWidget);
-      await capture(tester, key, 'duree-$width');
+      await capture(tester, key, 'duree-$width-$mode');
     });
   }
 }

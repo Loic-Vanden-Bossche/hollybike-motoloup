@@ -71,8 +71,8 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                scheme.primary.withValues(alpha: 0.56),
-                scheme.primary.withValues(alpha: 0.42),
+                scheme.primaryContainer.withValues(alpha: .96),
+                scheme.primaryContainer.withValues(alpha: .86),
               ],
             ),
             border: Border.all(
@@ -358,7 +358,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
             ),
             child: Icon(
               Icons.arrow_outward_rounded,
-              color: scheme.surface,
+              color: scheme.onSecondary,
               size: 11,
             ),
           ),
@@ -374,7 +374,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
         _buildChip(
           icon: Icons.schedule_rounded,
           text: _getTimeLabel(),
-          color: scheme.onPrimary.withValues(alpha: 0.72),
+          color: scheme.onPrimaryContainer,
         ),
         const SizedBox(width: 6),
         BlocBuilder<MyPositionBloc, MyPositionState>(
@@ -433,13 +433,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: scheme.brightness == Brightness.dark
-                          ? scheme.secondary
-                          : scheme.onPrimary,
-                    ),
+                    Icon(icon, size: 16, color: scheme.secondary),
                     const SizedBox(width: 5),
                     Flexible(
                       child: Text(
@@ -471,7 +465,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(50),
-          color: color.withValues(alpha: 0.2),
+          color: color.withValues(alpha: 0.07),
           border: Border.all(color: color.withValues(alpha: 0.24), width: 1),
         ),
         child: Row(
@@ -483,7 +477,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
               text,
               style: TextStyle(
                 color: color,
-                fontSize: 10,
+                fontSize: 11,
                 fontVariations: const [FontVariation.weight(650)],
               ),
             ),

@@ -40,8 +40,8 @@ class GlassBottomModal extends StatelessWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      scheme.primary.withValues(alpha: 0.62),
-                      scheme.primary.withValues(alpha: 0.48),
+                      scheme.primaryContainer.withValues(alpha: .97),
+                      scheme.primaryContainer.withValues(alpha: .94),
                     ],
                   ),
                 ),
@@ -58,7 +58,7 @@ class GlassBottomModal extends StatelessWidget {
                     height: 170,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: scheme.secondary.withValues(alpha: 0.18),
+                      color: scheme.secondary.withValues(alpha: 0.09),
                     ),
                   ),
                 ),
@@ -75,7 +75,7 @@ class GlassBottomModal extends StatelessWidget {
                     height: 180,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: scheme.tertiary.withValues(alpha: 0.14),
+                      color: scheme.tertiary.withValues(alpha: 0.10),
                     ),
                   ),
                 ),
@@ -91,25 +91,19 @@ class GlassBottomModal extends StatelessWidget {
                   ),
                   border: Border(
                     top: BorderSide(
-                      color: scheme.onPrimary.withValues(alpha: 0.14),
+                      color: scheme.onPrimary.withValues(alpha: 0.10),
                       width: 1,
                     ),
                     left: BorderSide(
-                      color: scheme.onPrimary.withValues(alpha: 0.14),
+                      color: scheme.onPrimary.withValues(alpha: 0.10),
                       width: 1,
                     ),
                     right: BorderSide(
-                      color: scheme.onPrimary.withValues(alpha: 0.14),
+                      color: scheme.onPrimary.withValues(alpha: 0.10),
                       width: 1,
                     ),
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x26000000),
-                      blurRadius: 30,
-                      offset: Offset(0, -8),
-                    ),
-                  ],
+                  color: scheme.primaryContainer.withValues(alpha: .5),
                 ),
                 child: Padding(
                   padding: contentPadding,

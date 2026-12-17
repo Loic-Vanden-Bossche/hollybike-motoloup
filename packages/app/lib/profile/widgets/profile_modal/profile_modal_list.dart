@@ -63,6 +63,7 @@ class ProfileModalList extends StatelessWidget {
   Widget _buildSessionsList(BuildContext context, List<AuthSession> sessions) {
     if (sessions.isEmpty) {
       return Center(
+        heightFactor: 1,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
           child: Column(
@@ -91,7 +92,7 @@ class ProfileModalList extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(
                     context,
-                  ).colorScheme.onPrimary.withValues(alpha: 0.65),
+                  ).colorScheme.onPrimaryContainer,
                 ),
                 textAlign: TextAlign.center,
               ),

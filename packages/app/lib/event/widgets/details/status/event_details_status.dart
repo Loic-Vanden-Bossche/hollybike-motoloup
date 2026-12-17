@@ -12,6 +12,7 @@ import '../../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../../bloc/event_details_bloc/event_details_event.dart';
 import '../../../bloc/event_details_bloc/event_details_state.dart';
 import '../../../types/event.dart';
+import '../../event_dot.dart';
 
 class EventDetailsStatusBadge extends StatelessWidget {
   final void Function()? onAction;
@@ -31,15 +32,13 @@ class EventDetailsStatusBadge extends StatelessWidget {
     this.event,
   });
 
-  Color _statusColor() => Event.getStatusColor(status);
-
   bool _isLoading(EventDetailsState state) =>
       state is EventOperationInProgress || loading;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final statusColor = _statusColor();
+    final statusColor = eventStatusColor(scheme, status);
 
     return BlocBuilder<EventDetailsBloc, EventDetailsState>(
       builder: (context, state) {
@@ -83,8 +82,7 @@ class EventDetailsStatusBadge extends StatelessWidget {
                 // Loading progress bar at the bottom of the card
                 AnimatedCrossFade(
                   duration: const Duration(milliseconds: 150),
-                  crossFadeState:
-                  isLoading
+                  crossFadeState: isLoading
                       ? CrossFadeState.showSecond
                       : CrossFadeState.showFirst,
                   firstChild: const SizedBox(height: 3, width: double.infinity),

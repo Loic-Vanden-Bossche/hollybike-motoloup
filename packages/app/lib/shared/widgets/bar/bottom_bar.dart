@@ -61,7 +61,7 @@ class _BottomBarState extends State<BottomBar> {
       builder: (context, state) {
         final scheme = Theme.of(context).colorScheme;
         final selectedColor = scheme.secondary;
-        final unselectedColor = scheme.onPrimary.withValues(alpha: 0.4);
+        final unselectedColor = scheme.onPrimaryContainer;
         const iconSize = 28.0;
 
         return SafeArea(
@@ -75,7 +75,7 @@ class _BottomBarState extends State<BottomBar> {
                   height: 60,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(28),
-                    color: scheme.primary.withValues(alpha: 0.65),
+                    color: scheme.primaryContainer.withValues(alpha: .90),
                     border: Border.all(
                       color: scheme.onPrimary.withValues(alpha: 0.1),
                       width: 1,
@@ -184,8 +184,9 @@ class NavBar extends StatelessWidget {
 
   Widget _buildContainer(BuildContext context, int index) {
     final isSelected = currentIndex == index;
-    final icon =
-        isSelected ? children[index].selectedIcon : children[index].icon;
+    final icon = isSelected
+        ? children[index].selectedIcon
+        : children[index].icon;
     const animationDuration = Duration(milliseconds: 220);
     final iconScale = isSelected ? 0.82 : 1.0;
 

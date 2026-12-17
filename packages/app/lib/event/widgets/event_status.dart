@@ -85,14 +85,13 @@ class _EventStatusIndicatorState extends State<EventStatusIndicator> {
   void didUpdateWidget(covariant EventStatusIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.event.status != oldWidget.event.status) {
-      setState(() {
-        _status = widget.event.status;
-        _statusText = widget.statusTextBuilder(_status);
-      });
-
+    if (widget.event.status != oldWidget.event.status ||
+        widget.event.startDate != oldWidget.event.startDate) {
+      _status = widget.event.status;
       setTimer();
     }
+    // Text style follows the active theme even when the status hasn't changed.
+    _statusText = widget.statusTextBuilder(_status);
   }
 
   @override

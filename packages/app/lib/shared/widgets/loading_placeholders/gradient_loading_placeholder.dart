@@ -53,20 +53,22 @@ class _GradientLoadingPlaceholderState extends State<GradientLoadingPlaceholder>
 
   @override
   Widget build(BuildContext context) {
+    final tone = Theme.of(context).colorScheme.secondary;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         return Container(
-          constraints:
-              widget.child == null ? const BoxConstraints.expand() : null,
+          constraints: widget.child == null
+              ? const BoxConstraints.expand()
+              : null,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: _beginAlignment.value,
               end: _endAlignment.value,
-              colors: const [
-                Color(0x20b4befe),
-                Color(0x40b4befe),
-                Color(0x20b4befe),
+              colors: [
+                tone.withValues(alpha: .04),
+                tone.withValues(alpha: .16),
+                tone.withValues(alpha: .04),
               ],
             ),
           ),
