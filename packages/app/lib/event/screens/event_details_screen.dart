@@ -5,7 +5,6 @@
 
 import 'dart:async';
 
-import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -19,6 +18,7 @@ import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/widgets/details/event_details_header.dart';
 import 'package:hollybike/event/widgets/details/event_edit_floating_button.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
+import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
 import 'package:hollybike/profile/services/profile_repository.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar.dart';
@@ -53,11 +53,7 @@ import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
 enum EventDetailsTab { info, photos, myPhotos, map }
 
-const _kEventDetailsTabBarBodyHeight = 52.0;
-const _kEventDetailsTabBarHorizontalInset = RideSpacing.inset;
-const _kEventDetailsTabBarVerticalInset = RideSpacing.small;
-const _kEventDetailsTopBarContentHeight = 56.0;
-const _kEventDetailsTopBarPinThreshold = 24.00;
+const _mapFullscreenThreshold = 24.0;
 
 class Args {
   final MinimalEvent? event;
@@ -110,7 +106,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   late final ScrollController _scrollController = ScrollController();
   final ValueNotifier<bool> _myImagesSelectionActive = ValueNotifier(false);
   bool _interceptBackOnMap = false;
-  bool _isTabBarPinnedUnderTopBar = false;
+  bool _mapFullscreen = false;
 
   // Set to true when the screen is opened via the "Terminer le parcours"
   // notification action.  Cleared after the confirmation dialog is shown once.
@@ -183,7 +179,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   @override
   Widget build(BuildContext context) {
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
-    final pinnedTopOffset = statusBarInset + _kEventDetailsTopBarContentHeight;
+    final pinnedTopOffset = statusBarInset + Hud.appBarHeight;
 
     return PopScope(
       canPop: !_interceptBackOnMap,
@@ -303,53 +299,39 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                           uniqueKey: widget.uniqueKey,
                         ),
                       ),
-                      SliverOverlapAbsorber(
-                        handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
-                          context,
-                        ),
-                        sliver: SliverPersistentHeader(
-                          pinned: true,
-                          delegate: _EventDetailsPinnedTabBarDelegate(
-                            height:
-                                _kEventDetailsTabBarBodyHeight +
-                                (_kEventDetailsTabBarVerticalInset * 2),
-                            pinnedTopOffset: pinnedTopOffset,
-                            isPinned: _isTabBarPinnedUnderTopBar,
-                            isHidden:
-                                _isTabBarPinnedUnderTopBar &&
-                                currentTab == EventDetailsTab.map,
-                            child: GlassTabBar(
-                              controller: _tabController,
-                              compactIndex:
-                                  MediaQuery.sizeOf(context).width < 560 ||
-                                      MediaQuery.textScalerOf(context)
-                                              .scale(14) >
-                                          16
-                                  ? currentTab.index
-                                  : null,
-                              isScrollable: true,
-                              tabAlignment: TabAlignment.center,
-                              margin: EdgeInsets.zero,
-                              items: const [
-                                GlassTabItem(
-                                  icon: Icons.info_rounded,
-                                  label: 'Infos',
-                                ),
-                                GlassTabItem(
-                                  icon: Icons.photo_library_rounded,
-                                  label: 'Photos',
-                                ),
-                                GlassTabItem(
-                                  icon: Icons.add_photo_alternate_rounded,
-                                  label: 'Mes photos',
-                                ),
-                                GlassTabItem(
-                                  icon: Icons.explore_rounded,
-                                  label: 'Carte',
-                                ),
-                              ],
+                      PinnedTabHeader(
+                        topInset: pinnedTopOffset,
+                        hidden:
+                            _mapFullscreen && currentTab == EventDetailsTab.map,
+                        child: GlassTabBar(
+                          controller: _tabController,
+                          compactIndex:
+                              MediaQuery.sizeOf(context).width < 560 ||
+                                  MediaQuery.textScalerOf(context).scale(14) >
+                                      16
+                              ? currentTab.index
+                              : null,
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.center,
+                          margin: EdgeInsets.zero,
+                          items: const [
+                            GlassTabItem(
+                              icon: Icons.info_rounded,
+                              label: 'Infos',
                             ),
-                          ),
+                            GlassTabItem(
+                              icon: Icons.photo_library_rounded,
+                              label: 'Photos',
+                            ),
+                            GlassTabItem(
+                              icon: Icons.add_photo_alternate_rounded,
+                              label: 'Mes photos',
+                            ),
+                            GlassTabItem(
+                              icon: Icons.explore_rounded,
+                              label: 'Carte',
+                            ),
+                          ],
                         ),
                       ),
                     ];
@@ -382,31 +364,26 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   void _syncBackInterception() {
     final shouldIntercept = _shouldScrollMapToTopFirst();
-    final shouldPinTabBar = _shouldPinTabBarUnderTopBar();
-    final shouldUpdateMapInterception = shouldIntercept != _interceptBackOnMap;
-    final shouldUpdateTabPin = shouldPinTabBar != _isTabBarPinnedUnderTopBar;
-
-    if ((shouldUpdateMapInterception || shouldUpdateTabPin) && mounted) {
+    final fullscreen = currentTab == EventDetailsTab.map && _isMapExpanded();
+    if (mounted &&
+        (shouldIntercept != _interceptBackOnMap ||
+            fullscreen != _mapFullscreen)) {
       setState(() {
-        if (shouldUpdateMapInterception) {
-          _interceptBackOnMap = shouldIntercept;
-        }
-        if (shouldUpdateTabPin) {
-          _isTabBarPinnedUnderTopBar = shouldPinTabBar;
-        }
+        _interceptBackOnMap = shouldIntercept;
+        _mapFullscreen = fullscreen;
       });
     }
   }
 
-  bool _shouldPinTabBarUnderTopBar() {
+  bool _isMapExpanded() {
     if (!_scrollController.hasClients || !mounted) return false;
 
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
-    final topUiHeight = statusBarInset + _kEventDetailsTopBarContentHeight;
+    final topUiHeight = statusBarInset + Hud.appBarHeight;
     final triggerOffset =
         _scrollController.position.maxScrollExtent -
         topUiHeight +
-        _kEventDetailsTopBarPinThreshold;
+        _mapFullscreenThreshold;
 
     return _scrollController.offset >= triggerOffset;
   }
@@ -508,7 +485,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
           focusRequestVersion: _mapFocusRequestVersion,
           onMapLoaded: _scrollMapToFullscreen,
           onMapInteractionStart: _scrollMapToFullscreen,
-          isMapFullscreen: _isTabBarPinnedUnderTopBar,
+          isMapFullscreen: _mapFullscreen,
           onRequestFullscreen: _scrollMapToFullscreen,
         ),
       ),
@@ -691,83 +668,5 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     );
     bloc.add(EditEvent(formData: formData));
     return await result is EventOperationSuccess;
-  }
-}
-
-class _EventDetailsPinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
-  final double height;
-  final double pinnedTopOffset;
-  final bool isPinned;
-  final bool isHidden;
-  final Widget child;
-
-  const _EventDetailsPinnedTabBarDelegate({
-    required this.height,
-    required this.pinnedTopOffset,
-    required this.isPinned,
-    required this.isHidden,
-    required this.child,
-  });
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final topOffset = isPinned && !isHidden ? pinnedTopOffset : 0.0;
-
-    return SizedBox.expand(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: topOffset),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
-        builder: (context, animatedTopOffset, child) {
-          return Transform.translate(
-            offset: Offset(0, animatedTopOffset),
-            child: child,
-          );
-        },
-        child: AnimatedOpacity(
-          opacity: isHidden ? 0.0 : 1.0,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          curve: Curves.easeInOutCubic,
-          child: IgnorePointer(
-            ignoring: isHidden,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                _kEventDetailsTabBarHorizontalInset,
-                _kEventDetailsTabBarVerticalInset,
-                _kEventDetailsTabBarHorizontalInset,
-                _kEventDetailsTabBarVerticalInset,
-              ),
-              child: SizedBox(
-                height: _kEventDetailsTabBarBodyHeight,
-                child: child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  bool shouldRebuild(covariant _EventDetailsPinnedTabBarDelegate oldDelegate) {
-    return oldDelegate.height != height ||
-        oldDelegate.pinnedTopOffset != pinnedTopOffset ||
-        oldDelegate.isPinned != isPinned ||
-        oldDelegate.isHidden != isHidden ||
-        oldDelegate.child != child;
   }
 }

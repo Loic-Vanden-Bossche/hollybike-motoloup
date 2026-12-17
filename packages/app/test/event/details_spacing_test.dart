@@ -13,12 +13,19 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/participation/event_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
+import 'package:hollybike/event/widgets/details/event_details_scroll_wrapper.dart';
+import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
 import 'package:hollybike/event/widgets/details/event_participations_preview.dart';
 import 'package:hollybike/event/widgets/details/status/event_details_status.dart';
+import 'package:hollybike/image/services/image_repository.dart';
+import 'package:hollybike/image/type/event_image.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
+import 'package:hollybike/shared/types/paginated_list.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/theme/widgets/ride_trail.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
+import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +34,20 @@ import 'visual_helpers.dart';
 class _Journeys extends Fake implements JourneyRepository {}
 
 class _Events extends Fake implements EventRepository {}
+
+class _Images extends Fake implements ImageRepository {
+  @override
+  Future<PaginatedList<EventImage>> refreshEventImages(
+    int id,
+    int limit,
+  ) async => PaginatedList(
+    page: 0,
+    totalPages: 0,
+    perPage: limit,
+    totalItems: 0,
+    items: const [],
+  );
+}
 
 class _Details extends Fake implements EventDetailsBloc {
   _Details(EventDetails details)
@@ -49,13 +70,92 @@ class _Position extends Fake implements MyPositionBloc {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
-  exerciseDetails(
-    Event.empty().copyWith(
-      id: 18,
-      name: 'La dernière balade de l’année',
-      startDate: DateTime.now().add(const Duration(days: 9)),
-      description: 'Rendez-vous à Chambéry avec le plein fait. Sortie courte en direction du lac puis goûter collectif à Aix-les-Bains. Confirmation météo le matin même.',
-    ),
+  final event = Event.empty().copyWith(
+    id: 18,
+    name: 'La dernière balade de l’année',
+    startDate: DateTime.now().add(const Duration(days: 9)),
+    description: 'Rendez-vous à Chambéry avec le plein fait. Sortie courte en direction du lac puis goûter collectif à Aix-les-Bains. Confirmation météo le matin même.',
+  );
+  exerciseDetails(event);
+
+  testWidgets('Profil · le mois reste sous les onglets pendant le défilement', (
+    tester,
+  ) async {
+    final outer = ScrollController();
+    addTearDown(outer.dispose);
+    final events = List.generate(
+      8,
+      (id) => event.toMinimalEvent().copyWith(id: id),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider<MyPositionBloc>.value(
+            value: _Position(),
+            child: NestedScrollView(
+              controller: outer,
+              headerSliverBuilder: (_, _) => const [
+                SliverToBoxAdapter(child: SizedBox(height: 220)),
+                PinnedTabHeader(topInset: 42, child: Text('Onglets')),
+              ],
+              body: EventsSectionsList(
+                events: events,
+                isNested: true,
+                hasMore: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final offset in [0.0, 200.0, 220.0, 330.0]) {
+      outer.jumpTo(offset);
+      await tester.pumpAndSettle();
+      final tabs = tester.getRect(find.text('Onglets'));
+      expect(tabs.top, greaterThanOrEqualTo(42));
+      expect(
+        tester.getTopLeft(find.byType(RideTrail)).dy,
+        greaterThan(tabs.bottom),
+      );
+    }
+  });
+
+  testWidgets(
+    'Carte · masquer et restaurer les onglets ajuste la place disponible',
+    (tester) async {
+      final hidden = ValueNotifier(false);
+      addTearDown(hidden.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NestedScrollView(
+            headerSliverBuilder: (_, _) => [
+              ValueListenableBuilder<bool>(
+                valueListenable: hidden,
+                builder: (_, hide, _) => PinnedTabHeader(
+                  topInset: 102,
+                  hidden: hide,
+                  child: const Text('Onglets'),
+                ),
+              ),
+            ],
+            body: const EventDetailsTabScrollWrapper(
+              scrollViewKey: 'map',
+              child: Text('Carte'),
+            ),
+          ),
+        ),
+      );
+      final map = find.text('Carte');
+      final initial = tester.getTopLeft(map).dy;
+      hidden.value = true;
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(map).dy, inExclusiveRange(102, initial));
+      expect(find.text('Onglets').hitTestable(), findsNothing);
+      hidden.value = false;
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(map).dy, initial);
+    },
   );
 }
 
@@ -126,6 +226,7 @@ void exerciseDetails(
           home: MultiBlocProvider(
             providers: [
               RepositoryProvider<JourneyRepository>.value(value: _Journeys()),
+              RepositoryProvider<ImageRepository>.value(value: _Images()),
               RepositoryProvider<EventRepository>.value(value: _Events()),
               BlocProvider<EventDetailsBloc>.value(value: _Details(details)),
               BlocProvider<MyPositionBloc>.value(value: _Position()),
@@ -168,6 +269,68 @@ void exerciseDetails(
       }
       expect(find.byIcon(Icons.explore_rounded).hitTestable(), findsOneWidget);
       await capture(tester, key, 'details-${mode.name}-${width.round()}');
+
+      if (!joined) return;
+      await tester.tap(find.byIcon(Icons.photo_library_rounded));
+      await tester.pumpAndSettle();
+      final outer = tester
+          .widget<NestedScrollView>(find.byType(NestedScrollView))
+          .controller!;
+      outer.jumpTo(outer.position.maxScrollExtent - 72);
+      await tester.pumpAndSettle();
+      final partial = tester.getRect(find.byType(GlassTabBar));
+      await capture(
+        tester,
+        key,
+        'photos-partial-${mode.name}-${width.round()}',
+      );
+      expect(
+        tester.getTopLeft(find.text('Ajouter')).dy,
+        greaterThan(partial.bottom),
+      );
+      outer.jumpTo(outer.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+
+      await capture(tester, key, 'photos-pinned-${mode.name}-${width.round()}');
+      final pinned = tester.getRect(find.byType(GlassTabBar));
+      expect(pinned.top, partial.top);
+      expect(
+        pinned.top,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.byIcon(Icons.arrow_back)).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('0 photos')).dy,
+        greaterThan(pinned.bottom),
+      );
+      expect(
+        tester.getTopLeft(find.text('Ajouter')).dy,
+        greaterThan(pinned.bottom),
+      );
+      expect(find.text('Ajouter').hitTestable(), findsOneWidget);
+      // The active journey marker keeps pulsing after the transition.
+      await tester.tap(find.byIcon(Icons.info_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.pump(const Duration(milliseconds: 320));
+      expect(
+        tester.getTopLeft(find.byType(EventDetailsStatusBadge)).dy,
+        greaterThan(pinned.bottom),
+      );
+      await tester.dragFrom(Offset(width / 2, 650), const Offset(0, -180));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(find.byType(GlassTabBar)), pinned);
+      expect(
+        find.byIcon(Icons.photo_library_rounded).hitTestable(),
+        findsOneWidget,
+      );
+      await capture(
+        tester,
+        key,
+        'infos-scrolled-${mode.name}-${width.round()}',
+      );
+      expect(tester.takeException(), isNull);
     });
   }
 }

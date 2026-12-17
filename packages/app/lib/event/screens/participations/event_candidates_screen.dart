@@ -26,8 +26,6 @@ import '../../services/participation/event_participation_repository.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
 
-const _kTopBarContentHeight = 46.0;
-
 @RoutePage()
 class EventCandidatesScreen extends StatefulWidget implements AutoRouteWrapper {
   final int eventId;
@@ -93,7 +91,7 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.of(context).padding.top + _kTopBarContentHeight;
+    final topInset = MediaQuery.of(context).padding.top + Hud.appBarHeight;
 
     return BlocListener<EventCandidatesBloc, EventCandidatesState>(
       listener: (context, state) {
@@ -140,7 +138,9 @@ class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    SliverToBoxAdapter(child: SizedBox(height: topInset + 6)),
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: topInset + RideSpacing.gap),
+                    ),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(

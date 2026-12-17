@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/association/types/association.dart';
@@ -22,10 +22,6 @@ import 'package:hollybike/user_journey/services/user_journey_repository.dart';
 
 import '../../widgets/profile_images.dart';
 import '../../widgets/profile_journeys.dart';
-
-const _kProfileTabBarBodyHeight = 52.0;
-const _kProfileTabBarHorizontalInset = RideSpacing.inset;
-const _kProfileTabBarVerticalInset = RideSpacing.small;
 
 class ProfilePage extends StatefulWidget {
   final int? id;
@@ -65,9 +61,6 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
-    final tabBarHeight =
-        _kProfileTabBarBodyHeight + (_kProfileTabBarVerticalInset * 2);
-
     if (widget.profileLoading) {
       return PlaceholderProfilePage(loadingProfileId: widget.id);
     }
@@ -77,9 +70,8 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Text(
           'Une erreur est survenue lors de la récupération du profil.',
           style: TextStyle(
-            color: Theme.of(
-              context,
-            ).colorScheme.onPrimary.withValues(alpha: 0.55),
+            color: Theme.of(context).colorScheme.onPrimary
+                .withValues(alpha: 0.55),
           ),
           textAlign: TextAlign.center,
         ),
@@ -90,55 +82,39 @@ class _ProfilePageState extends State<ProfilePage> {
       length: 3,
       child: NestedScrollView(
         controller: _scrollController,
-        headerSliverBuilder:
-            (context, scrolled) => [
-              // ── Profile hero banner ──────────────────────────────────────
-              SliverToBoxAdapter(
-                child: ProfileBanner(
-                  profile: widget.profile!,
-                  association: widget.association,
-                  email: widget.email,
-                  canEdit: widget.isMe,
-                  onBack: widget.onBack,
-                  onSettings: widget.onSettings,
-                ),
-              ),
+        headerSliverBuilder: (context, scrolled) => [
+          // ── Profile hero banner ──────────────────────────────────────
+          SliverToBoxAdapter(
+            child: ProfileBanner(
+              profile: widget.profile!,
+              association: widget.association,
+              email: widget.email,
+              canEdit: widget.isMe,
+              onBack: widget.onBack,
+              onSettings: widget.onSettings,
+            ),
+          ),
 
-              // ── Pinned glass pill tab bar ────────────────────────────────
-              SliverOverlapAbsorber(
-                handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
-                  context,
-                ),
-                sliver: SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _ProfilePinnedTabBarDelegate(
-                    height: tabBarHeight,
-                    statusBarInset: statusBarInset,
-                    child: GlassTabBar(
-                      compactIndex: MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(440)
-                          ? DefaultTabController.of(context).index : null,
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.center,
-                      margin: EdgeInsets.zero,
-                      items: const [
-                        GlassTabItem(
-                          icon: Icons.event_rounded,
-                          label: 'Évènements',
-                        ),
-                        GlassTabItem(
-                          icon: Icons.image_rounded,
-                          label: 'Photos',
-                        ),
-                        GlassTabItem(
-                          icon: Icons.route_rounded,
-                          label: 'Trajets',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          // ── Pinned glass pill tab bar ────────────────────────────────
+          PinnedTabHeader(
+            topInset: statusBarInset,
+            child: GlassTabBar(
+              compactIndex:
+                  MediaQuery.sizeOf(context).width <
+                      MediaQuery.textScalerOf(context).scale(440)
+                  ? DefaultTabController.of(context).index
+                  : null,
+              isScrollable: true,
+              tabAlignment: TabAlignment.center,
+              margin: EdgeInsets.zero,
+              items: const [
+                GlassTabItem(icon: Icons.event_rounded, label: 'Évènements'),
+                GlassTabItem(icon: Icons.image_rounded, label: 'Photos'),
+                GlassTabItem(icon: Icons.route_rounded, label: 'Trajets'),
+              ],
+            ),
+          ),
+        ],
         body: _tabBarContent(),
       ),
     );
@@ -218,62 +194,5 @@ class _ProfilePageState extends State<ProfilePage> {
         },
       ),
     );
-  }
-}
-
-class _ProfilePinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
-  final double height;
-  final double statusBarInset;
-  final Widget child;
-
-  const _ProfilePinnedTabBarDelegate({
-    required this.height,
-    required this.statusBarInset,
-    required this.child,
-  });
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final topOffset = shrinkOffset > 0 ? statusBarInset : 0.0;
-
-    return SizedBox.expand(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: topOffset),
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
-        builder: (context, animatedTopOffset, child) {
-          return Transform.translate(
-            offset: Offset(0, animatedTopOffset),
-            child: child,
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            _kProfileTabBarHorizontalInset,
-            _kProfileTabBarVerticalInset,
-            _kProfileTabBarHorizontalInset,
-            _kProfileTabBarVerticalInset,
-          ),
-          child: SizedBox(height: _kProfileTabBarBodyHeight, child: child),
-        ),
-      ),
-    );
-  }
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  double get minExtent => height;
-
-  @override
-  bool shouldRebuild(covariant _ProfilePinnedTabBarDelegate oldDelegate) {
-    return oldDelegate.height != height ||
-        oldDelegate.statusBarInset != statusBarInset ||
-        oldDelegate.child != child;
   }
 }

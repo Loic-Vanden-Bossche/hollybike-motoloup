@@ -1,3 +1,4 @@
+import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:intl/intl.dart';
@@ -35,7 +36,7 @@ class EventDetailsHeader extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(
           RideSpacing.inset,
           (statusBarInset ?? MediaQuery.viewPaddingOf(context).top) +
-              60 +
+              Hud.appBarHeight +
               RideSpacing.gap,
           RideSpacing.inset,
           RideSpacing.inset,

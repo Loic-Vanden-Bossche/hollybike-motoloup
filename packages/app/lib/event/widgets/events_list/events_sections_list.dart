@@ -12,8 +12,7 @@ import '../../../shared/utils/dates.dart';
 import '../../types/minimal_event.dart';
 import '../event_preview_card/event_preview_card.dart';
 
-// Height of the visible TopBar content (see shared/widgets/bar/top_bar.dart).
-const _kTopBarContentHeight = 5;
+const _topBarGap = 5.0;
 const _kMonthHeaderHeight = 52.0;
 
 class EventSection {
@@ -26,6 +25,7 @@ class EventSection {
 class EventsSectionsList extends StatefulWidget {
   final List<MinimalEvent> events;
   final bool hasMore;
+  final bool isNested;
   final ScrollController? controller;
   final ScrollPhysics physics;
   final bool prioritizeUpcomingFirst;
@@ -35,6 +35,7 @@ class EventsSectionsList extends StatefulWidget {
     super.key,
     required this.events,
     required this.hasMore,
+    this.isNested = false,
     this.controller,
     this.prioritizeUpcomingFirst = false,
     this.extraBottomPadding = 0,
@@ -75,11 +76,12 @@ class _EventsSectionsListState extends State<EventsSectionsList>
     final reduced = MediaQuery.disableAnimationsOf(context);
     final scheme = Theme.of(context).colorScheme;
 
-    // Transparent phantom sliver occupies the top-bar area.
-    // It is pinned at y=0 so section headers stack just below it instead of
-    // behind the glass pill.  Event cards scroll freely through this area and
-    // are blurred by the AppBar's BackdropFilter.
-    final topInset = MediaQuery.of(context).padding.top + _kTopBarContentHeight;
+    // Scaffold already includes the app bar in padding.top. On a profile
+    // the tabs take that role and their extent changes as the banner folds.
+    final topInset = MediaQuery.paddingOf(context).top + _topBarGap;
+    final tabs = widget.isNested
+        ? NestedScrollView.sliverOverlapAbsorberHandleFor(context)
+        : null;
 
     // With Scaffold.extendBody: true, MediaQuery.padding.bottom inside the body
     // includes the floating BottomBar height.
@@ -90,13 +92,18 @@ class _EventsSectionsListState extends State<EventsSectionsList>
       controller: widget.controller,
       physics: widget.physics,
       slivers: [
-        // ── Phantom header ────────────────────────────────────────────────
-        // Transparent, pinned — reserves the top-bar area so section headers
-        // cannot creep behind the glass pill.
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: PinnedSpacerHeaderDelegate(height: topInset),
-        ),
+        if (tabs == null)
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: PinnedSpacerHeaderDelegate(height: topInset),
+          )
+        else
+          SliverLayoutBuilder(
+            builder: (context, _) => SliverPersistentHeader(
+              pinned: true,
+              delegate: PinnedSpacerHeaderDelegate(height: tabs.layoutExtent!),
+            ),
+          ),
 
         // ── Month sections ────────────────────────────────────────────────
         ...sections.map(

@@ -59,6 +59,7 @@ class _ProfileEventsState extends State<ProfileEvents> {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: EventsSectionsList(
+              isNested: true,
               events: state.events,
               hasMore: state.hasMore,
               extraBottomPadding: bottomPadding,

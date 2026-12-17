@@ -2,16 +2,17 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:hollybike/theme/widgets/brand.dart';
+import 'dart:ui' show ImageFilter;
 
+import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/theme/widgets/brand.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bar/bottom_bar.dart';
 
-// AppBar preferred height — must match PreferredSize in Hud
-const _kAppBarHeight = 60.0;
-
 class Hud extends StatelessWidget {
+  static const appBarHeight = 60.0;
+
   final Widget? appBar;
   final Widget? floatingActionButton;
   final Widget? body;
@@ -30,7 +31,8 @@ class Hud extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final mediaQuery = MediaQuery.of(context);
 
-    final topScrimHeight = mediaQuery.padding.top + (appBar != null ? 28 : 16);
+    final topScrimHeight =
+        mediaQuery.padding.top + (appBar != null ? appBarHeight : 0);
     final bottomScrimHeight =
         mediaQuery.padding.bottom + (displayNavBar ? 28 : 16);
 
@@ -45,46 +47,22 @@ class Hud extends StatelessWidget {
       appBar: appBar == null
           ? null
           : PreferredSize(
-              preferredSize: const Size.fromHeight(_kAppBarHeight),
+              preferredSize: const Size.fromHeight(appBarHeight),
               child: Center(child: appBar as Widget),
             ),
       floatingActionButton: floatingActionButton,
       body: Stack(
         children: [
           const Positioned.fill(child: RideBackdrop()),
-          // ── Body content ──────────────────────────────────────────────────
-          // With extendBodyBehindAppBar: true, the body starts at y=0.
-          // We offset by statusBarHeight + AppBarHeight so the first list item
-          // appears just below the bar — scroll up and it glides behind the glass.
-          // Body fills the full screen (y=0 → screenHeight).
-          // Scroll views inside the body add their own top inset via a
-          // transparent pinned phantom sliver so events can scroll behind
-          // the AppBar and get blurred by its BackdropFilter, while sticky
-          // section headers pin just below the glass pill.
           SafeArea(top: false, bottom: false, child: body ?? Container()),
-
-          // Fade scrims keep Android status/navigation icons readable while
-          // preserving transparent content behind system bars.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Container(
-                height: topScrimHeight,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      scheme.primary.withValues(alpha: .9),
-                      scheme.primary.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
+          if (topScrimHeight > 0)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: topScrimHeight + RideSpacing.small,
+              child: IgnorePointer(child: _TopFade(color: scheme.primary)),
             ),
-          ),
           Positioned(
             left: 0,
             right: 0,
@@ -110,4 +88,61 @@ class Hud extends StatelessWidget {
       bottomNavigationBar: displayNavBar ? const BottomBar() : null,
     );
   }
+}
+
+/// Fade only the content beneath the floating controls, before Scaffold paints
+/// the controls themselves. Keep the filter bounded to this strip.
+class _TopFade extends StatelessWidget {
+  final Color color;
+
+  const _TopFade({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color.withValues(alpha: .88),
+            color.withValues(alpha: .62),
+            color.withValues(alpha: 0),
+          ],
+          stops: const [0, .56, 1],
+        ),
+      ),
+    );
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        child: CustomPaint(foregroundPainter: const _FadeMask(), child: tint),
+      ),
+    );
+  }
+}
+
+// Mask the filter's own layer. An enclosing ShaderMask would put the blur
+// in a separate layer without access to the scrolling content.
+class _FadeMask extends CustomPainter {
+  const _FadeMask();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white, Colors.white, Colors.transparent],
+          stops: [0, .79, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FadeMask oldDelegate) => false;
 }
