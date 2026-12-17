@@ -11,6 +11,7 @@ import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
+import '../../services/event/event_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
 
@@ -125,10 +126,25 @@ class EventDetailsActionsMenu extends StatelessWidget {
   }
 
   void _onFinish(BuildContext context) async {
+    final repository = context.read<EventRepository>();
+    final int open;
+    try {
+      open = (await repository.eventApi.getSummary(eventId)).openRecordings;
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Impossible de vérifier les enregistrements. Vérifiez la connexion et réessayez.'),
+        ));
+      }
+      return;
+    }
+    if (!context.mounted) return;
     final confirmed = await showGlassConfirmationDialog(
       context: context,
       title: "Terminer l'événement",
-      message: "Êtes-vous sûr de vouloir terminer cet événement ?",
+      message: open > 0
+          ? "$open enregistrement(s) encore ouvert(s). Terminer tout de même la sortie ?"
+          : "Terminer cette sortie ?",
       cancelLabel: "Annuler",
       confirmLabel: "Terminer",
     );
@@ -139,10 +155,12 @@ class EventDetailsActionsMenu extends StatelessWidget {
   }
 
   void _onCancel(BuildContext context) async {
+    final count = context.read<EventDetailsBloc>().state.eventDetails?.previewParticipantsCount;
+    if (count == null) return;
     final confirmed = await showGlassConfirmationDialog(
       context: context,
       title: "Annuler l'événement",
-      message: "Êtes-vous sûr de vouloir annuler cet événement ?",
+      message: "Annuler cette sortie et prévenir les $count inscrit(s) ?",
       cancelLabel: "Revenir en arrière",
       confirmLabel: "Confirmer",
       destructiveConfirm: true,

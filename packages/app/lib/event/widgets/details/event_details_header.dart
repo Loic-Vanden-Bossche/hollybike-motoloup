@@ -208,7 +208,7 @@ class _EventImageHeroContent extends StatelessWidget {
           child: Material(
             color: Colors.transparent,
             child: _DateBadge(
-              date: event.startDate,
+              date: event.startDate.toLocal(),
               enableBlur: enableBadgeBlur,
             ),
           ),

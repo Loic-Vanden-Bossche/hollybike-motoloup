@@ -16,6 +16,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../../../user_journey/type/user_journey.dart';
 import '../../types/event.dart';
+import '../../types/event_summary.dart';
 import '../../types/event_details.dart';
 import '../../types/event_journey_steps_state.dart';
 import '../../types/participation/event_participation.dart';
@@ -86,6 +87,11 @@ class EventApi {
     );
 
     return Event.fromJson(response.data);
+  }
+
+  Future<EventSummary> getSummary(int eventId) async {
+    final response = await client.dio.get<Map<String, dynamic>>('/events/$eventId/summary');
+    return EventSummary.fromJson(response.data!);
   }
 
   Future<void> publishEvent(int eventId) async {

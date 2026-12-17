@@ -10,7 +10,7 @@ import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 import 'event_discard_changes_dialog.dart';
 
 class EventFormModal extends StatefulWidget {
-  final void Function(EventFormData) onSubmit;
+  final Future<bool> Function(EventFormData) onSubmit;
   final String submitButtonText;
   final EventFormData? initialData;
   final bool canEditDates;
@@ -31,12 +31,31 @@ class EventFormModal extends StatefulWidget {
 
 class _EventFormModalState extends State<EventFormModal> {
   bool touched = false;
+  bool saving = false;
+
+  Future<void> _submit(EventFormData data) async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      final success = await widget.onSubmit(data);
+      if (!mounted) return;
+      if (success) {
+        Navigator.of(context).pop();
+        return;
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   bool _discardDialogOpen = false;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
@@ -45,18 +64,23 @@ class _EventFormModalState extends State<EventFormModal> {
         },
         child: GlassBottomModal(
           maxContentHeight: 440,
-          child: EventForm(
-            canEditDates: widget.canEditDates,
-            enforceNoPastDates: widget.enforceNoPastDates,
-            submitButtonText: widget.submitButtonText,
-            initialData: widget.initialData,
-            onClose: _handleClose,
-            onTouched: () {
-              setState(() {
-                touched = true;
-              });
-            },
-            onSubmit: widget.onSubmit,
+          child: AbsorbPointer(
+            absorbing: saving,
+            child: EventForm(
+              canEditDates: widget.canEditDates,
+              enforceNoPastDates: widget.enforceNoPastDates,
+              submitButtonText: saving
+                  ? 'Enregistrement…'
+                  : widget.submitButtonText,
+              initialData: widget.initialData,
+              onClose: _handleClose,
+              onTouched: () {
+                setState(() {
+                  touched = true;
+                });
+              },
+              onSubmit: _submit,
+            ),
           ),
         ),
       ),
@@ -64,6 +88,7 @@ class _EventFormModalState extends State<EventFormModal> {
   }
 
   Future<void> _handleClose() async {
+    if (saving) return;
     if (!touched) {
       Navigator.of(context).pop();
       return;

@@ -74,8 +74,8 @@ class BudgetProgress extends StatelessWidget {
         // ── Progress bar ─────────────────────────────────────────────
         GradientProgressBar(
           animateStart: animateStart,
-          maxValue: budget?.toDouble() ?? 1,
-          value: budget == null ? 0 : expensesInEuro,
+          maxValue: (budget ?? 0) > 0 ? budget!.toDouble() : 1,
+          value: budget == null ? 0 : totalExpenses.toDouble(),
           colors: [
             Colors.green.shade400,
             Colors.yellow.shade400,
@@ -111,7 +111,7 @@ class BudgetProgress extends StatelessWidget {
             ),
           ),
           TextSpan(
-            text: '${budget?.toStringAsFixed(2)} €',
+            text: '${(budget! / 100).toStringAsFixed(2)} €',
             style: TextStyle(
               color: scheme.onPrimary.withValues(alpha: 0.75),
               fontSize: 9,

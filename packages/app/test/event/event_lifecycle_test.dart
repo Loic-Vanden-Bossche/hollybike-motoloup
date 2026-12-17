@@ -1,0 +1,202 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/event/services/event/event_api.dart';
+import 'package:hollybike/event/services/event/event_repository.dart';
+import 'package:hollybike/event/widgets/details/event_summary_card.dart';
+import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_form_data.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/event/types/event_summary.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/event/types/participation/event_role.dart';
+import 'package:hollybike/event/widgets/expenses/currency_input.dart';
+import 'package:hollybike/event/widgets/expenses/edit_budget_modal.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _SummaryApi extends Fake implements EventApi {
+  int calls = 0;
+
+  @override
+  Future<EventSummary> getSummary(int eventId) async {
+    if (++calls == 1) throw StateError('offline');
+    return EventSummary.fromJson({
+      'participants': 3,
+      'completedRiders': 2,
+      'steps': 2,
+      'photos': 5,
+      'openRecordings': 0,
+    });
+  }
+}
+
+void main() {
+  testWidgets(
+    'Bilan indisponible puis actualisé sans finances pour un membre',
+    (tester) async {
+      final api = _SummaryApi();
+      final details = EventDetails.empty();
+      await tester.pumpWidget(
+        RepositoryProvider.value(
+          value: EventRepository(eventApi: api),
+          child: MaterialApp(
+            home: Scaffold(
+              body: EventSummaryCard(
+                details: details.copyWith(
+                  event: details.event.copyWith(
+                    status: EventStatusState.finished,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Données indisponibles'), findsOneWidget);
+      await tester.tap(find.byTooltip('Actualiser'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bilan de la sortie'), findsOneWidget);
+      expect(find.textContaining('2 avec trajet terminé'), findsOneWidget);
+      expect(find.textContaining('Dépenses'), findsNothing);
+      expect(api.calls, 2);
+    },
+  );
+
+  testWidgets(
+    'Le formulaire conserve la saisie après une erreur et refuse un double envoi',
+    (tester) async {
+      final result = Completer<bool>();
+      var submissions = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EventFormModal(
+              onSubmit: (_) {
+                submissions++;
+                return result.future;
+              },
+              submitButtonText: 'Enregistrer',
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Lac et montagne',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pump();
+      expect(submissions, 1);
+      result.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Lac et montagne'), findsOneWidget);
+      expect(find.text('Enregistrer'), findsOneWidget);
+    },
+  );
+
+  test(
+    'Dates locales et UTC conservent le même instant en été et en hiver',
+    () {
+      for (final month in [1, 7]) {
+        final local = DateTime(2027, month, 5, 10, 30);
+        final form = EventFormData(
+          name: 'Alpes',
+          description: null,
+          startDate: local,
+          endDate: local.add(const Duration(hours: 2)),
+          budget: 4550,
+        );
+        final json = form.toJson();
+        expect(json['start_date'], local.toUtc().toIso8601String());
+        expect(DateTime.parse(json['start_date']).toLocal(), local);
+        expect(json['end_date'], form.endDate!.toUtc().toIso8601String());
+        expect(json['budget'], 4550);
+      }
+    },
+  );
+
+  test('Un inscrit ne peut pas se réinscrire pendant une sortie', () {
+    final details = EventDetails.empty();
+    final live = details.copyWith(
+      event: details.event.copyWith(status: EventStatusState.now, budget: 4550),
+    );
+    expect(live.event.toMinimalEvent().budget, 4550);
+    expect(live.canJoin, isTrue);
+    final joined = live.copyWith(
+      callerParticipation: EventCallerParticipation(
+        userId: 12,
+        role: EventRole.member,
+        joinedDateTime: DateTime.utc(2027),
+        hasRecordedPositions: false,
+        isImagesPublic: true,
+        journey: null,
+      ),
+    );
+    expect(joined.canJoin, isFalse);
+  });
+
+  test('Le bilan distingue les informations masquées, absentes et à zéro', () {
+    final data = <String, dynamic>{
+      'participants': 8,
+      'completedRiders': 5,
+      'steps': 2,
+      'photos': 16,
+      'openRecordings': 1,
+      'recordedMeters': 10200.0,
+      'recordedSeconds': 3635,
+    };
+    final member = EventSummary.fromJson(data);
+    expect(member.lines.join(' '), isNot(contains('Dépenses')));
+    expect(member.lines.join(' '), contains('10,2 km cumulés'));
+    expect(member.lines.join(' '), contains('1 h 0 min 35 s'));
+    final admin = EventSummary.fromJson({
+      ...data,
+      'finances': {'spent': 1250, 'budget': 4550},
+    });
+    expect(admin.lines.last, contains('33,00'));
+    expect(
+      EventSummary.fromJson({
+        ...data,
+        'finances': {'spent': 0},
+      }).lines.last,
+      contains('0,00'),
+    );
+  });
+
+  test('Le montant reste en centimes et le champ accepte une suppression', () {
+    for (final amount in [0, 1, 99, 4550, 2147483647]) {
+      expect(
+        CurrencyInputFormatter.cents(
+          CurrencyInputFormatter.defaultFormat('$amount'),
+        ),
+        amount,
+      );
+    }
+    expect(CurrencyInputFormatter.cents('2147483648'), isNull);
+    expect(CurrencyInputFormatter.defaultFormat(''), '');
+  });
+
+  testWidgets('Modifier un budget de 45,50 € conserve les centimes', (
+    tester,
+  ) async {
+    int? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EditBudgetModal(
+            budget: 4550,
+            onBudgetChange: (value) => saved = value,
+          ),
+        ),
+      ),
+    );
+    expect(find.textContaining('45,50'), findsOneWidget);
+    await tester.tap(find.text('Modifier'));
+    await tester.pump();
+    expect(saved, 4550);
+  });
+}

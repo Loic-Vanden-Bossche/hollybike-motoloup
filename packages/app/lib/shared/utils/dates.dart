@@ -11,7 +11,8 @@ extension StringExtension on String {
   }
 }
 
-String formatReadableDate(DateTime date) {
+String formatReadableDate(DateTime instant) {
+  final date = instant.toLocal();
   final now = DateTime.now();
 
   if (date.year == now.year) {
@@ -81,9 +82,7 @@ bool checkSameDate(DateTime date1, DateTime date2) {
 }
 
 String? dateToJson(DateTime? dateTime) =>
-    dateTime == null
-        ? null
-        : DateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'").format(dateTime);
+    dateTime?.toUtc().toIso8601String();
 
 String formatPastTime(DateTime date) {
   final now = DateTime.now();

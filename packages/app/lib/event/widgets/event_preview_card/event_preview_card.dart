@@ -5,6 +5,7 @@
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
+import '../../types/event_summary.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/widgets/event_status.dart';
@@ -227,7 +228,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
   }
 
   Widget _buildDateBadge(BuildContext context, {required bool enableBlur}) {
-    final date = widget.event.startDate;
+    final date = widget.event.startDate.toLocal();
     final day = getMinimalDay(date);
     final dayNum = date.day.toString();
 
@@ -493,7 +494,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
   }
 
   String _getTimeLabel() {
-    final date = widget.event.startDate;
+    final date = widget.event.startDate.toLocal();
     final hours = date.hour.toString().padLeft(2, '0');
     final minutes = date.minute.toString().padLeft(2, '0');
     return '$hours:$minutes';
@@ -503,7 +504,7 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
     if (budget == null) {
       return '—';
     }
-    return '$budget €';
+    return formatEventMoney(budget);
   }
 
   String _formatDistance(int? distance) {

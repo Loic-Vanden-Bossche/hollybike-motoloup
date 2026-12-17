@@ -90,7 +90,7 @@ class EventPositionSwitch extends StatelessWidget {
 
   String getSwitchLabel(bool isRunning) {
     return isRunning
-        ? 'Votre position est partagée avec les autres participants'
+        ? 'Suivi GPS activé pour cette sortie'
         : 'Partager ma position avec les participants';
   }
 

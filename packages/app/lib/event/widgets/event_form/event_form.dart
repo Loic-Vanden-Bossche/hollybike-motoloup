@@ -62,7 +62,6 @@ class _EventFormState extends State<EventForm> {
     _nameController.dispose();
     _descriptionController.dispose();
     _scrollController.dispose();
-    _formKey.currentState?.dispose();
     super.dispose();
   }
 
@@ -170,7 +169,7 @@ class _EventFormState extends State<EventForm> {
   }
 
   void _initDefaultValues() {
-    final now = DateTime.now();
+    final now = DateTime.now().add(const Duration(hours: 1));
     final oneHourLater = now.add(const Duration(hours: 1));
 
     _date = now;
@@ -205,7 +204,7 @@ class _EventFormState extends State<EventForm> {
   }
 
   void _onStartTimeChanged(TimeOfDay time) {
-    if (checkSameDate(_dateRange.start, _dateRange.end)) {
+    if (_selectEndDate && checkSameDate(_dateRange.start, _dateRange.end)) {
       if (time.hour > _endTime.hour ||
           time.hour == _endTime.hour && time.minute >= _endTime.minute) {
         if (time.hour == 23) {
@@ -232,7 +231,7 @@ class _EventFormState extends State<EventForm> {
   }
 
   void _onEndTimeChanged(TimeOfDay time) {
-    if (checkSameDate(_dateRange.start, _dateRange.end)) {
+    if (_selectEndDate && checkSameDate(_dateRange.start, _dateRange.end)) {
       if (time.hour < _startTime.hour ||
           time.hour == _startTime.hour && time.minute <= _startTime.minute) {
         showEventDateWarningDialog(
@@ -243,6 +242,7 @@ class _EventFormState extends State<EventForm> {
       }
     }
 
+    _onTouch();
     setState(() {
       _endTime = time;
     });
@@ -269,7 +269,7 @@ class _EventFormState extends State<EventForm> {
   void _onSubmit() {
     if (_formKey.currentState!.validate()) {
       final description =
-          _descriptionController.text.isNotEmpty
+          _descriptionController.text.trim().isNotEmpty
               ? _descriptionController.text
               : null;
 
@@ -289,7 +289,14 @@ class _EventFormState extends State<EventForm> {
                 )
                 : null;
 
-        if (widget.enforceNoPastDates) {
+        if (startDate.hour != _startTime.hour || startDate.minute != _startTime.minute ||
+            (endDate != null && (endDate.hour != _endTime.hour || endDate.minute != _endTime.minute))) {
+          showEventDateWarningDialog(context, "Cette heure locale n'existe pas. Choisissez une autre heure.");
+          return;
+        }
+        if (widget.enforceNoPastDates && (initialData == null ||
+            !startDate.isAtSameMomentAs(initialData.startDate) ||
+            endDate?.toUtc() != initialData.endDate?.toUtc())) {
           final now = DateTime.now();
           if (startDate.isBefore(now) ||
               (endDate != null && endDate.isBefore(now))) {
@@ -301,7 +308,7 @@ class _EventFormState extends State<EventForm> {
           }
         }
 
-        if (endDate != null && endDate.isBefore(startDate)) {
+        if (endDate != null && !endDate.isAfter(startDate)) {
           showEventDateWarningDialog(
             context,
             "La date de fin doit être postérieure à la date de début.",
@@ -311,7 +318,7 @@ class _EventFormState extends State<EventForm> {
 
         widget.onSubmit(
           EventFormData(
-            name: _nameController.text,
+            name: _nameController.text.trim(),
             description: description,
             startDate: startDate,
             endDate: endDate,
@@ -320,7 +327,7 @@ class _EventFormState extends State<EventForm> {
       } else if (initialData != null) {
         widget.onSubmit(
           EventFormData(
-            name: _nameController.text,
+            name: _nameController.text.trim(),
             description: description,
             startDate: initialData.startDate,
             endDate: initialData.endDate,

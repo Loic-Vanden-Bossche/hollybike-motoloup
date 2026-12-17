@@ -3,12 +3,10 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/widgets/details/status/event_details_status.dart';
 
-import '../../../bloc/event_details_bloc/event_details_bloc.dart';
-import '../../../bloc/event_details_bloc/event_details_event.dart';
 import '../../../types/event_status_state.dart';
+import 'confirm_publication.dart';
 
 class EventPendingStatus extends StatelessWidget {
   final int eventId;
@@ -27,13 +25,9 @@ class EventPendingStatus extends StatelessWidget {
       message: 'En attente de publication',
       actionText: 'Publier',
       onAction: () {
-        _onPublish(context);
+        confirmPublication(context);
       },
       loading: isLoading,
     );
-  }
-
-  void _onPublish(BuildContext context) {
-    context.read<EventDetailsBloc>().add(PublishEvent());
   }
 }

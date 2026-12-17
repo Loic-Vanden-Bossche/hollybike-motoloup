@@ -11,7 +11,7 @@ Future<void> showEventDiscardChangesDialog(
 ) {
   return showGlassConfirmationDialog(
     context: context,
-    title: 'Annuler la création ?',
+    title: 'Quitter sans enregistrer ?',
     message: 'Toutes les informations saisies seront perdues.',
     cancelLabel: 'Annuler',
     confirmLabel: 'Confirmer',

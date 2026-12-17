@@ -57,8 +57,8 @@ sealed class EventDetails with _$EventDetails {
   bool get isParticipating => callerParticipation != null;
 
   bool get canJoin =>
-      !isParticipating && event.status == EventStatusState.scheduled ||
-      event.status == EventStatusState.now;
+      !isParticipating && (event.status == EventStatusState.scheduled ||
+      event.status == EventStatusState.now);
 
   bool get isOrganizer =>
       callerParticipation != null &&

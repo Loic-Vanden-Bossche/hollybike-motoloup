@@ -665,10 +665,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     );
   }
 
-  void _onEdit(EventFormData formData) {
-    context.read<EventDetailsBloc>().add(EditEvent(formData: formData));
-
-    Navigator.of(context).pop();
+  Future<bool> _onEdit(EventFormData formData) async {
+    final bloc = context.read<EventDetailsBloc>();
+    final result = bloc.stream.firstWhere((s) => s is EventOperationSuccess || s is EventOperationFailure);
+    bloc.add(EditEvent(formData: formData));
+    return await result is EventOperationSuccess;
   }
 }
 

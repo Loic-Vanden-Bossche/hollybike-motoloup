@@ -19,6 +19,8 @@ import '../../bloc/event_details_bloc/event_details_event.dart';
 import '../../bloc/event_journey_bloc/event_journey_bloc.dart';
 import '../../services/event/event_repository.dart';
 import '../../types/event_details.dart';
+import '../../types/event_status_state.dart';
+import '../../widgets/details/event_summary_card.dart';
 import '../../widgets/details/event_details_scroll_wrapper.dart';
 import '../../widgets/details/event_join_button.dart';
 import '../../widgets/details/event_participations_preview.dart';
@@ -53,6 +55,9 @@ class EventDetailsInfos extends StatelessWidget {
               children: [
                 EventStatusFeed(eventDetails: eventDetails),
                 const SizedBox(height: 16),
+
+                if (event.status == EventStatusState.finished || event.status == EventStatusState.now)
+                  EventSummaryCard(details: eventDetails),
 
                 // ── PARTICIPANTS ─────────────────────────────────────
                 _sectionLabel(context, 'PARTICIPANTS'),

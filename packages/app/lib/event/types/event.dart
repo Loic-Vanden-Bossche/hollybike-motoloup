@@ -67,6 +67,10 @@ sealed class Event with _$Event {
       updatedAt: updatedAt,
       image: image,
       imageKey: imageKey,
+      budget: budget,
+      description: description,
+      distance: distance,
+      participantsCount: participantsCount,
     );
   }
 

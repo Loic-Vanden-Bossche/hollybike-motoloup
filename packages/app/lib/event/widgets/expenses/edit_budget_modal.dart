@@ -39,8 +39,7 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
     if (widget.addMode || widget.budget == null) {
       return '';
     }
-    final correctedBudget = widget.budget! * 100;
-    return CurrencyInputFormatter.defaultFormat(correctedBudget.toString());
+    return CurrencyInputFormatter.defaultFormat(widget.budget!.toString());
   }
 
   @override
@@ -73,7 +72,7 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
             labelText: 'Budget',
           ),
           validator: (value) {
-            if (value?.isEmpty == true || value == '0,00 €') {
+            if (CurrencyInputFormatter.cents(value) == null) {
               return 'Veuillez entrer un budget';
             }
             return null;
@@ -149,7 +148,7 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
       _budgetController.text.replaceAll(RegExp(r'[^0-9]'), ''),
     );
 
-    widget.onBudgetChange((budget / 100).round());
+    widget.onBudgetChange(budget);
     Navigator.of(context).pop();
   }
 }

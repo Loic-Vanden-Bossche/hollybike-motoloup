@@ -21,11 +21,11 @@ class EventFormNameField extends StatelessWidget {
       textCapitalization: TextCapitalization.sentences,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: (value) {
-        if (value!.isEmpty) {
+        if (value!.trim().isEmpty) {
           return "Veuillez entrer un nom pour l'évènement";
         }
 
-        if (value.length < 3) {
+        if (value.trim().length < 3) {
           return "Le nom de l'évènement doit contenir au moins 3 caractères";
         }
 

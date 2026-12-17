@@ -36,6 +36,11 @@ class CurrencyInput extends StatelessWidget {
 }
 
 class CurrencyInputFormatter extends TextInputFormatter {
+  static int? cents(String? text) {
+    final value = int.tryParse((text ?? '').replaceAll(RegExp(r'[^0-9]'), ''));
+    return value == null || value > 2147483647 ? null : value;
+  }
+
   static String defaultFormat(String text) {
     return _format(text);
   }
@@ -43,6 +48,7 @@ class CurrencyInputFormatter extends TextInputFormatter {
   static String _format(String text) {
     String numericText = text.replaceAll(RegExp(r'[^0-9]'), '');
 
+    if (numericText.isEmpty) return '';
     double value = double.parse(numericText);
 
     final formatter = NumberFormat.simpleCurrency(locale: "fr_FR");
@@ -55,6 +61,8 @@ class CurrencyInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
+    if (newValue.text.isEmpty) return TextEditingValue.empty;
+    if (cents(newValue.text) == null) return oldValue;
     final newText = _format(newValue.text);
 
     return newValue.copyWith(

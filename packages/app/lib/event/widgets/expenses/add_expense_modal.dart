@@ -70,7 +70,7 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                 labelText: 'Montant',
               ),
               validator: (value) {
-                if (value?.isEmpty == true || value == '0,00 €') {
+                if ((CurrencyInputFormatter.cents(value) ?? 0) <= 0) {
                   return 'Veuillez entrer un montant';
                 }
                 return null;

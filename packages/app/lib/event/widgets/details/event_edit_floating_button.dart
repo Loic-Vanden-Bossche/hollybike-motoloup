@@ -15,7 +15,7 @@ import '../event_form/event_form_modal.dart';
 class EventEditFloatingButton extends StatelessWidget {
   final bool canEdit;
   final Event event;
-  final void Function(EventFormData formData) onEdit;
+  final Future<bool> Function(EventFormData formData) onEdit;
 
   const EventEditFloatingButton({
     super.key,
@@ -37,9 +37,11 @@ class EventEditFloatingButton extends StatelessWidget {
 
   void _onOpenEditModal(BuildContext context) {
     Timer(const Duration(milliseconds: 100), () {
+      if (!context.mounted) return;
       showModalBottomSheet<void>(
         context: context,
-        enableDrag: true,
+        enableDrag: false,
+        isDismissible: false,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (BuildContext context) {

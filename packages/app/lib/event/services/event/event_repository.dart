@@ -226,7 +226,9 @@ class EventRepository {
             _userStreamMapper.counters) {
       counter.add(
         counter.value
-            .map((e) => e.id == eventId ? editedEvent.toMinimalEvent() : e)
+            .map((e) => e.id == eventId ? editedEvent.toMinimalEvent().copyWith(
+                participantsCount: e.participantsCount, distance: e.distance,
+              ) : e)
             .toList(),
       );
     }
@@ -756,6 +758,7 @@ class EventRepository {
     int eventId, {
     int? distance,
     int? budget,
+    bool clearBudget = false,
     int? participantsCount,
   }) {
     for (var counter
@@ -772,7 +775,7 @@ class EventRepository {
                   event.id == eventId
                       ? event.copyWith(
                         distance: distance ?? event.distance,
-                        budget: budget ?? event.budget,
+                        budget: clearBudget ? null : budget ?? event.budget,
                         participantsCount:
                             participantsCount ?? event.participantsCount,
                       )
@@ -999,7 +1002,7 @@ class EventRepository {
 
     final updatedEvent = details.event.copyWith(budget: budget);
     _eventDetailsStreamMapper.add(eventId, details.copyWith(event: updatedEvent));
-    _propagateEventStatsToPreviews(eventId, budget: updatedEvent.budget);
+    _propagateEventStatsToPreviews(eventId, budget: updatedEvent.budget, clearBudget: budget == null);
   }
 
   Future<void> downloadReport(int eventId) async {

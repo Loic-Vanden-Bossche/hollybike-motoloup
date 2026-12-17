@@ -142,8 +142,9 @@ class _EventsSectionsListState extends State<EventsSectionsList> {
     for (var i = 0; i < sortedEvents.length; i++) {
       final event = sortedEvents[i];
 
-      if (i == 0 ||
-          event.startDate.month != sortedEvents[i - 1].startDate.month) {
+      final date = event.startDate.toLocal();
+      final previous = i == 0 ? null : sortedEvents[i - 1].startDate.toLocal();
+      if (previous == null || date.month != previous.month || date.year != previous.year) {
         groupedEvents.add([]);
       }
 
@@ -152,7 +153,7 @@ class _EventsSectionsListState extends State<EventsSectionsList> {
 
     for (var i = 0; i < groupedEvents.length; i++) {
       final events = groupedEvents[i];
-      final title = getMonthWithDistantYear(events.first.startDate);
+      final title = getMonthWithDistantYear(events.first.startDate.toLocal());
 
       sections.add(EventSection(title: title, events: events));
     }

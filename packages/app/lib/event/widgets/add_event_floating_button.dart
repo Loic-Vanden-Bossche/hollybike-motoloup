@@ -8,6 +8,7 @@ import 'package:hollybike/event/bloc/events_bloc/future_events_bloc.dart';
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
 
 import '../bloc/events_bloc/events_event.dart';
+import '../bloc/events_bloc/events_state.dart';
 import 'event_form/event_form_modal.dart';
 
 class AddEventFloatingButton extends StatelessWidget {
@@ -22,16 +23,16 @@ class AddEventFloatingButton extends StatelessWidget {
         showModalBottomSheet<void>(
           isScrollControlled: true,
           context: context,
-          enableDrag: true,
+          enableDrag: false,
+          isDismissible: false,
           backgroundColor: Colors.transparent,
           builder: (BuildContext modalContext) {
             return EventFormModal(
-              onSubmit: (formData) {
-                context.read<FutureEventsBloc>().add(
-                  CreateEvent(formData: formData),
-                );
-
-                Navigator.of(modalContext).pop();
+              onSubmit: (formData) async {
+                final bloc = context.read<FutureEventsBloc>();
+                final result = bloc.stream.firstWhere((s) => s is EventCreationSuccess || s is EventCreationFailure);
+                bloc.add(CreateEvent(formData: formData));
+                return await result is EventCreationSuccess;
               },
               submitButtonText: 'Créer',
             );
