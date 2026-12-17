@@ -104,8 +104,6 @@ class _ProfilePageState extends State<ProfilePage> {
                       MediaQuery.textScalerOf(context).scale(440)
                   ? DefaultTabController.of(context).index
                   : null,
-              isScrollable: true,
-              tabAlignment: TabAlignment.center,
               margin: EdgeInsets.zero,
               items: [
                 GlassTabItem(

@@ -22,9 +22,7 @@ class GlassTabItem {
 class GlassTabBar extends StatelessWidget {
   final TabController? controller;
   final List<GlassTabItem> items;
-  final bool isScrollable;
   final int? compactIndex;
-  final TabAlignment? tabAlignment;
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry tabBarPadding;
 
@@ -33,8 +31,6 @@ class GlassTabBar extends StatelessWidget {
     this.controller,
     this.compactIndex,
     required this.items,
-    this.isScrollable = false,
-    this.tabAlignment,
     this.margin = const EdgeInsets.symmetric(
       horizontal: RideSpacing.inset,
       vertical: RideSpacing.small,
@@ -63,52 +59,114 @@ class GlassTabBar extends StatelessWidget {
                 width: 1,
               ),
             ),
-            child: TabBar(
-              controller: controller,
-              labelPadding: compactIndex == null ? null : EdgeInsets.zero,
-              isScrollable: isScrollable,
-              tabAlignment: isScrollable ? tabAlignment : null,
-              dividerColor: Colors.transparent,
-              padding: tabBarPadding,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicatorPadding: const EdgeInsets.symmetric(vertical: 5),
-              indicator: compactIndex == null
-                  ? _indicator(scheme)
-                  : const BoxDecoration(),
-              labelColor: scheme.secondary,
-              unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.78),
-              labelStyle: Theme.of(context).textTheme.titleSmall,
-              unselectedLabelStyle: Theme.of(context).textTheme.titleSmall,
-              overlayColor: WidgetStateProperty.all(Colors.transparent),
-              splashFactory: NoSplash.splashFactory,
-              tabs: [
-                for (final (index, item) in items.indexed)
-                  Tab(
-                    height: 44,
-                    child: Tooltip(
-                      message: item.label,
-                      excludeFromSemantics: true,
-                      child: Semantics(
-                        label: item.label,
-                        excludeSemantics: true,
-                        child: compactIndex == null
-                            ? Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(item.icon, size: 16),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              )
-                            : _compactTab(context, index, item, scheme),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final tabs = controller ?? DefaultTabController.of(context);
+                final style = Theme.of(context).textTheme.titleSmall!;
+                final direction = Directionality.of(context);
+                final width =
+                    constraints.maxWidth -
+                    tabBarPadding.resolve(direction).horizontal;
+                final compact = compactIndex != null;
+                final base = compact ? 48.0 : 46.0;
+                final room = (width - base * items.length).clamp(0.0, width);
+                final labels = items.map((item) {
+                  final label = compact
+                      ? item.shortLabel ?? item.label
+                      : item.label;
+                  final painter = TextPainter(
+                    text: TextSpan(text: label, style: style),
+                    textDirection: direction,
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  )..layout();
+                  final size = painter.width.ceilToDouble() + (compact ? 6 : 0);
+                  painter.dispose();
+                  return size.clamp(0.0, compact ? room : room / items.length);
+                }).toList();
+
+                return AnimatedBuilder(
+                  animation: tabs.animation!,
+                  builder: (context, _) {
+                    final indices = List<int>.generate(items.length, (i) => i);
+                    final amounts = [
+                      for (final i in indices)
+                        MediaQuery.disableAnimationsOf(context)
+                            ? (tabs.index == i ? 1.0 : 0.0)
+                            : Curves.easeInOut.transform(_selection(tabs, i)),
+                    ];
+                    final widths = [
+                      for (final i in indices)
+                        base + labels[i] * (compact ? amounts[i] : 1),
+                    ];
+                    // Share the gaps between neighbouring hit targets. Keep the
+                    // outer edges fixed even when swiping between unequal labels.
+                    final gap = items.length < 2
+                        ? 0.0
+                        : ((width - widths.reduce((a, b) => a + b)) /
+                                  (items.length - 1))
+                              .clamp(0.0, width);
+                    return TabBar(
+                      controller: tabs,
+                      labelPadding: EdgeInsets.zero,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      dividerColor: Colors.transparent,
+                      padding: tabBarPadding,
+                      indicator: const BoxDecoration(),
+                      labelColor: scheme.secondary,
+                      unselectedLabelColor: scheme.onPrimary.withValues(
+                        alpha: .78,
                       ),
-                    ),
-                  ),
-              ],
+                      labelStyle: style,
+                      unselectedLabelStyle: style,
+                      overlayColor: WidgetStateProperty.all(Colors.transparent),
+                      splashFactory: NoSplash.splashFactory,
+                      tabs: [
+                        for (final (i, item) in items.indexed)
+                          Tab(
+                            height: 44,
+                            child: Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                start: i == 0 ? 0 : gap / 2,
+                                end: i == items.length - 1 ? 0 : gap / 2,
+                              ),
+                              child: Tooltip(
+                                message: item.label,
+                                excludeFromSemantics: true,
+                                child: Semantics(
+                                  label: item.label,
+                                  excludeSemantics: true,
+                                  child: Container(
+                                    width: widths[i],
+                                    height: 36,
+                                    decoration: _indicator(scheme, amounts[i]),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          item.icon,
+                                          size: compact ? 20 : 16,
+                                        ),
+                                        if (!compact || amounts[i] > 0)
+                                          _label(
+                                            item,
+                                            labels[i],
+                                            compact ? amounts[i] : 1,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
             ),
           ),
         ),
@@ -131,67 +189,33 @@ class GlassTabBar extends StatelessWidget {
         ),
       );
 
-  Widget _compactTab(
-    BuildContext context,
-    int index,
-    GlassTabItem item,
-    ColorScheme scheme,
-  ) {
-    final tabs = controller ?? DefaultTabController.of(context);
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final available = MediaQuery.sizeOf(context).width - 56;
-    final tabWidth = ((available - 112) / items.length).clamp(40.0, 64.0);
-    final maxWidth = (available - tabWidth * items.length).clamp(72.0, 300.0);
-
-    // Keep the pill attached to its contents as the tab widths change.
-    return AnimatedBuilder(
-      animation: tabs.animation!,
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: 6),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: Text(
-            item.shortLabel ?? item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+  Widget _label(GlassTabItem item, double width, double amount) {
+    final compact = compactIndex != null;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: amount,
+      child: Transform.scale(
+        scale: amount,
+        alignment: AlignmentDirectional.centerStart,
+        child: Opacity(
+          opacity: const Interval(
+            .35,
+            1,
+            curve: Curves.easeInOut,
+          ).transform(amount),
+          child: SizedBox(
+            width: width + (compact ? 0 : 6),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 6),
+              child: Text(
+                compact ? item.shortLabel ?? item.label : item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ),
         ),
       ),
-      builder: (context, label) {
-        final amount = reduced
-            ? (tabs.index == index ? 1.0 : 0.0)
-            : Curves.easeInOut.transform(_selection(tabs, index));
-        return DecoratedBox(
-          decoration: _indicator(scheme, amount),
-          child: Container(
-            height: 36,
-            padding: EdgeInsets.symmetric(horizontal: (tabWidth - 20) / 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(item.icon, size: 20),
-                if (amount > 0)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    widthFactor: amount,
-                    child: Transform.scale(
-                      scale: amount,
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Opacity(
-                        opacity: const Interval(
-                          .35,
-                          1,
-                          curve: Curves.easeInOut,
-                        ).transform(amount),
-                        child: label,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 

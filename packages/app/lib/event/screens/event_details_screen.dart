@@ -311,8 +311,6 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                                       16
                               ? currentTab.index
                               : null,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.center,
                           margin: EdgeInsets.zero,
                           items: const [
                             GlassTabItem(

@@ -132,8 +132,6 @@ class _EventsScreenState extends State<EventsScreen>
               useTitleContainer: false,
               title: GlassTabBar(
                 controller: _controller,
-                isScrollable: true,
-                tabAlignment: TabAlignment.center,
                 compactIndex:
                     MediaQuery.sizeOf(context).width <
                         MediaQuery.textScalerOf(context).scale(520)
