@@ -10,6 +10,7 @@ import {
 import { useReload } from "../utils/useReload.ts";
 import { TEvent } from "../types/TEvent.ts";
 import { EEventRole } from "../types/EEventRole.ts";
+import { EventStatus } from "./EventStatus.tsx";
 import { EEventStatus } from "../types/EEventStatus.ts";
 import {
 	TEventDetail, TEventSummary,
@@ -76,8 +77,12 @@ function EventPage({ id }: { id: string }) {
 			<Card>
 				{ failed && <p role={"alert"}>Actualisation impossible. Les informations affichées peuvent être anciennes.</p> }
 				<div className={"flex flex-wrap gap-3 justify-between items-center mb-3"}>
-					<h2 className={"text-xl font-bold"}>{ finished ? "Bilan de la sortie" : "Vue d’ensemble" }</h2>
-					<Button onClick={doReload}><RefreshCw size={16}/>Actualiser</Button>
+					<div className={"min-w-0"}>
+						<span className={"ride-kicker mr-3"}>{ finished ? "Bilan de la sortie" : "Vue d’ensemble" }</span>
+						<EventStatus status={data.status}/>
+						<h2 className={"text-2xl font-bold mt-2 break-words"}>{ data.name }</h2>
+					</div>
+					<Button tone={"secondary"} onClick={doReload}><RefreshCw size={16}/>Actualiser</Button>
 				</div>
 				{ stats ?
 					<div className={"ride-stats"}>
@@ -104,7 +109,7 @@ function EventPage({ id }: { id: string }) {
 				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps.length} doReload={doReload} onSaved={setData}/>
 				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
 				<EventParticipant refresh={reload} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
-				<EventGallery eventId={data.id} onChange={doReload}/>
+				<EventGallery key={data.id} eventId={data.id} onChange={doReload}/>
 				{ detail.expenses && <EventExpense expenses={detail.expenses} eventId={data.id} doReload={doReload}/> }
 			</div>
 		</div>

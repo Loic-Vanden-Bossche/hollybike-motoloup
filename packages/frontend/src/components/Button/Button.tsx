@@ -11,6 +11,7 @@ export interface ButtonProps {
 	children: ComponentChildren,
 	className?: string,
 	type?: "button" | "submit" | "reset",
+	tone?: "primary" | "secondary" | "danger",
 	loading?: boolean,
 	disabled?: boolean
 }
@@ -20,6 +21,8 @@ export function Button(props: ButtonProps) {
 	return (
 		<button
 			disabled={disabled}
+			aria-busy={props.loading}
+			data-tone={props.tone ?? "primary"}
 			type={props.type}
 			onClick={props.onClick}
 			className={
@@ -29,7 +32,7 @@ export function Button(props: ButtonProps) {
 					props.className,
 					disabled ?
 						"cursor-default bg-surface-1/20 text-subtext-0 border-surface-2/20" :
-						"cursor-pointer bg-blue text-crust border-blue shadow-lg shadow-blue/20 hover:brightness-110 active:scale-95",
+						"cursor-pointer active:scale-95",
 				)
 			}
 		>

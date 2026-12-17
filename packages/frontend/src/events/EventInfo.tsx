@@ -136,7 +136,14 @@ export function EventInfo({
 				<label className={"sm:col-span-2"}>Description<textarea className={input} maxLength={1000} value={form.description} onInput={e => update("description", e.currentTarget.value)}/></label>
 				{ editable &&
 					<div className={"sm:col-span-2 flex flex-wrap gap-3"}>
-						<Button disabled={!dirty} onClick={() => submit("save")}>Enregistrer</Button>
+						<Button
+							tone={organizer && [
+								Pending,
+								Cancelled,
+								Now,
+							].includes(event.status) ? "secondary" : "primary"} disabled={!dirty} onClick={() => submit("save")}
+						>Enregistrer
+						</Button>
 						{ organizer && (event.status === Pending || event.status === Cancelled) &&
 							<Button onClick={() => submit("schedule")}>{ event.status === Cancelled ? "Enregistrer et republier" : "Enregistrer et publier" }</Button> }
 						{ organizer && event.status === Scheduled && <ButtonDanger disabled={dirty} onClick={() => submit("cancel")}>Annuler la sortie</ButtonDanger> }

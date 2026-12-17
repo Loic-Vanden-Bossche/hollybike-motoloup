@@ -20,23 +20,23 @@ export function CreateAssociation() {
 	const [newAsso, setNewAsso] = useState<TNewAsso>(dummyNewAsso);
 	return (
 		<div>
-			<Card className={"grid grid-cols-2 gap-4 items-center"}>
+			<Card className={"ride-form grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"}>
 				<p className={"text-sm font-medium text-subtext-1"}>Nom de l'association <RedStar/></p>
 				<Input
-					value={newAsso.name} onInput={e => setNewAsso(prev => ({
+					placeholder={"Nom de l’association"} value={newAsso.name} onInput={e => setNewAsso(prev => ({
 						...prev,
 						name: e.currentTarget.value,
 					}))}
 				/>
 				<Button
 					disabled={newAsso.name === ""}
-					className={"col-span-2 justify-self-center"} onClick={() => {
+					className={"sm:col-span-2 sm:justify-self-end"} onClick={() => {
 						api<TAssociation>("/associations", {
 							method: "POST",
 							body: newAsso,
 						}).then((res) => {
 							if (res.status === 201) {
-								toast("Association créer", { type: "success" });
+								toast("Association créée", { type: "success" });
 								navigate(`/associations/${res.data?.id}`);
 							} else if (res.status === 409) {
 								toast(res.message, { type: "warning" });

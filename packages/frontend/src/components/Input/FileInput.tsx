@@ -3,10 +3,11 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import {
-	Dispatch, StateUpdater, useEffect,
-	useMemo, useState,
+	Dispatch, StateUpdater, useId,
 } from "preact/hooks";
-import { v4 } from "uuid";
+import {
+	Upload, Paperclip,
+} from "lucide-preact";
 import { clsx } from "clsx";
 
 interface FileInputProps {
@@ -19,56 +20,20 @@ interface FileInputProps {
 }
 
 export function FileInput(props: FileInputProps) {
-	const id = useMemo(() => {
-		if (props.id) {
-			return props.id;
-		} else {
-			return v4();
-		}
-	}, [props.id]);
-
-	const [v, setV] = useState("");
-
-	const [text, setText] = useState(props.placeholder ?? "");
-
-	const textCss = useMemo(() => {
-		if (text === props.placeholder) {
-			return "text-subtext-1/60";
-		} else {
-			return "text-text";
-		}
-	}, [props.placeholder, text]);
-
-	useEffect(() => {
-		if (props.value === null && props.placeholder) {
-			setText(props.placeholder);
-		}
-	}, [props.placeholder, setText]);
-
+	const autoId = useId();
+	const id = props.id ?? autoId;
+	const Icon = props.value ? Paperclip : Upload;
 	return (
-		<label
-			className={clsx(
-				"ui-control rounded-xl cursor-pointer",
-				"px-4 py-2.5 flex items-center justify-start",
-				"hover:border-surface-2/50 transition-all",
-				textCss,
-			)}
-			for={id}
-		>
-			{ text }
+		<label className={clsx("ui-control file-picker", props.className)} for={id}>
+			<Icon size={18} className={"text-blue shrink-0"}/>
+			<span className={"truncate"}>{ props.value?.name ?? props.placeholder ?? "Ajouter un fichier" }</span>
 			<input
-				value={v}
-				className={"hidden"}
-				id={id}
-				type={"file"}
-				placeholder={props.placeholder}
-				accept={props.accept}
-				onInput={(e) => {
-					setV(e.currentTarget.value);
-					if (e.currentTarget.files !== null && e.currentTarget.files.length !== 0) {
-						setText(e.currentTarget.files[0].name);
-						props.setValue(e.currentTarget.files[0]);
-					}
+				id={id} type={"file"} className={"sr-only"} accept={props.accept}
+				aria-label={props.placeholder ?? "Ajouter un fichier"}
+				onChange={(e) => {
+					const file = e.currentTarget.files?.[0];
+					if (file) { props.setValue(file); }
+					e.currentTarget.value = "";
 				}}
 			/>
 		</label>

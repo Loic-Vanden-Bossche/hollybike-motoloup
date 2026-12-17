@@ -48,6 +48,7 @@ export function EventParticipant(props: EventParticipantsProps) {
 	]);
 	return (
 		<Card>
+			<h2 className={"text-xl font-bold mb-4"}>Participants</h2>
 			<List
 				action={props.editable && <Button onClick={() => setVisible(true)}>Ajouter des participants</Button>}
 				if={props.event.id !== -1}
@@ -99,7 +100,11 @@ export function EventParticipant(props: EventParticipantsProps) {
 						</Cell>,
 						<Cell>
 							{ props.editable && p.user.id !== props.event.owner.id ?
-								<Trash2 size={16} className={"cursor-pointer text-red hover:text-red/80 transition-colors"} onClick={() => removeParticipant(p.user.id)}/> :
+								<button
+									type={"button"} className={"icon-control text-red"} aria-label={`Retirer ${p.user.username}`}
+									onClick={() => { if (confirm(`Retirer ${p.user.username} de la sortie ?`)) { removeParticipant(p.user.id); } }}
+								><Trash2 size={16}/>
+								</button> :
 								undefined }
 						</Cell>,
 					]}
@@ -151,17 +156,17 @@ function EventRole(props: EventRoleProps) {
 
 	if (props.role === EEventRole.Member) {
 		return (
-			<div className={"flex items-center gap-1.5 cursor-pointer hover:text-blue transition-colors"} onClick={promote}>
-				<p className={"text-sm"}>Membre</p>
+			<button className={"flex items-center min-h-11 gap-1.5 hover:text-blue transition-colors"} aria-label={"Nommer organisateur"} onClick={promote}>
+				Membre
 				<ArrowUp size={14} />
-			</div>
+			</button>
 		);
 	} else {
 		return (
-			<div className={"flex items-center gap-1.5 cursor-pointer hover:text-blue transition-colors"} onClick={demote}>
-				<p className={"text-sm"}>Organisateur</p>
+			<button className={"flex items-center min-h-11 gap-1.5 hover:text-blue transition-colors"} aria-label={"Passer au rôle de membre"} onClick={demote}>
+				Organisateur
 				<ArrowDown size={14} />
-			</div>
+			</button>
 		);
 	}
 }

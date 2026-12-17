@@ -155,6 +155,7 @@ export function Root() {
 			}}
 		>
 			<div
+				id={"workspace"}
 				className={clsx(
 					"ride-canvas box-border h-dvh overflow-hidden p-3 sm:p-4 md:p-6",
 					"flex flex-col gap-4 sm:gap-6 md:pl-64",
@@ -169,12 +170,12 @@ export function Root() {
 							<div className={"ui-glass-panel border-blue/30 bg-blue/10 px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"}>
 								<div className={"min-w-0"}>
 									<h2 className={"text-base md:text-lg font-bold tracking-tight text-blue"}>
-										Mode onboarding actif
+										Premiers pas
 									</h2>
 									<p className={"text-sm text-subtext-1"}>
 										{ activeStep?.title !== undefined && activeStep?.description !== undefined ?
 											`Etape en cours: ${activeStep.title}. ${activeStep.description} Quand c'est valide, cliquez sur Continuer pour passer a l'etape suivante.` :
-											"Suivez les etapes d'onboarding pour finaliser la configuration." }
+											"Suivez les étapes pour terminer la configuration." }
 									</p>
 								</div>
 								{ activeStep &&
@@ -191,7 +192,7 @@ export function Root() {
 											Precedent
 										</button>
 										<button
-											className={"ui-trigger px-4 py-2 font-semibold text-blue border-blue/40 hover:border-blue/50 whitespace-nowrap disabled:opacity-60 disabled:cursor-default w-full sm:w-auto"}
+											className={"ui-button ride-primary px-4 py-3 font-semibold whitespace-nowrap disabled:opacity-60 disabled:cursor-default w-full sm:w-auto"}
 											disabled={advancing}
 											onClick={async () => {
 												if (onboarding === undefined || activeStep === undefined || advancing) {

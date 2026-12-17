@@ -5,6 +5,9 @@
 import { List } from "../../components/List/List.tsx";
 import { TUserJourney } from "../../types/TUserJourney.ts";
 import { Cell } from "../../components/List/Cell.tsx";
+import {
+	speed, meters, distance, elapsed,
+} from "../../journey/metrics.ts";
 import { Eye } from "lucide-preact";
 import { useNavigate } from "react-router-dom";
 import { Card } from "../../components/Card/Card.tsx";
@@ -13,38 +16,35 @@ export function ListUserJourney({ userId }: { userId: number }) {
 	const navigate = useNavigate();
 	return (
 		<Card>
+			<h2 className={"text-xl font-bold mb-4"}>Parcours enregistrés</h2>
 			<List
 				line={(uj: TUserJourney) => [
 					<Cell>
-						{ uj.total_elevation_gain }
+						{ meters(uj.total_elevation_gain) }
 					</Cell>,
 					<Cell>
-						{ uj.total_elevation_loss }
+						{ meters(uj.total_elevation_loss) }
 					</Cell>,
 					<Cell>
-						{ uj.total_distance }
+						{ distance(uj.total_distance) }
 					</Cell>,
 					<Cell>
-						{ uj.min_elevation }
+						{ meters(uj.min_elevation) }
 					</Cell>,
 					<Cell>
-						{ uj.max_elevation }
+						{ meters(uj.max_elevation) }
 					</Cell>,
 					<Cell>
-						{ uj.total_time }
+						{ elapsed(uj.total_time) }
 					</Cell>,
 					<Cell>
-						{ uj.max_speed }
+						{ speed(uj.max_speed) }
 					</Cell>,
 					<Cell>
-						{ uj.avg_speed }
+						{ speed(uj.avg_speed) }
 					</Cell>,
 					<Cell>
-						<Eye
-							size={16} className={"cursor-pointer hover:text-blue transition-colors"} onClick={() => {
-								navigate(`/user-journey/${uj.id}`);
-							}}
-						/>
+						<button className={"icon-control"} aria-label={"Afficher le parcours"} onClick={() => navigate(`/user-journey/${uj.id}`)}><Eye/></button>
 					</Cell>,
 				]}
 				baseUrl={`/user-journeys/user/${userId}`}

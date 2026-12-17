@@ -5,7 +5,9 @@
 import { Brand } from "../theme/Brand.tsx";
 import { SideBarMenu } from "./SideBarMenu.tsx";
 import { useUser } from "../user/useUser.tsx";
-import { useMemo } from "preact/hooks";
+import {
+	useMemo, useEffect, useRef,
+} from "preact/hooks";
 import { useSideBar } from "./useSideBar.tsx";
 import { TAssociation } from "../types/TAssociation.ts";
 import { useApi } from "../utils/useApi.ts";
@@ -23,6 +25,31 @@ export function SideBar() {
 		association, visible, setVisible,
 	} = useSideBar();
 	const onPremise = useApi<TOnPremise>("/on-premise");
+
+	const close = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		if (!visible) { return; }
+		const trigger = document.activeElement;
+		const background = document.getElementById("workspace");
+		const large = window.matchMedia("(min-width: 48rem)");
+		const onResize = () => { if (large.matches) { setVisible(false); } };
+		large.addEventListener("change", onResize);
+		const frame = requestAnimationFrame(() => {
+			if (background) { background.inert = true; }
+			close.current?.focus({ preventScroll: true });
+		});
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") { setVisible(false); }
+		};
+		document.addEventListener("keydown", onKey);
+		return () => {
+			cancelAnimationFrame(frame);
+			large.removeEventListener("change", onResize);
+			if (background) { background.inert = false; }
+			document.removeEventListener("keydown", onKey);
+			if (trigger instanceof HTMLElement && trigger.isConnected) { trigger.focus({ preventScroll: true }); }
+		};
+	}, [visible, setVisible]);
 
 	const content = useMemo(() => {
 		if (user?.scope === EUserScope.Root) {
@@ -53,24 +80,26 @@ export function SideBar() {
 				onClick={() => setVisible(false)}
 			/>
 			<aside
+				id={"navigation"} aria-label={"Navigation principale"}
 				className={clsx(
 					"relative w-[min(84vw,17rem)] md:w-52 md:min-w-52 h-full pointer-events-auto cursor-auto",
 					"ui-glass-panel",
 					"flex-col flex md:translate-x-0 gap-1 p-3",
 					"transition-transform duration-200",
-					visible ? "translate-x-0" : "-translate-x-[calc(100%+4rem)]",
+					visible ? "translate-x-0" : "invisible md:visible -translate-x-[calc(100%+4rem)]",
 				)}
 				onClick={e => e.stopPropagation()}
 			>
 				{ /* Logo */ }
-				<Link className={"self-stretch py-3 text-center"} to={"/"}>
+				<Link className={"self-stretch py-3 text-center mr-9 md:mr-0"} onClick={() => setVisible(false)} to={"/"}>
 					<Brand/>
 				</Link>
 
 				{ /* Close button (mobile) */ }
 				<button
+					ref={close} aria-label={"Fermer le menu"}
 					className={clsx(
-						"absolute top-4 right-4 md:hidden",
+						"absolute top-4 right-3 md:hidden min-h-11 min-w-11",
 						"p-2 rounded-xl",
 						"ui-trigger",
 						"text-subtext-1 hover:text-text hover:bg-surface-0/60",
@@ -86,10 +115,10 @@ export function SideBar() {
 					{ onboardingMode &&
 						<div className={"mx-2 mb-2 px-3 py-2 rounded-xl border border-blue/30 bg-blue/10"}>
 							<p className={"text-[11px] uppercase tracking-[0.12em] text-blue font-bold"}>
-								Onboarding
+								Premiers pas
 							</p>
 							<p className={"text-xs text-subtext-1 mt-1"}>
-								Completez les etapes avant d'utiliser le back-office.
+								Terminez la configuration pour accéder à toutes les rubriques.
 							</p>
 						</div> }
 					{ content }

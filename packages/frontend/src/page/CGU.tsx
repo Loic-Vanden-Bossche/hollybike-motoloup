@@ -417,7 +417,7 @@ export function CGU() {
 								type="button"
 								onClick={() => scrollToId((filteredToc[0] ?? tocItems[0])?.id)}
 								className={cn(
-									"px-4 py-2 rounded-2xl bg-blue text-crust font-semibold shadow-lg shadow-blue/20",
+									"px-4 py-2 rounded-2xl ui-button ride-primary font-semibold ",
 									"transition-all hover:brightness-110 active:scale-95",
 									"focus:outline-none focus-visible:ring-2 focus-visible:ring-blue/40",
 								)}

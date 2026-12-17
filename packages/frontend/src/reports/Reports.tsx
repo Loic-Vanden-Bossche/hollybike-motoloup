@@ -1,6 +1,9 @@
 import { useState } from "preact/hooks";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
+import {
+	ShieldCheck, RefreshCw,
+} from "lucide-preact";
 import { Card } from "../components/Card/Card.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { ButtonDanger } from "../components/Button/ButtonDanger.tsx";
@@ -44,11 +47,19 @@ export function Reports() {
 
 	return (
 		<div className="space-y-4">
-			<h1 className="text-xl font-semibold">Signalements de mon association</h1>
-			<Button onClick={() => setReload(value => value + 1)}>Actualiser</Button>
+			<div className={"flex items-center justify-between flex-wrap gap-3"}><h2 className={"text-xl font-semibold"}>À examiner</h2>
+				<Button tone={"secondary"} onClick={() => setReload(value => value + 1)}><RefreshCw size={16}/>Actualiser</Button>
+			</div>
 			{ reports.status === 0 && <p>Chargement…</p> }
 			{ reports.status !== 0 && reports.status !== 200 && <p>Impossible de charger les signalements.</p> }
-			{ reports.data?.length === 0 && <p>Aucun signalement en attente.</p> }
+			{ reports.data?.length === 0 &&
+				<Card className={"text-center"}>
+					<div role={"status"} className={"py-8 flex flex-col gap-3 items-center"}>
+						<span className={"empty-icon"}><ShieldCheck size={30}/></span>
+						<h3>Aucun signalement en attente.</h3>
+						<p className={"text-sm text-subtext-1"}>Les signalements de membres, de sorties et de photos apparaîtront ici.</p>
+					</div>
+				</Card> }
 			{ reports.data?.map(item =>
 				<Card key={item.id} className="space-y-3">
 					<h2 className="font-semibold">{ reasons[item.reason] }</h2>

@@ -1,117 +1,29 @@
-/*
-  Hollybike Back-office web application
-  Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
-*/
 import { useParams } from "react-router-dom";
 import { useApi } from "../utils/useApi.ts";
-import { Card } from "../components/Card/Card.tsx";
-import { distanceToHumanReadable } from "../utils/distanceToHumanReadable.ts";
 import { TUserJourney } from "../types/TUserJourney.ts";
-import Map, {
-	Layer, LngLatBoundsLike, MapRef, Source,
-} from "react-map-gl/mapbox";
+import { TrackMap } from "../journey/TrackMap.tsx";
+
 import {
-	useCallback, useEffect, useState,
-} from "preact/hooks";
-import { useRef } from "react";
-import { ViewStateChangeEvent } from "@vis.gl/react-mapbox";
-
-const accessToken = import.meta.env.VITE_MAPBOX_KEY;
-
-const layerStyle = {
-	id: "point",
-	type: "line",
-	layout: {
-		"line-join": "round",
-		"line-cap": "round",
-	},
-	paint: {
-		"line-color": "#3457D5",
-		"line-width": 5,
-		"line-opacity": 1,
-	},
-} as const;
+	speed, meters, distance, elapsed,
+} from "../journey/metrics.ts";
 
 export function UserJourney() {
 	const { id } = useParams();
 	const journey = useApi<TUserJourney>(`/user-journeys/${id}`);
-	const mapRef = useRef<MapRef>(null);
-	const [viewState, setViewState] = useState({
-		longitude: 1.2084545,
-		latitude: 44.3392763,
-		zoom: 4,
-	});
-	const [data, setData] = useState<any>();
-
-	useEffect(() => {
-		if (journey.data && journey.data.file) {
-			fetch(journey.data.file).then( async (res) => {
-				const data: any = await res.json();
-				if (data.bbox?.length === 6) {
-					data.bbox = [
-						data.bbox[0],
-						data.bbox[1],
-						data.bbox[3],
-						data.bbox[4],
-					];
-				}
-				setData(data);
-			});
-		}
-	}, [journey, setData]);
-
-	const onLoad = useCallback(() => {
-		if (mapRef.current !== null) {
-			mapRef.current.resize();
-			mapRef.current.getMap().getStyle().layers.filter((l: { id: string }) => l.id.includes("label")).forEach((l: { id: string }) => {
-				mapRef.current?.getMap().setLayoutProperty(l.id, "text-field", ["get", "name_fr"]);
-			});
-		}
-	}, [mapRef]);
-
-	useEffect(() => {
-		if (data && data.bbox && mapRef.current) {
-			mapRef.current.fitBounds(data.bbox as LngLatBoundsLike, { padding: 40 });
-		}
-	}, [data, mapRef]);
-
+	const ride = journey.data;
+	const duration = ride?.total_time;
 	return (
-		<div className={"flex flex-col gap-6 grow"}>
-			<Card className={"grid grid-cols-2 gap-2"}>
-				<p>Distance totale</p>
-				<p>{ distanceToHumanReadable(journey.data?.total_distance) }</p>
-				<div className={"flex gap-4 col-span-2"}>
-					<p>Altitude max: { distanceToHumanReadable(journey.data?.max_elevation) }</p>
-					<p>Altitude min: { distanceToHumanReadable(journey.data?.min_elevation) }</p>
-					<p>Dénivelé positif: { distanceToHumanReadable(journey.data?.total_elevation_gain) }</p>
-					<p>Dénivelé négatif: { distanceToHumanReadable(journey.data?.total_elevation_loss) }</p>
-				</div>
-				<div className={"flex gap-4 col-span-2"}>
-					<p>Temps total: { journey.data?.total_time }</p>
-					<p>Vitesse moyenne: { journey.data?.avg_speed }</p>
-					<p>Vitesse de pointe: { journey.data?.max_speed }</p>
-				</div>
-			</Card>
-			<Card className={"grow flex flex-col"}>
-				<Map
-					ref={mapRef}
-					{...viewState}
-					onMove={(evt: ViewStateChangeEvent) => setViewState(evt.viewState)}
-					style={{
-						flexGrow: "1",
-						width: "100%",
-					}}
-
-					mapLib={import("mapbox-gl")}
-					mapStyle={"mapbox://styles/mapbox/navigation-night-v1"}
-					mapboxAccessToken={accessToken}
-					onLoad={onLoad}
-				>
-					<Source id="tracks" type="geojson" data={journey.data?.file}>
-						<Layer {...layerStyle}/>
-					</Source>
-				</Map>
-			</Card>
+		<div className={"flex flex-col gap-5 grow"}>
+			{ ride &&
+				<div className={"ride-stats"}>
+					<div>Distance<strong>{ distance(ride.total_distance) }</strong>
+						<span>Durée · { elapsed(duration) }</span>
+					</div>
+					<div>Altitude max.<strong>{ meters(ride.max_elevation) }</strong><span>Min. · { meters(ride.min_elevation) }</span></div>
+					<div>Dénivelé positif<strong>{ meters(ride.total_elevation_gain) }</strong><span>Négatif · { meters(ride.total_elevation_loss) }</span></div>
+					<div>Vitesse moyenne<strong>{ speed(ride.avg_speed) }</strong><span>Pointe · { speed(ride.max_speed) }</span></div>
+				</div> }
+			<TrackMap file={ride?.file} loading={journey.status === 0}/>
 		</div>
 	);
 }

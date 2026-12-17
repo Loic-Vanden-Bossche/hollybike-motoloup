@@ -22,7 +22,9 @@ import { useOnboardingMode } from "../home/OnboardingModeContext.tsx";
 export function Header() {
 	const { user } = useUser();
 	const { disconnect } = useAuth();
-	const { setVisible } = useSideBar();
+	const {
+		visible, setVisible,
+	} = useSideBar();
 	const { onboardingMode } = useOnboardingMode();
 	const location = useLocation();
 	const navigate = useNavigate();
@@ -74,6 +76,11 @@ export function Header() {
 				pattern: "/associations/:id",
 				title: "Association",
 				subtitle: "Détails et configuration de l'association",
+			},
+			{
+				pattern: "/reports",
+				title: "Signalements",
+				subtitle: "Modération de l’association",
 			},
 			{
 				pattern: "/users",
@@ -175,7 +182,7 @@ export function Header() {
 						"ui-trigger",
 						"text-text hover:bg-surface-0/60 transition-all",
 					)}
-					onClick={() => setVisible(true)}
+					aria-expanded={visible} aria-controls={"navigation"} onClick={() => setVisible(true)}
 				>
 					<Menu size={18} />
 					<span className={"text-sm"}>Menu</span>

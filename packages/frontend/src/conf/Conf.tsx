@@ -50,45 +50,50 @@ export function Conf() {
 	}, [setConf, confAPI]);
 
 	return (
-		<div className={"flex gap-6 flex-col items-start"}>
-			<div className={"flex gap-6 flex-wrap"}>
+		<div className={"flex gap-5 flex-col"}>
+			<div className={"grid grid-cols-1 xl:grid-cols-2 gap-5 items-start"}>
 				<ConfDB conf={conf} setConf={setConf} baseConf={confAPI.data}/>
 				<ConfSecurity conf={conf} setConf={setConf} baseConf={confAPI.data}/>
 				<ConfSMTP conf={conf} setConf={setConf} baseConf={confAPI.data}/>
 			</div>
-			<div className={"flex gap-6 flex-wrap"}>
+			<div className={"grid grid-cols-1 xl:grid-cols-2 gap-5 items-start"}>
 				<ConfS3 conf={conf} setConf={setConf} baseConf={confAPI.data}/>
 				<ConfFTP conf={conf} setConf={setConf} baseConf={confAPI.data}/>
 				<ConfLocal conf={conf} setConf={setConf} baseConf={confAPI.data}/>
 			</div>
-			<Button
-				loading={loading}
-				onClick={() => {
-					api<TConf>(
-						"/conf",
-						{
-							method: "PUT",
-							body: conf,
-						},
-					).then((res) => {
-						if (res.status === 200) {
-							doReload();
-							toast("Configuration sauvegardée. Redémarrage du serveur", { type: "success" });
-							api("/restart", { method: "DELETE" }).then(() => {
-								setTimeout(() => {
-									reloadConfMode();
-									setLoading(false);
-								}, 2000);
-							});
-						} else {
-							toast(`Erreur: ${res.message}`, { type: "error" });
-							setLoading(false);
-						}
-					});
-				}}
-			>
-				Sauvegarder
-			</Button>
+			<div className={"ui-glass-panel flex flex-wrap gap-4 items-center justify-between p-4"}>
+				<p className={"text-sm text-subtext-1"}>L’enregistrement redémarre le serveur.</p>
+				<Button
+					disabled={!conf}
+					loading={loading}
+					onClick={() => {
+						setLoading(true);
+						api<TConf>(
+							"/conf",
+							{
+								method: "PUT",
+								body: conf,
+							},
+						).then((res) => {
+							if (res.status === 200) {
+								doReload();
+								toast("Configuration sauvegardée. Redémarrage du serveur", { type: "success" });
+								api("/restart", { method: "DELETE" }).then(() => {
+									setTimeout(() => {
+										reloadConfMode();
+										setLoading(false);
+									}, 2000);
+								});
+							} else {
+								toast(`Erreur: ${res.message}`, { type: "error" });
+								setLoading(false);
+							}
+						});
+					}}
+				>
+					Enregistrer et redémarrer
+				</Button>
+			</div>
 		</div>
 	);
 }

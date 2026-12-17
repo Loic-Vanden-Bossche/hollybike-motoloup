@@ -21,9 +21,8 @@ export function ConfS3(props: ConfProps) {
 		<Card>
 			<div className={"flex justify-between items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>S3</h2>
-				<Trash2
-					size={16} className={"cursor-pointer text-red hover:text-red/80 transition-colors"}
-					onClick={() => setConf(prev => ({
+				<button
+					type={"button"} className={"icon-control text-red shrink-0"} aria-label={"Vider les champs · S3"} onClick={() => setConf(prev => ({
 						...prev,
 						storage: {
 							...prev?.storage,
@@ -34,10 +33,13 @@ export function ConfS3(props: ConfProps) {
 							s3Password: undefined,
 						},
 					}))}
-				/>
+				><Trash2 size={18}/>
+				</button>
 			</div>
-			<div className={"grid grid-cols-2 gap-4 items-center"}>
-				<p className={"text-sm font-medium text-subtext-1"}>URL</p><Input
+			<div className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"}>
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfS3-1"}>URL</label>
+				<Input
+					id={"ConfS3-1"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -48,7 +50,9 @@ export function ConfS3(props: ConfProps) {
 						}
 					))} value={conf?.storage?.s3Url ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Bucket</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfS3-2"}>Bucket</label>
+				<Input
+					id={"ConfS3-2"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -59,7 +63,9 @@ export function ConfS3(props: ConfProps) {
 						}
 					))} value={conf?.storage?.s3Bucket ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Region</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfS3-3"}>Region</label>
+				<Input
+					id={"ConfS3-3"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -70,7 +76,9 @@ export function ConfS3(props: ConfProps) {
 						}
 					))} value={conf?.storage?.s3Region ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Utilisateur</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfS3-4"}>Utilisateur</label>
+				<Input
+					id={"ConfS3-4"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -81,7 +89,9 @@ export function ConfS3(props: ConfProps) {
 						}
 					))} value={conf?.storage?.s3Username ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Mot de passe</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfS3-5"}>Mot de passe</label>
+				<Input
+					id={"ConfS3-5"}
 					type={visiblePassword ? "text" : "password"}
 					onInput={e => setConf(prev => (
 						{
@@ -119,8 +129,8 @@ export function ConfS3(props: ConfProps) {
 						}
 					}}
 					rightIcon={visiblePassword ?
-						<EyeOff size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(false)}/> :
-						<Eye size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(true)}/>}
+						<button type={"button"} className={"icon-control"} aria-label={"Masquer la valeur"} onClick={() => setVisiblePassword(false)}><EyeOff/></button> :
+						<button type={"button"} className={"icon-control"} aria-label={"Afficher la valeur"} onClick={() => setVisiblePassword(true)}><Eye/></button>}
 				/>
 			</div>
 		</Card>

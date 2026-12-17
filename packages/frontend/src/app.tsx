@@ -198,7 +198,7 @@ export function App() {
 		},
 		{
 			path: "/forbidden",
-			element: <p>"Interdit d'être ici"</p>,
+			element: <Invite forbidden/>,
 		},
 		{
 			path: "/conf-mode",
@@ -266,7 +266,8 @@ export function App() {
 				style={{ zIndex: 100000 }}
 				pauseOnHover={false}
 				pauseOnFocusLoss={false}
-				position={"top-right"}
+				position={"bottom-right"}
+				autoClose={3500}
 				theme={themeDark ? "dark" : "light"}
 			/>
 		</main>

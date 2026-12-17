@@ -31,6 +31,8 @@ import {
 	CheckCircle2,
 	CircleDashed,
 } from "lucide-preact";
+import { Button } from "../components/Button/Button.tsx";
+import { Plus } from "lucide-preact";
 import { completeOnboardingStep } from "./onboardingActions.ts";
 import { useTheme } from "../theme/context.tsx";
 
@@ -457,11 +459,25 @@ export function Home() {
 
 	return (
 		<div className={"flex flex-col gap-6"}>
+			{ complete && user.user?.association &&
+				<section className={"ride-hero"}>
+					<svg viewBox={"0 0 540 190"} fill={"none"} aria-hidden={"true"}>
+						<path fill={"currentColor"} opacity=".09" d="M0 190 130 82 176 115 320 12 432 90 540 35V190Z"/>
+						<path fill={"currentColor"} opacity=".14" d="M0 190 207 117 277 151 413 61 540 129V190Z"/>
+						<path className={"ride-line"} pathLength="1" stroke={"currentColor"} strokeWidth="5" strokeLinecap="round" d="M70 168C110 119 236 165 234 125S144 111 167 84S319 135 360 99S314 68 342 46S420 53 460 33"/>
+						<circle cx="70" cy="168" r="8" fill={"currentColor"}/>
+						<circle cx="460" cy="33" r="19" fill="rgb(var(--color-copper))" opacity=".22"/>
+						<circle cx="460" cy="33" r="10" fill="rgb(var(--color-copper))"/>
+					</svg>
+					<span className={"ride-kicker"}>Association</span>
+					<h2>{ user.user.association.name }</h2>
+					<Button onClick={() => navigate("/events/new")}><Plus size={18}/>Créer un événement</Button>
+				</section> }
 			{ onboardingData && showOnboardingSummary &&
 				<Card>
-					<h2 className={"text-xl font-bold tracking-tight mb-2"}>Onboarding</h2>
+					<h2 className={"text-xl font-bold tracking-tight mb-2"}>Premiers pas</h2>
 					<p className={"text-sm text-subtext-1 mb-6"}>
-						{ complete ? "Configuration terminee." : `${completedSteps}/${steps.length} etapes completees` }
+						{ complete ? "Configuration terminée." : `${completedSteps}/${steps.length} étapes terminées` }
 					</p>
 
 					<div className={"flex flex-col gap-4"}>
@@ -489,10 +505,10 @@ export function Home() {
 										}
 									}}
 								>
-									Precedent
+									Précédent
 								</button>
 								<button
-									className={"text-sm font-semibold text-blue hover:brightness-110 transition-all disabled:opacity-60 disabled:cursor-default"}
+									className={"ui-button ride-primary px-4 py-3 text-sm font-semibold transition-all disabled:opacity-60 disabled:cursor-default"}
 									disabled={advancing}
 									onClick={async () => {
 										if (onboardingData === undefined || activeStep === undefined || advancing) {

@@ -12,7 +12,7 @@ import {
 } from "preact/hooks";
 import { ColumnLabel } from "./Cell.tsx";
 import {
-	Search as SearchIcon, SearchX,
+	Search as SearchIcon, SearchX, LoaderCircle, Inbox, CloudOff,
 } from "lucide-preact";
 import { Input } from "../Input/Input.tsx";
 import { ComponentChildren } from "preact";
@@ -35,6 +35,7 @@ export function List<T>(props: ListProps<T>) {
 	const sortFilterColumns = useApi<TMetaData>(`${props.baseUrl}/meta-data`, [props.baseUrl], { if: props.if });
 	const [sort, setSort] = useState<{[name: string]: Sort }>({});
 	const [search, setSearch] = useState("");
+	const [retry, setRetry] = useState(0);
 	const [page, setPage] = useState(0);
 
 	useEffect(() => {
@@ -91,6 +92,8 @@ export function List<T>(props: ListProps<T>) {
 			search,
 			orderQuery,
 			props.reload,
+			filterQuery,
+			retry,
 		],
 		{ if: props.if },
 	);
@@ -115,6 +118,7 @@ export function List<T>(props: ListProps<T>) {
 					value={search} onInput={(e) => { setPage(0); setSearch(e.currentTarget.value); }}
 					placeholder={"Rechercher..."} className={"w-full sm:w-72"} leftIcon={<SearchIcon size={16} />}
 				/>
+				{ data.data && <span className={"text-xs text-subtext-0 font-semibold tabular-nums mr-auto"} role={"status"}>{ data.data.total_data } résultat{ data.data.total_data > 1 && "s" }</span> }
 				<div className={"list-actions flex justify-end"}>
 					{ props.action }
 				</div>
@@ -166,9 +170,12 @@ export function List<T>(props: ListProps<T>) {
 
 				{ !data.data?.data?.length &&
 					<div role={"status"} className={"flex flex-col items-center text-center gap-3 p-8 text-sm"}>
-						<SearchX className={"text-blue"} size={28}/>
+						<div className={"empty-icon"}>
+							{ data.status === 0 ? <LoaderCircle className={"animate-spin"}/> : !data.data ? <CloudOff/> : search ? <SearchX/> : <Inbox/> }
+						</div>
 						{ data.status === 0 ? "Chargement…" : !data.data ? "Chargement impossible." :
 							search ? "Aucun résultat pour cette recherche." : "Aucun élément pour le moment." }
+						{ data.status !== 0 && !data.data && <button className={"ui-trigger px-3 py-2"} onClick={() => setRetry(n => n + 1)}>Réessayer</button> }
 						{ search && <button className={"ui-trigger px-3 py-2"} onClick={() => { setSearch(""); setPage(0); }}>Effacer la recherche</button> }
 					</div> }
 				{ (data.data?.total_page ?? 0) > 1 &&

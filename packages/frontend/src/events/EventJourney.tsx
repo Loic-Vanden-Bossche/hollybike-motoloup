@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { toast } from "react-toastify";
+import { FileInput } from "../components/Input/FileInput.tsx";
 import { Card } from "../components/Card/Card.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { ButtonDanger } from "../components/Button/ButtonDanger.tsx";
@@ -22,7 +23,7 @@ export function EventJourney({
 	const {
 		event, journey_steps: steps,
 	} = detail;
-	const [file, setFile] = useState<File>();
+	const [file, setFile] = useState<File | null>(null);
 	const [selected, setSelected] = useState("");
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -117,7 +118,7 @@ export function EventJourney({
 			}
 			if (!step) {
 				setSelected("");
-				setFile(undefined);
+				setFile(null);
 				setName("");
 				setUploaded(undefined);
 				setGeneration(n => n + 1);
@@ -146,8 +147,8 @@ export function EventJourney({
 					</p>
 					{ editable &&
 						<div className={"flex gap-2 flex-wrap"}>
-							{ !step.is_current && <Button disabled={busy} onClick={() => change("activate", step)}>Activer</Button> }
-							<Button disabled={busy} onClick={() => change("rename", step)}>Renommer</Button>
+							{ !step.is_current && <Button tone={"secondary"} disabled={busy} onClick={() => change("activate", step)}>Activer</Button> }
+							<Button tone={"secondary"} disabled={busy} onClick={() => change("rename", step)}>Renommer</Button>
 							<ButtonDanger disabled={busy} onClick={() => change("remove", step)}>Retirer</ButtonDanger>
 						</div> }
 				</section>) }
@@ -159,17 +160,27 @@ export function EventJourney({
 							{ available.map(j => <option key={j.id} value={j.id}>{ j.name }</option>) }
 						</select>
 					</label>
-					{ (library.data?.total_data ?? 0) > pageSize && <Button onClick={() => setPageSize(n => n + 50)}>Afficher plus</Button> }
+					{ (library.data?.total_data ?? 0) > pageSize && <Button tone={"secondary"} onClick={() => setPageSize(n => n + 50)}>Afficher plus</Button> }
 					{ library.status !== 0 && !library.data && <Button onClick={() => setGeneration(n => n + 1)}>Recharger la bibliothèque</Button> }
-					<label>Ou importer un GPX
-						<input
-							key={generation} className={"block max-w-full"} disabled={!!selected} type={"file"} accept={".gpx"} onChange={(e) => {
-								setFile(e.currentTarget.files?.[0]);
-								setPendingUpload(undefined);
-								setUploaded(undefined);
-							}}
-						/>
-					</label>
+					{ !selected &&
+						<div className={"flex flex-wrap gap-2 items-center"}>
+							<FileInput
+								placeholder={"Importer un GPX"} accept={".gpx"} value={file} setValue={(value) => {
+									setFile(value);
+									setPendingUpload(undefined);
+									setUploaded(undefined);
+								}}
+							/>
+							{ file &&
+								<button
+									type={"button"} className={"text-blue min-h-11 text-sm"} onClick={() => {
+										setFile(null);
+										setPendingUpload(undefined);
+										setUploaded(undefined);
+									}}
+								>Retirer le fichier
+								</button> }
+						</div> }
 					<input className={"ui-control p-2"} placeholder={"Nom de l’étape (facultatif)"} maxLength={100} value={name} onInput={e => setName(e.currentTarget.value)}/>
 					<Button loading={busy} disabled={!selected && !file} onClick={() => change("add")}>{ uploaded ? "Réessayer l’association du trajet" : "Ajouter une étape" }</Button>
 				</fieldset> }

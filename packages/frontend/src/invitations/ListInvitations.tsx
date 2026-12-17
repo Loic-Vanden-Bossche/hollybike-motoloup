@@ -41,12 +41,11 @@ import { Card } from "../components/Card/Card.tsx";
 import { Download } from "../icons/Download.tsx";
 
 export function ListInvitations() {
-	const {
-		association, setAssociation,
-	} = useSideBar();
+	const { setAssociation } = useSideBar();
 
 	const { user } = useUser();
 	const { id } = useParams();
+	const scopeId = id ?? (user?.scope === EUserScope.Admin ? user.association?.id : undefined);
 	const isAssociationIdValid = useMemo(() => id === undefined || /^[0-9]+$/.test(id), [id]);
 	const navigate = useNavigate();
 
@@ -78,10 +77,7 @@ export function ListInvitations() {
 		reload, doReload,
 	} = useReload();
 
-	const url = useMemo(
-		() => id !== undefined ? `/associations/${association?.id ?? id}/invitations` : "/invitation",
-		[id, association],
-	);
+	const url = scopeId !== undefined ? `/associations/${scopeId}/invitations` : "/invitation";
 	const smtp = useApi("/smtp");
 
 	const [qrCode, setQrCode] = useState("");
@@ -92,15 +88,9 @@ export function ListInvitations() {
 	const canvasRef = useRef<HTMLDivElement>(null);
 	const downLoadQrCode = useRef<HTMLAnchorElement>(null);
 
-	const filter = useMemo(() => {
-		if (id !== undefined) {
-			return `association=eq:${id}&status=neq:-1`;
-		} else {
-			return "status=neq:-1";
-		}
-	}, [id]);
+	const filter = scopeId === undefined ? "status=neq:-1" : `association=eq:${scopeId}&status=neq:-1`;
 
-	if (!isAssociationIdValid) {
+	if (!isAssociationIdValid || !user) {
 		return null;
 	}
 
@@ -117,16 +107,16 @@ export function ListInvitations() {
 							width: "90px",
 						},
 						{
-							name: "Desactiver",
+							name: "Désactiver",
 							id: "",
 							width: "150px",
 						},
 						{
-							name: "Label",
+							name: "Nom",
 							id: "label",
 						},
 						{
-							name: "Role",
+							name: "Rôle",
 							id: "name",
 						},
 						{
@@ -151,35 +141,32 @@ export function ListInvitations() {
 					line={(i: TInvitation) => [
 						<Cell className={"flex"}>
 							{ i.link !== undefined &&
-								<div className={"flex gap-2"}>
-									<QRCodeScanner
-										className={"cursor-pointer"}
-										onClick={() => {
+								<div className={"flex items-center flex-wrap"}>
+									<button
+										type={"button"} className={"icon-control"} aria-label={"Afficher le QR code"} onClick={() => {
 											setModalQrCode(true);
 											setQrCode(i.link!);
 										}}
-									/>
+									><QRCodeScanner/>
+									</button>
 									<LinkCell link={i.link}/>
 									{ smtp.status === 200 &&
-										<Mail
-											size={16}
-											className={"cursor-pointer hover:text-blue transition-colors"}
-											onClick={() => {
+										<button
+											type={"button"} className={"icon-control"} aria-label={"Envoyer par e-mail"} onClick={() => {
 												setModalMail(true);
 												setInvitation(i.id);
 											}}
-										/> }
+										><Mail/>
+										</button> }
 								</div> }
 						</Cell>,
 						<Cell>
 							{ i.status === "Enabled" &&
-								<LinkIcon
-									size={16}
-									className={"cursor-pointer text-red hover:text-red/80 transition-colors"}
-									onClick={() => {
+								<button
+									type={"button"} className={"icon-control text-red"} aria-label={"Désactiver le lien"} onClick={() => {
 										api(`/invitation/${i.id}/disable`, { method: "PATCH" }).then((res) => {
 											if (res.status === 200) {
-												toast("Invitation desactivee", { type: "success" });
+												toast("Invitation désactivée", { type: "success" });
 												doReload();
 											} else if (res.status === 404) {
 												toast(res.message, { type: "warning" });
@@ -188,7 +175,8 @@ export function ListInvitations() {
 											}
 										});
 									}}
-								/> }
+								><LinkIcon/>
+								</button> }
 						</Cell>,
 						<Cell>
 							{ i.label }
@@ -218,7 +206,7 @@ export function ListInvitations() {
 					]}
 					action={
 						<Button onClick={() => navigate("/invitations/new")}>
-							Creer une invitation
+							Créer une invitation
 						</Button>
 					}
 				/>
@@ -226,14 +214,14 @@ export function ListInvitations() {
 
 			<Modal title={"QR-Code d'invitation"} visible={modalQrCode} setVisible={setModalQrCode} width={"w-auto"}>
 				<div className={"flex flex-col items-center justify-center m-4 relative"} ref={canvasRef}>
-					<div className={"bg-[#cdd6f5] p-4 rounded"}>
+					<div className={"bg-white p-4 rounded-xl"}>
 						<QRCodeSVG
-							bgColor={"#cdd6f5"}
-							fgColor={"#1c1c1a"}
+							bgColor={"#ffffff"}
+							fgColor={"#0a151c"}
 							value={qrCode}
 							level={"Q"}
-							height={"50vh"}
-							width={"50vw"}
+							height={"min(54vw, 36dvh)"}
+							width={"min(54vw, 36dvh)"}
 							imageSettings={{
 								src: "/logo.png",
 								height: 25,
@@ -242,9 +230,8 @@ export function ListInvitations() {
 							}}
 						/>
 					</div>
-					<Download
-						className={"absolute right-0 top-0 fill-crust h-12 w-12 cursor-pointer"}
-						onClick={() => {
+					<button
+						type={"button"} className={"ui-button ride-primary flex gap-2 items-center text-sm font-semibold px-4 py-3 mt-4"} aria-label={"Télécharger le QR code"} onClick={() => {
 							if (canvasRef.current) {
 								const canva = canvasRef.current.querySelector("canvas");
 								if (canva) {
@@ -257,12 +244,13 @@ export function ListInvitations() {
 								}
 							}
 						}}
-					/>
+					><Download className={"w-5 h-5"}/>Télécharger le QR code
+					</button>
 					<a className={"hidden"} target={"_blank"} ref={downLoadQrCode}/>
 					<QRCodeCanvas
 						style={{ display: "none" }}
-						bgColor={"#cdd6f5"}
-						fgColor={"#1c1c1a"}
+						bgColor={"#ffffff"}
+						fgColor={"#0a151c"}
 						value={qrCode}
 						level={"Q"}
 						size={500}
@@ -313,14 +301,13 @@ function LinkCell(props: { link: string }) {
 		<>
 			{ copied ?
 				<CheckCircle size={16} className={"cursor-pointer text-green"}/> :
-				<ContentCopy
-					className={"cursor-pointer"}
-					onClick={() => {
+				<button
+					type={"button"} className={"icon-control"} aria-label={"Copier le lien"} onClick={() => {
 						if (input.current) {
 							input.current.select();
 							input.current.setSelectionRange(0, 999999);
 							navigator.clipboard.writeText(input.current.value).then(() => {
-								toast("Lien copie", { type: "success" });
+								toast("Lien copié", { type: "success" });
 								setCopied(true);
 								setTimeout(() => {
 									setCopied(false);
@@ -328,7 +315,8 @@ function LinkCell(props: { link: string }) {
 							});
 						}
 					}}
-				/> }
+				><ContentCopy/>
+				</button> }
 			<input className={"hidden"} value={props.link} ref={input}/>
 		</>
 	);

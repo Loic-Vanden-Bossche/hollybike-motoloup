@@ -46,10 +46,11 @@ export function EventExpense(props: EventExpenseProps) {
 				</Button>
 			</div>
 			<div className={"overflow-auto flex flex-col gap-1"}>
-				{ expenses.map((expense, index) =>
+				{ !expenses.length && <p className={"text-sm text-subtext-0"}>Aucune dépense enregistrée.</p> }
+				{ expenses.map(expense =>
 					<Expense
 						expense={expense}
-						key={index}
+						key={expense.id}
 						setEditModalVisibility={setDisplay}
 						setData={setData}
 						setType={setType}
@@ -79,40 +80,36 @@ function Expense(props: ExpenseProps) {
 	const [visible, setVisible] = useState(false);
 	const [modal, setModal] = useState(false);
 	return (
-		<div className={"cursor-pointer overflow-hidden p-3 rounded-xl hover:bg-surface-0/40 transition-all"} onClick={() => setVisible(!visible)}>
-			<div className={"flex justify-between items-center"}>
-				<div className={"flex gap-3 items-center"}>
-					<p className={"text-sm font-medium"}>{ props.expense.name }</p>
-					<span className={"text-xs font-semibold px-2 py-0.5 rounded-full bg-blue/10 text-blue border border-blue/20"}>{ (props.expense.amount / 100).toFixed(2) } €</span>
-					<p className={"text-xs text-subtext-0"}>{ dateToFrenchString(props.expense.date) }</p>
-				</div>
-				<ChevronDown size={16} className={clsx("transition-transform", visible && "rotate-180")}/>
-			</div>
-			<div className={clsx("transition-all overflow-hidden flex justify-between items-center", visible && "max-h-20 mt-2" || "max-h-0")}>
-				<p className={"text-sm text-subtext-0"}>{ props.expense.description }</p>
-				<div className={"flex gap-2"}>
-					<Pencil
-						size={16}
-						className={"cursor-pointer text-subtext-1 hover:text-text transition-colors"}
-						onClick={(e: MouseEvent) => {
-							props.setEditModalVisibility(true);
-							props.setData(props.expense);
-							props.setType("edit");
-							e.stopPropagation();
-						}}
-					/>
-					{ props.expense.proof && <Eye
-						size={16}
-						className={"cursor-pointer text-subtext-1 hover:text-text transition-colors"}
-						onClick={(e: MouseEvent) => {
-							setModal(true);
-							e.stopPropagation();
-						}}
-					/> }
-				</div>
-			</div>
-			<Modal visible={modal} setVisible={setModal}>
-				<img className={"rounded-xl"} alt={"Preuve d'achat"} src={props.expense.proof}/>
+		<div className={"p-3 rounded-xl bg-surface-0/30"}>
+			<button className={"flex w-full justify-between items-center min-h-11 gap-2 text-left"} aria-expanded={visible} onClick={() => setVisible(!visible)}>
+				<span className={"flex flex-wrap gap-3 items-center min-w-0"}>
+					<span className={"text-sm font-semibold break-words min-w-0"}>{ props.expense.name }</span>
+					<span className={"text-sm text-blue font-bold"}>{ (props.expense.amount / 100).toLocaleString("fr-FR", {
+						style: "currency",
+						currency: "EUR",
+					}) }
+					</span>
+					<span className={"text-xs text-subtext-0"}>{ dateToFrenchString(props.expense.date) }</span>
+				</span>
+				<ChevronDown size={16} className={clsx("shrink-0 transition-transform", visible && "rotate-180")}/>
+			</button>
+			{ visible &&
+				<div className={"flex flex-wrap justify-between items-center gap-2 mt-2"}>
+					<p className={"text-sm text-subtext-0 break-words min-w-0"}>{ props.expense.description }</p>
+					<div className={"flex gap-2"}>
+						<button
+							className={"icon-control"} aria-label={"Modifier la dépense"} onClick={() => {
+								props.setData(props.expense);
+								props.setType("edit");
+								props.setEditModalVisibility(true);
+							}}
+						><Pencil/>
+						</button>
+						{ props.expense.proof && <button className={"icon-control"} aria-label={"Voir le justificatif"} onClick={() => setModal(true)}><Eye/></button> }
+					</div>
+				</div> }
+			<Modal title={"Justificatif"} visible={modal} setVisible={setModal}>
+				<img className={"rounded-xl"} alt={"Preuve d’achat"} src={props.expense.proof}/>
 			</Modal>
 		</div>
 	);

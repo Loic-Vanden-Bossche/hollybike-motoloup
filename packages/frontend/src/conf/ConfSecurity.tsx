@@ -22,16 +22,18 @@ export function ConfSecurity(props: ConfProps) {
 		<Card>
 			<div className={"flex justify-between items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>Sécurité (obligatoire)</h2>
-				<Trash2
-					size={16} className={"cursor-pointer text-red hover:text-red/80 transition-colors"}
-					onClick={() => setConf(prev => ({
+				<button
+					type={"button"} className={"icon-control text-red shrink-0"} aria-label={"Vider les champs · Security"} onClick={() => setConf(prev => ({
 						...prev,
 						security: {},
 					}))}
-				/>
+				><Trash2 size={18}/>
+				</button>
 			</div>
-			<div className={"grid grid-cols-2 gap-4 items-center"}>
-				<p className={"text-sm font-medium text-subtext-1"}>Audience <RedStar/></p><Input
+			<div className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"}>
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSecurity-1"}>Audience <RedStar/></label>
+				<Input
+					id={"ConfSecurity-1"}
 					onInput={e => setConf(prev => ({
 						...prev,
 						security: {
@@ -40,7 +42,9 @@ export function ConfSecurity(props: ConfProps) {
 						},
 					}))} value={conf?.security?.audience ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Domaine <RedStar/></p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSecurity-2"}>Domaine <RedStar/></label>
+				<Input
+					id={"ConfSecurity-2"}
 					onInput={e => setConf(prev => ({
 						...prev,
 						security: {
@@ -49,7 +53,9 @@ export function ConfSecurity(props: ConfProps) {
 						},
 					}))} value={conf?.security?.domain ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Realm <RedStar/></p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSecurity-3"}>Realm <RedStar/></label>
+				<Input
+					id={"ConfSecurity-3"}
 					onInput={e => setConf(prev => ({
 						...prev,
 						security: {
@@ -58,7 +64,9 @@ export function ConfSecurity(props: ConfProps) {
 						},
 					}))} value={conf?.security?.realm ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Secret <RedStar/></p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSecurity-4"}>Secret <RedStar/></label>
+				<Input
+					id={"ConfSecurity-4"}
 					type={visiblePassword ? "text" : "password"}
 					onInput={e => setConf(prev => (
 						{
@@ -97,8 +105,8 @@ export function ConfSecurity(props: ConfProps) {
 					}}
 					value={conf?.security?.secret ?? ""}
 					rightIcon={visiblePassword ?
-						<EyeOff size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(false)}/> :
-						<Eye size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(true)}/>}
+						<button type={"button"} className={"icon-control"} aria-label={"Masquer la valeur"} onClick={() => setVisiblePassword(false)}><EyeOff/></button> :
+						<button type={"button"} className={"icon-control"} aria-label={"Afficher la valeur"} onClick={() => setVisiblePassword(true)}><Eye/></button>}
 				/>
 			</div>
 		</Card>

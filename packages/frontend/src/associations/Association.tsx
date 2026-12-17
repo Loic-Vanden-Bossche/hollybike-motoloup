@@ -84,7 +84,7 @@ export function Association() {
 				<form className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"} onSubmit={e => e.preventDefault()}>
 					<p className={"text-sm font-medium text-subtext-1"}>Nom de l'association</p>
 					<Input
-						value={associationData?.name} onInput={(e) => {
+						placeholder={"Nom de l’association"} value={associationData?.name} onInput={(e) => {
 							setAssociationData(prev => ({
 								...prev,
 								name: e.currentTarget.value,
@@ -93,6 +93,7 @@ export function Association() {
 					/>
 					<p className={"text-sm font-medium text-subtext-1"}>Statut</p>
 					<Select
+						label={"Statut"}
 						disabled={user?.scope !== EUserScope.Root}
 						value={associationData?.status}
 						options={EAssociationStatusOptions}
@@ -182,7 +183,7 @@ export function Association() {
 						>
 							Oui, supprimer
 						</ButtonDanger>
-						<Button className={"w-full sm:w-auto"} onClick={() => { setVisible(false); }}>
+						<Button tone={"secondary"} className={"w-full sm:w-auto"} onClick={() => { setVisible(false); }}>
 							Annuler
 						</Button>
 					</div>

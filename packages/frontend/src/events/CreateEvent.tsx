@@ -3,7 +3,6 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import { Card } from "../components/Card/Card.tsx";
-import { Input } from "../components/Input/Input.tsx";
 import {
 	instant, localMinute,
 } from "./eventValues.ts";
@@ -23,7 +22,6 @@ import { EUserScope } from "../types/EUserScope.ts";
 import { Select } from "../components/Select/Select.tsx";
 import { TList } from "../types/TList.ts";
 import { TAssociation } from "../types/TAssociation.ts";
-import { TextArea } from "../components/Input/TextArea.tsx";
 import { RedStar } from "../components/RedStar/RedStar.tsx";
 
 export function CreateEvent() {
@@ -52,30 +50,36 @@ export function CreateEvent() {
 		}
 	}, [associations.data?.total_data]);
 
+	const departure = instant(start);
+	const arrival = instant(end);
+	const invalid = !departure || !!end && (!arrival || arrival <= departure);
 
 	return (
-		<div>
+		<div className={"ride-form"}>
 			<Card>
-				<h2 className={"text-xl font-bold tracking-tight mb-6"}>Créer un événement</h2>
+				<span className={"ride-kicker"}>Brouillon</span>
+				<h2 className={"text-2xl font-bold mt-1"}>Préparer la sortie</h2>
+				<p className={"text-sm text-subtext-1 mt-2 mb-6"}>Vous pourrez ajouter le trajet et le budget avant de publier la sortie.</p>
 				<form onSubmit={e => e.preventDefault()}>
 					<fieldset disabled={busy} className={"grid grid-cols-1 sm:grid-cols-2 items-center gap-4 min-w-0"}>
-						<p className={"text-sm font-medium text-subtext-1"}>Nom de l'événement <RedStar/></p>
-						<Input value={name} onInput={e => setName(e.currentTarget.value)} placeholder={"Nom"}/>
-						<p className={"text-sm font-medium text-subtext-1"}>Description</p>
-						<TextArea
-							placeHolder={"Description"}
-							value={description}
-							onInput={e => setDescription(e.currentTarget.value)}
-						>
-						</TextArea>
-						<p className={"text-sm font-medium text-subtext-1"}>Date de début <RedStar/></p>
-						<input className={"ui-control p-2 min-w-0"} type={"datetime-local"} value={start} onInput={e => setStart(e.currentTarget.value)}/>
-						<p className={"text-sm font-medium text-subtext-1"}>Date de fin</p>
-						<input className={"ui-control p-2 min-w-0"} type={"datetime-local"} value={end} onInput={e => setEnd(e.currentTarget.value)}/>
+						<label className={"sm:col-span-2"}>Nom <span aria-hidden={"true"}><RedStar/></span>
+							<input className={"ui-control p-3"} required maxLength={100} value={name} onInput={e => setName(e.currentTarget.value)} placeholder={"Nom"}/>
+						</label>
+						<label className={"sm:col-span-2"}>Description
+							<textarea className={"ui-control p-3"} rows={3} maxLength={1000} placeholder={"Point de rendez-vous, équipement, rythme…"} value={description} onInput={e => setDescription(e.currentTarget.value)}/>
+						</label>
+						<label>Date de début <RedStar/>
+							<input required className={"ui-control p-3"} type={"datetime-local"} value={start} onInput={e => setStart(e.currentTarget.value)}/>
+						</label>
+						<label>Date de fin
+							<input className={"ui-control p-3"} aria-invalid={!!departure && invalid} type={"datetime-local"} value={end} onInput={e => setEnd(e.currentTarget.value)}/>
+						</label>
+						{ invalid && <p className={"sm:col-span-2 text-red text-sm"} role={"alert"}>{ departure ? "La fin doit être après le départ." : "Indiquez le départ." }</p> }
 						{ user?.scope === EUserScope.Root &&
 						<>
 							<p className={"text-sm font-medium text-subtext-1"}>Association <RedStar/></p>
 							<Select
+								label={"Association"}
 								value={association} onChange={value => setAssociation(value as number)}
 								searchable={total > 5}
 								options={associations.data?.data?.map(a => ({
@@ -86,12 +90,10 @@ export function CreateEvent() {
 						</> }
 						<Button
 							type={"submit"}
-							disabled={busy || !name.trim() || user?.scope === EUserScope.Root && association === undefined}
-							className={"sm:col-span-2 justify-self-center"} onClick={() => {
+							loading={busy} disabled={invalid || !name.trim() || user?.scope === EUserScope.Root && association === undefined}
+							className={"sm:col-span-2 sm:justify-self-end"} onClick={() => {
 								if (busy) { return; }
-								const departure = instant(start);
-								const arrival = instant(end);
-								if (!departure || end && (!arrival || arrival <= departure)) { return toast.warn("Vérifiez les dates de la sortie."); }
+								if (!departure || invalid) { return; }
 								setBusy(true);
 								api<TEvent>("/events", {
 									method: "POST",

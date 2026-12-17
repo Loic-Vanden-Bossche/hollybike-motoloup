@@ -22,6 +22,8 @@ import { EUserScope } from "../types/EUserScope.ts";
 import { Card } from "../components/Card/Card.tsx";
 import { EventStatus } from "./EventStatus.tsx";
 
+const month = new Intl.DateTimeFormat("fr-FR", { month: "short" });
+
 export function ListEvent() {
 	const { id } = useParams();
 	const {
@@ -106,7 +108,13 @@ export function ListEvent() {
 				]} filter={filter}
 				baseUrl={"/events"} line={(e: TEvent) => [
 					<Cell>
-						<Link className={"record-link"} to={`/events/${e.id}`}>{ e.name }</Link>
+						<Link className={"record-link"} to={`/events/${e.id}`}>
+							<span className={"ride-date"} aria-hidden={"true"}>
+								<strong>{ new Date(e.start_date_time).getDate() }</strong>
+								{ month.format(new Date(e.start_date_time)).replace(".", "") }
+							</span>
+							{ e.name }
+						</Link>
 					</Cell>,
 					<Cell>
 						{ e.description }
@@ -115,7 +123,7 @@ export function ListEvent() {
 						{ dateTimeToFrenchString(e.start_date_time, false) }
 					</Cell>,
 					<Cell>
-						{ e.end_date_time ? dateTimeToFrenchString(e.end_date_time, false) : "Jamais" }
+						{ e.end_date_time ? dateTimeToFrenchString(e.end_date_time, false) : "Non précisée" }
 					</Cell>,
 					<Cell>
 						<EventStatus status={e.status}/>

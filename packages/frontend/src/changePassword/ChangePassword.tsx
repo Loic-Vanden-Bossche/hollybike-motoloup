@@ -9,6 +9,10 @@ import {
 import {
 	useNavigate, useSearchParams,
 } from "react-router-dom";
+import {
+	Brand, Contours,
+} from "../theme/Brand.tsx";
+import { ThemePicker } from "../theme/ThemePicker.tsx";
 import { Input } from "../components/Input/Input.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { Card } from "../components/Card/Card.tsx";
@@ -16,6 +20,7 @@ import { api } from "../utils/useApi.ts";
 import { toast } from "react-toastify";
 
 export function ChangePassword() {
+	const [busy, setBusy] = useState(false);
 	const [password, setPassword] = useState("");
 	const [passwordAgain, setPasswordAgain] = useState("");
 	const [params] = useSearchParams();
@@ -31,10 +36,12 @@ export function ChangePassword() {
 		}
 	}, []);
 	return (
-		<div className={"flex justify-center items-center h-full px-3"}>
-			<Card className={"flex flex-col gap-2 w-full max-w-md"}>
-				<h1>Réinitialisation du mot de passe</h1>
-				<Input value={user!} disabled/>
+		<div className={"ride-canvas login-view flex flex-col justify-center items-center min-h-dvh gap-5 py-6 px-4"}>
+			<Contours/>
+			<Brand/>
+			<Card className={"flex flex-col gap-4 w-full max-w-md"}>
+				<h1 className={"text-xl font-bold"}>Nouveau mot de passe</h1>
+				<p className={"text-sm text-subtext-1 break-words"}>{ user }</p>
 				<Input
 					value={password}
 					type={"password"}
@@ -47,8 +54,11 @@ export function ChangePassword() {
 					placeholder={"Confirmation du mot de passe"}
 					onInput={e => setPasswordAgain(e.currentTarget.value)}
 				/>
+				{ passwordAgain && passwordAgain !== password && <p role={"alert"} className={"text-red text-sm"}>Les mots de passe ne correspondent pas.</p> }
 				<Button
+					loading={busy} disabled={!password || password !== passwordAgain}
 					onClick={() => {
+						setBusy(true);
 						api(`/users/password/${user}`, {
 							body: {
 								new_password: password,
@@ -64,12 +74,13 @@ export function ChangePassword() {
 							} else {
 								toast(res.message, { type: "warning" });
 							}
-						});
+						}).finally(() => setBusy(false));
 					}}
 				>
 					Réinitialiser le mot de passe
 				</Button>
 			</Card>
+			<ThemePicker/>
 		</div>
 	);
 }

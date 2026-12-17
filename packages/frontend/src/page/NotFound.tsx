@@ -21,11 +21,11 @@ export function NotFound() {
 	return (
 		<section className={"w-full flex items-center justify-center py-2 sm:py-4"}>
 			<Card className={"w-full max-w-3xl relative"}>
-				<div className={"absolute top-[-24px] right-[-20px] h-36 w-36 rounded-full bg-mauve/10 blur-3xl pointer-events-none"} />
+				<div className={"absolute top-[-24px] right-[-20px] h-36 w-36 rounded-full bg-blue/10 blur-3xl pointer-events-none"} />
 				<div className={"absolute bottom-[-40px] left-[-30px] h-40 w-40 rounded-full bg-blue/10 blur-3xl pointer-events-none"} />
 
-				<div className={"relative z-10 flex flex-col gap-6 sm:gap-8"}>
-					<div className={"inline-flex w-fit items-center gap-2 px-3 py-1 rounded-lg bg-mauve/10 border border-mauve/20 text-mauve text-[10px] font-bold uppercase tracking-[0.2em]"}>
+				<div className={"relative z-10 break-words flex flex-col gap-6 sm:gap-8"}>
+					<div className={"inline-flex w-fit items-center gap-2 px-3 py-1 rounded-lg bg-blue/10 border border-blue/20 text-blue text-[10px] font-bold uppercase tracking-[0.2em]"}>
 						<Compass size={12} />
 						Erreur 404
 					</div>
@@ -49,7 +49,7 @@ export function NotFound() {
 						</button>
 						<Link
 							to={"/"}
-							className={"flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl bg-blue text-crust font-bold shadow-lg shadow-blue/20 transition-all hover:brightness-110 active:scale-95"}
+							className={"flex items-center justify-center gap-2 px-6 py-2.5 rounded-2xl ui-button ride-primary font-bold  transition-all hover:brightness-110 active:scale-95"}
 						>
 							<Home size={16} />
 							Tableau de bord

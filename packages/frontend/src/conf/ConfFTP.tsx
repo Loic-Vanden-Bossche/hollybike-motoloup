@@ -23,10 +23,8 @@ export function ConfFTP(props: ConfProps) {
 		<Card>
 			<div className={"flex justify-between"}>
 				<h1 className={"text-xl pb-4"}>FTP</h1>
-				<Trash2
-					size={18}
-					className={"cursor-pointer text-subtext-1 hover:text-red transition-colors"}
-					onClick={() => setConf(prev => ({
+				<button
+					type={"button"} className={"icon-control text-red shrink-0"} aria-label={"Vider les champs · FTP"} onClick={() => setConf(prev => ({
 						...prev,
 						storage: {
 							...prev?.storage,
@@ -36,10 +34,13 @@ export function ConfFTP(props: ConfProps) {
 							ftpPassword: undefined,
 						},
 					}))}
-				/>
+				><Trash2 size={18}/>
+				</button>
 			</div>
-			<div className={"grid grid-cols-2 gap-2 items-center"}>
-				<p>URL:</p><Input
+			<div className={"grid grid-cols-1 sm:grid-cols-2 gap-2 items-center"}>
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfFTP-1"}>URL</label>
+				<Input
+					id={"ConfFTP-1"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -50,7 +51,9 @@ export function ConfFTP(props: ConfProps) {
 						}
 					))} value={conf?.storage?.ftpServer ?? ""}
 				/>
-				<p>Chemin distant:</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfFTP-2"}>Chemin distant</label>
+				<Input
+					id={"ConfFTP-2"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -61,7 +64,9 @@ export function ConfFTP(props: ConfProps) {
 						}
 					))} value={conf?.storage?.ftpDirectory ?? ""}
 				/>
-				<p>Utilisateur:</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfFTP-3"}>Utilisateur</label>
+				<Input
+					id={"ConfFTP-3"}
 					onInput={e => setConf(prev => (
 						{
 							...prev,
@@ -72,7 +77,9 @@ export function ConfFTP(props: ConfProps) {
 						}
 					))} value={conf?.storage?.ftpUsername ?? ""}
 				/>
-				<p>Mot de passe:</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfFTP-4"}>Mot de passe</label>
+				<Input
+					id={"ConfFTP-4"}
 					type={visiblePassword ? "text" : "password"}
 					onInput={e => setConf(prev => (
 						{
@@ -110,8 +117,8 @@ export function ConfFTP(props: ConfProps) {
 						}
 					}}
 					rightIcon={visiblePassword ?
-						<EyeOff size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(false)}/> :
-						<Eye size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(true)}/>}
+						<button type={"button"} className={"icon-control"} aria-label={"Masquer la valeur"} onClick={() => setVisiblePassword(false)}><EyeOff/></button> :
+						<button type={"button"} className={"icon-control"} aria-label={"Afficher la valeur"} onClick={() => setVisiblePassword(true)}><Eye/></button>}
 				/>
 			</div>
 		</Card>

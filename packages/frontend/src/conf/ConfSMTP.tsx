@@ -21,16 +21,18 @@ export function ConfSMTP(props: ConfProps) {
 		<Card>
 			<div className={"flex justify-between items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>SMTP</h2>
-				<Trash2
-					size={16} className={"cursor-pointer text-red hover:text-red/80 transition-colors"}
-					onClick={() => setConf(prev => ({
+				<button
+					type={"button"} className={"icon-control text-red shrink-0"} aria-label={"Vider les champs · SMTP"} onClick={() => setConf(prev => ({
 						...prev,
 						smtp: undefined,
 					}))}
-				/>
+				><Trash2 size={18}/>
+				</button>
 			</div>
-			<div className={"grid grid-cols-2 gap-4 items-center"}>
-				<p className={"text-sm font-medium text-subtext-1"}>URL</p><Input
+			<div className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"}>
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSMTP-1"}>URL</label>
+				<Input
+					id={"ConfSMTP-1"}
 					onInput={e => setConf(prev => ({
 						...prev,
 						smtp: {
@@ -39,7 +41,9 @@ export function ConfSMTP(props: ConfProps) {
 						},
 					}))} value={conf?.smtp?.url ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Port</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSMTP-2"}>Port</label>
+				<Input
+					id={"ConfSMTP-2"}
 					type={"number"}
 					onInput={e => setConf(prev => ({
 						...prev,
@@ -49,7 +53,9 @@ export function ConfSMTP(props: ConfProps) {
 						},
 					}))} value={conf?.smtp?.port?.toString() ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Envoyeur</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSMTP-3"}>Envoyeur</label>
+				<Input
+					id={"ConfSMTP-3"}
 					onInput={e => setConf(prev => ({
 						...prev,
 						smtp: {
@@ -58,7 +64,9 @@ export function ConfSMTP(props: ConfProps) {
 						},
 					}))} value={conf?.smtp?.sender ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Utilisateur</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSMTP-4"}>Utilisateur</label>
+				<Input
+					id={"ConfSMTP-4"}
 					onInput={e => setConf(prev => ({
 						...prev,
 						smtp: {
@@ -67,7 +75,9 @@ export function ConfSMTP(props: ConfProps) {
 						},
 					}))} value={conf?.smtp?.username ?? ""}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Mot de passe</p><Input
+				<label className={"text-sm font-medium text-subtext-1"} for={"ConfSMTP-5"}>Mot de passe</label>
+				<Input
+					id={"ConfSMTP-5"}
 					type={visiblePassword ? "text" : "password"}
 					onInput={e => setConf(prev => ({
 						...prev,
@@ -103,8 +113,8 @@ export function ConfSMTP(props: ConfProps) {
 						}
 					}}
 					rightIcon={visiblePassword ?
-						<EyeOff size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(false)}/> :
-						<Eye size={16} className={"cursor-pointer"} onClick={() => setVisiblePassword(true)}/>}
+						<button type={"button"} className={"icon-control"} aria-label={"Masquer la valeur"} onClick={() => setVisiblePassword(false)}><EyeOff/></button> :
+						<button type={"button"} className={"icon-control"} aria-label={"Afficher la valeur"} onClick={() => setVisiblePassword(true)}><Eye/></button>}
 				/>
 			</div>
 		</Card>

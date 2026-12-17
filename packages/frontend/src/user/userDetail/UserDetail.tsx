@@ -91,7 +91,7 @@ export function UserDetail() {
 				<div className={"grid gap-4 grid-cols-1 sm:grid-cols-2 items-center"}>
 					<p className={"text-sm font-medium text-subtext-1"}>Nom de l'utilisateur</p>
 					<Input
-						value={userData.username} onInput={e => setUserData(prev => ({
+						placeholder={"Nom d’utilisateur"} value={userData.username} onInput={e => setUserData(prev => ({
 							...prev!,
 							username: e.currentTarget.value,
 						}))}
@@ -107,22 +107,27 @@ export function UserDetail() {
 					/>
 					<p className={"text-sm font-medium text-subtext-1"}>Email</p>
 					<Input
-						value={userData.email} onInput={e => setUserData(prev => ({
+						placeholder={"Adresse e-mail"} value={userData.email} onInput={e => setUserData(prev => ({
 							...prev!,
 							email: e.currentTarget.value,
 						}))}
 					/>
 					<p className={"text-sm font-medium text-subtext-1"}>Mot de passe</p>
 					<Input
-						placeholder={"·······"}
+						placeholder={"Nouveau mot de passe"}
 						type={passwordVisible ? "text" : "password"}
 						value={password} onInput={e => setPassword(e.currentTarget.value) }
-						rightIcon={passwordVisible ?
-							<EyeOff size={16} className={"cursor-pointer"} onClick={() => setPasswordVisible(false)}/> :
-							<Eye size={16} className={"cursor-pointer"} onClick={() => setPasswordVisible(true)}/>}
+						rightIcon={
+							<button
+								type={"button"} className={"icon-control"} aria-label={passwordVisible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+								onClick={() => setPasswordVisible(v => !v)}
+							>{ passwordVisible ? <EyeOff/> : <Eye/> }
+							</button>
+						}
 					/>
 					<p className={"text-sm font-medium text-subtext-1"}>Rôle</p>
 					<Select
+						label={"Rôle"}
 						value={userData.scope}
 						onChange={v => setUserData(prev => ({
 							...prev,
@@ -133,6 +138,7 @@ export function UserDetail() {
 					/>
 					<p className={"text-sm font-medium text-subtext-1"}>Statut</p>
 					<Select
+						label={"Statut"}
 						value={userData.status}
 						onChange={v => setUserData(prev => ({
 							...prev,

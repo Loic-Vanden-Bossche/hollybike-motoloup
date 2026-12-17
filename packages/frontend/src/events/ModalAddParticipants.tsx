@@ -54,10 +54,10 @@ export function ModalAddParticipants(props: ModalAddParticipantsProps) {
 	]);
 
 	return (
-		<Modal visible={props.visible} setVisible={props.setVisible}>
+		<Modal title={"Ajouter des participants"} visible={props.visible} setVisible={props.setVisible}>
 			<div className={"mt-4"}>
 				<List
-					action={<Button disabled={busy || !userIds.length} onClick={addCandidates}>Ajouter</Button>}
+					action={<Button loading={busy} disabled={!userIds.length} onClick={addCandidates}>Ajouter{ !!userIds.length && ` (${userIds.length})` }</Button>}
 					if={props.eventId !== -1}
 					columns={[
 						{
@@ -72,6 +72,10 @@ export function ModalAddParticipants(props: ModalAddParticipantsProps) {
 							name: "Fonction",
 							id: "role",
 						},
+						{
+							name: "Sélection",
+							id: "selection",
+						},
 					]}
 					baseUrl={`/events/${props.eventId}/participations/candidates`}
 					line={(u: TUserPartial) => [
@@ -79,6 +83,7 @@ export function ModalAddParticipants(props: ModalAddParticipantsProps) {
 						<Cell>{ EUserScopeToString(u.scope) }</Cell>,
 						<Cell>{ u.role }</Cell>,
 						<Cell>{ u.event_role == null ? <CheckBox
+							label={`Ajouter ${u.username}`}
 							checked={userIds.includes(u.id)}
 							toggle={() => {
 								let tmp = [...userIds];

@@ -65,6 +65,8 @@ export function ListJourneys() {
 		navigate,
 	]);
 
+	const [removal, setRemoval] = useState<TJourney>();
+	const [deleting, setDeleting] = useState(false);
 	const [modal, setModal] = useState(false);
 	const [uploadFile, setUploadFile] = useState<File | null>(null);
 	const [journeyId, setJourneyId] = useState(-1);
@@ -135,50 +137,53 @@ export function ListJourneys() {
 							</Link>
 						</Cell> : null,
 					<Cell>
-						<Upload
-							size={16} className={"cursor-pointer hover:text-blue transition-colors"}
-							onClick={() => {
+						<button
+							type={"button"} className={"icon-control"} aria-label={"Importer un fichier"} onClick={() => {
 								setModal(true);
 								setJourneyId(j.id);
 							}}
-						/>
+						><Upload/>
+						</button>
 					</Cell>,
 					<Cell className={"flex justify-center"}>
 						{ j.file && <DownloadJourney journeyId={j.id}/> }
 					</Cell>,
 					<Cell>
 						{ j.file &&
-							<Link to={`/journeys/view/${ j.id}`}>
+							<Link className={"icon-control"} aria-label={`Voir ${j.name}`} to={`/journeys/view/${ j.id}`}>
 								<Eye size={16} className={"hover:text-blue transition-colors"} />
 							</Link> }
 					</Cell>,
 					<Cell>
-						<Trash2
-							size={16} className={"cursor-pointer text-red hover:text-red/80 transition-colors"} onClick={() => {
-								api(`/journeys/${j.id}`, { method: "DELETE" }).then((res) => {
-									if (res.status === 204) {
-										toast("Trajet supprimé", { type: "success" });
-										doReload();
-									} else if (res.status === 404) {
-										toast(res.message, { type: "warning" });
-										doReload();
-									} else {
-										toast(res.message, { type: "error" });
-									}
-								});
-							}}
-						/>
+						<button className={"icon-control text-red"} aria-label={`Supprimer ${j.name}`} onClick={() => setRemoval(j)}><Trash2 size={18}/></button>
 					</Cell>,
 				]}
 				baseUrl={"/journeys"}
 				action={
-					<Link to={"/journeys/new"}>
-						<Button className={"self-start"} onClick={() => {}}>
-							Importer un trajet
-						</Button>
-					</Link>
+					<Button onClick={() => navigate("/journeys/new")}><Upload size={18}/>Importer un trajet</Button>
 				}
 			/>
+			<Modal visible={!!removal} setVisible={() => { if (!deleting) { setRemoval(undefined); } }} title={"Supprimer ce trajet ?"}>
+				<p className={"break-words"}>Le trajet « { removal?.name } » sera définitivement supprimé.</p>
+				<div className={"flex flex-wrap justify-end gap-3 mt-6"}>
+					<Button tone={"secondary"} disabled={deleting} onClick={() => setRemoval(undefined)}>Annuler</Button>
+					<Button
+						tone={"danger"} loading={deleting} onClick={async () => {
+							if (!removal || deleting) { return; }
+							setDeleting(true);
+							try {
+								const res = await api(`/journeys/${removal.id}`, { method: "DELETE" });
+								if (res.status === 204 || res.status === 404) {
+									if (res.status === 204) { toast.success("Trajet supprimé"); } else { toast.warn(res.message); }
+									setRemoval(undefined);
+									doReload();
+								} else { toast.error(res.message); }
+							} finally { setDeleting(false); }
+						}}
+					>Supprimer
+					</Button>
+				</div>
+			</Modal>
 			<Modal visible={modal} setVisible={setModal} title={"Importer un fichier GPX ou GeoJSON"}>
 				<div className={"gap-2 items-center"}>
 					<p>Fichier</p>
@@ -222,21 +227,24 @@ function DownloadJourney(props: { journeyId: number }) {
 	const downloadLink = useRef<HTMLAnchorElement>(null);
 	return (
 		<div>
-			<Download
-				className={"cursor-pointer"} onClick={async () => {
+			<button
+				type={"button"} className={"icon-control"} aria-label={"Télécharger le trajet"} onClick={async () => {
 					const resp = await apiResponseRaw(
 						`/journeys/${props.journeyId}/file`,
 						"application/gpx+xml",
 						{ headers: { accept: "application/gpx+xml" }},
 					);
+					if (!resp.ok) { toast.error("Téléchargement impossible."); return; }
 					const data = await resp.blob();
 					const url = URL.createObjectURL(data);
 					if (downloadLink.current) {
 						downloadLink.current.href = url;
 						downloadLink.current.click();
+						setTimeout(() => URL.revokeObjectURL(url), 60000);
 					}
 				}}
-			/>
+			><Download/>
+			</button>
 			<a target={"_blank"} className={"hidden"} ref={downloadLink}/>
 		</div>
 	);

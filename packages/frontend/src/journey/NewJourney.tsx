@@ -94,16 +94,22 @@ export function NewJourney() {
 
 	return (
 		<div className={"flex flex-col gap-6"}>
-			<h2 className={"text-xl font-bold tracking-tight"}>Créer un nouveau trajet</h2>
-			<Card className={"grid grid-cols-2 items-center gap-4"}>
+
+			<Card className={"ride-form grid grid-cols-1 sm:grid-cols-2 items-center gap-4"}>
+				<div className={"sm:col-span-2"}>
+					<span className={"ride-kicker"}>Bibliothèque</span>
+					<h2 className={"mt-1 text-xl font-bold"}>Importer un trajet</h2>
+					<p className={"text-sm text-subtext-1 mt-1"}>Choisissez un fichier GPX ou GeoJSON pour retrouver le tracé dans vos sorties.</p>
+				</div>
 				<p className={"text-sm font-medium text-subtext-1"}>Nom</p>
 				<Input value={name} onInput={e => setName(e.currentTarget.value)} placeholder={"Nom"}/>
 				<p className={"text-sm font-medium text-subtext-1"}>Fichier</p>
-				<FileInput placeholder={"Fichier"} accept={".geojson,.gpx"} value={journeyFile} setValue={setJourneyFile}/>
+				<FileInput placeholder={"Choisir le tracé"} accept={".geojson,.gpx"} value={journeyFile} setValue={setJourneyFile}/>
 				{ user?.scope === EUserScope.Root &&
 					<>
 						<p className={"text-sm font-medium text-subtext-1"}>Association</p>
 						<Select
+							label={"Association"}
 							default={association}
 							options={options ?? []}
 							value={association}
@@ -114,7 +120,7 @@ export function NewJourney() {
 				<Button
 					disabled={name === "" || association === -1 || journeyFile === null}
 					loading={loading}
-					className={"col-span-2 justify-self-center"}
+					className={"sm:col-span-2 sm:justify-self-end"}
 					onClick={() => {
 						setLoading(true);
 						createJourney();

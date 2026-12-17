@@ -41,16 +41,16 @@ export function DeleteAccount() {
 						<p className={"text-xs uppercase tracking-[0.16em] text-red font-bold"}>Zone de danger</p>
 						<h2 className={"text-2xl font-bold mt-2"}>Supprimer mon compte</h2>
 						<p className={"text-sm text-subtext-1 mt-2"}>
-							Cette action est definitive et irrevisible.
+							Cette action est définitive et irréversible.
 						</p>
 					</div>
 
 					<div className={"rounded-xl border border-red/30 bg-red/10 p-4"}>
 						<p className={"font-semibold text-red text-sm"}>Avant de continuer</p>
 						<ul className={"list-disc pl-5 mt-2 text-sm text-subtext-1 space-y-1"}>
-							<li>Votre compte ({ user?.email ?? "utilisateur" }) sera supprime.</li>
-							<li>Vos images et vos trajets personnels seront supprimes.</li>
-							<li>Vous serez deconnecte immediatement.</li>
+							<li>Votre compte ({ user?.email ?? "utilisateur" }) sera supprimé.</li>
+							<li>Vos images et vos trajets personnels seront supprimés.</li>
+							<li>Vous serez déconnecté immédiatement.</li>
 						</ul>
 					</div>
 
@@ -61,7 +61,7 @@ export function DeleteAccount() {
 							checked={acknowledged}
 							onChange={e => setAcknowledged(e.currentTarget.checked)}
 						/>
-						Je comprends que cette suppression est definitive.
+						Je comprends que cette suppression est définitive.
 					</label>
 
 					<div className={"space-y-2"}>
@@ -77,6 +77,7 @@ export function DeleteAccount() {
 
 					<div className={"flex flex-col sm:flex-row gap-3 sm:justify-end"}>
 						<Button
+							tone={"secondary"}
 							className={"w-full sm:w-auto"}
 							onClick={() => navigate("/")}
 							disabled={loading}
@@ -94,7 +95,7 @@ export function DeleteAccount() {
 
 								if (!confirmDelete) {
 									setConfirmDelete(true);
-									toast("Cliquez une seconde fois pour confirmer la suppression", { type: "warning" });
+									toast("Confirmez une dernière fois pour supprimer le compte", { type: "warning" });
 									setTimeout(() => {
 										setConfirmDelete(false);
 									}, 5000);
@@ -104,7 +105,7 @@ export function DeleteAccount() {
 								setLoading(true);
 								api("/users/me", { method: "DELETE" }).then((res) => {
 									if (res.status === 204) {
-										toast("Compte supprime", { type: "success" });
+										toast("Compte supprimé", { type: "success" });
 										auth.disconnect();
 									} else {
 										toast(res.message ?? "Erreur inconnue", { type: "error" });

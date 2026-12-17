@@ -102,8 +102,8 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 		}
 	}
 	return (
-		<Modal visible={visible} setVisible={setVisible}>
-			<div className={"grid grid-cols-2 items-center gap-2 mt-2"}>
+		<Modal title={type === "edit" ? "Modifier la dépense" : "Ajouter une dépense"} visible={visible} setVisible={setVisible}>
+			<div className={"grid grid-cols-1 sm:grid-cols-2 items-center gap-3 mt-2"}>
 				<p>Nom de la dépense <RedStar/></p>
 				<Input
 					value={name}
@@ -118,16 +118,16 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 				/>
 				<p>Date <RedStar/></p>
 				<InputCalendar value={date} setValue={setDate}/>
-				<p>Somme <RedStar/></p>
+				<p>Montant (€) <RedStar/></p>
 				<Input
 					placeholder={"Somme"}
 					type={"text"}
 					value={amount}
 					onInput={e => setAmount(e.currentTarget.value)}
 				/>
-				<p>Preuve d'achat</p>
-				<FileInput value={proof} setValue={setProof} placeholder={"Preuve d'achat"}/>
-				<Button className={"col-span-2 justify-self-center"} loading={busy} onClick={save}>
+				<p>Justificatif</p>
+				<FileInput value={proof} setValue={setProof} placeholder={"Choisir un fichier"}/>
+				<Button className={"sm:col-span-2 sm:justify-self-end"} loading={busy} onClick={save}>
 					{ savedId ? "Enregistrer" : "Ajouter" }
 				</Button>
 			</div>

@@ -5,6 +5,8 @@
 import {
 	useEffect, useState,
 } from "preact/hooks";
+import { Camera } from "lucide-preact";
+import { Modal } from "../components/Modal/Modal.tsx";
 import { TEventImage } from "../types/TEventImage.ts";
 import {
 	api, apiRaw,
@@ -29,35 +31,42 @@ export function EventGallery(props: EventGalleryProps) {
 	const [page, setPage] = useState(0);
 	const [file, setFile] = useState<File | null>(null);
 	const [done, setDone] = useState(false);
+	const [busy, setBusy] = useState(true);
+	const [failed, setFailed] = useState(false);
+	const [preview, setPreview] = useState<TEventImage>();
 	const [uploading, setUploading] = useState(false);
 	useEffect(() => {
-		api<TList<TEventImage>>(
-			`/events/images?per_page=20&page=${page}&sort=upload_date_time.desc&id_event=eq:${props.eventId}`,
-			{ if: props.eventId !== -1 && !done },
-		).then((res) => {
+		let current = true;
+		setBusy(true);
+		setFailed(false);
+		api<TList<TEventImage>>(`/events/images?per_page=20&page=${page}&sort=upload_date_time.desc&id_event=eq:${props.eventId}`).then((res) => {
+			if (!current) { return; }
 			if (res.status === 200 && res.data) {
-				const tmp = { ...images };
-				res.data.data.forEach((i) => {
-					tmp[i.id] = i;
+				const batch = res.data.data;
+				setImages((previous) => {
+					const next: Record<number, TEventImage> = page === 0 ? {} : { ...previous };
+					for (const image of batch) { next[image.id] = image; }
+					return next;
 				});
-				if (res.data.data.length === 0) {
-					setDone(true);
-				}
-				setImages(tmp);
-			}
+				setDone(page + 1 >= res.data.total_page || batch.length === 0);
+			} else { setFailed(true); }
+			setBusy(false);
 		});
+		return () => { current = false; };
 	}, [
 		props.eventId,
-		setImages,
 		page,
 		reload,
 	]);
+
+	const photos = Object.values(images).sort((a, b) => b.id - a.id);
+
 	return (
 		<Card className={"overflow-hidden flex flex-col min-h-96 max-h-[36rem] grid-flow-row"}>
 			<div className={"flex flex-wrap justify-between gap-4 items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>Galerie</h2>
 				<div className={"flex flex-wrap items-center gap-2"}>
-					<FileInput value={file} placeholder={"Ajouter une image"} setValue={setFile}/>
+					<FileInput accept={"image/*"} value={file} placeholder={"Ajouter une image"} setValue={setFile}/>
 					<Button
 						loading={uploading} disabled={file === null} onClick={() => {
 							if (file !== null && !uploading) {
@@ -86,24 +95,31 @@ export function EventGallery(props: EventGalleryProps) {
 					</Button>
 				</div>
 			</div>
-			<div
-				className={"overflow-y-auto grow grid grid-cols-2 gap-2"} onScroll={(e) => {
-					const bottom = e.currentTarget.scrollHeight - e.currentTarget.scrollTop <= e.currentTarget.clientHeight + 1;
-					if (bottom && ! done) {
-						setPage(prev => prev + 1);
-					}
-				}}
-			>
-				<div>
-					{ Object.values(images).filter((_image, i) => i % 2 === 0).map(i =>
-						<img className={"rounded-xl w-full"} src={i.url}/>) }
+			<div className={"overflow-y-auto grow flex flex-col gap-3"}>
+				{ photos.length === 0 && !busy && !failed &&
+					<div role={"status"} className={"m-auto py-6 text-center"}>
+						<span className={"empty-icon"}><Camera size={26}/></span>
+						<h3 className={"mt-3"}>Aucune photo pour le moment</h3>
+						<p className={"mt-1 text-subtext-1 text-sm"}>Ajoutez la première photo de cette sortie.</p>
+					</div> }
+				<div className={"grid grid-cols-2 sm:grid-cols-3 gap-2"}>
+					{ photos.map((image, index) =>
+						<button key={image.id} className={"rounded-xl overflow-hidden aspect-square"} onClick={() => setPreview(image)}>
+							<img
+								loading={"lazy"} className={"w-full h-full object-cover motion-safe:transition-transform motion-safe:hover:scale-105"}
+								alt={`Agrandir la photo ${index + 1}`} src={image.url}
+							/>
+						</button>) }
 				</div>
-				<div className={"flex flex-col gap-2"}>
-					{ Object.values(images).filter((_image, i) => i % 2 === 1).map(i =>
-						<img className={"rounded-xl w-full"} src={i.url}/>) }
-				</div>
-
+				{ failed && <p role={"alert"}>Impossible de charger les photos.</p> }
+				{ (failed || !done) &&
+					<Button tone={"secondary"} loading={busy} onClick={() => failed ? doReload() : setPage(p => p + 1)}>
+						{ failed ? "Réessayer" : busy ? "Chargement…" : "Voir plus de photos" }
+					</Button> }
 			</div>
+			<Modal title={"Photo de la sortie"} visible={!!preview} setVisible={() => setPreview(undefined)} width={"photo-dialog"}>
+				{ preview && <img className={"rounded-xl max-h-[68dvh] w-full object-contain"} src={preview.url} alt={"Photo de la sortie"}/> }
+			</Modal>
 		</Card>
 	);
 }

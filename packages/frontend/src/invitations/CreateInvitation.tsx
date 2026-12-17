@@ -72,6 +72,7 @@ export function CreateInvitation() {
 
 	const navigate = useNavigate();
 
+	const [saving, setSaving] = useState(false);
 	const [total, setTotal] = useState(20);
 
 	const associations = useApi<TList<TAssociation>>(
@@ -106,10 +107,15 @@ export function CreateInvitation() {
 
 	return (
 		<div>
-			<Card className={"grid grid-cols-2 gap-4 items-center"}>
-				<p className={"text-sm font-medium text-subtext-1"}>Label <RedStar/></p>
+			<Card className={"ride-form grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"}>
+				<div className={"sm:col-span-2"}>
+					<span className={"ride-kicker"}>Association</span>
+					<h2 className={"text-xl font-bold mt-1"}>Inviter des membres</h2>
+					<p className={"text-sm text-subtext-1 mt-1"}>Partagez le lien ou le QR code après la création.</p>
+				</div>
+				<label for={"invite-name"}>Nom de l’invitation <span aria-hidden={"true"}><RedStar/></span></label>
 				<Input
-					value={invitation.label}
+					id={"invite-name"} placeholder={"Ex. Nouveaux membres"} value={invitation.label}
 					onInput={e => setInvitation(prev => ({
 						...prev,
 						label: e.currentTarget.value,
@@ -117,6 +123,7 @@ export function CreateInvitation() {
 				/>
 				<p className={"text-sm font-medium text-subtext-1"}>Rôle <RedStar/></p>
 				<Select
+					label={"Rôle"}
 					default={invitation.role}
 					value={invitation.role} onChange={v => setInvitation(prev => ({
 						...prev,
@@ -126,11 +133,12 @@ export function CreateInvitation() {
 				/>
 				<p className={"text-sm font-medium text-subtext-1"}>Expiration</p>
 				<Select
+					label={"Expiration"}
 					default={expire}
 					value={expire} onChange={v => setExpire(parseInt((v ?? "0").toString()))}
 					options={expirationOptions}
 				/>
-				<p className={"text-sm font-medium text-subtext-1"}>Utilisation max</p>
+				<p className={"text-sm font-medium text-subtext-1"}>Nombre maximal d’utilisations</p>
 				<Input
 					placeholder={"Utilisations max"}
 					type={"number"}
@@ -143,6 +151,7 @@ export function CreateInvitation() {
 				<>
 					<p className={"text-sm font-medium text-subtext-1"}>Association <RedStar/></p>
 					<Select
+						label={"Association"}
 						options={options ?? []}
 						searchable={(associations.data?.total_data ?? 0) > 5}
 						value={invitation.association}
@@ -153,9 +162,11 @@ export function CreateInvitation() {
 					/>
 				</> }
 				<Button
-					disabled={user?.scope === EUserScope.Root && invitation.association === undefined}
-					className={"col-span-2 justify-self-center"}
+					loading={saving}
+					disabled={!invitation.label.trim() || invitation.maxUses !== undefined && !(invitation.maxUses > 0) || user?.scope === EUserScope.Root && invitation.association === undefined}
+					className={"sm:col-span-2 sm:justify-self-end"}
 					onClick={() => {
+						setSaving(true);
 						api<TInvitation>("/invitation", {
 							method: "POST",
 							body: invitation,
@@ -167,7 +178,7 @@ export function CreateInvitation() {
 								) {
 									completeOnboardingStep("create_invitation");
 								}
-								navigate(-1);
+								navigate(user?.scope === EUserScope.Admin && user.association ? `/associations/${user.association.id}/invitations` : "/invitations", { replace: true });
 							} else if (res.status === 404) {
 								toast("L'association n'existe pas/plus", { type: "warning" });
 							} else if (res.status === 409) {
@@ -175,7 +186,7 @@ export function CreateInvitation() {
 							} else {
 								toast(res.message, { type: "error" });
 							}
-						});
+						}).finally(() => setSaving(false));
 					}}
 				>
 					Créer
