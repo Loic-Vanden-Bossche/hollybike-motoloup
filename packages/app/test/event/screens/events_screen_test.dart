@@ -15,6 +15,8 @@ import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
 import 'package:hollybike/theme/widgets/ride_trail.dart';
+import 'package:hollybike/theme/widgets/month_trail_painter.dart';
+import 'package:hollybike/shared/utils/dates.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -140,6 +142,9 @@ void main() {
           addTearDown(scroll.dispose);
           final year = DateTime.now().year + 1;
           final months = [12, 12, 13, 13, 14, 15, 16, 17];
+          final key = GlobalKey();
+          final pages = ValueNotifier(1);
+          addTearDown(pages.dispose);
           final events = [
             for (final (id, m) in months.indexed)
               demo.copyWith(id: id, startDate: DateTime(year, m, id + 1)),
@@ -153,12 +158,26 @@ void main() {
                   disableAnimations: reduced,
                 ),
                 child: Scaffold(
-                  body: BlocProvider<MyPositionBloc>.value(
-                    value: _Position(),
-                    child: EventsSectionsList(
-                      controller: scroll,
-                      hasMore: false,
-                      events: events,
+                  body: RepaintBoundary(
+                    key: key,
+                    child: BlocProvider<MyPositionBloc>.value(
+                      value: _Position(),
+                      child: ValueListenableBuilder(
+                        valueListenable: pages,
+                        builder: (context, count, _) => EventsSectionsList(
+                          controller: scroll,
+                          hasMore: false,
+                          events: [
+                            ...events,
+                            if (count > 1)
+                              for (var i = 0; i < 6; i++)
+                                demo.copyWith(
+                                  id: 20 + i,
+                                  startDate: DateTime(year, 20, 1 + i),
+                                ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -166,33 +185,53 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          Finder header(int m) =>
-              find.byWidgetPredicate((w) => w is RideTrail && w.month == m);
-          double distance(int m) =>
-              tester.widget<RideTrail>(header(m)).distance!.value;
-          final origin = tester.getCenter(header(12)).dy;
-          final january = tester.getCenter(header(1)).dy - origin;
-          final preview = distance(1);
-          final start = distance(12);
-          expect(preview, isNot(start));
-          Future<void> jump(double offset) async {
+          final art = find.byType(RideTrail);
+          final origin = tester.getCenter(art).dy;
+          Finder title(int m) =>
+              find.text(getMonthWithDistantYear(DateTime(year, m)));
+          final january = tester.getCenter(title(13)).dy - origin;
+          MonthTrailPainter painter() =>
+              tester
+                      .widget<CustomPaint>(
+                        find.descendant(
+                          of: art,
+                          matching: find.byType(CustomPaint),
+                        ),
+                      )
+                      .painter!
+                  as MonthTrailPainter;
+
+          Future<void> jump(double offset, int month, String name) async {
             scroll.jumpTo(offset);
             await tester.pumpAndSettle();
+            expect(art, findsOneWidget);
+            expect(tester.widget<RideTrail>(art).month, month);
+            expect(tester.getCenter(art).dy, closeTo(origin, .1));
+            expect(painter().distance.value, closeTo(offset, .1));
+            expect(painter().reveal.value, 1);
+            if (!reduced) await capture(tester, key, 'mois-$name');
           }
 
-          await jump(80);
-          expect(tester.getCenter(header(12)).dy, closeTo(origin, .1));
-          expect(distance(12), reduced ? start : greaterThan(start));
-          await jump(january);
-          expect(tester.getCenter(header(1)).dy, closeTo(origin, .1));
-          expect(distance(1), reduced ? preview : closeTo(distance(12), .1));
-          await jump(january + 110);
-          expect(distance(1), reduced ? preview : greaterThan(january));
-          expect(header(2), findsOneWidget);
-          await jump(0);
-          expect(distance(12), start);
-          expect(distance(1), closeTo(preview, .1));
-          expect(tester.widget<RideTrail>(header(12)).reveal.value, 1);
+          await jump(80, 12, 'decembre');
+          expect(title(13), findsOneWidget);
+          expect(painter().blend, 0);
+          await jump(january - 56, 12, 'fondu');
+          final mix = painter().blend;
+          expect(mix, reduced ? 0 : closeTo(.5, .01));
+          await jump(january, 1, 'janvier');
+          expect(title(13), findsOneWidget);
+          expect(tester.getCenter(title(13)).dy, closeTo(origin, 1));
+          expect(painter().blend, 0);
+          await jump(january + 110, 1, 'janvier-suite');
+          expect(title(14), findsOneWidget);
+          pages.value++;
+          await tester.pump();
+          expect(tester.widget<RideTrail>(art).month, 1);
+          await tester.pumpAndSettle();
+          await jump(scroll.position.maxScrollExtent, 8, 'aout');
+          await jump(january - 56, 12, 'retour');
+          expect(painter().blend, mix);
+          await jump(0, 12, 'depart');
         },
       );
     }

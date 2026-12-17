@@ -18,8 +18,14 @@ const _kMonthHeaderHeight = 52.0;
 class EventSection {
   String title;
   List<MinimalEvent> events;
+  int get month => events.first.startDate.toLocal().month;
+  double start;
 
-  EventSection({required this.title, required this.events});
+  EventSection({
+    required this.title,
+    required this.events,
+    this.start = double.infinity,
+  });
 }
 
 class EventsSectionsList extends StatefulWidget {
@@ -48,7 +54,24 @@ class EventsSectionsList extends StatefulWidget {
 
 class _EventsSectionsListState extends State<EventsSectionsList>
     with TickerProviderStateMixin {
-  // Share the reveal so a recycled header never starts drawing from zero.
+  final _distance = ValueNotifier(0.0);
+  List<EventSection> _sections = [];
+  final _measurements = ValueNotifier(0);
+  bool _refreshPending = false;
+
+  // Section offsets are known only after the preceding cards have laid out.
+  // Refresh just the pinned header when pagination or text sizing moves them.
+  void _measure(EventSection section, double start) {
+    if (section.start == start) return;
+    section.start = start;
+    if (_refreshPending) return;
+    _refreshPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshPending = false;
+      if (mounted) _measurements.value++;
+    });
+  }
+
   late final _trail = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1150),
@@ -67,6 +90,8 @@ class _EventsSectionsListState extends State<EventsSectionsList>
 
   @override
   void dispose() {
+    _distance.dispose();
+    _measurements.dispose();
     _trail.dispose();
     _entrance.dispose();
     super.dispose();
@@ -77,6 +102,7 @@ class _EventsSectionsListState extends State<EventsSectionsList>
   @override
   Widget build(BuildContext context) {
     final sections = getEventSections(widget.events);
+    _sections = sections;
     // Stagger the initial viewport only. Recycled cards must be visible immediately.
     final reduced = MediaQuery.disableAnimationsOf(context);
 
@@ -94,59 +120,55 @@ class _EventsSectionsListState extends State<EventsSectionsList>
           ),
 
         // ── Month sections ────────────────────────────────────────────────
-        ...sections.map(
-          (section) => SliverMainAxisGroup(
-            slivers: [
-              _MonthHeader(
-                title: section.title,
-                month: section.events.first.startDate.toLocal().month,
-                pinnedInset: topInset,
-                reveal: reduced ? kAlwaysCompleteAnimation : _trail,
-              ),
-              SliverList(
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  final event = section.events[index];
-
-                  final card = EventPreviewCard(
-                    key: ValueKey(event.id),
-                    event: event,
-                    onTap: (uniqueKey) =>
-                        _navigateToEventDetails(context, event, uniqueKey),
-                  );
-                  final order = _initialIds.indexOf(event.id);
-                  if (reduced || order < 0) return card;
-                  return AnimatedBuilder(
-                    animation: _entrance,
-                    builder: (context, child) {
-                      final value = Interval(
-                        order * .08,
-                        .76 + order * .08,
-                        curve: Curves.easeOutCubic,
-                      ).transform(_entrance.value);
-                      return Transform.translate(
-                        offset: Offset(0, 10 * (1 - value)),
-                        child: Opacity(
-                          opacity: .45 + .55 * value,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: card,
-                  );
-                }, childCount: section.events.length),
-              ),
-              if (widget.hasMore && section == sections.last)
-                const SliverToBoxAdapter(
-                  child: Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16.0),
-                      child: CircularProgressIndicator(),
-                    ),
-                  ),
-                ),
-            ],
+        if (sections.isNotEmpty)
+          _PinnedMonth(
+            sections: sections,
+            measurements: _measurements,
+            distance: _distance,
+            reveal: reduced ? kAlwaysCompleteAnimation : _trail,
           ),
-        ),
+        for (final section in sections) ...[
+          if (section != sections.first)
+            _divider(context, section, topInset, reduced),
+          SliverList(
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final event = section.events[index];
+
+              final card = EventPreviewCard(
+                key: ValueKey(event.id),
+                event: event,
+                onTap: (uniqueKey) =>
+                    _navigateToEventDetails(context, event, uniqueKey),
+              );
+              final order = _initialIds.indexOf(event.id);
+              if (reduced || order < 0) return card;
+              return AnimatedBuilder(
+                animation: _entrance,
+                builder: (context, child) {
+                  final value = Interval(
+                    order * .08,
+                    .76 + order * .08,
+                    curve: Curves.easeOutCubic,
+                  ).transform(_entrance.value);
+                  return Transform.translate(
+                    offset: Offset(0, 10 * (1 - value)),
+                    child: Opacity(opacity: .45 + .55 * value, child: child),
+                  );
+                },
+                child: card,
+              );
+            }, childCount: section.events.length),
+          ),
+          if (widget.hasMore && section == sections.last)
+            const SliverToBoxAdapter(
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16.0),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+            ),
+        ],
 
         SliverToBoxAdapter(child: SizedBox(height: insets.bottom)),
       ],
@@ -161,6 +183,40 @@ class _EventsSectionsListState extends State<EventsSectionsList>
         padding: EdgeInsets.only(top: tabs.layoutExtent!),
         child: list,
       ),
+    );
+  }
+
+  Widget _divider(
+    BuildContext context,
+    EventSection section,
+    double topInset,
+    bool reduced,
+  ) {
+    final label = SliverPersistentHeader(
+      delegate: GlassSectionHeaderDelegate(
+        title: section.title,
+        colorScheme: Theme.of(context).colorScheme,
+        height: _kMonthHeaderHeight,
+      ),
+    );
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final start = constraints.precedingScrollExtent - topInset;
+        _measure(section, start);
+        // Fade the plain divider as it slides under the pinned title.
+        final remaining = start - _distance.value;
+        if (remaining <= 0) {
+          return const SliverToBoxAdapter(
+            child: SizedBox(height: _kMonthHeaderHeight),
+          );
+        }
+        return SliverOpacity(
+          opacity: reduced
+              ? 1
+              : (remaining / _kMonthHeaderHeight).clamp(0.0, 1.0),
+          sliver: label,
+        );
+      },
     );
   }
 
@@ -188,9 +244,21 @@ class _EventsSectionsListState extends State<EventsSectionsList>
       final events = groupedEvents[i];
       final title = getMonthWithDistantYear(events.first.startDate.toLocal());
 
-      sections.add(EventSection(title: title, events: events));
+      // Reuse measured positions until the new layout arrives. Appending a
+      // page must not briefly switch the pinned month back to the first one.
+      final previous = _sections.elementAtOrNull(i);
+      sections.add(
+        EventSection(
+          title: title,
+          events: events,
+          start: previous?.events.first.id == events.first.id
+              ? previous!.start
+              : double.infinity,
+        ),
+      );
     }
 
+    if (sections.isNotEmpty) sections.first.start = 0;
     return sections;
   }
 
@@ -205,66 +273,63 @@ class _EventsSectionsListState extends State<EventsSectionsList>
   }
 }
 
-class _MonthHeader extends StatefulWidget {
-  final String title;
-  final int month;
-  final double pinnedInset;
+class _PinnedMonth extends StatelessWidget {
+  final List<EventSection> sections;
+  final ValueNotifier<int> measurements;
+  final ValueNotifier<double> distance;
   final Animation<double> reveal;
 
-  const _MonthHeader({
-    required this.title,
-    required this.month,
-    required this.pinnedInset,
+  const _PinnedMonth({
+    required this.sections,
+    required this.measurements,
+    required this.distance,
     required this.reveal,
   });
 
   @override
-  State<_MonthHeader> createState() => _MonthHeaderState();
-}
-
-class _MonthHeaderState extends State<_MonthHeader> {
-  final _distance = ValueNotifier(0.0);
-
-  @override
-  void dispose() {
-    _distance.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final header = SliverPersistentHeader(
-      pinned: true,
-      delegate: GlassSectionHeaderDelegate(
-        title: widget.title,
-        colorScheme: Theme.of(context).colorScheme,
-        height: _kMonthHeaderHeight,
-        trailing: SizedBox(
-          width: 144,
-          child: AspectRatio(
-            aspectRatio: 540 / 170,
-            child: RideTrail.month(
-              month: widget.month,
-              distance: _distance,
-              reveal: widget.reveal,
-            ),
-          ),
-        ),
-      ),
-    );
-    // Repaint just the illustration. Reuse the glass header and its label
-    // while the list moves, even when a profile banner changes height.
     final position = Scrollable.of(context, axis: Axis.vertical).position;
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final scroll = position.pixels.clamp(0.0, double.infinity);
-        final start = constraints.precedingScrollExtent - widget.pinnedInset;
-        // Preview the bends ahead, converging on the same road position as
-        // the outgoing month at the pinning point. Never assume card heights.
-        final ahead = (start - scroll).clamp(0.0, double.infinity);
-        _distance.value = reduced ? widget.month * 100.0 : scroll + ahead * .58;
-        return header;
+    final scheme = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return ListenableBuilder(
+      listenable: measurements,
+      builder: (context, _) {
+        var current = -1;
+        late Widget header;
+        return SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final scroll = position.pixels.clamp(0.0, double.infinity);
+            distance.value = scroll;
+            final index = sections.lastIndexWhere((s) => s.start <= scroll);
+            if (current == index) return header;
+            current = index;
+            final section = sections[index];
+            final next = sections.elementAtOrNull(index + 1);
+            header = SliverPersistentHeader(
+              pinned: true,
+              delegate: GlassSectionHeaderDelegate(
+                title: section.title,
+                animateTitle: true,
+                colorScheme: scheme,
+                height: _kMonthHeaderHeight,
+                trailing: SizedBox(
+                  width: 144,
+                  child: AspectRatio(
+                    aspectRatio: 540 / 170,
+                    child: RideTrail.month(
+                      month: section.month,
+                      nextMonth: reduced ? null : next?.month,
+                      nextStart: next?.start ?? double.infinity,
+                      distance: distance,
+                      reveal: reveal,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            return header;
+          },
+        );
       },
     );
   }

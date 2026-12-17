@@ -6,17 +6,23 @@ import 'package:material_ui/material_ui.dart';
 /// The decorative switchbacks from the web dashboard. Keep separate from GPS data.
 class RideTrail extends StatelessWidget {
   final int? month;
+  final int? nextMonth;
+  final double nextStart;
   final ValueListenable<double>? distance;
   final Animation<double> reveal;
 
   const RideTrail({super.key})
     : month = null,
+      nextMonth = null,
+      nextStart = double.infinity,
       distance = null,
       reveal = kAlwaysCompleteAnimation;
 
   const RideTrail.month({
     super.key,
     required int this.month,
+    required this.nextMonth,
+    required this.nextStart,
     required ValueListenable<double> this.distance,
     required this.reveal,
   }) : assert(month >= 1 && month <= 12);
@@ -32,6 +38,9 @@ class RideTrail extends StatelessWidget {
             painter: MonthTrailPainter(
               scheme: scheme,
               month: month,
+              nextMonth: nextMonth,
+              nextStart: nextStart,
+              reduced: MediaQuery.disableAnimationsOf(context),
               distance: distance!,
               reveal: reveal,
             ),

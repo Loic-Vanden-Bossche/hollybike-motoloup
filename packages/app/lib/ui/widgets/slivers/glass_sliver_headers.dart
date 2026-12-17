@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
   final String title;
+  final bool animateTitle;
   final ColorScheme colorScheme;
   final String? badgeText;
   final Widget? trailing;
@@ -13,6 +14,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
 
   const GlassSectionHeaderDelegate({
     required this.title,
+    this.animateTitle = false,
     required this.colorScheme,
     this.badgeText,
     this.trailing,
@@ -41,6 +43,18 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
           final radius = lerpDouble(0, 50, t)!;
           final blur = lerpDouble(0, 20, t)!;
 
+          final label = Text(
+            title,
+            key: ValueKey(title),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              letterSpacing: 0.3,
+              color: colorScheme.onPrimary.withValues(
+                alpha: lerpDouble(0.65, 0.75, t)!,
+              ),
+            ),
+          );
           return Padding(
             padding: EdgeInsets.symmetric(
               horizontal: horizontalMargin,
@@ -79,18 +93,28 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                         flex: MediaQuery.textScalerOf(context).scale(14) > 20
                             ? 3
                             : 1,
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(
-                                letterSpacing: 0.3,
-                                color: colorScheme.onPrimary.withValues(
-                                  alpha: lerpDouble(0.65, 0.75, t)!,
+                        child:
+                            animateTitle &&
+                                !MediaQuery.disableAnimationsOf(context)
+                            ? AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 190),
+                                switchInCurve: const Interval(
+                                  .35,
+                                  1,
+                                  curve: Curves.easeOutCubic,
                                 ),
-                              ),
-                        ),
+                                switchOutCurve: const Interval(
+                                  .65,
+                                  1,
+                                  curve: Curves.easeIn,
+                                ),
+                                layoutBuilder: (current, previous) => Stack(
+                                  alignment: Alignment.centerLeft,
+                                  children: [...previous, ?current],
+                                ),
+                                child: label,
+                              )
+                            : label,
                       ),
                       if (trailing != null)
                         Flexible(
@@ -148,6 +172,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(covariant GlassSectionHeaderDelegate oldDelegate) {
     return oldDelegate.title != title ||
+        oldDelegate.animateTitle != animateTitle ||
         oldDelegate.badgeText != badgeText ||
         oldDelegate.trailing != trailing ||
         oldDelegate.colorScheme != colorScheme ||

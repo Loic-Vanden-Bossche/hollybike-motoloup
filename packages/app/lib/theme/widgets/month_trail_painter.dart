@@ -10,12 +10,27 @@ class MonthTrailPainter extends CustomPainter {
   MonthTrailPainter({
     required this.scheme,
     required this.month,
+    required this.nextMonth,
+    required this.nextStart,
+    required this.reduced,
     required this.distance,
     required this.reveal,
-  }) : super(repaint: Listenable.merge([reveal, distance]));
+  }) : super(repaint: reduced ? null : Listenable.merge([reveal, distance]));
 
   final ColorScheme scheme;
   final int month;
+  final int? nextMonth;
+  final double nextStart;
+  final bool reduced;
+  double get _travel => reduced ? month * 100.0 : distance.value;
+
+  // Blend only the scenery. The road and marker keep a single scroll clock.
+  double get blend {
+    if (reduced || nextMonth == null) return 0;
+    final t = (1 - (nextStart - distance.value) / 112).clamp(0.0, 1.0);
+    return Curves.easeInOut.transform(t);
+  }
+
   final ValueListenable<double> distance;
   final Animation<double> reveal;
 
@@ -93,7 +108,9 @@ class MonthTrailPainter extends CustomPainter {
     canvas.clipRect(_frame);
     // Keep the mask local to the illustration, never the text or glass bar.
     canvas.saveLayer(_frame, Paint());
-    _landscape(canvas);
+    final mix = blend;
+    _landscape(canvas, month, 1 - mix);
+    if (mix > 0) _landscape(canvas, nextMonth!, mix);
     _route(canvas, math.max(7, 1.45 * _frame.width / size.width));
     canvas.drawRect(
       _frame,
@@ -105,41 +122,59 @@ class MonthTrailPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _landscape(Canvas canvas) {
+  static final _moon = Path.combine(
+    PathOperation.difference,
+    Path()..addOval(Rect.fromCircle(center: const Offset(153, 38), radius: 21)),
+    Path()..addOval(Rect.fromCircle(center: const Offset(162, 30), radius: 18)),
+  );
+
+  void _landscape(Canvas canvas, int month, double opacity) {
+    if (opacity == 0) return;
     final winter = month == 12 || month <= 2;
     final summer = month >= 6 && month <= 8;
     final autumn = month >= 9 && month <= 11;
     final accent = switch (month) {
-      12 || 1 || 2 => HollyTheme.scheduled(scheme.brightness),
-      3 || 4 || 5 => scheme.secondary,
-      6 || 7 || 8 => const Color(0xffe6a133),
-      _ => scheme.copper,
+      1 => HollyTheme.scheduled(scheme.brightness),
+      2 => const Color(0xff84cedd),
+      3 => scheme.secondary,
+      4 => const Color(0xffdc899f),
+      5 => const Color(0xff81bf71),
+      6 => const Color(0xffd3be54),
+      7 => const Color(0xffe6a133),
+      8 => const Color(0xffed8351),
+      9 => scheme.copper,
+      10 => const Color(0xffc96346),
+      11 => HollyTheme.gallery(scheme.brightness),
+      _ => const Color(0xffa3ccdd),
     };
     // Distant ridges move more slowly than the trees and the road.
     final offset = month * 157.0;
-    final ridge = (offset + distance.value * .16) % _frame.width;
-    final trees = (offset + distance.value * .39) % _frame.width;
+    final ridge = (offset + _travel * .16) % _frame.width;
+    final trees = (offset + _travel * .39) % _frame.width;
     final paint = Paint();
     final sky = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [accent.withValues(alpha: .36), accent.withValues(alpha: 0)],
+      colors: [
+        accent.withValues(alpha: opacity * .36),
+        accent.withValues(alpha: 0),
+      ],
     ).createShader(_frame);
     final ground = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [
-        scheme.secondary.withValues(alpha: .24),
+        scheme.secondary.withValues(alpha: opacity * .24),
         scheme.secondary.withValues(alpha: 0),
       ],
     ).createShader(const Rect.fromLTWH(0, 65, 540, 125));
 
     if (month == 12 || month == 1) {
       // Snow in December, a starry sky in January.
-      paint.color = scheme.onPrimary.withValues(alpha: .43);
+      paint.color = scheme.onPrimary.withValues(alpha: opacity * .43);
       for (var i = 0; i < 10; i++) {
-        final x = (i * 197 - distance.value * .25) % _frame.width;
-        final y = (i * 47 + (month == 12 ? distance.value * .14 : 0.0)) % 135;
+        final x = (i * 197 - _travel * .25) % _frame.width;
+        final y = (i * 47 + (month == 12 ? _travel * .14 : 0.0)) % 135;
         canvas.drawCircle(Offset(x, y), i.isEven ? 3 : 4, paint);
       }
     }
@@ -148,22 +183,19 @@ class MonthTrailPainter extends CustomPainter {
       canvas.save();
       canvas.translate(dx - ridge, 0);
       if (month == 1) {
-        canvas.drawCircle(
-          const Offset(153, 38),
-          21,
-          paint..color = accent.withValues(alpha: .62),
+        canvas.drawPath(
+          _moon,
+          paint..color = accent.withValues(alpha: opacity * .62),
         );
-        canvas.drawCircle(
-          const Offset(162, 30),
-          18,
-          paint..blendMode = BlendMode.clear,
-        );
-        paint.blendMode = BlendMode.srcOver;
       } else if (summer || autumn || month == 2) {
         canvas.drawCircle(
-          const Offset(155, 54),
+          Offset(155, switch (month) {
+            7 => 37,
+            8 || 10 => 69,
+            _ => 54,
+          }),
           summer ? 29 : 21,
-          paint..color = scheme.copper.withValues(alpha: .58),
+          paint..color = scheme.copper.withValues(alpha: opacity * .58),
         );
       }
       canvas.drawPath(winter || autumn ? _peaks : _hills, paint..shader = sky);
@@ -171,7 +203,7 @@ class MonthTrailPainter extends CustomPainter {
       if (winter) {
         canvas.drawPath(
           _snow,
-          paint..color = scheme.onPrimary.withValues(alpha: .48),
+          paint..color = scheme.onPrimary.withValues(alpha: opacity * .48),
         );
       }
       canvas.restore();
@@ -188,7 +220,7 @@ class MonthTrailPainter extends CustomPainter {
         canvas.save();
         canvas.translate(x, y);
         canvas.scale(scale);
-        paint.color = scheme.secondary.withValues(alpha: .36);
+        paint.color = scheme.secondary.withValues(alpha: opacity * .36);
         if (winter || summer) {
           canvas.drawPath(_pine, paint);
         } else {
@@ -198,7 +230,7 @@ class MonthTrailPainter extends CustomPainter {
             24,
             paint
               ..color = (month == 4 ? scheme.copper : accent).withValues(
-                alpha: .46,
+                alpha: opacity * .46,
               ),
           );
         }
@@ -210,7 +242,7 @@ class MonthTrailPainter extends CustomPainter {
 
   void _route(Canvas canvas, double stroke) {
     final progress = Curves.easeOutCubic.transform(reveal.value);
-    final travel = distance.value * .86;
+    final travel = _travel * .86;
     final cursor = (travel + 416 * progress) % _period;
     final length = cursor / _period * _metric.length;
     final point = _metric.getTangentForOffset(length)!.position;
@@ -256,6 +288,9 @@ class MonthTrailPainter extends CustomPainter {
   bool shouldRepaint(MonthTrailPainter oldDelegate) =>
       oldDelegate.distance != distance ||
       oldDelegate.month != month ||
+      oldDelegate.nextMonth != nextMonth ||
+      oldDelegate.nextStart != nextStart ||
+      oldDelegate.reduced != reduced ||
       oldDelegate.scheme != scheme ||
       oldDelegate.reveal != reveal;
 }
