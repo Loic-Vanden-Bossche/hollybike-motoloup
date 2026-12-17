@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>HollyBike · Carte</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="maplibre-gl.js"></script>
+  </head>
+  <body>
+    <main id="ride">
+      <div id="map"></div>
+      <div id="replay" hidden><canvas id="window"></canvas></div>
+      <div id="rider" class="rider" aria-hidden="true"></div>
+      <div class="fade"></div>
+      <header>
+        <div class="seg glass" role="group" aria-label="Mode de carte">
+          <button id="overview" aria-pressed="true"><i data-i="route"></i>Tracé</button>
+          <button id="mountain" aria-pressed="false"><i data-i="peak"></i>Immersion</button>
+        </div>
+        <button class="glass round" id="theme" aria-label="Passer en mode clair"><i data-i="sun"></i></button>
+      </header>
+
+      <div hidden id="warning" class="glass">Fond de carte indisponible</div>
+      <div id="loading" class="glass">Chargement de la carte…</div>
+      <div id="controls">
+        <button id="detail" class="glass round" aria-label="Afficher les sources">
+          <i data-i="info"></i>
+        </button>
+        <button id="recenter" class="glass round" aria-label="Recentrer la carte">
+          <i data-i="locate"></i>
+        </button>
+      </div>
+      <section id="panel" class="glass">
+        <div class="head">
+          <div>
+            <div class="kicker"><b></b> RELECTURE DU PARCOURS</div>
+            <h1></h1>
+          </div>
+          <button id="play" class="round" aria-label="Lire le parcours"><i data-i="play"></i></button>
+        </div>
+        <div id="metrics" role="group" aria-label="Mesure affichée">
+          <div id="pill"></div>
+        </div>
+        <button id="more" hidden aria-label="Autres mesures">•••</button>
+        <dialog id="choices" class="glass">
+          <h2>Mesures du trajet</h2>
+          <form method="dialog"><button>Fermer</button></form>
+        </dialog>
+        <div class="stats">
+          <div><i data-i="route"></i><strong id="km">0,0</strong><span id="total"></span></div>
+          <div id="value"><i data-i="peak"></i><strong id="elevation"></strong><span id="unit">m</span></div>
+        </div>
+        <div id="profile">
+          <svg viewBox="0 0 360 52" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="tint" x1="0" x2="0" y1="0" y2="1">
+                <stop stop-color="currentColor" stop-opacity=".33" />
+                <stop offset="1" stop-color="currentColor" stop-opacity=".025" />
+              </linearGradient>
+              <clipPath id="progress"><rect id="crop" width="0" height="52" /></clipPath>
+            </defs>
+            <path class="grid" d="M0 19H360 M0 37H360" />
+            <path id="area" fill="url(#tint)" />
+            <path id="outline" fill="none" stroke-width="1.7" stroke="var(--muted)" stroke-opacity=".6" />
+            <path id="done" fill="none" stroke-width="2.1" clip-path="url(#progress)" />
+            <line id="cursor" y1="0" y2="52" />
+            <circle id="knob" r="4" />
+          </svg>
+          <input id="seek" aria-label="Position sur le parcours" type="range" min="0" max="10000" value="0" />
+        </div>
+        <div class="ends"><span>Départ</span><span>Arrivée</span></div>
+      </section>
+      <footer>
+        <a href="https://openfreemap.org/">OpenFreeMap</a> ·
+        <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Mapzen
+      </footer>
+      <dialog id="credits" class="glass">
+        <h2>À propos de la carte</h2>
+        <p>
+          Le curseur avance à distance constante. La vitesse provient du trajet enregistré. La pente est
+          estimée à partir des altitudes. Faites glisser le profil pour explorer le parcours.
+        </p>
+        <p>Carte MapLibre GL JS · OpenFreeMap © OpenMapTiles · données © contributeurs OpenStreetMap.</p>
+        <p>
+          Terrain Tiles, Mapzen via AWS. Europe terrain data produced using Copernicus data and information
+          funded by the European Union – EU-DEM layers. Global GMTED2010 and SRTM terrain data courtesy of the
+          U.S. Geological Survey.
+        </p>
+        <form method="dialog"><button>Fermer</button></form>
+      </dialog>
+    </main>
+    <script src="event.js"></script>
+    <script src="motion.js"></script>
+  </body>
+</html>

@@ -6,6 +6,7 @@ import 'dart:developer';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -50,6 +51,7 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
   static const _trackBuilder = JourneyTrackBuilder();
 
   bool _mapLoading = true;
+  bool _native = !RideMap.supported;
   bool _mapError = false;
   MapboxMap? _map;
   PointAnnotationManager? _cursorAnnotationManager;
@@ -64,6 +66,47 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_native) {
+      return Scaffold(
+        body: SafeArea(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              MapSurface(
+                transition: ModalRoute.of(context)?.animation,
+                loading: _mapLoading,
+                loadingLabel: 'Chargement du tracé…',
+                child: RideMap(
+                  fileUrl: widget.fileUrl,
+                  title: widget.title,
+                  onReady: () => setState(() => _mapLoading = false),
+                  onFallback: () => setState(() {
+                    _native = true;
+                    _mapLoading = true;
+                  }),
+                ),
+              ),
+              Positioned(
+                left: 10,
+                top: MediaQuery.orientationOf(context) == Orientation.landscape
+                    ? 8
+                    : 16,
+                width: 48,
+                height: 48,
+                child: Semantics(
+                  label: 'Retour',
+                  button: true,
+                  child: TopBarActionIcon(
+                    icon: Icons.arrow_back,
+                    onPressed: () => context.router.maybePop(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Hud(
       appBar: TopBar(
         prefix: TopBarActionIcon(

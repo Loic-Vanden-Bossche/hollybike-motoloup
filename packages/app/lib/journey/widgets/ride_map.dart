@@ -1,0 +1,302 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/image/type/geolocated_event_image.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// One local document for both event maps and recorded journeys.
+/// Flutter owns network access to signed tracks, participant data and photos.
+class RideMap extends StatefulWidget {
+  const RideMap({
+    super.key,
+    required this.fileUrl,
+    required this.title,
+    required this.onReady,
+    required this.onFallback,
+    this.event = false,
+    this.positions,
+    this.images = const [],
+  });
+
+  final String? fileUrl;
+  final String title;
+  final bool event;
+  final UserPositionsBloc? positions;
+  final List<GeolocatedEventImage> images;
+  final VoidCallback onReady;
+  final VoidCallback onFallback;
+
+  static bool get supported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  @override
+  State<RideMap> createState() => RideMapState();
+}
+
+class RideMapState extends State<RideMap> with WidgetsBindingObserver {
+  static const _url =
+      'https://appassets.androidplatform.net/assets/flutter_assets/assets/ride_map/index.html';
+  static const _credits = {
+    'https://openfreemap.org/',
+    'https://openmaptiles.org/',
+    'https://www.openstreetmap.org/copyright',
+  };
+  final _client = http.Client();
+  final _avatars = <int, String>{};
+  InAppWebViewController? _controller;
+  StreamSubscription? _positions;
+  Timer? _timeout;
+  bool _ready = false;
+  bool _started = false;
+  bool _failed = false;
+  bool? _light;
+  int _selection = 0;
+  late final Future<String?> _track;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timeout = Timer(const Duration(seconds: 22), _fallback);
+    _track = _load();
+    _positions = widget.positions?.stream.listen((_) {
+      if (_ready) _send('syncEvent', {'positions': _people()});
+    });
+  }
+
+  Future<String?> _load() async {
+    final url = widget.fileUrl;
+    if (url == null) return '{"points":[],"metrics":[]}';
+    try {
+      final response = await _client
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 200) {
+        return await compute(prepareReplay, response.body);
+      }
+    } catch (_) {
+      // The native renderer can still handle other GeoJSON geometries.
+    }
+    return null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final light = Theme.of(context).brightness == Brightness.light;
+    if (_ready && light != _light) _send('changeTheme', light);
+    _light = light;
+  }
+
+  @override
+  void didUpdateWidget(RideMap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_ready && oldWidget.images != widget.images) {
+      _send('syncEvent', {'photos': _photos()});
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _send('pause', null);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timeout?.cancel();
+    _positions?.cancel();
+    _client.close();
+    _controller = null;
+    super.dispose();
+  }
+
+  void _fallback() {
+    if (!mounted || _failed) return;
+    _failed = true;
+    _timeout?.cancel();
+    widget.onFallback();
+  }
+
+  List<Map<String, Object>> _people() {
+    final bloc = widget.positions;
+    if (bloc == null) return [];
+    final active = bloc.state.userPositions.map((p) => p.userId).toSet();
+    _avatars.removeWhere((id, _) => !active.contains(id));
+    return bloc.state.userPositions.map((p) {
+      final user = bloc.getPositionUser(p);
+      final picture = user is UserLoadSuccessEvent
+          ? bloc.getUserPicture(user)
+          : null;
+      final data = <String, Object>{
+        'id': p.userId,
+        'name': user is UserLoadSuccessEvent ? user.user.username : 'Motard',
+        'point': [p.longitude, p.latitude],
+        'time': p.time.millisecondsSinceEpoch,
+        'speed': p.speed,
+        'hasImage': picture is UserPictureLoadSuccessEvent,
+      };
+      if (picture is UserPictureLoadSuccessEvent) {
+        if (_avatars[p.userId] != picture.picturePath) {
+          _avatars[p.userId] = picture.picturePath;
+          data['image'] = base64Encode(picture.image);
+        }
+      } else {
+        _avatars.remove(p.userId);
+      }
+      return data;
+    }).toList();
+  }
+
+  List<double> _point(GeolocatedEventImage photo) => [
+    photo.position.longitude,
+    photo.position.latitude,
+  ];
+  List<List<double>> _photos() => widget.images.map(_point).toList();
+
+  Future<void> showPhoto(GeolocatedEventImage? photo) async {
+    final selection = ++_selection;
+    if (photo == null) {
+      await _send('showPhoto', null);
+      return;
+    }
+    final point = _point(photo);
+    await _send('showPhoto', {'point': point});
+    try {
+      final response = await _client
+          .get(Uri.parse(photo.url))
+          .timeout(const Duration(seconds: 10));
+      if (!mounted || selection != _selection || response.statusCode != 200) {
+        return;
+      }
+      final codec = await ui.instantiateImageCodec(
+        response.bodyBytes,
+        targetWidth: 160,
+      );
+      try {
+        final frame = await codec.getNextFrame();
+        try {
+          final data = await frame.image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          if (selection == _selection && data != null) {
+            await _send('showPhoto', {
+              'point': point,
+              'image': base64Encode(data.buffer.asUint8List()),
+            });
+          }
+        } finally {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      // Keep the position marker even if the image is unavailable.
+    }
+  }
+
+  Future<void> panPhoto(GeolocatedEventImage photo) =>
+      _send('panPhoto', _point(photo));
+
+  Future<void> _send(String function, Object? data) async {
+    if (!mounted || !_ready || _failed) return;
+    try {
+      await _controller?.evaluateJavascript(
+        source: '$function(${jsonEncode(data)})',
+      );
+    } catch (_) {
+      _fallback();
+    }
+  }
+
+  Future<void> _open(InAppWebViewController controller, WebUri? url) async {
+    if (url.toString() != _url || _started) return;
+    _started = true;
+    final track = await _track;
+    if (!mounted || _failed) return;
+    if (track == null) {
+      _fallback();
+      return;
+    }
+    final options = jsonEncode({
+      'title': widget.title,
+      'day': _light,
+      'reduced': MediaQuery.disableAnimationsOf(context),
+      'event': widget.event
+          ? {'positions': _people(), 'photos': _photos()}
+          : null,
+    });
+    try {
+      final ok = await controller.evaluateJavascript(
+        source: 'openRide($track,$options)',
+      );
+      if (ok != true) {
+        _fallback();
+        return;
+      }
+      while (mounted && !_failed) {
+        final ready = await controller.evaluateJavascript(source: 'ready');
+        if (!mounted || _failed) return;
+        if (ready == true) {
+          _ready = true;
+          _timeout?.cancel();
+          if (widget.event) {
+            _send('syncEvent', {'positions': _people(), 'photos': _photos()});
+          }
+          widget.onReady();
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    } catch (_) {
+      _fallback();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InAppWebView(
+      initialUrlRequest: URLRequest(url: WebUri(_url)),
+      initialSettings: InAppWebViewSettings(
+        webViewAssetLoader: WebViewAssetLoader(
+          pathHandlers: [AssetsPathHandler(path: '/assets/')],
+        ),
+        javaScriptBridgeEnabled: false,
+        allowFileAccess: false,
+        allowContentAccess: false,
+        useShouldOverrideUrlLoading: true,
+        supportZoom: false,
+        transparentBackground: true,
+        disableContextMenu: true,
+      ),
+      gestureRecognizers: {
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
+      shouldOverrideUrlLoading: (_, action) async {
+        final url = action.request.url.toString();
+        if (url == _url) return NavigationActionPolicy.ALLOW;
+        if (_credits.contains(url) && action.hasGesture == true) {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        }
+        return NavigationActionPolicy.CANCEL;
+      },
+      onWebViewCreated: (controller) => _controller = controller,
+      onLoadStop: _open,
+      onReceivedError: (_, request, error) {
+        if (request.isForMainFrame == true) _fallback();
+      },
+      onConsoleMessage: (_, message) {
+        if (message.message == 'ride-context-lost') _fallback();
+      },
+    );
+  }
+}

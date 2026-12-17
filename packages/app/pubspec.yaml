@@ -109,6 +109,7 @@ flutter:
     - assets/images/
     - assets/lottie/
     - assets/images/journey_tools/
+    - assets/ride_map/
 
   fonts:
     - family: Inter

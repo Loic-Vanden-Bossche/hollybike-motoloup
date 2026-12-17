@@ -158,6 +158,7 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
                             ),
                             tabController: widget.tabController,
                             journey: selectedJourney,
+                            title: _selectedStep?.name,
                             showLivePositions: _showLivePositions,
                             controller: _mapController,
                             onMapLoaded: widget.onMapLoaded,
