@@ -13,6 +13,7 @@ import {
 	useCallback, useEffect, useMemo, useState,
 } from "preact/hooks";
 import { useUser } from "./user/useUser.tsx";
+import { EUserScope } from "./types/EUserScope.ts";
 import { TOnboarding } from "./types/TOnboarding.ts";
 import { api } from "./utils/useApi.ts";
 import {
@@ -43,7 +44,7 @@ export function Root() {
 	);
 
 	const refreshOnboarding = useCallback(async () => {
-		if (user?.id === undefined || user?.association?.id === undefined) {
+		if (user?.id === undefined || user?.association?.id === undefined || user.scope === EUserScope.User) {
 			setOnboarding(undefined);
 			return;
 		}
@@ -56,7 +57,11 @@ export function Root() {
 			setOnboarding(undefined);
 		}
 		setOnboardingLoading(false);
-	}, [user?.id, user?.association?.id]);
+	}, [
+		user?.id,
+		user?.association?.id,
+		user?.scope,
+	]);
 
 	useEffect(() => {
 		refreshOnboarding();

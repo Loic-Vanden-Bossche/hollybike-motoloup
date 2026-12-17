@@ -27,14 +27,19 @@ export async function browserScenario(origin, dir, account) {
   }
   const click = async pattern => cli('click', await find(pattern))
   const fill = async (pattern, text) => cli('fill', await find(pattern), text)
+  const signIn = async (email, password) => {
+    await fill(/textbox "E-mail"/, email)
+    await fill(/textbox "Mot de passe"/, password)
+    await click(/button "Se connecter"/)
+  }
   try {
     await cli('open', origin + '/privacy-policy', '--browser=chrome')
     await click(/link "Supprimer mon compte"/)
     assert.match(await cli('snapshot'), /login\?redirect=%2Faccount%2Fdelete/)
     await cli('goto', origin + '/login')
-    await fill(/textbox "votre@email.fr"/, 'admin1@hollybike.chbrx.com')
-    await fill(/textbox "Votre mot de passe"/, 'test')
-    await click(/button "Se connecter"/)
+    await signIn('admin1@hollybike.chbrx.com', 'test')
+    // The dashboard briefly shows the same button before redirecting to the profile.
+    await cli('run-code', "async page => { await page.waitForURL('**/users/*') }")
     await click(/button "Continuer: Personnaliser/)
     await click(/button "Continuer: Creer/)
     await click(/button "Créer une invitation"/)
@@ -69,14 +74,13 @@ export async function browserScenario(origin, dir, account) {
     await cli('close')
     await cli('open', origin + '/privacy-policy', '--browser=chrome')
     await click(/link "Supprimer mon compte"/)
-    await fill(/textbox "votre@email.fr"/, account.email)
-    await fill(/textbox "Votre mot de passe"/, account.password)
-    await click(/button "Se connecter"/)
+    await signIn(account.email, account.password)
     await click(/checkbox "Je comprends/)
     await fill(/textbox "SUPPRIMER"/, 'SUPPRIMER')
     await click(/button "Supprimer mon compte"/)
     await click(/button "Confirmer la suppression"/)
     await find(/button "Se connecter"/)
+    assert.match(await cli('console', 'error'), /Errors: 0/)
     console.log('PASS Chrome: account deletion')
     console.log('PASS Chrome: privacy, sign-in, onboarding, invitation, moderation, events and journeys')
   } finally {
