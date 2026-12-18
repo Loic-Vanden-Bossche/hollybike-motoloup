@@ -9,21 +9,20 @@ module "frontend" {
 module "backend" {
   source = "./backend"
 
-  namespace                         = kubernetes_namespace_v1.hollybike.metadata[0].name
-  image                             = lower(var.backend_image)
-  domain                            = "${var.backend_subdomain}.${var.base_domain}"
-  database_url                      = module.database.url
-  database_username                 = var.database_username
-  database_password                 = var.database_password
-  mapbox_public_access_token_secret = var.mapbox_public_access_token_secret
-  security_audience                 = "${var.frontend_subdomain}.${var.base_domain}"
-  security_realm                    = var.security_realm
-  security_secret                   = var.security_secret
-  firebase_admin_credentials_json   = var.firebase_admin_credentials_json
-  storage_s3_bucket_name            = var.storage_s3_bucket_name
-  storage_s3_password               = var.storage_s3_password
-  storage_s3_url                    = module.s3.url
-  storage_s3_username               = var.storage_s3_username
+  namespace                       = kubernetes_namespace_v1.hollybike.metadata[0].name
+  image                           = lower(var.backend_image)
+  domain                          = "${var.backend_subdomain}.${var.base_domain}"
+  database_url                    = module.database.url
+  database_username               = var.database_username
+  database_password               = var.database_password
+  security_audience               = "${var.frontend_subdomain}.${var.base_domain}"
+  security_realm                  = var.security_realm
+  security_secret                 = var.security_secret
+  firebase_admin_credentials_json = var.firebase_admin_credentials_json
+  storage_s3_bucket_name          = var.storage_s3_bucket_name
+  storage_s3_password             = var.storage_s3_password
+  storage_s3_url                  = module.s3.url
+  storage_s3_username             = var.storage_s3_username
 }
 
 module "database" {

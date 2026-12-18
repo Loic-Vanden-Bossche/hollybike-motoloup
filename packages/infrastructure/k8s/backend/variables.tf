@@ -26,11 +26,6 @@ variable "database_password" {
   sensitive   = true
 }
 
-variable "mapbox_public_access_token_secret" {
-  description = "Mapbox public access token secret"
-  type        = string
-  sensitive   = true
-}
 
 variable "security_audience" {
   description = "Security audience"

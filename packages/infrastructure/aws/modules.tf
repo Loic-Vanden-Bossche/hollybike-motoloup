@@ -48,7 +48,6 @@ module "backend" {
   smtp_sender            = "noreply@${var.domain_name}"
   smtp_username          = var.backend_smtp_username
   smtp_password          = var.backend_smtp_password
-  mapbox_public_token    = var.backend_mapbox_public_token
 }
 
 module "domain" {

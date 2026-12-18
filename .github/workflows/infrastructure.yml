@@ -79,7 +79,6 @@ jobs:
       # Required by the root module, unused by the two deployment targets.
       TF_VAR_storage_s3_username: ""
       TF_VAR_storage_s3_password: ""
-      TF_VAR_mapbox_public_access_token_secret: ""
       TF_VAR_database_username: ""
       TF_VAR_database_password: ""
       TF_VAR_security_secret: ""

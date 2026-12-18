@@ -60,7 +60,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	val eventParticipationService = EventParticipationService(db, eventService, notificationService)
 	val imageMetadataService = ImageMetadataService()
 	val eventImageService = EventImageService(db, eventService, storageService, imageMetadataService, positionService)
-	val journeyService = JourneyService(db, associationService, storageService, conf.mapBox)
+	val journeyService = JourneyService(db, associationService, storageService)
 	val profileService = ProfileService(db)
 	val userEventPositionService = UserEventPositionService(db, CoroutineScope(Dispatchers.Default), storageService)
 	val expenseService = ExpenseService(db, eventService, storageService)
@@ -92,6 +92,3 @@ fun Application.api(storageService: StorageService, db: Database) {
 		ConfController(this, false)
 	}
 }
-
-
-

@@ -4,7 +4,6 @@
 */
 package hollybike.api.services.journey
 
-import hollybike.api.ConfMapBox
 import hollybike.api.exceptions.AssociationNotFound
 import hollybike.api.exceptions.NotAllowedException
 import hollybike.api.repository.*
@@ -16,14 +15,10 @@ import hollybike.api.utils.search.Filter
 import hollybike.api.utils.search.FilterMode
 import hollybike.api.utils.search.SearchParam
 import hollybike.api.utils.search.applyParam
-import io.ktor.client.*
-import io.ktor.client.engine.cio.*
-import io.ktor.client.plugins.logging.*
-import io.ktor.client.request.*
-import io.ktor.client.statement.readRawBytes
-import io.ktor.http.*
 import kotlin.time.Clock
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.dao.load
 import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -37,14 +32,7 @@ class JourneyService(
 	private val db: Database,
 	private val associationService: AssociationService,
 	private val storageService: StorageService,
-	private val conf: ConfMapBox,
 ) {
-	var client: HttpClient = HttpClient(CIO) {
-		install(Logging) {
-			level = LogLevel.INFO
-		}
-	}
-
 	private fun authorizeGet(caller: User, target: Journey): Boolean = when (caller.scope) {
 		EUserScope.Root -> true
 		EUserScope.Admin -> caller.association.id == target.association.id
@@ -158,28 +146,18 @@ class JourneyService(
 
 	private suspend fun addPreviewImage(geoJson: GeoJson, journey: Journey): Result<Unit> {
 		try {
-			val imageBytes = generateUrlFromGeoJson(geoJson).getOrElse {
-				return Result.failure(it)
-			}
-
-			val uuid = UUID.randomUUID().toString()
-			val path = "j/${journey.id}/p-$uuid"
-
-			try {
-				journey.previewImage?.let {
-					storageService.delete(it)
-				}
-			} catch (e: Exception) {
-				e.printStackTrace()
-			}
-
+			val imageBytes = withContext(Dispatchers.Default) { JourneyPreview.render(geoJson) }
+			val path = "j/${journey.id}/p-${UUID.randomUUID()}"
+			val previous = journey.previewImage
 			storageService.store(imageBytes, path, "image/png")
-
 			transaction(db) {
 				journey.previewImage = path
 			}
-
+			// Keep the previous preview available until the new one has been published.
+			previous?.let { storageService.delete(it) }
 			return Result.success(Unit)
+		} catch (e: CancellationException) {
+			throw e
 		} catch (e: Exception) {
 			return Result.failure(e)
 		}
@@ -219,89 +197,4 @@ class JourneyService(
 		}
 		return journey
 	}
-
-	private suspend fun generateUrlFromGeoJson(geoJson: GeoJson): Result<ByteArray> {
-		fun encodeBoundingBox(bbox: List<Double>): String {
-			require(bbox.size == 4) { "Bounding box must contain 4 elements: [minX, minY, maxX, maxY]" }
-
-			val encodedBbox = bbox.joinToString(",")
-			return "[$encodedBbox]"
-		}
-
-		fun buildStaticImageUrl(
-			simplifiedGeoJson: GeoJson,
-			token: String
-		): String {
-			val bboxURL = encodeBoundingBox(simplifiedGeoJson.getBoundingBox(withoutElevation = true))
-			return URLBuilder().apply {
-				protocol = URLProtocol.HTTPS
-				host = "api.mapbox.com"
-				path(
-					"styles",
-					"v1",
-					"mapbox",
-					"dark-v11",
-					"static",
-					"geojson(${simplifiedGeoJson.toJson()})",
-					bboxURL,
-					"500x300"
-				)
-				parameters.append("padding", "50,50,50,50")
-				parameters.append("access_token", token)
-			}.buildString()
-		}
-
-		val token = conf.publicAccessTokenSecret ?: run {
-			return Result.failure(Exception("Mapbox public access token not found"))
-		}
-		val maxStaticUrlLength = 8192
-
-		val baseGeoJson = geoJson
-			.clean()
-			.keepLargestCoordinateElement()
-			.updateGeoJsonProperties(
-				"stroke",
-				JsonPrimitive("#94e2d5")
-			)
-
-		val simplifyLevels = listOf(7000, 5500, 4200, 3200, 2400, 1800, 1300, 900)
-		var lastFailureStatus: HttpStatusCode? = null
-		var shortestCandidateLength = Int.MAX_VALUE
-
-		for (maxChars in simplifyLevels) {
-			val simplifiedGeoJson = baseGeoJson
-				.simplifyToUrlSafe(maxChars)
-				.roundCoordinatePrecision(6)
-
-			val urlString = buildStaticImageUrl(simplifiedGeoJson, token)
-			shortestCandidateLength = minOf(shortestCandidateLength, urlString.length)
-			if (urlString.length > maxStaticUrlLength) {
-				continue
-			}
-
-			val response = client.get(urlString)
-			if (response.status == HttpStatusCode.OK) {
-				return Result.success(response.readRawBytes())
-			}
-
-			lastFailureStatus = response.status
-			if (response.status != HttpStatusCode.RequestURITooLong) {
-				return Result.failure(Exception("Failed to generate image from GeoJson (${response.status})"))
-			}
-		}
-
-		return Result.failure(
-			Exception(
-				"Failed to generate image from GeoJson. " +
-					"Shortest generated URL length=$shortestCandidateLength, max allowed=$maxStaticUrlLength, " +
-					"last status=${lastFailureStatus ?: "none"}"
-			)
-		)
-	}
 }
-
-
-
-
-
-

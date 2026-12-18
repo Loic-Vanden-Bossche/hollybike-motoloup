@@ -33,7 +33,6 @@ resource "aws_iam_role_policy" "ecs_backend_task_execution_ssm_role_policy" {
           aws_ssm_parameter.backend_security_cf_key_pair_id.arn,
           aws_ssm_parameter.backend_storage_bucket_name.arn,
           aws_ssm_parameter.backend_storage_bucket_region.arn,
-          aws_ssm_parameter.backend_mapbox_public_token.arn,
           aws_ssm_parameter.backend_smtp_url.arn,
           aws_ssm_parameter.backend_smtp_port.arn,
           aws_ssm_parameter.backend_smtp_sender.arn,

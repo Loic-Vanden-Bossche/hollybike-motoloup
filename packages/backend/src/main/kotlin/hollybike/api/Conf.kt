@@ -22,7 +22,6 @@ data class Conf(
 	val security: ConfSecurity,
 	val smtp: ConfSMTP? = null,
 	val storage: ConfStorage = ConfStorage(),
-	val mapBox: ConfMapBox = ConfMapBox(),
 	val firebase: ConfFirebase = ConfFirebase(),
 )
 
@@ -70,12 +69,6 @@ data class ConfStorage(
 	val ftpUsername: String? = null,
 	val ftpPassword: String? = null,
 	val ftpDirectory: String? = null
-)
-
-@Suppress("UnsafeOptInUsageError")
-@Serializable
-data class ConfMapBox(
-	val publicAccessTokenSecret: String? = null,
 )
 
 @Suppress("UnsafeOptInUsageError")
@@ -139,9 +132,6 @@ private fun parseEnvConf() = Conf(
 		System.getenv("STORAGE_FTP_PASSWORD"),
 		System.getenv("STORAGE_FTP_DIRECTORY"),
 	),
-	ConfMapBox(
-		System.getenv("MAPBOX_PUBLIC_ACCESS_TOKEN_SECRET")
-	),
 	ConfFirebase(
 		System.getenv("FIREBASE_ADMIN_CREDENTIALS_JSON"),
 	),
@@ -163,6 +153,3 @@ private fun parseEnvSMTPConv(): ConfSMTP? = try {
 	println("SMTP Port not integer")
 	null
 }
-
-
-

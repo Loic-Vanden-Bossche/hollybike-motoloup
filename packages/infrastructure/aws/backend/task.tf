@@ -58,10 +58,6 @@ resource "aws_ecs_task_definition" "default" {
           valueFrom : aws_ssm_parameter.backend_storage_bucket_region.arn
         },
         {
-          name : "MAPBOX_PUBLIC_ACCESS_TOKEN_SECRET",
-          valueFrom : aws_ssm_parameter.backend_mapbox_public_token.arn
-        },
-        {
           name : "SMTP_URL",
           valueFrom : aws_ssm_parameter.backend_smtp_url.arn
         },
@@ -110,4 +106,3 @@ resource "aws_ecs_task_definition" "default" {
     }
   ])
 }
-

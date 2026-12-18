@@ -4,6 +4,7 @@
 */
 package hollybike.api.types.journey
 
+import hollybike.api.json
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -88,6 +89,4 @@ object StringOrIntSerializer: JsonTransformingSerializer<String>(String.serializ
 		}
 }
 
-
-
-
+fun GeoJson.toJson(): String = json.encodeToString(this)

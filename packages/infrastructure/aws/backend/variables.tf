@@ -117,8 +117,3 @@ variable "smtp_password" {
   type        = string
   description = "The password of the SMTP server"
 }
-
-variable "mapbox_public_token" {
-  type        = string
-  description = "The public token for Mapbox"
-}

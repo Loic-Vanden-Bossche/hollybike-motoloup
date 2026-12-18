@@ -70,34 +70,6 @@ fun GeoJson.getCoordinateDump(): List<GeoJsonCoordinates> {
 	}
 }
 
-private fun GeoJson.countCoordinates(): Int {
-	return getCoordinateDump().size
-}
-
-fun GeoJson.keepLargestCoordinateElement(): GeoJson {
-	return when (this) {
-		is FeatureCollection -> {
-			val largestFeature = features.maxByOrNull { it.countCoordinates() }
-			if (largestFeature != null) {
-				this.copy(features = listOf(largestFeature))
-			} else {
-				this
-			}
-		}
-
-		is GeometryCollection -> {
-			val largestGeometry = geometries.maxByOrNull { it.countCoordinates() }
-			if (largestGeometry != null) {
-				this.copy(geometries = listOf(largestGeometry))
-			} else {
-				this
-			}
-		}
-
-		else -> this
-	}
-}
-
 private val GeoJson.isBboxElevated: Boolean
 	get() = bbox?.size == 6
 
@@ -259,5 +231,3 @@ fun Double.round(n: Int): Double {
 	val factor = 10.0.pow(n)
 	return round(this * factor) / factor
 }
-
-
