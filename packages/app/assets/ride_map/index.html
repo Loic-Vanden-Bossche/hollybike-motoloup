@@ -17,6 +17,8 @@
   <body>
     <main id="ride">
       <div id="map"></div>
+      <canvas hidden id="preview"></canvas>
+      <div hidden id="reliefStatus" class="glass" role="status"></div>
       <div id="replay" hidden><canvas id="window"></canvas></div>
       <div id="rider" class="rider" aria-hidden="true"></div>
       <div class="fade"></div>
@@ -28,7 +30,7 @@
       <header>
         <div class="seg glass" role="group" aria-label="Mode de carte">
           <button id="overview" aria-pressed="true"><i data-i="route"></i>Tracé</button>
-          <button id="mountain" aria-pressed="false"><i data-i="peak"></i>Immersion</button>
+          <button id="mountain" aria-pressed="false"><i data-i="peak"></i>Immersion 3D</button>
         </div>
         <button class="glass round" id="theme" aria-label="Passer en mode clair"><i data-i="sun"></i></button>
       </header>
@@ -137,6 +139,7 @@
     <script src="cartography.js"></script>
     <script src="event.js"></script>
     <script src="replay_timeline.js"></script>
+    <script src="terrain.js"></script>
     <script src="motion.js"></script>
     <script src="memories.js"></script>
   </body>

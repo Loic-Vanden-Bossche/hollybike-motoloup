@@ -119,6 +119,10 @@ button:active {
   border: 1px solid transparent;
   letter-spacing: -0.25px;
 }
+#mountain {
+  flex-grow: 1.45;
+  white-space: nowrap;
+}
 .seg button[aria-pressed='true'] {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 32%, transparent);
@@ -525,11 +529,40 @@ header {
 [hidden] {
   display: none !important;
 }
-#map {
-  transform-origin: 0 0;
+#preview {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: .6;
+}
+#reliefStatus {
+  z-index: 2;
 }
 #replay {
-  background: transparent;
+  --sky: #0a2337;
+  --sun: #fff3cd;
+  --dawn: #efad7d;
+  --haze: #869496;
+  --glow: #ffd095bd;
+  background:
+    radial-gradient(circle at 27% 16%, var(--sun) 0 10px, transparent 11px),
+    radial-gradient(ellipse 78% 20% at 27% 16%, var(--glow), transparent),
+    linear-gradient(var(--sky), var(--dawn) 21%, var(--haze) 33%);
+}
+.day #replay {
+  --sky: #4399c6;
+  --sun: white;
+  --dawn: #ffedc8;
+  --haze: #cfe3e0;
+  --glow: #ffecad99;
+}
+#replay .pin {
+  position: absolute;
+  top: -16px;
+  left: -16px;
+}
+#ride.immersive .fade {
+  background: linear-gradient(var(--base), transparent 11%, transparent 65%, var(--base));
 }
 .head > div {
   min-width: 0;
@@ -575,6 +608,7 @@ h1 {
 #choices form button {
   color: var(--accent);
 }
+#reliefStatus,
 #warning {
   position: absolute;
   top: 75px;

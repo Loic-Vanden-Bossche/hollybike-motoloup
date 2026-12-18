@@ -14,7 +14,8 @@ const iconPaths = {
   moon: '<path d="M20 14a9 9 0 0 1-10-11A9 9 0 1 0 20 14Z"/>',
   locate:
     '<circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/>',
-  photo: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 4-6 5 7"/>',
+  photo:
+    '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 4-6 5 7"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/>',
   arrow: '<path fill="currentColor" d="m12 3 8 18-8-4-8 4 8-18Z"/>',
 };
@@ -156,6 +157,7 @@ function metricLook() {
 function changeMetric(next) {
   if (metric === next || !ready) return;
   const prev = shape.slice();
+  const previousMetric = metric;
   cancelAnimationFrame(morphFrame);
   metric = next;
   metricLook();
@@ -169,19 +171,22 @@ function changeMetric(next) {
   }
   // Keep the precise old chart & line when a second switch interrupts a fade.
   const origin = time();
-  const ctx = ghost.getContext('2d', { willReadFrequently: true });
-  ctx.clearRect(0, 0, ghost.width, ghost.height);
-  ctx.drawImage(trail, 0, 0);
-  ghost.style.opacity = 1;
-  trail.style.opacity = 0;
-  redraw();
+  if (!relief) {
+    const ctx = ghost.getContext('2d', { willReadFrequently: true });
+    ctx.clearRect(0, 0, ghost.width, ghost.height);
+    ctx.drawImage(trail, 0, 0);
+  }
+  redraw(previousMetric);
   function tween() {
     const t = ease(clamp((time() - origin) / 340));
     graph(goal.map((v, i) => mix(prev[i], v, t)));
-    trail.style.opacity = t;
-    ghost.style.opacity = 1 - t;
-
-    if (!playing) drawScene();
+    if (relief) {
+      transition = t;
+      if (!playing) drawScene();
+    } else {
+      trail.style.opacity = t;
+      ghost.style.opacity = 1 - t;
+    }
     if (t < 1) morphFrame = requestAnimationFrame(tween);
   }
   tween();
@@ -219,8 +224,6 @@ let trail,
   colors = [],
   painted = 0,
   lastPoint,
-  dx = 0,
-  dy = 0,
   cx = 0,
   cy = 0,
   ratio = 1;
@@ -231,6 +234,11 @@ function addLayer() {
   return el;
 }
 function projectRoute() {
+  if (relief) {
+    xy = pts.map(onPlane);
+    lastPoint = onPlane(sample(fraction));
+    return;
+  }
   const m = $('map');
   ratio = map.getPixelRatio();
   const width = Math.round(m.clientWidth * ratio);
@@ -244,8 +252,25 @@ function projectRoute() {
   xy = pts.map((p) => map.project([p[0], p[1]]));
   redraw();
 }
-function redraw() {
+let transition = 1;
+function redraw(previousMetric = metric) {
   if (!xy.length) return;
+  if (relief) {
+    if (!captured) return;
+    const strip = document.createElement('canvas');
+    strip.width = N + 1;
+    strip.height = 2;
+    const ctx = strip.getContext('2d');
+    [previousMetric, metric].forEach((index, row) => {
+      const ramp = (day ? dayColors : routeColors)[spec[index].palette];
+      curves[index].forEach((value, i) => {
+        ctx.fillStyle = ramp[$('value').hidden ? 1 : Math.round(((48 - value) * 4) / 42)];
+        ctx.fillRect(i, row, 1, 1);
+      });
+    });
+    renderer.palette(strip);
+    return;
+  }
   const palette = (day ? dayColors : routeColors)[spec[metric].palette];
   colors = pts.map((p) =>
     eventView || $('value').hidden
@@ -301,15 +326,24 @@ function extend() {
   painted = distance;
 }
 
-// In immersion the vector map covers the whole route plus a viewport margin.
-// Composite the visible window, keeping the camera and tile requests still.
-const rad = (18 * Math.PI) / 180,
-  C = Math.cos(rad),
-  S = Math.sin(rad);
-let scale = 1,
-  aim,
-  limits;
+// MapLibre paints a stationary, north-up texture. The mesh and route are
+// uploaded only once per framing. Each animation frame changes uniforms.
+let renderer,
+  terrain,
+  view,
+  viewport,
+  flight,
+  heading,
+  pitch,
+  zoom = 1;
+let pending,
+  captured = false,
+  statusTimer,
+  terrainKey,
+  flyIn;
 const onPlane = (p) => map.project(p.slice(0, 2));
+const screen = (p) => (view ? view.project(p) : p);
+
 function immersionGestures() {
   const drag = new Map();
   const gap = () => {
@@ -325,89 +359,110 @@ function immersionGestures() {
   };
   surface.onpointermove = (e) => {
     const old = drag.get(e.pointerId);
-    if (!old) return;
-    if (drag.size === 2) {
-      const before = gap();
-      drag.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      scale = clamp((scale * gap()) / before, 1.14, 2.4);
-    } else {
-      const x = (e.clientX - old.x) / scale,
-        y = (e.clientY - old.y) / (0.85 * scale);
-      drag.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      aim = {
-        x: clamp(aim.x - C * x - S * y, limits.left, limits.right),
-        y: clamp(aim.y + S * x - C * y, limits.top, limits.bottom),
-      };
+    if (!old || !captured) return;
+    const before = drag.size === 2 ? gap() : 0;
+    drag.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (before) zoom *= gap() / before;
+    else {
+      heading += (e.clientX - old.x) * 0.009;
+      zoom *= Math.exp((e.clientY - old.y) * 0.004);
     }
-    translate();
+    zoom = clamp(zoom, 0.8, 2.4);
     rider();
   };
   surface.onlostpointercapture = (e) => drag.delete(e.pointerId);
-}
-function translate() {
-  const a = C * scale,
-    b = S * scale * 0.85,
-    c = -S * scale,
-    d = C * scale * 0.85;
-  dx = cx - a * aim.x - c * aim.y;
-  dy = cy - b * aim.x - d * aim.y;
-  if (!captured) $('map').style.transform = 'matrix(' + [a, b, c, d, dx, dy].join(',') + ')';
-}
-// Keep the vector layer visible until the GPU has finished the last tile.
-// Reading WebGL back synchronously for each tile would block the UI thread.
-const ground = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-let captured = false,
-  snapshotVersion = 0;
-function refreshBackground() {
-  const version = ++snapshotVersion;
-  if (!relief) return;
-  map.once('idle', () => {
-    if (version !== snapshotVersion || !relief) return;
-    const gl = map.getCanvas().getContext('webgl2');
-    if (!gl) return;
-    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    if (!fence) return;
-    gl.flush();
-    function check() {
-      if (version !== snapshotVersion || !relief || gl.isContextLost()) {
-        gl.deleteSync(fence);
-        return;
-      }
-      const result = gl.clientWaitSync(fence, 0, 0);
-      if (result === gl.TIMEOUT_EXPIRED) {
-        requestAnimationFrame(check);
-        return;
-      }
-      gl.deleteSync(fence);
-      if (result !== gl.WAIT_FAILED) capture();
-    }
-    requestAnimationFrame(check);
+  $('window').addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    renderer = null;
+    if (relief) unavailable();
   });
 }
-function capture() {
-  const source = map.getCanvas();
-  if (ground.canvas.width !== source.width || ground.canvas.height !== source.height) {
-    ground.canvas.width = source.width;
-    ground.canvas.height = source.height;
+
+function unavailable() {
+  mode(false);
+  $('reliefStatus').textContent = 'Relief indisponible · Carte 2D';
+  $('reliefStatus').hidden = false;
+  statusTimer = setTimeout(() => ($('reliefStatus').hidden = true), 4000);
+}
+
+function refreshBackground() {
+  if (!relief) return;
+  pending?.abort();
+  pending = new AbortController();
+  const { signal } = pending;
+  const timeout = setTimeout(unavailable, 12000);
+  signal.addEventListener('abort', () => clearTimeout(timeout));
+  const size = $('map').clientWidth;
+  const nw = maplibregl.MercatorCoordinate.fromLngLat(map.unproject([0, 0]));
+  const world = 512 * 2 ** map.getZoom();
+  const key = [nw.x, nw.y, size, world].join('/');
+  let painted = false;
+  function show() {
+    if (signal.aborted || !painted || terrainKey !== key) return;
+    clearTimeout(timeout);
+    if (!captured) {
+      renderer.load(terrain, xy, pts);
+      captured = true;
+      if (playing && !reduced) flyIn = { start: time(), offset: -0.24, pitch: 0.68, zoom: 0.82 };
+      redraw();
+      follow();
+      $('reliefStatus').hidden = $('preview').hidden = true;
+      $('preview').width = 0;
+      $('ride').classList.add('immersive');
+      $('replay').hidden = false;
+      $('rider').hidden = false;
+      if (playing) {
+        cancelAnimationFrame(raf);
+        last = time();
+        raf = requestAnimationFrame(frame);
+      }
+      if (!reduced) $('replay').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
+    }
+    rider();
   }
-  ground.drawImage(source, 0, 0);
-  captured = true;
-  drawScene();
-  $('window').hidden = false;
-  $('map').style.visibility = 'hidden';
+  function capture() {
+    if (signal.aborted) return;
+    try {
+      renderer.background(map.getCanvas());
+      painted = true;
+      show();
+    } catch {
+      unavailable();
+    }
+  }
+  try {
+    renderer ??= RideTerrain.create($('window'));
+    if (key !== terrainKey) {
+      RideTerrain.heights(
+        {
+          nw,
+          world,
+          width: size,
+          height: size,
+          latitude: map.getCenter().lat,
+          template: map.getStyle().sources.shading.tiles[0],
+        },
+        signal,
+      )
+        .then((grid) => {
+          if (signal.aborted) return;
+          terrain = grid;
+          flight = RideTerrain.flight(grid, (f) => onPlane(sample(f)));
+          terrainKey = key;
+          show();
+        })
+        .catch(() => {
+          if (!signal.aborted) unavailable();
+        });
+    }
+    map.once('idle', capture);
+    signal.addEventListener('abort', () => map.off('idle', capture));
+    map.triggerRepaint();
+  } catch {
+    unavailable();
+  }
 }
-let surface,
-  dpr = 1;
-function sizeScene(w, h) {
-  const canvas = $('window');
-  dpr = Math.min(1.5, devicePixelRatio, Math.sqrt(650000 / (w * h)));
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  surface = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-}
-function screen(p) {
-  return relief ? { x: dx + scale * (C * p.x - S * p.y), y: dy + scale * 0.85 * (S * p.x + C * p.y) } : p;
-}
+
 const pins = [];
 // Rasterize each endpoint once. Both the free camera and the moving canvas
 // use the same markers, at a constant size regardless of the zoom.
@@ -444,58 +499,55 @@ function routePin(finish) {
   }
   return canvas;
 }
-// Composite just the visible window. The cached tiles remain in Mercator
-// coordinates so the route, other riders and anchors share one transform.
+// If playback stays below 24 fps, reduce only the moving surface.
+// DOM markers, controls and the paused view retain their full resolution.
+let slowFrames = 0;
+function sizeScene() {
+  const { width, height } = viewport;
+  const density = Math.min(1.7, devicePixelRatio, Math.sqrt(680000 / (width * height)));
+  const scale = playing && slowFrames >= 8 ? density * 0.74 : density;
+  $('window').width = Math.round(width * scale);
+  $('window').height = Math.round(height * scale);
+}
 function drawScene() {
   if (!captured || !relief) return;
-  const s = surface;
-  s.setTransform(
-    dpr * C * scale,
-    dpr * S * 0.85 * scale,
-    -dpr * S * scale,
-    dpr * C * 0.85 * scale,
-    dpr * dx,
-    dpr * dy,
+  const t = flyIn ? ease(clamp((time() - flyIn.start) / 1450)) : 1;
+  const scale = flyIn ? zoom * mix(flyIn.zoom, 1, t) : zoom;
+  const tilt = flyIn ? mix(flyIn.pitch, pitch, t) : pitch;
+  const bearing = flyIn ? heading + flyIn.offset * (1 - t) : heading;
+  view = RideTerrain.camera(
+    terrain,
+    lastPoint,
+    bearing,
+    scale,
+    { x: cx, y: cy },
+    viewport,
+    following ? tilt : null,
   );
-  s.scale(1 / ratio, 1 / ratio);
-  s.drawImage(ground.canvas, 0, 0);
-  const prev = Number(ghost.style.opacity);
-  if (prev > 0) {
-    s.globalAlpha = prev;
-    s.drawImage(ghost, 0, 0);
-  }
-  s.globalAlpha = Number(trail.style.opacity || 1);
-  s.drawImage(trail, 0, 0);
-  s.globalAlpha = 1;
-  s.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (t === 1) flyIn = null;
+  renderer.draw(terrain, view, fraction, day, transition);
   for (const [index, pin] of pins.entries()) {
-    const { x, y } = screen(xy[index ? xy.length - 1 : 0]);
-    s.drawImage(pin, x - 16, y - 16, 32, 32);
+    const point = xy[index ? xy.length - 1 : 0];
+    const p = screen(point);
+    pin.hidden = view.obscured(point) || Math.hypot(p.x - cx, p.y - cy) < 33;
+    pin.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0)';
   }
 }
 function rider() {
-  if (!lastPoint || eventView) return;
-  const proj = onPlane;
-  const h = proj(sample(clamp(fraction - 0.0018))),
-    k = proj(sample(clamp(fraction + 0.0018)));
-  const u = k.x - h.x,
-    v = k.y - h.y;
-  const target =
-    ((relief ? Math.atan2(C * u - S * v, -0.85 * (S * u + C * v)) : Math.atan2(u, -v)) * 180) / Math.PI;
+  if (!lastPoint || eventView || (relief && !captured)) return;
+  drawScene();
+  const h = screen(onPlane(sample(clamp(fraction - 0.0018))));
+  const k = screen(onPlane(sample(clamp(fraction + 0.0018))));
+  const target = (Math.atan2(k.x - h.x, h.y - k.y) * 180) / Math.PI;
   angle =
     playing && angle !== null ? angle + (((((target - angle) % 360) + 540) % 360) - 180) * 0.38 : target;
-  drawScene();
   const { x, y } = screen(lastPoint);
   if (relief) memories.paint(x, y);
   $('rider').style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg)';
 }
 function follow() {
-  if (!relief || !following || !lastPoint) return;
-  // Smooth the camera over hairpins without cutting corners with the marker.
-  const a = onPlane(sample(clamp(fraction - 0.004))),
-    b = onPlane(sample(clamp(fraction + 0.004)));
-  aim = { x: (a.x + lastPoint.x * 2 + b.x) * 0.25, y: (a.y + lastPoint.y * 2 + b.y) * 0.25 };
-  translate();
+  if (!relief || !captured || !following) return;
+  ({ heading, pitch } = flight(fraction));
 }
 let lastNumber = 0;
 function update(f) {
@@ -507,7 +559,8 @@ function update(f) {
     lastNumber = time();
   }
   cursor();
-  extend();
+  if (relief) lastPoint = onPlane(sample(fraction));
+  else extend();
   follow();
   rider();
 }
@@ -526,7 +579,7 @@ function fit() {
   const left = 34,
     right = !eventView && wide ? $('panel').offsetWidth + 28 : 34;
   cx = (w + left - right) / 2;
-  cy = (h + top - bottom) / 2;
+  cy = top + (h - top - bottom) * (relief ? 0.65 : 0.5);
   // Bound memory independently of recording length and display density.
   const host = $('map');
   const bbox = new maplibregl.LngLatBounds();
@@ -536,40 +589,23 @@ function fit() {
     width = w,
     height = h;
   if (relief) {
-    // Size the backing map to the actual route aspect ratio. Reserve a
-    // rotated viewport at both extremities, even on a horizontal journey.
-    const nw = maplibregl.MercatorCoordinate.fromLngLat(bbox.getNorthWest());
-    const se = maplibregl.MercatorCoordinate.fromLngLat(bbox.getSouthEast());
-    const x = se.x - nw.x,
-      y = se.y - nw.y;
-    const zoom = Math.min((w - left - right) / (x || 1e-10), (h - top - bottom) / (y || 1e-10)) * 1.74;
-    const extent = (a, b) => Math.ceil((C * a + S * b) / 1.14) + 4;
-    padding = {
-      left: extent(cx, cy / 0.85),
-      right: extent(w - cx, (h - cy) / 0.85),
-      top: extent(cy / 0.85, w - cx),
-      bottom: extent((h - cy) / 0.85, cx),
-    };
-    width = padding.left + padding.right + Math.max(1, Math.ceil(x * zoom));
-    height = padding.top + padding.bottom + Math.max(1, Math.ceil(y * zoom));
-    limits = {
-      left: padding.left,
-      right: width - padding.right,
-      top: padding.top,
-      bottom: height - padding.bottom,
-    };
-    scale = 1.19;
-    sizeScene(w, h);
+    width = height = 1250;
+    padding = { left: 285, right: 285, top: 285, bottom: 285 };
+    viewport = { width: w, height: h };
+    sizeScene();
+    if (captured) {
+      memories.layout();
+      rider();
+      return;
+    }
   }
-  captured = false;
-  host.style.visibility = 'visible';
-  host.style.transform = '';
-  $('window').hidden = true;
+  if (relief && (map.getPitch() || map.getBearing())) {
+    map.jumpTo({ pitch: 0, bearing: 0 });
+  }
+  host.style.visibility = relief ? 'hidden' : 'visible';
   host.style.width = width + 'px';
   host.style.height = height + 'px';
-  $('replay').hidden = !relief;
-  // The moving window keeps its own lower budget. Supersample the stationary
-  // background once to keep lettering and ridgelines legible after rotation.
+  // Supersample the stationary base once. The moving surface has its own budget.
   const pixelBudget = relief ? 2400000 : 1750000;
   const density = Math.min(
     2,
@@ -589,14 +625,29 @@ function fit() {
 }
 function frame(now) {
   if (!playing) return;
+  if (relief && !captured) return;
   const delta = clamp(now - last, 0, 150);
   last = now;
+  if (relief && slowFrames < 8) {
+    slowFrames = delta > 42 ? slowFrames + 1 : 0;
+    if (slowFrames === 8) sizeScene();
+  }
   update(fraction + delta / (relief ? memories.duration() : 24000));
   if (fraction >= 1) pause();
   else raf = requestAnimationFrame(frame);
 }
 function pause() {
+  if (flyIn && view) {
+    heading = Math.atan2(view.forward[0], -view.forward[1]);
+    pitch = Math.asin(view.sin);
+    flyIn = null;
+  }
   playing = false;
+  if (slowFrames >= 8 && captured && renderer) {
+    sizeScene();
+    drawScene();
+  }
+  slowFrames = 0;
   cancelAnimationFrame(raf);
   $('ride').classList.remove('playing');
   $('play').innerHTML = icon('play');
@@ -613,28 +664,75 @@ function ui() {
   metricLook();
 }
 function mode(next) {
-  if (!ready) return;
+  if (!ready || eventView || next === relief || !pts.length) return;
   const resume = playing;
   pause();
-  trail.hidden = ghost.hidden = false;
+  cancelAnimationFrame(morphFrame);
+  graph(curves[metric]);
+  transition = 1;
+  trail.style.opacity = 1;
+  ghost.style.opacity = 0;
+  clearTimeout(statusTimer);
+  pending?.abort();
   relief = next;
+  captured = false;
+  view = heading = null;
+  zoom = 1;
+  $('replay').hidden = true;
+  $('ride').classList.remove('immersive');
+  trail.hidden = ghost.hidden = $('rider').hidden = next;
+  const preview = $('preview');
+  preview.hidden = $('reliefStatus').hidden = !next;
+  if (next) {
+    $('reliefStatus').textContent = 'Chargement du relief…';
+    preview.width = $('ride').clientWidth;
+    preview.height = $('ride').clientHeight;
+    const ctx = preview.getContext('2d');
+    ctx.drawImage(map.getCanvas(), 0, 0, preview.width, preview.height);
+    ctx.drawImage(trail, 0, 0, preview.width, preview.height);
+  } else preview.width = 0;
+  // Text would warp on steep slopes. The shaders supply the route, tint
+  // and hillshade from the same elevation grid used for the camera.
+  for (const layer of rideLayers(day)) {
+    // Reserve saturated blue as a water mask in the offscreen texture.
+    if (layer.id === 'lake')
+      map.setPaintProperty('lake', 'fill-color', next ? '#0000ff' : layer.paint['fill-color']);
+    if (
+      layer.type === 'symbol' ||
+      layer.source === 'route' ||
+      layer.source === 'shading' ||
+      ['water-grain', 'shallows', 'shore'].includes(layer.id)
+    ) {
+      map.setLayoutProperty(layer.id, 'visibility', next ? 'none' : 'visible');
+    }
+  }
   memories.mode(next);
   ui();
   fit();
-  if (!reduced) $('map').animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
-  if (resume) start();
+  if (resume && !playing) start();
 }
 function start() {
   if (!ready) return;
   if (playing) return pause();
   cancelAnimationFrame(raf);
+  following = true;
   if (fraction === 1) update(0);
+  if (captured && !reduced && view) {
+    const planned = flight(fraction);
+    const delta = heading - planned.heading;
+    flyIn = {
+      start: time(),
+      offset: Math.atan2(Math.sin(delta), Math.cos(delta)),
+      pitch: Math.asin(view.sin),
+      zoom: 1,
+    };
+  }
   playing = true;
   last = time();
   $('ride').classList.add('playing');
   $('play').innerHTML = icon('pause');
   $('play').setAttribute('aria-label', 'Mettre en pause');
-  raf = requestAnimationFrame(frame);
+  if (!relief || captured) raf = requestAnimationFrame(frame);
 }
 
 function changeTheme(light) {
@@ -642,14 +740,15 @@ function changeTheme(light) {
   const previous = rideLayers(day);
   day = light;
   ui();
-  refreshBackground();
   for (const [i, layer] of rideLayers(day).entries()) {
+    if (relief && layer.id === 'lake') continue;
     for (const [key, value] of Object.entries(layer.paint ?? {})) {
       if (JSON.stringify(value) !== JSON.stringify(previous[i].paint[key])) {
         map.setPaintProperty(layer.id, key, value);
       }
     }
   }
+  refreshBackground();
   redraw();
   rider();
 }
@@ -705,7 +804,11 @@ function openRide(track, options) {
   if (pts.length) {
     for (const [index, point] of [pts[0], pts.at(-1)].entries()) {
       const pin = routePin(index === 1);
-      pins.push(pin);
+      if (!eventView) {
+        const marker = routePin(index === 1);
+        pins.push(marker);
+        $('replay').append(marker);
+      }
       new maplibregl.Marker({ element: pin }).setLngLat(point.slice(0, 2)).addTo(map);
     }
   }
@@ -791,22 +894,27 @@ function openRide(track, options) {
     previewing = false;
     pause();
     map.stop();
+    following = true;
     update(e.target.value / 10000);
   };
   $('overview').onclick = () => mode(false);
   $('mountain').onclick = () => {
     if (relief) return;
-    if (previewing && options.memories) {
+    if (previewing && !reduced) {
       cancelAnimationFrame(raf);
       update(0);
     }
     mode(true);
-    if (previewing && options.memories && !reduced) start();
+    if (previewing && relief && !reduced) start();
     previewing = false;
   };
   $('recenter').onclick = () => {
     pause();
-    fit();
+    if (!relief) return fit();
+    following = true;
+    zoom = 1;
+    follow();
+    rider();
   };
   $('theme').onclick = () => changeTheme(!day);
   document.addEventListener('visibilitychange', () => {

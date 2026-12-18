@@ -1,0 +1,581 @@
+// The replay camera uses the same north-up Mercator pixels as the vector map.
+// Elevations are metres until the mesh is built. Keep the rider, route ribbon
+// and companions on the same triangles, including between DEM samples.
+const RideTerrain = (() => {
+  const rad = Math.PI / 180;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const tileSize = 256;
+  const circumference = 40075016.686;
+
+  function coverage(nw, width, height, world) {
+    // Limit both network use and decoded image memory for very long routes.
+    for (let z = 12; z >= 0; z--) {
+      const n = 2 ** z;
+      const left = Math.floor(nw.x * n),
+        top = Math.floor(nw.y * n);
+      const cols = Math.ceil((nw.x + width / world) * n) - left;
+      const rows = Math.ceil((nw.y + height / world) * n) - top;
+      if (cols * rows <= 16) return { z, left, top, cols, rows };
+    }
+  }
+
+  async function heights({ nw, width, height, world, latitude, template }, signal) {
+    const { z, left, top, cols, rows } = coverage(nw, width, height, world);
+    const n = 2 ** z;
+    const canvas = document.createElement('canvas');
+    canvas.width = cols * tileSize;
+    canvas.height = rows * tileSize;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const jobs = [];
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const x = (((left + col) % n) + n) % n,
+          y = clamp(top + row, 0, n - 1);
+        jobs.push(async () => {
+          const url = template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+          const response = await fetch(url, { signal });
+          if (!response.ok) throw Error('Terrain tile unavailable');
+          const image = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
+          ctx.drawImage(image, col * tileSize, row * tileSize);
+          image.close();
+        });
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(4, jobs.length) }, async () => {
+        while (jobs.length && !signal.aborted) await jobs.shift()();
+      }),
+    );
+    if (signal.aborted) return;
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const metresPerPixel = (circumference * Math.cos(latitude * rad)) / world;
+    const texel = (n * tileSize) / world;
+    const x0 = (nw.x * n - left) * tileSize - 0.5;
+    const y0 = (nw.y * n - top) * tileSize - 0.5;
+    const stride = canvas.width;
+    function altitude(i) {
+      return (pixels[4 * i] * 256 + pixels[4 * i + 1] + pixels[4 * i + 2] / 256 - 32768) / metresPerPixel;
+    }
+    function read(x, y) {
+      const u = clamp(x0 + x * texel, 0, stride - 1.001);
+      const v = clamp(y0 + y * texel, 0, canvas.height - 1.001);
+      const i = Math.floor(u) + Math.floor(v) * stride;
+      return mix(
+        mix(altitude(i), altitude(i + 1), u % 1),
+        mix(altitude(i + stride), altitude(i + stride + 1), u % 1),
+        v % 1,
+      );
+    }
+    const step = Math.max(1 / texel, Math.max(width, height) / 288);
+    const grid = mesh(width, height, Math.ceil(width / step), Math.ceil(height / step), read);
+    grid.metresPerPixel = metresPerPixel;
+    return grid;
+  }
+
+  function mesh(width, height, cols, rows, read) {
+    const dx = width / cols,
+      dy = height / rows;
+    const stride = cols + 1;
+    const vertices = new Float32Array(stride * (rows + 1) * 5);
+    const indices = new Uint32Array(cols * rows * 6);
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const x = i * dx,
+          y = j * dy;
+        const k = j * stride + i;
+        vertices[5 * k] = x;
+        vertices[5 * k + 1] = y;
+        vertices[5 * k + 2] = read(x, y);
+        vertices[5 * k + 3] = (read(x + dx, y) - read(x - dx, y)) / (2 * dx);
+        vertices[5 * k + 4] = (read(x, y + dy) - read(x, y - dy)) / (2 * dy);
+      }
+    }
+
+    // Group contiguous indices into small patches so that a camera near
+    // either end of the ride can skip most of the terrain behind it.
+    const patches = [];
+    let at = 0;
+    for (let y = 0; y < rows; y += 16) {
+      for (let x = 0; x < cols; x += 16) {
+        const right = Math.min(x + 16, cols),
+          bottom = Math.min(y + 16, rows);
+        const first = at;
+        let low = Infinity,
+          high = -Infinity;
+        for (let j = y; j <= bottom; j++) {
+          for (let i = x; i <= right; i++) {
+            const k = j * stride + i;
+            low = Math.min(low, vertices[k * 5 + 2]);
+            high = Math.max(high, vertices[k * 5 + 2]);
+            if (i === right || j === bottom) continue;
+            indices.set([k, k + stride, k + 1, k + 1, k + stride, k + stride + 1], at);
+            at += 6;
+          }
+        }
+        patches.push({
+          x: ((x + right) * dx) / 2,
+          y: ((y + bottom) * dy) / 2,
+          radius: Math.hypot((right - x) * dx, (bottom - y) * dy) / 2,
+          low,
+          high,
+          first,
+          end: at,
+        });
+      }
+    }
+    function elevation(x, y) {
+      const u = clamp(x / dx, 0, cols),
+        v = clamp(y / dy, 0, rows);
+      const i = Math.min(cols - 1, Math.floor(u)),
+        j = Math.min(rows - 1, Math.floor(v));
+      const a = u - i,
+        b = v - j;
+      const offset = (j * stride + i) * 5 + 2;
+      const bl = vertices[offset + stride * 5],
+        tr = vertices[offset + 5];
+      return a + b <= 1
+        ? (1 - a - b) * vertices[offset] + a * tr + b * bl
+        : (a + b - 1) * vertices[offset + stride * 5 + 5] + (1 - b) * tr + (1 - a) * bl;
+    }
+    return { vertices, indices, patches, elevation, width, height };
+  }
+
+  const exaggeration = 1.9;
+  const distance = (grid) => Math.min(grid.width, grid.height) * 0.18;
+  // Check the line of sight from the rider back to the camera. Measure
+  // densely near the rider where even a small ridge can block the view.
+  function clearance(grid, aim, heading) {
+    const dx = Math.sin(heading),
+      dy = -Math.cos(heading);
+    const z = grid.elevation(aim.x, aim.y);
+    const range = distance(grid) / 0.8;
+    let slope = 0;
+    for (let i = 1; i <= 96; i++) {
+      const d = range * (i / 96) ** 1.5;
+      const rise = grid.elevation(aim.x - d * dx, aim.y - d * dy) - z;
+      slope = Math.max(slope, (rise * exaggeration) / d);
+    }
+    return Math.min(71 * rad, Math.atan2(1, slope + 0.12));
+  }
+
+  // Plan the entire flight once. Unwrap headings before smoothing so a
+  // hairpin through north never causes a full spin. The two pitch passes
+  // start climbing before a ridge and ease the descent on the other side.
+  function flight(grid, sample) {
+    const n = 1000;
+    const points = Array.from({ length: n + 1 }, (_, i) => sample(i / n));
+    let heading = [];
+    for (let i = 0; i <= n; i++) {
+      const a = points[Math.max(0, i - 10)],
+        b = points[Math.min(i + 22, n)];
+      const target = Math.atan2(b.x - a.x, a.y - b.y);
+      const prev = heading[i - 1] ?? target;
+      const turn = Math.atan2(Math.sin(target - prev), Math.cos(target - prev));
+      heading.push(prev + turn);
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      heading = heading.map((_, i) => {
+        let sum = 0;
+        for (let j = -18; j <= 18; j++) sum += heading[clamp(i + j, 0, n)];
+        return sum / 37;
+      });
+    }
+    // Limit angular velocity through tight switchbacks.
+    for (let i = n - 1; i >= 0; i--) {
+      const next = heading[i + 1];
+      heading[i] = clamp(heading[i], next - 0.056, next + 0.056);
+    }
+    const pitch = points.map((aim, i) => clearance(grid, aim, heading[i]));
+    for (let i = 1; i <= n; i++) pitch[i] = Math.min(pitch[i], pitch[i - 1] + 0.011);
+    for (let i = n - 1; i >= 0; i--) pitch[i] = Math.min(pitch[i], pitch[i + 1] + 0.011);
+    return (fraction) => {
+      const x = fraction * n,
+        i = Math.min(n - 1, Math.floor(x));
+      return {
+        heading: mix(heading[i], heading[i + 1], x - i),
+        pitch: mix(pitch[i], pitch[i + 1], x - i),
+      };
+    };
+  }
+
+  // Perspective projection in map pixels. Pitch is measured from the vertical.
+  function camera(grid, aim, heading, zoom, focus, viewport, pitch) {
+    const forward = [Math.sin(heading), -Math.cos(heading)];
+    const { width, height, elevation } = grid;
+    const span = Math.min(width, height);
+    const range = distance(grid) / zoom;
+    const focal = Math.max(viewport.width * 0.72, viewport.height * 0.64);
+    const z = elevation(aim.x, aim.y);
+    pitch = Math.min(pitch ?? Infinity, clearance(grid, aim, heading));
+    const sin = Math.sin(pitch),
+      cos = Math.cos(pitch);
+    function visible(patch) {
+      const x = patch.x - aim.x,
+        y = patch.y - aim.y;
+      const ahead = x * forward[0] + y * forward[1] + patch.radius;
+      const depth = range + ahead * sin - (patch.low - z) * exaggeration * cos;
+      if (depth <= 0) return false;
+      const side = y * forward[0] - x * forward[1];
+      const edge = side < 0 ? focus.x : viewport.width - focus.x;
+      if ((Math.abs(side) - patch.radius) * focal > depth * edge) return false;
+      const down = -ahead * cos - (patch.high - z) * exaggeration * sin;
+      return down * focal <= depth * (viewport.height - focus.y);
+    }
+    function obscured(point) {
+      const x = aim.x - range * sin * forward[0],
+        y = aim.y - range * sin * forward[1];
+      const h = z + (range * cos) / exaggeration;
+      const end = elevation(point.x, point.y);
+      for (let i = 1; i < 80; i++) {
+        const t = i / 80;
+        if (elevation(mix(x, point.x, t), mix(y, point.y, t)) > mix(h, end, t) + span * 0.001) return true;
+      }
+      return false;
+    }
+    function project(point) {
+      const x = point.x - aim.x,
+        y = point.y - aim.y;
+      const up = (elevation(point.x, point.y) - z) * exaggeration;
+      const ahead = x * forward[0] + y * forward[1];
+      const depth = range + ahead * sin - up * cos;
+      if (depth <= 0) return { x: -1000, y: -1000 };
+      return {
+        x: focus.x + ((y * forward[0] - x * forward[1]) * focal) / depth,
+        y: focus.y - ((ahead * cos + up * sin) * focal) / depth,
+      };
+    }
+    return {
+      project,
+      obscured,
+      visible,
+      forward,
+      center: [aim.x, aim.y, z],
+      sin,
+      cos,
+      focal,
+      range,
+      exaggeration,
+      focus,
+      viewport,
+    };
+  }
+
+  // One camera for the terrain and the metric-coloured route.
+  const transform = `
+    uniform vec3 center;
+    uniform vec2 forward, tilt, focus, viewport;
+    uniform float focal, range, exaggeration;
+    vec4 project(vec3 position) {
+      vec3 delta = position - center;
+      float along = dot(delta.xy, forward);
+      float up = delta.z * exaggeration;
+      float depth = range + along * tilt.x - up * tilt.y;
+      vec2 offset = vec2(dot(delta.xy, vec2(-forward.y, forward.x)), -along * tilt.y - up * tilt.x);
+      vec2 ndc = 2. * (focus * depth + offset * focal) / viewport - depth;
+      return vec4(ndc.x, -ndc.y, depth - range * .04, depth);
+    }`;
+  const landVertex = `
+    layout(location=0) in vec3 position;
+    layout(location=1) in vec2 slope;
+    uniform vec2 bounds;
+    out vec2 uv;
+    out float light, distanceToEye, altitude;
+    void main() {
+      gl_Position = project(position);
+      uv = position.xy / bounds;
+      altitude = position.z;
+      distanceToEye = gl_Position.w;
+      vec3 normal = normalize(vec3(-slope * 1.8, 1.));
+      light = dot(normal, normalize(vec3(-.72, -.55, .53))) - .5;
+    }`;
+  const landFragment = `
+    uniform sampler2D basemap, grain;
+    uniform float span, metresPerPixel, screenWidth;
+    uniform bool day;
+    in vec2 uv;
+    in float light, distanceToEye, altitude;
+    out vec4 color;
+    void main() {
+      vec3 map = texture(basemap, uv).rgb;
+      // Saturated blue is reserved by the offscreen map for lakes.
+      float water = smoothstep(.22,.82,map.b - max(map.r, map.g));
+      float height = altitude * metresPerPixel;
+      float high = smoothstep(200., 1550., height);
+      vec3 base = day ? vec3(.91,.93,.90) : vec3(.075,.137,.2);
+      vec3 pine = day ? vec3(.33,.64,.50) : vec3(.045,.29,.26);
+      vec3 valley = day ? vec3(.73,.84,.72) : vec3(.06,.19,.22);
+      vec3 tint = mix(valley, pine, smoothstep(0., 850., height));
+      tint = mix(tint, vec3(.56,.59,.53), smoothstep(1150., 2200., height));
+      map = mix(map, base, smoothstep(.14,.46,map.b-max(map.r,map.g)));
+      float land = 1.-smoothstep(.035,.18,length(map-base));
+      vec3 terrain = map + (tint-base) * land;
+
+      // Fine topographic bands fade where subpixel contours would shimmer.
+      float level = height / 150.;
+      float pixel = max(.001, fwidth(level));
+      float contour = abs(fract(level + .5)-.5) / pixel;
+      float band = (1.-smoothstep(.0,1.1,contour)) * (1.-smoothstep(.13,.5,pixel));
+      float detail = texture(grain, uv*23.).r - .5;
+      float fleck = texture(grain, uv*7.).r - .5;
+      terrain += ((day ? -.075 : .048) * band + .15*detail + .105*fleck) * land;
+      terrain *= 1. + min(0., light) * (day ? .73 : .86);
+      vec3 sun = mix(vec3(1.,.51,.19), vec3(1.,.84,.55), high);
+      float face = smoothstep(.05,.56,light + .14*high + .10*fleck);
+      terrain = mix(terrain, sun, face * (.51+.34*high));
+      terrain = mix(terrain, vec3(.94,.95,.94) * (.8+.35*light), smoothstep(1950.,2800.,height));
+
+      float depth = distanceToEye/span;
+      float x = gl_FragCoord.x / screenWidth - .27;
+      float glow = 1./(1.+6.*x*x);
+      float glint = glow*glow*glow;
+      float ripple = texture(grain,uv*vec2(9.,37.)).r;
+      vec3 blue = day ? vec3(.1,.57,.63) : vec3(.01,.29,.40);
+      vec3 surface = mix(blue,vec3(.39,.80,.78),smoothstep(.09,.31,depth));
+      surface += .11*(ripple-.5) + .065*fleck;
+      surface += vec3(1.,.64,.27)*glint*(.32+.65*smoothstep(.57,.98,ripple+.25*detail));
+      terrain = mix(terrain,surface,water);
+
+      float edge = min(min(uv.x, 1.-uv.x), min(uv.y, 1.-uv.y));
+      float haze = max(smoothstep(.13, .80, depth), 1.-smoothstep(.0, .08, edge));
+      vec3 air = mix(day ? vec3(.70,.81,.82) : vec3(.32,.44,.54), vec3(1.,.73,.46),glow*.84);
+      terrain += vec3(1.,.5,.20)*glow*.16*smoothstep(.11,.35,depth);
+      color = vec4(mix(terrain, air, haze), 1.);
+    }`;
+  // A rounded capsule per GPS segment avoids both gaps and inverted joins
+  // on hairpins. Render all casings before the cores so short steps overlap.
+  const lineVertex = `
+    layout(location=0) in vec4 a;
+    layout(location=1) in vec4 b;
+    uniform bool outline;
+    flat out vec2 progress;
+    flat out float span, radius;
+    out vec2 uv;
+    void main() {
+      vec4 p = project(a.xyz), q = project(b.xyz);
+      if (min(p.w, q.w) < range * .018) {
+        gl_Position = vec4(2.,2.,2.,1.);
+        return;
+      }
+      vec2 start = p.xy / p.w, finish = q.xy / q.w;
+      vec2 axis = (finish - start) * viewport * .5;
+      span = length(axis);
+      axis = span > .001 ? axis / span : vec2(1., 0.);
+      float scale = clamp(2. * range / (p.w + q.w), .45, 1.55);
+      radius = (outline ? 4.65 : 3.05) * scale;
+      float extent = radius + .8;
+      bool end = gl_VertexID % 4 >= 2;
+      vec2 offset = vec2(end ? extent : -extent, gl_VertexID % 2 == 0 ? extent : -extent);
+      uv = vec2(end ? span : 0., 0.) + offset;
+      vec2 xy = (end ? finish : start) + 2. * mat2(axis, vec2(-axis.y, axis.x)) * offset / viewport;
+      // Slight depth bias for the edges that straddle a slope.
+      gl_Position = vec4(xy, (end ? q.z / q.w : p.z / p.w) - .0006 * scale, 1.);
+      progress = vec2(a.w, b.w);
+    }`;
+  const lineFragment = `
+    uniform float fraction, transition;
+    uniform sampler2D palette;
+    uniform bool day, outline;
+    flat in vec2 progress;
+    flat in float span, radius;
+    in vec2 uv;
+    out vec4 color;
+    void main() {
+      float d = length(vec2(uv.x - clamp(uv.x, 0., span), uv.y));
+      float u = mix(progress.x, progress.y, clamp(uv.x / max(.001, span), 0., 1.));
+      vec3 ink = day ? vec3(1., 1., .98) : vec3(.015, .095, .125);
+      vec3 next = day ? vec3(.06,.34,.36) : vec3(.71,.91,.94);
+      vec3 metric = texture(palette, vec2(u, .25 + .5 * transition)).rgb;
+      vec3 fill = u <= fraction ? metric : next;
+      float width = u <= fraction ? radius : radius * .78;
+      color = vec4(outline ? ink : fill, 1. - smoothstep(width-.65, width+.65, d));
+    }`;
+
+  // Subdivide sparse itineraries on the same heightfield as recorded trips.
+  // Limit additional vertices even for tracks with large GPS jumps.
+  function ribbon(grid, xy, points) {
+    const total = points.at(-1)[2] || 1;
+    const vertices = [];
+    const step = Math.min(grid.width, grid.height) / 400;
+    function append(x, y, d) {
+      vertices.push(x, y, grid.elevation(x, y), d / total);
+    }
+    append(xy[0].x, xy[0].y, 0);
+    for (let i = 1; i < xy.length; i++) {
+      const a = xy[i - 1],
+        b = xy[i];
+      const count = Math.min(
+        1 + Math.ceil(12000 / xy.length),
+        Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step)),
+      );
+      for (let j = 1; j <= count; j++) {
+        const t = j / count;
+        append(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(points[i - 1][2], points[i][2], t));
+      }
+    }
+    return new Float32Array(vertices);
+  }
+
+  function program(gl, vertex, fragment) {
+    const pipeline = gl.createProgram();
+    function attach(type, code) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, '#version 300 es\nprecision highp float;\n' + code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(pipeline, shader);
+      gl.deleteShader(shader);
+    }
+    attach(gl.VERTEX_SHADER, transform + vertex);
+    attach(gl.FRAGMENT_SHADER, fragment);
+    gl.linkProgram(pipeline);
+    if (!gl.getProgramParameter(pipeline, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pipeline));
+    const locations = new Map();
+    function uniform(name) {
+      if (!locations.has(name)) locations.set(name, gl.getUniformLocation(pipeline, name));
+      return locations.get(name);
+    }
+    function use(view, day) {
+      gl.useProgram(pipeline);
+      gl.uniform3fv(uniform('center'), view.center);
+      gl.uniform2fv(uniform('forward'), view.forward);
+      gl.uniform2f(uniform('tilt'), view.sin, view.cos);
+      gl.uniform2f(uniform('viewport'), view.viewport.width, view.viewport.height);
+      gl.uniform2f(uniform('focus'), view.focus.x, view.focus.y);
+      gl.uniform1f(uniform('range'), view.range);
+      gl.uniform1f(uniform('focal'), view.focal);
+      gl.uniform1f(uniform('exaggeration'), view.exaggeration);
+      gl.uniform1i(uniform('day'), day);
+    }
+    return { uniform, use };
+  }
+
+  function create(canvas) {
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: false });
+    if (!gl) throw Error('Terrain context unavailable');
+    const land = program(gl, landVertex, landFragment);
+    const line = program(gl, lineVertex, lineFragment);
+    const gridBuffer = gl.createBuffer(),
+      indexBuffer = gl.createBuffer(),
+      pathBuffer = gl.createBuffer();
+    const pathIndices = gl.createBuffer();
+    const base = gl.createTexture(),
+      palette = gl.createTexture();
+    // A repeatable, mipmapped texture keeps surface detail fixed to the
+    // ground through camera turns. No per-frame CPU noise generation.
+    const grain = gl.createTexture();
+    const noise = new Uint8Array(128 * 128);
+    let seed = 37;
+    for (let i = 0; i < noise.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      noise[i] = seed >>> 24;
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, grain);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 128, 128, 0, gl.RED, gl.UNSIGNED_BYTE, noise);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
+    let pathCount;
+    function attribute(index, count, stride, offset) {
+      gl.enableVertexAttribArray(index);
+      gl.vertexAttribPointer(index, count, gl.FLOAT, false, stride * 4, offset * 4);
+    }
+    const ground = gl.createVertexArray(),
+      route = gl.createVertexArray();
+    gl.bindVertexArray(ground);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+    attribute(0, 3, 5, 0);
+    attribute(1, 2, 5, 3);
+    gl.bindVertexArray(route);
+    gl.bindBuffer(gl.ARRAY_BUFFER, pathBuffer);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pathIndices);
+    attribute(0, 4, 8, 0);
+    attribute(1, 4, 8, 4);
+    gl.bindVertexArray(null);
+
+    function load(grid, xy, points) {
+      gl.bindVertexArray(ground);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, grid.indices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, grid.vertices, gl.STATIC_DRAW);
+      const path = ribbon(grid, xy, points);
+      // Batch all segments. Thousands of tiny instances are expensive on
+      // software renderers and some mobile drivers.
+      const segments = path.length / 4 - 1;
+      const vertices = new Float32Array(segments * 32);
+      const indices = new Uint32Array(segments * 6);
+      for (let i = 0; i < segments; i++) {
+        const endpoints = path.subarray(i * 4, i * 4 + 8);
+        for (let j = 0; j < 4; j++) vertices.set(endpoints, i * 32 + j * 8);
+        const k = i * 4;
+        indices.set([k, k + 1, k + 2, k + 2, k + 1, k + 3], i * 6);
+      }
+      pathCount = indices.length;
+      gl.bindVertexArray(route);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pathBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+    }
+    function texture(target, image) {
+      gl.bindTexture(gl.TEXTURE_2D, target);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(
+        gl.TEXTURE_2D,
+        gl.TEXTURE_MIN_FILTER,
+        target === base ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+      );
+      if (target === base) gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    function draw(grid, view, fraction, day, transition) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      land.use(view, day);
+      gl.uniform2f(land.uniform('bounds'), grid.width, grid.height);
+      gl.uniform1f(land.uniform('metresPerPixel'), grid.metresPerPixel);
+      gl.uniform1f(land.uniform('span'), Math.min(grid.width, grid.height));
+      gl.uniform1i(land.uniform('grain'), 1);
+      gl.uniform1f(land.uniform('screenWidth'), canvas.width);
+      gl.bindTexture(gl.TEXTURE_2D, base);
+      gl.bindVertexArray(ground);
+      let first = 0,
+        end = 0;
+      for (const patch of grid.patches) {
+        if (!view.visible(patch)) continue;
+        if (patch.first !== end) {
+          if (end > first) gl.drawElements(gl.TRIANGLES, end - first, gl.UNSIGNED_INT, first * 4);
+          first = patch.first;
+        }
+        end = patch.end;
+      }
+      if (end > first) gl.drawElements(gl.TRIANGLES, end - first, gl.UNSIGNED_INT, first * 4);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      line.use(view, day);
+      gl.uniform1f(line.uniform('fraction'), fraction);
+      gl.uniform1f(line.uniform('transition'), transition);
+      gl.bindTexture(gl.TEXTURE_2D, palette);
+      gl.bindVertexArray(route);
+      gl.depthMask(false);
+      for (const outline of [1, 0]) {
+        gl.uniform1i(line.uniform('outline'), outline);
+        gl.drawElements(gl.TRIANGLES, pathCount, gl.UNSIGNED_INT, 0);
+      }
+      gl.depthMask(true);
+      gl.bindVertexArray(null);
+    }
+    return {
+      load,
+      draw,
+      background: (image) => texture(base, image),
+      palette: (image) => texture(palette, image),
+    };
+  }
+  return { create, heights, mesh, coverage, camera, flight, ribbon };
+})();
+if (typeof module !== 'undefined') module.exports = RideTerrain;

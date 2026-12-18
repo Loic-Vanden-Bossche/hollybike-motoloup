@@ -208,7 +208,12 @@ const memories = (() => {
       const pt = ReplayTimeline.position(person.path, stamp);
       person.marker.hidden = !pt;
       if (!pt) continue;
-      const point = screen(onPlane(pt));
+      const projected = onPlane(pt);
+      if (view?.obscured(projected)) {
+        person.marker.hidden = true;
+        continue;
+      }
+      const point = screen(projected);
       const angle = ReplayTimeline.badgeAngle(point, person.angle ?? -Math.PI / 2, occupied, photoBounds, bounds);
       person.marker.style.transform = 'translate3d(' + point.x + 'px,' + point.y + 'px,0)';
       if (angle !== person.angle) {
