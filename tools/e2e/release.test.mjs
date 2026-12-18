@@ -60,6 +60,27 @@ function shell(script, env = {}) {
   return {code: result.exitCode, output: result.stdout.toString().trim()}
 }
 
+test('plugin download retries switch hosts once and never hide a build failure', () => {
+  const retry = (error, succeedOnMirror = false) => shell(`
+    sleep() { :; }
+    build() {
+      echo "mirror=$HOLLYBIKE_MIRROR_PLUGINS"
+      if [[ "$SUCCEED" == true && "$HOLLYBIKE_MIRROR_PLUGINS" == true ]]; then return 0; fi
+      echo "$ERROR" >&2
+      return 23
+    }
+    source .github/scripts/retry-download.sh build
+  `, {ERROR: error, SUCCEED: String(succeedOnMirror)})
+  const marker = 'could not resolve plugin artifact org.graalvm.buildtools.native:org.graalvm.buildtools.native.gradle.plugin:1.1.21'
+  const recovered = retry(marker, true)
+  expect(recovered.code).toBe(0)
+  expect(recovered.output.match(/mirror=\w+/g)).toEqual(['mirror=false', 'mirror=true'])
+  const failed = retry(marker)
+  expect(failed.code).toBe(23)
+  expect(failed.output.match(/mirror=\w+/g)).toEqual(['mirror=false', 'mirror=true', 'mirror=false'])
+  expect(retry('Compilation failed')).toEqual({code: 23, output: 'mirror=false\nCompilation failed'})
+})
+
 test('only an explicit single-file request at the tip of main passes validation', () => {
   const relay = config('release-request')
   expect(relay.on.push).toEqual({branches: ['main'], paths: ['.github/release-request']})
