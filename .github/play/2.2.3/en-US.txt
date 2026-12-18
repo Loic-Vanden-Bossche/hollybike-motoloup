@@ -1,0 +1,3 @@
+Relive your ride in 3D Immersion. The camera follows the terrain, moves closer on straight roads and pulls back before bends. Tap the chart icon to see detailed stats.
+
+On less powerful phones, turn on Eco mode before or during playback. You’ll still see the terrain in 3D, and the ride will resume where you left off. Your preference is saved on this device.
