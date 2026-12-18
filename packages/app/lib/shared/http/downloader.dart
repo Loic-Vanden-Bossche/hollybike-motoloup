@@ -16,8 +16,10 @@ class Downloader {
     bool authenticate = false,
     Map<String, String> extraHeaders = const {},
   }) async {
-    final currentSession =
-        authenticate ? await authPersistence.currentSession : null;
+    final saved = authenticate ? await authPersistence.currentSession : null;
+    final currentSession = saved == null
+        ? null
+        : await authPersistence.fresh(saved);
 
     if (currentSession == null && authenticate) {
       throw Exception('No session found');
@@ -25,13 +27,9 @@ class Downloader {
 
     final url = authenticate ? '${currentSession!.host}/api$route' : route;
 
-    final headers =
-        authenticate
-            ? {
-              'Authorization': 'Bearer ${currentSession!.token}',
-              ...extraHeaders,
-            }
-            : extraHeaders;
+    final headers = authenticate
+        ? {'Authorization': 'Bearer ${currentSession!.token}', ...extraHeaders}
+        : extraHeaders;
 
     await const MethodChannel('com.hollybike/system').invokeMethod<void>(
       'download',

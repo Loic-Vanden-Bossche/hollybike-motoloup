@@ -71,7 +71,7 @@ class EventJourneyBloc extends Bloc<EventJourneyEvent, EventJourneyState> {
       emit(
         EventJourneyOperationFailure(
           state,
-          errorMessage: 'Le ficher ne semble pas compatible.',
+          errorMessage: 'Import impossible. Vérifiez le fichier et votre connexion.',
         ),
       );
     }

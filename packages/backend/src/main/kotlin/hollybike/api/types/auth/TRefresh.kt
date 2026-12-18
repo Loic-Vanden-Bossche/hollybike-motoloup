@@ -9,7 +9,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TRefresh(
 	val device: String,
-	val token: String
+	val token: String,
+	val requestId: String? = null
 )
 
 

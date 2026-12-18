@@ -115,7 +115,7 @@ test('the isolated dispatch job uses a temporary token and check cannot deploy',
   expect(run('').code).not.toBe(0)
   const validate = release['generate-image-changelog'].steps.find(step => step.name === 'Check release version')
   expect(validate.env.EXPECTED_SHA).toBe('${{ inputs.expected_sha }}')
-  const verify = sha => shell('git() { echo 2.1.4; }\n' + validate.run, {
+  const verify = sha => shell('git() { echo ""; }\n' + validate.run, {
     GITHUB_REF: 'refs/heads/main', VERSION: '2.1.5', EXPECTED_SHA: 'tested', GITHUB_SHA: sha,
   }).code
   expect(verify('tested')).toBe(0)
@@ -146,8 +146,8 @@ test('only the full release may publish to the Play internal track', () => {
 test('release versions must exceed both the Play history and the latest stable tag', () => {
   const script = release['generate-image-changelog'].steps.find(step => step.name === 'Check release version').run
   const verify = (version, latest = '2.1.2', branch = 'main') => shell(
-    'git() { echo "$LATEST"; }\n' + script,
-    {GITHUB_REF: 'refs/heads/' + branch, VERSION: version, LATEST: latest},
+    'git() { if [[ "$1" == tag ]]; then echo "$LATEST"; else echo "$3"; fi; }\n' + script,
+    {GITHUB_REF: 'refs/heads/' + branch, GITHUB_SHA: 'tested', VERSION: version, LATEST: latest},
   ).code
   for (const version of ['2.1.2', '2.1.3', '2.1.4', '2.01.005', '2.1.5/../other']) {
     expect(verify(version)).not.toBe(0)
@@ -157,6 +157,26 @@ test('release versions must exceed both the Play history and the latest stable t
   expect(verify('2.1.8', '2.1.10')).not.toBe(0)
   expect(verify('2.1.10', '2.1.10')).not.toBe(0)
   expect(verify('2.1.10', '2.1.9')).toBe(0)
+})
+
+test('a higher version cannot republish an unchanged packages tree, even after a release request', () => {
+  const script = release['generate-image-changelog'].steps.find(step => step.name === 'Check release version').run
+  const verify = (sha, tree) => shell(`
+    git() {
+      case "$*" in
+        'tag --list') printf '%s\\n' 2.1.8 2.1.9 2.2.0-beta ;;
+        'rev-parse --verify refs/tags/2.1.9:packages'|'rev-parse --verify original:packages') echo old ;;
+        'rev-parse --verify candidate:packages') echo "$TREE" ;;
+        *) return 1 ;;
+      esac
+    }
+    ${script}
+  `, {GITHUB_REF: 'refs/heads/main', VERSION: '2.2.0', GITHUB_SHA: sha, TREE: tree})
+  expect(verify('original', 'old').code).not.toBe(0)
+  expect(verify('candidate', 'old').output).toContain('identiques à la version 2.1.9')
+  expect(verify('candidate', 'old').code).not.toBe(0)
+  expect(verify('unknown', 'old').code).not.toBe(0)
+  expect(verify('candidate', 'new').code).toBe(0)
 })
 
 test('workflow changes during a build block deployment before image publication', () => {

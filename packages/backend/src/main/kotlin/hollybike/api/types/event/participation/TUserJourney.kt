@@ -41,13 +41,19 @@ data class TUserJourney(
 	@SerialName("step_name")
 	val stepName: String? = null,
 	@SerialName("is_better_than")
-	val isBetterThan: Map<String, Double>? = null
+	val isBetterThan: Map<String, Double>? = null,
+	@SerialName("event_id")
+	val eventId: Int? = null,
+	@SerialName("step_id")
+	val stepId: Int? = null
 ) {
 	constructor(
 		journey: UserJourney,
 		isBetterThan: Map<String, Double>?,
 		eventName: String? = null,
-		stepName: String? = null
+		stepName: String? = null,
+		eventId: Int? = null,
+		stepId: Int? = null
 	): this (
 		journey.id.value,
 		journey.journeySigned,
@@ -65,7 +71,9 @@ data class TUserJourney(
 		journey.createdAt,
 		eventName,
 		stepName,
-		isBetterThan
+		isBetterThan,
+		eventId,
+		stepId
 	)
 }
 

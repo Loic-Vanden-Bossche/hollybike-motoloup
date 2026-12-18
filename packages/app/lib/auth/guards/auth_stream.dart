@@ -1,24 +1,22 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hollybike/auth/services/auth_persistence.dart';
-import 'package:hollybike/auth/services/auth_session_repository.dart';
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
 
 class AuthStream extends ChangeNotifier {
-  AuthStream(BuildContext context, {required AuthPersistence authPersistence}) {
-    RepositoryProvider.of<AuthSessionRepository>(
-      context,
-    ).authSessionStream.listen((state) {
-      if (state == null) {
-        notifyListeners();
-      }
-    });
+  late final StreamSubscription<AuthState> _subscription;
 
-    authPersistence.currentSessionExpiredStream.listen((_) {
-      notifyListeners();
+  AuthStream(AuthBloc auth) {
+    var connected = auth.state.authSession != null;
+    _subscription = auth.stream.listen((state) {
+      if (state is AuthDisconnected && connected) notifyListeners();
+      connected = state.authSession != null;
     });
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
   }
 }

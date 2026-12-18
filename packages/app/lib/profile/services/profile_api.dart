@@ -11,6 +11,7 @@ import 'package:hollybike/profile/types/image_path_dto.dart';
 import 'package:hollybike/profile/types/update_password.dart';
 import 'package:hollybike/profile/types/update_profile.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 // ignore: depend_on_referenced_packages
@@ -25,16 +26,18 @@ class ProfileApi {
   ProfileApi({required this.client, required this.authPersistence});
 
   Future<Profile> getProfile(AuthSession profileSession) async {
-    final AuthSession(:host, :token) = profileSession;
     final response = await client.dio.get(
-      "$host/api/users/me",
-      options: Options(headers: {'Authorization': "Bearer $token"}),
+      "${profileSession.host}/api/users/me",
+      options: Options(extra: {AuthInterceptor.sessionKey: profileSession.key}),
     );
     return Profile.fromJson(response.data);
   }
 
-  Future<MinimalUser> getUserById(int userId) async {
-    final response = await client.dio.get("/profiles/$userId");
+  Future<MinimalUser> getUserById(int userId, AuthSession session) async {
+    final response = await client.dio.get(
+      "${session.host}/api/profiles/$userId",
+      options: Options(extra: {AuthInterceptor.sessionKey: session.key}),
+    );
     return MinimalUser.fromJson(response.data);
   }
 
@@ -89,25 +92,13 @@ class ProfileApi {
   }
 
   Future<void> updatePassword(String oldPassword, String newPassword) async {
-    final currentSession = await authPersistence.currentSession;
-
-    if (currentSession == null) {
-      throw Exception("No session found");
-    }
-
-    await Dio(
-      BaseOptions(
-        baseUrl: "${currentSession.host}/api",
-        headers: {'Authorization': "Bearer ${currentSession.token}"},
-      ),
-    ).patch(
+    await client.dio.patch(
       "/users/me",
-      data:
-          UpdatePassword(
-            oldPassword: oldPassword,
-            newPassword: newPassword,
-            newPasswordAgain: newPassword,
-          ).toJson(),
+      data: UpdatePassword(
+        oldPassword: oldPassword,
+        newPassword: newPassword,
+        newPasswordAgain: newPassword,
+      ).toJson(),
     );
   }
 
@@ -120,8 +111,7 @@ class ProfileApi {
       throw Exception("No session found");
     }
 
-    await Dio(
-      BaseOptions(baseUrl: "$apiHost/api"),
-    ).post("/users/password/$email/send");
+    await Dio(BaseOptions(baseUrl: "$apiHost/api"))
+        .post("/users/password/$email/send");
   }
 }

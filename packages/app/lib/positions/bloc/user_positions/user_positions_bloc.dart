@@ -79,7 +79,17 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
       return;
     }
 
-    final stream = await _listenAndSubscribe(currentSession, event.eventId);
+    final Stream<WebsocketMessage> stream;
+    try {
+      stream = await _listenAndSubscribe(currentSession, event.eventId);
+    } catch (_) {
+      if (!emit.isDone) {
+        emit(
+          UserPositionsError(state, 'Positions temporairement indisponibles'),
+        );
+      }
+      return;
+    }
 
     await emit.forEach(
       stream,
@@ -104,10 +114,9 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
           case 'stop-receive-user-position':
             final event = message.data as WebsocketStopReceivePosition;
 
-            final newPositions =
-                state.userPositions
-                    .where((position) => position.userId != event.userId)
-                    .toList();
+            final newPositions = state.userPositions
+                .where((position) => position.userId != event.userId)
+                .toList();
 
             return UserPositionsUpdated(state, newPositions);
           default:
@@ -121,11 +130,10 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
     AuthSession session,
     int eventId,
   ) async {
-    final ws =
-        await WebsocketClient(
-          session: session,
-          authPersistence: authPersistence,
-        ).connect();
+    final ws = await WebsocketClient(
+      session: session,
+      authPersistence: authPersistence,
+    ).connect();
 
     ws.onDisconnect(() {
       log('Websocket Disconnected');
@@ -160,13 +168,13 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
     final currentSession = await authPersistence.currentSession;
     if (currentSession == null) return;
 
+    if (isClosed) return;
     final missingProfiles = userPositions.where(
-      (userPosition) =>
-          !state.usersLoadEvent.any(
-            (loadEvent) =>
-                loadEvent.id == userPosition.userId &&
-                loadEvent.observerSession == currentSession,
-          ),
+      (userPosition) => !state.usersLoadEvent.any(
+        (loadEvent) =>
+            loadEvent.id == userPosition.userId &&
+            loadEvent.observerSession == currentSession,
+      ),
     );
 
     for (var position in missingProfiles) {
@@ -179,6 +187,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
       if (futureOrUser is Future<MinimalUser>) {
         futureOrUser.then(
           (user) {
+            if (isClosed) return;
             add(
               UserLoadSuccessEvent(
                 observerSession: currentSession,
@@ -188,6 +197,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
             );
           },
           onError: (error) {
+            if (isClosed) return;
             add(
               UserLoadErrorEvent(
                 observerSession: currentSession,
@@ -233,6 +243,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
 
     get(Uri.parse(picturePath)).then(
       (response) {
+        if (isClosed) return;
         add(
           UserPictureLoadSuccessEvent(
             picturePath: picturePath,
@@ -241,6 +252,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
         );
       },
       onError: (error) {
+        if (isClosed) return;
         add(UserPictureLoadErrorEvent(picturePath: picturePath, error: error));
       },
     );

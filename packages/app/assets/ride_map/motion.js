@@ -1,5 +1,10 @@
 const $ = (id) => document.getElementById(id);
 const iconPaths = {
+  expand: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
+  group: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2m0-17a4 4 0 0 1 0 8m3 3q3 1 3 6"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
+  prev: '<path d="m15 5-7 7 7 7"/>',
   route:
     '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h7a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h7"/>',
   peak: '<path d="M2 19 10.2 4l4.3 7.8L17 8l5 11H2Zm5-9 3 2 3-2"/>',
@@ -9,6 +14,7 @@ const iconPaths = {
   moon: '<path d="M20 14a9 9 0 0 1-10-11A9 9 0 1 0 20 14Z"/>',
   locate:
     '<circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/>',
+  photo: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 4-6 5 7"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/>',
   arrow: '<path fill="currentColor" d="m12 3 8 18-8-4-8 4 8-18Z"/>',
 };
@@ -31,172 +37,6 @@ let day,
   ready = false,
   reduced,
   eventView;
-const palette = () =>
-  day
-    ? {
-        base: '#e9eee2',
-        wood: '#c9dfcb',
-        town: '#f7f3e8',
-        lake: '#91cadd',
-        river: '#7bbacb',
-        minor: '#fffef8',
-        road: '#faf7ed',
-        major: '#fff5da',
-        edge: '#c2beac',
-        ink: '#26474e',
-        text: '#516661',
-        halo: '#f0f3e8',
-        teal: '#007862',
-        trace: '#f8fffa',
-        next: '#557e83',
-        shadow: '#647f78',
-        light: '#fffceb',
-      }
-    : {
-        base: '#20363b',
-        wood: '#1c403d',
-        town: '#2c424a',
-        lake: '#0a2335',
-        river: '#0c2e41',
-        minor: '#435960',
-        road: '#506973',
-        major: '#738487',
-        edge: '#182e37',
-        ink: '#e2f1e9',
-        text: '#aac2bf',
-        halo: '#12252f',
-        teal: '#56f0ca',
-        trace: '#07222c',
-        next: '#92b6bd',
-        shadow: '#031621',
-        light: '#90c4b5',
-      };
-const data = (points) => ({
-  type: 'Feature',
-  properties: {},
-  geometry: { type: 'LineString', coordinates: points.map((p) => p.slice(0, 2)) },
-});
-const zoomScale = (z10, z14) => ['interpolate', ['linear'], ['zoom'], 10, z10, 14, z14];
-function style() {
-  const c = palette();
-  const dem = {
-    type: 'raster-dem',
-    tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-    tileSize: 256,
-    encoding: 'terrarium',
-    maxzoom: 12,
-  };
-  const vec = (id, type, layer, paint, filter, layout, minzoom = 0) => ({
-    id,
-    type,
-    source: 'land',
-    'source-layer': layer,
-    paint,
-    ...(filter ? { filter } : {}),
-    ...(layout ? { layout } : {}),
-    minzoom,
-  });
-  const is = (...classes) => ['in', 'class', ...classes];
-  const smooth = { 'line-join': 'round', 'line-cap': 'round' };
-  const road = (id, classes, color, width, from) =>
-    vec(
-      id,
-      'line',
-      'transportation',
-      { 'line-color': color, 'line-width': width },
-      is(...classes),
-      smooth,
-      from,
-    );
-  const trace = (id, color, width, opacity = 1, blur = 0) => ({
-    id,
-    source: 'route',
-    type: 'line',
-    layout: smooth,
-    paint: { 'line-width': width, 'line-color': color, 'line-opacity': opacity, 'line-blur': blur },
-  });
-  const place = (id, classes, bold, from) =>
-    vec(
-      id,
-      'symbol',
-      'place',
-      { 'text-color': bold ? c.ink : c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4 },
-      is(...classes),
-      {
-        'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']],
-        'text-font': [bold ? 'Noto Sans Bold' : 'Noto Sans Regular'],
-        'text-size': bold ? zoomScale(13, 17) : zoomScale(10, 14),
-        'text-padding': bold ? 10 : 17,
-        'text-max-width': 10,
-        'symbol-sort-key': ['coalesce', ['get', 'rank'], 9],
-      },
-      from,
-    );
-  return {
-    version: 8,
-    glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources: {
-      land: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
-      shading: dem,
-      route: {
-        type: 'geojson',
-        data: pts.length ? data(pts) : { type: 'FeatureCollection', features: [] },
-        lineMetrics: false,
-        tolerance: 0,
-      },
-    },
-    layers: [
-      { id: 'base', type: 'background', paint: { 'background-color': c.base } },
-      vec('woods', 'fill', 'landcover', { 'fill-color': c.wood }, is('wood', 'forest')),
-      vec('town', 'fill', 'landuse', { 'fill-color': c.town }, is('residential', 'commercial', 'industrial')),
-      {
-        id: 'shadows',
-        source: 'shading',
-        type: 'hillshade',
-        paint: {
-          'hillshade-shadow-color': c.shadow,
-          'hillshade-accent-color': c.shadow,
-          'hillshade-highlight-color': c.light,
-          'hillshade-exaggeration': 0.48,
-          'hillshade-illumination-direction': 320,
-        },
-      },
-      vec(
-        'rivers',
-        'line',
-        'waterway',
-        { 'line-color': c.river, 'line-width': zoomScale(0.7, 2) },
-        is('river', 'canal'),
-      ),
-      vec('lake', 'fill', 'water', { 'fill-color': c.lake }),
-      road('streets', ['minor', 'service', 'residential'], c.minor, zoomScale(0.3, 1.8), 11),
-      road('roads', ['secondary', 'tertiary'], c.road, zoomScale(0.75, 3.8), 8),
-      road('mainedge', ['primary', 'trunk', 'motorway'], c.edge, zoomScale(2.6, 7), 7),
-      road('main', ['primary', 'trunk', 'motorway'], c.major, zoomScale(1.3, 5.3), 7),
-      vec('buildings', 'fill', 'building', { 'fill-color': c.edge, 'fill-opacity': 0.45 }, null, null, 14),
-      vec(
-        'waterName',
-        'symbol',
-        'water_name',
-        { 'text-color': day ? '#376e87' : '#80b7cc', 'text-halo-width': 1.3, 'text-halo-color': c.lake },
-        null,
-        {
-          'text-field': ['coalesce', ['get', 'name:fr'], ['get', 'name']],
-          'text-font': ['Noto Sans Regular'],
-          'text-size': zoomScale(9, 14),
-          'text-letter-spacing': 0.14,
-          'text-max-width': 20,
-        },
-        9,
-      ),
-      place('village', ['village'], false, 9.9),
-      place('cities', ['town', 'city'], true, 7),
-      trace('routeShade', day ? '#293e44' : '#030f19', 12, 0.38, 5),
-      trace('outline', c.trace, 8, 0.95),
-      trace('path', c.next, 4.4),
-    ],
-  };
-}
 function sample(f) {
   const d = total * f;
   let lo = 0,
@@ -568,6 +408,42 @@ function sizeScene(w, h) {
 function screen(p) {
   return relief ? { x: dx + scale * (C * p.x - S * p.y), y: dy + scale * 0.85 * (S * p.x + C * p.y) } : p;
 }
+const pins = [];
+// Rasterize each endpoint once. Both the free camera and the moving canvas
+// use the same markers, at a constant size regardless of the zoom.
+function routePin(finish) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'pin';
+  canvas.width = canvas.height = 96;
+  canvas.setAttribute('aria-label', finish ? 'Arrivée' : 'Départ');
+  const ctx = canvas.getContext('2d');
+  ctx.scale(3, 3);
+  const ink = '#092330',
+    paper = '#f2fff9',
+    mint = '#55e1c3';
+  function disc(r, color) {
+    ctx.beginPath();
+    ctx.arc(16, 16, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  ctx.shadowColor = '#00151fcc';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+  disc(12, ink);
+  ctx.shadowColor = 'transparent';
+  disc(10, finish ? paper : mint);
+  if (finish) {
+    disc(8, paper);
+    ctx.clip();
+    ctx.fillStyle = ink;
+    for (let i = 0; i < 4; i++) for (let j = i % 2; j < 4; j += 2) ctx.fillRect(8 + i * 4, 8 + j * 4, 4, 4);
+  } else {
+    disc(6, ink);
+    disc(3, mint);
+  }
+  return canvas;
+}
 // Composite just the visible window. The cached tiles remain in Mercator
 // coordinates so the route, other riders and anchors share one transform.
 function drawScene() {
@@ -592,22 +468,9 @@ function drawScene() {
   s.drawImage(trail, 0, 0);
   s.globalAlpha = 1;
   s.setTransform(dpr, 0, 0, dpr, 0, 0);
-  for (const [label, p] of [
-    ['A', xy[0]],
-    ['B', xy.at(-1)],
-  ]) {
-    const { x, y } = screen(p);
-    s.beginPath();
-    s.arc(x, y, 12, 0, Math.PI * 2);
-    s.lineWidth = 2;
-    s.fillStyle = day ? 'white' : '#10242e';
-    s.strokeStyle = day ? '#00695f' : '#55e1c3';
-    s.fill();
-    s.stroke();
-    s.fillStyle = s.strokeStyle;
-    s.font = 'bold 12px Inter';
-    s.textAlign = 'center';
-    s.fillText(label, x, y + 4);
+  for (const [index, pin] of pins.entries()) {
+    const { x, y } = screen(xy[index ? xy.length - 1 : 0]);
+    s.drawImage(pin, x - 16, y - 16, 32, 32);
   }
 }
 function rider() {
@@ -623,6 +486,7 @@ function rider() {
     playing && angle !== null ? angle + (((((target - angle) % 360) + 540) % 360) - 180) * 0.38 : target;
   drawScene();
   const { x, y } = screen(lastPoint);
+  if (relief) memories.paint(x, y);
   $('rider').style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg)';
 }
 function follow() {
@@ -653,8 +517,9 @@ function fit() {
   const w = $('ride').clientWidth,
     h = $('ride').clientHeight;
   const wide = matchMedia('(max-height:490px) and (orientation:landscape)').matches;
-  let top = eventView ? 70 : 84,
-    bottom = eventView ? (hasPhotos ? 120 : 60) : wide ? 50 : $('panel').offsetHeight + 70;
+  // The Flutter control rows stay in place when the photo count changes.
+  let top = eventView ? 80 : 84,
+    bottom = eventView ? 108 : wide ? 50 : $('panel').offsetHeight + 70;
   if (top + bottom > h - 65) {
     bottom = Math.max(10, h - 65 - top);
   }
@@ -703,10 +568,18 @@ function fit() {
   host.style.width = width + 'px';
   host.style.height = height + 'px';
   $('replay').hidden = !relief;
-  const density = Math.min(2, devicePixelRatio, Math.sqrt(1750000 / (width * height)));
+  // The moving window keeps its own lower budget. Supersample the stationary
+  // background once to keep lettering and ridgelines legible after rotation.
+  const pixelBudget = relief ? 2400000 : 1750000;
+  const density = Math.min(
+    2,
+    Math.max(relief ? 1.2 : 1, devicePixelRatio),
+    Math.sqrt(pixelBudget / (width * height)),
+  );
   if (map.getPixelRatio() !== density) map.setPixelRatio(density);
   map.resize();
   if (!bbox.isEmpty()) map.fitBounds(bbox, { padding, maxZoom: 16, duration: 0, retainPadding: false });
+  if (relief) memories.layout();
   if (pts.length) {
     projectRoute();
     follow();
@@ -718,7 +591,7 @@ function frame(now) {
   if (!playing) return;
   const delta = clamp(now - last, 0, 150);
   last = now;
-  update(fraction + delta / (relief ? 44000 : 24000));
+  update(fraction + delta / (relief ? memories.duration() : 24000));
   if (fraction >= 1) pause();
   else raf = requestAnimationFrame(frame);
 }
@@ -745,6 +618,7 @@ function mode(next) {
   pause();
   trail.hidden = ghost.hidden = false;
   relief = next;
+  memories.mode(next);
   ui();
   fit();
   if (!reduced) $('map').animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 280, easing: 'ease-out' });
@@ -765,11 +639,16 @@ function start() {
 
 function changeTheme(light) {
   if (day === light) return;
+  const previous = rideLayers(day);
   day = light;
   ui();
   refreshBackground();
-  for (const layer of style().layers) {
-    for (const [k, v] of Object.entries(layer.paint || {})) map.setPaintProperty(layer.id, k, v);
+  for (const [i, layer] of rideLayers(day).entries()) {
+    for (const [key, value] of Object.entries(layer.paint ?? {})) {
+      if (JSON.stringify(value) !== JSON.stringify(previous[i].paint[key])) {
+        map.setPaintProperty(layer.id, key, value);
+      }
+    }
   }
   redraw();
   rider();
@@ -799,17 +678,18 @@ function openRide(track, options) {
   day = options.day;
   eventView = options.event;
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  $('ride').classList.toggle('event', eventView);
+  $('ride').classList.toggle('event', !!eventView);
   $('ride').classList.toggle('reduced', reduced);
   document.querySelector('h1').textContent = options.title;
   pts = track.points;
   total = pts.at(-1)?.[2] || 0;
+  if (options.memories) memories.init(options.recording ? track.times : null);
   prepare(track.metrics);
   graph(curves[0]);
   ui();
   map = new maplibregl.Map({
     container: 'map',
-    style: style(),
+    style: rideStyle(day, pts),
     center: pts.length ? pts[0].slice(0, 2) : [2.4, 46.6],
     zoom: 5,
     maxZoom: 18,
@@ -822,18 +702,17 @@ function openRide(track, options) {
   });
   ghost = addLayer();
   trail = addLayer();
-  if (pts.length)
-    for (const [name, p] of [
-      ['A', pts[0]],
-      ['B', pts.at(-1)],
-    ]) {
-      const el = document.createElement('div');
-      el.className = 'pin';
-      el.textContent = name;
-      new maplibregl.Marker({ element: el }).setLngLat(p.slice(0, 2)).addTo(map);
+  if (pts.length) {
+    for (const [index, point] of [pts[0], pts.at(-1)].entries()) {
+      const pin = routePin(index === 1);
+      pins.push(pin);
+      new maplibregl.Marker({ element: pin }).setLngLat(point.slice(0, 2)).addTo(map);
     }
+  }
   $('rider').innerHTML = icon('arrow');
   map.on('style.load', () => {
+    map.addImage('ripples', ripples(), { pixelRatio: 2 });
+    map.addImage('clearance', new ImageData(16, 16));
     ready = true;
     if (eventView) {
       initEvent();
@@ -903,14 +782,28 @@ function openRide(track, options) {
     pause();
     $('credits').showModal();
   };
-  $('play').onclick = start;
+  let previewing = true;
+  $('play').onclick = () => {
+    previewing = false;
+    start();
+  };
   $('seek').oninput = (e) => {
+    previewing = false;
     pause();
     map.stop();
     update(e.target.value / 10000);
   };
   $('overview').onclick = () => mode(false);
-  $('mountain').onclick = () => mode(true);
+  $('mountain').onclick = () => {
+    if (relief) return;
+    if (previewing && options.memories) {
+      cancelAnimationFrame(raf);
+      update(0);
+    }
+    mode(true);
+    if (previewing && options.memories && !reduced) start();
+    previewing = false;
+  };
   $('recenter').onclick = () => {
     pause();
     fit();

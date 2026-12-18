@@ -55,36 +55,35 @@ class InvalidateProfileState extends ProfileState {
     required ProfileState oldState,
     required ProfileIdentifier profileIdentifier,
   }) : super(
-         profilesLoad:
-             oldState.profilesLoad.where((profile) {
-               final isSuccess = profile is ProfileLoadSuccessEvent;
+         profilesLoad: oldState.profilesLoad.where((profile) {
+           final isSuccess = profile is ProfileLoadSuccessEvent;
 
-               final isSession = profile.session == profileIdentifier.session;
+           final isSession =
+               profile.session.key == profileIdentifier.session.key;
 
-               if (isSession && profileIdentifier.id == null) {
-                 return false;
-               }
+           if (isSession && profileIdentifier.id == null) {
+             return false;
+           }
 
-               final isUser =
-                   isSuccess && profile.profile.id == profileIdentifier.id;
+           final isUser =
+               isSuccess && profile.profile.id == profileIdentifier.id;
 
-               if (isUser && isSession) {
-                 return false;
-               }
+           if (isUser && isSession) {
+             return false;
+           }
 
-               return true;
-             }).toList(),
-         usersLoad:
-             profileIdentifier.id == null
-                 ? oldState.usersLoad
-                 : oldState.usersLoad
-                     .where(
-                       (user) =>
-                           !(user.observerSession ==
-                                   profileIdentifier.session &&
-                               user.id == profileIdentifier.id),
-                     )
-                     .toList(),
+           return true;
+         }).toList(),
+         usersLoad: profileIdentifier.id == null
+             ? oldState.usersLoad
+             : oldState.usersLoad
+                   .where(
+                     (user) =>
+                         !(user.observerSession.key ==
+                                 profileIdentifier.session.key &&
+                             user.id == profileIdentifier.id),
+                   )
+                   .toList(),
          currentSession: oldState.currentSession,
        );
 }

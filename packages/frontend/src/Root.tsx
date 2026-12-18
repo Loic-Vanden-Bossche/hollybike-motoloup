@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { WorkspaceScroll } from "./WorkspaceScroll.tsx";
 import { Header } from "./header/Header.tsx";
 import { Contours } from "./theme/Brand.tsx";
 import {
@@ -53,8 +54,6 @@ export function Root() {
 		const res = await api<TOnboarding>("/associations/me/onboarding");
 		if (res.status === 200 && res.data !== undefined) {
 			setOnboarding(res.data);
-		} else {
-			setOnboarding(undefined);
 		}
 		setOnboardingLoading(false);
 	}, [
@@ -65,7 +64,7 @@ export function Root() {
 
 	useEffect(() => {
 		refreshOnboarding();
-	}, [refreshOnboarding, location.pathname]);
+	}, [refreshOnboarding]);
 
 	useEffect(() => {
 		const onRefresh = () => {
@@ -94,7 +93,7 @@ export function Root() {
 				end: true,
 			}, location.pathname) !== null));
 		if (!isAllowed && nextStep.entryPath !== undefined && location.pathname !== nextStep.entryPath) {
-			navigate(nextStep.entryPath);
+			navigate(nextStep.entryPath, { replace: true });
 		}
 	}, [
 		location.pathname,
@@ -142,12 +141,8 @@ export function Root() {
 		return onboardingSteps[activeStepIndex + 1];
 	}, [activeStepIndex, onboardingSteps]);
 	const onboardingMode = useMemo(
-		() => !onboardingLoading && !isOnboardingComplete(onboarding) && nextStep !== undefined,
-		[
-			onboarding,
-			onboardingLoading,
-			nextStep,
-		],
+		() => !isOnboardingComplete(onboarding) && nextStep !== undefined,
+		[onboarding, nextStep],
 	);
 
 	return (
@@ -169,17 +164,16 @@ export function Root() {
 			>
 				<Contours/>
 				<Header/>
-				<div className={"flex-1 min-h-0 overflow-hidden"}>
-					<div className={"h-full overflow-y-auto overflow-x-hidden pr-1 flex flex-col gap-4 sm:gap-6"}>
-						{ onboardingMode &&
+				<WorkspaceScroll>
+					{ onboardingMode &&
 							<div className={"ui-glass-panel border-blue/30 bg-blue/10 px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"}>
 								<div className={"min-w-0"}>
 									<h2 className={"text-base md:text-lg font-bold tracking-tight text-blue"}>
-										Premiers pas
+										Premiers pas · { activeStepIndex + 1 } sur { onboardingSteps.length }
 									</h2>
 									<p className={"text-sm text-subtext-1"}>
 										{ activeStep?.title !== undefined && activeStep?.description !== undefined ?
-											`Etape en cours: ${activeStep.title}. ${activeStep.description} Quand c'est valide, cliquez sur Continuer pour passer a l'etape suivante.` :
+											`${activeStep.title}. ${activeStep.description}` :
 											"Suivez les étapes pour terminer la configuration." }
 									</p>
 								</div>
@@ -194,10 +188,11 @@ export function Root() {
 												}
 											}}
 										>
-											Precedent
+											Précédent
 										</button>
 										<button
 											className={"ui-button ride-primary px-4 py-3 font-semibold whitespace-nowrap disabled:opacity-60 disabled:cursor-default w-full sm:w-auto"}
+											aria-label={followingStep && `Continuer vers l’étape ${followingStep.title}`}
 											disabled={advancing}
 											onClick={async () => {
 												if (onboarding === undefined || activeStep === undefined || advancing) {
@@ -205,7 +200,7 @@ export function Root() {
 												}
 												setAdvancing(true);
 												if (onboarding[activeStep.key] === false) {
-													await completeOnboardingStep(activeStep.key);
+													if (!await completeOnboardingStep(activeStep.key)) { setAdvancing(false); return; }
 												}
 
 												if (followingStep?.entryPath !== undefined) {
@@ -217,13 +212,12 @@ export function Root() {
 												setAdvancing(false);
 											}}
 										>
-											{ followingStep === undefined ? "Terminer" : `Continuer: ${followingStep.title}` }
+											{ followingStep === undefined ? "Terminer" : "Continuer" }
 										</button>
 									</div> }
 							</div> }
-						<Outlet/>
-					</div>
-				</div>
+					<Outlet/>
+				</WorkspaceScroll>
 			</div>
 			<SideBar/>
 		</OnboardingModeContext.Provider>

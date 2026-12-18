@@ -255,6 +255,20 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
       await request('DELETE', stepPath, admin, undefined, [403])
       const savedRide = await request('POST', stepPath + '/participations/me/journey/terminate', member)
       assert.ok(savedRide.total_distance > 0 && savedRide.total_time > 0)
+      // The replay player must resolve the same recording from either entry point.
+      const history = await request('GET', '/user-journeys/user/' + profile.id, member)
+      const group = await request('GET', base + '/participations', admin)
+      const companion = group.data.find(p => p.user.id === profile.id).stepJourneys.find(s => s.stepId === step.id)
+      for (const recording of [
+        savedRide,
+        history.data.find(j => j.id === savedRide.id),
+        companion?.journey,
+      ]) {
+        assert.equal(recording?.id, savedRide.id)
+        assert.equal(recording.event_id, event.id)
+        assert.equal(recording.step_id, step.id)
+        assert.ok(recording.file)
+      }
       seconds += savedRide.total_time
       await request('DELETE', stepPath, admin, undefined, [403])
       const stats = await request('GET', base + '/summary', admin)

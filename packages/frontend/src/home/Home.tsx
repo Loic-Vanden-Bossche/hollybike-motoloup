@@ -8,7 +8,7 @@ import {
 import { Link } from "react-router-dom";
 import { Card } from "../components/Card/Card.tsx";
 import { useApi } from "../utils/useApi.ts";
-import { TOnboarding } from "../types/TOnboarding.ts";
+import { useOnboardingMode } from "./OnboardingModeContext.tsx";
 import { TAssociationInsights } from "../types/TAssociationInsights.ts";
 import {
 	matchPath,
@@ -20,7 +20,9 @@ import {
 	useEffect,
 	useMemo, useState,
 } from "preact/hooks";
-import { EChart } from "../components/Chart/EChart.tsx";
+import {
+	lazy, Suspense,
+} from "preact/compat";
 import { EChartsCoreOption } from "echarts/core";
 import {
 	getNextOnboardingStep,
@@ -37,10 +39,24 @@ import { completeOnboardingStep } from "./onboardingActions.ts";
 import { useTheme } from "../theme/context.tsx";
 
 
+const Chart = lazy(() => import("../components/Chart/EChart.tsx")
+	.then(module => ({ default: module.EChart }))
+	.catch(() => ({ default: () => <p role={"status"}>Graphique indisponible. Rechargez la page pour réessayer.</p> })));
+
+function EChart(props: {
+	option: EChartsCoreOption,
+	height: number
+}) {
+	return (
+		<Suspense fallback={<div role={"status"} className={"grid place-items-center text-sm text-subtext-1"} style={{ height: props.height }}>Chargement du graphique…</div>}>
+			<Chart {...props}/>
+		</Suspense>
+	);
+}
+
 export function Home() {
-	const onboarding = useApi<TOnboarding>("/associations/me/onboarding", []);
+	const { onboarding: onboardingData } = useOnboardingMode();
 	const insights = useApi<TAssociationInsights>("/associations/me/insights", []);
-	const onboardingData = onboarding.data;
 	const insightsData = insights.data;
 	const location = useLocation();
 	const navigate = useNavigate();
@@ -97,7 +113,7 @@ export function Home() {
 		}
 		return steps.filter(step => onboardingData[step.key]).length;
 	}, [onboardingData, steps]);
-	const complete = isOnboardingComplete(onboardingData);
+	const complete = !!onboardingData && isOnboardingComplete(onboardingData);
 
 	useEffect(() => {
 		if (!complete) {
@@ -129,12 +145,12 @@ export function Home() {
 		const statuses = [
 			{
 				key: "scheduled",
-				label: "Planifiés",
+				label: "Prévus",
 				color: chartColors.sapphire,
 			},
 			{
 				key: "pending",
-				label: "En attente",
+				label: "Brouillons",
 				color: chartColors.yellow,
 			},
 			{
@@ -157,6 +173,7 @@ export function Home() {
 		return {
 			tooltip: {
 				trigger: "axis",
+				confine: true,
 				backgroundColor: chartColors.tooltipBg,
 				borderColor: chartColors.tooltipBorder,
 				textStyle: { color: chartColors.tooltipText },
@@ -165,21 +182,29 @@ export function Home() {
 				left: 8,
 				right: 8,
 				bottom: 12,
-				top: 64,
+				top: 76,
 				containLabel: true,
 			},
 			legend: {
-				top: 8,
+				top: 0,
+				itemWidth: 10,
+				itemHeight: 10,
+				itemGap: 8,
 				textStyle: { color: chartColors.text },
 			},
 			xAxis: {
 				type: "category",
-				data: months,
+				data: months.map(month => new Date(`${month }-01T00:00:00Z`).toLocaleDateString("fr-FR", {
+					month: "short",
+					year: "2-digit",
+					timeZone: "UTC",
+				})),
 				axisLabel: { color: chartColors.text },
 				axisLine: { lineStyle: { color: chartColors.axisLine }},
 			},
 			yAxis: {
 				type: "value",
+				minInterval: 1,
 				axisLabel: { color: chartColors.text },
 				axisLine: { lineStyle: { color: chartColors.axisLine }},
 				splitLine: { lineStyle: { color: chartColors.splitLine }},
@@ -201,15 +226,7 @@ export function Home() {
 				data: months.map(month => countByMonthAndStatus.get(`${month}-${status.key}`) ?? 0),
 			})),
 		};
-	}, [
-		insightsData,
-		chartColors.axisLine,
-		chartColors.splitLine,
-		chartColors.text,
-		chartColors.tooltipBg,
-		chartColors.tooltipBorder,
-		chartColors.tooltipText,
-	]);
+	}, [insightsData, chartColors]);
 
 	const invitationFunnelOption = useMemo<EChartsCoreOption | undefined>(() => {
 		if (insightsData === undefined) {
@@ -236,6 +253,7 @@ export function Home() {
 		return {
 			tooltip: {
 				trigger: "axis",
+				confine: true,
 				axisPointer: { type: "shadow" },
 				backgroundColor: chartColors.tooltipBg,
 				borderColor: chartColors.tooltipBorder,
@@ -250,6 +268,7 @@ export function Home() {
 			},
 			xAxis: {
 				type: "value",
+				minInterval: 1,
 				axisLabel: { color: chartColors.text },
 				axisLine: { lineStyle: { color: chartColors.axisLine }},
 				splitLine: { lineStyle: { color: chartColors.splitLine }},
@@ -272,15 +291,7 @@ export function Home() {
 				},
 			],
 		};
-	}, [
-		insightsData,
-		chartColors.axisLine,
-		chartColors.splitLine,
-		chartColors.text,
-		chartColors.tooltipBg,
-		chartColors.tooltipBorder,
-		chartColors.tooltipText,
-	]);
+	}, [insightsData, chartColors]);
 
 	const journeyAdoptionOption = useMemo<EChartsCoreOption | undefined>(() => {
 		if (insightsData === undefined) {
@@ -293,12 +304,13 @@ export function Home() {
 		return {
 			tooltip: {
 				trigger: "item",
+				confine: true,
 				backgroundColor: chartColors.tooltipBg,
 				borderColor: chartColors.tooltipBorder,
 				textStyle: { color: chartColors.tooltipText },
 			},
 			title: {
-				text: `${insightsData.journey_adoption.adoption_rate_percent.toFixed(1)}%`,
+				text: `${insightsData.journey_adoption.adoption_rate_percent.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`,
 				subtext: "Adoption",
 				left: "center",
 				top: "38%",
@@ -337,13 +349,7 @@ export function Home() {
 				},
 			],
 		};
-	}, [
-		insightsData,
-		chartColors.text,
-		chartColors.tooltipBg,
-		chartColors.tooltipBorder,
-		chartColors.tooltipText,
-	]);
+	}, [insightsData, chartColors]);
 
 	const userStatusOption = useMemo<EChartsCoreOption | undefined>(() => {
 		if (insightsData === undefined) {
@@ -358,6 +364,7 @@ export function Home() {
 		return {
 			tooltip: {
 				trigger: "item",
+				confine: true,
 				backgroundColor: chartColors.tooltipBg,
 				borderColor: chartColors.tooltipBorder,
 				textStyle: { color: chartColors.tooltipText },
@@ -383,13 +390,7 @@ export function Home() {
 				},
 			],
 		};
-	}, [
-		insightsData,
-		chartColors.text,
-		chartColors.tooltipBg,
-		chartColors.tooltipBorder,
-		chartColors.tooltipText,
-	]);
+	}, [insightsData, chartColors]);
 
 	const lastLoginOption = useMemo<EChartsCoreOption | undefined>(() => {
 		if (insightsData === undefined) {
@@ -406,6 +407,7 @@ export function Home() {
 		return {
 			tooltip: {
 				trigger: "axis",
+				confine: true,
 				axisPointer: { type: "shadow" },
 				backgroundColor: chartColors.tooltipBg,
 				borderColor: chartColors.tooltipBorder,
@@ -426,6 +428,7 @@ export function Home() {
 			},
 			yAxis: {
 				type: "value",
+				minInterval: 1,
 				axisLabel: { color: chartColors.text },
 				axisLine: { lineStyle: { color: chartColors.axisLine }},
 				splitLine: { lineStyle: { color: chartColors.splitLine }},
@@ -447,15 +450,7 @@ export function Home() {
 				},
 			],
 		};
-	}, [
-		insightsData,
-		chartColors.axisLine,
-		chartColors.splitLine,
-		chartColors.text,
-		chartColors.tooltipBg,
-		chartColors.tooltipBorder,
-		chartColors.tooltipText,
-	]);
+	}, [insightsData, chartColors]);
 
 	return (
 		<div className={"flex flex-col gap-6"}>
@@ -509,6 +504,7 @@ export function Home() {
 								</button>
 								<button
 									className={"ui-button ride-primary px-4 py-3 text-sm font-semibold transition-all disabled:opacity-60 disabled:cursor-default"}
+									aria-label={followingStep && `Continuer vers l’étape ${followingStep.title}`}
 									disabled={advancing}
 									onClick={async () => {
 										if (onboardingData === undefined || activeStep === undefined || advancing) {
@@ -516,7 +512,7 @@ export function Home() {
 										}
 										setAdvancing(true);
 										if (onboardingData[activeStep.key] === false) {
-											await completeOnboardingStep(activeStep.key);
+											if (!await completeOnboardingStep(activeStep.key)) { setAdvancing(false); return; }
 										}
 										if (followingStep?.entryPath !== undefined) {
 											navigate(followingStep.entryPath);
@@ -526,7 +522,7 @@ export function Home() {
 										setAdvancing(false);
 									}}
 								>
-									{ followingStep === undefined ? "Terminer" : `Continuer: ${followingStep.title}` }
+									{ followingStep === undefined ? "Terminer" : "Continuer" }
 								</button>
 							</div>
 						</div> }

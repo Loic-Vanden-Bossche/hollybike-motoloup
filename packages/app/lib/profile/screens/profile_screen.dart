@@ -32,11 +32,13 @@ class ProfileScreen extends StatelessWidget {
     if (id == null) return _buildError();
 
     final currentProfile = bloc.currentProfile;
-    if (currentProfile is ProfileLoadingEvent) return _buildLoading();
+    if (currentProfile == null || currentProfile is ProfileLoadingEvent) {
+      return _buildLoading();
+    }
     if (currentProfile is ProfileLoadErrorEvent) return _buildError();
 
     final user = bloc.getUserById(id);
-    if (user is UserLoadingEvent) return _buildLoading(id: id);
+    if (user == null || user is UserLoadingEvent) return _buildLoading(id: id);
     if (user is UserLoadErrorEvent) return _buildError();
 
     if (currentProfile is ProfileLoadSuccessEvent &&

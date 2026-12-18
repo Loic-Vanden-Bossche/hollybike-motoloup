@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>HollyBike · Pause essence</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <link rel="stylesheet" href="fuel.css" />
+    <script src="maplibre-gl.js"></script>
+    <script src="cartography.js"></script>
+    <script src="fuel_plan.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <div id="map"></div>
+      <header>
+        <div class="top">
+          <button class="glass circ" aria-label="Retour au trajet" id="back">
+            <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+          </button>
+          <div class="glass choice">
+            <button data-f="SP98">SP98</button><button data-f="E10">E10</button
+            ><button data-f="SP95">SP95</button>
+          </div>
+          <button id="center" class="glass circ" aria-label="Recentrer">
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="7" />
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+              <circle cx="12" cy="12" r="1.5" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <section class="glass" id="sheet">
+        <div class="title">
+          <div>
+            <div class="kicker">HOLLYBIKE</div>
+            <h1>Pause essence</h1>
+          </div>
+          <div class="tools">
+            <button id="settings" aria-label="Filtres et réservoir">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 7h6m4 0h8M3 17h10m4 0h4" />
+                <circle cx="11" cy="7" r="2" />
+                <circle cx="15" cy="17" r="2" />
+              </svg>
+            </button>
+            <button id="sort" aria-label="Changer le tri">
+              <svg viewBox="0 0 24 24"><path d="M5 5h14M5 12h9M5 19h4" /></svg><span>Durée</span>
+            </button>
+          </div>
+        </div>
+        <div id="modes">
+          <button id="near" aria-pressed="true">À proximité</button>
+          <button id="along" aria-pressed="false">Sur le trajet</button>
+        </div>
+        <div class="sub" role="status" id="summary">Recherche des stations…</div>
+        <div id="items"></div>
+        <div class="source">
+          <a
+            href="https://www.data.gouv.fr/datasets/prix-des-carburants-en-france-flux-instantane-v2-amelioree"
+            id="feed"
+            rel="noopener"
+            >DGCCRF</a
+          >
+          · Estimations auto IGN
+        </div>
+      </section>
+      <dialog class="glass" id="filters">
+        <form id="options">
+          <h2>Préférences</h2>
+          <label
+            >Carburant<select name="fuel">
+              <option>SP98</option>
+              <option>E10</option>
+              <option>SP95</option>
+              <option>E85</option>
+              <option>Gazole</option>
+              <option>GPLc</option>
+            </select></label
+          >
+          <label>Automate CB 24h/24<input type="checkbox" name="card" /></label>
+          <label>Hors autoroute<input type="checkbox" name="avoid" /></label>
+          <label>Prix de moins de 7 jours<input type="checkbox" name="recent" /></label>
+          <label
+            >Plein estimé (L)<input name="liters" type="number" min="1" max="200" step="0.5" required
+          /></label>
+          <label
+            >Consommation (L/100 km)<input
+              name="consumption"
+              type="number"
+              min="0.5"
+              max="40"
+              step="0.1"
+              required
+          /></label>
+          <p>
+            Les points de calcul sont transmis à l’IGN par HollyBike. Les estimations excluent le temps passé
+            à la pompe.
+          </p>
+          <p>
+            Le tri « Conseillé » additionne le plein, le carburant du détour et 0,10 € par minute
+            supplémentaire.
+          </p>
+          <div class="actions">
+            <button type="button" class="dismiss">Annuler</button><button class="action">Appliquer</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="order" class="glass">
+        <h2>Trier par</h2>
+        <div id="sorts"></div>
+        <button class="dismiss">Fermer</button>
+      </dialog>
+      <dialog id="details" class="glass">
+        <div class="title">
+          <h2 id="town"></h2>
+          <button class="dismiss" aria-label="Fermer">×</button>
+        </div>
+        <div id="address"></div>
+        <h2 id="rate"></h2>
+        <p id="estimate" role="status"></p>
+        <p id="savings"></p>
+        <p id="method"></p>
+        <div class="actions">
+          <button id="waze">Waze</button><button class="action" id="maps">Google Maps</button>
+        </div>
+      </dialog>
+      <div class="credits">OpenFreeMap · © OpenMapTiles · © OpenStreetMap · Mapzen</div>
+    </main>
+    <script src="fuel.js"></script>
+  </body>
+</html>

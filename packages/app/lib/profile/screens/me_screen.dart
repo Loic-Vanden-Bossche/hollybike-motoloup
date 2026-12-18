@@ -24,7 +24,7 @@ class MeScreen extends StatelessWidget {
         builder: (context, bloc, state) {
           final currentProfile = bloc.currentProfile;
 
-          if (currentProfile is ProfileLoadingEvent) {
+          if (currentProfile == null || currentProfile is ProfileLoadingEvent) {
             return const ProfilePage(
               profileLoading: true,
               profile: null,

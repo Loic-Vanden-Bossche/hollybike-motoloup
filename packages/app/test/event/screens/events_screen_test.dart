@@ -21,6 +21,9 @@ import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
+import 'package:hollybike/search/bloc/search_bloc.dart';
+import 'package:hollybike/search/bloc/search_state.dart';
+import 'package:hollybike/search/screens/search_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _EventsApi extends Fake implements EventApi {
@@ -59,6 +62,13 @@ class _Auth extends Fake implements AuthBloc {
   Stream<AuthState> get stream => const Stream.empty();
 }
 
+class _Search extends Fake implements SearchBloc {
+  @override
+  SearchState get state => SearchInitial();
+  @override
+  Stream<SearchState> get stream => const Stream.empty();
+}
+
 class _Profile extends Fake implements ProfileBloc {
   @override
   ProfileState get state => InitialProfileState();
@@ -87,6 +97,14 @@ Future<TabController> _open(
         name: 'EventsRoute',
         path: '/',
         builder: (context, _) => const EventsScreen().wrappedRoute(context),
+      ),
+      NamedRouteDef(
+        name: 'SearchRoute',
+        path: '/search',
+        builder: (_, _) => BlocProvider<SearchBloc>.value(
+          value: _Search(),
+          child: const SearchScreen(),
+        ),
       ),
     ],
   );
@@ -299,6 +317,29 @@ void main() {
       });
     }
   });
+
+  testWidgets(
+    'Sorties → recherche → sorties conserve l’onglet et son contrôleur',
+    (tester) async {
+      final api = _EventsApi();
+      final tabs = await _open(tester, api);
+      api.participations.complete([]);
+      await _finishTransition(tester);
+      await tester.tap(find.text('Mes évènements'));
+      await _finishTransition(tester);
+      expect(tabs.index, EventListTab.user.index);
+      await tester.tap(find.bySemanticsLabel('Recherche'));
+      await _finishTransition(tester);
+      expect(find.byType(SearchScreen), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Événements'));
+      await _finishTransition(tester);
+      final restored = tester
+          .widget<TabBarView>(find.byType(TabBarView))
+          .controller;
+      expect(restored, same(tabs));
+      expect(restored!.index, EventListTab.user.index);
+    },
+  );
 
   testWidgets('empty memberships open the global tab only once', (
     tester,

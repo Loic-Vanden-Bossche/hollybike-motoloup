@@ -1,7 +1,7 @@
 import {
 	useEffect,
-	useRef,
-	useState,
+	useRef, useState,
+
 } from "preact/hooks";
 import { clsx } from "clsx";
 import {
@@ -43,7 +43,14 @@ export function EChart({
 }: EChartProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const chartRef = useRef<EChartsType | null>(null);
-	const [visible, setVisible] = useState(false);
+	const [motion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)"));
+	const [reduced, setReduced] = useState(motion.matches);
+
+	useEffect(() => {
+		const onMotionChange = () => setReduced(motion.matches);
+		motion.addEventListener("change", onMotionChange);
+		return () => motion.removeEventListener("change", onMotionChange);
+	}, [motion]);
 
 	useEffect(() => {
 		if (containerRef.current === null) {
@@ -53,8 +60,10 @@ export function EChart({
 		const chart = init(containerRef.current);
 		chartRef.current = chart;
 
-		const observer = new ResizeObserver(() => {
-			chart.resize();
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry.target.clientWidth !== chart.getWidth() || entry.target.clientHeight !== chart.getHeight()) {
+				chart.resize();
+			}
 		});
 		observer.observe(containerRef.current);
 
@@ -69,12 +78,12 @@ export function EChart({
 		if (chartRef.current === null) {
 			return;
 		}
-		setVisible(false);
+
 		chartRef.current.setOption({
-			animation: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-			animationDuration: 1_000,
-			animationDurationUpdate: 500,
-			animationEasing: "cubicInOut",
+			animation: !reduced,
+			animationDuration: 420,
+			animationDurationUpdate: 220,
+			animationEasing: "cubicOut",
 			animationEasingUpdate: "cubicInOut",
 			animationThreshold: 2_000,
 			progressiveThreshold: 3_000,
@@ -82,20 +91,13 @@ export function EChart({
 			hoverLayerThreshold: 3_000,
 			useUTC: false,
 			...option,
-		} as any, true);
-		requestAnimationFrame(() => {
-			setVisible(true);
-		});
-	}, [option]);
+		} as any);
+	}, [option, reduced]);
 
 	return (
 		<div
 			ref={containerRef}
-			className={clsx(
-				"w-full transition-opacity duration-500",
-				visible ? "opacity-100" : "opacity-0",
-				className,
-			)}
+			className={clsx("w-full", className)}
 			style={{ height: `${height}px` }}
 		/>
 	);

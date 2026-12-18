@@ -26,6 +26,7 @@ interface ApiOptions {
 	method?: string,
 	body?: any,
 	headers?: Record<string, string>,
+	signal?: AbortSignal,
 	if?: boolean,
 	retryIfUnauthorized?: boolean,
 }
@@ -34,6 +35,7 @@ interface ApiRawOptions {
 	method?: string,
 	body?: BodyInit,
 	headers?: Record<string, string>,
+	signal?: AbortSignal,
 	if?: boolean,
 	retryIfUnauthorized?: boolean,
 }
@@ -43,7 +45,11 @@ export function useApi<T>(
 	deps?: Inputs,
 	options?: UseApiOptions,
 ) {
-	const [result, setResult] = useState<APIResponse<T>>({ status: 0 });
+	const [result, setResult] = useState<{
+		url: string,
+		value: APIResponse<T>
+	}>();
+	const pending = useMemo<APIResponse<T>>(() => ({ status: 0 }), []);
 
 	const stringDeps = JSON.stringify(deps);
 
@@ -54,18 +60,28 @@ export function useApi<T>(
 	);
 
 	useEffect(() => {
-		let active = true;
-		api<T>(url, options).then((res) => {
-			if (active) { setResult(res); }
+		const controller = new AbortController();
+		setResult(previous => previous && (previous.value.status < 0 || previous.value.status >= 400) ? undefined : previous);
+		const signal = (options?.method ?? "GET") === "GET" ? controller.signal : undefined;
+		api<T>(url, {
+			...options,
+			signal,
+		}).then((value) => {
+			if (!controller.signal.aborted) {
+				setResult({
+					url,
+					value,
+				});
+			}
 		});
-		return () => { active = false; };
+		return () => controller.abort();
 	}, [
 		url,
 		opt,
 		stringDeps,
 	]);
 
-	return result;
+	return result?.url === url && options?.if !== false ? result.value : pending;
 }
 
 export async function api<T>(url: string, options?: ApiOptions): Promise<APIResponse<T>> {
@@ -73,63 +89,79 @@ export async function api<T>(url: string, options?: ApiOptions): Promise<APIResp
 		method: options?.method,
 		body: JSON.stringify(options?.body),
 		headers: options?.headers,
+		signal: options?.signal,
 		if: options?.if,
 		retryIfUnauthorized: options?.retryIfUnauthorized,
 	});
 }
 
+// A burst of 401 responses shares one renewal. Never replay a request
+// under another account or start a second renewal on the retry.
+let renewal: {
+	token: string,
+	result: Promise<string | null>
+} | undefined;
+
+async function renew(token: string) {
+	const refreshToken = localStorage.getItem("refreshToken");
+	const deviceId = localStorage.getItem("deviceId");
+	if (!refreshToken || !deviceId) { return null; }
+	const res = await api<TAuthInfo>("/auth/refresh", {
+		method: "PATCH",
+		body: {
+			device: deviceId,
+			token: refreshToken,
+		},
+		retryIfUnauthorized: false,
+	});
+	if (localStorage.getItem("token") !== token || localStorage.getItem("refreshToken") !== refreshToken) {
+		return null;
+	}
+	if (res.status === 200 && res.data) {
+		localStorage.setItem("refreshToken", res.data.refresh_token);
+		localStorage.setItem("deviceId", res.data.deviceId);
+		localStorage.setItem("token", res.data.token);
+		return res.data.token;
+	}
+	if (res.status === 403 || res.status === 401) { externalDisconnect(); }
+	return null;
+}
+
 export async function apiRaw<T>(url: string, type?: string, options?: ApiRawOptions): Promise<APIResponse<T>> {
 	let response: Response;
+	let responseText: string;
+	const token = localStorage.getItem("token");
 	if (options?.if !== false) {
 		try {
 			response = await apiResponseRaw(url, type, options);
+			responseText = await response.text();
 		} catch {
 			return {
 				status: -1,
-				message: "Erreur inconnue",
+				message: "Connexion interrompue. Réessayez dans un instant.",
 			};
 		}
 	} else {
 		return { status: 0 };
 	}
-	const responseText = await response.text();
-	if (response.status.toString()[0] !== "2") {
-		if (response.status === 401 && options?.retryIfUnauthorized !== false) {
-			if (localStorage.getItem("refreshing") !== "true") {
-				localStorage.setItem("refreshing", "true");
-				const refreshToken = localStorage.getItem("refreshToken");
-				const deviceId = localStorage.getItem("deviceId");
-				if (refreshToken === null || deviceId === null) {
-					return {
-						status: response.status,
-						message: responseText,
-					};
-				}
-				const res = await api<TAuthInfo>("/auth/refresh", {
-					method: "PATCH",
-					body: {
-						device: deviceId,
-						token: refreshToken,
-					},
+	if (!response.ok) {
+		if (response.status === 401 && token && options?.retryIfUnauthorized !== false && !options?.signal?.aborted) {
+			if (token === localStorage.getItem("token") && renewal?.token !== token) {
+				const result = renew(token);
+				renewal = {
+					token,
+					result,
+				};
+				result.then((next) => {
+					if (!next && renewal?.result === result) { renewal = undefined; }
 				});
-				if (res.status === 200 && res.data) {
-					localStorage.setItem("refreshToken", res.data.refresh_token);
-					localStorage.setItem("deviceId", res.data.deviceId);
-					localStorage.setItem("token", res.data.token);
-					localStorage.removeItem("refreshing");
-					return await apiRaw<T>(url, type, options);
-				} else if (res.status === 403) {
-					externalDisconnect();
-				} else {
-					return {
-						status: response.status,
-						message: responseText,
-					};
-				}
-			} else {
-				setTimeout(() => {
-					apiRaw(url, type, options);
-				}, 1_000);
+			}
+			const next = renewal?.token === token ? await renewal.result : null;
+			if (next && localStorage.getItem("token") === next && !options?.signal?.aborted) {
+				return apiRaw<T>(url, type, {
+					...options,
+					retryIfUnauthorized: false,
+				});
 			}
 		}
 
@@ -183,6 +215,7 @@ export async function apiResponseRaw(url: string, type?: string, options?: ApiRa
 		mode: "cors",
 		body: options?.body,
 		headers: headers,
+		signal: options?.signal,
 		credentials: "same-origin",
 	};
 	return await fetch(backendBaseUrl + url, init);

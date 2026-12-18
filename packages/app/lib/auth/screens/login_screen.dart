@@ -32,8 +32,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
+class _LoginScreenState extends State<LoginScreen> {
   // ── Saved defaults ────────────────────────────────────────────────────────
   static const String _defaultHost = "api.hollybike.chbrx.com";
   static const String _lastHostKey = "last-login-host";
@@ -51,10 +50,7 @@ class _LoginScreenState extends State<LoginScreen>
   late final FocusNode _passwordFocus;
   bool _obscurePassword = true;
 
-  // ── Entry animation ───────────────────────────────────────────────────────
-  late final AnimationController _animController;
-  late final Animation<double> _fadeIn;
-  late final Animation<Offset> _slideIn;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -65,18 +61,7 @@ class _LoginScreenState extends State<LoginScreen>
     _emailFocus = FocusNode();
     _passwordFocus = FocusNode();
 
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 650),
-    );
-    _fadeIn = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideIn = Tween<Offset>(begin: const Offset(0, 0.07), end: Offset.zero)
-        .animate(
-          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
-        );
-
     _loadSavedLoginDefaults();
-    _animController.forward();
   }
 
   @override
@@ -86,7 +71,6 @@ class _LoginScreenState extends State<LoginScreen>
     _passwordController.dispose();
     _emailFocus.dispose();
     _passwordFocus.dispose();
-    _animController.dispose();
     super.dispose();
   }
 
@@ -113,10 +97,13 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   void _onSubmit() {
+    if (_submitting) return;
     if (_formKey.currentState!.validate()) {
+      FocusScope.of(context).unfocus();
       _pendingHost = _hostController.text;
       _pendingEmail = _emailController.text;
 
+      setState(() => _submitting = true);
       BlocProvider.of<AuthBloc>(context).add(
         AuthLogin(
           host: _formatHostFromInput(_pendingHost!),
@@ -158,6 +145,9 @@ class _LoginScreenState extends State<LoginScreen>
       resizeToAvoidBottomInset: true,
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
+          if (_submitting && (state is AuthFailure || state is AuthConnected)) {
+            setState(() => _submitting = false);
+          }
           if (state is AuthConnected) {
             _saveLoginDefaults();
             widget.onAuthSuccess();
@@ -167,47 +157,42 @@ class _LoginScreenState extends State<LoginScreen>
           }
         },
         builder: (context, state) {
-          // No dedicated loading state in AuthBloc — button stays active
-          const isLoading = false;
-          final error = state is AuthFailure ? state.message : null;
+          final isLoading = _submitting;
+          final error = !_submitting && state is AuthFailure
+              ? state.message
+              : null;
 
           return Stack(
             children: [
               const Positioned.fill(child: RideBackdrop()),
               // ── Scrollable content ────────────────────────────────────────
               SafeArea(
-                child: FadeTransition(
-                  opacity: _fadeIn,
-                  child: SlideTransition(
-                    position: _slideIn,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: ConstrainedBox(
-                            // constraints.maxHeight shrinks when the keyboard
-                            // appears (Scaffold resizeToAvoidBottomInset:true),
-                            // so the column naturally scrolls to keep form visible
-                            constraints: BoxConstraints(
-                              minHeight: constraints.maxHeight,
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(height: 32),
-                                const HollyBrand(),
-                                const SizedBox(height: 24),
-                                _buildCard(context, isLoading, error),
-                                const SizedBox(height: RideSpacing.inset),
-                                const ThemePicker(),
-                                const SizedBox(height: 32),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: ConstrainedBox(
+                        // constraints.maxHeight shrinks when the keyboard
+                        // appears (Scaffold resizeToAvoidBottomInset:true),
+                        // so the column naturally scrolls to keep form visible
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(height: 32),
+                            const HollyBrand(),
+                            const SizedBox(height: 24),
+                            _buildCard(context, isLoading, error),
+                            const SizedBox(height: RideSpacing.inset),
+                            const ThemePicker(),
+                            const SizedBox(height: 32),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
 
@@ -216,25 +201,14 @@ class _LoginScreenState extends State<LoginScreen>
                 Positioned(
                   top: MediaQuery.of(context).padding.top + 12,
                   left: 16,
-                  child: GestureDetector(
-                    onTap: () => context.router.maybePop(),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer.withValues(alpha: 0.55),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: scheme.onPrimary.withValues(alpha: 0.12),
-                          width: 1,
-                        ),
+                  child: BackButton(
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.primaryContainer.withValues(
+                        alpha: .9,
                       ),
-                      child: Icon(
-                        Icons.arrow_back_rounded,
-                        size: 18,
-                        color: scheme.onPrimary.withValues(alpha: 0.80),
-                      ),
+                      foregroundColor: scheme.onPrimary,
                     ),
+                    onPressed: () => context.router.maybePop(),
                   ),
                 ),
             ],
@@ -450,15 +424,16 @@ class _LoginScreenState extends State<LoginScreen>
       width: double.infinity,
       child: ElevatedButton(
         onPressed: isLoading ? null : _onSubmit,
-        child: isLoading
+        child: isLoading && !MediaQuery.disableAnimationsOf(context)
             ? SizedBox.square(
                 dimension: 18,
                 child: CircularProgressIndicator(
-                  color: scheme.onSecondary,
+                  color: scheme.onPrimary,
+                  semanticsLabel: "Connexion en cours",
                   strokeWidth: 2,
                 ),
               )
-            : const Text('Se connecter'),
+            : Text(isLoading ? 'Connexion…' : 'Se connecter'),
       ),
     );
   }

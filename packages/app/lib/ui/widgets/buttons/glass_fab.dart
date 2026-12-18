@@ -72,9 +72,10 @@ class _GlassFabState extends State<GlassFab> {
   }
 
   Widget _content(BuildContext context, ColorScheme scheme) {
+    final width = MediaQuery.sizeOf(context).width;
     final compact =
-        MediaQuery.sizeOf(context).width < 350 &&
-        widget.icon == Icons.add_rounded;
+        width < 350 ||
+        (width < 400 && MediaQuery.textScalerOf(context).scale(14) > 18);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 54),
       child: Padding(

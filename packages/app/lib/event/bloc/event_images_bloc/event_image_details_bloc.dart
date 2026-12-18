@@ -13,6 +13,7 @@ import 'event_image_details_state.dart';
 class EventImageDetailsBloc
     extends Bloc<EventImageDetailsEvent, EventImageDetailsState> {
   final ImageRepository imageRepository;
+  int _detailsRequest = 0;
 
   EventImageDetailsBloc({required this.imageRepository})
     : super(EventImageDetailsInitial()) {
@@ -25,10 +26,13 @@ class EventImageDetailsBloc
     GetEventImageDetails event,
     Emitter<EventImageDetailsState> emit,
   ) async {
-    emit(EventImageDetailsLoadInProgress(state));
+    // The gallery keeps its details sheet mounted when the page changes.
+    final request = ++_detailsRequest;
+    emit(EventImageDetailsLoadInProgress(EventImageDetailsInitial()));
 
     try {
       final imageDetails = await imageRepository.getImageDetails(event.imageId);
+      if (request != _detailsRequest) return;
 
       emit(
         EventImageDetailsLoadSuccess(
@@ -36,6 +40,7 @@ class EventImageDetailsBloc
         ),
       );
     } catch (e) {
+      if (request != _detailsRequest) return;
       log('Error while loading image details: $e');
       emit(
         EventImageDetailsLoadFailure(

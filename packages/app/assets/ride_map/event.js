@@ -2,7 +2,6 @@
 // never extrapolated along the planned route.
 const riders = new Map();
 let photoPoints = [],
-  hasPhotos = false,
   selectedPhoto,
   liveFrame;
 
@@ -65,8 +64,6 @@ function moveRiders(now) {
 function syncEvent({ positions, photos }) {
   if (photos) {
     photoPoints = photos;
-    hasPhotos = photos.length > 0;
-    $('ride').style.setProperty('--photo-inset', hasPhotos ? '110px' : '26px');
     map
       .getSource('photos')
       .setData({
@@ -77,7 +74,7 @@ function syncEvent({ positions, photos }) {
           geometry: { type: 'Point', coordinates },
         })),
       });
-    if (!hasPhotos) showPhoto(null);
+    if (!photos.length) showPhoto(null);
   }
   if (positions) {
     const active = new Set(positions.map((p) => p.id));
@@ -137,17 +134,18 @@ function showPhoto(photo) {
   if (!photo) return;
   const el = document.createElement('div');
   el.className = 'photo';
-  const icon = document.createElement('b');
-  icon.textContent = '▧';
-  el.append(icon);
+  const placeholder = document.createElement('b');
+  placeholder.innerHTML = icon('photo');
+  el.append(placeholder);
   if (photo.image) {
     const img = new Image();
-    img.onload = () => icon.replaceWith(img);
+    img.onload = () => placeholder.replaceWith(img);
     img.src = 'data:image/png;base64,' + photo.image;
   }
   selectedPhoto = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(photo.point).addTo(map);
 }
 function panPhoto(point) {
-  const offset = Math.min(125, Math.max(0, $('ride').clientHeight / 2 - 115));
+  // The marker is anchored at its tip. Keep the thumbnail below the top row.
+  const offset = Math.min(48, Math.max(0, $('ride').clientHeight / 2 - 158));
   map.easeTo({ center: point, zoom: 14, offset: [0, -offset], duration: reduced ? 0 : 300 });
 }

@@ -7,10 +7,11 @@ part of 'auth_bloc.dart';
 @immutable
 abstract class AuthEvent {}
 
-final class AuthPersistentSessionsLoaded extends AuthEvent {
-  final List<AuthSession> persistedSessions;
+final class AuthRestore extends AuthEvent {}
 
-  AuthPersistentSessionsLoaded({required this.persistedSessions});
+final class _SessionRevoked extends AuthEvent {
+  final AuthSession session;
+  _SessionRevoked(this.session);
 }
 
 final class AuthSessionExpired extends AuthEvent {

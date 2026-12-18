@@ -4,13 +4,13 @@ import "@fontsource-variable/inter";
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import {
-	matchPath,
+	matchPath, useLocation,
 	Navigate,
 	RouterProvider, createBrowserRouter,
 } from "react-router-dom";
 import Login from "./auth/Login.tsx";
 import {
-	useEffect, useMemo, useState,
+	useEffect, useMemo,
 } from "preact/hooks";
 import { useAuth } from "./auth/context.tsx";
 import { useTheme } from "./theme/context.tsx";
@@ -46,150 +46,142 @@ import { Account } from "./account/Account.tsx";
 import { useUser } from "./user/useUser.tsx";
 import { EUserScope } from "./types/EUserScope.ts";
 
-export function App() {
-	const [loaded, setLoaded] = useState(false);
+function WorkspaceGate() {
 	const auth = useAuth();
 	const { user } = useUser();
+	const {
+		pathname, search, hash,
+	} = useLocation();
+	if (auth.loading) {
+		return <div role={"status"} className={"grid place-items-center h-full"}>Ouverture de votre espace…</div>;
+	}
+	if (!auth.isLoggedIn) {
+		return <Navigate to={`/login?redirect=${ encodeURIComponent(pathname + search + hash)}`} replace/>;
+	}
+	if (!user) {
+		return (
+			<div className={"flex flex-col items-center justify-center h-full gap-4 p-5 text-center"}>
+				<p role={"alert"}>Impossible de charger votre profil.</p>
+				<button className={"ui-button ride-primary px-4 py-3"} onClick={() => location.reload()}>Réessayer</button>
+				<button className={"ui-trigger px-4 py-3"} onClick={auth.disconnect}>Se déconnecter</button>
+			</div>
+		);
+	}
+	if (user.scope !== EUserScope.Admin && user.scope !== EUserScope.Root &&
+		!matchPath("/account", pathname) && !matchPath("/account/delete", pathname)) {
+		return <Navigate to={"/account"} replace/>;
+	}
+	return <Root/>;
+}
+
+export function App() {
 	const theme = useTheme();
-
-	const isRegularUser = user?.scope === EUserScope.User;
-	const publicRoute = useMemo(() => [
-		"/login",
-		"/conf-mode",
-		"/privacy-policy",
-		"/invite",
-		"/change-password",
-		"/forbidden",
-	], []);
-	const protectedRoute = useMemo(() => {
-		if (isRegularUser) {
-			return [
-				{
-					path: "/",
-					element: <Navigate to={"/account"} replace={true}/>,
-				},
-				{
-					path: "account",
-					element: <Account/>,
-				},
-				{
-					path: "account/delete",
-					element: <DeleteAccount/>,
-				},
-				{
-					path: "*",
-					element: <Navigate to={"/account"} replace={true}/>,
-				},
-			];
-		}
-
-		return [
-			{
-				path: "/",
-				element: <Home/>,
-			},
-			{
-				path: "associations",
-				element: <ListAssociations/>,
-			},
-			{
-				path: "associations/new",
-				element: <CreateAssociation/>,
-			},
-			{
-				path: "associations/:id",
-				element: <Association/>,
-			},
-			{
-				path: "users",
-				element: <ListUser/>,
-			},
-			{
-				path: "reports",
-				element: <Reports/>,
-			},
-			{
-				path: "users/:id",
-				element: <UserDetail/>,
-			},
-			{
-				path: "associations/:id/invitations",
-				element: <ListInvitations/>,
-			},
-			{
-				path: "associations/:id/users",
-				element: <ListUser/>,
-			},
-			{
-				path: "associations/:id/events",
-				element: <ListEvent/>,
-			},
-			{
-				path: "associations/:id/journeys",
-				element: <ListJourneys/>,
-			},
-			{
-				path: "invitations",
-				element: <ListInvitations/>,
-			},
-			{
-				path: "invitations/new",
-				element: <CreateInvitation/>,
-			},
-			{
-				path: "events",
-				element: <ListEvent/>,
-			},
-			{
-				path: "events/new",
-				element: <CreateEvent/>,
-			},
-			{
-				path: "events/:id",
-				element: <EventDetail/>,
-			},
-			{
-				path: "user-journey/:id",
-				element: <UserJourney/>,
-			},
-			{
-				path: "journeys",
-				element: <ListJourneys/>,
-			},
-			{
-				path: "journeys/view/:id",
-				element: <JourneyView/>,
-			},
-			{
-				path: "journeys/new",
-				element: <NewJourney/>,
-			},
-			{
-				path: "conf",
-				element: <Conf/>,
-			},
-			{
-				path: "account",
-				element: <Account/>,
-			},
-			{
-				path: "account/delete",
-				element: <DeleteAccount/>,
-			},
-			{
-				path: "not-found",
-				element: <NotFound/>,
-			},
-			{
-				path: "*",
-				element: <NotFound/>,
-			},
-		];
-	}, [isRegularUser]);
-	const router = createBrowserRouter([
+	const protectedRoute = useMemo(() => [
 		{
 			path: "/",
-			element: <Root/>,
+			element: <Home/>,
+		},
+		{
+			path: "associations",
+			element: <ListAssociations/>,
+		},
+		{
+			path: "associations/new",
+			element: <CreateAssociation/>,
+		},
+		{
+			path: "associations/:id",
+			element: <Association/>,
+		},
+		{
+			path: "users",
+			element: <ListUser/>,
+		},
+		{
+			path: "reports",
+			element: <Reports/>,
+		},
+		{
+			path: "users/:id",
+			element: <UserDetail/>,
+		},
+		{
+			path: "associations/:id/invitations",
+			element: <ListInvitations/>,
+		},
+		{
+			path: "associations/:id/users",
+			element: <ListUser/>,
+		},
+		{
+			path: "associations/:id/events",
+			element: <ListEvent/>,
+		},
+		{
+			path: "associations/:id/journeys",
+			element: <ListJourneys/>,
+		},
+		{
+			path: "invitations",
+			element: <ListInvitations/>,
+		},
+		{
+			path: "invitations/new",
+			element: <CreateInvitation/>,
+		},
+		{
+			path: "events",
+			element: <ListEvent/>,
+		},
+		{
+			path: "events/new",
+			element: <CreateEvent/>,
+		},
+		{
+			path: "events/:id",
+			element: <EventDetail/>,
+		},
+		{
+			path: "user-journey/:id",
+			element: <UserJourney/>,
+		},
+		{
+			path: "journeys",
+			element: <ListJourneys/>,
+		},
+		{
+			path: "journeys/view/:id",
+			element: <JourneyView/>,
+		},
+		{
+			path: "journeys/new",
+			element: <NewJourney/>,
+		},
+		{
+			path: "conf",
+			element: <Conf/>,
+		},
+		{
+			path: "account",
+			element: <Account/>,
+		},
+		{
+			path: "account/delete",
+			element: <DeleteAccount/>,
+		},
+		{
+			path: "not-found",
+			element: <NotFound/>,
+		},
+		{
+			path: "*",
+			element: <NotFound/>,
+		},
+	], []);
+	const router = useMemo(() => createBrowserRouter([
+		{
+			path: "/",
+			element: <WorkspaceGate/>,
 			children: protectedRoute,
 		},
 		{
@@ -216,43 +208,15 @@ export function App() {
 			path: "/change-password",
 			element: <ChangePassword/>,
 		},
-	]);
+	]), [protectedRoute]);
 
 	const { confMode } = useConfMode();
-
+	useEffect(() => () => router.dispose(), [router]);
 	useEffect(() => {
-		if (!auth.loading) {
-			setLoaded(true);
+		if (confMode === false && router.state.location.pathname !== "/conf-mode") {
+			router.navigate("/conf-mode", { replace: true });
 		}
-	}, [auth.loading]);
-
-	useEffect(() => {
-		if (loaded) {
-			if (confMode === false) {
-				router.navigate("/conf-mode");
-			} else if (!auth.isLoggedIn) {
-				const {
-					pathname,
-					search,
-					hash,
-				} = router.state.location;
-				const isPublicRoute = publicRoute.some(path => matchPath({
-					path,
-					end: true,
-				}, pathname) !== null);
-
-				if (!isPublicRoute) {
-					const redirect = `${pathname}${search}${hash}`;
-					router.navigate(`/login?redirect=${encodeURIComponent(redirect)}`);
-				}
-			}
-		}
-	}, [
-		confMode,
-		auth.isLoggedIn,
-		loaded,
-		publicRoute,
-	]);
+	}, [confMode, router]);
 
 	const themeDark = theme.dark;
 

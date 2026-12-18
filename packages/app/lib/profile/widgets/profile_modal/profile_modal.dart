@@ -7,6 +7,8 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/profile/widgets/profile_modal/profile_modal_list.dart';
 import 'package:hollybike/theme/widgets/theme_button.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
@@ -38,6 +40,7 @@ class _ProfileModalState extends State<ProfileModal> {
             _header(context),
             const SizedBox(height: 12),
             const ThemePicker(),
+            if (RideMap.supported) const _PreferredFuel(),
             const SizedBox(height: 12),
             const ProfileModalList(),
             const SizedBox(height: 12),
@@ -123,4 +126,46 @@ class _ProfileModalState extends State<ProfileModal> {
       ),
     );
   }
+}
+
+class _PreferredFuel extends StatefulWidget {
+  const _PreferredFuel();
+  @override
+  State<_PreferredFuel> createState() => _PreferredFuelState();
+}
+
+class _PreferredFuelState extends State<_PreferredFuel> {
+  late final prefs = FuelPreferences.current(context);
+  late final values = prefs?.read();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: values,
+    builder: (context, snapshot) {
+      final data = snapshot.data;
+      if (data == null) return const SizedBox.shrink();
+      return Row(
+        children: [
+          Icon(
+            Icons.local_gas_station_rounded,
+            color: Theme.of(context).colorScheme.secondary,
+          ),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Carburant préféré')),
+          DropdownButton<String>(
+            value: data['fuel'] ?? 'SP98',
+            items: [
+              for (final fuel in fuelTypes)
+                DropdownMenuItem(value: fuel, child: Text(fuel)),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => data['fuel'] = value);
+              prefs?.save(data);
+            },
+          ),
+        ],
+      );
+    },
+  );
 }

@@ -56,13 +56,7 @@ export function ListEvent() {
 		navigate,
 	]);
 
-	const filter = useMemo(() => {
-		if (id === undefined) {
-			return "";
-		} else {
-			return `id_association=eq:${association?.id ?? id}`;
-		}
-	}, [association, id]);
+	const filter = id === undefined ? "" : `id_association=eq:${id}`;
 
 	if (!isAssociationIdValid) {
 		return null;

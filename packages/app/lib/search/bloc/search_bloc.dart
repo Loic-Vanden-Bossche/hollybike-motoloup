@@ -17,6 +17,9 @@ import 'search_state.dart';
 class SearchBloc extends Bloc<SearchEvent, SearchState> {
   final EventRepository eventRepository;
   final ProfileRepository profileRepository;
+  int _revision = 0;
+  bool _loadingEvents = false;
+  bool _loadingProfiles = false;
 
   SearchBloc({required this.eventRepository, required this.profileRepository})
     : super(SearchInitial()) {
@@ -34,6 +37,10 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     await emit.forEach<StreamValue<List<MinimalEvent>, RefreshedType>>(
       eventRepository.searchEventsStream,
       onData: (data) {
+        if (state.lastSearchQuery == null ||
+            state.status == SearchStatus.fullLoading) {
+          return state;
+        }
         final events = data.value;
         final isRefreshed = data.state;
 
@@ -57,11 +64,14 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     Emitter<SearchState> emit,
   ) async {
     if (state.hasMoreEvents == false ||
-        state.status == SearchStatus.loadingEvents ||
+        _loadingEvents ||
+        state.status == SearchStatus.fullLoading ||
         state.lastSearchQuery == null) {
       return;
     }
 
+    final revision = _revision;
+    _loadingEvents = true;
     emit(SearchLoadInProgress(state, SearchStatus.loadingEvents));
 
     try {
@@ -70,18 +80,23 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
         state.eventsNextPage,
         query: state.lastSearchQuery as String,
       );
+      if (revision != _revision) return;
 
       emit(
         SearchLoadSuccess(
           state.copyWith(
             hasMoreEvents:
-                page.items.length == eventRepository.numberOfEventsPerRequest,
+                page.refreshedType == RefreshedType.refreshedAndHasMore,
             eventsNextPage: state.eventsNextPage + 1,
           ),
         ),
       );
     } catch (e) {
-      emit(handleError(e, 'Error while loading next page of events'));
+      if (revision == _revision) {
+        emit(handleError(e, 'Error while loading next page of events'));
+      }
+    } finally {
+      if (revision == _revision) _loadingEvents = false;
     }
   }
 
@@ -90,32 +105,40 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     Emitter<SearchState> emit,
   ) async {
     if (state.hasMoreProfiles == false ||
-        state.status == SearchStatus.loadingProfiles ||
+        _loadingProfiles ||
+        state.status == SearchStatus.fullLoading ||
         state.lastSearchQuery == null) {
       return;
     }
 
+    final revision = _revision;
+    _loadingProfiles = true;
     emit(SearchLoadInProgress(state, SearchStatus.loadingProfiles));
 
     try {
       final page = await profileRepository.searchProfiles(
         state.profilesNextPage,
-        state.eventsNextPage,
+        eventRepository.numberOfEventsPerRequest,
         state.lastSearchQuery as String,
       );
+      if (revision != _revision) return;
 
       emit(
         SearchLoadSuccess(
           state.copyWith(
             profiles: state.profiles + page.items,
             hasMoreProfiles:
-                page.items.length == eventRepository.numberOfEventsPerRequest,
+                page.refreshedType == RefreshedType.refreshedAndHasMore,
             profilesNextPage: state.profilesNextPage + 1,
           ),
         ),
       );
     } catch (e) {
-      emit(handleError(e, 'Error while loading next page of profiles'));
+      if (revision == _revision) {
+        emit(handleError(e, 'Error while loading next page of profiles'));
+      }
+    } finally {
+      if (revision == _revision) _loadingProfiles = false;
     }
   }
 
@@ -123,35 +146,51 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     RefreshSearch event,
     Emitter<SearchState> emit,
   ) async {
-    emit(SearchLoadInProgress(const SearchState(), SearchStatus.fullLoading));
+    final revision = ++_revision;
+    _loadingEvents = _loadingProfiles = false;
+    emit(
+      SearchLoadInProgress(
+        SearchState(lastSearchQuery: event.query),
+        SearchStatus.fullLoading,
+      ),
+    );
 
     try {
-      await eventRepository.refreshEvents(null, query: event.query);
-
-      final profilesPage = await profileRepository.searchProfiles(
-        null,
-        eventRepository.numberOfEventsPerRequest,
-        event.query,
-      );
+      final (events, profiles) = await (
+        eventRepository.refreshEvents(null, query: event.query),
+        profileRepository.searchProfiles(
+          null,
+          eventRepository.numberOfEventsPerRequest,
+          event.query,
+        ),
+      ).wait;
+      if (revision != _revision) return;
 
       emit(
         SearchLoadSuccess(
-          state.copyWith(
+          SearchState(
             lastSearchQuery: event.query,
-            profiles: profilesPage.items,
+            events: events.items,
+            hasMoreEvents:
+                events.refreshedType == RefreshedType.refreshedAndHasMore,
+            eventsNextPage: 1,
+            profiles: profiles.items,
             hasMoreProfiles:
-                profilesPage.items.length ==
-                eventRepository.numberOfEventsPerRequest,
+                profiles.refreshedType == RefreshedType.refreshedAndHasMore,
             profilesNextPage: 1,
           ),
         ),
       );
     } catch (e) {
-      emit(handleError(e, 'Error while refreshing search'));
+      if (revision == _revision) {
+        emit(handleError(e, 'Error while refreshing search'));
+      }
     }
   }
 
   void _onResetSearch(ResetSearch event, Emitter<SearchState> emit) {
+    _revision++;
+    _loadingEvents = _loadingProfiles = false;
     emit(SearchInitial());
   }
 

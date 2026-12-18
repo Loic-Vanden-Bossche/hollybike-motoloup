@@ -415,15 +415,9 @@ class EventController(
 				runCatching {
 					userEventPositionService.terminateUserJourney(call.user, event)
 				}.onSuccess { journey ->
-					val (eventName, stepName) = userEventPositionService.getJourneyEventAndStepNames(journey)
 					call.respond(
 						HttpStatusCode.Created,
-						TUserJourney(
-							journey,
-							userEventPositionService.getIsBetterThanForUserJourney(journey),
-							eventName,
-							stepName
-						)
+						userEventPositionService.describeJourney(journey)
 					)
 				}.onFailure {
 					eventService.handleEventExceptions(it, call)
@@ -448,15 +442,9 @@ class EventController(
 				runCatching {
 					userEventPositionService.terminateUserJourney(call.user, event, stepId)
 				}.onSuccess { journey ->
-					val (eventName, stepName) = userEventPositionService.getJourneyEventAndStepNames(journey)
 					call.respond(
 						HttpStatusCode.Created,
-						TUserJourney(
-							journey,
-							userEventPositionService.getIsBetterThanForUserJourney(journey),
-							eventName,
-							stepName
-						)
+						userEventPositionService.describeJourney(journey)
 					)
 				}.onFailure {
 					eventService.handleEventExceptions(it, call)

@@ -11,11 +11,11 @@ abstract class ProfileLoadEvent extends ProfileEvent {
 
   @override
   bool operator ==(covariant ProfileLoadEvent other) {
-    return session == other.session;
+    return session.key == other.session.key;
   }
 
   @override
-  int get hashCode => Object.hash(session, super.hashCode);
+  int get hashCode => session.key.hashCode;
 }
 
 class ProfileLoadingEvent extends ProfileLoadEvent {
@@ -31,7 +31,7 @@ class ProfileLoadSuccessEvent extends ProfileLoadEvent {
 }
 
 class ProfileLoadErrorEvent extends ProfileLoadEvent {
-  final Error error;
+  final Object error;
 
   const ProfileLoadErrorEvent({required super.session, required this.error});
 }

@@ -31,11 +31,11 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
   Timer? _changeDebounce;
+  bool _hasValue = false;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasValue = _controller.text.trim().isNotEmpty;
 
     return Material(
       type: MaterialType.transparency,
@@ -75,7 +75,7 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
                     color: scheme.secondary,
                     size: 20,
                   ),
-                  suffixIcon: hasValue
+                  suffixIcon: _hasValue
                       ? IconButton(
                           tooltip: 'Effacer la recherche',
                           icon: Icon(
@@ -107,6 +107,7 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
     super.initState();
     _controller = TextEditingController(text: widget.defaultValue);
     _focusNode = widget.focusNode ?? FocusNode();
+    _hasValue = _controller.text.trim().isNotEmpty;
     _controller.addListener(_handleControllerUpdate);
   }
 
@@ -116,6 +117,7 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
     if (oldWidget.defaultValue == widget.defaultValue) return;
     final nextValue = widget.defaultValue ?? '';
     if (_controller.text == nextValue) return;
+    _stopActiveDebounce();
     _controller.value = TextEditingValue(
       text: nextValue,
       selection: TextSelection.collapsed(offset: nextValue.length),
@@ -148,14 +150,16 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
   }
 
   void _handleOutsideTap(PointerDownEvent _) {
-    _stopActiveDebounce();
-    _requestSearch();
+    if (_changeDebounce?.isActive ?? false) {
+      _stopActiveDebounce();
+      _requestSearch();
+    }
     _focusNode.unfocus();
   }
 
   void _handleChange(String _) {
     _stopActiveDebounce();
-    _changeDebounce = Timer(const Duration(milliseconds: 350), _requestSearch);
+    _changeDebounce = Timer(const Duration(milliseconds: 240), _requestSearch);
   }
 
   void _handleClear() {
@@ -166,7 +170,8 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
   }
 
   void _handleControllerUpdate() {
-    if (!mounted) return;
-    setState(() {});
+    final hasValue = _controller.text.trim().isNotEmpty;
+    if (!mounted || hasValue == _hasValue) return;
+    setState(() => _hasValue = hasValue);
   }
 }

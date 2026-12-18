@@ -3,6 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
@@ -12,7 +14,6 @@ import 'package:hollybike/event/bloc/event_map_images/event_map_images_state.dar
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/widgets/details/event_details_scroll_wrapper.dart';
 import 'package:hollybike/event/widgets/events_list/events_list_placeholder.dart';
-import 'package:hollybike/event/widgets/map/event_map_photo_carousel.dart';
 import 'package:hollybike/event/widgets/map/journey_map.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dart';
@@ -50,7 +51,6 @@ class EventDetailsMap extends StatefulWidget {
 }
 
 class _EventDetailsMapState extends State<EventDetailsMap> {
-  final JourneyMapController _mapController = JourneyMapController();
   int? _selectedStepId;
 
   @override
@@ -140,7 +140,10 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
           child: SliverFillRemaining(
             hasScrollBody: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(RideSpacing.inset, 0, RideSpacing.inset, RideSpacing.inset),
+              padding: EdgeInsets.fromLTRB(
+                RideSpacing.inset, 0, RideSpacing.inset,
+                MediaQuery.paddingOf(context).bottom + RideSpacing.inset,
+              ),
               child: Column(
                 children: [
                   if (widget.journeySteps.length > 1) ...[
@@ -149,23 +152,20 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
                   ],
                   Expanded(
                     child: _MapCard(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          JourneyMap(
-                            key: ValueKey(
-                              'journey-map-${selectedJourney?.id}-${_showLivePositions ? 1 : 0}',
-                            ),
-                            tabController: widget.tabController,
-                            journey: selectedJourney,
-                            title: _selectedStep?.name,
-                            showLivePositions: _showLivePositions,
-                            controller: _mapController,
-                            onMapLoaded: widget.onMapLoaded,
-                            onMapInteractionStart: widget.onMapInteractionStart,
-                          ),
-                          _buildCarouselOverlay(),
-                        ],
+                      child: JourneyMap(
+                        key: ValueKey(
+                          'journey-map-${selectedJourney?.id}-${_showLivePositions ? 1 : 0}',
+                        ),
+                        tabController: widget.tabController,
+                        journey: selectedJourney,
+                        eventId: widget.eventId,
+                        stepId: _selectedStep?.id,
+                        title: _selectedStep?.name,
+                        showLivePositions: _showLivePositions,
+                        onMapLoaded: widget.onMapLoaded,
+                        onMapInteractionStart: widget.onMapInteractionStart,
+                        isMapFullscreen: widget.isMapFullscreen,
+                        onRequestFullscreen: widget.onRequestFullscreen,
                       ),
                     ),
                   ),
@@ -249,51 +249,6 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
     );
   }
 
-  Widget _buildCarouselOverlay() {
-    return BlocBuilder<EventMapImagesBloc, EventMapImagesState>(
-      builder: (context, state) {
-        final images = state is EventMapImagesLoaded ? state.images : null;
-        final show = images != null && images.isNotEmpty;
-
-        return Positioned(
-          left: 16,
-          right: 16,
-          bottom: 0,
-          child: SafeArea(
-            top: false,
-            minimum: const EdgeInsets.only(bottom: 24),
-            child: AnimatedSlide(
-              offset: show ? Offset.zero : const Offset(0, 1),
-              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 220),
-              curve: show ? Curves.easeOutCubic : Curves.easeInCubic,
-              child: AnimatedOpacity(
-                opacity: show ? 1.0 : 0.0,
-                duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
-                child:
-                    show
-                        ? EventMapPhotoCarousel(
-                          images: images,
-                          isMapFullscreen: widget.isMapFullscreen,
-                          onRequestFullscreen: widget.onRequestFullscreen,
-                          onCollapsed: () => _mapController.hideMarker(),
-                          onExpanded: (index) {
-                            _mapController.showMarkerFor(images[index]);
-                            _mapController.panCameraTo(images[index]);
-                          },
-                          onPageChanged: (index) {
-                            _mapController.showMarkerFor(images[index]);
-                            _mapController.panCameraTo(images[index]);
-                          },
-                        )
-                        : const SizedBox.shrink(),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildPlaceholder() {
     return Column(
       mainAxisSize: MainAxisSize.max,
@@ -313,6 +268,10 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
           style: Theme.of(context).textTheme.bodyMedium,
           textAlign: TextAlign.center,
         ),
+        if (RideMap.supported) ...[
+          const SizedBox(height: 16),
+          const FuelButton(),
+        ],
       ],
     );
   }

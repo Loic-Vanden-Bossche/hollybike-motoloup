@@ -4,8 +4,12 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/event/services/participation/event_participation_repository.dart';
+import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/image/type/geolocated_event_image.dart';
+import 'package:hollybike/journey/utils/replay_memories.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +26,10 @@ class RideMap extends StatefulWidget {
     required this.onReady,
     required this.onFallback,
     this.event = false,
+    this.eventId,
+    this.stepId,
+    this.journeyId,
+    this.onViewerChanged,
     this.positions,
     this.images = const [],
   });
@@ -29,6 +37,10 @@ class RideMap extends StatefulWidget {
   final String? fileUrl;
   final String title;
   final bool event;
+  final int? eventId;
+  final int? stepId;
+  final int? journeyId;
+  final ValueChanged<bool>? onViewerChanged;
   final UserPositionsBloc? positions;
   final List<GeolocatedEventImage> images;
   final VoidCallback onReady;
@@ -54,12 +66,14 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   InAppWebViewController? _controller;
   StreamSubscription? _positions;
   Timer? _timeout;
+  ReplayMemories? _memories;
   bool _ready = false;
   bool _started = false;
   bool _failed = false;
   bool? _light;
   int _selection = 0;
   late final Future<String?> _track;
+  Future<String?> get preparedTrack => _track;
 
   @override
   void initState() {
@@ -106,7 +120,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _send('pause', null);
+    if (state != AppLifecycleState.resumed) _send('suspendRide', null);
   }
 
   @override
@@ -114,6 +128,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timeout?.cancel();
     _positions?.cancel();
+    _memories?.dispose();
     _client.close();
     _controller = null;
     super.dispose();
@@ -204,17 +219,54 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     }
   }
 
+  void _onMessage(String message) {
+    if (message == 'ride-context-lost') return _fallback();
+    if (!mounted || !_ready || _failed || widget.event) return;
+    if (message == 'ride-viewer-open' || message == 'ride-viewer-closed') {
+      widget.onViewerChanged?.call(message == 'ride-viewer-open');
+    } else if (message.startsWith('ride-media:')) {
+      _memories?.request(message.substring('ride-media:'.length));
+    } else if (message == 'ride-immersion' &&
+        _memories == null &&
+        widget.eventId != null) {
+      final memories = _memories = ReplayMemories(
+        eventId: widget.eventId!,
+        stepId: widget.stepId,
+        journeyId: widget.journeyId,
+        images: context.read<ImageRepository>(),
+        participations: context
+            .read<EventParticipationRepository>()
+            .eventParticipationsApi,
+        client: _client,
+        send: (data) => _send('syncMemories', data, optional: true),
+      );
+      unawaited(
+        _track.then((track) async {
+          if (track != null && mounted) await memories.load(track);
+        }),
+      );
+    }
+  }
+
+  Future<void> closeViewer() => _send('closeViewer', null, optional: true);
+
+  Future<void> recenter() => _send('fit', null);
+
   Future<void> panPhoto(GeolocatedEventImage photo) =>
       _send('panPhoto', _point(photo));
 
-  Future<void> _send(String function, Object? data) async {
+  Future<void> _send(
+    String function,
+    Object? data, {
+    bool optional = false,
+  }) async {
     if (!mounted || !_ready || _failed) return;
     try {
       await _controller?.evaluateJavascript(
         source: '$function(${jsonEncode(data)})',
       );
     } catch (_) {
-      _fallback();
+      if (!optional) _fallback();
     }
   }
 
@@ -229,6 +281,8 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     }
     final options = jsonEncode({
       'title': widget.title,
+      'memories': widget.eventId != null && !widget.event,
+      'recording': widget.journeyId != null,
       'day': _light,
       'reduced': MediaQuery.disableAnimationsOf(context),
       'event': widget.event
@@ -294,9 +348,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
       onReceivedError: (_, request, error) {
         if (request.isForMainFrame == true) _fallback();
       },
-      onConsoleMessage: (_, message) {
-        if (message.message == 'ride-context-lost') _fallback();
-      },
+      onConsoleMessage: (_, message) => _onMessage(message.message),
     );
   }
 }

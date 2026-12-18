@@ -12,7 +12,6 @@
 
 * {
 	font-family: "Inter Variable", Arial, sans-serif;
-	scroll-behavior: smooth;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(var(--color-overlay-0), 1) transparent;
 }
@@ -34,7 +33,7 @@
 		font-size: 0.875rem;
 		line-height: 1.25rem;
 		color: rgba(var(--color-text), 1);
-		transition-property: all;
+		transition-property: color, background-color, border-color, box-shadow, transform;
 		transition-duration: 150ms;
 		transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 	}
@@ -58,7 +57,7 @@
 		font-size: 0.875rem;
 		line-height: 1.25rem;
 		color: rgba(var(--color-text), 1);
-		transition-property: all;
+		transition-property: color, background-color, border-color, box-shadow, transform;
 		transition-duration: 150ms;
 		transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 	}

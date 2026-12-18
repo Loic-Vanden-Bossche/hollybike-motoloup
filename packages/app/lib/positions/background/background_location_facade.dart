@@ -18,9 +18,25 @@ class BackgroundLocationFacade {
   final StreamController<void> _positionEvents =
       StreamController<void>.broadcast();
 
+  ({double lng, double lat, DateTime time})? lastFix;
+
   BackgroundLocationFacade() {
     _uiBridge.setMethodCallHandler((call) async {
       if (call.method == _methodPosition && !_positionEvents.isClosed) {
+        final args = call.arguments;
+        if (args is Map &&
+            args['lat'] is num &&
+            args['lng'] is num &&
+            (args['accuracy'] as num? ?? 0) < 150) {
+          final time = DateTime.tryParse(args['ts']?.toString() ?? '');
+          if (time != null) {
+            lastFix = (
+              lng: (args['lng'] as num).toDouble(),
+              lat: (args['lat'] as num).toDouble(),
+              time: time,
+            );
+          }
+        }
         _positionEvents.add(null);
       }
       return null;
@@ -54,6 +70,7 @@ class BackgroundLocationFacade {
   }
 
   Future<void> stop() async {
+    lastFix = null;
     await _fgsControl.invokeMethod('stopLocation');
     await _waitForService(false);
   }

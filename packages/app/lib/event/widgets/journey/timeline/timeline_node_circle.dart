@@ -24,7 +24,7 @@ class TimelineNodeCircle extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     switch (stepState) {
       case TimelineStepState.current:
-        return pulseCurrent
+        return pulseCurrent && !MediaQuery.disableAnimationsOf(context)
             ? const TimelinePulsingDot()
             : DecoratedBox(
                 decoration: BoxDecoration(

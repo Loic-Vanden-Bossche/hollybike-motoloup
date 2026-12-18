@@ -26,6 +26,8 @@ interface InputProps {
 	type?: keyof typeof inputTypes,
 	placeholder?: string,
 	id?: string,
+	required?: boolean,
+	autoComplete?: string,
 	className?: string,
 	leftIcon?: ComponentChildren
 	rightIcon?: ComponentChildren,
@@ -43,6 +45,7 @@ export const Input = forwardRef((props: InputProps, ref: ForwardedRef<HTMLDivEle
 			</i> }
 		<input
 			id={props.id}
+			required={props.required} autoComplete={props.autoComplete}
 			aria-label={props.id ? undefined : props.placeholder}
 			disabled={props.disabled === true}
 			onFocusIn={props.onFocusIn} onFocusOut={props.onFocusOut}

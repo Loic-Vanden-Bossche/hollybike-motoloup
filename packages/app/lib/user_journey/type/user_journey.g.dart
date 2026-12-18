@@ -21,6 +21,8 @@ _UserJourney _$UserJourneyFromJson(Map<String, dynamic> json) => _UserJourney(
   avgGForce: (json['avg_g_force'] as num?)?.toDouble(),
   maxGForce: (json['max_g_force'] as num?)?.toDouble(),
   createdAt: DateTime.parse(json['created_at'] as String),
+  eventId: (json['event_id'] as num?)?.toInt(),
+  stepId: (json['step_id'] as num?)?.toInt(),
   eventName: json['event_name'] as String?,
   stepName: json['step_name'] as String?,
   isBetterThan: (json['is_better_than'] as Map<String, dynamic>?)?.map(
@@ -44,6 +46,8 @@ Map<String, dynamic> _$UserJourneyToJson(_UserJourney instance) =>
       'avg_g_force': instance.avgGForce,
       'max_g_force': instance.maxGForce,
       'created_at': instance.createdAt.toIso8601String(),
+      'event_id': instance.eventId,
+      'step_id': instance.stepId,
       'event_name': instance.eventName,
       'step_name': instance.stepName,
       'is_better_than': instance.isBetterThan,

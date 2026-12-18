@@ -34,14 +34,14 @@ export function NotFound() {
 							Page introuvable
 						</h2>
 						<p className={"text-subtext-0 max-w-2xl"}>
-							La route <span className={"font-semibold text-text"}>{ location.pathname }</span> n&apos;existe pas dans le back-office.
-							Utilisez les actions ci-dessous pour revenir a un ecran valide.
+							La page <span className={"font-semibold text-text"}>{ location.pathname }</span> est introuvable.
+							Vérifiez le lien ou revenez au tableau de bord.
 						</p>
 					</div>
 					<div className={"flex flex-col sm:flex-row gap-3"}>
 						<button
 							type={"button"}
-							onClick={() => navigate(-1)}
+							onClick={() => window.history.state?.idx > 0 ? navigate(-1) : navigate("/", { replace: true })}
 							className={"flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-surface-0/40 backdrop-blur-md border border-surface-2/30 text-text font-medium transition-all hover:bg-surface-0/60 active:scale-95"}
 						>
 							<ArrowLeft size={16} />

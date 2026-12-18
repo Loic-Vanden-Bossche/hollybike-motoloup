@@ -27,7 +27,7 @@ export function Button(props: ButtonProps) {
 			onClick={props.onClick}
 			className={
 				clsx(
-					"ui-button flex min-h-11 py-2 items-center justify-center gap-2 px-5 rounded-xl font-semibold text-sm border transition-all",
+					"ui-button relative flex min-h-11 py-2 items-center justify-center gap-2 px-5 rounded-xl font-semibold text-sm border transition-all",
 					"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/30",
 					props.className,
 					disabled ?
@@ -36,9 +36,9 @@ export function Button(props: ButtonProps) {
 				)
 			}
 		>
-			{ props.children }
+			<span className={clsx("inline-flex items-center justify-center gap-2", props.loading && "opacity-0")}>{ props.children }</span>
 			{ props.loading === true &&
-				<div className={"border-2 rounded-full h-4 w-4 animate-spin border-current border-b-transparent"}/> }
+				<div aria-hidden={"true"} className={"absolute border-2 rounded-full h-4 w-4 animate-spin border-current border-b-transparent"}/> }
 		</button>
 	);
 }

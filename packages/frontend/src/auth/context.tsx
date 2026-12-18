@@ -10,7 +10,7 @@ import type {
 } from "./types";
 import {
 	useCallback, useContext,
-	useEffect, useState,
+	useEffect, useRef, useState,
 } from "preact/hooks";
 import { api } from "../utils/useApi.ts";
 import { useUser } from "../user/useUser.tsx";
@@ -41,7 +41,8 @@ export function useAuth() {
 type Props = { children: ComponentChildren };
 
 export const AuthContextProvider = ({ children }: Props) => {
-	const [loading, setLoading] = useState<boolean>(false);
+	const [loading, setLoading] = useState(true);
+	const submitting = useRef(false);
 
 	const [token, setToken] = useState<string>();
 
@@ -59,25 +60,31 @@ export const AuthContextProvider = ({ children }: Props) => {
 		}
 	}, []);
 
-	const login = (data: TLogin) => {
-		api<TAuthInfo>("/auth/login", {
-			method: "POST",
-			body: data,
-			retryIfUnauthorized: false,
-		}).then((res) => {
+	const login = async (data: TLogin) => {
+		if (submitting.current || loading) { return; }
+		submitting.current = true;
+		setLoading(true);
+		try {
+			const res = await api<TAuthInfo>("/auth/login", {
+				method: "POST",
+				body: data,
+				retryIfUnauthorized: false,
+			});
 			if (res.status === 200 && res.data) {
 				localStorage.setItem("token", res.data.token);
 				localStorage.setItem("refreshToken", res.data.refresh_token);
 				localStorage.setItem("deviceId", res.data.deviceId);
-				localStorage.setItem("refreshing", "false");
-				setToken(res.data!.token);
-				user.fetchUser();
-			} else if (res.status === 404) {
-				toast(res.message, { type: "warning" });
-			} else if (res.status === 401) {
-				toast(res.message, { type: "warning" });
+				await user.fetchUser();
+				setToken(localStorage.getItem("token") ?? undefined);
+			} else if (res.status === 404 || res.status === 401) {
+				toast.warning("Adresse e-mail ou mot de passe incorrect.");
+			} else {
+				toast.error("Connexion impossible. Vérifiez votre réseau et réessayez.");
 			}
-		});
+		} finally {
+			submitting.current = false;
+			setLoading(false);
+		}
 	};
 
 	const disconnect = useCallback(() => {

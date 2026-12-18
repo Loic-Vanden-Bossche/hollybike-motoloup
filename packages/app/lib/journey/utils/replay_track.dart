@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-/// The WebView only needs the route and a small set of equally spaced profiles.
-/// Parse and resample off the UI isolate. Distances are in metres.
-String prepareReplay(String raw) {
+(List, Map) _readLine(String raw) {
   final root = jsonDecode(raw) as Map<String, dynamic>;
   final feature = root['type'] == 'FeatureCollection'
       ? (root['features'] as List).whereType<Map>().firstWhere(
@@ -15,8 +13,48 @@ String prepareReplay(String raw) {
   if (geometry['type'] != 'LineString') {
     throw const FormatException('Tracé non pris en charge');
   }
-  final coords = geometry['coordinates'] as List;
-  final properties = feature['properties'] as Map? ?? const {};
+  return (
+    geometry['coordinates'] as List,
+    feature['properties'] as Map? ?? const {},
+  );
+}
+
+List<int>? _times(Map properties, int count) {
+  final values = properties['coordTimes'];
+  if (values is! List || values.length != count || count < 2) return null;
+  final times = <int>[];
+  for (final value in values) {
+    if (value is! String) return null;
+    final stamp = DateTime.tryParse(value)?.millisecondsSinceEpoch;
+    if (stamp == null || (times.isNotEmpty && stamp < times.last)) return null;
+    times.add(stamp);
+  }
+  return times.last == times.first ? null : times;
+}
+
+/// Retain stops and timestamps, without sending the other riders' metrics.
+/// Skip invalid traces instead of extrapolating a rider's position.
+List<List<num>> prepareCompanion(String raw) {
+  final (coords, properties) = _readLine(raw);
+  final times = _times(properties, coords.length);
+  if (times == null) return [];
+  final count = math.min(1024, times.length);
+  return List.generate(count, (i) {
+    final index = (i * (times.length - 1) / (count - 1)).round();
+    final p = coords[index] as List;
+    final x = p[0] as num;
+    final y = p[1] as num;
+    if (!x.isFinite || !y.isFinite || x.abs() > 180 || y.abs() > 85) {
+      throw const FormatException('Position invalide');
+    }
+    return [x, y, times[index]];
+  });
+}
+
+/// The WebView only needs the route and a small set of equally spaced profiles.
+/// Parse and resample off the UI isolate. Distances are in metres.
+String prepareReplay(String raw) {
+  final (coords, properties) = _readLine(raw);
   final points = <List<double>>[];
   final indices = <int>[];
   var distance = 0.0;
@@ -143,11 +181,13 @@ String prepareReplay(String raw) {
   }
   // Bound projection cost on long recordings. Keep endpoints and true distances.
   const limit = 16000;
-  final route = points.length <= limit
-      ? points
-      : List.generate(
-          limit,
-          (i) => points[(i * (points.length - 1) / (limit - 1)).round()],
-        );
-  return jsonEncode({'points': route, 'metrics': metrics});
+  final count = math.min(limit, points.length);
+  int index(int i) => (i * (points.length - 1) / (count - 1)).round();
+  final times = _times(properties, coords.length);
+  return jsonEncode({
+    'points': List.generate(count, (i) => points[index(i)]),
+    'metrics': metrics,
+    if (times != null)
+      'times': List.generate(count, (i) => times[indices[index(i)]]),
+  });
 }

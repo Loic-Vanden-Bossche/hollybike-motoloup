@@ -5,7 +5,8 @@
 import 'dart:ui';
 
 import 'package:hollybike/theme/spacing.dart';
-import 'package:hollybike/shared/widgets/report_button.dart';
+import 'package:hollybike/shared/widgets/report_action.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/app/app_router.gr.dart';
@@ -130,19 +131,30 @@ class ProfileBanner extends StatelessWidget {
                               scheme: scheme,
                             )
                           : const SizedBox(width: 36),
-                      if (!canEdit)
-                        ReportButton(
-                          kind: 'user',
-                          target: profile.id,
-                          label: 'Signaler ce profil',
+                      if (onSettings != null)
+                        _NavButton(
+                          icon: Icons.settings_rounded,
+                          onTap: onSettings!,
+                          scheme: scheme,
+                        )
+                      else if (!canEdit)
+                        GlassPopupMenuButton<ReportAction>(
+                          tooltip: 'Actions du profil',
+                          padding: EdgeInsets.zero,
+                          icon: const GlassPopupMenuTriggerIcon(
+                            icon: Icons.more_vert_rounded,
+                            iconSize: 20,
+                            padding: EdgeInsets.all(13),
+                          ),
+                          itemBuilder: (context) => [
+                            ReportAction.profile.menuItem(
+                              context,
+                              ReportAction.profile,
+                            ),
+                          ],
+                          onSelected: (action) =>
+                              action.show(context, profile.id),
                         ),
-                      onSettings != null
-                          ? _NavButton(
-                              icon: Icons.settings_rounded,
-                              onTap: onSettings!,
-                              scheme: scheme,
-                            )
-                          : const SizedBox(width: 36),
                     ],
                   ),
                   const SizedBox(height: 18),

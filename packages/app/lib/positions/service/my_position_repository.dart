@@ -14,6 +14,7 @@ import 'package:hollybike/shared/websocket/websocket_client.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../auth/types/auth_session.dart';
+import '../../auth/types/expired_session_exception.dart';
 import '../../shared/websocket/send/websocket_send_position.dart';
 
 class MyPositionServiceRepository {
@@ -26,7 +27,9 @@ class MyPositionServiceRepository {
     return _instance;
   }
 
-  final AuthPersistence _authPersistence = AuthPersistence();
+  final AuthPersistence _authPersistence = AuthPersistence.isolated(
+    background: true,
+  );
   WebsocketClient? _client;
   String _channel = '';
   bool _shouldRun = false;
@@ -50,7 +53,6 @@ class MyPositionServiceRepository {
 
   final _locationBuffer = <Position>[];
   StreamSubscription<UserAccelerometerEvent>? _accelerometerSubscription;
-  StreamSubscription<AuthSession>? _sessionExpiredSubscription;
 
   Future<void> init(
     String token,
@@ -89,23 +91,6 @@ class MyPositionServiceRepository {
       accelerationY = event.y;
       accelerationZ = event.z;
     });
-
-    await _sessionExpiredSubscription?.cancel();
-    _sessionExpiredSubscription = _authPersistence.currentSessionExpiredStream
-        .listen((expiredSession) {
-          if (!_shouldRun) return;
-
-          final sameHost = expiredSession.host == _host;
-          final sameDevice =
-              _deviceId.isEmpty || expiredSession.deviceId == _deviceId;
-
-          if (!sameHost || !sameDevice) return;
-
-          log(
-            'Session expired for background location stream; stopping reconnect loop',
-          );
-          _stopRealtime();
-        });
   }
 
   Future<void> _attemptConnect(int generation) async {
@@ -116,6 +101,8 @@ class MyPositionServiceRepository {
     try {
       await _syncCredentialsFromPersistence();
       await _listenAndSubscribe(generation);
+    } on ExpiredSessionException {
+      if (generation == _connectionGeneration) _stopRealtime();
     } catch (e) {
       log(
         'Error while connecting websocket: $e',
@@ -143,17 +130,16 @@ class MyPositionServiceRepository {
       return;
     }
 
-    final ws =
-        await WebsocketClient(
-          session: AuthSession(
-            token: _accessToken,
-            host: _host,
-            deviceId: _deviceId,
-            refreshToken: _refreshToken,
-            email: _email,
-          ),
-          authPersistence: _authPersistence,
-        ).connect();
+    final ws = await WebsocketClient(
+      session: AuthSession(
+        token: _accessToken,
+        host: _host,
+        deviceId: _deviceId,
+        refreshToken: _refreshToken,
+        email: _email,
+      ),
+      authPersistence: _authPersistence,
+    ).connect();
 
     final subscriptionReady = Completer<void>();
     var subscribedSuccessfully = false;
@@ -205,9 +191,16 @@ class MyPositionServiceRepository {
 
           if (_isAuthWebsocketError(errorMessage)) {
             log('Websocket auth error received: $errorMessage');
-            await ws.renewSessionIfPossible();
-            await _syncCredentialsFromPersistence();
-            _syncCredentialsFromSession(ws.session);
+            try {
+              await ws.renewSessionIfPossible();
+              if (generation == _connectionGeneration) {
+                _syncCredentialsFromSession(ws.session);
+              }
+            } on ExpiredSessionException {
+              if (generation == _connectionGeneration) _stopRealtime();
+            } catch (_) {
+              // The reconnect loop retries temporary network failures.
+            }
           }
 
           ws.close();
@@ -232,9 +225,6 @@ class MyPositionServiceRepository {
 
     await _accelerometerSubscription?.cancel();
     _accelerometerSubscription = null;
-
-    await _sessionExpiredSubscription?.cancel();
-    _sessionExpiredSubscription = null;
   }
 
   Future<void> callback(Position locationDto) async {
@@ -285,6 +275,7 @@ class MyPositionServiceRepository {
     );
 
     if (persistedSession == null) {
+      _stopRealtime();
       return;
     }
 

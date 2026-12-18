@@ -115,6 +115,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('16 photos'), findsOneWidget);
+      expect(find.text('Ajouter des photos'), findsNothing);
+      expect(find.text('Ajouter'), findsOneWidget);
       await tester.tap(find.text('Ajouter'));
       expect(tapped, isTrue);
       await capture(tester, key, 'galerie-$width');

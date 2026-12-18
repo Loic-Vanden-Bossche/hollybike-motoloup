@@ -6,11 +6,14 @@ import 'dart:async';
 
 import 'dart:convert';
 import 'dart:developer';
-import 'dart:ui' as ui;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/map_surface.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -29,48 +32,31 @@ import 'package:hollybike/shared/utils/waiter.dart';
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+import 'event_map_controls.dart';
 import 'event_map_photo_carousel.dart' show kCarouselTotalHeight;
-
-// ── Controller ────────────────────────────────────────────────────────────────
-
-class JourneyMapController {
-  _JourneyMapState? _state;
-
-  void _attach(_JourneyMapState state) => _state = state;
-  void _detach(_JourneyMapState state) {
-    if (identical(_state, state)) _state = null;
-  }
-
-  Future<void> showMarkerFor(GeolocatedEventImage image) async =>
-      _state?._showMarkerFor(image);
-
-  Future<void> panCameraTo(GeolocatedEventImage image) async =>
-      _state?._panCameraTo(image);
-
-  void hideMarker() {
-    _state?._ride.currentState?.showPhoto(null);
-    _state?._markerManager?.hide();
-  }
-}
-
-// ── Widget ────────────────────────────────────────────────────────────────────
 
 class JourneyMap extends StatefulWidget {
   final TabController tabController;
+  final int eventId;
+  final int? stepId;
   final MinimalJourney? journey;
   final String? title;
   final bool showLivePositions;
-  final JourneyMapController controller;
+  final bool isMapFullscreen;
+  final VoidCallback onRequestFullscreen;
   final void Function() onMapLoaded;
   final void Function()? onMapInteractionStart;
 
   const JourneyMap({
     super.key,
     required this.tabController,
+    required this.eventId,
+    this.stepId,
     required this.journey,
     this.title,
     this.showLivePositions = true,
-    required this.controller,
+    required this.isMapFullscreen,
+    required this.onRequestFullscreen,
     required this.onMapLoaded,
     this.onMapInteractionStart,
   });
@@ -95,15 +81,10 @@ class _JourneyMapState extends State<JourneyMap> {
   bool _pointerDown = false;
   bool _interactionDispatched = false;
 
-  @override
-  void initState() {
-    super.initState();
-    widget.controller._attach(this);
-  }
+  bool? _day;
 
   @override
   void dispose() {
-    widget.controller._detach(this);
     _markerManager?.hide();
     _positionsSubscription?.cancel();
     super.dispose();
@@ -430,53 +411,99 @@ class _JourneyMapState extends State<JourneyMap> {
     await _markerManager?.showAt(image);
   }
 
-  Widget _eventMap(BuildContext context) {
+  Future<void> _preloadFuel() async {
+    if (!widget.showLivePositions) return;
+    final raw = await _ride.currentState?.preparedTrack;
+    if (!mounted || raw == null) return;
+    final centers = FuelRepository.samples(jsonDecode(raw)['points'] as List);
+    if (centers.isEmpty) return;
+    final repository = FuelRepository(context.read<DioClient>());
+    await repository.catalog(centers);
+    repository.close();
+  }
+
+  void _selectPhoto(GeolocatedEventImage? image) {
+    if (image == null) {
+      _ride.currentState?.showPhoto(null);
+      _markerManager?.hide();
+      return;
+    }
+    _showMarkerFor(image);
+    _panCameraTo(image);
+  }
+
+  Widget _mapWithControls(BuildContext context) {
     final file = widget.journey?.file;
     final title =
         widget.title ?? widget.journey?.readablePartialLocation ?? 'Itinéraire';
-    final scheme = Theme.of(context).colorScheme;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        RideMap(
-          key: _ride,
-          fileUrl: file,
-          title: title,
-          event: true,
-          images: _images,
-          positions: widget.showLivePositions
-              ? context.read<UserPositionsBloc>()
-              : null,
-          onReady: () {
-            setState(() => _mapLoading = false);
-            widget.onMapLoaded();
-          },
-          onFallback: () => setState(() {
-            _native = true;
-            _mapLoading = true;
-          }),
-        ),
-        if (file != null)
-          Positioned(
-            top: 16,
-            left: 12,
-            child: TextButton.icon(
-              onPressed: () => context.router.push(
-                UserJourneyMapRoute(fileUrl: file, title: title),
-              ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-              label: const Text('Relire'),
-              style: TextButton.styleFrom(
-                foregroundColor: scheme.secondary,
-                backgroundColor: scheme.primaryContainer.withValues(alpha: .95),
-                minimumSize: const ui.Size(100, 48),
-                side: BorderSide(
-                  color: scheme.secondary.withValues(alpha: .28),
+    final images = _images;
+    final day = _day ?? Theme.of(context).brightness == Brightness.light;
+    return Theme(
+      data: day ? HollyTheme.light : HollyTheme.dark,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_native)
+            MapWidget(
+              gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                Factory<OneSequenceGestureRecognizer>(
+                  EagerGestureRecognizer.new,
                 ),
-              ),
+              },
+              key: const ValueKey('mapWidget'),
+              onMapCreated: _onMapCreated,
+            )
+          else
+            RideMap(
+              key: _ride,
+              fileUrl: file,
+              title: title,
+              event: true,
+              images: images,
+              positions: widget.showLivePositions
+                  ? context.read<UserPositionsBloc>()
+                  : null,
+              onReady: () {
+                setState(() => _mapLoading = false);
+                widget.onMapLoaded();
+                unawaited(_preloadFuel());
+              },
+              onFallback: () => setState(() {
+                _native = true;
+                _day = null;
+                _mapLoading = true;
+              }),
+            ),
+          Positioned.fill(
+            child: EventMapControls(
+              images: images,
+              isMapFullscreen: widget.isMapFullscreen,
+              onRequestFullscreen: widget.onRequestFullscreen,
+              onSelectPhoto: _selectPhoto,
+              onReplay: file == null || _native
+                  ? null
+                  : () => context.router.push(
+                      UserJourneyMapRoute(
+                        fileUrl: file,
+                        title: title,
+                        eventId: widget.eventId,
+                        stepId: widget.stepId,
+                      ),
+                    ),
+              onToggleTheme: _native ? null : () => setState(() => _day = !day),
+              onRecenter: _native ? null : () => _ride.currentState?.recenter(),
+              fuel: RideMap.supported
+                  ? FuelButton(
+                      fileUrl: file,
+                      title: title,
+                      track: () =>
+                          _ride.currentState?.preparedTrack ?? Future.value(),
+                    )
+                  : null,
             ),
           ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -511,17 +538,7 @@ class _JourneyMapState extends State<JourneyMap> {
             _pointerDown = false;
             _interactionDispatched = false;
           },
-          child: !_native
-              ? _eventMap(context)
-              : MapWidget(
-                  gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-                    Factory<OneSequenceGestureRecognizer>(
-                      () => EagerGestureRecognizer(),
-                    ),
-                  },
-                  key: const ValueKey('mapWidget'),
-                  onMapCreated: _onMapCreated,
-                ),
+          child: _mapWithControls(context),
         ),
       ),
     );

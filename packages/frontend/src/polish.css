@@ -179,17 +179,18 @@ main .list-panel { background: rgba(var(--color-base),.68); box-shadow: none; bo
 	.list-actions > button:only-child { width: 100%; }
 }
 @keyframes rise-in {
-	from { opacity: 0; translate: 0 9px; }
+	from { opacity: 0; translate: 0 6px; }
 	to { opacity: 1; translate: 0 0; }
 }
 @keyframes live-ring { 70%,100% { box-shadow: 0 0 0 6px rgba(var(--tone),0); } 0% { box-shadow: 0 0 0 0 rgba(var(--tone),.42); } }
 @media (prefers-reduced-motion: no-preference) {
-	.ui-glass-panel:not(aside), .ui-popover-panel, .list-panel tbody tr, .ride-stats > :is(div,a) {
-		animation: rise-in .38s cubic-bezier(.2,.8,.2,1) backwards;
+	.workspace-content > .ui-glass-panel, .workspace-content > :is(section,.ride-form), .ui-popover-panel, .login-view form > .ui-glass-panel {
+		animation: rise-in .22s cubic-bezier(.2,.8,.2,1) backwards;
 	}
-	:is(.list-panel tbody,.ride-stats) > :nth-child(2) { animation-delay: 50ms; }
-	:is(.list-panel tbody,.ride-stats) > :nth-child(3) { animation-delay: 100ms; }
-	:is(.list-panel tbody,.ride-stats) > :nth-child(n+4) { animation-delay: 150ms; }
+	.list-panel tbody, .ride-stats { animation: reveal-content .16s ease-out; }
+	#navigation { transition: translate .22s cubic-bezier(.2,.8,.2,1); }
+	#navigation.invisible { transition: translate .17s ease-in, visibility 0s .17s; }
+	.list-panel tbody { transition: opacity .16s ease; }
 	.ride-status[data-status="Now"]::before { animation: live-ring 1.8s 2; }
 	.nav-entry svg, .ui-button svg, .ui-button { transition: transform .24s ease, box-shadow .24s ease; }
 	@media (hover: hover) {
@@ -205,6 +206,7 @@ main .list-panel { background: rgba(var(--color-base),.68); box-shadow: none; bo
 		animation-delay: 0s !important;
 		animation-iteration-count: 1 !important;
 		transition-duration: .01ms !important;
+		transition-delay: 0s !important;
 	}
 }
 .dashboard-links > a {
@@ -216,7 +218,7 @@ main .list-panel { background: rgba(var(--color-base),.68); box-shadow: none; bo
 .dashboard-links > a svg { grid-row: span 2; margin: 0; }
 .dashboard-links > a strong { font-size: 1.6rem; line-height: 1.2; }
 @media (prefers-reduced-motion: no-preference) {
-	.dashboard-links > a { transition: transform .24s ease; animation: rise-in .45s backwards; }
+	.dashboard-links > a { transition: transform .24s ease;  }
 	.dashboard-links > a:hover { transform: translateY(-3px); }
 }
 @media (max-width: 600px) {
@@ -300,7 +302,21 @@ main .ride-form input[aria-invalid=true] { border-color: rgb(var(--color-red)); 
 	.ride-form .ui-control { min-width: 0; font-size: 1rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
-	.ride-dialog[open] { animation: sheet-in .25s ease-out; }
+	@supports (transition-behavior: allow-discrete) {
+		.ride-dialog, .ride-dialog::backdrop {
+			opacity: 0;
+			transition: opacity .16s, translate .18s ease-out, display .18s allow-discrete, overlay .18s allow-discrete;
+		}
+		.ride-dialog { translate: 0 10px; }
+		.ride-dialog[open], .ride-dialog[open]::backdrop { opacity: 1; translate: 0; }
+		@starting-style {
+			.ride-dialog[open], .ride-dialog[open]::backdrop { opacity: 0; }
+			.ride-dialog[open] { translate: 0 10px; }
+		}
+	}
+	@supports not (transition-behavior: allow-discrete) {
+		.ride-dialog[open] { animation: sheet-in .2s ease-out; }
+	}
 	.ride-line { stroke-dasharray: 1; animation: trace-ride 1.3s ease-out; }
 	.ride-date { transition: transform .24s; }
 	.record-link:hover .ride-date { transform: rotate(-5deg); }
@@ -335,4 +351,13 @@ main .Toastify__toast {
 	--toastify-color-success: var(--action);
 	--toastify-color-error: rgb(var(--color-red));
 	--toastify-color-warning: rgb(var(--color-yellow));
+}
+
+
+@keyframes reveal-content { from { opacity: .35; } }
+.list-panel[aria-busy=true] { cursor: progress; }
+.list-panel[aria-busy=true] tbody { opacity: .46; }
+.list-panel button:enabled { min-height: 2rem; }
+@media (pointer: coarse) {
+	.list-panel button:enabled { min-height: 2.75rem; }
 }

@@ -1,227 +1,185 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:dio/dio.dart';
+import 'package:hollybike/auth/services/session_store.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
-import 'package:hollybike/shared/utils/apply_on_future_or.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:rxdart/rxdart.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hollybike/auth/types/expired_session_exception.dart';
 
 class AuthPersistence {
-  final String key = "sessions-store";
-  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
-  List<AuthSession>? _cachedSessions;
+  static final _shared = AuthPersistence.isolated();
+  factory AuthPersistence() => _shared;
 
-  List<AuthSession> _decodeSessions(String? payload) {
-    if (payload == null || payload.isEmpty) return <AuthSession>[];
+  final SessionStore _store;
+  final Dio _client;
+  final bool background;
+  final _expired = StreamController<AuthSession>.broadcast();
+  final _inFlight = <SessionKey, Future<AuthSession>>{};
+  bool _connected = false;
 
-    final decoded = jsonDecode(payload) as List<dynamic>;
-    return decoded
-        .map((entry) => AuthSession.fromJson(jsonEncode(entry)))
-        .toList();
+  AuthPersistence.isolated({
+    SessionStore? store,
+    Dio? client,
+    this.background = false,
+  }) : _store = store ?? SessionStore(),
+       _client =
+           client ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 8),
+               sendTimeout: const Duration(seconds: 10),
+               receiveTimeout: const Duration(seconds: 15),
+               followRedirects: false,
+             ),
+           );
+
+  Stream<AuthSession> get currentSessionExpiredStream => _expired.stream;
+  Future<List<AuthSession>> get sessions => _store.transaction((all) => all);
+  Future<AuthSession?> get currentSession =>
+      _store.transaction((all) => _store.signedOut ? null : all.firstOrNull);
+  bool get isDisconnected => !_connected;
+
+  Future<AuthSession?> restore() async {
+    final saved = await currentSession;
+    _connected = saved != null;
+    return saved;
   }
 
-  FutureOr<List<AuthSession>> get sessions async {
-    final secureValue = await _secureStorage.read(key: key);
-    if (secureValue != null) {
-      final decoded = _decodeSessions(secureValue);
-      _cachedSessions = decoded;
-      return decoded;
-    }
-
-    final cache = _cachedSessions;
-    if (cache != null) {
-      return cache;
-    }
-
-    // One-time migration from SharedPreferences to secure storage.
-    final sharedPreferences = await SharedPreferences.getInstance();
-    final legacySessions = sharedPreferences.getStringList(key);
-    if (legacySessions == null || legacySessions.isEmpty) {
-      _cachedSessions = <AuthSession>[];
-      return <AuthSession>[];
-    }
-
-    final migratedSessions = legacySessions.map(AuthSession.fromJson).toList();
-    _cachedSessions = migratedSessions;
-    await _secureStorage.write(
-      key: key,
-      value: jsonEncode(
-        migratedSessions.map((session) => session.asMap()).toList(),
-      ),
-    );
-    await sharedPreferences.remove(key);
-
-    return migratedSessions;
-  }
-
-  Future<void> _persistSessions(List<AuthSession> newSessions) async {
-    await _secureStorage.write(
-      key: key,
-      value: jsonEncode(
-        newSessions.map((newSession) => newSession.asMap()).toList(),
-      ),
-    );
-
-    // Clean old storage key if present.
-    final sharedPreferences = await SharedPreferences.getInstance();
-    await sharedPreferences.remove(key);
-  }
-
-  Future<bool> get isConnected async => (await sessions).isNotEmpty;
-
-  Future<bool> get isDisconnected async => !(await isConnected);
-
-  final BehaviorSubject<AuthSession> _expiredSession = BehaviorSubject();
-
-  Stream<AuthSession> get currentSessionExpiredStream => _expiredSession.stream;
-
-  bool currentSessionExpired = false;
-
-  set expiredCurrentSession(AuthSession session) {
-    _expiredSession.add(session);
-    currentSessionExpired = true;
-  }
-
-  set sessions(FutureOr<List<AuthSession>> newFutureSessions) {
-    if (newFutureSessions is List<AuthSession>) {
-      final loadedSessions = List<AuthSession>.from(newFutureSessions);
-      _cachedSessions = loadedSessions;
-      unawaited(_persistSessions(loadedSessions));
-      return;
-    }
-
-    newFutureSessions.apply((newSessions) async {
-      final loadedSessions = List<AuthSession>.from(newSessions);
-      _cachedSessions = loadedSessions;
-      await _persistSessions(loadedSessions);
-    });
-  }
-
-  FutureOr<AuthSession?> get currentSession async =>
-      (await sessions).firstOrNull;
-
-  set currentSession(FutureOr<AuthSession?> session) {
-    if (session == null) return;
-    if (session is Future<AuthSession?>) {
-      session.then((resolvedSession) {
-        if (resolvedSession != null) {
-          currentSession = resolvedSession;
-        }
-      });
-      return;
-    }
-
-    currentSessionExpired = false;
-    final resolvedSession = session as AuthSession;
-    final current = _cachedSessions ?? <AuthSession>[];
-    final updatedSessions =
-        current
-            .where((savedSession) => !_isSameSessionSlot(savedSession, resolvedSession))
-            .toList();
-    updatedSessions.insert(0, resolvedSession);
-    _cachedSessions = updatedSessions;
-    unawaited(_persistSessions(updatedSessions));
-  }
-
-  Future<void> removeSession(AuthSession session) async {
-    final loadedSessions = List<AuthSession>.from(await sessions);
-    loadedSessions.removeWhere(
-      (savedSession) =>
-          savedSession == session || _isSameSessionSlot(savedSession, session),
-    );
-    sessions = loadedSessions;
-  }
-
-  Future<void> replaceSession(
-    AuthSession oldSession,
-    AuthSession newSession,
-  ) async {
-    final loadedSessions = List<AuthSession>.from(await sessions);
-    loadedSessions.removeWhere(
-      (savedSession) =>
-          savedSession == oldSession ||
-          _isSameSessionSlot(savedSession, oldSession) ||
-          _isSameSessionSlot(savedSession, newSession),
-    );
-    loadedSessions.insert(0, newSession);
-    sessions = loadedSessions;
-  }
-
-  Future<AuthSession?> getSessionByToken(String token) async {
-    try {
-      return (await sessions).firstWhere((session) => session.token == token);
-    } catch (e) {
-      return null;
-    }
-  }
+  Future<AuthSession?> find(SessionKey key) =>
+      _store.transaction((all) => all.where((s) => s.key == key).firstOrNull);
 
   Future<AuthSession?> getSessionByHostAndDevice(
     String host,
     String deviceId,
-  ) async {
+  ) => _store.transaction(
+    (all) =>
+        all.where((s) => s.host == host && s.deviceId == deviceId).singleOrNull,
+  );
+
+  Future<void> signIn(AuthSession session) => _store.transaction((all) async {
+    all.removeWhere(
+      (s) =>
+          s.host == session.host &&
+          (s.email.isNotEmpty && session.email.isNotEmpty
+              ? s.key.email == session.key.email
+              : s.deviceId == session.deviceId),
+    );
+    await _store.save([session, ...all], inactive: false);
+    _connected = true;
+  });
+
+  // A list tile can outlive a rotation. Move the stored credentials, never the tile's copy.
+  Future<AuthSession> select(AuthSession session) =>
+      _store.transaction((all) async {
+        final index = all.indexWhere((s) => s.key == session.key);
+        if (index < 0) throw ExpiredSessionException(session);
+        all.insert(0, all.removeAt(index));
+        await _store.save(all, inactive: false);
+        _connected = true;
+        return all.first;
+      });
+
+  Future<void> removeSession(AuthSession session) =>
+      _store.transaction((all) async {
+        all.removeWhere((s) => s.key == session.key);
+        await _store.save(all);
+        _connected = all.isNotEmpty && !_store.signedOut;
+      });
+
+  Future<void> refreshIfNeeded() async {
     try {
-      return (await sessions).firstWhere(
-        (session) => session.host == host && session.deviceId == deviceId,
+      final session = await currentSession;
+      if (session != null) await fresh(session);
+    } catch (_) {
+      // Foreground warm-up is best effort. The next request can resume the same rotation.
+    }
+  }
+
+  Future<AuthSession> fresh(AuthSession session) =>
+      session.needsRefresh ? renew(session) : Future.value(session);
+
+  Future<AuthSession> renew(AuthSession sent) {
+    return _inFlight.putIfAbsent(
+      sent.key,
+      () => _renew(sent).whenComplete(() {
+        _inFlight.remove(sent.key);
+      }),
+    );
+  }
+
+  Future<AuthSession> _renew(AuthSession sent) async {
+    final prepared = await _store.transaction((all) async {
+      final index = all.indexWhere((s) => s.key == sent.key);
+      if (index < 0) throw ExpiredSessionException(sent);
+      final latest = all[index];
+      if (latest != sent || latest.requestId != null) return latest;
+
+      // Persist before the PATCH. A killed app or a dropped response must
+      // retry the same rotation, including from the tracking engine.
+      final rng = Random.secure();
+      final id = base64Url
+          .encode(List.generate(32, (_) => rng.nextInt(256)))
+          .replaceAll('=', '');
+      all[index] = latest.pending(id);
+      await _store.save(all);
+      return all[index];
+    });
+    if (prepared != sent) return prepared;
+
+    final Response<dynamic> response;
+    try {
+      response = await _client.patch(
+        '${prepared.host}/api/auth/refresh',
+        data: {
+          'device': prepared.deviceId,
+          'token': prepared.refreshToken,
+          'requestId': prepared.requestId,
+        },
       );
-    } catch (e) {
-      return null;
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if ((status != 401 && status != 403) ||
+          error.response?.data != 'invalid_session') {
+        rethrow;
+      }
+      return _commit(prepared, null);
     }
+
+    final next = AuthSession.fromResponseJson(
+      prepared.host,
+      prepared.email,
+      response.data,
+    );
+    if (next.deviceId != prepared.deviceId) {
+      throw const FormatException('Appareil de renouvellement inattendu');
+    }
+    return _commit(prepared, next);
   }
 
-  final Map<String, Completer<void>> _refreshLocks = {};
-
-  String refreshLockKey(AuthSession session) =>
-      "${session.host}|${session.deviceId}";
-
-  bool isRefreshing(String lockKey) => _refreshLocks[lockKey] != null;
-
-  void markRefreshing(String lockKey) {
-    _refreshLocks.putIfAbsent(lockKey, () => Completer<void>());
-  }
-
-  void markRefreshDone(String lockKey) {
-    final completer = _refreshLocks.remove(lockKey);
-    if (completer != null && !completer.isCompleted) {
-      completer.complete();
-    }
-  }
-
-  Future<void> waitIfRefreshing(
-    String lockKey, {
-    Duration timeout = const Duration(seconds: 20),
-  }) async {
-    final completer = _refreshLocks[lockKey];
-    if (completer == null) return;
-
-    try {
-      await completer.future.timeout(timeout);
-    } catch (e) {
-      return;
-    }
-  }
-
-  bool _isSameSessionSlot(AuthSession left, AuthSession right) {
-    if (left.host != right.host) {
-      return false;
-    }
-
-    // Primary key: host + email.  Two sessions for the same account (same
-    // email on the same host) are always the same slot regardless of which
-    // token or deviceId the server handed out.
-    if (left.email.isNotEmpty && right.email.isNotEmpty) {
-      return left.email == right.email;
-    }
-
-    // Fallback for legacy persisted sessions that predate the email field.
-    if (left.deviceId.isNotEmpty && right.deviceId.isNotEmpty) {
-      return left.deviceId == right.deviceId;
-    }
-
-    return left.token == right.token;
-  }
+  Future<AuthSession> _commit(AuthSession previous, AuthSession? next) =>
+      _store.transaction((all) async {
+        final index = all.indexWhere((s) => s.key == previous.key);
+        if (index < 0) throw ExpiredSessionException(previous);
+        // Ignore late responses after another engine rotated, or the user signed out.
+        if (all[index] != previous ||
+            all[index].requestId != previous.requestId) {
+          return all[index];
+        }
+        if (next == null) {
+          if (!background) {
+            all.removeAt(index);
+            final active = index == 0 && !_store.signedOut;
+            await _store.save(all, inactive: active || _store.signedOut);
+            if (active) {
+              _connected = false;
+              _expired.add(previous);
+            }
+          }
+          throw ExpiredSessionException(previous);
+        }
+        all[index] = next;
+        await _store.save(all);
+        return next;
+      });
 }

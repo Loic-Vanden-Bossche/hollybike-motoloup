@@ -33,11 +33,17 @@ part 'user_journey_map/widgets/user_journey_map_metric_legend.dart';
 class UserJourneyMapScreen extends StatefulWidget {
   final String fileUrl;
   final String title;
+  final int? eventId;
+  final int? stepId;
+  final int? journeyId;
 
   const UserJourneyMapScreen({
     super.key,
     required this.fileUrl,
     required this.title,
+    this.eventId,
+    this.stepId,
+    this.journeyId,
   });
 
   @override
@@ -50,6 +56,8 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
   static const _metricLayerId = 'track-metric-layer';
   static const _trackBuilder = JourneyTrackBuilder();
 
+  final _ride = GlobalKey<RideMapState>();
+  bool _viewerOpen = false;
   bool _mapLoading = true;
   bool _native = !RideMap.supported;
   bool _mapError = false;
@@ -67,42 +75,53 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
   @override
   Widget build(BuildContext context) {
     if (!_native) {
-      return Scaffold(
-        body: SafeArea(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              MapSurface(
-                transition: ModalRoute.of(context)?.animation,
-                loading: _mapLoading,
-                loadingLabel: 'Chargement du tracé…',
-                child: RideMap(
-                  fileUrl: widget.fileUrl,
-                  title: widget.title,
-                  onReady: () => setState(() => _mapLoading = false),
-                  onFallback: () => setState(() {
-                    _native = true;
-                    _mapLoading = true;
-                  }),
-                ),
-              ),
-              Positioned(
-                left: 10,
-                top: MediaQuery.orientationOf(context) == Orientation.landscape
-                    ? 8
-                    : 16,
-                width: 48,
-                height: 48,
-                child: Semantics(
-                  label: 'Retour',
-                  button: true,
-                  child: TopBarActionIcon(
-                    icon: Icons.arrow_back,
-                    onPressed: () => context.router.maybePop(),
+      return PopScope(
+        canPop: !_viewerOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _viewerOpen) _ride.currentState?.closeViewer();
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                MapSurface(
+                  transition: ModalRoute.of(context)?.animation,
+                  loading: _mapLoading,
+                  loadingLabel: 'Chargement du tracé…',
+                  child: RideMap(
+                    key: _ride,
+                    onViewerChanged: (open) =>
+                        setState(() => _viewerOpen = open),
+                    fileUrl: widget.fileUrl,
+                    title: widget.title,
+                    eventId: widget.eventId,
+                    stepId: widget.stepId,
+                    journeyId: widget.journeyId,
+                    onReady: () => setState(() => _mapLoading = false),
+                    onFallback: () => setState(() {
+                      _native = true;
+                      _mapLoading = true;
+                    }),
                   ),
                 ),
-              ),
-            ],
+                if (!_viewerOpen)
+                  Positioned(
+                    left: RideSpacing.inset,
+                    top: RideSpacing.inset,
+                    width: 48,
+                    height: 48,
+                    child: Semantics(
+                      label: 'Retour',
+                      button: true,
+                      child: TopBarActionIcon(
+                        icon: Icons.arrow_back,
+                        onPressed: () => context.router.maybePop(),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       );

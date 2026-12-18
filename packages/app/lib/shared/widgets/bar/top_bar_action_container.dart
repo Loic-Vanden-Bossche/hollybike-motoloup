@@ -10,14 +10,12 @@ class TopBarActionContainer extends StatefulWidget {
   final void Function()? onPressed;
   final Widget? child;
   final bool colorInverted;
-  final Duration delay;
 
   const TopBarActionContainer({
     super.key,
     this.onPressed,
     required this.child,
     this.colorInverted = false,
-    this.delay = const Duration(milliseconds: 200)
   });
 
   @override
@@ -44,19 +42,19 @@ class _TopBarActionContainerState extends State<TopBarActionContainer>
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color:
-                      widget.colorInverted
-                          ? scheme.onPrimary.withValues(alpha: 0.86)
-                          : scheme.primary.withValues(alpha: 0.72),
+                  color: widget.colorInverted
+                      ? scheme.onPrimary.withValues(alpha: 0.86)
+                      : scheme.primary.withValues(alpha: 0.72),
                   border: Border.all(
-                    color:
-                        widget.colorInverted
-                            ? scheme.primary.withValues(alpha: 0.20)
-                            : scheme.onPrimary.withValues(alpha: 0.16),
+                    color: widget.colorInverted
+                        ? scheme.primary.withValues(alpha: 0.20)
+                        : scheme.onPrimary.withValues(alpha: 0.16),
                     width: 1,
                   ),
                   boxShadow: const [
@@ -89,24 +87,26 @@ class _TopBarActionContainerState extends State<TopBarActionContainer>
     super.initState();
 
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 220),
       vsync: this,
     );
-    _scaleAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutBack,
-    );
+    _scaleAnimation = Tween<double>(
+      begin: .94,
+      end: 1,
+    ).animate(_controller.drive(CurveTween(curve: Curves.easeOutCubic)));
     _fadeAnimation = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOut,
     );
+  }
 
-    if (widget.delay == Duration.zero) {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (_controller.isDismissed) {
       _controller.forward();
-    } else {
-      Future.delayed(widget.delay, () {
-        if (mounted) _controller.forward();
-      });
     }
   }
 

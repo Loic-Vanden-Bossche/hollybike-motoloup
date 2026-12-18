@@ -22,6 +22,7 @@ import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 import 'package:hollybike/ui/widgets/slivers/glass_sliver_headers.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 
 import '../../app/app_router.gr.dart';
 import '../../event/types/minimal_event.dart';
@@ -104,7 +105,22 @@ class _SearchScreenState extends State<SearchScreen> {
               }
 
               if (state.events.isEmpty && state.profiles.isEmpty) {
-                return EmptySearchPlaceholder(lastSearch: _lastSearch ?? '');
+                return SingleChildScrollView(
+                  padding: EdgeInsets.only(top: refreshTopInset + 24, bottom: 96),
+                  child: state.status == SearchStatus.error
+                      ? Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: EmptyStatePlaceholder(
+                            icon: Icons.cloud_off_rounded,
+                            title: 'Recherche indisponible',
+                            subtitle: 'Vérifiez votre connexion et relancez la recherche.',
+                            onAction: _refreshCurrentSearch,
+                            actionLabel: 'Réessayer',
+                            actionIcon: Icons.refresh_rounded,
+                          ),
+                        )
+                      : EmptySearchPlaceholder(lastSearch: _lastSearch ?? ''),
+                );
               }
 
               return CustomScrollView(
@@ -123,6 +139,12 @@ class _SearchScreenState extends State<SearchScreen> {
                           _kTopBarContentHeight,
                     ),
                   ),
+                  if (state.status == SearchStatus.error)
+                    SliverToBoxAdapter(child: TextButton.icon(
+                      onPressed: _refreshCurrentSearch,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Résultats incomplets · Réessayer'),
+                    )),
                   ..._renderProfilesList(state.profiles, state),
                   if (state.profiles.isNotEmpty)
                     const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -327,7 +349,12 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _refreshCurrentSearch() async {
     final query = _lastSearch?.trim();
     if (query == null || query.isEmpty) return;
+    final bloc = context.read<SearchBloc>();
+    final completed = bloc.stream.firstWhere((s) =>
+      s.lastSearchQuery != query || s.status == SearchStatus.success || s.status == SearchStatus.error,
+      orElse: () => bloc.state);
     _refreshSearch(context, query);
+    await completed;
   }
 
   bool _isNearEnd(ScrollController controller) {

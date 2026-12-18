@@ -9,6 +9,10 @@ import hollybike.api.base.value
 import hollybike.api.stores.UserStore
 import hollybike.api.types.auth.TAuthInfo
 import hollybike.api.types.auth.TLogin
+import hollybike.api.types.auth.TRefresh
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import hollybike.api.types.auth.TSignup
 import hollybike.api.types.user.EUserScope
 import io.kotest.matchers.shouldBe
@@ -17,6 +21,7 @@ import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.client.statement.*
+import java.sql.DriverManager
 
 class AuthenticationTest : IntegrationSpec({
 	context("Login user") {
@@ -74,6 +79,65 @@ class AuthenticationTest : IntegrationSpec({
 				}.apply {
 					status shouldBe HttpStatusCode.OK
 					body<TAuthInfo>().token shouldNotBe null
+				}
+			}
+		}
+	}
+
+	context("Mobile sessions") {
+		test("Concurrent retries recover one rotation, and older requests cannot advance it") {
+			onPremiseTestApp { client ->
+				val login = client.post("/api/auth/login") {
+					contentType(ContentType.Application.Json)
+					setBody(TLogin(UserStore.root.value, "test"))
+				}.body<TAuthInfo>()
+				suspend fun renew(session: TAuthInfo, id: String?) = client.patch("/api/auth/refresh") {
+					contentType(ContentType.Application.Json)
+					setBody(TRefresh(session.deviceId, session.refreshToken, id))
+				}
+				val requestId = "a".repeat(43)
+				val different = "b".repeat(43)
+				renew(login, "invalid").status shouldBe HttpStatusCode.BadRequest
+				val responses = coroutineScope {
+					List(3) { async { renew(login, requestId).body<TAuthInfo>() } }.awaitAll()
+				}
+				val rotated = responses.first()
+				(rotated.refreshToken != login.refreshToken) shouldBe true
+				responses.all { it.refreshToken == rotated.refreshToken && it.deviceId == login.deviceId } shouldBe true
+				renew(login, different).apply {
+					status shouldBe HttpStatusCode.Forbidden
+					bodyAsText() shouldBe "invalid_session"
+				}
+				renew(login, null).status shouldBe HttpStatusCode.Forbidden
+				renew(rotated.copy(deviceId = "other"), different).status shouldBe HttpStatusCode.Forbidden
+				val next = renew(rotated, different).body<TAuthInfo>()
+				renew(login, requestId).status shouldBe HttpStatusCode.Forbidden
+				client.get("/api/users/me") { bearerAuth(next.token) }.status shouldBe HttpStatusCode.OK
+				val legacy = renew(next, null).body<TAuthInfo>()
+				renew(next, null).status shouldBe HttpStatusCode.Forbidden
+
+				// Simulate active use beyond a month, then a genuinely idle device.
+				DriverManager.getConnection(database.jdbcUrl, database.username, database.password).use { db ->
+					fun idleFor(days: Int) {
+						db.prepareStatement("UPDATE tokens SET last_use = CURRENT_TIMESTAMP - (? * INTERVAL '1 day') WHERE device = ?").use {
+							it.setInt(1, days)
+							it.setString(2, login.deviceId)
+							it.executeUpdate() shouldBe 1
+						}
+					}
+					idleFor(29)
+					val active = renew(legacy, "c".repeat(43)).body<TAuthInfo>()
+					db.prepareStatement("SELECT last_use > CURRENT_TIMESTAMP - INTERVAL '1 minute' FROM tokens WHERE device = ?").use {
+						it.setString(1, login.deviceId)
+						it.executeQuery().use { rows ->
+							rows.next() shouldBe true
+							rows.getBoolean(1) shouldBe true
+						}
+					}
+					idleFor(29)
+					val stillActive = renew(active, "d".repeat(43)).body<TAuthInfo>()
+					idleFor(31)
+					renew(stillActive, "e".repeat(43)).status shouldBe HttpStatusCode.Forbidden
 				}
 			}
 		}

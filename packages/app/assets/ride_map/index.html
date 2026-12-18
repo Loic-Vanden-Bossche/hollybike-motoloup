@@ -11,6 +11,7 @@
     <title>HollyBike · Carte</title>
     <link rel="stylesheet" href="maplibre-gl.css" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="memories.css" />
     <script src="maplibre-gl.js"></script>
   </head>
   <body>
@@ -19,6 +20,11 @@
       <div id="replay" hidden><canvas id="window"></canvas></div>
       <div id="rider" class="rider" aria-hidden="true"></div>
       <div class="fade"></div>
+      <div id="companions" hidden aria-hidden="true"></div>
+      <button id="moment" aria-label="Ouvrir cette photo" hidden>
+        <span id="momentImage"></span>
+        <span class="caption"><i data-i="photo"></i><b id="momentLabel"></b><i data-i="expand"></i></span>
+      </button>
       <header>
         <div class="seg glass" role="group" aria-label="Mode de carte">
           <button id="overview" aria-pressed="true"><i data-i="route"></i>Tracé</button>
@@ -33,6 +39,11 @@
         <button id="detail" class="glass round" aria-label="Afficher les sources">
           <i data-i="info"></i>
         </button>
+        <div id="memories" class="glass" hidden>
+          <span id="preparing">Souvenirs…</span>
+          <button id="album" hidden><i data-i="photo"></i><span></span></button>
+          <button id="group" hidden><i data-i="group"></i><span></span></button>
+        </div>
         <button id="recenter" class="glass round" aria-label="Recentrer la carte">
           <i data-i="locate"></i>
         </button>
@@ -73,6 +84,7 @@
             <line id="cursor" y1="0" y2="52" />
             <circle id="knob" r="4" />
           </svg>
+          <div id="stops" hidden></div>
           <input id="seek" aria-label="Position sur le parcours" type="range" min="0" max="10000" value="0" />
         </div>
         <div class="ends"><span>Départ</span><span>Arrivée</span></div>
@@ -82,10 +94,35 @@
         <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
         <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Mapzen
       </footer>
+      <dialog id="viewer" aria-label="Photos de la sortie">
+        <div id="cinema">
+          <div id="frame"></div>
+          <div id="slideProgress"></div>
+          <button id="retry" hidden>Photo indisponible · Réessayer</button>
+          <div class="viewerHead">
+            <span id="counter" aria-live="polite"></span>
+            <button class="round" id="slideshow" aria-label="Lire le diaporama"><i data-i="play"></i></button>
+            <button class="round" id="closePhoto" aria-label="Fermer"><i data-i="close"></i></button>
+          </div>
+          <div class="viewerFoot">
+            <button class="round" id="prev" aria-label="Photo précédente"><i data-i="prev"></i></button>
+            <button id="passage"></button>
+            <button class="round" id="next" aria-label="Photo suivante"><i data-i="next"></i></button>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="crew" class="glass" aria-labelledby="crewTitle">
+        <div class="viewerHead">
+          <h2 id="crewTitle">Le groupe</h2>
+          <button class="round" id="closeGroup" aria-label="Fermer"><i data-i="close"></i></button>
+        </div>
+        <p id="syncInfo"></p>
+        <div id="roster"></div>
+      </dialog>
       <dialog id="credits" class="glass">
         <h2>À propos de la carte</h2>
         <p>
-          Le curseur avance à distance constante. La vitesse provient du trajet enregistré. La pente est
+          En immersion, la lecture ralentit au passage des photos. La vitesse provient du trajet enregistré. La pente est
           estimée à partir des altitudes. Faites glisser le profil pour explorer le parcours.
         </p>
         <p>Carte MapLibre GL JS · OpenFreeMap © OpenMapTiles · données © contributeurs OpenStreetMap.</p>
@@ -97,7 +134,10 @@
         <form method="dialog"><button>Fermer</button></form>
       </dialog>
     </main>
+    <script src="cartography.js"></script>
     <script src="event.js"></script>
+    <script src="replay_timeline.js"></script>
     <script src="motion.js"></script>
+    <script src="memories.js"></script>
   </body>
 </html>

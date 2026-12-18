@@ -2,7 +2,6 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:async';
 
 import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,6 +47,7 @@ class _EventFormState extends State<EventForm> {
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
 
+  bool _revealDates = false;
   final ScrollController _scrollController = ScrollController();
 
   var _dateRange = DateTimeRange(start: DateTime.now(), end: DateTime.now());
@@ -122,7 +122,7 @@ class _EventFormState extends State<EventForm> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     EventFormNameField(nameController: _nameController),
-                    const SizedBox(height: 15),
+                    const SizedBox(height: RideSpacing.inset),
                     EventFormDescriptionField(
                       descriptionController: _descriptionController,
                     ),
@@ -149,13 +149,14 @@ class _EventFormState extends State<EventForm> {
           _onSelectEndDateSwitchChanged(!_selectEndDate);
         },
       ),
-      const SizedBox(height: 15),
+      const SizedBox(height: RideSpacing.inset),
       AnimatedSize(
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
         alignment: Alignment.topCenter,
+        onEnd: _showDates,
         child: buildDatesInputs(),
       ),
     ];
@@ -264,17 +265,27 @@ class _EventFormState extends State<EventForm> {
     });
   }
 
-  void _onSelectEndDateSwitchChanged(bool value) {
-    if (value) {
-      Timer(const Duration(milliseconds: 100), () {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.ease,
-        );
-      });
+  void _showDates() {
+    if (!mounted || !_revealDates || !_scrollController.hasClients) return;
+    _revealDates = false;
+    final position = _scrollController.position;
+    if (position.isScrollingNotifier.value || position.extentAfter <= 0) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.jumpTo(position.maxScrollExtent);
+    } else {
+      _scrollController.animateTo(
+        position.maxScrollExtent,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+      );
     }
+  }
 
+  void _onSelectEndDateSwitchChanged(bool value) {
+    _revealDates = value;
+    if (value && MediaQuery.disableAnimationsOf(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showDates());
+    }
     _onTouch();
 
     setState(() {
@@ -366,7 +377,7 @@ class _EventFormState extends State<EventForm> {
             dateRange: _dateRange,
             onDateRangeChanged: _onDateRangeChanged,
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: RideSpacing.inset),
           // Start and end date pickers, use showDatePicker
           EventTimeInput(
             date: _dateRange.start,
@@ -374,7 +385,7 @@ class _EventFormState extends State<EventForm> {
             time: _startTime,
             onTimeChanged: _onStartTimeChanged,
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: RideSpacing.inset),
           EventTimeInput(
             date: _dateRange.end,
             label: "Heure de fin",

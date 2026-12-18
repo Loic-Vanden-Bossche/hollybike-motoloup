@@ -2,7 +2,6 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:hollybike/shared/widgets/report_button.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
@@ -33,12 +32,6 @@ class EventStatusFeed extends StatelessWidget {
               state.eventId == eventDetails.event.id,
             ),
             EventPositionSwitch(eventDetails: eventDetails, state: state),
-            if (!eventDetails.isOrganizer)
-              ReportButton(
-                kind: 'event',
-                target: eventDetails.event.id,
-                label: 'Signaler cet événement',
-              ),
           ],
         );
       },

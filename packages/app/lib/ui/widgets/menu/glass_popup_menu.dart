@@ -44,27 +44,20 @@ class GlassPopupMenuButton<T> extends StatelessWidget {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown:
-          !enabled
-              ? null
-              : (details) async {
-                final selected = await showGlassPopupMenu<T>(
-                  context: context,
-                  position: RelativeRect.fromLTRB(
-                    details.globalPosition.dx + offset.dx,
-                    details.globalPosition.dy + offset.dy,
-                    details.globalPosition.dx,
-                    details.globalPosition.dy,
-                  ),
-                  items: itemBuilder(context),
-                  constraints: constraints,
-                  positionMode: position,
-                );
-
-                if (selected != null) {
-                  onSelected?.call(selected);
-                }
-              },
+      onTap: !enabled ? null : () async {
+        final box = context.findRenderObject() as RenderBox;
+        final anchor = box.localToGlobal(
+          Offset(0, position == PopupMenuPosition.under ? box.size.height : 0),
+        ) + offset;
+        final selected = await showGlassPopupMenu<T>(
+          context: context,
+          position: RelativeRect.fromLTRB(anchor.dx, anchor.dy, 0, 0),
+          items: itemBuilder(context),
+          constraints: constraints,
+          positionMode: position,
+        );
+        if (context.mounted && selected != null) onSelected?.call(selected);
+      },
       child: wrappedTrigger,
     );
   }
@@ -82,7 +75,8 @@ Future<T?> showGlassPopupMenu<T>({
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierDismissible: true,
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 180),
+    transitionDuration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero : const Duration(milliseconds: 180),
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       return _GlassPopupOverlay<T>(
         anchor: position,
@@ -135,7 +129,7 @@ PopupMenuItem<T> glassPopupMenuItem<T>({
     key: key,
     value: value,
     onTap: onTap,
-    height: 44,
+    height: 48,
     padding: const EdgeInsets.symmetric(horizontal: 14),
     child: _GlassPopupMenuItemBody(
       label: label,
@@ -198,7 +192,7 @@ class _GlassPopupMenuItemBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final itemColor = color ?? scheme.onPrimary;
-    final style = TextStyle(
+    final style = Theme.of(context).textTheme.labelLarge!.copyWith(
       color: itemColor,
       fontSize: 14,
       fontVariations: const [FontVariation.weight(560)],
@@ -213,7 +207,7 @@ class _GlassPopupMenuItemBody extends StatelessWidget {
             Row(
               children: [
                 if (icon != null) ...[Icon(icon), const SizedBox(width: 10)],
-                Text(label!),
+                Flexible(child: Text(label!)),
               ],
             ),
       ),
@@ -252,10 +246,14 @@ class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
       duration: _kItemStaggerDuration,
     );
     Future<void>.delayed(_kItemStaggerStartDelay, () {
-      if (mounted) {
-        _itemsController.forward();
-      }
+      if (mounted && !_itemsController.isCompleted) _itemsController.forward();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _itemsController.value = 1;
   }
 
   @override
@@ -268,16 +266,21 @@ class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final maxWidth = widget.constraints?.maxWidth ?? 280.0;
-    final popupHeight = _estimatedHeight();
     final safeTop = media.padding.top + 8;
     final safeBottom = media.size.height - media.padding.bottom - 8;
-    final anchorTop = widget.anchor.top;
-    final top =
-        widget.positionMode == PopupMenuPosition.over
-            ? anchorTop.clamp(safeTop, safeBottom - popupHeight)
-            : (anchorTop + 8).clamp(safeTop, safeBottom - popupHeight);
-    final left = widget.anchor.left.clamp(8.0, media.size.width - maxWidth - 8);
+    final safeLeft = media.padding.left + 8;
+    final safeRight = media.size.width - media.padding.right - 8;
+    final bounds = (widget.constraints ??
+        const BoxConstraints(minWidth: 180, maxWidth: 280)).enforce(
+      BoxConstraints(
+        maxWidth: safeRight - safeLeft,
+        maxHeight: safeBottom - safeTop,
+      ),
+    );
+    final popupHeight = _estimatedHeight().clamp(0.0, bounds.maxHeight);
+    final gap = widget.positionMode == PopupMenuPosition.over ? 0.0 : 8.0;
+    final top = (widget.anchor.top + gap).clamp(safeTop, safeBottom - popupHeight);
+    final left = widget.anchor.left.clamp(safeLeft, safeRight - bounds.maxWidth);
 
     return Stack(
       children: [
@@ -298,9 +301,7 @@ class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
                 child: Container(
-                  constraints:
-                      widget.constraints ??
-                      const BoxConstraints(minWidth: 180, maxWidth: 280),
+                  constraints: bounds.enforce(BoxConstraints(maxHeight: safeBottom - top)),
                   decoration: BoxDecoration(
                     color: scheme.primary.withValues(alpha: 0.72),
                     borderRadius: BorderRadius.circular(18),
@@ -316,10 +317,12 @@ class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
                       ),
                     ],
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: _buildEntries(context),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _buildEntries(context),
+                    ),
                   ),
                 ),
               ),
@@ -372,11 +375,14 @@ class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
                     padding:
                         entry.padding ??
                         const EdgeInsets.symmetric(horizontal: 14),
-                    child: SizedBox(
-                      height: entry.height,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: entry.child,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: entry.height),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: entry.child,
+                        ),
                       ),
                     ),
                   ),
@@ -417,7 +423,7 @@ class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
   }
 
   double _estimatedHeight() {
-    var value = 0.0;
+    var value = 2.0; // Outer border.
     for (final entry in widget.items) {
       if (entry is PopupMenuItem<T>) {
         value += entry.height;

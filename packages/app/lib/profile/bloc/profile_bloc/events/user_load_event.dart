@@ -13,11 +13,11 @@ abstract class UserLoadEvent extends ProfileEvent {
 
   @override
   bool operator ==(covariant UserLoadEvent other) {
-    return observerSession == other.observerSession && id == other.id;
+    return observerSession.key == other.observerSession.key && id == other.id;
   }
 
   @override
-  int get hashCode => Object.hash(observerSession, id.hashCode);
+  int get hashCode => Object.hash(observerSession.key, id);
 }
 
 class UserLoadingEvent extends UserLoadEvent {
@@ -36,7 +36,7 @@ class UserLoadSuccessEvent extends UserLoadEvent {
 }
 
 class UserLoadErrorEvent extends UserLoadEvent {
-  final Error error;
+  final Object error;
 
   const UserLoadErrorEvent({
     required super.observerSession,

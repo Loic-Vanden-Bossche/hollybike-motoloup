@@ -14,7 +14,7 @@ class DioClient {
   final String? host;
 
   DioClient({this.authPersistence, this.host}) : dio = Dio() {
-    if (kDebugMode) {
+    if (kDebugMode && authPersistence == null) {
       dio.interceptors.add(
         LogInterceptor(
           requestBody: false,

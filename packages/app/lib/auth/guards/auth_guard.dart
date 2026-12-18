@@ -14,9 +14,8 @@ class AuthGuard extends AutoRouteGuard {
   AuthGuard({required this.authPersistence});
 
   @override
-  void onNavigation(NavigationResolver resolver, StackRouter router) async {
-    if (await authPersistence.isDisconnected ||
-        authPersistence.currentSessionExpired) {
+  void onNavigation(NavigationResolver resolver, StackRouter router) {
+    if (authPersistence.isDisconnected) {
       router.push(
         LoginRoute(
           onAuthSuccess: () {

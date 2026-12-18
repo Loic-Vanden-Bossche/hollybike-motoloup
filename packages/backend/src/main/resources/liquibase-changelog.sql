@@ -650,3 +650,17 @@ CREATE TABLE moderation_reports (
     UNIQUE (reporter, kind, target, reason)
 );
 CREATE INDEX moderation_queue ON moderation_reports (association, id);
+
+--changeset hollybike:fuel-catalog
+CREATE TABLE fuel_stations (
+    id BIGINT PRIMARY KEY,
+    lat DOUBLE PRECISION NOT NULL,
+    lon DOUBLE PRECISION NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE INDEX fuel_stations_area ON fuel_stations (lat, lon);
+CREATE TABLE fuel_feed (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    fetched_at BIGINT NOT NULL
+);
+INSERT INTO fuel_feed (fetched_at) VALUES (0);

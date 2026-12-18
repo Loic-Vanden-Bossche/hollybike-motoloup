@@ -67,13 +67,25 @@ class _ProfilePageState extends State<ProfilePage> {
 
     if (widget.profile == null) {
       return Center(
-        child: Text(
-          'Une erreur est survenue lors de la récupération du profil.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onPrimary
-                .withValues(alpha: 0.55),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Impossible de charger le profil.',
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    context.read<ProfileBloc>().add(RetryProfileLoads()),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Réessayer'),
+              ),
+            ],
           ),
-          textAlign: TextAlign.center,
         ),
       );
     }
@@ -127,52 +139,45 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _tabBarContent() {
     final currentSession = context.read<ProfileBloc>().state.currentSession;
 
-    final key =
-        currentSession == null
-            ? UniqueKey()
-            : ValueKey('${widget.profile!.id}_${currentSession.host}');
+    final key = currentSession == null
+        ? UniqueKey()
+        : ValueKey('${widget.profile!.id}_${currentSession.host}');
 
     return MultiBlocProvider(
       providers: [
         BlocProvider<UserEventsBloc>(
           key: key,
-          create:
-              (context) => UserEventsBloc(
-                userId: widget.profile!.id,
-                eventRepository: RepositoryProvider.of<EventRepository>(
-                  context,
-                ),
-              )..add(SubscribeToEvents()),
+          create: (context) => UserEventsBloc(
+            userId: widget.profile!.id,
+            eventRepository: RepositoryProvider.of<EventRepository>(context),
+          )..add(SubscribeToEvents()),
         ),
         BlocProvider<ProfileImagesBloc>(
           key: key,
-          create:
-              (context) => ProfileImagesBloc(
-                userId: widget.profile!.id,
-                imageRepository: RepositoryProvider.of<ImageRepository>(
-                  context,
-                ),
-              ),
+          create: (context) => ProfileImagesBloc(
+            userId: widget.profile!.id,
+            imageRepository: RepositoryProvider.of<ImageRepository>(context),
+          ),
         ),
         BlocProvider(
           key: key,
-          create:
-              (context) => ProfileJourneysBloc(
-                userId: widget.profile!.id,
-                userJourneyRepository:
-                    RepositoryProvider.of<UserJourneyRepository>(context),
-              ),
+          create: (context) => ProfileJourneysBloc(
+            userId: widget.profile!.id,
+            userJourneyRepository: RepositoryProvider.of<UserJourneyRepository>(
+              context,
+            ),
+          ),
         ),
       ],
       child: BlocBuilder<ProfileBloc, ProfileState>(
         builder: (context, state) {
-          final currentProfileEvent =
-              context.read<ProfileBloc>().currentProfile;
+          final currentProfileEvent = context
+              .read<ProfileBloc>()
+              .currentProfile;
 
-          final currentProfile =
-              currentProfileEvent is ProfileLoadSuccessEvent
-                  ? currentProfileEvent.profile.toMinimalUser()
-                  : null;
+          final currentProfile = currentProfileEvent is ProfileLoadSuccessEvent
+              ? currentProfileEvent.profile.toMinimalUser()
+              : null;
 
           final isMe = currentProfile?.id == widget.profile?.id;
 

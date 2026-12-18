@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
@@ -30,15 +32,73 @@ class _Persistence extends Fake implements AuthPersistence {
 }
 
 class _Auth extends Fake implements AuthBloc {
+  int submissions = 0;
+  Stream<AuthState> responses = const Stream.empty();
+  @override
+  void add(AuthEvent event) {
+    if (event is AuthLogin) submissions++;
+  }
+
   @override
   AuthState get state => const AuthInitial();
   @override
-  Stream<AuthState> get stream => const Stream.empty();
+  Stream<AuthState> get stream => responses;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
+
+  testWidgets(
+    'Connexion unique pendant la requête puis nouvel essai après échec',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final theme = ThemeBloc(null);
+      final stream = StreamController<AuthState>.broadcast();
+      final auth = _Auth()..responses = stream.stream;
+      addTearDown(stream.close);
+      addTearDown(theme.close);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<AuthBloc>.value(value: auth),
+            BlocProvider<ThemeBloc>.value(value: theme),
+          ],
+          child: MaterialApp(
+            theme: HollyTheme.light,
+            home: LoginScreen(onAuthSuccess: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'demo@example.invalid',
+      );
+      await tester.enterText(find.byType(TextFormField).at(2), 'demo');
+      final submit = tester
+          .widget<ElevatedButton>(find.byType(ElevatedButton))
+          .onPressed!;
+      submit();
+      submit();
+      await tester.pump();
+      expect(auth.submissions, 1);
+      expect(
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
+        isNull,
+      );
+      stream.add(
+        const AuthFailure(message: 'Connexion refusée', authSession: null),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Connexion refusée'), findsOneWidget);
+      await tester.tap(find.text('Se connecter'));
+      expect(auth.submissions, 2);
+    },
+  );
 
   test('Les deux thèmes conservent le contraste du texte et des actions', () {
     for (final theme in [HollyTheme.light, HollyTheme.dark]) {

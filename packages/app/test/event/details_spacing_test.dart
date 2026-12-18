@@ -362,6 +362,17 @@ void exerciseDetails(
       tester.view.physicalSize = Size(width, 920);
       addTearDown(tester.view.reset);
       await prepare?.call(tester);
+      if (event.image == null) {
+        await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+        final context = tester.element(find.byType(SizedBox).first);
+        await tester.runAsync(() => Future.wait([
+          precacheImage(event.imageProvider, context),
+          precacheImage(
+            const AssetImage('assets/images/placeholder_profile_picture.jpg'),
+            context,
+          ),
+        ]));
+      }
       final people = List.generate(
         4,
         (i) => EventParticipation(
@@ -454,7 +465,18 @@ void exerciseDetails(
         expect(action.top - preview.bottom, 12);
       }
       expect(find.byIcon(Icons.explore_rounded).hitTestable(), findsOneWidget);
+      expect(find.text('Signaler cet événement'), findsNothing);
+      final actions = find.byTooltip('Actions de l’événement').hitTestable();
+      expect(actions, findsOneWidget);
       await capture(tester, key, 'details-${mode.name}-${width.round()}');
+      await tester.tap(actions);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Signaler cet événement').hitTestable(), findsOneWidget);
+      await tester.tapAt(const Offset(20, 700));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Signaler cet événement'), findsNothing);
 
       if (!joined) return;
       await tester.tap(find.byIcon(Icons.photo_library_rounded));
@@ -470,10 +492,10 @@ void exerciseDetails(
         key,
         'photos-partial-${mode.name}-${width.round()}',
       );
-      expect(
-        tester.getTopLeft(find.text('Ajouter')).dy,
-        greaterThan(partial.bottom),
-      );
+      final addPhotos = find.text('Ajouter des photos');
+      expect(find.text('Ajouter'), findsNothing);
+      expect(addPhotos, findsOneWidget);
+      expect(tester.getTopLeft(addPhotos).dy, greaterThan(partial.bottom));
       outer.jumpTo(outer.position.maxScrollExtent);
       await tester.pumpAndSettle();
 
@@ -490,11 +512,9 @@ void exerciseDetails(
         tester.getTopLeft(find.text('0 photos')).dy,
         greaterThan(pinned.bottom),
       );
-      expect(
-        tester.getTopLeft(find.text('Ajouter')).dy,
-        greaterThan(pinned.bottom),
-      );
-      expect(find.text('Ajouter').hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(addPhotos).dy, greaterThan(pinned.bottom));
+      expect(addPhotos.hitTestable(), findsOneWidget);
+      expect(find.text('Ajouter'), findsNothing);
       // The active journey marker keeps pulsing after the transition.
       await tester.tap(find.byIcon(Icons.info_rounded));
       await tester.pump();

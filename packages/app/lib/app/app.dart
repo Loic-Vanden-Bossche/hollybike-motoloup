@@ -36,7 +36,7 @@ class App extends StatefulWidget {
   State<App> createState() => _AppState();
 }
 
-class _AppState extends State<App> {
+class _AppState extends State<App> with WidgetsBindingObserver {
   late final AppRouter appRouter;
   late final AuthStream authChangeNotifier;
   late final EventRepository _eventRepository;
@@ -56,10 +56,8 @@ class _AppState extends State<App> {
     );
 
     appRouter = AppRouter(authPersistence: widget.authPersistence);
-    authChangeNotifier = AuthStream(
-      context,
-      authPersistence: widget.authPersistence,
-    );
+    authChangeNotifier = AuthStream(context.read<AuthBloc>());
+    WidgetsBinding.instance.addObserver(this);
 
     SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.edgeToEdge,
@@ -77,16 +75,19 @@ class _AppState extends State<App> {
     _notificationNavSubscription = NotificationNavIntent.stream.listen(
       _navigateFromNotification,
     );
+  }
 
-    // Cold-start: pull any event ID stored by MainActivity before Dart started.
-    // Deferred to post-frame so the router has settled on its initial route.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      TrackingNavIntent.checkPendingNavIntent();
-    });
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _lastAuthSession != null) {
+      unawaited(widget.authPersistence.refreshIfNeeded());
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    authChangeNotifier.dispose();
     _navSubscription?.cancel();
     _notificationNavSubscription?.cancel();
     super.dispose();
@@ -106,6 +107,8 @@ class _AppState extends State<App> {
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
+      listenWhen: (_, state) =>
+          state is AuthConnected || state is AuthDisconnected,
       listener: (context, state) {
         final previousSession = _lastAuthSession;
         final currentSession = state.authSession;
@@ -133,6 +136,10 @@ class _AppState extends State<App> {
         }
 
         if (previousSession == null) {
+          unawaited(widget.authPersistence.refreshIfNeeded());
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) TrackingNavIntent.checkPendingNavIntent();
+          });
           context.read<NotificationBloc>().add(
             StartNotificationService(currentSession),
           );
@@ -140,38 +147,81 @@ class _AppState extends State<App> {
 
         _lastAuthSession = currentSession;
       },
-      child: BlocBuilder<ThemeBloc, ThemeMode>(
-        builder: (context, mode) => MaterialApp.router(
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          supportedLocales: const [Locale('fr', 'FR')],
-          title: 'HollyBike',
-          theme: HollyTheme.light,
-          darkTheme: HollyTheme.dark,
-          themeMode: mode,
-          themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
-          routerConfig: appRouter.config(
-            reevaluateListenable: authChangeNotifier,
-          ),
-          builder: (context, child) {
-            final icons = Theme.of(context).brightness == Brightness.dark
-                ? Brightness.light
-                : Brightness.dark;
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: SystemUiOverlayStyle(
-                systemNavigationBarContrastEnforced: false,
-                systemStatusBarContrastEnforced: false,
-                systemNavigationBarIconBrightness: icons,
-                statusBarIconBrightness: icons,
+      child: BlocBuilder<AuthBloc, AuthState>(
+        buildWhen: (previous, current) =>
+            previous is AuthInitial ||
+            previous is AuthStorageUnavailable ||
+            current is AuthInitial ||
+            current is AuthStorageUnavailable,
+        builder: (context, auth) {
+          if (auth is AuthInitial || auth is AuthStorageUnavailable) {
+            return MaterialApp(
+              theme: HollyTheme.light,
+              darkTheme: HollyTheme.dark,
+              themeMode: context.watch<ThemeBloc>().state,
+              home: Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: auth is AuthInitial
+                        ? const CircularProgressIndicator()
+                        : Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'Impossible de lire la session sur cet appareil. Déverrouillez-le et réessayez.',
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 16),
+                                FilledButton(
+                                  onPressed: () => context.read<AuthBloc>().add(
+                                    AuthRestore(),
+                                  ),
+                                  child: const Text('Réessayer'),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ),
               ),
-              child: child!,
             );
-          },
-        ),
+          }
+          return _router();
+        },
       ),
     );
   }
+
+  Widget _router() => BlocBuilder<ThemeBloc, ThemeMode>(
+    builder: (context, mode) => MaterialApp.router(
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('fr', 'FR')],
+      title: 'HollyBike',
+      theme: HollyTheme.light,
+      darkTheme: HollyTheme.dark,
+      themeMode: mode,
+      themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      routerConfig: appRouter.config(reevaluateListenable: authChangeNotifier),
+      builder: (context, child) {
+        final icons = Theme.of(context).brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            systemNavigationBarContrastEnforced: false,
+            systemStatusBarContrastEnforced: false,
+            systemNavigationBarIconBrightness: icons,
+            statusBarIconBrightness: icons,
+          ),
+          child: child!,
+        );
+      },
+    ),
+  );
 
   Future<void> _navigateFromNotification(int? eventId) async {
     if (eventId == null) {

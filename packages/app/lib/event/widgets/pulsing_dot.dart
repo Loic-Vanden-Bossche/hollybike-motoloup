@@ -26,7 +26,7 @@ class _PulsingDotState extends State<PulsingDot>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
-    )..repeat();
+    );
 
     _scaleAnimation = Tween<double>(
       begin: 0,
@@ -36,6 +36,16 @@ class _PulsingDotState extends State<PulsingDot>
       begin: 1,
       end: 0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override

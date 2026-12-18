@@ -8,6 +8,7 @@ import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/widgets/details/event_upload_image_modal.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
+import 'package:hollybike/shared/widgets/report_action.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
@@ -15,7 +16,7 @@ import '../../services/event/event_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
 
-enum EventDetailsAction { leave, delete, cancel, finish, uploadImage }
+enum EventDetailsAction { leave, delete, cancel, finish, uploadImage, report }
 
 class EventDetailsActionsMenu extends StatelessWidget {
   final int eventId;
@@ -42,10 +43,14 @@ class EventDetailsActionsMenu extends StatelessWidget {
     if (actions.isEmpty) return const SizedBox();
 
     return GlassPopupMenuButton<EventDetailsAction>(
-      icon: Icon(Icons.more_vert, color: Theme.of(context).colorScheme.primary),
-      itemBuilder: (context) {
-        return actions;
-      },
+      tooltip: 'Actions de l’événement',
+      padding: const EdgeInsets.all(14),
+      icon: Icon(
+        Icons.more_vert_rounded,
+        size: 20,
+        color: Theme.of(context).colorScheme.onPrimary,
+      ),
+      itemBuilder: (_) => actions,
       onSelected: (value) => _onSelected(context, value),
     );
   }
@@ -103,6 +108,12 @@ class EventDetailsActionsMenu extends StatelessWidget {
       );
     }
 
+    if (!isOrganizer) {
+      actions.add(
+        ReportAction.event.menuItem(context, EventDetailsAction.report),
+      );
+    }
+
     return actions;
   }
 
@@ -122,6 +133,8 @@ class EventDetailsActionsMenu extends StatelessWidget {
         break;
       case EventDetailsAction.uploadImage:
         _onUploadImage(context);
+      case EventDetailsAction.report:
+        ReportAction.event.show(context, eventId);
     }
   }
 
@@ -132,9 +145,13 @@ class EventDetailsActionsMenu extends StatelessWidget {
       open = (await repository.eventApi.getSummary(eventId)).openRecordings;
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Impossible de vérifier les enregistrements. Vérifiez la connexion et réessayez.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Impossible de vérifier les enregistrements. Vérifiez la connexion et réessayez.',
+            ),
+          ),
+        );
       }
       return;
     }
@@ -155,7 +172,11 @@ class EventDetailsActionsMenu extends StatelessWidget {
   }
 
   void _onCancel(BuildContext context) async {
-    final count = context.read<EventDetailsBloc>().state.eventDetails?.previewParticipantsCount;
+    final count = context
+        .read<EventDetailsBloc>()
+        .state
+        .eventDetails
+        ?.previewParticipantsCount;
     if (count == null) return;
     final confirmed = await showGlassConfirmationDialog(
       context: context,

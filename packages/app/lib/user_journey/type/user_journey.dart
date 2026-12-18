@@ -30,6 +30,8 @@ sealed class UserJourney with _$UserJourney {
     @JsonKey(name: 'avg_g_force') required double? avgGForce,
     @JsonKey(name: 'max_g_force') required double? maxGForce,
     @JsonKey(name: 'created_at') required DateTime createdAt,
+    @JsonKey(name: 'event_id') int? eventId,
+    @JsonKey(name: 'step_id') int? stepId,
     @JsonKey(name: 'event_name') String? eventName,
     @JsonKey(name: 'step_name') String? stepName,
     @JsonKey(name: 'is_better_than') required Map<String, double>? isBetterThan,

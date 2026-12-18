@@ -17,8 +17,8 @@ import '../types/profile.dart';
 
 class ProfileRepository {
   final AuthPersistence authPersistence;
-  final Map<AuthSession, Profile> profiles;
-  final Map<AuthSession, List<MinimalUser>> users;
+  final Map<SessionKey, Profile> profiles;
+  final Map<SessionKey, List<MinimalUser>> users;
   final ProfileApi profileApi;
 
   final Subject<ProfileIdentifier> _profileInvalidationStream =
@@ -31,14 +31,13 @@ class ProfileRepository {
     final currentSession = await authPersistence.currentSession;
     if (currentSession == null) return;
 
-    final profile = profiles[currentSession];
-    profiles.remove(currentSession);
+    final profile = profiles[currentSession.key];
+    profiles.remove(currentSession.key);
 
-    if (profile is Profile && users.containsKey(currentSession)) {
-      users[currentSession] =
-          users[currentSession]!
-              .where((user) => user.id != profile.id)
-              .toList();
+    if (profile is Profile && users.containsKey(currentSession.key)) {
+      users[currentSession.key] = users[currentSession.key]!
+          .where((user) => user.id != profile.id)
+          .toList();
     }
 
     _profileInvalidationStream.add(
@@ -55,13 +54,13 @@ class ProfileRepository {
     bool isForce = false,
   }) async {
     if (!isForce) {
-      final cachedProfile = profiles[session];
+      final cachedProfile = profiles[session.key];
       if (cachedProfile is Profile) return cachedProfile;
     }
 
     final profile = await profileApi.getProfile(session);
 
-    profiles[session] = profile;
+    profiles[session.key] = profile;
     return profile;
   }
 
@@ -70,24 +69,16 @@ class ProfileRepository {
     AuthSession currentSession, {
     bool isForce = false,
   }) async {
-    try {
-      if (isForce) {
-        throw Exception('Force');
-      }
-
-      bool isSearchedProfile(MinimalUser profile) => profile.id == id;
-      return profiles.values
-          .map((sessionProfile) => sessionProfile.toMinimalUser())
-          .firstWhere(
-            isSearchedProfile,
-            orElse: () => users[currentSession]!.firstWhere(isSearchedProfile),
-          );
-    } catch (_) {
-      final user = await profileApi.getUserById(id);
-
-      users[currentSession] = [...?users[currentSession], user];
-      return user;
+    final key = currentSession.key;
+    if (!isForce) {
+      final profile = profiles[key];
+      if (profile?.id == id) return profile!.toMinimalUser();
+      final cached = users[key]?.where((user) => user.id == id).firstOrNull;
+      if (cached != null) return cached;
     }
+    final user = await profileApi.getUserById(id, currentSession);
+    users[key] = [...?users[key]?.where((old) => old.id != id), user];
+    return user;
   }
 
   Future<PaginatedList<MinimalUser>> searchProfiles(

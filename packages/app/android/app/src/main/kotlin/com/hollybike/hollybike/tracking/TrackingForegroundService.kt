@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.hollybike.hollybike.MainActivity
+import com.hollybike.hollybike.SessionStoreLock
 import com.hollybike.hollybike.R
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
@@ -74,7 +75,7 @@ class TrackingForegroundService : Service() {
 		loader.startInitialization(applicationContext)
 		loader.ensureInitializationComplete(applicationContext, null)
 
-		engine = FlutterEngine(this)
+		engine = FlutterEngine(this).also { it.plugins.add(SessionStoreLock()) }
 
 		val entrypoint = DartExecutor.DartEntrypoint(loader.findAppBundlePath(), DART_ENTRYPOINT)
 		engine!!.dartExecutor.executeDartEntrypoint(entrypoint)

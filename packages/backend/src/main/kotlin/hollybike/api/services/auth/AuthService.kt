@@ -25,7 +25,8 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.less
-import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.nio.charset.StandardCharsets
@@ -70,7 +71,7 @@ class AuthService(
 
 	private fun cleanToken() {
 		transaction(db) {
-			Token.find { Tokens.lastUse less Clock.System.now() - refreshTokenInactivity }.forEach { it.delete() }
+			Tokens.deleteWhere { Tokens.lastUse less Clock.System.now() - refreshTokenInactivity }
 		}
 	}
 
@@ -236,33 +237,40 @@ class AuthService(
 	}
 
 	fun refreshAccessToken(refresh: TRefresh): TAuthInfo? {
-		val providedDevice = sanitizeDeviceId(refresh.device) ?: return null
+		val device = sanitizeDeviceId(refresh.device) ?: return null
+		if (refresh.token.isBlank()) return null
 		val providedHash = hashRefreshToken(refresh.token)
-		val newRefresh = generateRefreshToken()
-		val newRefreshHash = hashRefreshToken(newRefresh)
+		// A mobile client persists a random, single-use request ID before sending.
+		// An identical retry can recover a lost response only while its successor
+		// is still current. No previous token or plaintext secret is kept in SQL.
+		val next = refresh.requestId?.let {
+			encoder.encode(hmacSha256("hollybike:refresh:v1:$providedHash:$it:$device"))
+		} ?: generateRefreshToken()
+		val nextHash = hashRefreshToken(next)
+		val allowed = buildList {
+			add(providedHash)
+			// Legacy plaintext tokens were stored in varchar(35). Never accept a digest as a bearer.
+			if (refresh.token.length <= 35) add(refresh.token)
+			if (refresh.requestId != null) add(nextHash)
+		}
 		return transaction(db) {
-			Token.find {
-				(Tokens.device eq providedDevice) and (
-					(Tokens.token eq providedHash) or (Tokens.token eq refresh.token)
-				)
-			}.firstOrNull()?.let { session ->
-				val user = session.user.load(User::association)
-				if (user.status != EUserStatus.Enabled || user.association.status != EAssociationsStatus.Enabled) {
-					session.delete()
-					return@let null
-				}
-				if (session.lastUse < Clock.System.now() - refreshTokenInactivity) {
-					session.delete()
-					return@let null
-				}
-				session.token = newRefreshHash
-				session.lastUse = Clock.System.now()
-				TAuthInfo(
-					generateJWT(user.email, user.scope),
-					newRefresh,
-					providedDevice
-				)
+			val row = Tokens.selectAll()
+				.where { (Tokens.device eq device) and (Tokens.token inList allowed) }
+				.forUpdate().singleOrNull() ?: return@transaction null
+			val session = Token.wrapRow(row)
+			val user = session.user.load(User::association)
+			val now = Clock.System.now()
+			if (user.status != EUserStatus.Enabled || user.association.status != EAssociationsStatus.Enabled ||
+				session.lastUse < now - refreshTokenInactivity
+			) {
+				session.delete()
+				return@transaction null
 			}
+			if (session.token != nextHash) {
+				session.token = nextHash
+				session.lastUse = now
+			}
+			TAuthInfo(generateJWT(user.email, user.scope), next, device)
 		}
 	}
 

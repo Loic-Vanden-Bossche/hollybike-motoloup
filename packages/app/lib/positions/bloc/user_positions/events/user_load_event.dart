@@ -34,7 +34,7 @@ class UserLoadSuccessEvent extends UserLoadEvent {
 }
 
 class UserLoadErrorEvent extends UserLoadEvent {
-  final Error error;
+  final Object error;
 
   const UserLoadErrorEvent({
     required super.observerSession,

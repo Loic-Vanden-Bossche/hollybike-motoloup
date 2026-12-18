@@ -24,8 +24,7 @@ class SignupScreen extends StatefulWidget {
   State<SignupScreen> createState() => _SignupScreenState();
 }
 
-class _SignupScreenState extends State<SignupScreen>
-    with SingleTickerProviderStateMixin {
+class _SignupScreenState extends State<SignupScreen> {
   // ── Form state ────────────────────────────────────────────────────────────
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _usernameController;
@@ -40,10 +39,7 @@ class _SignupScreenState extends State<SignupScreen>
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
 
-  // ── Entry animation ───────────────────────────────────────────────────────
-  late final AnimationController _animController;
-  late final Animation<double> _fadeIn;
-  late final Animation<Offset> _slideIn;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -52,18 +48,6 @@ class _SignupScreenState extends State<SignupScreen>
     _emailController = TextEditingController();
     _passwordController = TextEditingController();
     _confirmController = TextEditingController();
-
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 650),
-    );
-    _fadeIn = CurvedAnimation(parent: _animController, curve: Curves.easeOut);
-    _slideIn = Tween<Offset>(begin: const Offset(0, 0.07), end: Offset.zero)
-        .animate(
-          CurvedAnimation(parent: _animController, curve: Curves.easeOutCubic),
-        );
-
-    _animController.forward();
   }
 
   @override
@@ -75,12 +59,13 @@ class _SignupScreenState extends State<SignupScreen>
     _emailFocus.dispose();
     _passwordFocus.dispose();
     _confirmFocus.dispose();
-    _animController.dispose();
     super.dispose();
   }
 
   void _onSubmit(BuildContext context) {
+    if (_submitting) return;
     if (_formKey.currentState!.validate()) {
+      FocusScope.of(context).unfocus();
       final values = Map<dynamic, dynamic>.from(
         context.routeData.queryParams.rawMap,
       );
@@ -88,6 +73,7 @@ class _SignupScreenState extends State<SignupScreen>
       values['email'] = _emailController.text;
       values['password'] = _passwordController.text;
 
+      setState(() => _submitting = true);
       BlocProvider.of<AuthBloc>(context).add(
         AuthSignup(
           host: context.routeData.queryParams.getString('host'),
@@ -110,6 +96,9 @@ class _SignupScreenState extends State<SignupScreen>
       resizeToAvoidBottomInset: true,
       body: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
+          if (_submitting && (state is AuthFailure || state is AuthConnected)) {
+            setState(() => _submitting = false);
+          }
           if (state is AuthConnected) {
             if (popContext == 'connected') {
               context.router.maybePop();
@@ -120,43 +109,39 @@ class _SignupScreenState extends State<SignupScreen>
         },
         child: BlocBuilder<AuthBloc, AuthState>(
           builder: (context, state) {
-            final error = state is AuthFailure ? state.message : null;
+            final error = !_submitting && state is AuthFailure
+                ? state.message
+                : null;
 
             return Stack(
               fit: StackFit.expand,
               children: [
                 const Positioned.fill(child: RideBackdrop()),
                 SafeArea(
-                  child: FadeTransition(
-                    opacity: _fadeIn,
-                    child: SlideTransition(
-                      position: _slideIn,
-                      child: SingleChildScrollView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 16,
-                        ),
-                        child: Center(
-                          child: Column(
-                            children: [
-                              if (popContext == 'connected')
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: BackButton(
-                                    onPressed: () => context.router.maybePop(),
-                                  ),
-                                ),
-                              const SizedBox(height: 12),
-                              const HollyBrand(),
-                              const SizedBox(height: 24),
-                              _buildCard(context, error),
-                              const SizedBox(height: RideSpacing.inset),
-                              const ThemePicker(),
-                            ],
-                          ),
-                        ),
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          if (popContext == 'connected')
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: BackButton(
+                                onPressed: () => context.router.maybePop(),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          const HollyBrand(),
+                          const SizedBox(height: 24),
+                          _buildCard(context, error),
+                          const SizedBox(height: RideSpacing.inset),
+                          const ThemePicker(),
+                        ],
                       ),
                     ),
                   ),
@@ -411,9 +396,9 @@ class _SignupScreenState extends State<SignupScreen>
   Widget _buildSubmitButton(BuildContext context) => SizedBox(
     width: double.infinity,
     child: FilledButton.icon(
-      onPressed: () => _onSubmit(context),
+      onPressed: _submitting ? null : () => _onSubmit(context),
       icon: const Icon(Icons.person_add_rounded, size: 18),
-      label: const Text("S'inscrire"),
+      label: Text(_submitting ? "Inscription…" : "S'inscrire"),
     ),
   );
 

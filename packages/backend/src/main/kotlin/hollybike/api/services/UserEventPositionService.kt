@@ -262,7 +262,9 @@ class UserEventPositionService(
 						it,
 						getIsBetterThanForUserJourneyInTransaction(it),
 						step.event.name,
-						step.name
+						step.name,
+						step.event.id.value,
+						step.id.value
 					)
 				},
 				hasRecordedPositions = (recordedCounts[step.id.value] ?: 0) >= 2
@@ -285,15 +287,31 @@ class UserEventPositionService(
 			TEventCallerParticipationStepJourney(
 				stepId = step.id.value,
 				journey = completed[step.id.value]?.journey?.let {
-					TUserJourney(it, getIsBetterThanForUserJourneyInTransaction(it), step.event.name, step.name)
+					TUserJourney(
+						it,
+						getIsBetterThanForUserJourneyInTransaction(it),
+						step.event.name,
+						step.name,
+						step.event.id.value,
+						step.id.value
+					)
 				},
 				hasRecordedPositions = step.id.value in open
 			)
 		}
 	}
 
-	fun getJourneyEventAndStepNames(userJourney: UserJourney): Pair<String?, String?> = transaction(db) {
-		getJourneyEventAndStepNamesInTransaction(userJourney)
+	fun describeJourney(journey: UserJourney): TUserJourney = transaction(db) {
+		val event = journey.event
+		val step = journey.eventJourneyStep?.takeIf { it.event.id == event?.id }
+		TUserJourney(
+			journey,
+			getIsBetterThanForUserJourneyInTransaction(journey),
+			event?.name,
+			step?.name,
+			event?.id?.value,
+			step?.id?.value
+		)
 	}
 
 	suspend fun deleteUserJourney(userJourney: UserJourney) {
@@ -409,19 +427,6 @@ class UserEventPositionService(
 		}
 
 		return hasBest
-	}
-
-	private fun getJourneyEventAndStepNamesInTransaction(userJourney: UserJourney): Pair<String?, String?> {
-		val event = userJourney.event
-		val step = userJourney.eventJourneyStep
-		val eventName = event?.name
-		val stepName =
-			if (event != null && step != null && step.event.id.value == event.id.value) {
-				step.name
-			} else {
-				null
-			}
-		return eventName to stepName
 	}
 
 	private data class FilteringArtifacts(

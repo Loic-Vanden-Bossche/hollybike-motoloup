@@ -178,7 +178,7 @@ export function Header() {
 				<button
 					className={clsx(
 						"md:!hidden",
-						"flex items-center gap-2 px-4 py-2 rounded-xl",
+						"flex min-h-11 items-center gap-2 px-3 py-2 rounded-xl",
 						"ui-trigger",
 						"text-text hover:bg-surface-0/60 transition-all",
 					)}
@@ -188,7 +188,7 @@ export function Header() {
 					<span className={"text-sm"}>Menu</span>
 				</button>
 				<div className={"min-w-0"}>
-					<h1 className={"text-lg md:text-2xl font-bold tracking-tight leading-tight truncate"}>
+					<h1 className={"text-lg md:text-2xl font-bold tracking-tight leading-tight break-words sm:truncate"}>
 						{ pageMeta.title }
 					</h1>
 					<p className={"hidden sm:block text-sm text-subtext-1 truncate"}>
@@ -199,7 +199,7 @@ export function Header() {
 			<div className={"flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end flex-wrap sm:flex-nowrap"}>
 				{ onboardingMode &&
 					<span className={"inline-flex text-xs px-2.5 sm:px-3 py-2 rounded-xl border border-blue/30 bg-blue/10 text-blue font-semibold whitespace-nowrap"}>
-						Onboarding requis
+						Premiers pas
 					</span> }
 				<ThemePicker/>
 				<DropDown text={user?.username}>

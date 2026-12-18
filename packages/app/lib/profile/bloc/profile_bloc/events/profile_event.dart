@@ -13,6 +13,8 @@ class SubscribeToCurrentSessionChange extends ProfileEvent {}
 
 class SubscribeToInvalidatedProfiles extends ProfileEvent {}
 
+class RetryProfileLoads extends ProfileEvent {}
+
 extension ProfileEventOperations<T extends ProfileEvent> on List<T> {
   int? elementIndex(T profileEvent) {
     for (int i = 0; i < length; i++) {

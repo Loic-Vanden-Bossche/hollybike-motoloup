@@ -89,19 +89,16 @@ class _BottomBarState extends State<BottomBar> {
                     currentIndex: _currentIndex,
                     selectedColor: selectedColor,
                     onSelected: (index) {
-                      final currentRouteName = context.router.current.name;
-                      if (_routes[index].routeName != currentRouteName) {
-                        context.router.removeWhere((route) {
-                          if (route.name == _routes[index].routeName) {
-                            return true;
-                          }
-                          return false;
-                        });
-                        context.router.push(_routes[index].route);
+                      final target = _routes[index];
+                      if (context.router.current.name == target.routeName) {
+                        return;
                       }
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      context.router.navigate(target.route);
                     },
                     children: [
                       NavBarItem(
+                        label: 'Événements',
                         selectedIcon: Icon(
                           Icons.event_rounded,
                           color: selectedColor,
@@ -114,6 +111,7 @@ class _BottomBarState extends State<BottomBar> {
                         ),
                       ),
                       NavBarItem(
+                        label: 'Recherche',
                         selectedIcon: Icon(
                           Icons.search_rounded,
                           color: selectedColor,
@@ -126,6 +124,7 @@ class _BottomBarState extends State<BottomBar> {
                         ),
                       ),
                       NavBarItem(
+                        label: 'Mon profil',
                         selectedIcon: ProfileBottomBarButton(
                           isSelected: true,
                           size: iconSize,
@@ -153,7 +152,13 @@ class NavBarItem {
   final Widget selectedIcon;
   final Widget icon;
 
-  const NavBarItem({required this.selectedIcon, required this.icon});
+  final String label;
+
+  const NavBarItem({
+    required this.label,
+    required this.selectedIcon,
+    required this.icon,
+  });
 }
 
 class NavBar extends StatelessWidget {
@@ -177,9 +182,14 @@ class NavBar extends StatelessWidget {
       children: [
         for (var i = 0; i < children.length; i++)
           Expanded(
-            child: GestureDetector(
-              onTap: () => onSelected(i),
-              child: _buildContainer(context, i),
+            child: Semantics(
+              button: true,
+              selected: currentIndex == i,
+              label: children[i].label,
+              child: InkWell(
+                onTap: () => onSelected(i),
+                child: ExcludeSemantics(child: _buildContainer(context, i)),
+              ),
             ),
           ),
       ],

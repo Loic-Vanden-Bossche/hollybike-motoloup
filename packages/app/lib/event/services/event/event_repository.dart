@@ -80,6 +80,7 @@ class EventRepository {
   get searchEventsStream => _searchEventsStreamCounter.stream;
 
   String _lastQuery = "";
+  int _searchRevision = 0;
 
   EventRepository({required this.eventApi});
 
@@ -94,6 +95,7 @@ class EventRepository {
             ? (userId ?? participatingStreamKey)
             : null;
 
+    final revision = _searchRevision;
     final pageResult = await eventApi.getEvents(
       requestType,
       page,
@@ -102,6 +104,10 @@ class EventRepository {
       query: query,
     );
 
+    if (requestType == null &&
+        (revision != _searchRevision || (query ?? "") != _lastQuery)) {
+      return pageResult;
+    }
     if (streamKey != null && _userStreamMapper.containsKey(streamKey)) {
       _userStreamMapper.add(
         streamKey,
@@ -137,9 +143,11 @@ class EventRepository {
     int? userId,
     String? query,
   }) async {
-    if (query != null) {
-      _lastQuery = query;
+    if (requestType == null) {
+      _lastQuery = query ?? '';
+      _searchRevision++;
     }
+    final revision = _searchRevision;
 
     final streamKey =
         requestType == "participating"
@@ -153,6 +161,8 @@ class EventRepository {
       userId: userId,
       query: query,
     );
+
+    if (requestType == null && revision != _searchRevision) return pageResult;
 
     if (streamKey != null) {
       _userStreamMapper.add(

@@ -5,10 +5,11 @@
 import {
 	Head, Sort,
 } from "./Head.tsx";
+import { useListMemory } from "../../WorkspaceScroll.tsx";
 import { useApi } from "../../utils/useApi.ts";
 import {
 	useCallback,
-	useEffect, useMemo, useState,
+	useEffect, useMemo, useRef, useState,
 } from "preact/hooks";
 import { ColumnLabel } from "./Cell.tsx";
 import {
@@ -31,38 +32,68 @@ interface ListProps<T> {
 	if?: boolean
 }
 
+type ListState = {
+	sort: Record<string, Sort>,
+	search: string,
+	page: number
+};
+
 export function List<T>(props: ListProps<T>) {
+	const key = `${props.baseUrl }?${ props.filter ?? ""}`;
+	const memory = useListMemory<ListState>(key);
+	return <ListView key={key} {...props} memory={memory}/>;
+}
+
+function ListView<T>(props: ListProps<T> & { memory: ReturnType<typeof useListMemory<ListState>> }) {
 	const sortFilterColumns = useApi<TMetaData>(`${props.baseUrl}/meta-data`, [props.baseUrl], { if: props.if });
-	const [sort, setSort] = useState<{[name: string]: Sort }>({});
-	const [search, setSearch] = useState("");
+	const { memory } = props;
+	const [sort, setSort] = useState(memory.initial?.sort ?? {});
+	const [search, setSearch] = useState(memory.initial?.search ?? "");
+	const [draft, setDraft] = useState(search);
 	const [retry, setRetry] = useState(0);
-	const [page, setPage] = useState(0);
+	const [page, setPage] = useState(memory.initial?.page ?? 0);
+	const panel = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		const sortMap: {[name: string]: Sort } = {};
-		Object.keys(sortFilterColumns.data ?? []).forEach((c) => {
-			sortMap[c] = {
-				column: c,
-				order: "none",
-			};
+		memory.save({
+			sort,
+			search,
+			page,
 		});
-		setSort(sortMap);
-	}, [sortFilterColumns, setSort]);
+	}, [
+		memory,
+		sort,
+		search,
+		page,
+	]);
 
-	const setOrder = useCallback((col: string) => {
-		if (sort[col] !== undefined) {
-			return (order: "asc" | "desc" | "none") => {
-				setPage(0);
-				const tmp = { ...sort[col] };
-				tmp.order = order;
-				const res = { ...sort };
-				res[col] = tmp;
-				setSort(res);
-			};
-		}
+	useEffect(() => {
+		if (draft === search) { return; }
+		const timer = setTimeout(() => {
+			setPage(0);
+			setSearch(draft);
+		}, draft ? 240 : 0);
+		return () => clearTimeout(timer);
+	}, [draft, search]);
 
-		return undefined;
-	}, [sort, setSort]);
+	function changePage(next: number) {
+		setPage(next);
+		panel.current?.scrollIntoView({
+			block: "start",
+			behavior: "instant",
+		});
+	}
+
+	const setOrder = useCallback((col: string) => (order: "asc" | "desc" | "none") => {
+		setPage(0);
+		const tmp = {
+			column: col,
+			order,
+		};
+		const res = { ...sort };
+		res[col] = tmp;
+		setSort(res);
+	}, [sort]);
 
 	const orderQuery = useMemo(() => {
 		const sortStrings = Object.values(sort)
@@ -103,22 +134,33 @@ export function List<T>(props: ListProps<T>) {
 		if (page > lastPage && data.data) { setPage(lastPage); }
 	}, [data.data, page]);
 
-	const onPageChange = useCallback((e: { currentTarget: HTMLInputElement }) => {
+	// Keep the table height stable while a page or filter is loading. Old
+	// rows cannot be activated and are dropped on failure or a scope change.
+	const previous = useRef<TList<T> | undefined>(undefined);
+	useEffect(() => {
+		if (data.status !== 0 || props.if === false) { previous.current = data.data; }
+	}, [data, props.if]);
+	const busy = props.if !== false && (draft !== search || data.status === 0);
+	const rows = data.data ?? (busy ? previous.current : undefined);
+
+	const onPageChange = (e: { currentTarget: HTMLInputElement }) => {
 		const p = parseInt(e.currentTarget.value);
 		if (!isNaN(p) && p > 0 && p <= (data.data?.total_page ?? 1)) {
-			setPage(parseInt(e.currentTarget.value) - 1);
+			changePage(p - 1);
 		}
-	}, [setPage, data.data?.total_page]);
+	};
 
 	return (
-		<div className={"ui-list flex flex-col grow min-w-0 gap-4"}>
+		<div ref={panel} className={"ui-list flex flex-col grow min-w-0 gap-4"}>
 			{ /* Toolbar */ }
 			<div className={"list-toolbar flex flex-wrap items-center gap-3 justify-between"}>
 				<Input
-					value={search} onInput={(e) => { setPage(0); setSearch(e.currentTarget.value); }}
-					placeholder={"Rechercher..."} className={"w-full sm:w-72"} leftIcon={<SearchIcon size={16} />}
+					value={draft} onInput={e => setDraft(e.currentTarget.value)}
+					placeholder={"Rechercher…"} className={"w-full sm:w-72"} leftIcon={<SearchIcon size={16} />}
 				/>
-				{ data.data && <span className={"text-xs text-subtext-0 font-semibold tabular-nums mr-auto"} role={"status"}>{ data.data.total_data } résultat{ data.data.total_data > 1 && "s" }</span> }
+				<span className={"text-xs text-subtext-0 font-semibold tabular-nums mr-auto"} role={"status"}>
+					{ busy ? "Recherche…" : rows && <>{ rows.total_data } résultat{ rows.total_data > 1 && "s" }</> }
+				</span>
 				<div className={"list-actions flex justify-end"}>
 					{ props.action }
 				</div>
@@ -127,6 +169,7 @@ export function List<T>(props: ListProps<T>) {
 
 			{ /* Glass Table Container */ }
 			<div
+				aria-busy={busy}
 				className={clsx(
 					"list-panel relative overflow-hidden",
 					"ui-glass-panel",
@@ -140,7 +183,10 @@ export function List<T>(props: ListProps<T>) {
 									if (c === null) {
 										return null;
 									}
-									const sortColumn = sort[c.id];
+									const sortColumn = sortFilterColumns.data && Object.prototype.hasOwnProperty.call(sortFilterColumns.data, c.id) ? sort[c.id] ?? {
+										column: c.id,
+										order: "none" as const,
+									} : undefined;
 									if (c.visible !== false) {
 										return (
 											<Head
@@ -158,8 +204,8 @@ export function List<T>(props: ListProps<T>) {
 								}) }
 							</tr>
 						</thead>
-						<tbody className={"divide-y divide-surface-1/10"}>
-							{ data.data?.data?.map(d =>
+						<tbody inert={busy || undefined} className={"divide-y divide-surface-1/10"}>
+							{ rows?.data?.map(d =>
 								<tr className={"group transition-colors hover:bg-surface-0/20"}>
 									{ props.line(d).map((cell, i) => props.columns[i]?.visible !== false &&
 										<ColumnLabel.Provider value={props.columns[i]?.name ?? ""}>{ cell }</ColumnLabel.Provider>) }
@@ -168,7 +214,7 @@ export function List<T>(props: ListProps<T>) {
 					</table>
 				</div>
 
-				{ !data.data?.data?.length &&
+				{ !rows?.data?.length &&
 					<div role={"status"} className={"flex flex-col items-center text-center gap-3 p-8 text-sm"}>
 						<div className={"empty-icon"}>
 							{ data.status === 0 ? <LoaderCircle className={"animate-spin"}/> : !data.data ? <CloudOff/> : search ? <SearchX/> : <Inbox/> }
@@ -176,14 +222,14 @@ export function List<T>(props: ListProps<T>) {
 						{ data.status === 0 ? "Chargement…" : !data.data ? "Chargement impossible." :
 							search ? "Aucun résultat pour cette recherche." : "Aucun élément pour le moment." }
 						{ data.status !== 0 && !data.data && <button className={"ui-trigger px-3 py-2"} onClick={() => setRetry(n => n + 1)}>Réessayer</button> }
-						{ search && <button className={"ui-trigger px-3 py-2"} onClick={() => { setSearch(""); setPage(0); }}>Effacer la recherche</button> }
+						{ search && <button className={"ui-trigger px-3 py-2"} onClick={() => { setDraft(""); }}>Effacer la recherche</button> }
 					</div> }
 				{ (data.data?.total_page ?? 0) > 1 &&
 				<div className={"px-4 sm:px-6 py-4 border-t border-surface-1/30 bg-surface-0/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"}>
 					<p className={"text-sm text-subtext-1"}>
 						Page{ " " }
 						<input
-							className={"ui-control w-8 rounded-lg py-0.5 text-center"}
+							inputMode={"numeric"} className={"ui-control w-12 min-h-10 rounded-lg py-0.5 text-center"}
 							aria-label={"Page"} value={page + 1}
 							onInput={onPageChange}
 						/>
@@ -197,7 +243,7 @@ export function List<T>(props: ListProps<T>) {
 									"ui-control ui-control-disabled opacity-50" :
 									"ui-control hover:bg-surface-1/50",
 							)}
-							onClick={() => setPage(prev => prev === 0 ? 0 : prev - 1)}
+							onClick={() => changePage(page - 1)}
 							disabled={page === 0}
 						>
 							Précédent
@@ -210,7 +256,7 @@ export function List<T>(props: ListProps<T>) {
 									"ui-control ui-control-disabled opacity-50" :
 									"bg-surface-2/40 border border-surface-2/60 text-text hover:bg-surface-2/60",
 							)}
-							onClick={() => setPage(prev => prev >= (data.data?.total_page ?? 1) - 1 ? prev : prev + 1)}
+							onClick={() => changePage(page + 1)}
 							disabled={page >= (data.data?.total_page ?? 1) - 1}
 						>
 							Suivant

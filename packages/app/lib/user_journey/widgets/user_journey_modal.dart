@@ -416,6 +416,10 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
           () => context.router.push(
             UserJourneyMapRoute(
               fileUrl: widget.journey.file,
+              eventId: widget.journey.eventId ??
+                  _readOrNull<EventDetailsBloc>(context)?.state.eventDetails?.event.id,
+              stepId: widget.journey.stepId ?? widget.stepId,
+              journeyId: widget.journey.id,
               title: _getTitle(),
             ),
           ),

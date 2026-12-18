@@ -18,12 +18,16 @@ class Hud extends StatelessWidget {
   final Widget? body;
   final bool displayNavBar;
 
+  /// For screens with a cover photo, fade only as it scrolls under the bar.
+  final ScrollController? topFadeController;
+
   const Hud({
     super.key,
     this.appBar,
     this.floatingActionButton,
     this.body,
     this.displayNavBar = false,
+    this.topFadeController,
   });
 
   @override
@@ -61,7 +65,7 @@ class Hud extends StatelessWidget {
               left: 0,
               right: 0,
               height: topScrimHeight + RideSpacing.small,
-              child: IgnorePointer(child: _TopFade(color: scheme.primary)),
+              child: IgnorePointer(child: _topFade(scheme.primary)),
             ),
           Positioned(
             left: 0,
@@ -88,14 +92,31 @@ class Hud extends StatelessWidget {
       bottomNavigationBar: displayNavBar ? const BottomBar() : null,
     );
   }
+
+  Widget _topFade(Color color) {
+    final scroll = topFadeController;
+    final full = _TopFade(color: color);
+    if (scroll == null) return full;
+    return ListenableBuilder(
+      listenable: scroll,
+      child: full,
+      builder: (context, child) {
+        final offset = scroll.hasClients ? scroll.offset : 0.0;
+        if (offset <= 0) return const SizedBox.shrink();
+        if (offset >= appBarHeight) return child!;
+        return _TopFade(color: color, strength: offset / appBarHeight);
+      },
+    );
+  }
 }
 
 /// Fade only the content beneath the floating controls, before Scaffold paints
 /// the controls themselves. Keep the filter bounded to this strip.
 class _TopFade extends StatelessWidget {
   final Color color;
+  final double strength;
 
-  const _TopFade({required this.color});
+  const _TopFade({required this.color, this.strength = 1});
 
   @override
   Widget build(BuildContext context) {
@@ -105,8 +126,8 @@ class _TopFade extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            color.withValues(alpha: .88),
-            color.withValues(alpha: .62),
+            color.withValues(alpha: .88 * strength),
+            color.withValues(alpha: .62 * strength),
             color.withValues(alpha: 0),
           ],
           stops: const [0, .56, 1],
@@ -115,7 +136,7 @@ class _TopFade extends StatelessWidget {
     );
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        filter: ImageFilter.blur(sigmaX: 6 * strength, sigmaY: 6 * strength),
         child: CustomPaint(foregroundPainter: const _FadeMask(), child: tint),
       ),
     );

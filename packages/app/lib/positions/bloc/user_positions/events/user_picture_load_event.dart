@@ -32,7 +32,7 @@ class UserPictureLoadSuccessEvent extends UserPictureLoadEvent {
 }
 
 class UserPictureLoadErrorEvent extends UserPictureLoadEvent {
-  final Error error;
+  final Object error;
 
   const UserPictureLoadErrorEvent({
     required super.picturePath,

@@ -611,6 +611,9 @@ class UserJourneyMapRoute extends _i15.PageRouteInfo<UserJourneyMapRouteArgs> {
     _i24.Key? key,
     required String fileUrl,
     required String title,
+    int? eventId,
+    int? stepId,
+    int? journeyId,
     List<_i15.PageRouteInfo>? children,
   }) : super(
          UserJourneyMapRoute.name,
@@ -618,6 +621,9 @@ class UserJourneyMapRoute extends _i15.PageRouteInfo<UserJourneyMapRouteArgs> {
            key: key,
            fileUrl: fileUrl,
            title: title,
+           eventId: eventId,
+           stepId: stepId,
+           journeyId: journeyId,
          ),
          initialChildren: children,
        );
@@ -632,6 +638,9 @@ class UserJourneyMapRoute extends _i15.PageRouteInfo<UserJourneyMapRouteArgs> {
         key: args.key,
         fileUrl: args.fileUrl,
         title: args.title,
+        eventId: args.eventId,
+        stepId: args.stepId,
+        journeyId: args.journeyId,
       );
     },
   );
@@ -642,6 +651,9 @@ class UserJourneyMapRouteArgs {
     this.key,
     required this.fileUrl,
     required this.title,
+    this.eventId,
+    this.stepId,
+    this.journeyId,
   });
 
   final _i24.Key? key;
@@ -650,18 +662,35 @@ class UserJourneyMapRouteArgs {
 
   final String title;
 
+  final int? eventId;
+
+  final int? stepId;
+
+  final int? journeyId;
+
   @override
   String toString() {
-    return 'UserJourneyMapRouteArgs{key: $key, fileUrl: $fileUrl, title: $title}';
+    return 'UserJourneyMapRouteArgs{key: $key, fileUrl: $fileUrl, title: $title, eventId: $eventId, stepId: $stepId, journeyId: $journeyId}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! UserJourneyMapRouteArgs) return false;
-    return key == other.key && fileUrl == other.fileUrl && title == other.title;
+    return key == other.key &&
+        fileUrl == other.fileUrl &&
+        title == other.title &&
+        eventId == other.eventId &&
+        stepId == other.stepId &&
+        journeyId == other.journeyId;
   }
 
   @override
-  int get hashCode => key.hashCode ^ fileUrl.hashCode ^ title.hashCode;
+  int get hashCode =>
+      key.hashCode ^
+      fileUrl.hashCode ^
+      title.hashCode ^
+      eventId.hashCode ^
+      stepId.hashCode ^
+      journeyId.hashCode;
 }

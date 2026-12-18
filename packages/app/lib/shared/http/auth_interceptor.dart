@@ -1,11 +1,4 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'dart:developer' as developer;
-
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../auth/services/auth_persistence.dart';
 import '../../auth/types/auth_session.dart';
@@ -13,183 +6,102 @@ import '../../auth/types/auth_session.dart';
 class AuthInterceptor extends Interceptor {
   final Dio dio;
   final AuthPersistence authPersistence;
-  final Dio _refreshDio;
 
-  AuthInterceptor({required this.dio, required this.authPersistence})
-      : _refreshDio = Dio(
-          BaseOptions(
-            connectTimeout: dio.options.connectTimeout,
-            receiveTimeout: dio.options.receiveTimeout,
-            sendTimeout: dio.options.sendTimeout,
-          ),
-        );
+  AuthInterceptor({required this.dio, required this.authPersistence});
 
-  void _debugLog(String message) {
-    if (!kDebugMode) return;
-    developer.log(message, name: 'AuthInterceptor');
-  }
-
-  void _reject(ErrorInterceptorHandler handler, DioException err) {
-    handler.reject(
-      DioException(
-        requestOptions: err.requestOptions,
-        response: err.response,
-        error: err.response,
-      ),
-    );
-  }
-
-  dynamic _cloneRequestData(dynamic data) {
-    if (data is FormData) return data.clone();
-    if (data is Map) return Map<String, dynamic>.from(data);
-    if (data is List) return List<dynamic>.from(data);
-    return data;
-  }
+  static const sessionKey = 'hollybike.session';
+  static const _retried = 'hollybike.retried';
+  static const _implicit = 'hollybike.current';
 
   @override
   void onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final currentSession = await authPersistence.currentSession;
-    if (currentSession != null) {
-      if (options.baseUrl.isEmpty) {
-        options.baseUrl = '${currentSession.host}/api';
+    try {
+      final key = options.extra[sessionKey] as SessionKey?;
+      final session = key == null
+          ? await authPersistence.currentSession
+          : await authPersistence.find(key);
+      if (session == null) throw StateError('Session indisponible');
+      if (options.baseUrl.isEmpty) options.baseUrl = '${session.host}/api';
+      if (options.uri.origin != Uri.parse(session.host).origin) {
+        throw StateError('Serveur différent de celui de la session');
       }
-      if (options.headers['Authorization'] == null) {
-        options.headers['Authorization'] = 'Bearer ${currentSession.token}';
+      if (key == null && options.headers['Authorization'] != null) {
+        // Never reinterpret another caller's explicit authorization as the active account.
+        return handler.next(options);
       }
+      if (key == null) options.extra[_implicit] = true;
+      options.extra[sessionKey] = session.key;
+      final ready = await authPersistence.fresh(session);
+      if (session != ready) options.extra[_retried] = true;
+      options.headers['Authorization'] = 'Bearer ${ready.token}';
+      handler.next(options);
+    } catch (error) {
+      handler.reject(_failure(options, error));
     }
-    handler.next(options);
   }
+
+  // Never expose the refresh request (including its payload) as the caller's error.
+  DioException _failure(RequestOptions request, Object error) => DioException(
+    requestOptions: request,
+    type: error is DioException && error.response == null
+        ? error.type
+        : DioExceptionType.unknown,
+    message: 'Session temporairement indisponible. Réessayez.',
+  );
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
+    final request = err.requestOptions;
+    final key = request.extra[sessionKey];
     if (err.response?.statusCode != 401 ||
-        err.requestOptions.extra['skipAuthRefresh'] == true) {
-      return _reject(handler, err);
+        key is! SessionKey ||
+        request.extra[_retried] == true ||
+        request.extra['skipAuthRefresh'] == true ||
+        request.data is Stream ||
+        request.cancelToken?.isCancelled == true) {
+      return handler.next(err);
     }
 
-    final authHeader = err.requestOptions.headers['Authorization'];
-    final token =
-        authHeader is String ? authHeader.replaceFirst('Bearer ', '') : null;
-
-    if (token == null) {
-      return _reject(handler, err);
-    }
-
-    var requestSession = await authPersistence.getSessionByToken(token);
-
-    // Token can be stale when another flow (e.g. background websocket) has
-    // already rotated credentials. Fall back to current persisted session.
-    if (requestSession == null) {
-      final currentSession = await authPersistence.currentSession;
-      if (currentSession != null &&
-          _sameHost(currentSession.host, err.requestOptions)) {
-        requestSession = currentSession;
+    final AuthSession ready;
+    try {
+      final latest = await authPersistence.find(key);
+      if (latest == null) return handler.next(err);
+      // A late 401 might already have been handled by the GPS service or another request.
+      ready = request.headers['Authorization'] == 'Bearer ${latest.token}'
+          ? await authPersistence.renew(latest)
+          : latest;
+      if (request.extra[_implicit] == true &&
+          (await authPersistence.currentSession)?.key != key) {
+        return handler.next(err);
       }
+    } catch (error) {
+      return handler.reject(_failure(request, error));
     }
-
-    if (requestSession == null) {
-      return _reject(handler, err);
-    }
-    final resolvedSession = requestSession;
-
-    AuthSession? newSession;
-    final refreshLockKey = authPersistence.refreshLockKey(resolvedSession);
 
     try {
-      if (authPersistence.isRefreshing(refreshLockKey)) {
-        _debugLog(
-          'Refresh already in progress for ${resolvedSession.host}/${resolvedSession.deviceId}. Waiting before retry.',
-        );
-        await authPersistence.waitIfRefreshing(refreshLockKey);
-        newSession = await authPersistence.getSessionByHostAndDevice(
-          resolvedSession.host,
-          resolvedSession.deviceId,
-        );
-      } else {
-        authPersistence.markRefreshing(refreshLockKey);
-        _debugLog(
-          'Requesting new JWT for ${resolvedSession.host}/${resolvedSession.deviceId}.',
-        );
-        try {
-          final renewed = await _renewSession(resolvedSession);
-          _debugLog(
-            'New JWT received for ${resolvedSession.host}/${resolvedSession.deviceId}. Updating session store.',
-          );
-          await authPersistence.replaceSession(resolvedSession, renewed);
-          authPersistence.currentSession = renewed;
-          newSession = renewed;
-        } finally {
-          authPersistence.markRefreshDone(refreshLockKey);
-        }
+      final data = request.data;
+      final headers = Map<String, dynamic>.from(request.headers)
+        ..['Authorization'] = 'Bearer ${ready.token}';
+      if (data is FormData) {
+        headers.remove(Headers.contentTypeHeader);
+        headers.remove(Headers.contentLengthHeader);
       }
-
-      if (newSession == null) {
-        return _reject(handler, err);
-      }
-
-      final clonedData = _cloneRequestData(err.requestOptions.data);
-      final retryHeaders = Map<String, dynamic>.from(err.requestOptions.headers)
-        ..['Authorization'] = 'Bearer ${newSession.token}';
-      if (clonedData is FormData) {
-        // Let Dio regenerate the multipart content-type and boundary for cloned form-data.
-        retryHeaders.remove(Headers.contentTypeHeader);
-      }
-
-      _debugLog(
-        'Retrying request ${err.requestOptions.method} ${err.requestOptions.path} with refreshed JWT.',
+      final response = await dio.fetch(
+        request.copyWith(
+          headers: headers,
+          data: data is FormData ? data.clone() : data,
+          extra: {...request.extra, _retried: true},
+        ),
       );
-
-      try {
-        final response = await dio.fetch(
-          err.requestOptions.copyWith(headers: retryHeaders, data: clonedData),
-        );
-        return handler.resolve(response);
-      } on DioException catch (e) {
-        if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
-          await onSessionExpired(resolvedSession);
-        }
-        return handler.reject(
-          DioException(requestOptions: e.requestOptions, error: e.response),
-        );
-      }
-    } on DioException catch (e) {
-      // Expire only on explicit auth failures; transient network failures should not disconnect the user.
-      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
-        await onSessionExpired(resolvedSession);
-      }
-      return handler.reject(
-        DioException(requestOptions: e.requestOptions, error: e.response),
-      );
+      handler.resolve(response);
+    } on DioException catch (error) {
+      // A resource can reject even a valid session. Preserve its real status for the UI.
+      handler.reject(error);
+    } catch (error) {
+      handler.reject(_failure(request, error));
     }
-  }
-
-  bool _sameHost(String host, RequestOptions requestOptions) {
-    if (requestOptions.baseUrl.isEmpty) return false;
-
-    try {
-      return Uri.parse(host).origin == Uri.parse(requestOptions.baseUrl).origin;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> onSessionExpired(AuthSession session) async {
-    final currentSession = await authPersistence.currentSession;
-    if (currentSession == session) {
-      authPersistence.expiredCurrentSession = session;
-    }
-    await authPersistence.removeSession(session);
-  }
-
-  Future<AuthSession> _renewSession(AuthSession oldSession) async {
-    final response = await _refreshDio.patch(
-      '${oldSession.host}/api/auth/refresh',
-      options: Options(extra: {'skipAuthRefresh': true}),
-      data: {'device': oldSession.deviceId, 'token': oldSession.refreshToken},
-    );
-    return AuthSession.fromResponseJson(oldSession.host, oldSession.email, response.data);
   }
 }

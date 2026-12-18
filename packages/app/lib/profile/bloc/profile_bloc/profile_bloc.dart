@@ -33,7 +33,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   ProfileLoadEvent? getProfile(AuthSession session) {
     try {
       final profile = state.profilesLoad.firstWhere(
-        (loadEvent) => loadEvent.session == session,
+        (loadEvent) => loadEvent.session.key == session.key,
       );
 
       if (profile is ProfileLoadSuccessEvent) {
@@ -43,7 +43,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       }
 
       return state.profilesLoad.firstWhere(
-        (loadEvent) => loadEvent.session == session,
+        (loadEvent) => loadEvent.session.key == session.key,
       );
     } catch (e) {
       final futureOrProfile = profileRepository.getProfile(
@@ -54,9 +54,11 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       if (futureOrProfile is Future<Profile>) {
         futureOrProfile.then(
           (profile) {
+            if (isClosed) return;
             add(ProfileLoadSuccessEvent(session: session, profile: profile));
           },
           onError: (error) {
+            if (isClosed) return;
             add(ProfileLoadErrorEvent(session: session, error: error));
           },
         );
@@ -77,7 +79,8 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     try {
       final profile = state.usersLoad.firstWhere(
         (loadEvent) =>
-            loadEvent.id == id && loadEvent.observerSession == currentSession,
+            loadEvent.id == id &&
+            loadEvent.observerSession.key == currentSession.key,
       );
 
       if (profile is UserLoadSuccessEvent) {
@@ -97,6 +100,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
       if (futureOrUser is Future<MinimalUser>) {
         futureOrUser.then(
           (user) {
+            if (isClosed) return;
             add(
               UserLoadSuccessEvent(
                 observerSession: currentSession,
@@ -106,6 +110,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
             );
           },
           onError: (error) {
+            if (isClosed) return;
             add(
               UserLoadErrorEvent(
                 observerSession: currentSession,
@@ -135,6 +140,27 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   }) : super(InitialProfileState()) {
     on<SubscribeToCurrentSessionChange>(_onSubscribeToCurrentSessionChange);
     on<SubscribeToInvalidatedProfiles>(_onSubscribeToInvalidatedProfiles);
+    on<RetryProfileLoads>((event, emit) {
+      final key = state.currentSession?.key;
+      emit(
+        ProfileState(
+          currentSession: state.currentSession,
+          profilesLoad: state.profilesLoad
+              .where(
+                (item) =>
+                    item is! ProfileLoadErrorEvent || item.session.key != key,
+              )
+              .toList(),
+          usersLoad: state.usersLoad
+              .where(
+                (item) =>
+                    item is! UserLoadErrorEvent ||
+                    item.observerSession.key != key,
+              )
+              .toList(),
+        ),
+      );
+    });
     on<ProfileLoadEvent>(_onProfileLoadEvent);
     on<UserLoadEvent>(_onUserLoadEvent);
   }

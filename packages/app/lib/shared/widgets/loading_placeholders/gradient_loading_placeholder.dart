@@ -47,8 +47,6 @@ class _GradientLoadingPlaceholderState extends State<GradientLoadingPlaceholder>
         weight: 1,
       ),
     ]).animate(_controller);
-
-    _controller.repeat();
   }
 
   @override
@@ -76,6 +74,16 @@ class _GradientLoadingPlaceholderState extends State<GradientLoadingPlaceholder>
         );
       },
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = .5;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override

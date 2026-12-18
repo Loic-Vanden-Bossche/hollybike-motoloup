@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:developer';
+import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
@@ -24,50 +24,89 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthSessionRepository authSessionRepository;
   final ProfileRepository profileRepository;
 
+  late final StreamSubscription<AuthSession> _expired;
+
   AuthBloc({
     required this.authRepository,
     required this.authSessionRepository,
     required this.profileRepository,
   }) : super(const AuthInitial()) {
-    _init();
-    on<AuthPersistentSessionsLoaded>(_onAuthSessionsLoaded);
+    on<AuthRestore>(_restore);
     on<AuthChangeCurrentSession>(_onCurrentSessionChange);
     on<AuthLogin>(_onLogin);
     on<AuthSignup>(_onSignup);
     on<AuthSessionExpired>(_onSessionExpired);
+    on<_SessionRevoked>((event, emit) {
+      if (state.authSession?.key == event.session.key) {
+        emit(const AuthDisconnected());
+      }
+    });
+    _expired = authRepository.expired.listen(
+      (session) => add(_SessionRevoked(session)),
+    );
+    add(AuthRestore());
   }
 
-  void _init() async {
-    final persistedSessions = await authRepository.retrievePersistedSessions();
-    add(AuthPersistentSessionsLoaded(persistedSessions: persistedSessions));
+  @override
+  Future<void> close() async {
+    await _expired.cancel();
+    return super.close();
+  }
+
+  Future<void> _restore(AuthRestore event, Emitter<AuthState> emit) async {
+    if (state is! AuthInitial && state is! AuthStorageUnavailable) return;
+    emit(const AuthInitial());
+    try {
+      final session = await authRepository.restore();
+      if (state is AuthInitial) {
+        emit(
+          session == null
+              ? const AuthDisconnected()
+              : AuthConnected(authSession: session),
+        );
+      }
+    } catch (_) {
+      emit(const AuthStorageUnavailable());
+    }
   }
 
   @override
   void onChange(Change<AuthState> change) {
     super.onChange(change);
 
-    if (change.nextState is AuthFailure) return;
+    if (change.nextState is! AuthConnected &&
+        change.nextState is! AuthDisconnected) {
+      return;
+    }
 
     authSessionRepository.authSessionState = change.nextState.authSession;
   }
 
-  void _onAuthSessionsLoaded(
-    AuthPersistentSessionsLoaded event,
-    Emitter<AuthState> emit,
-  ) {
-    emit(
-      event.persistedSessions.isEmpty
-          ? const AuthDisconnected()
-          : AuthConnected(authSession: event.persistedSessions[0]),
-    );
-  }
-
-  void _onCurrentSessionChange(
+  Future<void> _onCurrentSessionChange(
     AuthChangeCurrentSession event,
     Emitter<AuthState> emit,
-  ) {
-    authRepository.currentSession = event.newCurrentSession;
-    emit(AuthConnected(authSession: event.newCurrentSession));
+  ) async {
+    try {
+      final selected = await authRepository.select(event.newCurrentSession);
+      emit(AuthConnected(authSession: selected));
+    } catch (_) {
+      emit(
+        AuthFailure(
+          message: 'Ce compte est indisponible.',
+          authSession: state.authSession,
+        ),
+      );
+    }
+  }
+
+  String _message(DioException exception, String fallback) {
+    final body = exception.response?.data;
+    return body is String &&
+            body.isNotEmpty &&
+            body.length < 200 &&
+            !body.trimLeft().startsWith('<')
+        ? body
+        : fallback;
   }
 
   void _onLogin(AuthLogin event, Emitter<AuthState> emit) async {
@@ -77,17 +116,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final session = await authRepository.login(event.host, event.loginDto);
 
-      authRepository.currentSession = session;
+      await authRepository.signIn(session);
       emit(AuthConnected(authSession: session));
     } on DioException catch (exception) {
       emit(
         AuthFailure(
-          message: exception.response?.data ?? defaultError,
+          message: _message(exception, defaultError),
           authSession: state.authSession,
         ),
       );
-    } catch (e) {
-      log(e.toString());
+    } catch (_) {
       emit(AuthFailure(message: defaultError, authSession: state.authSession));
     }
   }
@@ -99,17 +137,16 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final session = await authRepository.signup(event.host, event.signupDto);
 
-      authRepository.currentSession = session;
+      await authRepository.signIn(session);
       emit(AuthConnected(authSession: session));
     } on DioException catch (exception) {
       emit(
         AuthFailure(
-          message: exception.response?.data ?? defaultError,
+          message: _message(exception, defaultError),
           authSession: state.authSession,
         ),
       );
-    } catch (e) {
-      log(e.toString());
+    } catch (_) {
       emit(AuthFailure(message: defaultError, authSession: state.authSession));
     }
   }
@@ -118,9 +155,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     AuthSessionExpired event,
     Emitter<AuthState> emit,
   ) async {
-    await authRepository.removeSession(event.expiredSession);
-
-    final currentSession = await authRepository.currentSession;
+    final AuthSession? currentSession;
+    try {
+      await authRepository.removeSession(event.expiredSession);
+      currentSession = await authRepository.currentSession;
+    } catch (_) {
+      emit(
+        AuthFailure(
+          message: 'Déconnexion impossible. Réessayez.',
+          authSession: state.authSession,
+        ),
+      );
+      return;
+    }
 
     if (currentSession == null) {
       emit(const AuthDisconnected());

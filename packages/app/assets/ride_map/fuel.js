@@ -1,0 +1,652 @@
+const $ = (id) => document.getElementById(id);
+const call = async (command, data) => {
+  try {
+    return await window.flutter_inappwebview.callHandler('fuel', command, data);
+  } catch {
+    return null;
+  }
+};
+let tour = [],
+  here,
+  progress = 0,
+  live = false,
+  offTrack = false,
+  along = false,
+  lowMotion,
+  order = 'Durée';
+let prefs = { fuel: 'SP98', card: false, avoid: false, recent: false, liters: 15, consumption: 5 };
+let map,
+  positionMarker,
+  mapReady = false,
+  focused = false,
+  active,
+  markers = [],
+  results = [];
+let snapshot,
+  offline = false,
+  fetching = false,
+  lastSearch,
+  version = 0,
+  calculating = false,
+  attempt = 0;
+const cache = new Map();
+const maxAutomaticRoutes = 12;
+const empty = { type: 'FeatureCollection', features: [] };
+const money = (s) => s.price.toFixed(3).replace('.', ',');
+const km = (d) =>
+  Math.abs(d) < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
+const minutes = (d) => (Math.abs(d) < 60 ? d + ' s' : Math.round(d / 60) + ' min');
+const displayDate = new Intl.DateTimeFormat('fr-FR', {
+  day: '2-digit',
+  month: '2-digit',
+  timeZone: 'Europe/Paris',
+});
+const date = (ms) => displayDate.format(ms);
+const plus = (n) => (n > 0 ? '+' : '');
+const element = (tag, cls, txt) => {
+  const el = document.createElement(tag);
+  el.className = cls;
+  if (txt) el.textContent = txt;
+  return el;
+};
+const short = (s) => (s.toUpperCase() === s ? s.charAt(0) + s.slice(1).toLowerCase() : s);
+const pump =
+  '<svg viewBox="0 0 24 24"><path d="M3 21h12m-10 0V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M5 10h10m0 3h1a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-4m3 4h-2V7"/></svg>';
+
+function frame(focus) {
+  if (!mapReady || !here) return;
+  const box = new maplibregl.LngLatBounds();
+  if (!focus || !along) box.extend(here);
+  for (const s of focus ? [active] : results.slice(0, 5)) box.extend(s.point);
+  if (focus && active.route) for (const p of active.route.shape) box.extend(p);
+  else if (focus && along) box.extend(active.trip.via);
+  const rect = $(focus && $('details').open ? 'details' : 'sheet').getBoundingClientRect(),
+    large = rect.left < 20 && rect.width < innerWidth * 0.7;
+  const padding = {
+    left: large ? rect.right + 42 : 46,
+    top: Math.min(innerHeight * 0.2, 124),
+    right: 46,
+    bottom: large ? 55 : innerHeight - rect.top + 30,
+  };
+  if (padding.bottom + padding.top >= innerHeight || padding.left + padding.right >= innerWidth) return;
+  map.fitBounds(box, { padding, retainPadding: false, duration: lowMotion ? 0 : 450, maxZoom: 14 });
+}
+
+function showRoute() {
+  if (!mapReady) return;
+  const line = focused && active?.route?.shape;
+  map.getSource('stop').setData(line ? { type: 'LineString', coordinates: line } : empty);
+}
+function select(s, zoom = true) {
+  active = s;
+  focused = zoom;
+  for (const m of markers) {
+    m.btn?.classList.toggle('on', m.s === active);
+    m.row.classList.toggle('on', m.s === active);
+    m.row.setAttribute('aria-pressed', m.s === active);
+  }
+  if (zoom) {
+    markers
+      .find((m) => m.s === active)
+      .row.scrollIntoView({ block: 'nearest', behavior: lowMotion ? 'instant' : 'smooth' });
+    details();
+    $('details').showModal();
+    frame(true);
+    if (!s.route && !s.pending && !offline) calculate(s, version);
+  }
+  showRoute();
+  collisions();
+}
+// Keep distant or colliding pins out of the DOM, especially on long rides.
+// The selected station takes priority and is never hidden by a cheaper pin.
+function collisions() {
+  if (!mapReady || !here) return;
+  const me = map.project(here),
+    seen = [me];
+  if (active) seen.push(map.project(active.point));
+  for (const m of markers) {
+    const p = map.project(m.s.point),
+      chosen = m.s === active;
+    const visible =
+      chosen ||
+      (p.x >= -40 &&
+        p.x <= innerWidth + 40 &&
+        p.y >= 0 &&
+        p.y < innerHeight + 40 &&
+        !seen.some((v) => Math.abs(p.x - v.x) < 72 && Math.abs(p.y - v.y) < 37));
+    if (!visible) {
+      if (m.host) m.host.hidden = true;
+      continue;
+    }
+    if (!m.host) Object.assign(m, markerFor(m.s, m.row));
+    m.host.hidden = false;
+    const shift = chosen && Math.abs(p.x - me.x) < 55 && Math.abs(p.y - me.y) < 60;
+    m.btn.classList.toggle('aside', shift);
+    m.btn.classList.toggle('on', chosen);
+    if (!chosen) seen.push(p);
+  }
+}
+function markerFor(s, row) {
+  const host = element('div', 'host'),
+    btn = element('button', 'tag', money(s) + ' €');
+  btn.setAttribute('aria-label', s.ville + ' · ' + s.adresse + ' · ' + money(s) + ' €/L');
+  host.append(btn);
+  btn.onclick = () => select(s);
+  const marker = new maplibregl.Marker({ element: host, anchor: 'bottom', offset: [0, -4] })
+    .setLngLat(s.point)
+    .addTo(map);
+  return { s, row, btn, host, marker };
+}
+function estimate(s) {
+  const r = s.route;
+  if (!r)
+    return along
+      ? 'Dans ' + km(s.ahead) + ' · ' + (s.pending ? 'Calcul…' : 'Détour inconnu')
+      : km(s.air) + ' à vol d’oiseau';
+  if (along)
+    return (
+      'Dans ' +
+      km(s.ahead) +
+      ' · ' +
+      plus(r.extraSeconds) +
+      minutes(r.extraSeconds) +
+      ' · ' +
+      plus(r.extraMeters) +
+      km(r.extraMeters)
+    );
+  return minutes(r.seconds) + ' · ' + km(r.meters);
+}
+function details() {
+  const s = active;
+  $('town').textContent = short(s.ville);
+  $('address').textContent =
+    short(s.adresse) + (s.highway ? ' · Autoroute' : '') + (s.card ? ' · CB 24h/24' : '');
+  $('rate').textContent = prefs.fuel + ' · ' + money(s) + ' €/L';
+  $('estimate').textContent =
+    (along ? 'Détour hors arrêt · ' : 'Accès · ') +
+    estimate(s) +
+    ' — Prix du ' +
+    date(s.updated) +
+    (s.old ? ' (ancien)' : '');
+  $('method').textContent = along
+    ? 'La distance indiquée suit le tracé jusqu’au point le plus proche de la station.'
+    : 'Estimation routière depuis ' +
+      (live ? 'votre position.' : lastFixTime ? 'la dernière position.' : 'le départ.');
+  if (!s.route && !along) $('method').textContent = 'Distance à vol d’oiseau. Temps de route indisponible.';
+  const diff = (Math.max(...results.map((r) => r.price)) - s.price) * prefs.liters;
+  $('savings').textContent =
+    'Plein de ' +
+    prefs.liters +
+    ' L · ' +
+    (prefs.liters * s.price).toFixed(2).replace('.', ',') +
+    ' €' +
+    (diff > 0.005
+      ? ' · ' +
+        diff.toFixed(2).replace('.', ',') +
+        ' € de moins que le prix le plus élevé de la liste, hors détour.'
+      : '');
+}
+function updateRow(s) {
+  s.info.textContent = estimate(s) + (s.card ? ' · CB 24h/24' : '') + (s.highway ? ' · Autoroute' : '');
+}
+function makeRow(s) {
+  const row = element('button', 'row'),
+    icon = element('span', 'pump'),
+    info = element('span', 'info');
+  icon.innerHTML = pump;
+  s.info = element('span', 'fine');
+  updateRow(s);
+  info.append(element('span', 'name', short(s.ville)), element('span', 'road', short(s.adresse)), s.info);
+  const cost = element('span', 'cost', money(s));
+  cost.append(
+    element('small', '', '€/L'),
+    element('span', s.old ? 'fine old' : 'fine', (s.old ? 'Ancien · ' : 'Prix du ') + date(s.updated)),
+  );
+  row.append(icon, info, cost);
+  row.onclick = () => select(s);
+  return row;
+}
+function sortMetric(s) {
+  if (order === 'Prix') return s.price;
+  if (order === 'Conseillé') return FuelPlan.score(s, prefs.liters, prefs.consumption);
+  if (order === 'Trajet') return s.ahead;
+  if (!s.route) return Infinity;
+  if (order === 'Distance') return s.route.meters;
+  return along ? s.route.extraSeconds : s.route.seconds;
+}
+function compare(a, b) {
+  return sortMetric(a) - sortMetric(b) || (along ? a.ahead - b.ahead : a.air - b.air);
+}
+function summary() {
+  if (!here) {
+    $('summary').textContent = 'Position indisponible';
+    return;
+  }
+  const source = live ? '' : lastFixTime ? 'Dernier GPS · ' : 'Départ · ';
+  const count = results.length + ' station' + (results.length > 1 ? 's' : '');
+  const stale = snapshot && Date.now() - snapshot.fetchedAt > 3600000;
+  $('summary').textContent =
+    source +
+    count +
+    (offline
+      ? ' · Hors ligne'
+      : stale
+        ? ' · Données anciennes'
+        : along
+          ? ' · Détour hors arrêt'
+          : offTrack
+            ? ' · Hors trajet'
+            : ' · Rayon de 10 km');
+  if (offline || !live) {
+    const retry = element('button', '', offline ? 'Actualiser' : 'GPS');
+    retry.onclick = () => (offline ? refresh() : call('locate'));
+    $('summary').append(retry);
+  }
+}
+function draw(reset) {
+  markers.forEach((m) => m.marker?.remove());
+  results.sort(compare);
+  $('items').replaceChildren();
+  markers = results.map((s) => {
+    const row = makeRow(s);
+    $('items').append(row);
+    return { s, row };
+  });
+  if (reset) {
+    $('items').scrollTop = 0;
+    $('items').classList.remove('in');
+    requestAnimationFrame(() => $('items').classList.add('in'));
+  }
+  select(results[0], false);
+  if (results.length > maxAutomaticRoutes && !offline) {
+    $('items').append(
+      element(
+        'p',
+        'fine',
+        'Calcul automatique sur les 12 premières stations. Touchez une autre station pour calculer son trajet.',
+      ),
+    );
+  }
+  if (!results.length) {
+    const msg = !here
+      ? 'Activez le GPS pour trouver une station.'
+      : !snapshot
+        ? fetching
+          ? 'Chargement des prix…'
+          : 'Prix indisponibles pour le moment.'
+        : along && offTrack
+          ? 'Rejoignez le tracé pour calculer les détours.'
+          : 'Aucune station compatible dans cette zone.';
+    if (here && fetching && !snapshot) {
+      summary();
+      return;
+    }
+    const outside = along && offTrack;
+    const retry = element(
+      'button',
+      'retry',
+      !here
+        ? 'Utiliser ma position'
+        : outside
+          ? 'Chercher à proximité'
+          : snapshot
+            ? 'Ajuster les filtres'
+            : 'Réessayer',
+    );
+    retry.onclick = () =>
+      !here ? call('locate') : outside ? setMode(false) : snapshot ? $('settings').click() : refresh();
+    $('items').append(element('p', '', msg), retry);
+  }
+  summary();
+  if (reset) {
+    moved = false;
+    frame(false);
+  }
+}
+function controls() {
+  const fuels = ['SP98', 'E10', 'SP95'];
+  if (!fuels.includes(prefs.fuel)) fuels[2] = prefs.fuel;
+  document.querySelectorAll('[data-f]').forEach((b, i) => {
+    b.dataset.f = b.textContent = fuels[i];
+    b.classList.toggle('on', fuels[i] === prefs.fuel);
+    b.setAttribute('aria-pressed', fuels[i] === prefs.fuel);
+  });
+  $('settings').classList.toggle('on', prefs.card || prefs.avoid || prefs.recent);
+  $('sort').lastElementChild.textContent = order;
+  $('modes').hidden = tour.length < 2;
+  $('near').setAttribute('aria-pressed', !along);
+  $('along').setAttribute('aria-pressed', along);
+}
+function render(reset = true) {
+  controls();
+  const id = ++version;
+  results = [];
+  if (snapshot && here && !(along && offTrack)) {
+    for (const s of snapshot.stations) {
+      const f = s.fuels[prefs.fuel];
+      if (!f || (prefs.card && !s.card) || (prefs.avoid && s.highway)) continue;
+      const old = Date.now() - f.updated > 604800000;
+      if (prefs.recent && old) continue;
+      const candidate = FuelPlan.candidate(s, here, tour, progress, along, prefs.avoid);
+      if (!candidate) continue;
+      const key = JSON.stringify(candidate.trip);
+      results.push({
+        ...s,
+        ...f,
+        ...candidate,
+        at: along ? progress + candidate.ahead : null,
+        old,
+        key,
+        route: cache.get(key),
+      });
+    }
+  }
+  draw(reset);
+  if (!offline && snapshot) scheduleRoutes(id);
+}
+
+// Keep the list usable while individual driving routes arrive. Limit automatic
+// requests in cities. Remaining entries can be calculated on selection.
+async function calculate(s, id) {
+  s.pending = true;
+  updateRow(s);
+  const route = await call('route', s.trip);
+  if (route) {
+    if (cache.size >= 100) cache.delete(cache.keys().next().value);
+    cache.set(s.key, route);
+  }
+  if (id !== version) return;
+  s.route = route;
+  s.pending = false;
+  updateRow(s);
+  if (focused && s === active) {
+    details();
+    showRoute();
+    frame(true);
+  }
+}
+async function scheduleRoutes(id) {
+  if (calculating) return;
+  calculating = true;
+  for (const s of results.slice(0, maxAutomaticRoutes)) {
+    if (id !== version || document.hidden) break;
+    if (!s.route && !s.pending) await calculate(s, id);
+  }
+  calculating = false;
+  if (id !== version) {
+    if (!offline) scheduleRoutes(version);
+    return;
+  }
+  if (!focused && $('items').scrollTop === 0 && results.length && results.some((s) => s.route)) {
+    const old = markers.map((m) => m.s);
+    results.sort(compare);
+    if (results.some((s, i) => s !== old[i])) {
+      const rects = new Map(markers.map((m) => [m.row, m.row.getBoundingClientRect().top]));
+      markers.sort((a, b) => compare(a.s, b.s));
+      for (const m of markers) $('items').append(m.row);
+      const note = $('items').querySelector('p');
+      if (note) $('items').append(note);
+      if (!lowMotion)
+        for (const { row } of markers) {
+          const diff = rects.get(row) - row.getBoundingClientRect().top;
+          if (diff)
+            row.animate([{ transform: 'translateY(' + diff + 'px)' }, { transform: 'none' }], {
+              duration: 280,
+              easing: 'ease-out',
+            });
+        }
+      select(results[0], false);
+      if (!moved) frame(false);
+    }
+  }
+}
+
+async function refresh() {
+  if (fetching || !here || document.hidden || focused) return;
+  attempt = Date.now();
+  fetching = true;
+  const start = here;
+  if (!snapshot) {
+    snapshot = await call('cached');
+    offline = !!snapshot;
+    if (snapshot && !focused) {
+      $('feed').textContent = 'DGCCRF · ' + date(snapshot.fetchedAt);
+      render();
+    }
+  }
+  const next = await call('stations', FuelPlan.area(tour, here, progress));
+  fetching = false;
+  offline = !next;
+  if (next) {
+    snapshot = next;
+    lastSearch = start;
+  }
+  if (snapshot) $('feed').textContent = 'DGCCRF · ' + date(snapshot.fetchedAt);
+  if (!focused) render(!moved);
+  else delayedRefresh = true;
+  if (next && FuelPlan.distance(start, here) > 5000) refresh();
+}
+let lastFixTime = 0,
+  lastCalculation,
+  moved = false,
+  previousAnimation,
+  delayedRefresh = false;
+function fuelPosition(point) {
+  if (!point) {
+    live = false;
+    summary();
+    return;
+  }
+  const first = !live;
+  const wasOffTrack = offTrack;
+  lastFixTime = Date.now();
+  live = true;
+  here = point;
+  if (tour.length > 1) {
+    const hit = FuelPlan.project(tour, here, 0, first ? null : progress);
+    offTrack = hit.d > 800;
+    if (!offTrack) progress = hit.meters;
+  }
+  movePosition();
+  // Keep distance-to-stop live without querying the provider on every fix.
+  const passed = along && results.some((s) => s.at < progress);
+  if (
+    first ||
+    !lastCalculation ||
+    wasOffTrack !== offTrack ||
+    passed ||
+    FuelPlan.distance(here, lastCalculation) > 500
+  ) {
+    if (focused) delayedRefresh = true;
+    else {
+      lastCalculation = here;
+      render(first);
+    }
+  } else if (along && !focused) {
+    for (const s of results) {
+      s.ahead = s.at - progress;
+      updateRow(s);
+    }
+  }
+  if (
+    (!lastSearch || FuelPlan.distance(here, lastSearch) > 5000) &&
+    (!offline || Date.now() - attempt > 60000)
+  )
+    refresh();
+}
+
+function movePosition() {
+  if (!mapReady || !here) return;
+  if (!positionMarker) {
+    const me = element('div', 'me');
+    me.innerHTML = '<svg viewBox="0 0 24 24"><path d="m12 2 9 19-9-5-9 5z"/></svg>';
+    positionMarker = new maplibregl.Marker({ element: me }).setLngLat(here).addTo(map);
+    return;
+  }
+  const from = positionMarker.getLngLat().toArray(),
+    to = here;
+  const start = performance.now();
+  cancelAnimationFrame(previousAnimation);
+  const duration = lowMotion || FuelPlan.distance(from, to) > 500 ? 0 : 680;
+  function step(now) {
+    const t = duration ? Math.min(1, (now - start) / duration) : 1;
+    const ease = t * t * (3 - 2 * t);
+    positionMarker.setLngLat([from[0] + (to[0] - from[0]) * ease, from[1] + (to[1] - from[1]) * ease]);
+    if (t < 1) previousAnimation = requestAnimationFrame(step);
+    else collisions();
+  }
+  step(start);
+}
+function mount(day) {
+  const style = rideStyle(day, tour);
+  style.layers.find((l) => l.id === 'path').paint['line-color'] = day ? '#00756a' : '#51dabe';
+  style.sources.stop = { type: 'geojson', data: empty };
+  for (const [width, color] of [
+    [8, '#162b36'],
+    [4.5, '#ff994f'],
+  ]) {
+    style.layers.push({
+      id: 'stop' + width,
+      source: 'stop',
+      type: 'line',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': color, 'line-width': width },
+    });
+  }
+  try {
+    map = new maplibregl.Map({
+      container: 'map',
+      style,
+      center: here || [2.4, 46.6],
+      zoom: here ? 12 : 5,
+      attributionControl: false,
+      pixelRatio: Math.min(devicePixelRatio, 2),
+    });
+  } catch {
+    // Station list and external navigation still work without WebGL.
+    $('map').textContent = 'Fond de carte indisponible';
+    return;
+  }
+  map.on('style.load', () => {
+    map.addImage('ripples', ripples(), { pixelRatio: 2 });
+    map.addImage('clearance', new ImageData(16, 16));
+    mapReady = true;
+    movePosition();
+    collisions();
+    showRoute();
+    frame(focused);
+    map.on('movestart', (e) => {
+      if (e.originalEvent) moved = true;
+    });
+    map.on('move', collisions);
+    map.on('moveend', () => {
+      for (const m of markers)
+        if (m.host?.hidden) {
+          m.marker.remove();
+          m.host = m.btn = m.marker = null;
+        }
+    });
+    map.on('resize', () => frame(focused));
+  });
+}
+function setMode(onRoute) {
+  along = onRoute;
+  order = along ? 'Détour' : 'Durée';
+  render();
+}
+function bind() {
+  $('near').onclick = () => setMode(false);
+  $('along').onclick = () => setMode(true);
+  $('back').onclick = () => call('back');
+  $('center').onclick = () => {
+    if (!live) call('locate');
+    if (offline) refresh();
+    render();
+  };
+  $('settings').onclick = () => {
+    for (const [key, val] of Object.entries(prefs)) {
+      const input = $('options').elements.namedItem(key);
+      if (!input) continue;
+      if (input.type === 'checkbox') input.checked = val;
+      else input.value = val;
+    }
+    $('filters').showModal();
+  };
+  const save = () => {
+    call('preferences', prefs);
+    render();
+  };
+  $('options').onsubmit = (e) => {
+    e.preventDefault();
+    for (const key of Object.keys(prefs)) {
+      const input = $('options').elements.namedItem(key);
+      prefs[key] =
+        input.type === 'checkbox'
+          ? input.checked
+          : input.type === 'number'
+            ? input.valueAsNumber
+            : input.value;
+    }
+    $('filters').close();
+    save();
+  };
+  for (const b of document.querySelectorAll('[data-f]'))
+    b.onclick = () => {
+      prefs.fuel = b.dataset.f;
+      save();
+    };
+  for (const b of document.querySelectorAll('.dismiss')) b.onclick = () => b.closest('dialog').close();
+  $('sort').onclick = () => {
+    $('sorts').replaceChildren();
+    for (const mode of along ? ['Détour', 'Trajet', 'Prix', 'Conseillé'] : ['Durée', 'Distance', 'Prix']) {
+      const b = element('button', mode === order ? 'on' : '', mode);
+      b.onclick = () => {
+        order = mode;
+        $('order').close();
+        render();
+      };
+      $('sorts').append(b);
+    }
+    $('order').showModal();
+  };
+  for (const app of ['maps', 'waze'])
+    $(app).onclick = async () => {
+      if (!(await call('navigate', { app, id: active.id })))
+        $('savings').textContent = 'Impossible de lancer la navigation.';
+    };
+  $('details').onclose = () => {
+    focused = false;
+    showRoute();
+    if (delayedRefresh || (lastCalculation && FuelPlan.distance(here, lastCalculation) > 500)) render(false);
+    delayedRefresh = false;
+    frame(false);
+  };
+  setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 900000);
+  setInterval(() => {
+    if (live && Date.now() - lastFixTime > 90000) {
+      live = false;
+      summary();
+    }
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (!snapshot || Date.now() - snapshot.fetchedAt > 900000)) refresh();
+    else if (!document.hidden && !offline) scheduleRoutes(version);
+  });
+  window.addEventListener('online', refresh);
+}
+function openFuel(track, options) {
+  tour = track.points;
+  here = tour[0]?.slice(0, 2);
+  Object.assign(prefs, options.preferences);
+  lowMotion = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('app').classList.toggle('day', options.day);
+  $('app').classList.toggle('reduced', lowMotion);
+  document.querySelector('.kicker').textContent = options.title || 'HollyBike';
+  bind();
+  mount(options.day);
+  refresh();
+  render();
+  return true;
+}

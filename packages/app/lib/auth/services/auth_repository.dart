@@ -9,36 +9,24 @@ import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/types/login_dto.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
-import 'package:rxdart/rxdart.dart';
 
 class AuthRepository {
   final AuthApi _authApi;
   final AuthPersistence _authPersistence;
 
-  final BehaviorSubject<AuthSession?> _connectedSession = BehaviorSubject();
+  AuthRepository({required this._authApi, required this._authPersistence});
 
-  ValueStream<AuthSession?> get connectedStream => _connectedSession.stream;
+  Stream<AuthSession> get expired =>
+      _authPersistence.currentSessionExpiredStream;
 
-  AuthRepository({
-    required this._authApi,
-    required this._authPersistence,
-  });
+  Future<AuthSession?> restore() => _authPersistence.restore();
 
-  set connected(AuthSession? session) => _connectedSession.add(session);
+  Future<AuthSession> select(AuthSession session) =>
+      _authPersistence.select(session);
 
-  Future<List<AuthSession>> retrievePersistedSessions() async {
-    return await _authPersistence.sessions;
-  }
+  Future<void> signIn(AuthSession session) => _authPersistence.signIn(session);
 
-  void persistSessions(List<AuthSession> sessions) {
-    _authPersistence.sessions = sessions;
-  }
-
-  FutureOr<AuthSession?> get currentSession async =>
-      await _authPersistence.currentSession;
-
-  set currentSession(FutureOr<AuthSession?> session) =>
-      _authPersistence.currentSession = session;
+  Future<AuthSession?> get currentSession => _authPersistence.currentSession;
 
   Future<AuthSession> login(String host, LoginDto dto) {
     return _authApi.login(host, dto);

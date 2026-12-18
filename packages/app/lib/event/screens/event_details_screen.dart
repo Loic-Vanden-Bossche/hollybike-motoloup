@@ -275,6 +275,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                 ),
               ],
               child: Hud(
+                topFadeController: _scrollController,
                 appBar: TopBar(
                   prefix: TopBarActionIcon(
                     onPressed: _handleBackNavigation,
@@ -639,15 +640,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   Widget? _renderActions(EventDetailsState state) {
     final event = state.eventDetails;
 
-    if ((state is EventDetailsLoadInProgress && event == null) ||
-        state is EventDetailsLoadFailure ||
-        event == null ||
-        (!event.isOwner && !event.isParticipating && !event.isOrganizer)) {
-      return null;
-    }
+    if (event == null || state is EventDetailsLoadFailure) return null;
 
     return TopBarActionContainer(
-      colorInverted: true,
       child: EventDetailsActionsMenu(
         eventId: event.event.id,
         status: event.event.status,

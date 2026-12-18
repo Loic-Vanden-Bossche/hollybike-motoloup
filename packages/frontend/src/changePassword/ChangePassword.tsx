@@ -2,12 +2,9 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { useState } from "preact/hooks";
 import {
-	useEffect,
-	useMemo, useState,
-} from "preact/hooks";
-import {
-	useNavigate, useSearchParams,
+	Link, useNavigate, useSearchParams,
 } from "react-router-dom";
 import {
 	Brand, Contours,
@@ -26,59 +23,65 @@ export function ChangePassword() {
 	const [params] = useSearchParams();
 	const navigate = useNavigate();
 
-	const token = useMemo(() => params.get("token"), [params]);
-	const user = useMemo(() => params.get("user"), [params]);
-	const expire = useMemo(() => params.get("expire"), [params]);
+	const token = params.get("token");
+	const user = params.get("user");
+	const expire = params.get("expire");
+	const validLink = token && user && expire;
+	const mismatch = !!passwordAgain && passwordAgain !== password;
+	const [error, setError] = useState("");
+	const feedback = mismatch ? "Les mots de passe ne correspondent pas." : error;
 
-	useEffect(() => {
-		if (token === null || user === null || expire === null) {
-			navigate("/login");
-		}
-	}, []);
 	return (
 		<div className={"ride-canvas login-view flex flex-col justify-center items-center min-h-dvh gap-5 py-6 px-4"}>
 			<Contours/>
 			<Brand/>
 			<Card className={"flex flex-col gap-4 w-full max-w-md"}>
 				<h1 className={"text-xl font-bold"}>Nouveau mot de passe</h1>
-				<p className={"text-sm text-subtext-1 break-words"}>{ user }</p>
-				<Input
-					value={password}
-					type={"password"}
-					placeholder={"Mot de passe"}
-					onInput={e => setPassword(e.currentTarget.value)}
-				/>
-				<Input
-					value={passwordAgain}
-					type={"password"}
-					placeholder={"Confirmation du mot de passe"}
-					onInput={e => setPasswordAgain(e.currentTarget.value)}
-				/>
-				{ passwordAgain && passwordAgain !== password && <p role={"alert"} className={"text-red text-sm"}>Les mots de passe ne correspondent pas.</p> }
-				<Button
-					loading={busy} disabled={!password || password !== passwordAgain}
-					onClick={() => {
-						setBusy(true);
-						api(`/users/password/${user}`, {
-							body: {
-								new_password: password,
-								new_password_confirmation: passwordAgain,
-								token: token,
-								expire: expire,
-							},
-							method: "PUT",
-						}).then((res) => {
+				{ !validLink ?
+					<p role={"alert"}>Ce lien est incomplet. Demandez un nouveau lien depuis « Mot de passe oublié ».</p> :
+					<form
+						className={"flex flex-col gap-4"} onSubmit={async (event) => {
+							event.preventDefault();
+							if (busy || !password || !passwordAgain || mismatch) { return; }
+							setBusy(true);
+							setError("");
+							const res = await api(`/users/password/${ encodeURIComponent(user)}`, {
+								body: {
+									new_password: password,
+									new_password_confirmation: passwordAgain,
+									token,
+									expire,
+								},
+								method: "PUT",
+								retryIfUnauthorized: false,
+							});
+							setBusy(false);
 							if (res.status === 200) {
-								toast("Mot de passe réinitialisé", { type: "success" });
-								navigate("/invite");
+								toast.success("Mot de passe réinitialisé. Vous pouvez vous connecter.");
+								navigate("/login", { replace: true });
 							} else {
-								toast(res.message, { type: "warning" });
+								setError(res.status === -1 ? "Connexion interrompue. Réessayez." :
+									"Réinitialisation impossible. Vérifiez le mot de passe ou demandez un nouveau lien.");
 							}
-						}).finally(() => setBusy(false));
-					}}
-				>
-					Réinitialiser le mot de passe
-				</Button>
+						}}
+					>
+						<p className={"text-sm text-subtext-1 break-words"}>{ user }</p>
+						<label className={"flex flex-col gap-1.5 text-sm"}>Mot de passe
+							<Input
+								required autoComplete={"new-password"} value={password}
+								type={"password"} onInput={e => setPassword(e.currentTarget.value)}
+							/>
+						</label>
+						<label className={"flex flex-col gap-1.5 text-sm"}>Confirmation du mot de passe
+							<Input
+								required autoComplete={"new-password"} value={passwordAgain}
+								type={"password"} onInput={e => setPasswordAgain(e.currentTarget.value)}
+							/>
+						</label>
+						{ feedback && <p role={"alert"} className={"text-red text-sm"}>{ feedback }</p> }
+						<Button type={"submit"} loading={busy} disabled={mismatch}>Réinitialiser le mot de passe</Button>
+					</form> }
+				<Link className={"text-center text-teal font-semibold py-2"} to={"/login"} replace>Retour à la connexion</Link>
 			</Card>
 			<ThemePicker/>
 		</div>

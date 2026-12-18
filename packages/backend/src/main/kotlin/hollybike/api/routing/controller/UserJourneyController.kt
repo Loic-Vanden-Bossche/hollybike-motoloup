@@ -9,7 +9,6 @@ import hollybike.api.repository.userJourneyMapper
 import hollybike.api.routing.resources.UserJourneys
 import hollybike.api.services.UserEventPositionService
 import hollybike.api.services.storage.StorageService
-import hollybike.api.types.event.participation.TUserJourney
 import hollybike.api.types.lists.TLists
 import hollybike.api.utils.search.getMapperData
 import hollybike.api.utils.search.getSearchParam
@@ -63,13 +62,7 @@ class UserJourneyController(
 			call.respond(
 				TLists(
 					userJourneys.map {
-						val (eventName, stepName) = userEventPositionService.getJourneyEventAndStepNames(it)
-						TUserJourney(
-							it,
-							userEventPositionService.getIsBetterThanForUserJourney(it),
-							eventName,
-							stepName
-						)
+						userEventPositionService.describeJourney(it)
 					}, searchParam, totalUserJourneys
 				)
 			)
@@ -82,15 +75,9 @@ class UserJourneyController(
 				return@get call.respond(HttpStatusCode.NotFound, "Trajet inconnu")
 			}
 
-			val (eventName, stepName) = userEventPositionService.getJourneyEventAndStepNames(userJourney)
 			call.respond(
 				HttpStatusCode.OK,
-				TUserJourney(
-					userJourney,
-					userEventPositionService.getIsBetterThanForUserJourney(userJourney),
-					eventName,
-					stepName
-				)
+				userEventPositionService.describeJourney(userJourney)
 			)
 		}
 	}

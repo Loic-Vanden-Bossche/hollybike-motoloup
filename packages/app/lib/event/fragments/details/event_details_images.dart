@@ -158,7 +158,7 @@ class _ImagesHeader extends StatelessWidget {
               ),
             ],
           ),
-          if (isParticipating)
+          if (isParticipating && imageCount > 0)
             FilledButton.tonalIcon(
               onPressed: onAddPhotos,
               icon: const Icon(Icons.add_a_photo_outlined, size: 18),

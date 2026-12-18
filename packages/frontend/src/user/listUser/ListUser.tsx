@@ -53,16 +53,7 @@ export function ListUser() {
 		navigate,
 	]);
 
-	const filter = useMemo(() => {
-		if (id === undefined) {
-			return "";
-		}
-		if (association === undefined) {
-			return `id_association=eq:${id}`;
-		} else {
-			return `id_association=eq:${association.id}`;
-		}
-	}, [id, association]);
+	const filter = id === undefined ? "" : `id_association=eq:${id}`;
 
 	if (!isAssociationIdValid) {
 		return null;

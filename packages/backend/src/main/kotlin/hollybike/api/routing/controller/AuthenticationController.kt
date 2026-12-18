@@ -71,10 +71,15 @@ class AuthenticationController(
 	private fun Route.refreshToken() {
 		patch<Auth.Refresh> {
 			val refresh = call.receive<TRefresh>()
+			call.response.header(HttpHeaders.CacheControl, "no-store")
+			if (refresh.requestId != null && !refresh.requestId.matches(Regex("[A-Za-z0-9_-]{43}"))) {
+				call.respond(HttpStatusCode.BadRequest)
+				return@patch
+			}
 			authService.refreshAccessToken(refresh)?.let {
 				call.respond(it)
 			} ?: run {
-				call.respond(HttpStatusCode.Forbidden)
+				call.respond(HttpStatusCode.Forbidden, "invalid_session")
 			}
 		}
 	}

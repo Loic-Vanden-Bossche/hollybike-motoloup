@@ -40,14 +40,24 @@ export function DropDown({
 	return (
 		<section
 			ref={dropdown}
+			onKeyDown={(event) => {
+				if (visible && event.key === "Escape") {
+					setVisible(false);
+					dropdown.current?.querySelector("button")?.focus({ preventScroll: true });
+				}
+			}}
+			onFocusOut={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { setVisible(false); }
+			}}
 			className={"relative"}
 			style={{ zIndex: 7_500 }}
 		>
 			<button
-				className={clsx("ui-trigger flex items-center gap-2 px-3 sm:px-4 py-2")}
+				type={"button"} aria-expanded={visible}
+				className={clsx("ui-trigger min-h-11 flex items-center gap-2 px-3 sm:px-4 py-2")}
 				onClick={() => setVisible(prev => !prev)}
 			>
-				<span className={"truncate max-w-[7rem] sm:max-w-none"}>{ text }</span>
+				<span className={"truncate max-w-[5rem] sm:max-w-[9rem]"}>{ text }</span>
 				<ChevronDown
 					size={16}
 					className={clsx("transition-transform duration-200", visible && "rotate-180")}
@@ -55,6 +65,7 @@ export function DropDown({
 			</button>
 			{ visible &&
 				<div
+					onClick={() => setVisible(false)}
 					className={clsx(
 						"absolute top-full right-0 mt-2 min-w-[160px] sm:min-w-[200px] max-w-[85vw]",
 						"ui-popover-panel",

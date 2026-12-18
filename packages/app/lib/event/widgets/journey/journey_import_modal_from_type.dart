@@ -21,6 +21,7 @@ import '../../../journey/service/journey_repository.dart';
 import '../../../journey/utils/get_journey_file_and_upload_to_event.dart';
 import '../../../journey/widgets/journey_library_modal.dart';
 import '../../../shared/utils/one_shot_guard.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../bloc/event_journey_bloc/event_journey_event.dart';
 
 import 'package:http/http.dart' as http;
@@ -36,45 +37,40 @@ void journeyImportModalFromType(
   Future<File> downloadFile(String url) async {
     final response = await http.get(Uri.parse(url));
 
+    if (response.statusCode != 200) throw const HttpException('Téléchargement impossible');
     final tempDir = Directory.systemTemp;
     final filePath = path.join(
       tempDir.path,
       'temp-import-user-journey.geojson',
     );
     final file = File(filePath);
-    file.writeAsBytesSync(response.bodyBytes);
+    await file.writeAsBytes(response.bodyBytes);
 
     return file;
   }
 
-  Future<void> uploadJourneyFile(File file, bool isGpx) async {
-    if (!context.mounted) {
-      return;
-    }
-
-    BlocProvider.of<EventJourneyBloc>(context).add(
-      UploadJourneyFileToEvent(
-        eventId: event.id,
-        name: event.name,
-        stepName: null,
-        file: file,
-      ),
-    );
-
-    if (!context.mounted) {
-      return;
-    }
-
-    await showDialog(
+  Future<void> uploadJourneyFile(File file) async {
+    if (!context.mounted) return;
+    final bloc = context.read<EventJourneyBloc>();
+    final imported = await showDialog<bool>(
       barrierDismissible: false,
       context: context,
-      builder: (_) {
-        return BlocProvider.value(
-          value: BlocProvider.of<EventJourneyBloc>(context),
-          child: UploadJourneyModal(isGpx: isGpx),
-        );
-      },
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: UploadJourneyModal(
+          request: UploadJourneyFileToEvent(
+            eventId: event.id,
+            name: event.name,
+            stepName: null,
+            file: file,
+          ),
+        ),
+      ),
     );
+    if (imported == true && context.mounted) {
+      Toast.showSuccessToast(context, 'Parcours ajouté à la sortie');
+      selected?.call();
+    }
   }
 
   switch (type) {
@@ -132,10 +128,14 @@ void journeyImportModalFromType(
                 ),
             child: UserJourneyListModal(
               fileSelected: (url) async {
-                final file = await downloadFile(url);
-
-                await uploadJourneyFile(file, true);
-                selected?.call();
+                try {
+                  final file = await downloadFile(url);
+                  await uploadJourneyFile(file);
+                } catch (_) {
+                  if (context.mounted) {
+                    Toast.showErrorToast(context, 'Téléchargement impossible. Réessayez.');
+                  }
+                }
               },
               user: currentProfile.toMinimalUser(),
             ),
@@ -151,11 +151,7 @@ void journeyImportModalFromType(
       if (filePath != null) {
         final file = File(filePath);
 
-        final isGpx = platformFile?.extension == '.gpx';
-
-        await uploadJourneyFile(file, isGpx);
-
-        selected?.call();
+        await uploadJourneyFile(file);
       }
       break;
     case NewJourneyType.external:
@@ -171,9 +167,7 @@ void journeyImportModalFromType(
               await handleExternalGpxDownloadedOnce(
                 guard: externalUploadGuard,
                 file: file,
-                uploadJourneyFile:
-                    (selectedFile) => uploadJourneyFile(selectedFile, true),
-                onSelected: selected,
+                uploadJourneyFile: uploadJourneyFile,
               );
             },
           );

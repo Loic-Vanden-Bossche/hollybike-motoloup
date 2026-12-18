@@ -4,7 +4,7 @@
 */
 import 'dart:io';
 
-import 'package:hollybike/shared/widgets/report_button.dart';
+import 'package:hollybike/shared/widgets/report_action.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_bloc.dart';
@@ -38,11 +38,22 @@ class ImageGalleryBottomModal extends StatefulWidget {
 }
 
 class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
-  bool _isImageOwner = false;
+  bool? _isImageOwner;
 
   @override
   void initState() {
     super.initState();
+    _loadDetails();
+  }
+
+  @override
+  void didUpdateWidget(ImageGalleryBottomModal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image.id != widget.image.id) _loadDetails();
+  }
+
+  void _loadDetails() {
+    _isImageOwner = null;
     context.read<EventImageDetailsBloc>().add(
       GetEventImageDetails(imageId: widget.image.id),
     );
@@ -50,6 +61,10 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
 
   @override
   Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // Keep the grabber and the gallery navigation outside the scrollable area.
+    final available =
+        media.size.height - media.viewPadding.vertical - kToolbarHeight - 40;
     return BlocListener<EventImageDetailsBloc, EventImageDetailsState>(
       listener: (context, state) {
         if (state is DeleteImageSuccess) {
@@ -58,7 +73,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
 
         if (state is EventImageDetailsLoadSuccess) {
           setState(() {
-            _isImageOwner = state.imageDetails?.isOwner ?? false;
+            _isImageOwner = state.imageDetails?.isOwner;
           });
         }
 
@@ -72,19 +87,21 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
       },
       child: GlassBottomModal(
         contentPadding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildHeader(context),
-            const SizedBox(height: 10),
-            _buildMetaRow(context),
-            const SizedBox(height: 10),
-            _buildActions(context),
-            if (!_isImageOwner)
-              ReportButton(kind: 'photo', target: widget.image.id, label: 'Signaler cette photo'),
-            const SizedBox(height: 10),
-            _buildDetailsPanel(context),
-          ],
+        maxContentHeight: available.clamp(0.0, media.size.height),
+        child: SingleChildScrollView(
+          primary: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildHeader(context),
+              const SizedBox(height: 10),
+              _buildMetaRow(context),
+              const SizedBox(height: 10),
+              _buildActions(context),
+              const SizedBox(height: 10),
+              _buildDetailsPanel(context),
+            ],
+          ),
         ),
       ),
     );
@@ -131,6 +148,9 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
 
   Widget _buildHeader(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(350);
 
     return Row(
       children: [
@@ -150,13 +170,22 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Détails de la photo',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: scheme.onPrimary.withValues(alpha: 0.88),
-            ),
+            compact ? 'Détails' : 'Détails de la photo',
+            semanticsLabel: 'Détails de la photo',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.88)),
           ),
         ),
+        if (_isImageOwner == false)
+          IconButton(
+            tooltip: ReportAction.photo.label,
+            style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+            onPressed: () => ReportAction.photo.show(context, widget.image.id),
+            icon: const Icon(Icons.flag_outlined, size: 18),
+            color: scheme.onPrimary.withValues(alpha: .64),
+          ),
         IconButton(
+          tooltip: 'Fermer',
           onPressed: () => Navigator.of(context).maybePop(),
           style: IconButton.styleFrom(
             backgroundColor: scheme.onPrimary.withValues(alpha: 0.1),
@@ -181,18 +210,20 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
           width: 1,
         ),
       ),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 16,
+        runSpacing: 8,
         children: [
           _buildMetaItem(
             context,
             icon: Icons.straighten_rounded,
-            text: '${widget.image.width}x${widget.image.height}',
+            text: '${widget.image.width}×${widget.image.height}',
           ),
-          const SizedBox(width: 16),
           _buildMetaItem(
             context,
             icon: Icons.data_object_rounded,
-            text: '${(widget.image.size / 1024).round()} KB',
+            text: '${(widget.image.size / 1024).round()} Ko',
           ),
         ],
       ),
@@ -205,23 +236,19 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
     required String text,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: Row(
-        children: [
-          Icon(icon, size: 15, color: scheme.onPrimary.withValues(alpha: 0.6)),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: scheme.onPrimary.withValues(alpha: 0.7),
-              ),
-            ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: scheme.onPrimary.withValues(alpha: 0.6)),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: scheme.onPrimary.withValues(alpha: 0.7)),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -239,7 +266,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
       ),
     ];
 
-    if (_isImageOwner) {
+    if (_isImageOwner == true) {
       actions.add(
         _ActionButton(
           icon: Icons.delete_outline_rounded,

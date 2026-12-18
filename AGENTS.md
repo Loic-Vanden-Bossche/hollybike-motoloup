@@ -237,13 +237,18 @@ Safety gates before commit:
 - Run minimal touched-area validation before each commit when possible.
 - If checks cannot run, commits are allowed only if the final report explicitly states what did not run and why.
 
-Push/history restrictions:
-- Never run `git push` (including `--force`, tags, or creating remote branches).
+### Synchronization and release preparation
+
+- A request to prepare a release or deployment (including “prépare le déploiement”) authorizes synchronizing the tested candidate directly to GitHub `main` without a PR or another confirmation. Honor any explicit local-only, branch or PR instructions.
+- An explicit request to push or synchronize authorizes updating the requested branch. Keep unrelated work local.
+- Check the remote tip, the complete outgoing diff and any push-triggered workflows first. Use a fast-forward push or the GitHub connector with an expected head SHA. If the branch moves, reconcile and revalidate the candidate before retrying. Never overwrite remote changes.
+- Verify the resulting GitHub commit and its source tree against the tested candidate. Record the full **remote** SHA for `expected_sha`. If synchronization or verification fails, lead with the blocker and do not describe the release as ready to launch.
+- Preparation ends before deployment. Leave release triggers, tags and production changes for a separate explicit request. Keep the API, web and Android release on the same version and commit.
 - Never rewrite history (`commit --amend`, rebase, reset, or force-update refs) unless explicitly requested.
 
-Pull request workflow (explicit user request only):
-- If the user explicitly says "create a PR", use GitHub CLI (`gh`) to create the PR.
-- This explicit request is the only allowed exception to the no-push default: push the current branch only as needed to open the PR.
+### Pull requests
+
+- When the user requests a PR, publish the relevant branch and open the PR using GitHub CLI (`gh`) or the GitHub connector.
 - If the user does not specify a base branch, always create the PR against `main` (for example with `gh pr create --base main`).
 - Create a strong PR title: concise, imperative, and scoped to the main change.
 - Create a complete PR description with: summary, files changed, validation performed, and known risks/blockers.

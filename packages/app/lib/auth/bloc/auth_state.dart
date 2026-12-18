@@ -29,3 +29,7 @@ class AuthFailure extends AuthState {
 
   const AuthFailure({required this.message, required super.authSession});
 }
+
+class AuthStorageUnavailable extends AuthState {
+  const AuthStorageUnavailable() : super(authSession: null);
+}

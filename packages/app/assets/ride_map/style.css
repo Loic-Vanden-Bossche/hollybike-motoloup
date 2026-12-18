@@ -71,8 +71,10 @@ header,
   justify-content: space-between;
 }
 header {
-  top: max(env(safe-area-inset-top), 16px);
-  gap: 10px;
+  /* The Flutter SafeArea already accounts for the system bars. */
+  top: var(--gap);
+  left: calc(var(--gap) + 48px + 8px);
+  gap: 8px;
 }
 button {
   color: inherit;
@@ -104,7 +106,7 @@ button:active {
 }
 .seg {
   border-radius: 40px;
-  padding: 4px;
+  padding: 3px;
   display: flex;
   flex: 1;
 }
@@ -136,20 +138,16 @@ i svg {
   height: 20px;
 }
 #panel {
-  bottom: calc(25px + env(safe-area-inset-bottom));
+  bottom: 25px;
   border-radius: 26px;
   padding: 18px 19px 15px;
 }
 #controls {
-  bottom: calc(var(--panelH, 220px) + 38px + env(safe-area-inset-bottom));
+  bottom: calc(var(--panelH, 220px) + 37px);
   pointer-events: none;
 }
 #controls > * {
   pointer-events: auto;
-}
-#detail {
-  height: 38px;
-  width: 38px;
 }
 #play {
   background: linear-gradient(180deg, color-mix(in srgb, var(--action) 88%, white), var(--action));
@@ -253,7 +251,7 @@ h1 {
   font-weight: 580;
 }
 footer {
-  bottom: calc(env(safe-area-inset-bottom) + 5px);
+  bottom: 5px;
   text-align: center;
   font-size: 10px;
   color: var(--muted);
@@ -292,16 +290,8 @@ a {
   white-space: nowrap;
 }
 .pin {
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  background: var(--surface);
-  border: 2px solid var(--accent);
-  border-radius: 50%;
-  color: var(--accent);
-  box-shadow: 0 2px 6px #00161d60;
-  font: 750 12px Inter;
+  width: 32px;
+  height: 32px;
   pointer-events: none;
 }
 .rider {
@@ -337,8 +327,8 @@ a {
   }
 }
 @media (max-width: 350px) {
-  #ride {
-    --gap: 10px;
+  footer {
+    font-size: 9px;
   }
   .seg button {
     font-size: 12px;
@@ -360,25 +350,17 @@ a {
   }
 }
 @media (max-height: 490px) and (orientation: landscape) {
-  #ride {
-    width: 100vw;
-    height: 100dvh;
-    border-radius: 0;
-  }
   #panel {
     left: auto;
     width: 42%;
-    right: 10px;
     padding: 12px;
   }
   #controls {
-    bottom: 30px;
-    right: calc(42% + 24px);
+    bottom: 25px;
   }
-  header {
-    top: 8px;
-    left: 8px;
-    max-width: 350px;
+  header,
+  #controls {
+    right: calc(42% + var(--gap) + 12px);
   }
   .kicker {
     letter-spacing: 0.7px;
@@ -549,9 +531,6 @@ header {
 #replay {
   background: transparent;
 }
-header {
-  left: 68px;
-}
 .head > div {
   min-width: 0;
   margin-right: 8px;
@@ -618,16 +597,13 @@ h1 {
 #ride.reduced #rider:after {
   animation: none;
 }
+/* Event actions and attribution share one Flutter overlay above the map. */
+#ride.event header,
+#ride.event #controls,
+#ride.event footer,
 #ride.event #panel,
-#ride.event .seg,
 #ride.event #rider {
   display: none;
-}
-.event header {
-  left: auto;
-}
-.event #controls {
-  bottom: var(--photo-inset, 26px);
 }
 .event #map .maplibregl-marker {
   z-index: 2;
@@ -688,10 +664,6 @@ h1 {
   }
 }
 @media (max-width: 370px) {
-  header {
-    left: 62px;
-    gap: 6px;
-  }
   .seg button {
     gap: 4px;
     padding: 0 5px;
@@ -710,9 +682,6 @@ h1 {
   }
 }
 @media (max-height: 490px) and (orientation: landscape) {
-  header {
-    max-width: min(330px, calc(58vw - 90px));
-  }
   .seg button i {
     display: none;
   }
@@ -725,15 +694,8 @@ h1 {
   #more {
     top: 64px;
   }
-  .round {
-    width: 40px;
-    height: 40px;
-  }
   .head {
     min-height: 48px;
-  }
-  .event #controls {
-    right: 12px;
   }
 }
 .event .maplibregl-marker.person {

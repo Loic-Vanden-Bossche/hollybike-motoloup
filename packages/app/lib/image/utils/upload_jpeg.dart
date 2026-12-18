@@ -8,15 +8,26 @@ import 'package:image/image.dart' as img;
 /// Let the platform decode HEIC and apply orientation, then encode off the UI
 /// isolate. Never copy arbitrary camera metadata into the uploaded file.
 Future<Uint8List> uploadJpeg(File file, {bool shareLocation = false}) async {
-  final bytes = await file.readAsBytes();
+  return resizeJpeg(
+    await file.readAsBytes(),
+    2048,
+    shareLocation: shareLocation,
+  );
+}
+
+Future<Uint8List> resizeJpeg(
+  Uint8List bytes,
+  int maxSide, {
+  bool shareLocation = false,
+}) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
     getTargetSize: (width, height) {
-      if (width >= height && width > 2048) {
-        return const ui.TargetImageSize(width: 2048);
+      if (width >= height && width > maxSide) {
+        return ui.TargetImageSize(width: maxSide);
       }
-      if (height > 2048) return const ui.TargetImageSize(height: 2048);
+      if (height > maxSide) return ui.TargetImageSize(height: maxSide);
       return const ui.TargetImageSize();
     },
   );

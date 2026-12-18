@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../auth/services/auth_persistence.dart';
 import '../../auth/types/auth_session.dart';
 import '../../shared/http/dio_client.dart';
+import '../../shared/http/auth_interceptor.dart';
 import 'app_notifications.dart';
 import 'notification_nav_intent.dart';
 
@@ -197,6 +198,7 @@ class RealtimeNotificationsFacade {
         data: data,
         options: Options(
           method: method,
+          extra: {AuthInterceptor.sessionKey: session.key},
           contentType: Headers.jsonContentType,
         ),
       );

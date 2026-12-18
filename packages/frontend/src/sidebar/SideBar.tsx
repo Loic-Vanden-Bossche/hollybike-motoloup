@@ -61,6 +61,7 @@ export function SideBar() {
 		}
 	}, [
 		user,
+		onPremise.data?.is_on_premise,
 		association,
 		onboardingMode,
 	]);
@@ -103,7 +104,7 @@ export function SideBar() {
 						"p-2 rounded-xl",
 						"ui-trigger",
 						"text-subtext-1 hover:text-text hover:bg-surface-0/60",
-						"transition-all",
+						"transition-colors",
 					)}
 					onClick={() => setVisible(false)}
 				>

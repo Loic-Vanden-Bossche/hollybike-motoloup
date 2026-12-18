@@ -16,7 +16,7 @@ import {
 import { TAssociation } from "../types/TAssociation.ts";
 import { List } from "../components/List/List.tsx";
 import { Cell } from "../components/List/Cell.tsx";
-import { timeToFrenchString } from "../components/Calendar/InputCalendar.tsx";
+import { dateTimeToFrenchString } from "../components/Calendar/InputCalendar.tsx";
 import { TJourney } from "../types/TJourney.ts";
 import { Download } from "../icons/Download.tsx";
 import {
@@ -68,6 +68,7 @@ export function ListJourneys() {
 	const [removal, setRemoval] = useState<TJourney>();
 	const [deleting, setDeleting] = useState(false);
 	const [modal, setModal] = useState(false);
+	const [uploading, setUploading] = useState(false);
 	const [uploadFile, setUploadFile] = useState<File | null>(null);
 	const [journeyId, setJourneyId] = useState(-1);
 
@@ -79,6 +80,7 @@ export function ListJourneys() {
 		<Card>
 			<List
 				reload={reload}
+				filter={id === undefined ? "" : `id_association=eq:${id}`}
 				columns={[
 					{
 						name: "Nom",
@@ -89,7 +91,7 @@ export function ListJourneys() {
 						id: "created_at",
 					},
 					{
-						name: "Createur",
+						name: "Créateur",
 						id: "username",
 					},
 					id === undefined ?
@@ -113,7 +115,7 @@ export function ListJourneys() {
 						width: "24px",
 					},
 					{
-						name: "Suppr.",
+						name: "Supprimer",
 						id: "",
 						width: "24px",
 					},
@@ -123,7 +125,7 @@ export function ListJourneys() {
 						{ j.name }
 					</Cell>,
 					<Cell>
-						{ timeToFrenchString(j.created_at, true) }
+						{ dateTimeToFrenchString(j.created_at, false) }
 					</Cell>,
 					<Cell>
 						<Link to={`/users/${j.creator.id}`}>
@@ -139,6 +141,7 @@ export function ListJourneys() {
 					<Cell>
 						<button
 							type={"button"} className={"icon-control"} aria-label={"Importer un fichier"} onClick={() => {
+								setUploadFile(null);
 								setModal(true);
 								setJourneyId(j.id);
 							}}
@@ -184,40 +187,44 @@ export function ListJourneys() {
 					</Button>
 				</div>
 			</Modal>
-			<Modal visible={modal} setVisible={setModal} title={"Importer un fichier GPX ou GeoJSON"}>
-				<div className={"gap-2 items-center"}>
-					<p>Fichier</p>
+			<Modal visible={modal} setVisible={(value) => { if (!uploading) { setModal(value); } }} title={"Importer un fichier GPX ou GeoJSON"}>
+				<fieldset disabled={uploading} className={"flex flex-col gap-4 min-w-0"}>
 					<FileInput
-						placeholder={"Fichier"}
+						placeholder={"Choisir le fichier"}
 						value={uploadFile}
 						setValue={setUploadFile}
 						accept={".geojson,.gpx"}
 					/>
 					<Button
-						disabled={uploadFile === null || journeyId === -1}
-						onClick={() => {
-							if (uploadFile) {
+						loading={uploading}
+						disabled={!uploadFile || journeyId === -1}
+						onClick={async () => {
+							if (!uploadFile || uploading) { return; }
+							setUploading(true);
+							try {
 								const fd = new FormData();
 								fd.append("file", uploadFile);
-								apiRaw(`/journeys/${journeyId}/file`, undefined, {
+								const res = await apiRaw(`/journeys/${journeyId}/file`, undefined, {
 									method: "POST",
 									body: fd,
-								}).then((res) => {
-									if (res.status === 200) {
-										toast("Fichier importer", { type: "success" });
-										setModal(false);
-										setJourneyId(-1);
-										setUploadFile(null);
-									} else {
-										toast(res.message, { type: "error" });
-									}
 								});
+								if (res.status === 200) {
+									toast.success("Tracé importé.");
+									setModal(false);
+									setJourneyId(-1);
+									setUploadFile(null);
+									doReload();
+								} else {
+									toast.error("Import impossible. Vérifiez le fichier et réessayez.");
+								}
+							} finally {
+								setUploading(false);
 							}
 						}}
 					>
 						Importer
 					</Button>
-				</div>
+				</fieldset>
 			</Modal>
 		</Card>
 	);
@@ -225,27 +232,35 @@ export function ListJourneys() {
 
 function DownloadJourney(props: { journeyId: number }) {
 	const downloadLink = useRef<HTMLAnchorElement>(null);
+	const [busy, setBusy] = useState(false);
 	return (
 		<div>
 			<button
-				type={"button"} className={"icon-control"} aria-label={"Télécharger le trajet"} onClick={async () => {
-					const resp = await apiResponseRaw(
-						`/journeys/${props.journeyId}/file`,
-						"application/gpx+xml",
-						{ headers: { accept: "application/gpx+xml" }},
-					);
-					if (!resp.ok) { toast.error("Téléchargement impossible."); return; }
-					const data = await resp.blob();
-					const url = URL.createObjectURL(data);
-					if (downloadLink.current) {
-						downloadLink.current.href = url;
-						downloadLink.current.click();
+				type={"button"} className={"icon-control"} disabled={busy} aria-busy={busy} aria-label={"Télécharger le trajet"} onClick={async () => {
+					setBusy(true);
+					try {
+						const resp = await apiResponseRaw(
+							`/journeys/${props.journeyId}/file`,
+							"application/gpx+xml",
+							{ headers: { accept: "application/gpx+xml" }},
+						);
+						if (!resp.ok) { toast.error("Téléchargement impossible."); return; }
+						const data = await resp.blob();
+						const url = URL.createObjectURL(data);
+						if (downloadLink.current) {
+							downloadLink.current.href = url;
+							downloadLink.current.click();
+						}
 						setTimeout(() => URL.revokeObjectURL(url), 60000);
+					} catch {
+						toast.error("Téléchargement impossible. Vérifiez votre connexion.");
+					} finally {
+						setBusy(false);
 					}
 				}}
 			><Download/>
 			</button>
-			<a target={"_blank"} className={"hidden"} ref={downloadLink}/>
+			<a download={`hollybike-${props.journeyId}.gpx`} className={"hidden"} ref={downloadLink}/>
 		</div>
 	);
 }

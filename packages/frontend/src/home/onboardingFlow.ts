@@ -21,8 +21,8 @@ export function getOnboardingSteps(context: OnboardingContext): OnboardingStep[]
 	return [
 		{
 			key: "update_default_user",
-			title: "Mettre a jour l'utilisateur",
-			description: "Completez le profil du compte principal.",
+			title: "Mettre à jour le profil",
+			description: "Complétez le profil du compte principal.",
 			entryPath: context.userId !== undefined ? `/users/${context.userId}` : undefined,
 			allowedPathPatterns: ["/users/:id"],
 		},
@@ -35,8 +35,8 @@ export function getOnboardingSteps(context: OnboardingContext): OnboardingStep[]
 		},
 		{
 			key: "create_invitation",
-			title: "Creer une invitation",
-			description: "Invitez votre premiere personne dans la plateforme.",
+			title: "Créer une invitation",
+			description: "Invitez un premier membre à rejoindre votre association.",
 			entryPath: context.associationId !== undefined ? `/associations/${context.associationId}/invitations` : undefined,
 			allowedPathPatterns: ["/associations/:id/invitations", "/invitations/new"],
 		},
