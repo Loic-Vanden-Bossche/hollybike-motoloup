@@ -299,26 +299,32 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   Future<void> panPhoto(GeolocatedEventImage photo) =>
       _send('panPhoto', _point(photo));
 
+  // Android wraps one platform controller separately for creation and load
+  // callbacks. Only a different platform controller means a different map.
+  bool _isCurrent(InAppWebViewController controller) =>
+      identical(controller.platform, _controller?.platform);
+
   Future<void> _send(
     String function,
     Object? data, {
     bool optional = false,
   }) async {
-    if (!mounted || !_ready || _failed) return;
+    final controller = _controller;
+    if (!_ready || controller == null) return;
     try {
-      await _controller?.evaluateJavascript(
+      await controller.evaluateJavascript(
         source: '$function(${jsonEncode(data)})',
       );
     } catch (_) {
-      if (!optional) _fallback();
+      if (!optional && _isCurrent(controller)) _fallback();
     }
   }
 
   Future<void> _open(InAppWebViewController controller, WebUri? url) async {
-    if (url.toString() != _url || _started) return;
+    if (url.toString() != _url || _started || !_isCurrent(controller)) return;
     _started = true;
     final track = await _track;
-    if (!mounted || _failed || controller != _controller) return;
+    if (!mounted || !_isCurrent(controller)) return;
     if (track == null) {
       _fallback();
       return;
@@ -337,13 +343,14 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
       final ok = await controller.evaluateJavascript(
         source: 'openRide($track,$options)',
       );
+      if (!_isCurrent(controller)) return;
       if (ok != true) {
         _fallback();
         return;
       }
-      while (mounted && !_failed && controller == _controller) {
+      while (_isCurrent(controller)) {
         final ready = await controller.evaluateJavascript(source: 'ready');
-        if (!mounted || _failed || controller != _controller) return;
+        if (!_isCurrent(controller)) return;
         if (ready == true) {
           _ready = true;
           _timeout?.cancel();
@@ -356,7 +363,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
         await Future<void>.delayed(const Duration(milliseconds: 120));
       }
     } catch (_) {
-      _fallback();
+      if (_isCurrent(controller)) _fallback();
     }
   }
 
@@ -401,12 +408,18 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
         }
         return NavigationActionPolicy.CANCEL;
       },
-      onWebViewCreated: (controller) => _controller = controller,
-      onLoadStop: _open,
-      onReceivedError: (_, request, error) {
-        if (request.isForMainFrame == true) _fallback();
+      onWebViewCreated: (controller) {
+        if (mounted && !_failed) _controller = controller;
       },
-      onConsoleMessage: (_, message) => _onMessage(message.message),
+      onLoadStop: _open,
+      onReceivedError: (controller, request, error) {
+        if (request.isForMainFrame == true && _isCurrent(controller)) {
+          _fallback();
+        }
+      },
+      onConsoleMessage: (controller, message) {
+        if (_isCurrent(controller)) _onMessage(message.message);
+      },
     );
   }
 }
