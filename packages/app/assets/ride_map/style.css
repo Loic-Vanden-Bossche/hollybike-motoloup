@@ -533,28 +533,11 @@ header {
   position: absolute;
   width: 100%;
   height: 100%;
-  opacity: .6;
+  opacity: 0.6;
 }
 #reliefStatus {
-  z-index: 2;
-}
-#replay {
-  --sky: #0a2337;
-  --sun: #fff3cd;
-  --dawn: #efad7d;
-  --haze: #869496;
-  --glow: #ffd095bd;
-  background:
-    radial-gradient(circle at 27% 16%, var(--sun) 0 10px, transparent 11px),
-    radial-gradient(ellipse 78% 20% at 27% 16%, var(--glow), transparent),
-    linear-gradient(var(--sky), var(--dawn) 21%, var(--haze) 33%);
-}
-.day #replay {
-  --sky: #4399c6;
-  --sun: white;
-  --dawn: #ffedc8;
-  --haze: #cfe3e0;
-  --glow: #ffecad99;
+  z-index: 4;
+  pointer-events: none;
 }
 #replay .pin {
   position: absolute;
@@ -769,4 +752,151 @@ h1 {
   height: 100%;
   display: block;
   pointer-events: none;
+}
+
+/* Keep the elevation profile and seek control visible in compact mode. */
+#eco {
+  height: 46px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 13px;
+  border-radius: 24px;
+}
+#eco[aria-pressed='true'] {
+  color: var(--base);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+#detail {
+  vertical-align: middle;
+  font: inherit;
+  gap: 3px;
+  margin: -5px 0;
+  padding: 5px 0;
+}
+#detail svg {
+  width: 13px;
+  height: 13px;
+}
+#dashboard {
+  background: var(--rim);
+  width: 44px;
+  height: 44px;
+  margin: 0 9px 0 auto;
+  color: var(--accent);
+}
+#ride.compact #panel {
+  padding: 13px 15px 9px;
+  border-radius: 23px;
+}
+.compact .kicker,
+.compact .ends,
+.compact #more,
+.compact #metrics {
+  display: none;
+}
+.compact .head > div {
+  flex: 1;
+}
+.compact h1 {
+  margin: 0 0 22px;
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.compact .stats {
+  position: absolute;
+  top: 40px;
+  left: 15px;
+  max-width: calc(100% - 135px);
+  white-space: nowrap;
+  margin: 0;
+  font-size: 11px;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.compact .stats strong {
+  font-size: 12px;
+}
+.compact .stats i {
+  margin: 0;
+}
+.compact .stats svg {
+  width: 13px;
+  height: 13px;
+}
+.compact .stats > div {
+  gap: 3px;
+}
+.compact #value,
+.compact #elevation {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact #profile svg {
+  height: 38px;
+}
+.compact #profile {
+  margin-top: 4px;
+}
+.compact #seek {
+  height: 44px;
+}
+.compact #profile.plain svg {
+  height: 28px;
+}
+#ride.compact .fade {
+  background: linear-gradient(var(--base), transparent 12%, transparent 78%, var(--base));
+}
+#ride.economy.immersive .glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+#ride.economy #rider:after {
+  animation: none;
+}
+#ride.economy.immersive #moment img {
+  animation: none;
+}
+#ride.compact #rider {
+  box-shadow:
+    0 0 0 5px #ff93573b,
+    0 6px 12px #020e1a7d;
+}
+@media (max-width: 375px), (max-height: 490px) and (orientation: landscape) {
+  #eco {
+    padding: 0 10px;
+  }
+  .compact .stats i {
+    display: none;
+  }
+  .compact #total {
+    display: none;
+  }
+  .compact .stats {
+    font-size: 11px;
+  }
+  .compact #km::after {
+    content: ' km';
+    font-size: 10px;
+  }
+  .compact .metres #km::after {
+    content: ' m';
+  }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  #ride.compact #panel {
+    width: min(48vw, 350px);
+  }
+  #ride.compact header {
+    right: var(--gap);
+    max-width: 345px;
+  }
+  #ride.compact #controls {
+    right: calc(min(48vw, 350px) + 2 * var(--gap));
+  }
+  #ride.compact #memories button {
+    padding: 0 8px;
+  }
 }

@@ -38,8 +38,8 @@
       <div hidden id="warning" class="glass">Fond de carte indisponible</div>
       <div id="loading" class="glass">Chargement de la carte…</div>
       <div id="controls">
-        <button id="detail" class="glass round" aria-label="Afficher les sources">
-          <i data-i="info"></i>
+        <button id="eco" class="glass" aria-pressed="false" aria-label="Mode Éco pour la 3D">
+          <i data-i="leaf"></i>Éco
         </button>
         <div id="memories" class="glass" hidden>
           <span id="preparing">Souvenirs…</span>
@@ -56,6 +56,7 @@
             <div class="kicker"><b></b> RELECTURE DU PARCOURS</div>
             <h1></h1>
           </div>
+          <button id="dashboard" class="round" hidden aria-controls="metrics" aria-expanded="false"></button>
           <button id="play" class="round" aria-label="Lire le parcours"><i data-i="play"></i></button>
         </div>
         <div id="metrics" role="group" aria-label="Mesure affichée">
@@ -94,7 +95,8 @@
       <footer>
         <a href="https://openfreemap.org/">OpenFreeMap</a> ·
         <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
-        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Mapzen
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> ·
+        <button id="detail" aria-label="Afficher les sources et les options de lecture">Mapzen<i data-i="info"></i></button>
       </footer>
       <dialog id="viewer" aria-label="Photos de la sortie">
         <div id="cinema">
@@ -127,6 +129,7 @@
           En immersion, la lecture ralentit au passage des photos. La vitesse provient du trajet enregistré. La pente est
           estimée à partir des altitudes. Faites glisser le profil pour explorer le parcours.
         </p>
+        <p>Le mode Éco conserve le relief et limite le niveau de détail et la cadence de la 3D. Ce choix est mémorisé sur cet appareil.</p>
         <p>Carte MapLibre GL JS · OpenFreeMap © OpenMapTiles · données © contributeurs OpenStreetMap.</p>
         <p>
           Terrain Tiles, Mapzen via AWS. Europe terrain data produced using Copernicus data and information

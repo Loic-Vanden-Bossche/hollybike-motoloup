@@ -389,6 +389,8 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
         webViewAssetLoader: WebViewAssetLoader(
           pathHandlers: [AssetsPathHandler(path: '/assets/')],
         ),
+        // The local player stores just the Eco mode preference on this origin.
+        domStorageEnabled: true,
         javaScriptBridgeEnabled: false,
         allowFileAccess: false,
         allowContentAccess: false,

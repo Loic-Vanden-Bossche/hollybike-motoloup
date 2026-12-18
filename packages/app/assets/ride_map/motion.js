@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const iconPaths = {
+  leaf: '<path d="M20 3C16 7 4 3 4 13a7 7 0 0 0 7 7c9 0 10-10 9-17ZM3 21l11-11"/>',
+  chart: '<path d="M3 4v16h18M7 15l4-5 3 3 6-8"/>',
   expand: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
   group: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2m0-17a4 4 0 0 1 0 8m3 3q3 1 3 6"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
@@ -125,6 +127,7 @@ function prepare(metrics) {
       $('choices').insertBefore(option, $('choices').querySelector('form'));
     });
   }
+  $('km').parentElement.classList.toggle('metres', total < 1000);
   $('total').textContent = '/ ' + (total < 1000 ? Math.round(total) + ' m' : dec(total / 1000) + ' km');
 }
 function at(arr, f) {
@@ -335,6 +338,8 @@ let renderer,
   flight,
   heading,
   pitch,
+  bank = 0,
+  approach = 1,
   zoom = 1;
 let pending,
   captured = false,
@@ -401,9 +406,12 @@ function refreshBackground() {
     if (signal.aborted || !painted || terrainKey !== key) return;
     clearTimeout(timeout);
     if (!captured) {
+      const entering = $('replay').hidden;
+      sizeScene();
       renderer.load(terrain, xy, pts);
       captured = true;
-      if (playing && !reduced) flyIn = { start: time(), offset: -0.24, pitch: 0.68, zoom: 0.82 };
+      if (entering && playing && !reduced && !economy)
+        flyIn = { start: time(), offset: -0.24, pitch: 0.68, zoom: 0.82 };
       redraw();
       follow();
       $('reliefStatus').hidden = $('preview').hidden = true;
@@ -416,7 +424,7 @@ function refreshBackground() {
         last = time();
         raf = requestAnimationFrame(frame);
       }
-      if (!reduced) $('replay').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
+      if (entering && !reduced) $('replay').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
     }
     rider();
   }
@@ -436,6 +444,7 @@ function refreshBackground() {
       RideTerrain.heights(
         {
           nw,
+          economy,
           world,
           width: size,
           height: size,
@@ -504,32 +513,36 @@ function routePin(finish) {
 let slowFrames = 0;
 function sizeScene() {
   const { width, height } = viewport;
-  const density = Math.min(1.7, devicePixelRatio, Math.sqrt(680000 / (width * height)));
+  const density = Math.min(
+    1.7,
+    devicePixelRatio,
+    Math.sqrt(RideTerrain.quality(economy).pixels / (width * height)),
+  );
   const scale = playing && slowFrames >= 8 ? density * 0.74 : density;
-  $('window').width = Math.round(width * scale);
-  $('window').height = Math.round(height * scale);
+  const canvas = $('window');
+  if (canvas.width !== Math.round(width * scale)) canvas.width = Math.round(width * scale);
+  if (canvas.height !== Math.round(height * scale)) canvas.height = Math.round(height * scale);
 }
+let framing;
 function drawScene() {
   if (!captured || !relief) return;
+  const focus = { x: cx, y: cy };
+  if (framing) {
+    const progress = framing.motion.effect.getComputedTiming().progress ?? 1;
+    focus.x = mix(framing.from.x, cx, progress);
+    focus.y = mix(framing.from.y, cy, progress);
+  }
   const t = flyIn ? ease(clamp((time() - flyIn.start) / 1450)) : 1;
-  const scale = flyIn ? zoom * mix(flyIn.zoom, 1, t) : zoom;
+  const scale = zoom * approach * (flyIn ? mix(flyIn.zoom, 1, t) : 1);
   const tilt = flyIn ? mix(flyIn.pitch, pitch, t) : pitch;
   const bearing = flyIn ? heading + flyIn.offset * (1 - t) : heading;
-  view = RideTerrain.camera(
-    terrain,
-    lastPoint,
-    bearing,
-    scale,
-    { x: cx, y: cy },
-    viewport,
-    following ? tilt : null,
-  );
+  view = RideTerrain.camera(terrain, lastPoint, bearing, scale, focus, viewport, tilt, bank);
   if (t === 1) flyIn = null;
   renderer.draw(terrain, view, fraction, day, transition);
   for (const [index, pin] of pins.entries()) {
     const point = xy[index ? xy.length - 1 : 0];
     const p = screen(point);
-    pin.hidden = view.obscured(point) || Math.hypot(p.x - cx, p.y - cy) < 33;
+    pin.hidden = view.obscured(point) || Math.hypot(p.x - focus.x, p.y - focus.y) < 33;
     pin.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0)';
   }
 }
@@ -547,7 +560,11 @@ function rider() {
 }
 function follow() {
   if (!relief || !captured || !following) return;
-  ({ heading, pitch } = flight(fraction));
+  const planned = flight(fraction);
+  heading = planned.heading;
+  pitch = planned.pitch;
+  approach = reduced || economy ? 1.14 : planned.approach;
+  bank = reduced || economy ? 0 : planned.bank;
 }
 let lastNumber = 0;
 function update(f) {
@@ -565,7 +582,7 @@ function update(f) {
   rider();
 }
 function fit() {
-  following = true;
+  if (!relief) following = true;
   map.stop();
   const w = $('ride').clientWidth,
     h = $('ride').clientHeight;
@@ -589,11 +606,12 @@ function fit() {
     width = w,
     height = h;
   if (relief) {
-    width = height = 1250;
-    padding = { left: 285, right: 285, top: 285, bottom: 285 };
+    width = height = RideTerrain.quality(economy).size;
+    const margin = Math.round(width * 0.228);
+    padding = { left: margin, right: margin, top: margin, bottom: margin };
     viewport = { width: w, height: h };
-    sizeScene();
     if (captured) {
+      sizeScene();
       memories.layout();
       rider();
       return;
@@ -606,7 +624,7 @@ function fit() {
   host.style.width = width + 'px';
   host.style.height = height + 'px';
   // Supersample the stationary base once. The moving surface has its own budget.
-  const pixelBudget = relief ? 2400000 : 1750000;
+  const pixelBudget = relief ? RideTerrain.quality(economy).mapPixels : 1750000;
   const density = Math.min(
     2,
     Math.max(relief ? 1.2 : 1, devicePixelRatio),
@@ -626,6 +644,10 @@ function fit() {
 function frame(now) {
   if (!playing) return;
   if (relief && !captured) return;
+  if (relief && now - last < 1000 / RideTerrain.quality(economy).fps - 1) {
+    raf = requestAnimationFrame(frame);
+    return;
+  }
   const delta = clamp(now - last, 0, 150);
   last = now;
   if (relief && slowFrames < 8) {
@@ -654,7 +676,91 @@ function pause() {
   $('play').setAttribute('aria-label', 'Lire le parcours');
   if (ready) numbers();
 }
+const ecoKey = 'hollybike.ride.eco';
+let economy = false,
+  compact = true;
+
+function setEconomy(active) {
+  economy = active;
+  $('eco').setAttribute('aria-pressed', active);
+  $('ride').classList.toggle('economy', active);
+}
+
+function stopFraming() {
+  if (!framing) return;
+  framing.motion.cancel();
+  framing.buttons?.cancel();
+  framing = null;
+}
+
+function initControls() {
+  // Android WebView may have storage disabled by device policy.
+  try {
+    setEconomy(localStorage.getItem(ecoKey) === '1');
+  } catch {
+    setEconomy(false);
+  }
+  $('eco').onclick = () => {
+    stopFraming();
+    setEconomy(!economy);
+    if (economy) bank = 0;
+    try {
+      localStorage.setItem(ecoKey, economy ? '1' : '0');
+    } catch {
+      /* Session only. */
+    }
+    clearTimeout(statusTimer);
+    const label = economy ? 'Mode Éco · 3D allégée' : 'Mode détaillé · 3D complète';
+    $('reliefStatus').textContent = label;
+    $('reliefStatus').hidden = false;
+    if (!relief) {
+      statusTimer = setTimeout(() => ($('reliefStatus').hidden = true), 2500);
+      return;
+    }
+    // Leave the last frame on screen while the backing map changes. Rebuild
+    // only the terrain, keeping the playback clock, metric and photo intact.
+    cancelAnimationFrame(raf);
+    slowFrames = 0;
+    flyIn = null;
+    captured = false;
+    fit();
+  };
+  $('dashboard').onclick = () => {
+    stopFraming();
+    const before = $('panel').getBoundingClientRect();
+    compact = !compact;
+    ui();
+    if (captured && !reduced && !economy) {
+      const after = $('panel').getBoundingClientRect();
+      const dy = before.top - after.top;
+      const timing = { duration: 360, easing: 'cubic-bezier(.22,.75,.22,1)', fill: 'backwards' };
+      const motion = $('panel').animate(
+        [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(0)' }],
+        timing,
+      );
+      // The DOM controls and the projected landmarks use one animation clock.
+      framing = { motion, from: view.focus };
+      if (before.bottom === after.bottom && before.left === after.left) {
+        framing.buttons = $('controls').animate(motion.effect.getKeyframes(), timing);
+      }
+      function followPanel() {
+        if (framing?.motion !== motion) return;
+        if (motion.playState === 'finished' || motion.playState === 'idle') framing = null;
+        if (captured && !playing) rider();
+        if (framing) requestAnimationFrame(followPanel);
+      }
+      requestAnimationFrame(followPanel);
+    }
+    fit();
+  };
+}
+
 function ui() {
+  $('ride').classList.toggle('compact', relief && compact);
+  $('dashboard').hidden = !relief;
+  $('dashboard').innerHTML = icon(compact ? 'chart' : 'expand');
+  $('dashboard').setAttribute('aria-expanded', !compact);
+  $('dashboard').setAttribute('aria-label', compact ? 'Afficher les mesures' : 'Agrandir le paysage');
   $('ride').classList.toggle('day', day);
   $('ride').style.setProperty('--panelH', $('panel').offsetHeight + 'px');
   $('theme').innerHTML = icon(day ? 'moon' : 'sun');
@@ -675,10 +781,13 @@ function mode(next) {
   clearTimeout(statusTimer);
   pending?.abort();
   relief = next;
+  following = true;
   captured = false;
   view = heading = null;
-  zoom = 1;
+  zoom = approach = 1;
+  bank = 0;
   $('replay').hidden = true;
+  stopFraming();
   $('ride').classList.remove('immersive');
   trail.hidden = ghost.hidden = $('rider').hidden = next;
   const preview = $('preview');
@@ -717,7 +826,7 @@ function start() {
   cancelAnimationFrame(raf);
   following = true;
   if (fraction === 1) update(0);
-  if (captured && !reduced && view) {
+  if (captured && !reduced && view && !economy) {
     const planned = flight(fraction);
     const delta = heading - planned.heading;
     flyIn = {
@@ -776,6 +885,7 @@ function openRide(track, options) {
   if (map) return false;
   day = options.day;
   eventView = options.event;
+  if (!eventView) initControls();
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('ride').classList.toggle('event', !!eventView);
   $('ride').classList.toggle('reduced', reduced);

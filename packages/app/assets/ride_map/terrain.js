@@ -8,7 +8,27 @@ const RideTerrain = (() => {
   const tileSize = 256;
   const circumference = 40075016.686;
 
-  function coverage(nw, width, height, world) {
+  const cinema = Object.freeze({
+    size: 1250,
+    tiles: 16,
+    mesh: 288,
+    workers: 4,
+    mapPixels: 2400000,
+    pixels: 680000,
+    fps: 60,
+  });
+  const eco = Object.freeze({
+    size: 800,
+    tiles: 4,
+    mesh: 104,
+    workers: 2,
+    mapPixels: 640000,
+    pixels: 200000,
+    fps: 30,
+  });
+  const quality = (economy) => (economy ? eco : cinema);
+
+  function coverage(nw, width, height, world, budget = cinema.tiles) {
     // Limit both network use and decoded image memory for very long routes.
     for (let z = 12; z >= 0; z--) {
       const n = 2 ** z;
@@ -16,12 +36,13 @@ const RideTerrain = (() => {
         top = Math.floor(nw.y * n);
       const cols = Math.ceil((nw.x + width / world) * n) - left;
       const rows = Math.ceil((nw.y + height / world) * n) - top;
-      if (cols * rows <= 16) return { z, left, top, cols, rows };
+      if (cols * rows <= budget) return { z, left, top, cols, rows };
     }
   }
 
-  async function heights({ nw, width, height, world, latitude, template }, signal) {
-    const { z, left, top, cols, rows } = coverage(nw, width, height, world);
+  async function heights({ nw, width, height, world, latitude, template, economy = false }, signal) {
+    const profile = quality(economy);
+    const { z, left, top, cols, rows } = coverage(nw, width, height, world, profile.tiles);
     const n = 2 ** z;
     const canvas = document.createElement('canvas');
     canvas.width = cols * tileSize;
@@ -43,7 +64,7 @@ const RideTerrain = (() => {
       }
     }
     await Promise.all(
-      Array.from({ length: Math.min(4, jobs.length) }, async () => {
+      Array.from({ length: Math.min(profile.workers, jobs.length) }, async () => {
         while (jobs.length && !signal.aborted) await jobs.shift()();
       }),
     );
@@ -67,13 +88,53 @@ const RideTerrain = (() => {
         v % 1,
       );
     }
-    const step = Math.max(1 / texel, Math.max(width, height) / 288);
-    const grid = mesh(width, height, Math.ceil(width / step), Math.ceil(height / step), read);
+    const step = Math.max(1 / texel, Math.max(width, height) / profile.mesh);
+    const grid = mesh(width, height, Math.ceil(width / step), Math.ceil(height / step), read, economy);
     grid.metresPerPixel = metresPerPixel;
+    grid.economy = economy;
     return grid;
   }
 
-  function mesh(width, height, cols, rows, read) {
+  // Sweep downhill from the sun, carrying the height of the skyline from
+  // the previous row. This costs one pass at load time and no shadow map.
+  const exaggeration = 1.9;
+  const sunAzimuth = -0.53;
+  const sunElevation = 0.125;
+  const sunlight = [
+    Math.sin(sunAzimuth) * Math.cos(sunElevation),
+    -Math.cos(sunAzimuth) * Math.cos(sunElevation),
+    Math.sin(sunElevation),
+  ];
+  function lighting(vertices, cols, rows, dx, dy, economy) {
+    const stride = cols + 1;
+    let above = new Float32Array(stride),
+      current = new Float32Array(stride);
+    const shift = (Math.tan(sunAzimuth) * dy) / dx;
+    const fall = (Math.tan(sunElevation) * dy) / Math.cos(sunAzimuth);
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const index = (j * stride + i) * 5;
+        const height = vertices[index + 2] * exaggeration;
+        const sx = -vertices[index + 3] * exaggeration;
+        const sy = -vertices[index + 4] * exaggeration;
+        const incidence =
+          (sx * sunlight[0] + sy * sunlight[1] + sunlight[2]) / Math.sqrt(1 + sx * sx + sy * sy);
+        vertices[index + 3] = incidence;
+        let shadow = 0;
+        const x = i + shift;
+        if (!economy && j > 0 && x >= 0 && x < cols) {
+          const k = Math.floor(x);
+          const obstruction = mix(above[k], above[k + 1], x - k) - fall;
+          shadow = Math.max(0, obstruction - height);
+        }
+        current[i] = height + shadow;
+        vertices[index + 4] = clamp(shadow / (dy * 1.8), 0, 1);
+      }
+      [above, current] = [current, above];
+    }
+  }
+
+  function mesh(width, height, cols, rows, read, economy = false) {
     const dx = width / cols,
       dy = height / rows;
     const stride = cols + 1;
@@ -91,6 +152,8 @@ const RideTerrain = (() => {
         vertices[5 * k + 4] = (read(x, y + dy) - read(x, y - dy)) / (2 * dy);
       }
     }
+
+    lighting(vertices, cols, rows, dx, dy, economy);
 
     // Group contiguous indices into small patches so that a camera near
     // either end of the ride can skip most of the terrain behind it.
@@ -141,7 +204,6 @@ const RideTerrain = (() => {
     return { vertices, indices, patches, elevation, width, height };
   }
 
-  const exaggeration = 1.9;
   const distance = (grid) => Math.min(grid.width, grid.height) * 0.18;
   // Check the line of sight from the rider back to the camera. Measure
   // densely near the rider where even a small ridge can block the view.
@@ -189,10 +251,22 @@ const RideTerrain = (() => {
     const pitch = points.map((aim, i) => clearance(grid, aim, heading[i]));
     for (let i = 1; i <= n; i++) pitch[i] = Math.min(pitch[i], pitch[i - 1] + 0.011);
     for (let i = n - 1; i >= 0; i--) pitch[i] = Math.min(pitch[i], pitch[i + 1] + 0.011);
+    // Frame the road ahead. The wider window looks a little further into
+    // the bend than the rider so the camera pulls back before the turn.
+    const turns = heading.map((_, i) => heading[Math.min(n, i + 30)] - heading[Math.max(0, i - 12)]);
+    const bend = turns.map((_, i) => {
+      let sum = 0;
+      for (let j = -11; j <= 11; j++) sum += turns[clamp(i + j, 0, n)];
+      return sum / 23;
+    });
     return (fraction) => {
       const x = fraction * n,
         i = Math.min(n - 1, Math.floor(x));
+      const turn = mix(bend[i], bend[i + 1], x - i);
+      const curve = clamp(Math.abs(turn) / 1.4, 0, 1);
       return {
+        approach: 1.44 - 0.43 * curve * curve * (3 - 2 * curve),
+        bank: 0.052 * Math.tanh(turn),
         heading: mix(heading[i], heading[i + 1], x - i),
         pitch: mix(pitch[i], pitch[i + 1], x - i),
       };
@@ -200,7 +274,7 @@ const RideTerrain = (() => {
   }
 
   // Perspective projection in map pixels. Pitch is measured from the vertical.
-  function camera(grid, aim, heading, zoom, focus, viewport, pitch) {
+  function camera(grid, aim, heading, zoom, focus, viewport, pitch, bank = 0) {
     const forward = [Math.sin(heading), -Math.cos(heading)];
     const { width, height, elevation } = grid;
     const span = Math.min(width, height);
@@ -210,6 +284,9 @@ const RideTerrain = (() => {
     pitch = Math.min(pitch ?? Infinity, clearance(grid, aim, heading));
     const sin = Math.sin(pitch),
       cos = Math.cos(pitch);
+    const roll = [Math.cos(bank), Math.sin(bank)];
+    // Include the screen corners swept out when the horizon banks.
+    const margin = Math.abs(roll[1]) * Math.hypot(viewport.width, viewport.height);
     function visible(patch) {
       const x = patch.x - aim.x,
         y = patch.y - aim.y;
@@ -218,9 +295,9 @@ const RideTerrain = (() => {
       if (depth <= 0) return false;
       const side = y * forward[0] - x * forward[1];
       const edge = side < 0 ? focus.x : viewport.width - focus.x;
-      if ((Math.abs(side) - patch.radius) * focal > depth * edge) return false;
+      if ((Math.abs(side) - patch.radius) * focal > depth * (edge + margin)) return false;
       const down = -ahead * cos - (patch.high - z) * exaggeration * sin;
-      return down * focal <= depth * (viewport.height - focus.y);
+      return down * focal <= depth * (viewport.height - focus.y + margin);
     }
     function obscured(point) {
       const x = aim.x - range * sin * forward[0],
@@ -240,15 +317,18 @@ const RideTerrain = (() => {
       const ahead = x * forward[0] + y * forward[1];
       const depth = range + ahead * sin - up * cos;
       if (depth <= 0) return { x: -1000, y: -1000 };
+      const right = y * forward[0] - x * forward[1];
+      const down = -ahead * cos - up * sin;
       return {
-        x: focus.x + ((y * forward[0] - x * forward[1]) * focal) / depth,
-        y: focus.y - ((ahead * cos + up * sin) * focal) / depth,
+        x: focus.x + ((right * roll[0] + down * roll[1]) * focal) / depth,
+        y: focus.y + ((down * roll[0] - right * roll[1]) * focal) / depth,
       };
     }
     return {
       project,
       obscured,
       visible,
+      roll,
       forward,
       center: [aim.x, aim.y, z],
       sin,
@@ -264,7 +344,7 @@ const RideTerrain = (() => {
   // One camera for the terrain and the metric-coloured route.
   const transform = `
     uniform vec3 center;
-    uniform vec2 forward, tilt, focus, viewport;
+    uniform vec2 forward, tilt, focus, viewport, roll;
     uniform float focal, range, exaggeration;
     vec4 project(vec3 position) {
       vec3 delta = position - center;
@@ -272,29 +352,76 @@ const RideTerrain = (() => {
       float up = delta.z * exaggeration;
       float depth = range + along * tilt.x - up * tilt.y;
       vec2 offset = vec2(dot(delta.xy, vec2(-forward.y, forward.x)), -along * tilt.y - up * tilt.x);
+      offset = mat2(roll.x, -roll.y, roll.y, roll.x) * offset;
       vec2 ndc = 2. * (focus * depth + offset * focal) / viewport - depth;
       return vec4(ndc.x, -ndc.y, depth - range * .04, depth);
     }`;
+  // Reconstruct a world-space view ray. The horizon, cloud bank and sun
+  // rotate with the camera, including while orbiting a paused replay.
+  const skyVertex = `
+    out vec3 ray;
+    void main() {
+      vec2 uv = vec2(gl_VertexID == 1 ? 2. : 0., gl_VertexID == 2 ? 2. : 0.);
+      gl_Position = vec4(uv * 2. - 1., 1., 1.);
+      vec2 offset = (uv * viewport - vec2(focus.x, viewport.y-focus.y)) / focal;
+      offset = mat2(roll.x, -roll.y, roll.y, roll.x) * offset;
+      ray.xy = forward * (tilt.x + offset.y * tilt.y) + vec2(-forward.y,forward.x) * offset.x;
+      ray.z = offset.y * tilt.x - tilt.y;
+    }`;
+  const skyFragment = `
+    uniform vec3 sunlight;
+    uniform sampler2D grain;
+    uniform bool day, economy;
+    uniform float phase;
+    in vec3 ray;
+    out vec4 color;
+    void main() {
+      vec3 r = normalize(ray);
+      float y = max(0.,r.z);
+      float distance = length(r-sunlight);
+      float glow = exp(-2.2 * distance);
+      vec3 zenith = day ? vec3(.16,.54,.79) : vec3(.025,.073,.18);
+      vec3 mist = day ? vec3(.77,.87,.91) : vec3(.37,.5,.68);
+      vec3 horizon = mix(mist, vec3(1.,.72,.47),min(1.,glow*1.65));
+      vec3 sky = mix(horizon,zenith,1.-exp(-y * 4.1));
+      if (!economy) {
+        vec2 plane = r.xy * vec2(.52,.92) / max(.06,y+.15);
+        plane.x += .07 * phase;
+        float vapor = texture(grain,plane*.085).r*.52 + texture(grain,plane*.19).r*.31 +
+          texture(grain,plane*.42).r*.17;
+        float cloud = smoothstep(.44,.82,vapor) * smoothstep(.01,.17,y);
+        vec3 cloudColor = mix(day ? vec3(1.) : vec3(.64,.69,.79),vec3(1.,.73,.51),glow);
+        sky = mix(sky,cloudColor,cloud*.40);
+      }
+      sky += vec3(1.,.57,.25) * (glow*glow*.53 + .77*exp(-distance*14.));
+      sky += vec3(.99,.88,.65) * (1.-smoothstep(.017,.020,distance));
+      color = vec4(sky,1.);
+    }`;
   const landVertex = `
     layout(location=0) in vec3 position;
-    layout(location=1) in vec2 slope;
+    layout(location=1) in vec2 lighting;
     uniform vec2 bounds;
     out vec2 uv;
-    out float light, distanceToEye, altitude;
+    out float light, shadow, distanceToEye, altitude;
+    out vec3 ray;
     void main() {
       gl_Position = project(position);
       uv = position.xy / bounds;
       altitude = position.z;
       distanceToEye = gl_Position.w;
-      vec3 normal = normalize(vec3(-slope * 1.8, 1.));
-      light = dot(normal, normalize(vec3(-.72, -.55, .53))) - .5;
+      light = lighting.x-.20;
+      shadow = lighting.y;
+      ray = vec3(position.xy-center.xy + forward * range * tilt.x,
+                 (position.z-center.z)*exaggeration-range*tilt.y);
     }`;
   const landFragment = `
     uniform sampler2D basemap, grain;
-    uniform float span, metresPerPixel, screenWidth;
-    uniform bool day;
+    uniform float span, metresPerPixel, phase;
+    uniform bool day, economy;
+    uniform vec3 sunlight;
     in vec2 uv;
-    in float light, distanceToEye, altitude;
+    in vec3 ray;
+    in float light, shadow, distanceToEye, altitude;
     out vec4 color;
     void main() {
       vec3 map = texture(basemap, uv).rgb;
@@ -307,9 +434,26 @@ const RideTerrain = (() => {
       vec3 valley = day ? vec3(.73,.84,.72) : vec3(.06,.19,.22);
       vec3 tint = mix(valley, pine, smoothstep(0., 850., height));
       tint = mix(tint, vec3(.56,.59,.53), smoothstep(1150., 2200., height));
-      map = mix(map, base, smoothstep(.14,.46,map.b-max(map.r,map.g)));
+      map = mix(map, base, smoothstep(.11,.38,map.b-max(map.r,map.g)));
       float land = 1.-smoothstep(.035,.18,length(map-base));
       vec3 terrain = map + (tint-base) * land;
+
+      float depth = distanceToEye/span;
+      float edge = min(min(uv.x, 1.-uv.x), min(uv.y, 1.-uv.y));
+      float haze = max(smoothstep(.13, .80, depth), 1.-smoothstep(.0, .08, edge));
+      vec3 mist = day ? vec3(.77,.87,.91) : vec3(.37,.50,.68);
+      if (economy) {
+        terrain *= 1. + min(0.,light)*.75;
+        terrain += vec3(.82,.56,.27) * max(0., light) * .78;
+        // One broad reflection without additional texture reads or ripples.
+        vec3 lake = mix(vec3(.02,.31,.43), vec3(.45,.83,.80), smoothstep(.04,.40,depth));
+        float highlight = max(0., dot(normalize(vec3(ray.xy,-ray.z)),sunlight));
+        float gleam = smoothstep(.88,1.,highlight);
+        lake += vec3(.31,.22,.11)*gleam;
+        mist = mix(mist,vec3(1.,.75,.54),gleam);
+        color = vec4(mix(mix(terrain,lake,water),mist,haze),1.);
+        return;
+      }
 
       // Fine topographic bands fade where subpixel contours would shimmer.
       float level = height / 150.;
@@ -322,24 +466,25 @@ const RideTerrain = (() => {
       terrain *= 1. + min(0., light) * (day ? .73 : .86);
       vec3 sun = mix(vec3(1.,.51,.19), vec3(1.,.84,.55), high);
       float face = smoothstep(.05,.56,light + .14*high + .10*fleck);
-      terrain = mix(terrain, sun, face * (.51+.34*high));
+      terrain = mix(terrain, sun, face * (.47+.27*high)*(1.-shadow));
       terrain = mix(terrain, vec3(.94,.95,.94) * (.8+.35*light), smoothstep(1950.,2800.,height));
 
-      float depth = distanceToEye/span;
-      float x = gl_FragCoord.x / screenWidth - .27;
-      float glow = 1./(1.+6.*x*x);
-      float glint = glow*glow*glow;
-      float ripple = texture(grain,uv*vec2(9.,37.)).r;
-      vec3 blue = day ? vec3(.1,.57,.63) : vec3(.01,.29,.40);
-      vec3 surface = mix(blue,vec3(.39,.80,.78),smoothstep(.09,.31,depth));
-      surface += .11*(ripple-.5) + .065*fleck;
-      surface += vec3(1.,.64,.27)*glint*(.32+.65*smoothstep(.57,.98,ripple+.25*detail));
+      terrain = mix(terrain, terrain*vec3(.54,.65,.79) + vec3(.018,.035,.064), shadow*.82);
+
+      vec3 sight = normalize(ray);
+      float glow = exp(-2.2*length(sight-sunlight));
+      vec3 reflected = vec3(sight.xy,-sight.z);
+      float glint = pow(max(0.,dot(reflected,sunlight)),22.);
+      float ripple = texture(grain,uv*vec2(11.,42.) + vec2(.05,.11)*phase).r;
+      vec3 blue = day ? vec3(.08,.52,.62) : vec3(.01,.25,.37);
+      vec3 surface = mix(blue,vec3(.40,.81,.77),smoothstep(.09,.36,depth));
+      surface *= 1.-shadow*.27;
+      surface += .105*(ripple-.5) + .065*fleck;
+      surface += vec3(1.,.65,.25)*glint*(.38+.75*smoothstep(.55,.95,ripple+.25*detail))*(1.-shadow);
       terrain = mix(terrain,surface,water);
 
-      float edge = min(min(uv.x, 1.-uv.x), min(uv.y, 1.-uv.y));
-      float haze = max(smoothstep(.13, .80, depth), 1.-smoothstep(.0, .08, edge));
-      vec3 air = mix(day ? vec3(.70,.81,.82) : vec3(.32,.44,.54), vec3(1.,.73,.46),glow*.84);
-      terrain += vec3(1.,.5,.20)*glow*.16*smoothstep(.11,.35,depth);
+      vec3 air = mix(mist,vec3(1.,.72,.47),min(1.,glow*1.65));
+      terrain += vec3(1.,.57,.25)*glow*glow*.55*smoothstep(.10,.40,depth);
       color = vec4(mix(terrain, air, haze), 1.);
     }`;
   // A rounded capsule per GPS segment avoids both gaps and inverted joins
@@ -439,6 +584,7 @@ const RideTerrain = (() => {
       gl.useProgram(pipeline);
       gl.uniform3fv(uniform('center'), view.center);
       gl.uniform2fv(uniform('forward'), view.forward);
+      gl.uniform2fv(uniform('roll'), view.roll);
       gl.uniform2f(uniform('tilt'), view.sin, view.cos);
       gl.uniform2f(uniform('viewport'), view.viewport.width, view.viewport.height);
       gl.uniform2f(uniform('focus'), view.focus.x, view.focus.y);
@@ -453,6 +599,7 @@ const RideTerrain = (() => {
   function create(canvas) {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: false });
     if (!gl) throw Error('Terrain context unavailable');
+    const sky = program(gl, skyVertex, skyFragment);
     const land = program(gl, landVertex, landFragment);
     const line = program(gl, lineVertex, lineFragment);
     const gridBuffer = gl.createBuffer(),
@@ -535,12 +682,18 @@ const RideTerrain = (() => {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
-      land.use(view, day);
+      function atmosphere(pass) {
+        pass.use(view, day);
+        gl.uniform1i(pass.uniform('grain'), 1);
+        gl.uniform3fv(pass.uniform('sunlight'), sunlight);
+        gl.uniform1i(pass.uniform('economy'), grid.economy);
+        gl.uniform1f(pass.uniform('phase'), fraction);
+      }
+      atmosphere(land);
       gl.uniform2f(land.uniform('bounds'), grid.width, grid.height);
       gl.uniform1f(land.uniform('metresPerPixel'), grid.metresPerPixel);
       gl.uniform1f(land.uniform('span'), Math.min(grid.width, grid.height));
-      gl.uniform1i(land.uniform('grain'), 1);
-      gl.uniform1f(land.uniform('screenWidth'), canvas.width);
+
       gl.bindTexture(gl.TEXTURE_2D, base);
       gl.bindVertexArray(ground);
       let first = 0,
@@ -554,6 +707,12 @@ const RideTerrain = (() => {
         end = patch.end;
       }
       if (end > first) gl.drawElements(gl.TRIANGLES, end - first, gl.UNSIGNED_INT, first * 4);
+      // Only shade sky pixels beyond the terrain.
+      atmosphere(sky);
+      gl.bindVertexArray(null);
+      gl.depthFunc(gl.LEQUAL);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.depthFunc(gl.LESS);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       line.use(view, day);
@@ -576,6 +735,6 @@ const RideTerrain = (() => {
       palette: (image) => texture(palette, image),
     };
   }
-  return { create, heights, mesh, coverage, camera, flight, ribbon };
+  return { create, quality, heights, mesh, coverage, camera, flight, ribbon };
 })();
 if (typeof module !== 'undefined') module.exports = RideTerrain;

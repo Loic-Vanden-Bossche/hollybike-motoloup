@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { coverage, mesh, ribbon, flight, camera } = require('../assets/ride_map/terrain.js');
+const { coverage, mesh, ribbon, flight, camera, quality } = require('../assets/ride_map/terrain.js');
 
 const focus = { x: 180, y: 350 };
 const viewport = { width: 360, height: 800 };
@@ -79,7 +79,10 @@ test('the flight anticipates ridges and keeps the rider visible through switchba
   for (let i = 1; i <= 1000; i++) {
     const next = plan(i / 1000);
     const rider = route(i / 1000);
-    const view = camera(grid, rider, next.heading, 1, focus, viewport, next.pitch);
+    const view = camera(grid, rider, next.heading, next.approach, focus, viewport, next.pitch, next.bank);
+    assert.deepEqual(view.project(rider), focus);
+    assert.ok(next.approach >= 1 && next.approach <= 1.45);
+    assert.ok(Math.abs(next.bank) <= 0.053);
     assert.equal(view.obscured(rider), false);
     assert.ok(Math.abs(next.heading - prev.heading) <= 0.056001);
     assert.ok(Math.abs(next.pitch - prev.pitch) <= 0.011001);
@@ -91,7 +94,7 @@ test('culling skips terrain behind the camera without losing any on-screen verti
   const grid = mesh(1000, 1000, 96, 95, (x, y) => 70 * Math.sin(x / 40) * Math.cos(y / 85));
   assert.equal(grid.patches.at(-1).end, grid.indices.length);
   for (const angle of [0, 0.6, 2.45, Math.PI, 5]) {
-    const view = camera(grid, center, angle, 1, focus, viewport);
+    const view = camera(grid, center, angle, 1, focus, viewport, undefined, 0.052);
     const hidden = grid.patches.filter((patch) => !view.visible(patch));
     assert.ok(hidden.length);
     for (const patch of hidden) {
@@ -104,4 +107,53 @@ test('culling skips terrain behind the camera without losing any on-screen verti
       }
     }
   }
+});
+
+test('Eco preserves geographic coverage with a smaller texture, mesh and frame budget', () => {
+  const full = quality(false),
+    eco = quality(true);
+  assert.ok(eco.mesh ** 2 < full.mesh ** 2 / 6);
+  assert.ok(eco.mapPixels < full.mapPixels / 3);
+  assert.ok(eco.pixels < full.pixels / 3);
+  assert.equal(eco.fps, 30);
+  assert.equal(eco.workers, 2);
+  assert.equal(eco.tiles, 4);
+  for (const z of [1, 4.2, 8, 11, 12, 14, 16]) {
+    const nw = { x: 0.50617, y: 0.3251 };
+    const world = 512 * 2 ** z;
+    const c = coverage(nw, eco.size, eco.size, world, eco.tiles);
+    assert.ok(c.cols * c.rows <= 4);
+    const scale = 2 ** c.z;
+    assert.ok(c.left <= nw.x * scale && c.top <= nw.y * scale);
+    assert.ok(c.left + c.cols >= (nw.x + eco.size / world) * scale);
+    assert.ok(c.top + c.rows >= (nw.y + eco.size / world) * scale);
+  }
+});
+
+test('framing opens before a bend and stays level along a straight road', () => {
+  const grid = mesh(1000, 1000, 20, 20, () => 0);
+  const plan = flight(grid, (t) => ({
+    x: 300 + 500 * Math.max(0, t - 0.5),
+    y: 700 - 500 * Math.min(0.5, t),
+  }));
+  assert.equal(plan(0.1).bank, 0);
+  assert.ok(plan(0.48).approach < plan(0.1).approach);
+  assert.ok(plan(0.48).bank > 0);
+  assert.ok(plan(0.9).approach > plan(0.5).approach);
+  const flat = camera(grid, center, 0, 1, focus, viewport);
+  const banked = camera(grid, center, 0, 1, focus, viewport, undefined, 0.05);
+  const ahead = { x: 500, y: 300 };
+  assert.ok(banked.project(ahead).x < flat.project(ahead).x);
+  assert.deepEqual(banked.project(center), focus);
+});
+
+test('a ridge shades the valley behind it, while Eco omits the shadow sweep', () => {
+  const elevation = (_, y) => (y === 300 ? 90 : 0);
+  const full = mesh(1000, 1000, 20, 20, elevation);
+  const eco = mesh(1000, 1000, 20, 20, elevation, true);
+  const shadow = (grid, row) => grid.vertices[5 * (21 * row + 10) + 4];
+  assert.equal(shadow(full, 5), 0);
+  assert.equal(shadow(full, 8), 1);
+  assert.equal(shadow(eco, 8), 0);
+  assert.equal(full.elevation(500, 400), eco.elevation(500, 400));
 });
