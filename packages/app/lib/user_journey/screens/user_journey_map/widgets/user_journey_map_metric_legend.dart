@@ -1,4 +1,4 @@
-part of '../../user_journey_map.dart';
+part of '../journey_sketch.dart';
 
 class _MetricLegend extends StatelessWidget {
   final JourneyMetricLayer? metric;

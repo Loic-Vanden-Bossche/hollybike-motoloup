@@ -15,8 +15,7 @@ tasks:
       flutter build appbundle \
         --release \
         --build-name="$build_name" \
-        --build-number="$build_number" \
-        --dart-define=PUBLIC_ACCESS_TOKEN="$MAPBOX_PUBLIC_ACCESS_TOKEN"
+        --build-number="$build_number"
     deps:
       - "test"
 
@@ -27,7 +26,6 @@ tasks:
       flutter build apk \
         --release \
         --build-name="$build_name" \
-        --build-number="$build_number" \
-        --dart-define=PUBLIC_ACCESS_TOKEN="$MAPBOX_PUBLIC_ACCESS_TOKEN"
+        --build-number="$build_number"
     deps:
       - "test"

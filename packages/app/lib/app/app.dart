@@ -25,7 +25,6 @@ import 'package:hollybike/theme/bloc/theme_bloc.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
-import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 class App extends StatefulWidget {
   final AuthPersistence authPersistence;
@@ -50,10 +49,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
     initializeDateFormatting("fr_FR")
         .then((value) => Intl.defaultLocale = "fr_FR");
-
-    MapboxOptions.setAccessToken(
-      const String.fromEnvironment('PUBLIC_ACCESS_TOKEN'),
-    );
 
     appRouter = AppRouter(authPersistence: widget.authPersistence);
     authChangeNotifier = AuthStream(context.read<AuthBloc>());

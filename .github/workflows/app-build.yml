@@ -21,12 +21,6 @@ on:
       ANDROID_GOOGLE_SERVICES_JSON:
         description: "Android Firebase google-services.json (base64)"
         required: true
-      MAPBOX_DOWNLOADS_TOKEN:
-        description: "Mapbox downloads token"
-        required: true
-      MAPBOX_PUBLIC_ACCESS_TOKEN:
-        description: "Mapbox public access token"
-        required: true
   pull_request:
     branches:
       - main
@@ -112,17 +106,10 @@ jobs:
         if: github.event_name != 'pull_request'
         run: echo "${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}" | base64 --decode > "${{ env.GOOGLE_SERVICES_PATH }}"
 
-      - name: Configure Gradle credentials
-        if: github.event_name != 'pull_request'
-        run: |
-          mkdir -p ~/.gradle
-          echo "MAPBOX_DOWNLOADS_TOKEN=${{ secrets.MAPBOX_DOWNLOADS_TOKEN }}" >> ~/.gradle/gradle.properties
-
       - name: Build app bundle
         if: github.event_name != 'pull_request'
         env:
           VERSION: ${{ inputs.version }}
-          MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
         run: cd ../.. && bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:package-aab
 
       - name: Verify release signature, manifest and 16 KB page support
@@ -149,7 +136,6 @@ jobs:
         if: github.event_name != 'pull_request' && inputs.create-executables
         env:
           VERSION: ${{ inputs.version }}
-          MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
         run: cd ../.. && bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:package-apk
 
       - name: Rename APK

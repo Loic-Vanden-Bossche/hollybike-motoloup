@@ -25,9 +25,6 @@ on:
       SCW_SECRET_KEY:
         description: "Scaleway secret key"
         required: false
-      MAPBOX_PUBLIC_ACCESS_TOKEN:
-        description: "Mapbox public token"
-        required: true
 
 env:
   CI: true
@@ -42,8 +39,6 @@ jobs:
     with:
       version: ${{ inputs.version }}
       create-executables: ${{ inputs.create-executables }}
-    secrets:
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
 
   deploy-k8s-infrastructure:
     name: Infra

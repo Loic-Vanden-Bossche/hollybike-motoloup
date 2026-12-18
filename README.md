@@ -103,10 +103,10 @@ REGISTRY=ghcr.io IMAGE_NAME=<owner/repo-backend> VERSION=v1.2.3 EXECUTABLE=holly
 ### App artifacts
 
 ```bash
-VERSION=v1.2.3 MAPBOX_PUBLIC_ACCESS_TOKEN=<token> \
+VERSION=v1.2.3 \
   bunx @moonrepo/cli run app:package-aab
 
-VERSION=v1.2.3 MAPBOX_PUBLIC_ACCESS_TOKEN=<token> \
+VERSION=v1.2.3 \
   bunx @moonrepo/cli run app:package-apk
 ```
 

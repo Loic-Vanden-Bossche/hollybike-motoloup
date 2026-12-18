@@ -93,7 +93,7 @@ const sections: PolicySection[] = [
 		id: "tiers",
 		title: "9. Prestataires et services tiers",
 		paragraphs: [
-			"Mapbox : utilisé pour l’affichage des cartes (SDK Android et appels HTTP). Mapbox peut traiter des données techniques (ex. IP) et, selon l’usage, des données de localisation nécessaires au rendu cartographique.",
+			"Pour afficher les cartes, HollyBike demande les fonds de carte à OpenFreeMap et les données de relief à Amazon S3 (Mapzen). Ces requêtes transmettent l’adresse IP et les zones géographiques affichées. Le serveur HollyBike dessine les miniatures des trajets localement.",
 			"Firebase Cloud Messaging (Google) permet de recevoir les notifications sur les serveurs qui proposent ce service. L’application transmet au serveur un identifiant d’installation Firebase et un identifiant d’appareil pour acheminer les notifications.",
 			"Le lecteur de QR codes utilise les services Google Play. Vous pouvez aussi coller le lien d’invitation.",
 			"Nominatim (OpenStreetMap) : utilisé côté serveur pour le reverse geocoding (conversion coordonnées → adresse).",
@@ -103,7 +103,7 @@ const sections: PolicySection[] = [
 	{
 		id: "hebergement",
 		title: "10. Hébergement et transferts",
-		paragraphs: ["Les données sont hébergées sur un serveur situé en France.", "Si un prestataire tiers traite certaines données (ex. Mapbox), il peut appliquer ses propres politiques de traitement. HollyBike limite ces usages aux besoins strictement nécessaires aux fonctionnalités (cartographie)."],
+		paragraphs: ["Les données sont hébergées sur un serveur situé en France.", "Les prestataires des fonds de carte et du relief peuvent traiter les requêtes selon leurs propres politiques."],
 	},
 	{
 		id: "conservation",
@@ -546,7 +546,7 @@ export function CGU() {
 										<input
 											value={query}
 											onInput={e => setQuery((e.currentTarget as HTMLInputElement).value)}
-											placeholder="Ex. localisation, Mapbox, suppression, mineurs…"
+											placeholder="Ex. localisation, cartes, suppression, mineurs…"
 											className={cn(
 												"ui-control w-full rounded-2xl",
 												"px-4 py-3 pr-10 placeholder:text-subtext-1",

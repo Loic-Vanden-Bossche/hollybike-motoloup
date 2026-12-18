@@ -2,9 +2,13 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
-import 'package:hollybike/shared/types/geojson.dart';
 
 import 'models/user_journey_metric_layer.dart';
+
+typedef SketchTrack = ({
+  List<List<List<double>>> lines,
+  List<JourneyMetricLayer> metrics,
+});
 
 class JourneyTrackBuilder {
   const JourneyTrackBuilder();
@@ -45,32 +49,41 @@ class JourneyTrackBuilder {
   };
   static const baseTraceColor = 0xFF3457D5;
 
-  String _styleColor(int color) {
-    final rgb = color & 0x00FFFFFF;
-    return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
-  }
+  // Keep separate GPX sections disconnected, even without a GeoJSON bbox.
+  SketchTrack parse(String raw) {
+    final lines = <List<List<double>>>[];
+    Map<String, dynamic>? properties;
+    void collect(Map<String, dynamic> item, [Map<String, dynamic>? data]) {
+      switch (item['type']) {
+        case 'FeatureCollection':
+        case 'GeometryCollection':
+          for (final part in (item['features'] ?? item['geometries']) as List) {
+            collect(part as Map<String, dynamic>);
+          }
+        case 'Feature':
+          final geometry = _asMap(item['geometry']);
+          if (geometry != null) collect(geometry, _asMap(item['properties']));
+        case 'MultiLineString':
+          for (final coordinates in item['coordinates'] as List) {
+            collect({'type': 'LineString', 'coordinates': coordinates});
+          }
+        case 'LineString':
+          final line = _parseCoordinates(item['coordinates']);
+          if (line.length >= 2) {
+            lines.add(line);
+            properties = data;
+          }
+      }
+    }
 
-  // Pure worker entry point. Never send the screen or Mapbox handles to compute.
-  ({
-    List<double> bounds,
-    List<List<double>> coordinates,
-    List<JourneyMetricLayer> metrics,
-    String source,
-  })
-  parse(String raw) {
-    final root = jsonDecode(raw) as Map<String, dynamic>;
-    final feature = _extractFeature(root);
-    final geometry = _asMap(feature?['geometry']);
-    final coordinates = _parseCoordinates(geometry?['coordinates']);
-    if (coordinates.length < 2) throw const FormatException('Tracé incomplet');
-    final properties = _asMap(feature?['properties']);
+    collect(jsonDecode(raw) as Map<String, dynamic>);
+    if (lines.isEmpty) throw const FormatException('Tracé incomplet');
+    final data = properties;
     return (
-      bounds: GeoJSON.fromJson(root).dynamicBBox(),
-      coordinates: coordinates,
-      metrics: properties == null
-          ? <JourneyMetricLayer>[]
-          : _buildMetricLayers(coordinates, properties),
-      source: jsonEncode({'type': 'LineString', 'coordinates': coordinates}),
+      lines: lines,
+      metrics: data != null && lines.length == 1
+          ? _buildMetricLayers(lines.single, data)
+          : <JourneyMetricLayer>[],
     );
   }
 
@@ -78,7 +91,6 @@ class JourneyTrackBuilder {
     List<List<double>> coordinates,
     Map<String, dynamic> properties,
   ) {
-    final progressStops = _buildLineProgressStops(coordinates);
     final timeValues = _buildTimeValues(properties, coordinates.length);
 
     final metrics = <JourneyMetricLayer>[];
@@ -93,7 +105,6 @@ class JourneyTrackBuilder {
         values: values,
         coordinates: coordinates,
         timeValues: timeValues,
-        progressStops: progressStops,
       );
 
       if (metric != null) {
@@ -105,24 +116,7 @@ class JourneyTrackBuilder {
     return metrics;
   }
 
-  Map<String, dynamic>? _extractFeature(Map<String, dynamic> root) {
-    final type = root['type'];
-    if (type == 'Feature') {
-      return root;
-    }
-
-    if (type == 'FeatureCollection') {
-      final features = root['features'];
-      if (features is List && features.isNotEmpty) {
-        return _asMap(features.first);
-      }
-    }
-
-    return null;
-  }
-
   JourneyMetricLayer? _buildMetricLayer({
-    required List<double> progressStops,
     required String key,
     required List<double> values,
     required List<List<double>> coordinates,
@@ -185,14 +179,10 @@ class JourneyTrackBuilder {
         supportsPointAlignedValues: supportsPointAlignedValues,
       ),
       chartMaxX: timeValues.isEmpty ? 0 : timeValues.last,
-      gradientExpression: _buildMetricGradientExpression(
-        progressStops: progressStops,
-        values: values,
-        minValue: minValue,
-        maxValue: maxValue,
-        supportsPointAlignedValues: supportsPointAlignedValues,
-        palette: palette,
-      ),
+      segmentColors: [
+        for (final value in segmentValues)
+          _interpolatedMetricColor(value, minValue, maxValue, palette),
+      ],
       paletteColors: palette,
     );
   }
@@ -222,14 +212,14 @@ class JourneyTrackBuilder {
     return times;
   }
 
-  String _interpolatedMetricColor(
+  int _interpolatedMetricColor(
     double value,
     double minValue,
     double maxValue,
     List<int> palette,
   ) {
     if (maxValue <= minValue) {
-      return _styleColor(palette.first);
+      return palette.first;
     }
 
     final normalized = ((value - minValue) / (maxValue - minValue)).clamp(
@@ -256,111 +246,7 @@ class JourneyTrackBuilder {
     final green = (lowerGreen + ((upperGreen - lowerGreen) * t)).round();
     final blue = (lowerBlue + ((upperBlue - lowerBlue) * t)).round();
 
-    return _styleColor((red << 16) | (green << 8) | blue);
-  }
-
-  List<Object> _buildMetricGradientExpression({
-    required List<double> progressStops,
-    required List<double> values,
-    required double minValue,
-    required double maxValue,
-    required bool supportsPointAlignedValues,
-    required List<int> palette,
-  }) {
-    final expression = <Object>[
-      'interpolate',
-      ['linear'],
-      ['line-progress'],
-    ];
-
-    for (var index = 0; index < progressStops.length; index++) {
-      final value =
-          values[supportsPointAlignedValues
-              ? index
-              : math.min(index, values.length - 1)];
-      expression.add(progressStops[index]);
-      expression.add(
-        _interpolatedMetricColor(value, minValue, maxValue, palette),
-      );
-    }
-
-    return expression;
-  }
-
-  List<double> _buildLineProgressStops(List<List<double>> coordinates) {
-    if (coordinates.length < 2) {
-      return const [0, 1];
-    }
-
-    final cumulative = <double>[0];
-    var totalDistance = 0.0;
-    for (var index = 1; index < coordinates.length; index++) {
-      totalDistance += _coordinateDistance(
-        coordinates[index - 1],
-        coordinates[index],
-      );
-      cumulative.add(totalDistance);
-    }
-
-    if (totalDistance <= 0) {
-      // Ensure strictly increasing stops even when all points are identical.
-      final lastIndex = coordinates.length - 1;
-      return List<double>.generate(
-        coordinates.length,
-        (index) => index / lastIndex,
-      );
-    }
-
-    final normalized = cumulative
-        .map((value) => value / totalDistance)
-        .toList();
-    normalized[0] = 0;
-
-    // Mapbox interpolate stops must be strictly increasing.
-    const epsilon = 1e-9;
-    for (var index = 1; index < normalized.length; index++) {
-      if (normalized[index] <= normalized[index - 1]) {
-        normalized[index] = normalized[index - 1] + epsilon;
-      }
-    }
-
-    final last = normalized.last;
-    if (last <= 0) {
-      final lastIndex = normalized.length - 1;
-      return List<double>.generate(
-        normalized.length,
-        (index) => index / lastIndex,
-      );
-    }
-
-    if (last > 1) {
-      for (var index = 0; index < normalized.length; index++) {
-        normalized[index] = normalized[index] / last;
-      }
-    }
-
-    normalized[0] = 0;
-    normalized[normalized.length - 1] = 1;
-    return normalized;
-  }
-
-  double _coordinateDistance(List<double> start, List<double> end) {
-    final dx = end[0] - start[0];
-    final dy = end[1] - start[1];
-    return math.sqrt((dx * dx) + (dy * dy));
-  }
-
-  List<Object> baseGradient() {
-    final color = _styleColor(baseTraceColor);
-    return <Object>[
-      'interpolate',
-      ['linear'],
-      ['line-progress'],
-      0,
-      color,
-      1,
-      color,
-    ];
+    return 0xFF000000 | (red << 16) | (green << 8) | blue;
   }
 
   List<int> _paletteForMetric(String key) {
@@ -512,13 +398,16 @@ class JourneyTrackBuilder {
     final coordinates = <List<double>>[];
     for (final coordinate in rawCoordinates) {
       if (coordinate is! List || coordinate.length < 2) {
-        continue;
+        throw const FormatException('Position absente');
       }
 
       final longitude = _toDouble(coordinate[0]);
       final latitude = _toDouble(coordinate[1]);
-      if (longitude == null || latitude == null) {
-        continue;
+      if (longitude == null ||
+          latitude == null ||
+          longitude.abs() > 180 ||
+          latitude.abs() > 90) {
+        throw const FormatException('Position invalide');
       }
 
       coordinates.add([longitude, latitude]);
@@ -544,7 +433,7 @@ class JourneyTrackBuilder {
   }
 
   double? _toDouble(dynamic value) {
-    if (value is num) {
+    if (value is num && value.isFinite) {
       return value.toDouble();
     }
 

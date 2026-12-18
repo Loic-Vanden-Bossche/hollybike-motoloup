@@ -128,7 +128,6 @@ Direct package commands (fallback):
 
 Common env:
 - `VITE_BACKEND_BASE_URL`
-- `VITE_MAPBOX_KEY`
 
 ### Mobile App (`packages/app`)
 Use for Flutter Android app.
@@ -147,7 +146,7 @@ Direct package commands (fallback):
 - `cd packages/app && flutter test`
 - `cd packages/app && flutter pub get`
 
-Packaging tasks require env values (ex: `VERSION`, `MAPBOX_PUBLIC_ACCESS_TOKEN`).
+Packaging tasks require `VERSION`.
 
 ### Infrastructure (`packages/infrastructure`)
 Use for Terraform work.

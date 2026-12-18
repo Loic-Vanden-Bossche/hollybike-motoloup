@@ -12,6 +12,7 @@ import 'package:hollybike/image/type/geolocated_event_image.dart';
 import 'package:hollybike/journey/utils/replay_memories.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
+import 'package:hollybike/user_journey/screens/user_journey_map/journey_sketch.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -72,34 +73,63 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   bool _failed = false;
   bool? _light;
   int _selection = 0;
-  late final Future<String?> _track;
+  late Future<String?> _source;
+  late Future<String?> _track;
+  List<double>? _selectedPhoto;
   Future<String?> get preparedTrack => _track;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _timeout = Timer(const Duration(seconds: 22), _fallback);
-    _track = _load();
+    _start();
+    if (_failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onFallback();
+      });
+    }
     _positions = widget.positions?.stream.listen((_) {
-      if (_ready) _send('syncEvent', {'positions': _people()});
+      if (_failed) {
+        setState(() {});
+      } else if (_ready) {
+        _send('syncEvent', {'positions': _people()});
+      }
     });
   }
 
-  Future<String?> _load() async {
+  void _start() {
+    _started = false;
+    _ready = false;
+    _failed = !RideMap.supported;
+    _source = _download();
+    _track = _prepare(_source);
+    if (!_failed) _timeout = Timer(const Duration(seconds: 22), _fallback);
+  }
+
+  Future<String?> _download() async {
     final url = widget.fileUrl;
-    if (url == null) return '{"points":[],"metrics":[]}';
+    if (url == null) return null;
     try {
       final response = await _client
           .get(Uri.parse(url))
           .timeout(const Duration(seconds: 15));
-      if (response.statusCode == 200) {
-        return await compute(prepareReplay, response.body);
-      }
+      if (response.statusCode == 200) return response.body;
     } catch (_) {
-      // The native renderer can still handle other GeoJSON geometries.
+      // The sketch can still show live positions and photos.
     }
     return null;
+  }
+
+  Future<String?> _prepare(Future<String?> source) async {
+    if (widget.fileUrl == null) return '{"points":[],"metrics":[]}';
+    final raw = await source;
+    if (raw == null) return null;
+    try {
+      return await compute(prepareReplay, raw);
+    } catch (_) {
+      // The Flutter sketch supports disconnected sections as well.
+      return null;
+    }
   }
 
   @override
@@ -136,8 +166,15 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
 
   void _fallback() {
     if (!mounted || _failed) return;
-    _failed = true;
     _timeout?.cancel();
+    _controller = null;
+    _memories?.dispose();
+    _memories = null;
+    _avatars.clear();
+    setState(() {
+      _failed = true;
+      _ready = false;
+    });
     widget.onFallback();
   }
 
@@ -179,6 +216,13 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
 
   Future<void> showPhoto(GeolocatedEventImage? photo) async {
     final selection = ++_selection;
+    if (_failed) {
+      _selectedPhoto = photo == null ? null : _point(photo);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _failed) setState(() {});
+      });
+      return;
+    }
     if (photo == null) {
       await _send('showPhoto', null);
       return;
@@ -274,7 +318,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     if (url.toString() != _url || _started) return;
     _started = true;
     final track = await _track;
-    if (!mounted || _failed) return;
+    if (!mounted || _failed || controller != _controller) return;
     if (track == null) {
       _fallback();
       return;
@@ -297,9 +341,9 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
         _fallback();
         return;
       }
-      while (mounted && !_failed) {
+      while (mounted && !_failed && controller == _controller) {
         final ready = await controller.evaluateJavascript(source: 'ready');
-        if (!mounted || _failed) return;
+        if (!mounted || _failed || controller != _controller) return;
         if (ready == true) {
           _ready = true;
           _timeout?.cancel();
@@ -318,6 +362,20 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_failed) {
+      return JourneySketch(
+        key: ObjectKey(_source),
+        source: _source,
+        event: widget.event,
+        photos: _photos(),
+        selection: _selectedPhoto,
+        riders: [
+          if (widget.positions case final bloc?)
+            for (final p in bloc.state.userPositions) [p.longitude, p.latitude],
+        ],
+        onRetry: () => setState(_start),
+      );
+    }
     return InAppWebView(
       initialUrlRequest: URLRequest(url: WebUri(_url)),
       initialSettings: InAppWebViewSettings(

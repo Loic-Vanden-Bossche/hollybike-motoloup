@@ -1,18 +1,11 @@
-import Map, {
-	Layer, Source,
-} from "react-map-gl/mapbox";
-import "mapbox-gl/dist/mapbox-gl.css";
+import type {
+	GeoJSON, Position,
+} from "geojson";
 import {
-	useEffect, useState,
+	useEffect, useRef, useState,
 } from "preact/hooks";
-import type { GeoJSONSourceSpecification } from "mapbox-gl";
 import { useTheme } from "../theme/context.tsx";
 import { Button } from "../components/Button/Button.tsx";
-
-type GeoJSON = Exclude<GeoJSONSourceSpecification["data"], string | undefined>;
-type Position = number[];
-
-const accessToken = import.meta.env.VITE_MAPBOX_KEY;
 
 function lines(data: GeoJSON | null): Position[][] {
 	switch (data?.type) {
@@ -31,7 +24,7 @@ function track(data: GeoJSON) {
 	let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
 	for (const segment of segments) {
 		for (const [x, y] of segment) {
-			if (!Number.isFinite(x) || !Number.isFinite(y)) { throw new Error("Coordonnées invalides"); }
+			if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 180 || Math.abs(y) > 90) { throw new Error("Coordonnées invalides"); }
 			west = Math.min(west, x);
 			south = Math.min(south, y);
 			east = Math.max(east, x);
@@ -52,7 +45,6 @@ function track(data: GeoJSON) {
 		north,
 	];
 	return {
-		data,
 		bounds,
 		segments,
 		point,
@@ -65,19 +57,18 @@ export function TrackMap({
 	file?: string,
 	loading: boolean
 }) {
-	const {
-		dark, palette,
-	} = useTheme();
+	const { dark } = useTheme();
+	const canvas = useRef<HTMLDivElement>(null);
 	const [route, setRoute] = useState<ReturnType<typeof track>>();
 	const [error, setError] = useState(false);
-	const [fallback, setFallback] = useState(!accessToken);
+	const [fallback, setFallback] = useState(false);
 	const [retry, setRetry] = useState(0);
 
 	useEffect(() => {
 		const controller = new AbortController();
 		setRoute(undefined);
 		setError(false);
-		setFallback(!accessToken);
+		setFallback(false);
 		if (file) {
 			fetch(file, { signal: controller.signal }).then(async (res) => {
 				if (!res.ok) { throw new Error("Fichier indisponible"); }
@@ -87,6 +78,20 @@ export function TrackMap({
 		}
 		return () => controller.abort();
 	}, [file, retry]);
+
+	useEffect(() => {
+		const container = canvas.current;
+		if (!container || !route || fallback) { return; }
+		const controller = new AbortController();
+		const fail = () => { if (!controller.signal.aborted) { setFallback(true); } };
+		import("./trackCanvas.ts").then(({ showTrack }) =>
+			showTrack(container, route, dark, controller.signal, fail)).catch(fail);
+		return () => controller.abort();
+	}, [
+		route,
+		dark,
+		fallback,
+	]);
 
 	if (!route) {
 		return (
@@ -120,37 +125,14 @@ export function TrackMap({
 						<circle {...point(last[last.length - 1])} r={11} fill={"rgb(var(--color-copper))"} stroke={"rgb(var(--color-mantle))"} strokeWidth={4}/>
 					</svg>
 					<p className={"text-sm text-subtext-0 text-center px-3"}>Aperçu du tracé · fond de carte indisponible</p>
+					<Button tone={"secondary"} onClick={() => setFallback(false)}>Réessayer la carte</Button>
 				</div> :
-				<Map
-					key={file} initialViewState={{
-						bounds: route.bounds,
-						fitBoundsOptions: {
-							padding: 46,
-							maxZoom: 16,
-						},
-					}}
-					style={{
+				<div
+					ref={canvas} style={{
 						position: "absolute",
 						inset: 0,
-					}}
-					mapLib={import("mapbox-gl")}
-					mapStyle={`mapbox://styles/mapbox/navigation-${dark ? "night" : "day"}-v1`}
-					mapboxAccessToken={accessToken}
-					onLoad={(e) => { e.target.setLanguage("fr"); }}
-					onError={(e) => { if (!("sourceId" in e)) { setFallback(true); } }}
-				>
-					<Source id="tracks" type="geojson" data={route.data}>
-						<Layer
-							id="track" type="line" layout={{
-								"line-join": "round",
-								"line-cap": "round",
-							}} paint={{
-								"line-color": palette.charts.sapphire,
-								"line-width": 5,
-							}}
-						/>
-					</Source>
-				</Map> }
+					}} aria-label={"Carte du trajet"}
+				/> }
 		</div>
 	);
 }

@@ -28,10 +28,6 @@ on:
         required: false
       ANDROID_GOOGLE_SERVICES_JSON:
         required: false
-      MAPBOX_DOWNLOADS_TOKEN:
-        required: false
-      MAPBOX_PUBLIC_ACCESS_TOKEN:
-        required: false
 
 # Only the optional on-prem builds need another component's artifact.
 jobs:
@@ -76,8 +72,6 @@ jobs:
       version: ${{ inputs.version }}
       image_description: ${{ inputs.image_description }}
       candidate: true
-    secrets:
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
 
   on-premises:
     needs: web
@@ -100,5 +94,3 @@ jobs:
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       ANDROID_KEY_PROPERTIES: ${{ secrets.ANDROID_KEY_PROPERTIES }}
       ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
-      MAPBOX_DOWNLOADS_TOKEN: ${{ secrets.MAPBOX_DOWNLOADS_TOKEN }}
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}

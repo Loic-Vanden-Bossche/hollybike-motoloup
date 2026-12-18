@@ -9,7 +9,7 @@ class JourneyMetricLayer {
   final List<FlSpot> chartSpots;
   final List<int> chartCoordinateIndices;
   final double chartMaxX;
-  final List<Object> gradientExpression;
+  final List<int> segmentColors;
 
   const JourneyMetricLayer({
     required this.key,
@@ -20,6 +20,6 @@ class JourneyMetricLayer {
     required this.chartSpots,
     required this.chartCoordinateIndices,
     required this.chartMaxX,
-    required this.gradientExpression,
+    required this.segmentColors,
   });
 }

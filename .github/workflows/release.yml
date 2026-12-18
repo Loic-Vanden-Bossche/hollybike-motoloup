@@ -123,8 +123,6 @@ jobs:
       ANDROID_KEYSTORE: ${{ matrix.component == 'android' && secrets.ANDROID_KEYSTORE || '' }}
       ANDROID_KEY_PROPERTIES: ${{ matrix.component == 'android' && secrets.ANDROID_KEY_PROPERTIES || '' }}
       ANDROID_GOOGLE_SERVICES_JSON: ${{ matrix.component == 'android' && secrets.ANDROID_GOOGLE_SERVICES_JSON || '' }}
-      MAPBOX_DOWNLOADS_TOKEN: ${{ matrix.component == 'android' && secrets.MAPBOX_DOWNLOADS_TOKEN || '' }}
-      MAPBOX_PUBLIC_ACCESS_TOKEN: ${{ (matrix.component == 'android' || matrix.component == 'web') && secrets.MAPBOX_PUBLIC_ACCESS_TOKEN || '' }}
 
   prepare:
     name: 3) Verify artifacts and prepare release

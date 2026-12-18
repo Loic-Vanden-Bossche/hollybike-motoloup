@@ -22,10 +22,7 @@ void main() {
   test('Le tracé simple est utilisable sans mesure', () {
     final track = builder.parse(jsonEncode(feature));
     expect(track.metrics, isEmpty);
-    expect(jsonDecode(track.source), feature['geometry']);
-    expect(track.coordinates, hasLength(3));
-    expect(track.bounds.every((n) => n.isFinite), isTrue);
-    expect(builder.baseGradient().last, '#3457D5');
+    expect(track.lines.single, (feature['geometry'] as Map)['coordinates']);
   });
 
   test(
@@ -51,18 +48,45 @@ void main() {
       expect(speed.chartCoordinateIndices, [0, 1, 2]);
       expect(speed.chartSpots.map((p) => p.x), [0, 2, 6]);
       expect(speed.chartSpots.map((p) => p.y), [0, 3, 5]);
-      expect(speed.gradientExpression[3], 0);
-      expect(speed.gradientExpression[5], greaterThan(0));
-      expect(speed.gradientExpression[7], 1);
+      expect(speed.segmentColors, [
+        speed.paletteColors.first,
+        speed.paletteColors.last,
+      ]);
       expect(
         track.metrics
             .firstWhere((m) => m.key == 'dtSeconds')
             .chartCoordinateIndices,
         [1, 2],
       );
-      expect(jsonDecode(track.source), feature['geometry']);
     },
   );
+
+  test('Les sections disjointes restent séparées sans bbox', () {
+    final lines = [
+      [
+        [5.8, 45.6],
+        [5.9, 45.7],
+      ],
+      [
+        [6.0, 45.9],
+        [6.1, 45.8],
+      ],
+    ];
+    final track = builder.parse(
+      jsonEncode({
+        'type': 'GeometryCollection',
+        'geometries': [
+          {
+            'type': 'Point',
+            'coordinates': [5, 46],
+          },
+          {'type': 'MultiLineString', 'coordinates': lines},
+        ],
+      }),
+    );
+    expect(track.lines, lines);
+    expect(track.metrics, isEmpty);
+  });
 
   test('Un tracé incomplet est refusé avant la création des calques', () {
     expect(

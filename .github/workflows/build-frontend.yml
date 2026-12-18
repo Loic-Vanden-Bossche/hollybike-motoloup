@@ -20,15 +20,12 @@ on:
         required: false
         type: string
         default: ""
-    secrets:
-      MAPBOX_PUBLIC_ACCESS_TOKEN:
-        description: "Mapbox public token"
-        required: true
   pull_request:
     branches:
       - main
     paths:
       - "packages/frontend/**"
+      - "packages/app/assets/ride_map/**"
       - ".github/workflows/build-frontend.yml"
 
 concurrency:
@@ -74,7 +71,6 @@ jobs:
 
       - name: Build frontend
         env:
-          VITE_MAPBOX_KEY: ${{ secrets.MAPBOX_PUBLIC_ACCESS_TOKEN }}
           VITE_BACKEND_BASE_URL: https://api.hollybike.chbrx.com/api
         run: bunx @moonrepo/cli@${{ env.MOON_VERSION }} run frontend:build
 
