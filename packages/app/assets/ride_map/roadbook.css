@@ -76,7 +76,7 @@ button {
     background 0.2s;
   border-radius: 14px;
 }
-button:not(.pin):active:enabled {
+button:not(.pin, .club-marker):active:enabled {
   transform: scale(0.965);
 }
 button:disabled {
@@ -699,7 +699,7 @@ progress {
   }
 }
 @media (max-height: 600px) and (orientation: portrait) {
-  #book:not(.large):not(.flying) {
+  #book:not(.large):not(.flying):not(.picking) {
     grid-template-rows: minmax(0, 42fr) minmax(0, 58fr);
   }
 }

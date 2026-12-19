@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_menu.dart';
+import 'package:hollybike/journey/roadbook/club_places_service.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -30,6 +31,46 @@ class _Auth extends Fake implements AuthPersistence {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('club map requests are scoped to the current session, including private photos', () async {
+    final auth = _Auth();
+    final client = DioClient(authPersistence: auth);
+    addTearDown(client.dio.close);
+    final places = ClubPlacesService(client, auth.user!.key);
+    addTearDown(places.close);
+    final requests = <RequestOptions>[];
+    client.dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          requests.add(request);
+          if (request.path == '/places/42') auth.user = null;
+          final photo = request.responseType == ResponseType.bytes;
+          handler.resolve(
+            Response(
+              requestOptions: request,
+              statusCode: request.method == 'POST' ? 204 : 200,
+              data: photo ? <int>[1, 2, 3] : <Object>[],
+            ),
+          );
+        },
+      ),
+    );
+    expect(await places.perform({'op': 'list', 'after': 23}), isEmpty);
+    expect(requests.single.uri.path, '/api/places');
+    expect(requests.single.uri.queryParameters['after'], '23');
+    expect(await places.perform({'op': 'photo', 'id': 42, 'post': 3}), 'AQID');
+    expect(requests.last.uri.path, '/api/places/42/photos/3');
+    final remove = {'action': 'delete', 'id': 21, 'revision': 1};
+    expect(await places.perform({'op': 'write', 'change': remove}), {
+      'deleted': true,
+    });
+    expect(requests.last.data, remove);
+    expect(await places.perform({'op': 'read', 'id': 'bad'}), isNull);
+    // An account switch during a request must also suppress the response.
+    expect(await places.perform({'op': 'read', 'id': 42}), contains('error'));
+    expect(await places.perform({'op': 'list', 'after': 0}), contains('error'));
+    expect(requests.length, 4);
+  });
 
   test('draft recovery is isolated per event and user, and an account change blocks calls', () async {
     SharedPreferences.setMockInitialValues({});

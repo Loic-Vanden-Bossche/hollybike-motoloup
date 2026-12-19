@@ -1,0 +1,250 @@
+#clubHint {
+  position: absolute;
+  z-index: 2;
+  bottom: 88px;
+  inset-inline: var(--gap);
+  max-width: 440px;
+  padding: 12px;
+  border-radius: 16px;
+  text-align: center;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 14px;
+  margin: auto;
+  pointer-events: none;
+}
+.picking #clubHint {
+  display: none;
+}
+#clubTools,
+#cancelPick {
+  position: absolute;
+  z-index: 2;
+  bottom: 27px;
+  left: calc(var(--gap) + 115px);
+  display: flex;
+  gap: 10px;
+}
+#addresses {
+  font-size: 13px;
+  padding: 0 12px;
+}
+#addresses svg,
+.place-check > svg:first-child,
+.confirmed {
+  color: var(--mint);
+}
+#addresses.filtered {
+  border-color: var(--mint);
+}
+.places-only #clubTools,
+#cancelPick {
+  inset: auto var(--gap) 27px;
+  margin: auto;
+  max-width: 460px;
+}
+.places-only #addresses {
+  flex: 1;
+  font-size: 15px;
+}
+#newPlace {
+  border-radius: 24px;
+}
+#cancelPick {
+  color: var(--mint);
+}
+.places-only #expand,
+.places-only #tools,
+.places-only #fly,
+.flying #clubTools,
+.flying .club-marker,
+.picking #tools,
+.picking #fly,
+.picking #expand,
+.picking #clubTools,
+.picking #search,
+.picking .pin,
+.picking #panel {
+  display: none;
+}
+#book.picking {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+.picking #title {
+  pointer-events: none;
+}
+#map .pin {
+  z-index: 1;
+}
+button.club-marker {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transition: none;
+}
+.place-badge {
+  --tone: var(--mint);
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--tone) 38%, transparent);
+}
+.club-marker .place-badge {
+  width: 34px;
+  height: 34px;
+  font:
+    750 14px Inter,
+    sans-serif;
+  box-shadow: 0 2px 6px #0006;
+  border-color: var(--tone);
+  animation: place-enter 0.22s ease-out;
+}
+@keyframes place-enter {
+  from {
+    opacity: 0;
+    scale: 0.76;
+  }
+}
+.place-tools,
+.place-hero,
+.place-result,
+.place-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.place-tools {
+  gap: 8px;
+  justify-content: space-between;
+}
+.place-tools > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.place-tools button {
+  flex: none;
+}
+.place-hero strong {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+}
+.place-hero small {
+  margin-top: 5px;
+}
+.place-note {
+  background: var(--card);
+  border: 1px solid var(--edge);
+  color: var(--text);
+  border-radius: 14px;
+  font: inherit;
+  font-size: 15px;
+  padding: 12px;
+  resize: vertical;
+}
+.place-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.place-result,
+.place-check,
+.place-post {
+  background: var(--card);
+  border-radius: 20px;
+  border: 1px solid var(--edge);
+  padding: 13px;
+  text-align: left;
+  line-height: 1.5;
+}
+.place-check {
+  background: color-mix(in srgb, var(--mint) 6%, var(--card));
+}
+.place-check span,
+.place-result span:nth-child(2) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.place-result svg:last-child,
+.place-check svg:last-child {
+  width: 17px;
+}
+.place-result > svg,
+.place-check > svg:last-child {
+  color: var(--sub);
+}
+.place-photo {
+  background: var(--base);
+  border-radius: 13px;
+  width: 100%;
+  max-height: 44dvh;
+  min-height: 100px;
+  object-fit: contain;
+}
+.place-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  margin: 0;
+}
+.place-post {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.place-post button {
+  padding: 0 5px;
+  font-size: 13px;
+}
+.place-error {
+  color: var(--red);
+}
+.place-hero ~ .row button {
+  padding: 6px 9px;
+}
+.place-text,
+.place-hero > div,
+.place-post,
+.place-result {
+  min-width: 0;
+}
+.place-note:focus-visible {
+  outline: 2px solid var(--mint);
+}
+.place-check.pending > svg:first-child {
+  color: var(--sub);
+}
+.place-reset {
+  color: var(--mint);
+}
+@media (max-height: 350px) {
+  #clubHint {
+    display: none;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  #book.with-club:not(.large):not(.flying):not(.picking) {
+    grid-template-rows: minmax(0, 49fr) minmax(0, 51fr);
+  }
+}
+@media (max-width: 365px) {
+  #clubTools {
+    left: calc(var(--gap) + 100px);
+  }
+  #fly {
+    padding: 0 10px;
+  }
+  #addresses {
+    padding: 0 9px;
+  }
+  .place-result {
+    gap: 8px;
+    padding: 10px;
+  }
+}

@@ -14,10 +14,12 @@
     <script src="maplibre-gl.js"></script>
     <script src="cartography.js"></script>
     <script src="fuel_plan.js"></script>
+    <script src="club_places.js"></script>
     <script src="roadbook_plan.js"></script>
     <script src="weather_plan.js"></script>
     <script src="loop_plan.js"></script>
     <link rel="stylesheet" href="loop_editor.css" />
+    <link rel="stylesheet" href="places_editor.css" />
   </head>
   <body>
     <main id="book">
@@ -37,6 +39,12 @@
           <button id="redo" class="round edit" data-icon="redo" aria-label="Rétablir"></button>
         </div>
         <button id="fly" class="pill" data-icon="play" disabled>Survol</button>
+        <p id="clubHint" role="status" hidden></p>
+        <div id="clubTools" hidden>
+          <button id="addresses" class="pill" aria-label="Bonnes adresses du club"></button>
+          <button id="newPlace" class="copper" data-icon="plus" hidden>Ajouter</button>
+        </div>
+        <button id="cancelPick" class="pill" hidden>Touchez la carte · Annuler</button>
         <button id="expand" class="round" data-icon="expand" aria-label="Agrandir la carte"></button>
         <div id="credits">
           <a href="https://cartes.gouv.fr/">IGN</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> ·
@@ -78,5 +86,6 @@
     <div id="toast" role="status" hidden></div>
     <script src="roadbook.js"></script>
     <script src="loop_editor.js"></script>
+    <script src="places_editor.js"></script>
   </body>
 </html>

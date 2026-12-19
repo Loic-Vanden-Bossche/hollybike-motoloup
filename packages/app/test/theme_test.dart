@@ -314,6 +314,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Bonnes adresses du club'), findsOneWidget);
       await capture(tester, key, 'search-$name');
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();

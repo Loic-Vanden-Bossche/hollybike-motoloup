@@ -21,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'club_places_service.dart';
 import 'roadbook_service.dart';
 
 class RoadbookScreen extends StatefulWidget {
@@ -30,6 +31,8 @@ class RoadbookScreen extends StatefulWidget {
   final Map<String, dynamic>? file;
   final bool generate;
   final FuelPreferences? fuel;
+  final ClubPlacesService? places;
+  bool get placesOnly => event == null && places != null;
   const RoadbookScreen._({
     this.event,
     this.bloc,
@@ -37,7 +40,17 @@ class RoadbookScreen extends StatefulWidget {
     this.file,
     this.generate = false,
     this.fuel,
+    this.places,
   });
+
+  static Future<void> clubMap(BuildContext context) async {
+    final account = context.read<AuthBloc>().state.authSession;
+    if (account == null) return;
+    final places = ClubPlacesService(context.read<DioClient>(), account.key);
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => RoadbookScreen._(places: places)),
+    );
+  }
 
   static Future<bool?> edit(
     BuildContext context,
@@ -68,6 +81,7 @@ class RoadbookScreen extends StatefulWidget {
           service: service,
           generate: generate,
           fuel: fuel,
+          places: ClubPlacesService(service.client, service.account),
         ),
       ),
     );
@@ -120,6 +134,8 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
       'day': Theme.of(context).brightness == Brightness.light,
       'reduced': MediaQuery.disableAnimationsOf(context),
       'generate': widget.generate,
+      'placesOnly': widget.placesOnly,
+      'club': widget.places != null,
       'consumption': ?consumption,
       'draft': draft,
       'file': widget.file,
@@ -191,6 +207,16 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
     final data = call.args.length > 1 ? call.args[1] : null;
     try {
       switch (call.args.first) {
+        case 'places':
+          if (data is! Map || widget.places == null) return null;
+          if (data['op'] != 'pick') return await widget.places!.perform(data);
+          if (_busy) return null;
+          _busy = true;
+          try {
+            return await widget.places!.perform(data);
+          } finally {
+            _busy = false;
+          }
         case 'station':
           if (_busy ||
               widget.service == null ||
@@ -268,6 +294,7 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    widget.places?.close();
     widget.service?.close();
     super.dispose();
   }
@@ -285,7 +312,11 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
                 child: FilledButton.icon(
                   onPressed: _back,
                   icon: const Icon(Icons.arrow_back),
-                  label: const Text('Roadbook indisponible · Retour'),
+                  label: Text(
+                    widget.placesOnly
+                        ? 'Carte indisponible · Retour'
+                        : 'Roadbook indisponible · Retour',
+                  ),
                 ),
               )
             : Stack(

@@ -71,6 +71,10 @@ Le brouillon reste intact jusqu’au choix d’une boucle. Le tracé retenu s’
 
 Permettre au club de recommander restaurants pour groupes, parkings moto, points de vue, aires de pique-nique, hébergements avec garage, ateliers, stations et belles routes. Associer photos, commentaires et date de dernière vérification. Afficher ces recommandations sur la carte pendant la préparation d’une balade.
 
+**Implémenté dans l’application Flutter et l’API, à valider sur téléphone.** Dans Recherche, ouvrir « Bonnes adresses du club ». Rechercher un lieu ou toucher la carte pour le partager dans l’une des huit catégories. Chaque membre du club peut ajouter des avis et des photos, puis confirmer son passage. Modifier la fiche efface la vérification précédente. Chaque membre peut retirer ses propres fiches et contributions. Les administrateurs peuvent aussi modérer celles des autres membres du club.
+
+Dans l’éditeur de roadbook, « Club » affiche les adresses à moins de 5 km à vol d’oiseau du tracé, par ordre de passage. « Tout le club » élargit la recherche. Choisir « Ajouter au roadbook », ajuster la position et la pause, puis confirmer pour recalculer la route. Une belle route est représentée par un point de passage. Les avis et photos restent dans la fiche. Une connexion est nécessaire.
+
 ### 16. Voyages sur plusieurs jours
 
 **Impact 5/5 · Complexité élevée**

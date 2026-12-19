@@ -76,6 +76,7 @@ let doc,
   version = 0,
   toastTimer,
   working = false;
+let club = null;
 let flight = null,
   saveQueue = Promise.resolve(),
   previousFit = true;
@@ -297,8 +298,14 @@ function fit() {
   const points = plan ? plan.line : doc.stops.map((s) => s.point);
   const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds());
   const h = $('scene').clientHeight;
+  const compact = club && matchMedia('(max-height: 700px)').matches;
   map.fitBounds(bounds, {
-    padding: { top: Math.min(96, h * 0.28), bottom: Math.min(69, h * 0.2), left: 36, right: 72 },
+    padding: {
+      top: compact ? Math.min(134, h * 0.45) : Math.min(96, h * 0.28),
+      bottom: club ? Math.min(94, h * 0.32) : Math.min(69, h * 0.2),
+      left: 36,
+      right: compact ? 36 : 72,
+    },
     maxZoom: 15,
     bearing: 0,
     pitch: 0,
@@ -306,6 +313,7 @@ function fit() {
   });
 }
 function paint(reveal) {
+  club?.render();
   if (!loaded) return;
   cancelAnimationFrame(draw);
   markers();
@@ -361,16 +369,14 @@ function createMap() {
       buttons();
       paint(true);
       fit();
+      club?.ready();
     });
+    map.on('moveend', () => club?.render());
     map.on('click', (e) => {
-      if (!loaded || viewer || working || flight || $('sheet').open || e.originalEvent.target.closest('.pin'))
-        return;
-      pointEditor({
-        point: e.lngLat
-          .wrap()
-          .toArray()
-          .map((v) => +v.toFixed(6)),
-      });
+      if (!loaded || viewer || working || flight || $('sheet').open) return;
+      if (e.originalEvent.target.closest('.pin, .club-marker')) return;
+      const point = e.lngLat.wrap().toArray().map((v) => +v.toFixed(6));
+      if (!club?.pick(point)) pointEditor({ point });
     });
     map.on('webglcontextlost', () => {
       stopFlight();
@@ -468,7 +474,7 @@ function select(i) {
     );
   } else pointEditor(s, i);
 }
-function pointEditor(stop, index = -1) {
+function pointEditor(stop, index = -1, insertAt = null) {
   const adding = index < 0;
   if (adding && doc.stops.length >= Roadbook.limits.stops) {
     toast('24 points maximum par étape');
@@ -515,7 +521,7 @@ function pointEditor(stop, index = -1) {
   const count = next.stops.length + Number(adding);
   for (let i = 0; i < count; i++)
     place.add(new Option(i === 0 ? '1 · Départ' : i === count - 1 ? i + 1 + ' · Arrivée' : String(i + 1), i));
-  place.value = adding ? count - 1 : index;
+  place.value = adding ? (insertAt ?? count - 1) : index;
   wrap.append(place);
   row.append(wrap);
   form.append(el('p', 'note', 'Pour déplacer le repère, faites-le glisser sur la carte.'));
@@ -614,7 +620,7 @@ function settings() {
       ),
     );
 }
-function search() {
+function search(onPick) {
   if (viewer || working) return;
   const form = sheet('Trouver un lieu');
   const query = input(form, 'Ville, adresse ou lieu-dit', '', 'search');
@@ -646,7 +652,8 @@ function search() {
           info,
           () => {
             if (loaded) map.easeTo({ center: point, zoom: 13, duration: animate(500) });
-            pointEditor({ name, point });
+            if (typeof onPick === 'function') onPick({ name, point });
+            else pointEditor({ name, point });
           },
           '',
         );
@@ -778,6 +785,8 @@ function backInRoadbook() {
     stopFlight();
     return true;
   }
+  if (club?.cancel()) return true;
+  if (club?.standalone) return false;
   if ($('book').classList.contains('large')) {
     $('expand').click();
     return true;
@@ -807,6 +816,7 @@ async function publish(type) {
 }
 function openRoadbook(options) {
   if (doc) return false;
+  if (options.placesOnly) options = { ...options, name: 'Bonnes adresses', start: Date.now() };
   day = options.day;
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   viewer = !!options.file;
@@ -888,8 +898,9 @@ function openRoadbook(options) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopFlight();
   });
+  if (options.club && !viewer) club = createClubPlaces(options.placesOnly);
   if (viewer) render();
-  else calculate();
+  else if (!club?.standalone) calculate();
   createMap();
   if (!viewer) {
     loopConsumption = options.consumption;
