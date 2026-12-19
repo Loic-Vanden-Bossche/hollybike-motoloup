@@ -23,6 +23,7 @@ import org.jetbrains.exposed.v1.jdbc.Database
 @Serializable
 internal data class FuelArea(val centers: List<List<Double>>)
 
+private const val brandsUrl = "https://www.data.gouv.fr/api/1/datasets/r/0207ded0-2d19-47af-b1a6-62915ec1b721"
 private const val refreshInterval = 15 * 60 * 1000L
 
 internal suspend fun downloadStations(client: HttpClient): List<FuelStation> {
@@ -41,6 +42,26 @@ fun Application.fuelController(db: Database) {
     monitor.subscribe(ApplicationStopped) { client.close() }
     val routingService = FuelRouting(IgnRoutes(client)::fetch)
     val slots = Semaphore(8)
+    val brands = FuelBrands()
+    // A slow or unavailable directory must never delay prices or routing.
+    if (!isTestEnv) launch(Dispatchers.IO) {
+        while (isActive) {
+            try {
+                val response = client.get(brandsUrl) {
+                    timeout { requestTimeoutMillis = 30_000 }
+                }
+                check(response.status == HttpStatusCode.OK)
+                val csv = response.body<ByteArray>().decodeToString(throwOnInvalidSequence = true)
+                brands.publish(csv, System.currentTimeMillis())
+                delay(24 * 60 * 60 * 1000L)
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                log.warn("Fuel brand directory unavailable ({}), keeping previous names", e.javaClass.simpleName)
+                delay(60 * 60 * 1000L)
+            }
+        }
+    }
+
     if (!isTestEnv) launch(Dispatchers.IO) {
         while (isActive) {
             try {
@@ -70,7 +91,7 @@ fun Application.fuelController(db: Database) {
                     }
                     val result = withContext(Dispatchers.IO) { store.search(area.centers) }
                     if (result.fetchedAt == 0L) return@post call.respond(HttpStatusCode.ServiceUnavailable)
-                    call.respond(result)
+                    call.respond(brands.enrich(result))
                 }
                 post("/route") {
                     val input = call.receive<FuelTrip>()

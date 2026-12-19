@@ -32,6 +32,39 @@ class FuelTest : FunSpec({
         shouldThrow<IllegalArgumentException> { readStations(byteArrayOf()) }
     }
 
+    test("brands match ids only, even when two stations share a location") {
+        val rows = """id_station_officiel,nom_normalise,adresse,ville
+            |123,"Intermarché, Express","Route, 1",Aix
+            |456,TotalEnergies,Route,Aix
+            |457,DELETE TAG invalid,Route,Aix
+            |458,<img src=x>,Route,Aix
+            |459,,Route,Aix
+            |460,Indépendante,Route,Aix
+        """.trimMargin()
+        readFuelBrands(rows) shouldBe mapOf(123L to "Intermarché, Express", 456L to "TotalEnergies")
+        shouldThrow<IllegalArgumentException> { readFuelBrands("unexpected,header,columns") }
+        shouldThrow<IllegalArgumentException> { readFuelBrands(rows + "\n456,Esso,Route,Aix") }
+    }
+
+    test("a failed brand refresh preserves prices and the last usable directory") {
+        val brands = FuelBrands()
+        val point = FuelStation(4, listOf(5.9, 45.7), "Aix", "Port", false, true, emptyMap())
+        val original = FuelCatalog(90, listOf(point, point.copy(id = 6000)))
+        brands.enrich(original) shouldBe original
+        val rows = buildString {
+            appendLine("id_station_officiel,nom_normalise,adresse")
+            for (id in 1..5000) appendLine("$id,Esso,Rue")
+        }
+        brands.publish(rows, 100)
+        shouldThrow<IllegalArgumentException> { brands.publish(rows.take(1024), 200) }
+        val catalog = brands.enrich(original)
+        catalog.fetchedAt shouldBe 90L
+        catalog.brandsImportedAt shouldBe 100L
+        catalog.stations.first() shouldBe point.copy(brand = "Esso")
+        catalog.stations.last().brand shouldBe null
+        original.stations.first().brand shouldBe null
+    }
+
     val start = listOf(5.9,45.68)
     val mid = listOf(5.9,45.69)
     val end = listOf(5.9,45.70)

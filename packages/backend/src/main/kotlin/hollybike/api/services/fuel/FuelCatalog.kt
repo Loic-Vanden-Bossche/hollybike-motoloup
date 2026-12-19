@@ -18,10 +18,15 @@ data class FuelPrice(val price: Double, val updated: Long)
 data class FuelStation(
     val id: Long, val point: List<Double>, val ville: String, val adresse: String,
     val highway: Boolean, val card: Boolean, val fuels: Map<String, FuelPrice>,
+    val brand: String? = null,
 )
 
 @Serializable
-data class FuelCatalog(val fetchedAt: Long, val stations: List<FuelStation>)
+data class FuelCatalog(
+    val fetchedAt: Long,
+    val stations: List<FuelStation>,
+    val brandsImportedAt: Long? = null,
+)
 
 internal fun List<Double>.validPoint() =
     size == 2 && this[0] in -180.0..180.0 && this[1] in -85.0..85.0

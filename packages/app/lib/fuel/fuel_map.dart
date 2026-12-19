@@ -58,8 +58,11 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
   static const _origin = 'https://appassets.androidplatform.net';
   static const _url =
       '$_origin/assets/flutter_assets/assets/ride_map/fuel.html';
-  static const _data =
-      'https://www.data.gouv.fr/datasets/prix-des-carburants-en-france-flux-instantane-v2-amelioree';
+  static const _sources = {
+    'https://www.data.gouv.fr/datasets/prix-des-carburants-en-france-flux-instantane-v2-amelioree',
+    'https://www.data.gouv.fr/datasets/referentiel-des-noms-et-enseignes-de-stations-service-enrichi-par-openstreetmap',
+    'https://opendatacommons.org/licenses/odbl/1-0/',
+  };
   late final FuelRepository _repository;
   late final FuelPreferences? _preferences;
   InAppWebViewController? _web;
@@ -313,7 +316,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
                 shouldOverrideUrlLoading: (_, action) async {
                   final url = action.request.url.toString();
                   if (url == _url) return NavigationActionPolicy.ALLOW;
-                  if (url == _data && action.hasGesture == true) {
+                  if (_sources.contains(url) && action.hasGesture == true) {
                     await launchUrl(
                       Uri.parse(url),
                       mode: LaunchMode.externalApplication,

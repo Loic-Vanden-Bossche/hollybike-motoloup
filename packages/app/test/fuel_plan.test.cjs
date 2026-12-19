@@ -1,6 +1,44 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const plan = require('../assets/ride_map/fuel_plan.js');
+const identify = require('../assets/ride_map/fuel_brands.js');
+
+test('network names retain their variants while sharing the right logo', () => {
+  for (const [label, name, network] of [
+    ['  Station-service INTERMARCHE  ', 'Intermarché', 'Intermarché'],
+    ['esso express', 'Esso Express', 'Esso'],
+    ['Carrefour Market', 'Carrefour Market', 'Carrefour'],
+    ['Access - TotalEnergies', 'TotalEnergies Access', 'TotalEnergies'],
+    ['E. LECLERC', 'E.Leclerc', 'E.Leclerc'],
+    ['Station U', 'Station U', 'Super U'],
+  ]) {
+    assert.deepEqual(identify(label), { name, logo: identify(network).logo });
+  }
+});
+
+test('cached stations and independent names never pick up an unrelated logo or URL', () => {
+  for (const value of [undefined, null, '', '  ', 42]) assert.equal(identify(value), null);
+  for (const name of ['Garage du Lac', 'Relais près de Shell', 'constructor', 'https://example.org/esso.svg']) {
+    assert.deepEqual(identify(name), { name, logo: null });
+  }
+});
+
+test('every mapped network has a local asset included in the Flutter bundle', () => {
+  const root = path.join(__dirname, '..');
+  const networks = [
+    'TotalEnergies', 'Intermarché', 'Carrefour', 'E.Leclerc', 'AVIA', 'Esso', 'Super U',
+    'Auchan', 'Eni', 'Netto', 'Dyneff', 'Élan', 'Shell', 'ViTO', 'Match', 'SPAR', 'Fulli',
+    'BP', 'DATS 24', 'Gulf', 'AS 24', 'G20',
+  ];
+  const files = fs.readdirSync(path.join(root, 'assets/ride_map/fuel_brands'));
+  assert.deepEqual(
+    networks.map((name) => identify(name).logo).sort(),
+    files.map((file) => 'fuel_brands/' + file).sort(),
+  );
+  assert.match(fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8'), /- assets\/ride_map\/fuel_brands\//);
+});
 
 const route = [
   [5, 45, 0],

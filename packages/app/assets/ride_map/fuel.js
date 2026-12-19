@@ -53,6 +53,33 @@ const short = (s) => (s.toUpperCase() === s ? s.charAt(0) + s.slice(1).toLowerCa
 const pump =
   '<svg viewBox="0 0 24 24"><path d="M3 21h12m-10 0V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M5 10h10m0 3h1a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-4m3 4h-2V7"/></svg>';
 
+// Keep the price and address usable if a logo cannot be decoded by a WebView.
+function brandIcon(brand, pin = false) {
+  const box = element('span', pin ? 'pin-logo' : 'pump');
+  box.setAttribute('aria-hidden', 'true');
+  if (brand?.logo) {
+    const img = element('img', '');
+    img.alt = '';
+    img.decoding = 'async';
+    img.onerror = () => {
+      if (pin) return box.remove();
+      box.classList.remove('branded');
+      box.innerHTML = pump;
+    };
+    box.classList.add('branded');
+    img.src = brand.logo;
+    box.append(img);
+  } else box.innerHTML = pump;
+  return box;
+}
+
+function locationLine(s) {
+  return [s.identity && short(s.ville), short(s.adresse)].filter(Boolean).join(' · ');
+}
+
+// Reserve the top controls plus a full price marker. Recompute on resize,
+// not during the map's per-frame collision pass.
+let markerTop = 108;
 function frame(focus) {
   if (!mapReady || !here) return;
   const box = new maplibregl.LngLatBounds();
@@ -62,10 +89,11 @@ function frame(focus) {
   else if (focus && along) box.extend(active.trip.via);
   const rect = $(focus && $('details').open ? 'details' : 'sheet').getBoundingClientRect(),
     large = rect.left < 20 && rect.width < innerWidth * 0.7;
+  markerTop = document.querySelector('.top').getBoundingClientRect().bottom + 44;
   const padding = {
-    left: large ? rect.right + 42 : 46,
-    top: Math.min(innerHeight * 0.2, 124),
-    right: 46,
+    left: large ? rect.right + 54 : 54,
+    top: Math.max(markerTop + 6, Math.min(innerHeight * 0.2, 124)),
+    right: 54,
     bottom: large ? 55 : innerHeight - rect.top + 30,
   };
   if (padding.bottom + padding.top >= innerHeight || padding.left + padding.right >= innerWidth) return;
@@ -108,19 +136,18 @@ function collisions() {
     const p = map.project(m.s.point),
       chosen = m.s === active;
     const visible =
-      chosen ||
-      (p.x >= -40 &&
-        p.x <= innerWidth + 40 &&
-        p.y >= 0 &&
-        p.y < innerHeight + 40 &&
-        !seen.some((v) => Math.abs(p.x - v.x) < 72 && Math.abs(p.y - v.y) < 37));
+      p.x >= 48 &&
+      p.x <= innerWidth - 48 &&
+      p.y >= markerTop &&
+      p.y < innerHeight &&
+      (chosen || !seen.some((v) => Math.abs(p.x - v.x) < 104 && Math.abs(p.y - v.y) < 41));
     if (!visible) {
       if (m.host) m.host.hidden = true;
       continue;
     }
     if (!m.host) Object.assign(m, markerFor(m.s, m.row));
     m.host.hidden = false;
-    const shift = chosen && Math.abs(p.x - me.x) < 55 && Math.abs(p.y - me.y) < 60;
+    const shift = chosen && p.x <= innerWidth - 66 && Math.abs(p.x - me.x) < 55 && Math.abs(p.y - me.y) < 60;
     m.btn.classList.toggle('aside', shift);
     m.btn.classList.toggle('on', chosen);
     if (!chosen) seen.push(p);
@@ -129,7 +156,11 @@ function collisions() {
 function markerFor(s, row) {
   const host = element('div', 'host'),
     btn = element('button', 'tag', money(s) + ' €');
-  btn.setAttribute('aria-label', s.ville + ' · ' + s.adresse + ' · ' + money(s) + ' €/L');
+  if (s.identity?.logo) btn.prepend(brandIcon(s.identity, true));
+  btn.setAttribute(
+    'aria-label',
+    [s.identity?.name, s.ville, s.adresse, money(s) + ' €/L'].filter(Boolean).join(' · '),
+  );
   host.append(btn);
   btn.onclick = () => select(s);
   const marker = new maplibregl.Marker({ element: host, anchor: 'bottom', offset: [0, -4] })
@@ -158,9 +189,15 @@ function estimate(s) {
 }
 function details() {
   const s = active;
-  $('town').textContent = short(s.ville);
+  const logo = $('detail-logo');
+  logo.hidden = !s.identity;
+  if (s.identity && logo.dataset.brand !== s.identity.name) {
+    logo.replaceChildren(brandIcon(s.identity));
+    logo.dataset.brand = s.identity.name;
+  }
+  $('town').textContent = s.identity?.name || short(s.ville);
   $('address').textContent =
-    short(s.adresse) + (s.highway ? ' · Autoroute' : '') + (s.card ? ' · CB 24h/24' : '');
+    locationLine(s) + (s.highway ? ' · Autoroute' : '') + (s.card ? ' · CB 24h/24' : '');
   $('rate').textContent = prefs.fuel + ' · ' + money(s) + ' €/L';
   $('estimate').textContent =
     (along ? 'Détour hors arrêt · ' : 'Accès · ') +
@@ -191,18 +228,20 @@ function updateRow(s) {
 }
 function makeRow(s) {
   const row = element('button', 'row'),
-    icon = element('span', 'pump'),
     info = element('span', 'info');
-  icon.innerHTML = pump;
   s.info = element('span', 'fine');
   updateRow(s);
-  info.append(element('span', 'name', short(s.ville)), element('span', 'road', short(s.adresse)), s.info);
+  info.append(
+    element('span', 'name', s.identity?.name || short(s.ville)),
+    element('span', 'road', locationLine(s)),
+    s.info,
+  );
   const cost = element('span', 'cost', money(s));
   cost.append(
     element('small', '', '€/L'),
     element('span', s.old ? 'fine old' : 'fine', (s.old ? 'Ancien · ' : 'Prix du ') + date(s.updated)),
   );
-  row.append(icon, info, cost);
+  row.append(brandIcon(s.identity), info, cost);
   row.onclick = () => select(s);
   return row;
 }
@@ -334,6 +373,7 @@ function render(reset = true) {
         ...s,
         ...f,
         ...candidate,
+        identity: FuelBrands(s.brand),
         at: along ? progress + candidate.ahead : null,
         old,
         key,
@@ -562,6 +602,13 @@ function bind() {
     if (!live) call('locate');
     if (offline) refresh();
     render();
+  };
+  $('sources').onclick = () => {
+    const imported = snapshot?.brandsImportedAt;
+    $('brand-date').textContent = imported
+      ? 'Référentiel importé le ' + new Date(imported).toLocaleDateString('fr-FR') + '.'
+      : '';
+    $('attribution').showModal();
   };
   $('settings').onclick = () => {
     for (const [key, val] of Object.entries(prefs)) {

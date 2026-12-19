@@ -14,6 +14,7 @@
     <script src="maplibre-gl.js"></script>
     <script src="cartography.js"></script>
     <script src="fuel_plan.js"></script>
+    <script src="fuel_brands.js"></script>
   </head>
   <body>
     <main id="app">
@@ -68,7 +69,7 @@
             rel="noopener"
             >DGCCRF</a
           >
-          · Estimations auto IGN
+          · Estimations IGN · <button id="sources">Sources et enseignes</button>
         </div>
       </section>
       <dialog class="glass" id="filters">
@@ -117,8 +118,21 @@
         <div id="sorts"></div>
         <button class="dismiss">Fermer</button>
       </dialog>
-      <dialog id="details" class="glass">
+      <dialog id="attribution" class="glass" aria-labelledby="sources-title">
         <div class="title">
+          <h2 id="sources-title">Sources</h2>
+          <button class="dismiss" aria-label="Fermer">×</button>
+        </div>
+        <p>Prix et disponibilités fournis par la DGCCRF. Trajets routiers estimés par l’IGN.</p>
+        <p>Noms et enseignes des stations : Chiffrex (chiffrex.fr), d’après OpenStreetMap – © les contributeurs d’OpenStreetMap, ODbL</p>
+        <p id="brand-date"></p>
+        <a href="https://www.data.gouv.fr/datasets/referentiel-des-noms-et-enseignes-de-stations-service-enrichi-par-openstreetmap" rel="noopener">Référentiel des enseignes</a>
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/" rel="noopener">Licence ODbL 1.0</a>
+        <p>Les logos appartiennent à leurs titulaires respectifs.</p>
+      </dialog>
+      <dialog id="details" class="glass" aria-labelledby="town">
+        <div class="title">
+          <span id="detail-logo" hidden></span>
           <h2 id="town"></h2>
           <button class="dismiss" aria-label="Fermer">×</button>
         </div>
