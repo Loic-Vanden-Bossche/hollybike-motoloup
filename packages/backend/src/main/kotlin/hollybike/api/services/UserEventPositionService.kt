@@ -9,6 +9,7 @@ import hollybike.api.exceptions.EventJourneyStepNotFoundException
 import hollybike.api.json
 import hollybike.api.repository.*
 import hollybike.api.services.storage.StorageService
+import hollybike.api.services.rider.attachRiderBike
 import hollybike.api.types.event.participation.TEventCallerParticipationStepJourney
 import hollybike.api.types.event.participation.TUserJourney
 import hollybike.api.types.journey.*
@@ -796,6 +797,7 @@ class UserEventPositionService(
 					event.name
 				}
 			}.apply {
+				attachRiderBike(connection.connection as java.sql.Connection, user.id.value, this.id.value, computed.geoJson)
 				if (step != null) {
 					val existingStepJourney = EventParticipationStepJourney.find {
 						(EventParticipationStepJourneys.participation eq participation.id) and

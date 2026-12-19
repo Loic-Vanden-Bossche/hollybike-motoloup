@@ -80,6 +80,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	fuelController(db)
 	rideGroupController(db)
 	rideFilmController(db)
+	riderController(db, storageService::retrieve)
 	roadbookController()
 	JourneyController(this, journeyService, positionService, storageService)
 	UserJourneyController(this, userEventPositionService, storageService)
