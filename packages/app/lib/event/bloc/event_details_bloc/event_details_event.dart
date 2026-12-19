@@ -28,7 +28,8 @@ class GetEventParticipationsPreviewData extends EventDetailsEvent {
 }
 
 class JoinEvent extends EventDetailsEvent {
-  JoinEvent();
+  final int? pilot, offer;
+  JoinEvent({this.pilot, this.offer});
 }
 
 class LeaveEvent extends EventDetailsEvent {

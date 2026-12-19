@@ -1,0 +1,292 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/waitlist/registration.dart';
+import 'package:hollybike/event/waitlist/waitlist.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'event/visual_helpers.dart';
+
+final now = DateTime(2027, 6, 12, 16).millisecondsSinceEpoch;
+WaitData ticket({bool held = false}) => {
+  'id': 52,
+  'name': 'Camille Perrin',
+  'position': held ? 0 : 2,
+  'priority': false,
+  if (held) 'deadline': now + 7200000,
+};
+
+WaitData fixture() => {
+  'people': 16,
+  'bikes': 12,
+  'minutes': 120,
+  'version': 3,
+  'start': now + 86400000,
+  'now': now,
+  'registered': 15,
+  'motorcycles': 12,
+  'held': 0,
+  'heldBikes': 0,
+  'waiting': 1,
+  'manager': false,
+  'joined': false,
+  'canOfferSeat': false,
+  'seatOpen': false,
+  'pilots': {'19': 'Anouk'},
+  'queue': [],
+};
+
+class _List {
+  final data = fixture();
+  final changes = <WaitData>[];
+  int? accepted, driver;
+  Completer<WaitStatus>? slow;
+
+  Future<WaitStatus> load([WaitData? change]) async {
+    if (slow != null) {
+      final current = slow!;
+      slow = null;
+      return current.future;
+    }
+    if (change != null) {
+      changes.add(change);
+      switch (change['action']) {
+        case 'queue':
+          data['mine'] = ticket();
+        case 'withdraw':
+          data.remove('mine');
+        case 'seat':
+          data['seatOpen'] = change['open'];
+        case 'limits':
+          data.addAll(change);
+      }
+    }
+    return WaitStatus(data);
+  }
+
+  Future<bool> join({int? pilot, int? offer}) async {
+    accepted = offer;
+    driver = pilot;
+    data.remove('mine');
+    data['joined'] = true;
+    return true;
+  }
+}
+
+Future<GlobalKey> _mount(
+  WidgetTester tester,
+  _List source, {
+  bool narrow = false,
+  bool day = false,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(narrow ? 320 : 390, 860);
+  addTearDown(tester.view.reset);
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: day ? HollyTheme.light : HollyTheme.dark,
+        builder: (ctx, child) => MediaQuery(
+          data: MediaQuery.of(ctx).copyWith(
+            disableAnimations: narrow,
+            textScaler: TextScaler.linear(narrow ? 1.7 : 1),
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          appBar: AppBar(title: const Text('Traverse des Bauges')),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              RegistrationPanel(
+                request: source.load,
+                join: source.join,
+                roster: (managed) =>
+                    Text(managed ? 'Participants' : 'Rejoindre'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return key;
+}
+
+Future<void> tap(WidgetTester tester, String text) async {
+  final finder = find.text(text).last;
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  loadVisualFonts();
+  test(
+    'Les réservations bloquent les quotas, un passager ne consomme aucune moto',
+    () {
+      final data = fixture();
+      expect(WaitStatus(data).full(null), true);
+      expect(WaitStatus(data).full(19), false);
+      data['held'] = 1;
+      expect(WaitStatus(data).full(19), true);
+      data['people'] = null;
+      expect(WaitStatus(data).full(19), false);
+      data['bikes'] = null;
+      data['held'] = 0;
+      expect(WaitStatus(data).enabled, false);
+    },
+  );
+
+  testWidgets('Choisir une selle disponible permet de rejoindre sans moto', (
+    tester,
+  ) async {
+    final source = _List();
+    await _mount(tester, source, day: true);
+    await tap(tester, '1 selle disponible');
+    await tap(tester, 'Avec Anouk');
+    await tap(tester, 'Rejoindre comme passager');
+    expect(source.driver, 19);
+    expect(source.changes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final mode in ['dark', 'day', 'narrow']) {
+    testWidgets('Liste, proposition automatique et confirmation · $mode', (
+      tester,
+    ) async {
+      final source = _List();
+      final key = await _mount(
+        tester,
+        source,
+        narrow: mode == 'narrow',
+        day: mode == 'day',
+      );
+      expect(find.text('Quota de motos atteint'), findsOneWidget);
+      await capture(tester, key, 'signup-$mode');
+      await tap(tester, 'Rejoindre la liste d’attente');
+      expect(source.changes.single, {'action': 'queue'});
+      expect(find.text('En attente · rang 2'), findsOneWidget);
+      await capture(tester, key, 'waiting-$mode');
+      source.data.addAll({
+        'mine': ticket(held: true),
+        'held': 1,
+        'heldBikes': 1,
+        'motorcycles': 11,
+        'registered': 14,
+      });
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('Une place pour vous'), findsOneWidget);
+      await capture(tester, key, 'offer-$mode');
+      await tap(tester, 'Confirmer ma place');
+      expect(source.accepted, 52);
+      expect(find.text('Confirmer ma place'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets(
+    'Une actualisation lente ne rétablit pas une offre déjà acceptée',
+    (tester) async {
+      final source = _List();
+      source.data['mine'] = ticket(held: true);
+      await _mount(tester, source);
+      final old = WaitStatus(source.data);
+      final response = Completer<WaitStatus>();
+      source.slow = response;
+      await tester.pump(const Duration(seconds: 31));
+      expect(source.slow, isNull);
+      await tap(tester, 'Confirmer ma place');
+      expect(source.accepted, 52);
+      response.complete(old);
+      await tester.pumpAndSettle();
+      expect(find.text('Confirmer ma place'), findsNothing);
+      expect(find.text('Inscriptions'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('Une proposition expirée disparaît sans confirmation implicite', (
+    tester,
+  ) async {
+    final source = _List();
+    source.data['mine'] = ticket(held: true);
+    await _mount(tester, source);
+    source.data.remove('mine');
+    source.data['now'] = now + 7300000;
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('La proposition a expiré'), findsOneWidget);
+    expect(find.text('Confirmer ma place'), findsNothing);
+    expect(source.accepted, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'Décliner nécessite confirmation, puis libère uniquement sa proposition',
+    (tester) async {
+      final source = _List();
+      source.data['mine'] = ticket(held: true);
+      await _mount(tester, source);
+      await tap(tester, 'Décliner');
+      await tap(tester, 'Annuler');
+      expect(source.changes, isEmpty);
+      await tap(tester, 'Décliner');
+      await tap(tester, 'Décliner');
+      expect(source.changes.single, {'action': 'withdraw', 'request': 52});
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('Organisateur, quotas et exceptions', (tester) async {
+    final source = _List();
+    source.data.addAll({
+      'joined': true,
+      'manager': true,
+      'canOfferSeat': true,
+      'queue': [
+        ticket(),
+        {
+          ...ticket(held: true),
+          'id': 53,
+          'name': 'Aurélie',
+          'pilot': 'Alexandre',
+        },
+      ],
+    });
+    final key = await _mount(tester, source);
+    await tap(tester, 'Proposer ma selle');
+    expect(source.changes.single, {'action': 'seat', 'open': true});
+    await tap(tester, 'Gérer les inscriptions · 1 en attente');
+    await capture(tester, key, 'capacity');
+    await tester.enterText(find.byType(TextField).first, '18');
+    await tester.enterText(find.byType(TextField).last, '3');
+    await tap(tester, 'Enregistrer les limites');
+    expect(source.changes.length, 1);
+    await tester.enterText(find.byType(TextField).last, '90');
+    await tap(tester, 'Enregistrer les limites');
+    expect(source.changes.last, {
+      'action': 'limits',
+      'version': 3,
+      'people': 18,
+      'bikes': 12,
+      'minutes': 90,
+    });
+    await tester.pump(const Duration(seconds: 3));
+    await tap(tester, 'Donner la priorité');
+    expect(source.changes.last, {'action': 'first', 'request': 52});
+    await tester.pump(const Duration(seconds: 3));
+    await tap(tester, 'Prolonger');
+    expect(source.changes.last, {'action': 'extend', 'request': 53});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

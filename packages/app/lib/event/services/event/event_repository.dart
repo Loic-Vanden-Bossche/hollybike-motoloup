@@ -280,8 +280,12 @@ class EventRepository {
     }
   }
 
-  Future<void> joinEvent(int eventId) async {
-    final participation = await eventApi.joinEvent(eventId);
+  Future<void> joinEvent(int eventId, {int? pilot, int? offer}) async {
+    final participation = await eventApi.joinEvent(
+      eventId,
+      pilot: pilot,
+      offer: offer,
+    );
 
     final userId = participation.user.id;
 

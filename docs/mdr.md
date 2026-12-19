@@ -105,6 +105,12 @@ Avant publication, sonder les membres sur les dates, les destinations, la diffic
 
 Gérer séparément les limites de personnes et de motos, en tenant compte des passagers. Après un désistement, proposer automatiquement la place disponible avec un délai de confirmation. Envoyer un rappel avant la clôture et laisser l’organisateur gérer les exceptions.
 
+**Implémenté dans l’application Flutter, le web et l’API, à valider sur téléphone.** Dans les participants, les organisateurs peuvent régler les limites dès le brouillon. Une limite vide reste désactivée. Le décompte inclut les organisateurs et distingue les inscrits des places proposées. Sur une sortie limitée, un pilote inscrit peut proposer sa selle dans l’app. Un passager choisit ce pilote et prend une place sans ajouter de moto. La confirmation crée le binôme dans le groupe.
+
+La liste suit l’ordre d’arrivée des demandes compatibles. Quand une place se libère, elle est réservée pendant 2 h par défaut (5 à 1 440 minutes au choix), au plus tard jusqu’au départ. La fiche de la sortie permet de confirmer ou de décliner. L’API envoie une notification puis un rappel au dernier quart du délai, au plus tôt 30 minutes avant expiration. Les notifications sur téléphone dépendent de la configuration Firebase et des autorisations. Une proposition refusée ou expirée passe à la demande suivante.
+
+L’organisateur peut donner la priorité à une demande, prolonger une proposition jusqu’au départ ou retirer une demande. Ces actions respectent les places déjà réservées. Une annulation efface la liste. Les sorties sans quota conservent leur inscription habituelle.
+
 ### 19. Messagerie dédiée à chaque sortie
 
 **Impact 5/5 · Complexité élevée**

@@ -1,0 +1,503 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../bloc/event_details_bloc/event_details_bloc.dart';
+import '../bloc/event_details_bloc/event_details_event.dart';
+import '../bloc/event_details_bloc/event_details_state.dart';
+import 'management.dart';
+import 'waitlist.dart';
+
+class RideRegistration extends StatelessWidget {
+  final int event;
+  final Widget Function(bool managed)? roster;
+  const RideRegistration({super.key, required this.event, this.roster});
+
+  static void fromGallery(BuildContext context, int event) {
+    final bloc = context.read<EventDetailsBloc>();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: RideRegistration(event: event),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.select((AuthBloc? b) => b?.state.authSession?.key);
+    final client = context.read<DioClient?>();
+    if (session == null || client == null) {
+      return roster?.call(false) ?? const Text('Connexion requise.');
+    }
+    final bloc = context.read<EventDetailsBloc>();
+    return RegistrationPanel(
+      key: ValueKey((session, event)),
+      request: WaitlistApi(client, session, event).call,
+      roster: roster,
+      join: ({pilot, offer}) async {
+        if (bloc.isClosed || bloc.state is EventOperationInProgress) {
+          return false;
+        }
+        final result = bloc.stream.firstWhere(
+          (s) => s is EventOperationSuccess || s is EventOperationFailure,
+        );
+        bloc.add(JoinEvent(pilot: pilot, offer: offer));
+        final success = await result is EventOperationSuccess;
+        if (success && roster == null && context.mounted) {
+          Navigator.pop(context);
+        }
+        return success;
+      },
+    );
+  }
+}
+
+class RegistrationPanel extends StatefulWidget {
+  final WaitRequest request;
+  final JoinSeat join;
+  final Widget Function(bool managed)? roster;
+  const RegistrationPanel({
+    super.key,
+    required this.request,
+    required this.join,
+    this.roster,
+  });
+  @override
+  State<RegistrationPanel> createState() => _RegistrationPanelState();
+}
+
+class _RegistrationPanelState extends State<RegistrationPanel>
+    with WidgetsBindingObserver {
+  WaitStatus? data;
+  bool busy = false;
+  int? pilot;
+  String? error, notice;
+  int revision = 0;
+  Timer? timer;
+  bool active = true;
+  final elapsed = Stopwatch();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    active = state == AppLifecycleState.resumed;
+    timer?.cancel();
+    if (active) _load();
+  }
+
+  void _schedule() {
+    timer?.cancel();
+    if (!active || data?.enabled != true || data!.closed) return;
+    final deadline = data?.mine?.deadline;
+    var delay = 30000;
+    if (deadline != null && error == null) {
+      delay = (deadline - data!.now - elapsed.elapsedMilliseconds + 100).clamp(
+        1000,
+        30000,
+      );
+    }
+    timer = Timer(Duration(milliseconds: delay), () {
+      if (ModalRoute.of(context)?.isCurrent == false) {
+        _schedule();
+      } else {
+        _load(silent: true);
+      }
+    });
+  }
+
+  Future<void> _load({WaitData? change, bool silent = false}) async {
+    if (busy) return;
+    // A user action supersedes a slower background refresh.
+    final request = ++revision;
+    if (!silent) {
+      setState(() {
+        busy = true;
+        error = null;
+        notice = null;
+      });
+    }
+    try {
+      final result = await widget.request(change);
+      if (!mounted || request != revision) return;
+      elapsed
+        ..reset()
+        ..start();
+      setState(() {
+        final previous = data?.mine;
+        if (change == null &&
+            previous != null &&
+            result.mine == null &&
+            !result.joined) {
+          notice = previous.deadline != null && previous.deadline! <= result.now
+              ? 'La proposition a expiré. Votre place a été libérée.'
+              : 'Votre demande n’est plus sur la liste.';
+        }
+        data = result;
+        if (!result.pilots.containsKey(pilot)) pilot = null;
+        error = null;
+      });
+    } catch (e) {
+      if (mounted && request == revision) setState(() => error = waitError(e));
+    } finally {
+      if (mounted && request == revision) {
+        setState(() => busy = false);
+        _schedule();
+      }
+    }
+  }
+
+  Future<void> _join({int? offer}) async {
+    if (busy) return;
+    revision++;
+    setState(() => busy = true);
+    var success = false;
+    try {
+      success = await widget.join(
+        pilot: offer == null ? pilot : null,
+        offer: offer,
+      );
+    } catch (_) {
+      success = false;
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        await _load();
+        if (!success && mounted) {
+          setState(
+            () => error =
+                'Inscription non confirmée. Vérifiez les places disponibles.',
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _selectPilot(WaitStatus status) async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          children: [
+            for (final option in {0: 'Avec ma moto', ...status.pilots}.entries)
+              ListTile(
+                leading: Icon(
+                  option.key == 0
+                      ? Icons.two_wheeler
+                      : Icons.airline_seat_recline_normal,
+                ),
+                title: Text(
+                  option.key == 0 ? option.value : 'Avec ${option.value}',
+                ),
+                subtitle: Text(option.key == 0 ? 'Pilote' : 'Passager'),
+                trailing: option.key == (pilot ?? 0)
+                    ? Icon(
+                        Icons.check_circle,
+                        color: Theme.of(sheet).colorScheme.secondary,
+                      )
+                    : null,
+                onTap: () => Navigator.pop(sheet, option.key),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice != 0 && data?.pilots.containsKey(choice) != true) {
+      setState(
+        () =>
+            error = 'Cette selle n’est plus disponible. Actualisez les places.',
+      );
+      return;
+    }
+    setState(() => pilot = choice == 0 ? null : choice);
+  }
+
+  Future<void> _manage() async {
+    timer?.cancel();
+    final auth = context.read<AuthBloc?>();
+    final session = auth?.state.authSession?.key;
+    final nav = Navigator.of(context), origin = ModalRoute.of(context);
+    final page = WaitManager(initial: data!, request: widget.request);
+    await nav.push<void>(
+      MaterialPageRoute(
+        builder: (_) => auth == null
+            ? page
+            : BlocListener<AuthBloc, AuthState>(
+                bloc: auth,
+                listenWhen: (_, s) => s.authSession?.key != session,
+                listener: (_, _) =>
+                    nav.popUntil((r) => r == origin || r.isFirst),
+                child: page,
+              ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final d = data;
+    final mine = d?.mine;
+    final managed = d == null || d.enabled;
+    final full = d?.full(pilot) == true;
+    final offer = mine?.deadline != null;
+    final tone = offer ? c.copper : c.secondary;
+    final standalone = widget.roster == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        if (!standalone) widget.roster!(managed),
+        if (d == null && busy) const LinearProgressIndicator(),
+        if (notice != null) Text(notice!, style: TextStyle(color: c.tertiary)),
+        if (error != null)
+          TextButton.icon(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+            label: Text(error!),
+          ),
+        if (d != null && (managed || standalone))
+          Material(
+            color: c.primaryContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: tone.withValues(alpha: .38)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        offer
+                            ? Icons.confirmation_number_outlined
+                            : Icons.groups_outlined,
+                        color: tone,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: Duration(
+                            milliseconds:
+                                MediaQuery.disableAnimationsOf(context)
+                                ? 0
+                                : 200,
+                          ),
+                          child: Align(
+                            key: ValueKey((mine?.id, offer, full)),
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              d.closed && d.enabled
+                                  ? 'Inscriptions closes'
+                                  : offer
+                                  ? 'Une place pour vous'
+                                  : mine != null
+                                  ? 'En attente · rang ${mine.position}'
+                                  : d.joined
+                                  ? 'Inscriptions'
+                                  : full
+                                  ? (d.peopleFull
+                                        ? 'Sortie complète'
+                                        : 'Quota de motos atteint')
+                                  : 'Places disponibles',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: busy ? null : _load,
+                        tooltip: 'Actualiser les places',
+                        icon: const Icon(Icons.refresh, size: 20),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    children: [
+                      for (final (icon, value, max, unit) in [
+                        (Icons.person_outline, d.registered, d.people, 'pers.'),
+                        (Icons.two_wheeler, d.motorcycles, d.bikes, 'motos'),
+                      ])
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon, color: c.secondary, size: 19),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '$value${max == null ? '' : ' / $max'} $unit',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                  if (d.held > 0 && !offer)
+                    Text(
+                      d.held == 1
+                          ? '1 place réservée en plus des inscrits'
+                          : '${d.held} places réservées en plus des inscrits',
+                      style: TextStyle(color: c.onPrimaryContainer),
+                    ),
+                  if (mine != null) ...[
+                    Text(
+                      mine.pilot == null
+                          ? 'Avec ma moto'
+                          : 'En passager avec ${mine.pilot}',
+                      style: TextStyle(color: c.onPrimaryContainer),
+                    ),
+                    if (offer) ...[
+                      Text(
+                        'Confirmez avant le ${mine.until}',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: tone,
+                        ),
+                      ),
+                      FilledButton(
+                        onPressed: busy ? null : () => _join(offer: mine.id),
+                        child: const Text('Confirmer ma place'),
+                      ),
+                    ] else
+                      const Text(
+                        'Vous recevrez une proposition dès qu’une place compatible se libère.',
+                      ),
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              if (await confirmWithdrawal(
+                                    context,
+                                    offer
+                                        ? 'Décliner la place ?'
+                                        : 'Quitter la liste ?',
+                                    offer ? 'Décliner' : 'Quitter',
+                                  ) &&
+                                  mounted) {
+                                await _load(
+                                  change: {
+                                    'action': 'withdraw',
+                                    'request': mine.id,
+                                  },
+                                );
+                              }
+                            },
+                      child: Text(offer ? 'Décliner' : 'Quitter la liste'),
+                    ),
+                  ] else if (!d.joined && (!d.closed || !d.enabled)) ...[
+                    if (d.pilots.isNotEmpty) ...[
+                      Text(
+                        pilot == null
+                            ? 'Avec ma moto'
+                            : 'Avec ${d.pilots[pilot]}',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : () => _selectPilot(d),
+                        icon: const Icon(
+                          Icons.airline_seat_recline_normal,
+                          size: 18,
+                        ),
+                        label: Text(
+                          pilot != null
+                              ? 'Changer de place'
+                              : d.pilots.length == 1
+                              ? '1 selle disponible'
+                              : '${d.pilots.length} selles disponibles',
+                        ),
+                      ),
+                    ],
+                    if (full)
+                      Text(
+                        '${d.waiting} en attente · ${d.responseTime} pour confirmer au maximum',
+                        style: TextStyle(color: c.onPrimaryContainer),
+                      ),
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () => full
+                                ? _load(
+                                    change: {
+                                      'action': 'queue',
+                                      'pilot': ?pilot,
+                                    },
+                                  )
+                                : _join(),
+                      child: Text(
+                        full
+                            ? 'Rejoindre la liste d’attente'
+                            : pilot == null
+                            ? 'Rejoindre'
+                            : 'Rejoindre comme passager',
+                      ),
+                    ),
+                  ] else if (d.joined && d.seatOpen && !d.canOfferSeat)
+                    const Text('Une demande est en cours pour votre selle.')
+                  else if (d.joined && d.canOfferSeat && !d.closed && d.enabled)
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Proposer ma selle'),
+                      subtitle: const Text(
+                        'Un membre peut s’inscrire avec vous comme passager.',
+                      ),
+                      value: d.seatOpen,
+                      onChanged: busy
+                          ? null
+                          : (open) =>
+                                _load(change: {'action': 'seat', 'open': open}),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (d?.manager == true && !d!.closed)
+          OutlinedButton.icon(
+            onPressed: busy ? null : _manage,
+            icon: const Icon(Icons.tune),
+            label: Text(
+              d.enabled
+                  ? 'Gérer les inscriptions · ${d.waiting} en attente'
+                  : 'Limiter les inscriptions',
+            ),
+          ),
+      ],
+    );
+  }
+}

@@ -5,6 +5,7 @@
 import 'dart:developer';
 
 import 'package:bloc/bloc.dart';
+import 'package:dio/dio.dart';
 import 'package:hollybike/event/services/participation/event_participation_repository.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/shared/utils/streams/stream_value.dart';
@@ -44,9 +45,8 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
   ) async {
     await emit.forEach<StreamValue<EventDetails?, void>>(
       _eventRepository.eventDetailsStream(eventId),
-      onData:
-          (data) =>
-              EventDetailsState(eventDetails: data.value, status: state.status),
+      onData: (data) =>
+          EventDetailsState(eventDetails: data.value, status: state.status),
     );
   }
 
@@ -124,7 +124,11 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     emit(EventOperationInProgress(state));
 
     try {
-      await _eventRepository.joinEvent(eventId);
+      await _eventRepository.joinEvent(
+        eventId,
+        pilot: event.pilot,
+        offer: event.offer,
+      );
 
       emit(
         EventOperationSuccess(
@@ -133,11 +137,13 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
         ),
       );
     } catch (e) {
-      log('Error while publishing event', error: e);
+      final conflict = e is DioException && e.response?.statusCode == 409;
       emit(
         EventOperationFailure(
           state,
-          errorMessage: 'Impossible de rejoindre l\'évènement',
+          errorMessage: conflict
+              ? 'Cette place n’est plus disponible. Consultez les inscriptions.'
+              : 'Impossible de rejoindre l’évènement',
         ),
       );
     }

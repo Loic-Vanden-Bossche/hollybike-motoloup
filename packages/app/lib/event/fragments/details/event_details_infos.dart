@@ -21,6 +21,7 @@ import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 
 import '../../trip/trip.dart';
+import '../../waitlist/registration.dart';
 import '../../trip/trip_page.dart';
 import '../../group/ride_group.dart';
 import '../../../journey/service/journey_repository.dart';
@@ -150,7 +151,22 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               const SizedBox(height: RideSpacing.section),
               _sectionLabel(context, 'PARTICIPANTS'),
               const SizedBox(height: RideSpacing.gap),
-              _participants(context),
+              if (event.status == EventStatusState.scheduled ||
+                  event.status == EventStatusState.now ||
+                  event.status == EventStatusState.pending &&
+                      eventDetails.isOrganizer)
+                RideRegistration(
+                  key: ValueKey((
+                    event.id,
+                    eventDetails.isParticipating,
+                    eventDetails.previewParticipantsCount,
+                    event.status,
+                  )),
+                  event: event.id,
+                  roster: (managed) => _participants(context, managed: managed),
+                )
+              else
+                _participants(context),
             ],
             if (!finished) ...about,
 
@@ -226,14 +242,16 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
     );
   }
 
-  Widget _participants(BuildContext context) {
+  Widget _participants(BuildContext context, {bool managed = false}) {
     final preview = EventParticipationsPreview(
       event: eventDetails.event,
       previewParticipants: eventDetails.previewParticipants,
       previewParticipantsCount: eventDetails.previewParticipantsCount,
       onTap: _showParticipants,
     );
-    if (!eventDetails.isParticipating && !eventDetails.canJoin) return preview;
+    if (!eventDetails.isParticipating && (managed || !eventDetails.canJoin)) {
+      return preview;
+    }
     final action = EventJoinButton(
       isJoined: eventDetails.isParticipating,
       canJoin: eventDetails.canJoin,

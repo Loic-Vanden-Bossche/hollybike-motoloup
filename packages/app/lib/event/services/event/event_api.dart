@@ -99,8 +99,18 @@ class EventApi {
     await client.dio.patch('/events/$eventId/schedule');
   }
 
-  Future<EventParticipation> joinEvent(int eventId) async {
-    final response = await client.dio.post('/events/$eventId/participations');
+  Future<EventParticipation> joinEvent(
+    int eventId, {
+    int? pilot,
+    int? offer,
+  }) async {
+    final response = await client.dio.post(
+      '/events/$eventId/participations',
+      queryParameters: {
+        'pilot': ?pilot,
+        'offer': ?offer,
+      },
+    );
 
     return EventParticipation.fromJson(response.data);
   }

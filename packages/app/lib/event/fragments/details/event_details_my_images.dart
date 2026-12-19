@@ -19,8 +19,7 @@ import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import '../../../app/app_router.gr.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../ui/widgets/modal/glass_confirmation_dialog.dart';
-import '../../bloc/event_details_bloc/event_details_bloc.dart';
-import '../../bloc/event_details_bloc/event_details_event.dart';
+import '../../waitlist/registration.dart';
 import '../../bloc/event_images_bloc/event_my_images_bloc.dart';
 import '../../bloc/event_images_bloc/event_my_images_event.dart';
 
@@ -125,7 +124,7 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
   }
 
   void _onJoin(BuildContext context) {
-    context.read<EventDetailsBloc>().add(JoinEvent());
+    RideRegistration.fromGallery(context, widget.eventId);
   }
 
   @override
