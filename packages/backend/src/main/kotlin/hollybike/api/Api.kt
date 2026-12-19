@@ -79,6 +79,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	ReportController(this, db, storageService)
 	fuelController(db)
 	rideGroupController(db)
+	rideFilmController(db)
 	roadbookController()
 	JourneyController(this, journeyService, positionService, storageService)
 	UserJourneyController(this, userEventPositionService, storageService)

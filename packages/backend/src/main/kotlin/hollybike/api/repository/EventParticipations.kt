@@ -19,6 +19,15 @@ class EventParticipation(id: EntityID<Int>) : IntEntity(id) {
 	var role by EventParticipations.role.transform({ it.value }, { EEventRole[it] })
 	var isJoined by EventParticipations.isJoined
 	var isImagesPublic by EventParticipations.isImagesPublic
+	var filmPhotos by EventParticipations.filmPhotos
+	var filmTrack by EventParticipations.filmTrack
+	var filmCredit by EventParticipations.filmCredit
+
+	fun clearFilmConsent() {
+		filmPhotos = false
+		filmTrack = false
+		filmCredit = false
+	}
 	var joinedDateTime by EventParticipations.joinedDateTime
 	var leftDateTime by EventParticipations.leftDateTime
 	var journey by UserJourney optionalReferencedOn EventParticipations.journey
@@ -37,6 +46,9 @@ object EventParticipations : IntIdTable("event_participations", "id_participatio
 	val event = reference("event", Events)
 	val role = integer("role")
 	val isImagesPublic = bool("is_images_public").default(true)
+	val filmPhotos = bool("film_photos").default(false)
+	val filmTrack = bool("film_track").default(false)
+	val filmCredit = bool("film_credit").default(false)
 	val isJoined = bool("is_joined").default(true)
 	val joinedDateTime = timestamp("joined_date_time").clientDefault { Clock.System.now() }
 	val leftDateTime = timestamp("left_date_time").nullable()

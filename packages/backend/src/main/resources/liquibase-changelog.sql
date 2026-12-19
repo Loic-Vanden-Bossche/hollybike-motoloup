@@ -691,3 +691,9 @@ CREATE TABLE event_ride_members (
     CHECK ((signal IS NULL) = (reported IS NULL))
 );
 CREATE INDEX event_ride_members_pilot ON event_ride_members (pilot) WHERE pilot IS NOT NULL;
+
+--changeset hollybike:event-film
+ALTER TABLE event_participations
+    ADD COLUMN film_photos BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN film_track BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN film_credit BOOLEAN NOT NULL DEFAULT FALSE;
