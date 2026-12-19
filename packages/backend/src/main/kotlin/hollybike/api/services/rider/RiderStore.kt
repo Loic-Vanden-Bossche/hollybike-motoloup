@@ -102,7 +102,7 @@ internal fun attachRiderBike(sql: Connection, user: Int, id: Int, shape: GeoJson
 }
 
 internal class RiderStore(private val db: Database) {
-    private fun <T> account(user: Int, lock: Boolean = false, block: Connection.() -> T): T = transaction(db) {
+    internal fun <T> account(user: Int, lock: Boolean = false, block: Connection.() -> T): T = transaction(db) {
         val sql = connection.connection as Connection
         val suffix = if (lock) " FOR UPDATE" else ""
         sql.prepareStatement("SELECT id_user FROM users WHERE id_user = ? AND status = ?$suffix").use {

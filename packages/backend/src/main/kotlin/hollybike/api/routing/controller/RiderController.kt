@@ -26,6 +26,25 @@ internal fun Application.riderController(db: Database, fetch: suspend (String) -
                     if (bytes.size > 280000) return@post call.respond(HttpStatusCode.PayloadTooLarge)
                     call.privateBook { store.read(it, Json.decodeFromString<GarageEdit>(bytes.decodeToString())) }
                 }
+                route("maintenance") {
+                    get { call.privateBook { store.maintenance(it, null) } }
+                    get("{bike}") {
+                        call.privateBook { store.maintenance(it, requireNotNull(call.parameters["bike"]).toInt()) }
+                    }
+                    post("{bike}") {
+                        val bytes = call.receiveChannel().readBuffer(5600001L).readByteArray()
+                        if (bytes.size > 5600000) return@post call.respond(HttpStatusCode.PayloadTooLarge)
+                        call.privateBook {
+                            store.maintenance(it, requireNotNull(call.parameters["bike"]).toInt(),
+                                Json.decodeFromString<MaintenanceChange>(bytes.decodeToString()))
+                        }
+                    }
+                    get("{bike}/invoice/{id}") {
+                        call.privateBook {
+                            store.invoice(it, requireNotNull(call.parameters["bike"]).toInt(), requireNotNull(call.parameters["id"]).toInt())
+                        }
+                    }
+                }
                 get("outlines") {
                     val query = call.request.queryParameters["ids"]
                     call.privateBook {
@@ -43,6 +62,8 @@ private suspend inline fun <reified T : Any> ApplicationCall.privateBook(crossin
     val owner = user.id.value
     val result = try {
         withContext(Dispatchers.IO) { load(owner) }
+    } catch (_: StaleMaintenance) {
+        return respond(HttpStatusCode.Conflict)
     } catch (_: RiderDenied) {
         return respond(HttpStatusCode.Forbidden)
     } catch (_: IllegalArgumentException) {
