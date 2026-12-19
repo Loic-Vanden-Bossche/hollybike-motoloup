@@ -26,6 +26,7 @@ private const val NAV_INTENT_CHANNEL = "com.hollybike/nav_intent"
 
 class MainActivity : FlutterActivity() {
 	private val channel = "com.hollybike/fgs_control"
+	private val filmEncoder by lazy { FilmEncoder(cacheDir) }
 	private val mediaPickerChannel = "com.hollybike/media_picker"
 	private val singleMediaPickerRequestCode = 1101
 	private val multipleMediaPickerRequestCode = 1102
@@ -80,10 +81,16 @@ class MainActivity : FlutterActivity() {
 			}
 	}
 
+	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		filmEncoder.dispose()
+		super.cleanUpFlutterEngine(flutterEngine)
+	}
+
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
 		flutterEngine.plugins.add(SessionStoreLock())
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
+		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
 
 		// Flutter calls getPendingNavEventId once on startup to handle cold-start

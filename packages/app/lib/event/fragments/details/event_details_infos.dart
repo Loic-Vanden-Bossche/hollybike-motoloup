@@ -13,6 +13,7 @@ import 'package:hollybike/event/widgets/journey/timeline/journey_timeline.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 
 import '../../../app/app_router.gr.dart';
+import '../../../journey/film/film_screen.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
@@ -109,9 +110,14 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             EventStatusFeed(eventDetails: eventDetails),
-            if (hasSummary) ...[
-              if (!finished || eventDetails.canFinishRecording)
+            if (finished && eventDetails.isParticipating) ...[
+              if (eventDetails.canFinishRecording)
                 const SizedBox(height: RideSpacing.gap),
+              RideFilmLink(event: event.id),
+              const SizedBox(height: RideSpacing.gap),
+            ],
+            if (hasSummary) ...[
+              if (!finished) const SizedBox(height: RideSpacing.gap),
               EventSummaryCard(
                 details: eventDetails,
                 onParticipants: _showParticipants,
