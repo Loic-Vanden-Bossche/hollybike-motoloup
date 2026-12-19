@@ -321,11 +321,13 @@ object EkfJourney {
 			val sigmaPos = max(1.0, s.accuracyM) // clamp
 			val rPos2 = sigmaPos * sigmaPos
 
-			val useSpeed = (s.speedMps != null && s.speedMps.isFinite() && s.speedMps >= 0.0)
+			// At rest the speed norm has no direction. Including it in the gate would
+			// reject every position when recording begins on an already moving bike.
+			val v = hypot(xPred.vx, xPred.vy)
+			val useSpeed = v > 1e-6 && s.speedMps != null && s.speedMps.isFinite() && s.speedMps >= 0.0
 			val m = if (useSpeed) 3 else 2
 
 			// h(x)
-			val v = hypot(xPred.vx, xPred.vy)
 			val h = if (useSpeed) doubleArrayOf(xPred.x, xPred.y, v) else doubleArrayOf(xPred.x, xPred.y)
 
 			val z = if (useSpeed) doubleArrayOf(zx, zy, s.speedMps) else doubleArrayOf(zx, zy)
@@ -339,10 +341,8 @@ object EkfJourney {
 
 			if (useSpeed) {
 				// speed = sqrt(vx^2 + vy^2)
-				val eps = 1e-6
-				val denom = max(eps, v)
-				hJacobian[2][2] = xPred.vx / denom
-				hJacobian[2][3] = xPred.vy / denom
+				hJacobian[2][2] = xPred.vx / v
+				hJacobian[2][3] = xPred.vy / v
 			}
 
 			// R

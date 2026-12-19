@@ -116,7 +116,6 @@ class EventParticipationController(
 					participations.map {
 						TEventParticipation(
 							it,
-							userEventPositionService.getIsBetterThanForUserJourney(it.journey),
 							userEventPositionService.getParticipationStepJourneys(it)
 						)
 					},
@@ -148,7 +147,6 @@ class EventParticipationController(
 				call.respond(
 					TEventParticipation(
 						it,
-						userEventPositionService.getIsBetterThanForUserJourney(it.journey),
 						userEventPositionService.getParticipationStepJourneys(it)
 					)
 				)
@@ -168,7 +166,6 @@ class EventParticipationController(
 					HttpStatusCode.Created,
 					TEventParticipation(
 						it,
-						userEventPositionService.getIsBetterThanForUserJourney(it.journey),
 						userEventPositionService.getParticipationStepJourneys(it)
 					)
 				)
@@ -204,7 +201,6 @@ class EventParticipationController(
 						participations.map {
 							TEventParticipation(
 								it,
-								userEventPositionService.getIsBetterThanForUserJourney(it.journey),
 								userEventPositionService.getParticipationStepJourneys(it)
 							)
 						}
@@ -237,7 +233,6 @@ class EventParticipationController(
 						HttpStatusCode.OK,
 						TEventParticipation(
 							it,
-							userEventPositionService.getIsBetterThanForUserJourney(it.journey),
 							userEventPositionService.getParticipationStepJourneys(it)
 						)
 					)
@@ -259,7 +254,6 @@ class EventParticipationController(
 						HttpStatusCode.OK,
 						TEventParticipation(
 							it,
-							userEventPositionService.getIsBetterThanForUserJourney(it.journey),
 							userEventPositionService.getParticipationStepJourneys(it)
 						)
 					)

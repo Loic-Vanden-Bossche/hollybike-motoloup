@@ -133,21 +133,21 @@ Position is always measured; speed is optionally measured.
 Per sample:
 - position valid iff latitude/longitude finite and within bounds
 - accuracy valid iff finite (0 or negative are accepted and clamped later)
-- speed used iff finite and $\ge 0$
+- speed enters the EKF update only when finite and nonnegative and the predicted velocity norm exceeds $10^{-6}$ m/s. At startup the speed Jacobian has no direction. The position-only update lets the filter initialize even when recording begins in motion.
 
 If position or accuracy is invalid, measurement update is skipped for that sample:
 $\hat x_k = \hat x_k^-$, $P_k=P_k^-$.
 
 ### 4.2 Observation function
 
-If speed unavailable (dimension $m=2$):
+The position-only model has dimension $m=2$.
 
 $$
 \mathbf{z}_k = [x_{gps},y_{gps}]^T,
 \quad
 \mathbf{h}(\mathbf{x}) = [x,y]^T
 $$
-If speed available (dimension $m=3$):
+The model including speed has dimension $m=3$.
 
 $$
 \mathbf{z}_k = [x_{gps},y_{gps},v_{gps}]^T,
@@ -173,7 +173,7 @@ $$
 0&1&0&0
 \end{bmatrix}
 $$
-For $m=3$, third row uses $v=\sqrt{v_x^2+v_y^2}$, $\epsilon=10^{-6}$, $d=\max(\epsilon,v)$:
+For $m=3$, the third row uses $d=\sqrt{v_x^2+v_y^2}>10^{-6}$.
 
 $$
 \left[0,0,\frac{v_x}{d},\frac{v_y}{d}\right]
@@ -410,4 +410,12 @@ Let $N$ be sample count.
 
 Overall: linear in sample count, with small constant factors.
 
+## 13. Motorcycle ride debrief
 
+The API saves a compact profile with each completed journey, including offline imports. For older files, opening the debrief computes and caches profiles on demand, prioritizing the current recording and the viewer. Each request attempts up to 16 missing profiles within a four-second storage budget. The original recording stays unchanged.
+
+- The backend samples the smoothed line every 20 m. It groups consecutive heading changes of at least 5° in one direction, closing the bend on a reversal or 40 m of straight road. A cumulative change of 35° counts as a bend. A change of 135° also counts as a hairpin. Roundabouts can contribute. These are geometry estimates.
+- The profile bins bends into 12 equal-distance sections. It omits bend metrics below 200 m of usable data, 75% distance coverage or one usable heading per 32 m on average. Jumps over 100 m break the line, except for samples at most six seconds apart covering up to 150 m.
+- Speeds below 1.5 m/s count as stationary. A continuous minute at rest counts as one pause. Intervals over 30 s, implausible jumps over 85 m/s or positions with reported accuracy worse than 35 m interrupt the analysis. Missing timestamps disable the time breakdown.
+- The authenticated endpoint `GET /api/user-journeys/{id}/debrief` returns the selected summary first. Comparison requires active membership of the same club and participation in the same event. Only completed recordings still linked to that exact step qualify. A detached recording is available to its owner alone.
+- Flutter computes the median independently for each metric across the other participants who have that measurement. It preserves zeroes and shows partial sample counts. The difference uses the displayed precision of the two values. Speed and acceleration are excluded from comparisons.

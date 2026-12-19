@@ -10,6 +10,8 @@ import hollybike.api.json
 import hollybike.api.repository.*
 import hollybike.api.services.storage.StorageService
 import hollybike.api.services.rider.attachRiderBike
+import hollybike.api.services.journey.roadProfile
+import hollybike.api.services.journey.saveProfile
 import hollybike.api.types.event.participation.TEventCallerParticipationStepJourney
 import hollybike.api.types.event.participation.TUserJourney
 import hollybike.api.types.journey.*
@@ -265,7 +267,6 @@ class UserEventPositionService(
 				journey = journey?.let {
 					TUserJourney(
 						it,
-						getIsBetterThanForUserJourneyInTransaction(it),
 						step.event.name,
 						step.name,
 						step.event.id.value,
@@ -294,7 +295,6 @@ class UserEventPositionService(
 				journey = completed[step.id.value]?.journey?.let {
 					TUserJourney(
 						it,
-						getIsBetterThanForUserJourneyInTransaction(it),
 						step.event.name,
 						step.name,
 						step.event.id.value,
@@ -311,7 +311,6 @@ class UserEventPositionService(
 		val step = journey.eventJourneyStep?.takeIf { it.event.id == event?.id }
 		TUserJourney(
 			journey,
-			getIsBetterThanForUserJourneyInTransaction(journey),
 			event?.name,
 			step?.name,
 			event?.id?.value,
@@ -345,93 +344,6 @@ class UserEventPositionService(
 			.selectAll().where { UsersJourneys.user eq userId }
 			.applyParam(searchParams, pagination = false)
 			.count()
-	}
-
-	private fun calculatePercentage(value: Double, otherValues: List<Double>): Double {
-		val countBetter = otherValues.count { it <= value }
-		return (countBetter.toDouble() / otherValues.size.toDouble()) * 100
-	}
-
-	private fun getValueForKey(journey: UserJourney, key: String): Double? {
-		return when (key) {
-			"max_speed" -> journey.maxSpeed
-			"avg_speed" -> journey.avgSpeed
-			"min_elevation" -> journey.minElevation
-			"max_elevation" -> journey.maxElevation
-			"total_elevation_gain" -> journey.totalElevationGain
-			"total_elevation_loss" -> journey.totalElevationLoss
-			"avg_g_force" -> journey.avgGForce
-			"max_g_force" -> journey.maxGForce
-			else -> null
-		}
-	}
-
-	fun getIsBetterThanForUserJourney(userJourney: UserJourney?): Map<String, Double>? = transaction(db) {
-		getIsBetterThanForUserJourneyInTransaction(userJourney)
-	}
-
-	private fun getIsBetterThanForUserJourneyInTransaction(userJourney: UserJourney?): Map<String, Double>? {
-		if (userJourney == null) {
-			return null
-		}
-
-		val event = userJourney.event ?: return null
-		val step = userJourney.eventJourneyStep
-		val othersJourneys = if (step != null) {
-			if (step.event.id.value != event.id.value) {
-				return null
-			}
-
-			EventParticipationStepJourney.find {
-				EventParticipationStepJourneys.step eq step.id
-			}.mapNotNull { row ->
-				if (!row.participation.isJoined) return@mapNotNull null
-				val otherJourney = row.journey
-				if (otherJourney.id.value == userJourney.id.value) return@mapNotNull null
-				val otherEvent = otherJourney.event
-				val otherStep = otherJourney.eventJourneyStep
-				if (otherEvent?.id?.value != event.id.value || otherStep?.id?.value != step.id.value) {
-					return@mapNotNull null
-				}
-				otherJourney
-			}
-		} else {
-			EventParticipation.find {
-				(EventParticipations.event eq event.id) and (EventParticipations.isJoined eq true)
-			}.mapNotNull { participation ->
-				val otherJourney = participation.journey ?: return@mapNotNull null
-				if (otherJourney.id.value == userJourney.id.value) return@mapNotNull null
-				if (otherJourney.event?.id?.value != event.id.value) return@mapNotNull null
-				if (otherJourney.eventJourneyStep != null) return@mapNotNull null
-				otherJourney
-			}
-		}
-
-		if (othersJourneys.isEmpty()) {
-			return emptyMap()
-		}
-
-		val hasBest = mutableMapOf<String, Double>()
-
-		val valueMapping = mapOf(
-			"max_speed" to userJourney.maxSpeed,
-			"avg_speed" to userJourney.avgSpeed,
-			"min_elevation" to userJourney.minElevation,
-			"max_elevation" to userJourney.maxElevation,
-			"total_elevation_gain" to userJourney.totalElevationGain,
-			"total_elevation_loss" to userJourney.totalElevationLoss,
-			"avg_g_force" to userJourney.avgGForce,
-			"max_g_force" to userJourney.maxGForce
-		)
-
-		for ((key, value) in valueMapping) {
-			value ?: continue
-
-			val otherValues = othersJourneys.mapNotNull { getValueForKey(it, key) }
-			hasBest[key] = calculatePercentage(value, otherValues)
-		}
-
-		return hasBest
 	}
 
 	private data class FilteringArtifacts(
@@ -834,6 +746,7 @@ class UserEventPositionService(
 					event.name
 				}
 			}.apply {
+				computed.geoJson.roadProfile()?.let { sql.saveProfile(id.value, file, it) }
 				attachRiderBike(sql, user.id.value, this.id.value, computed.geoJson, recording?.bike)
 				if (recording != null) {
 					sql.prepareStatement("UPDATE users_journeys SET offline_digest=? WHERE id_user_journey=?").use {

@@ -20,14 +20,13 @@ data class TEventParticipation(
 ) {
 	constructor(
 		entity: EventParticipation,
-		isBetterThan: Map<String, Double>?,
 		stepJourneys: List<TEventCallerParticipationStepJourney> = emptyList()
 	) : this(
 		user = TUserPartial(entity.user),
 		role = entity.role,
 		isImagesPublic = entity.isImagesPublic,
 		joinedDateTime = entity.joinedDateTime,
-		journey = entity.journey?.let { TUserJourney(it, isBetterThan) },
+		journey = entity.journey?.let { TUserJourney(it) },
 		stepJourneys = stepJourneys
 	)
 }

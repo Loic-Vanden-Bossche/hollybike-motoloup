@@ -827,3 +827,7 @@ CREATE TABLE ride_poll_answers (
     answer TEXT NOT NULL,
     PRIMARY KEY (poll, member)
 );
+
+--changeset hollybike:ride-debrief
+ALTER TABLE users_journeys ADD COLUMN road_profile TEXT;
+CREATE INDEX users_journeys_comparison ON users_journeys(event, event_journey_step) WHERE event IS NOT NULL;

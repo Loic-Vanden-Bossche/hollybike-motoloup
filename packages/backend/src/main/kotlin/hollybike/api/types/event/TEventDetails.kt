@@ -38,14 +38,12 @@ data class TEventDetails(
 		callerStepJourneys: List<TEventCallerParticipationStepJourney>?,
 		participants: List<EventParticipation>,
 		participantsCount: Long,
-		expenses: List<Expense>?,
-		isBetterThan: Map<String, Double>?
+		expenses: List<Expense>?
 	) : this(
 		event = TEvent(event, expenses != null),
 		callerParticipation = callerParticipation?.let {
 			TEventCallerParticipation(
 				it,
-				isBetterThan,
 				callerStepJourneys ?: emptyList(),
 				journeySteps.firstOrNull { step -> step.isCurrent }?.id?.value
 			)
@@ -53,7 +51,7 @@ data class TEventDetails(
 		journeySteps = journeySteps.map { TEventJourneyStep(it) },
 		currentStepId = journeySteps.firstOrNull { it.isCurrent }?.id?.value,
 		currentJourney = journeySteps.firstOrNull { it.isCurrent }?.journey?.let { TJourneyPartial(it) },
-		previewParticipants = participants.map { TEventParticipation(it, emptyMap()) },
+		previewParticipants = participants.map { TEventParticipation(it) },
 		previewParticipantsCount = participantsCount,
 		expenses = expenses?.map { TExpense(it) },
 		totalExpense = expenses?.sumOf { it.amount.toLong() }

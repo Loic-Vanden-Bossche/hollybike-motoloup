@@ -8,6 +8,8 @@ import hollybike.api.plugins.user
 import hollybike.api.repository.userJourneyMapper
 import hollybike.api.routing.resources.UserJourneys
 import hollybike.api.services.UserEventPositionService
+import hollybike.api.services.journey.JourneyDebrief
+import org.jetbrains.exposed.v1.jdbc.Database
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.lists.TLists
 import hollybike.api.utils.search.getMapperData
@@ -26,8 +28,11 @@ import nl.adaptivity.xmlutil.serialization.XML
 class UserJourneyController(
 	application: Application,
 	private val userEventPositionService: UserEventPositionService,
-	private val storageService: StorageService
+	private val storageService: StorageService,
+	db: Database
 ) {
+	private val debrief = JourneyDebrief(db, storageService::retrieve)
+
 	init {
 		application.routing {
 			authenticate {
@@ -38,6 +43,11 @@ class UserJourneyController(
 				getUserJourney()
 				deleteUserJourney()
 				getUserJourneyFile()
+				get<UserJourneys.Id.Debrief> { request ->
+					call.response.headers.append(HttpHeaders.CacheControl, "private, no-store")
+					val rows = debrief.read(call.user.id.value, request.parent.id)
+					if (rows.isEmpty()) call.respond(HttpStatusCode.NotFound) else call.respond(rows)
+				}
 			}
 		}
 	}

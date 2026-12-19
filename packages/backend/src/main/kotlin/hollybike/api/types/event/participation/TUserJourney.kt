@@ -49,7 +49,6 @@ data class TUserJourney(
 ) {
 	constructor(
 		journey: UserJourney,
-		isBetterThan: Map<String, Double>?,
 		eventName: String? = null,
 		stepName: String? = null,
 		eventId: Int? = null,
@@ -71,7 +70,7 @@ data class TUserJourney(
 		journey.createdAt,
 		eventName,
 		stepName,
-		isBetterThan,
+		null, // Older clients accept a nullable score.
 		eventId,
 		stepId
 	)

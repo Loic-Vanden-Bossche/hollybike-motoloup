@@ -20,7 +20,6 @@ data class TEventCallerParticipation(
 ) {
 	constructor(
 		entity: EventParticipation,
-		isBetterThan: Map<String, Double>?,
 		stepJourneys: List<TEventCallerParticipationStepJourney> = emptyList(),
 		currentStepId: Int? = null
 	) : this(
@@ -31,7 +30,7 @@ data class TEventCallerParticipation(
 		journey = if (stepJourneys.isNotEmpty()) {
 			stepJourneys.firstOrNull { it.stepId == currentStepId }?.journey
 		} else {
-			entity.journey?.let { TUserJourney(it, isBetterThan) }
+			entity.journey?.let { TUserJourney(it) }
 		},
 		hasRecordedPositions = if (stepJourneys.isNotEmpty()) {
 			stepJourneys.firstOrNull { it.stepId == currentStepId }?.hasRecordedPositions == true

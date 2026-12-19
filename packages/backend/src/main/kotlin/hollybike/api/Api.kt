@@ -88,7 +88,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	pollController(db, eventService)
 	waitlistController(db, notificationService, !isTestEnv)
 	JourneyController(this, journeyService, positionService, storageService)
-	UserJourneyController(this, userEventPositionService, storageService)
+	UserJourneyController(this, userEventPositionService, storageService, db)
 	ProfileController(this, profileService)
 	WebSocketController(this, authVerifier, userEventPositionService)
 	NotificationController(this, notificationService)

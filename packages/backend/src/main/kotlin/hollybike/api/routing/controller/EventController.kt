@@ -163,10 +163,7 @@ class EventController(
 							callerStepJourneys,
 							participants,
 							participantsCount,
-							eventExpenses,
-							userEventPositionService.getIsBetterThanForUserJourney(
-								callerParticipation?.journey
-							)
+							eventExpenses
 						)
 					)
 				}.onFailure {
@@ -501,10 +498,7 @@ class EventController(
 			}
 
 			call.respond(
-				TUserJourney(
-					journey,
-					userEventPositionService.getIsBetterThanForUserJourney(journey)
-				)
+				TUserJourney(journey)
 			)
 		}
 	}

@@ -13,6 +13,9 @@ class UserJourneys(val api: API = API()) {
 
 	@Resource("/{id}")
 	class Id(val userJourneys: UserJourneys = UserJourneys(), val id: Int) {
+		@Resource("/debrief")
+		class Debrief(val parent: Id)
+
 		@Resource("/file")
 		class File(val file: Id)
 	}
