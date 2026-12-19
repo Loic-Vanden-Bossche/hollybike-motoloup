@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>HollyBike · Météo sur l’itinéraire</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <link rel="stylesheet" href="weather.css" />
+    <script src="maplibre-gl.js"></script>
+    <script src="cartography.js"></script>
+    <script src="fuel_plan.js"></script>
+    <script src="weather_plan.js"></script>
+  </head>
+  <body>
+    <main>
+      <section id="scene" aria-label="Carte du parcours">
+        <div id="map"></div>
+        <svg id="sketch" aria-hidden="true" hidden></svg>
+        <div id="pins"></div>
+        <div id="cursor" hidden></div>
+        <header>
+          <button id="back" class="circle" aria-label="Retour à la sortie" data-icon="back"></button>
+          <div><h1>Météo du parcours</h1><p id="subtitle"></p></div>
+          <button id="fit" class="circle" aria-label="Recentrer la carte" data-icon="fit"></button>
+        </header>
+        <div class="legend"><i></i> &lt; 50 % <i></i> ≥ 50 % de précipitations</div>
+      </section>
+      <section id="sheet" aria-label="Prévisions de passage">
+        <div id="reading">
+          <div class="location">
+            <div class="eyebrow"><span id="role"></span> · <span id="km"></span></div>
+            <h2 id="place"></h2>
+            <div id="summary"></div>
+          </div>
+          <div id="sky"></div><strong id="degrees"></strong>
+        </div>
+        <div id="metrics">
+          <span><i data-icon="drop"></i><b id="risk"></b></span>
+          <span><i data-icon="rainfall"></i><b id="rain"></b></span>
+          <span><i data-icon="wind"></i><b id="wind"></b></span>
+        </div>
+        <div class="controls">
+          <button id="play" class="circle" aria-label="Lire la journée"></button>
+          <div class="timeline">
+            <div class="times"><span id="from"></span><strong id="clock"></strong><span id="to"></span></div>
+            <input id="scrub" type="range" min="0" step="1" value="0" aria-label="Heure de passage" />
+          </div>
+        </div>
+        <div id="stops" role="group" aria-label="Points de passage"></div>
+        <button id="compare" aria-haspopup="dialog">
+          <i data-icon="schedule"></i>
+          <span><b id="suggestion"></b><small id="benefit"></small></span>
+          <i data-icon="next"></i>
+        </button>
+      </section>
+      <footer><a href="https://open-meteo.com/">Open-Meteo</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Mapzen</footer>
+      <dialog aria-labelledby="dialog-title">
+        <div class="heading"><h2 id="dialog-title">Comparer les départs</h2><button class="circle" id="close" data-icon="close" aria-label="Fermer"></button></div>
+        <p id="method"></p>
+        <div id="choices"></div>
+        <p>Risque moyen de précipitations pondéré par le temps passé sur chaque portion. Cette simulation ne modifie pas l’horaire de la sortie.</p>
+      </dialog>
+    </main>
+    <script src="weather.js"></script>
+  </body>
+</html>

@@ -157,7 +157,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
             // ── MÉTÉO ────────────────────────────────────────────
             if (!finished &&
                 event.status != EventStatusState.canceled &&
-                eventDetails.journey?.destination != null) ...[
+                WeatherForecastCard.canShow(eventDetails)) ...[
               const SizedBox(height: RideSpacing.section),
               _sectionLabel(context, 'MÉTÉO'),
               const SizedBox(height: RideSpacing.gap),

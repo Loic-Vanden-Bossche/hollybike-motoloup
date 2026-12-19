@@ -5,6 +5,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:intl/intl.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/weather/services/route_weather.dart';
+import 'package:hollybike/weather/widgets/route_weather_screen.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card_content.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_empty_card.dart';
 
@@ -13,11 +16,15 @@ class WeatherForecastCard extends StatelessWidget {
 
   const WeatherForecastCard({super.key, required this.eventDetails});
 
+  static bool canShow(EventDetails details) =>
+      details.journey?.destination != null ||
+      (RideMap.supported && RouteWeather.available(details));
+
   @override
   Widget build(BuildContext context) {
     final destination = eventDetails.journey?.destination;
 
-    if (destination == null) {
+    if (!canShow(eventDetails)) {
       return const SizedBox.shrink();
     }
 
@@ -30,11 +37,19 @@ class WeatherForecastCard extends StatelessWidget {
         message: 'Prévisions disponibles à partir du $date.',
       );
     }
-    return WeatherForecastCardContent(
-      key: ValueKey((destination, start, event.endDate)),
-      destination: destination,
-      startDate: start,
-      endDate: event.endDate?.toLocal(),
+    return Column(
+      spacing: 10,
+      children: [
+        if (destination != null)
+          WeatherForecastCardContent(
+            key: ValueKey((destination, start, event.endDate)),
+            destination: destination,
+            startDate: start,
+            endDate: event.endDate?.toLocal(),
+          ),
+        if (RideMap.supported && RouteWeather.available(eventDetails))
+          RouteWeatherButton(details: eventDetails),
+      ],
     );
   }
 }
