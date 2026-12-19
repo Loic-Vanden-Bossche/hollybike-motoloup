@@ -22,6 +22,7 @@ import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.resources.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.slf4j.event.Level
@@ -60,7 +61,8 @@ fun Application.api(storageService: StorageService, db: Database) {
 	val eventParticipationService = EventParticipationService(db, eventService, notificationService)
 	val imageMetadataService = ImageMetadataService()
 	val eventImageService = EventImageService(db, eventService, storageService, imageMetadataService, positionService)
-	val journeyService = JourneyService(db, associationService, storageService)
+	val journeyService = JourneyService(db, associationService, storageService, enableMaps = !isTestEnv)
+	if (!isTestEnv) launch(Dispatchers.IO) { journeyService.refreshOldPreviews() }
 	val profileService = ProfileService(db)
 	val userEventPositionService = UserEventPositionService(db, CoroutineScope(Dispatchers.Default), storageService)
 	val expenseService = ExpenseService(db, eventService, storageService)

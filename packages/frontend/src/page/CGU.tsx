@@ -93,7 +93,7 @@ const sections: PolicySection[] = [
 		id: "tiers",
 		title: "9. Prestataires et services tiers",
 		paragraphs: [
-			"Pour afficher les cartes, HollyBike demande les fonds de carte à OpenFreeMap et les données de relief à Amazon S3 (Mapzen). Ces requêtes transmettent l’adresse IP et les zones géographiques affichées. Le serveur HollyBike dessine les miniatures des trajets localement.",
+			"Pour afficher les cartes, HollyBike demande les fonds de carte à OpenFreeMap et les données de relief à Amazon S3 (Mapzen). Ces requêtes transmettent l’adresse IP et les zones géographiques affichées. Pour les miniatures, le serveur HollyBike demande les tuiles de la zone du trajet aux mêmes services, puis dessine le tracé localement. Il ne leur transmet ni le fichier du trajet ni les positions GPS individuelles.",
 			"Firebase Cloud Messaging (Google) permet de recevoir les notifications sur les serveurs qui proposent ce service. L’application transmet au serveur un identifiant d’installation Firebase et un identifiant d’appareil pour acheminer les notifications.",
 			"Le lecteur de QR codes utilise les services Google Play. Vous pouvez aussi coller le lien d’invitation.",
 			"Nominatim (OpenStreetMap) : utilisé côté serveur pour le reverse geocoding (conversion coordonnées → adresse).",

@@ -65,11 +65,16 @@ class JourneyPreviewCardContent extends StatelessWidget {
         // ── Right: journey preview image ──────────────────────────────
         Expanded(
           flex: 3,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: JourneyImage(
-              imageKey: existingJourney.previewImageKey,
-              imageUrl: existingJourney.previewImage,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: JourneyImage.aspectRatio,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: JourneyImage(
+                  imageKey: existingJourney.previewImageKey,
+                  imageUrl: existingJourney.previewImage,
+                ),
+              ),
             ),
           ),
         ),

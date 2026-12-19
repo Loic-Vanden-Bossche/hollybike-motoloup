@@ -72,20 +72,10 @@ class TimelineCurrentStepBodyCard extends StatelessWidget {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
                           child: AspectRatio(
-                            aspectRatio: 1.66,
-                            child: LayoutBuilder(
-                              builder: (context, constraints) => OverflowBox(
-                                maxHeight: constraints.maxHeight + 25,
-                                alignment: Alignment.topCenter,
-                                child: SizedBox(
-                                  width: constraints.maxWidth,
-                                  height: constraints.maxHeight + 25,
-                                  child: JourneyImage(
-                                    imageKey: step.journey.previewImageKey,
-                                    imageUrl: step.journey.previewImage,
-                                  ),
-                                ),
-                              ),
+                            aspectRatio: JourneyImage.aspectRatio,
+                            child: JourneyImage(
+                              imageKey: step.journey.previewImageKey,
+                              imageUrl: step.journey.previewImage,
                             ),
                           ),
                         ),

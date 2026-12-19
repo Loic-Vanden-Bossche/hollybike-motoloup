@@ -46,7 +46,7 @@ class JourneyModal extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: AspectRatio(
-                aspectRatio: 5 / 3,
+                aspectRatio: JourneyImage.aspectRatio,
                 child: JourneyImage(
                   imageKey: journey.previewImageKey,
                   imageUrl: journey.previewImage,

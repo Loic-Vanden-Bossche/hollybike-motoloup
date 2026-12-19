@@ -3,6 +3,8 @@ import 'package:hollybike/shared/widgets/loading_placeholders/gradient_loading_p
 import 'package:material_ui/material_ui.dart';
 
 class JourneyImage extends StatelessWidget {
+  static const aspectRatio = 5 / 3;
+
   final String? imageKey;
   final String? imageUrl;
 
@@ -18,7 +20,8 @@ class JourneyImage extends StatelessWidget {
     return CachedNetworkImage(
       cacheKey: imageKey,
       imageUrl: url,
-      fit: BoxFit.cover,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.medium,
       fadeInDuration: duration,
       fadeOutDuration: duration,
       placeholder: (_, _) => const GradientLoadingPlaceholder(),

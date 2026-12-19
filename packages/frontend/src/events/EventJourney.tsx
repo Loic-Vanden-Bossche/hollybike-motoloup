@@ -141,9 +141,24 @@ export function EventJourney({
 					<h3 className={"font-semibold"}>{ step.position }. { step.name || step.journey.name }
 						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
 					</h3>
-					{ step.journey.preview_image && <img className={"w-full max-h-64 object-contain rounded-xl"} src={step.journey.preview_image} alt={step.journey.name}/> }
-					<p>{ step.journey.name } · { step.journey.totalDistance == null ? "Distance indisponible" : `${(step.journey.totalDistance / 1000).toFixed(1) } km` }
-						{ step.journey.totalElevationGain != null && ` · D+ ${Math.round(step.journey.totalElevationGain)} m` }
+					{ step.journey.preview_image && <img
+						className={"mx-auto w-full max-w-[26.67rem] aspect-[5/3] rounded-xl object-contain"}
+						loading="lazy"
+						decoding="async"
+						width={1000}
+						height={600}
+						src={step.journey.preview_image}
+						alt={`Carte du trajet ${step.journey.name}`}
+					/> }
+					<p className={"flex flex-wrap items-baseline gap-x-2 gap-y-1"}>
+						<span className={"break-words min-w-0"}>{ step.journey.name }</span>
+						<span className={"whitespace-nowrap font-semibold text-teal"}>
+							{ step.journey.totalDistance == null ?
+								"Distance indisponible" :
+								`${(step.journey.totalDistance / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) } km` }
+						</span>
+						{ step.journey.totalElevationGain != null &&
+							<span className={"whitespace-nowrap"}>D+ { Math.round(step.journey.totalElevationGain) } m</span> }
 					</p>
 					{ editable &&
 						<div className={"flex gap-2 flex-wrap"}>

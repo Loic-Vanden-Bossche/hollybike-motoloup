@@ -47,7 +47,7 @@ class JourneyLibraryCard extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final map = AspectRatio(
-                    aspectRatio: 5 / 3,
+                    aspectRatio: JourneyImage.aspectRatio,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: JourneyImage(

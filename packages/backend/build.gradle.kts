@@ -114,6 +114,8 @@ dependencies {
 	implementation("aws.sdk.kotlin:s3:$awsSdkKotlinVersion")
 
 	implementation("com.squareup.okhttp3:okhttp:5.5.1")
+	implementation("com.google.protobuf:protobuf-java:4.33.6")
+	implementation("ar.com.hjg:pngj:2.1.0")
 	implementation("commons-net:commons-net:3.13.0")
 
 	implementation("org.apache.commons:commons-imaging:1.0.0-alpha6")

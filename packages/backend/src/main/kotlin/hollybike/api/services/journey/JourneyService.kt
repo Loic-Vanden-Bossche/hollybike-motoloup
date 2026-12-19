@@ -17,22 +17,27 @@ import hollybike.api.utils.search.SearchParam
 import hollybike.api.utils.search.applyParam
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.dao.load
 import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.core.innerJoin
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
-import java.util.*
+import org.slf4j.LoggerFactory
 
 class JourneyService(
 	private val db: Database,
 	private val associationService: AssociationService,
 	private val storageService: StorageService,
+	enableMaps: Boolean = true,
 ) {
+	private val log = LoggerFactory.getLogger(JourneyService::class.java)
+	private val thumbnails = JourneyThumbnails(db, storageService, if (enableMaps) PreviewMapSource() else null)
+
+	internal suspend fun refreshOldPreviews() = thumbnails.refreshOldPreviews()
+
 	private fun authorizeGet(caller: User, target: Journey): Boolean = when (caller.scope) {
 		EUserScope.Root -> true
 		EUserScope.Admin -> caller.association.id == target.association.id
@@ -126,41 +131,40 @@ class JourneyService(
 
 		val path = "j/${journey.id}/f"
 
-		storageService.store(geoJson.toJson().toByteArray(), path, fileContentType)
+		val image = try {
+			thumbnails.store(journey.id.value, geoJson, allowFallback = true)
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			log.warn("Cannot save journey preview ({})", e.javaClass.simpleName)
+			null
+		}
 
-		transaction(db) {
+		// Avoid exposing a new GPX under the old path while we wait for the basemap.
+		storageService.store(geoJson.toJson().toByteArray(), path, fileContentType)
+		val previous = transaction(db) {
+			val old = Journeys.select(Journeys.previewImage).where { Journeys.id eq journey.id }
+				.forUpdate().single()[Journeys.previewImage]
 			journey.file = path
+			journey.previewImage = image
 			journey.totalDistance = geoJson.totalDistance.toInt()
 			journey.minElevation = geoJson.minMaxAltitude?.first?.round(2)
 			journey.maxElevation = geoJson.minMaxAltitude?.second?.round(2)
 			journey.totalElevationGain = geoJson.totalHeightDifference.first.round(2)
 			journey.totalElevationLoss = geoJson.totalHeightDifference.second.round(2)
+			old
 		}
-
-		addPreviewImage(geoJson, journey).onFailure {
-			println("Failed to add preview image: $it")
+		if (previous != null) {
+			try {
+				storageService.delete(previous)
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				log.warn("Cannot remove replaced journey preview ({})", e.javaClass.simpleName)
+			}
 		}
 
 		return Result.success(path)
-	}
-
-	private suspend fun addPreviewImage(geoJson: GeoJson, journey: Journey): Result<Unit> {
-		try {
-			val imageBytes = withContext(Dispatchers.Default) { JourneyPreview.render(geoJson) }
-			val path = "j/${journey.id}/p-${UUID.randomUUID()}"
-			val previous = journey.previewImage
-			storageService.store(imageBytes, path, "image/png")
-			transaction(db) {
-				journey.previewImage = path
-			}
-			// Keep the previous preview available until the new one has been published.
-			previous?.let { storageService.delete(it) }
-			return Result.success(Unit)
-		} catch (e: CancellationException) {
-			throw e
-		} catch (e: Exception) {
-			return Result.failure(e)
-		}
 	}
 
 	suspend fun deleteJourney(caller: User, target: Journey): Boolean {

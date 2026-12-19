@@ -225,7 +225,7 @@ class JourneyPreviewCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           AspectRatio(
-            aspectRatio: 5 / 3,
+            aspectRatio: JourneyImage.aspectRatio,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: JourneyImage(
@@ -266,8 +266,8 @@ class JourneyPreviewCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 58,
-                    height: 44,
+                    width: 65,
+                    height: 65 / JourneyImage.aspectRatio,
                     child: JourneyImage(
                       imageKey: step.journey.previewImageKey,
                       imageUrl: step.journey.previewImage,

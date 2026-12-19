@@ -4,6 +4,7 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 
 import 'journey_position.dart';
 
@@ -19,6 +20,7 @@ class JourneyLocation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final locations = <Widget>[];
 
     if (journey.start != null) {
@@ -30,7 +32,12 @@ class JourneyLocation extends StatelessWidget {
       locations.add(
         Row(
           children: [
-            Icon(Icons.location_on_rounded, size: 16 * sizeFactor),
+            Icon(
+              Icons.location_on_rounded,
+              size: 16 * sizeFactor,
+              color: scheme.secondary,
+              semanticLabel: 'Départ',
+            ),
             SizedBox(width: 4 * sizeFactor),
             Expanded(child: start),
           ],
@@ -38,7 +45,7 @@ class JourneyLocation extends StatelessWidget {
       );
     }
 
-    if (locations.isNotEmpty) {
+    if (locations.isNotEmpty && journey.end != null) {
       locations.add(SizedBox(height: 8 * sizeFactor));
     }
 
@@ -47,7 +54,12 @@ class JourneyLocation extends StatelessWidget {
       locations.add(
         Row(
           children: [
-            Icon(Icons.sports_score_rounded, size: 16 * sizeFactor),
+            Icon(
+              Icons.sports_score_rounded,
+              size: 16 * sizeFactor,
+              color: scheme.copper,
+              semanticLabel: 'Arrivée',
+            ),
             SizedBox(width: 4 * sizeFactor),
             Expanded(child: end),
           ],
