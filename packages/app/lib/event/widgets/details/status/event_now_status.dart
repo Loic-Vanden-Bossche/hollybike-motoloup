@@ -2,6 +2,9 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/journey/screens/ride_mode.dart';
+import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
@@ -12,6 +15,7 @@ import '../../../../positions/bloc/my_position/my_position_bloc.dart';
 import '../../../../positions/bloc/my_position/my_position_event.dart';
 import '../../../bloc/event_details_bloc/event_details_event.dart';
 import '../../../types/event_status_state.dart';
+
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
 class EventNowStatus extends StatelessWidget {
@@ -30,20 +34,29 @@ class EventNowStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return EventDetailsStatusBadge(
+    final ride = RideMap.supported && RideStage.current(eventDetails) != null;
+    final finish = _finish(context);
+    final badge = EventDetailsStatusBadge(
       loading: isLoading,
       status: EventStatusState.now,
-      message: 'L\'événement est en cours',
-      actionText: _getActionText(),
-      onAction: _getOnAction(context),
+      message: 'L’événement est en cours',
+      actionText: ride ? 'Ouvrir le mode Ride' : 'Terminer le parcours',
+      onAction: ride ? () => RideMode.open(context) : finish,
+    );
+    if (!ride || finish == null) return badge;
+    return Column(
+      children: [
+        badge,
+        TextButton.icon(
+          icon: const Icon(Icons.flag_outlined),
+          label: const Text('Terminer le parcours'),
+          onPressed: isLoading ? null : finish,
+        ),
+      ],
     );
   }
 
-  String? _getActionText() {
-    return eventDetails.canFinishRecording ? 'Terminer le parcours' : null;
-  }
-
-  Function()? _getOnAction(BuildContext context) {
+  VoidCallback? _finish(BuildContext context) {
     if (!eventDetails.canFinishRecording) {
       return null;
     }
@@ -52,8 +65,7 @@ class EventNowStatus extends StatelessWidget {
       final confirmed = await showGlassConfirmationDialog(
         context: context,
         title: "Terminer le parcours",
-        message:
-            "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
+        message: "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
         cancelLabel: "Annuler",
         confirmLabel: "Terminer",
       );

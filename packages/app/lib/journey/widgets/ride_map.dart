@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/event/services/participation/event_participation_repository.dart';
 import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/image/type/geolocated_event_image.dart';
+import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/journey/utils/replay_memories.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
@@ -27,6 +28,8 @@ class RideMap extends StatefulWidget {
     required this.onReady,
     required this.onFallback,
     this.event = false,
+    this.live,
+    this.onLiveAction,
     this.eventId,
     this.stepId,
     this.journeyId,
@@ -38,6 +41,8 @@ class RideMap extends StatefulWidget {
   final String? fileUrl;
   final String title;
   final bool event;
+  final RideStage? live;
+  final ValueChanged<String>? onLiveAction;
   final int? eventId;
   final int? stepId;
   final int? journeyId;
@@ -55,8 +60,8 @@ class RideMap extends StatefulWidget {
 }
 
 class RideMapState extends State<RideMap> with WidgetsBindingObserver {
-  static const _url =
-      'https://appassets.androidplatform.net/assets/flutter_assets/assets/ride_map/index.html';
+  String get _url =>
+      'https://appassets.androidplatform.net/assets/flutter_assets/assets/ride_map/${widget.live == null ? "index" : "live"}.html';
   static const _credits = {
     'https://openfreemap.org/',
     'https://openmaptiles.org/',
@@ -92,10 +97,24 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
       if (_failed) {
         setState(() {});
       } else if (_ready) {
-        _send('syncEvent', {'positions': _people()});
+        _syncPeople();
       }
     });
   }
+
+  void _syncPeople({bool initial = false}) {
+    _send(widget.live == null ? 'syncEvent' : 'syncLivePeople', {
+      'positions': _people(),
+      if (initial && widget.live == null) 'photos': _photos(),
+    });
+  }
+
+  Future<void> liveFix(Map<String, Object> fix) => _send('liveFix', fix);
+  Future<void> liveIssue(String? message) => _send('liveIssue', message);
+  Future<void> liveFuel(Map<String, Object?> data) =>
+      _send('syncLiveFuel', data);
+  Future<void> liveActive(bool active) =>
+      _send(active ? 'resumeRide' : 'suspendRide', null);
 
   void _start() {
     _started = false;
@@ -136,21 +155,25 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final light = Theme.of(context).brightness == Brightness.light;
-    if (_ready && light != _light) _send('changeTheme', light);
+    if (_ready && widget.live == null && light != _light) {
+      _send('changeTheme', light);
+    }
     _light = light;
   }
 
   @override
   void didUpdateWidget(RideMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_ready && oldWidget.images != widget.images) {
+    if (_ready && widget.live == null && oldWidget.images != widget.images) {
       _send('syncEvent', {'photos': _photos()});
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _send('suspendRide', null);
+    if (widget.live == null && state != AppLifecycleState.resumed) {
+      _send('suspendRide', null);
+    }
   }
 
   @override
@@ -265,7 +288,11 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
 
   void _onMessage(String message) {
     if (message == 'ride-context-lost') return _fallback();
-    if (!mounted || !_ready || _failed || widget.event) return;
+    if (!mounted || !_ready || _failed) return;
+    if (widget.live != null && message.startsWith('live-ride:')) {
+      widget.onLiveAction?.call(message.substring('live-ride:'.length));
+    }
+    if (widget.event) return;
     if (message == 'ride-viewer-open' || message == 'ride-viewer-closed') {
       widget.onViewerChanged?.call(message == 'ride-viewer-open');
     } else if (message.startsWith('ride-media:')) {
@@ -331,6 +358,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     }
     final options = jsonEncode({
       'title': widget.title,
+      if (widget.live case final live?) 'live': live.display,
       'memories': widget.eventId != null && !widget.event,
       'recording': widget.journeyId != null,
       'day': _light,
@@ -355,7 +383,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
           _ready = true;
           _timeout?.cancel();
           if (widget.event) {
-            _send('syncEvent', {'positions': _people(), 'photos': _photos()});
+            _syncPeople(initial: true);
           }
           widget.onReady();
           return;

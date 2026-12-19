@@ -4,6 +4,10 @@
 */
 import 'dart:async';
 
+import 'package:hollybike/journey/screens/ride_mode.dart';
+import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
+
 import 'dart:convert';
 
 import 'package:auto_route/auto_route.dart';
@@ -82,6 +86,8 @@ class _JourneyMapState extends State<JourneyMap> {
 
   Widget _mapWithControls(BuildContext context) {
     final file = widget.journey?.file;
+    final details = context.watch<EventDetailsBloc>().state.eventDetails;
+    final live = details == null ? null : RideStage.current(details);
     final title =
         widget.title ?? widget.journey?.readablePartialLocation ?? 'Itinéraire';
     final state = context.watch<EventMapImagesBloc>().state;
@@ -125,6 +131,12 @@ class _JourneyMapState extends State<JourneyMap> {
               isMapFullscreen: widget.isMapFullscreen,
               onRequestFullscreen: widget.onRequestFullscreen,
               onSelectPhoto: _selectPhoto,
+              onRide:
+                  RideMap.supported &&
+                      live != null &&
+                      widget.stepId == live.stepId
+                  ? () => RideMode.open(context)
+                  : null,
               onReplay: file == null
                   ? null
                   : () => context.router.push(

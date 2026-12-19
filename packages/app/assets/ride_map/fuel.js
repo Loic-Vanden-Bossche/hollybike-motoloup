@@ -685,6 +685,7 @@ function bind() {
 }
 function openFuel(track, options) {
   tour = track.points;
+  along = !!options.along && tour.length > 1;
   here = tour[0]?.slice(0, 2);
   Object.assign(prefs, options.preferences);
   lowMotion = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;

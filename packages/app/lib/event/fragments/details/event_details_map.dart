@@ -58,9 +58,6 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
     super.initState();
     _selectedStepId = widget.journeySteps.any((s) => s.id == widget.focusedStepId)
         ? widget.focusedStepId : _defaultSelectedStepId();
-    context.read<UserPositionsBloc>().add(
-      SubscribeToUserPositions(eventId: widget.eventId),
-    );
   }
 
   @override

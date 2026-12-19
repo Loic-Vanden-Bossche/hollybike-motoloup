@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ blob:; base-uri 'none'; form-action 'none'" />
+    <title>HollyBike · Mode Ride</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <link rel="stylesheet" href="live.css" />
+    <script src="maplibre-gl.js"></script>
+    <script src="cartography.js"></script>
+    <script src="fuel_plan.js"></script>
+    <script src="fuel_brands.js"></script>
+    <script src="live_metrics.js"></script>
+    <script src="event.js"></script>
+  </head>
+  <body>
+    <main id="ride">
+      <div id="map"></div>
+      <canvas id="sketch" hidden></canvas>
+      <header>
+        <button id="leave" class="surface" aria-label="Quitter le mode Ride"><i data-icon="back"></i></button>
+        <div class="heading">
+          <div class="eyebrow"><b></b> Mode Ride <span id="stage"></span></div>
+          <h1></h1>
+        </div>
+        <button id="eco" class="surface" aria-label="Mode économie de batterie" aria-pressed="false">
+          <i data-icon="leaf"></i><span>Éco</span>
+        </button>
+      </header>
+      <div id="tools">
+        <button class="surface" id="crew" aria-pressed="false" aria-label="Vue du groupe">
+          <i data-icon="group"></i><span id="count">0</span>
+        </button>
+        <div id="gps" class="surface"><i data-icon="signal"></i><span>GPS</span></div>
+      </div>
+      <div id="lower">
+        <div id="notice" class="surface" hidden role="status">
+          <span></span><button id="retry" hidden>Réessayer</button>
+        </div>
+        <section id="dash" class="surface">
+          <div class="instruments">
+            <div class="dial">
+              <svg viewBox="0 0 140 132" aria-hidden="true">
+                <defs>
+                  <linearGradient id="arc" x1="0" x2="1" y1="0" y2="0">
+                    <stop stop-color="var(--aqua)" /><stop offset="1" stop-color="var(--mint)"/>
+                  </linearGradient>
+                </defs>
+                <path id="ring" d="M27 114 A61 61 0 1 1 113 114" pathLength="180"/>
+                <path id="fill" d="M27 114 A61 61 0 1 1 113 114" pathLength="180"/>
+                <path id="ticks" d="M34 107 A51 51 0 1 1 106 107" pathLength="180"/>
+              </svg>
+              <strong id="speed">–</strong><small>km/h</small>
+            </div>
+            <div class="readings">
+              <div><small id="distanceLabel">Distance restante</small>
+                <strong id="remaining">–</strong><span id="unit"> km</span>
+              </div>
+              <div><small>Arrivée estimée</small><strong id="eta">–:–</strong></div>
+            </div>
+          </div>
+          <div class="progress">
+            <i data-icon="route"></i>
+            <div id="rail"><div></div><b></b></div>
+            <span id="percent">– %</span>
+          </div>
+          <button id="rest" class="stop">
+            <i data-icon="coffee"></i><span><small>Prochaine pause</small><b></b></span>
+            <strong></strong><i data-icon="next"></i>
+          </button>
+          <button id="fuel" class="stop">
+            <i data-icon="pump"></i><span><small></small><b></b></span>
+            <strong></strong><i data-icon="next"></i>
+          </button>
+        </section>
+        <footer>
+          <a href="https://openfreemap.org/">OpenFreeMap</a> ·
+          <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
+          <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Mapzen
+        </footer>
+      </div>
+      <dialog class="surface" aria-labelledby="breakTitle" id="planner">
+        <h2 id="breakTitle">Ma prochaine pause</h2>
+        <p>Choisissez un repère de distance sur cette étape. Prévoyez un lieu de stationnement adapté.</p>
+        <div id="distances"></div>
+        <button id="clear">Retirer ma pause</button>
+        <button id="cancel">Fermer</button>
+      </dialog>
+    </main>
+    <script src="live.js"></script>
+  </body>
+</html>

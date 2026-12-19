@@ -1,0 +1,294 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The dashboard observes a foreground GPS stream. It never starts or stops
+/// the recording service, and does not send the rider's fixes to the group.
+class RideMode extends StatefulWidget {
+  final RideStage stage;
+  final UserPositionsBloc people;
+
+  const RideMode({super.key, required this.stage, required this.people});
+
+  static Future<void> open(BuildContext context) {
+    final details = context.read<EventDetailsBloc>();
+    final people = context.read<UserPositionsBloc>();
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BlocBuilder<EventDetailsBloc, EventDetailsState>(
+          bloc: details,
+          builder: (context, state) {
+            final event = state.eventDetails;
+            final stage = event == null ? null : RideStage.current(event);
+            if (stage == null ||
+                state is DeleteEventSuccess ||
+                state is LeaveEventSuccess) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('Mode Ride')),
+                body: const Center(
+                  child: Text('Cette étape n’est plus disponible.'),
+                ),
+              );
+            }
+            return RideMode(
+              key: ValueKey((stage.stepId, stage.journeyId, stage.riderId)),
+              stage: stage,
+              people: people,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  State<RideMode> createState() => _RideModeState();
+}
+
+class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
+  static const _display = MethodChannel('com.hollybike/ride_display');
+  final _map = GlobalKey<RideMapState>();
+  late final FuelRepository _fuel;
+  late final FuelPreferences? _preferences;
+  StreamSubscription<Position>? _gps;
+  Timer? _refresh;
+  bool _ready = false;
+  bool _failed = false;
+  bool _current = false;
+  bool _running = false;
+  bool _asking = false;
+  bool _asked = false;
+  bool _foreground = true;
+  int _version = 0;
+  bool get _active => mounted && _current && _foreground && _ready && !_failed;
+
+  @override
+  void initState() {
+    super.initState();
+    _fuel = FuelRepository(context.read<DioClient>());
+    _preferences = FuelPreferences.current(context);
+    WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _current = ModalRoute.isCurrentOf(context) ?? true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _sync();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _sync();
+  }
+
+  Future<void> _awake(bool value) async {
+    try {
+      await _display.invokeMethod<void>('keepAwake', value);
+    } on PlatformException {
+      // The dashboard also works with the device's default screen timeout.
+    } on MissingPluginException {
+      // Older hosts have no window flag handler.
+    }
+  }
+
+  void _sync() {
+    if (_active == _running) return;
+    _running = _active;
+    _version++;
+    unawaited(_awake(_running));
+    _map.currentState?.liveActive(_running);
+    if (!_running) {
+      _refresh?.cancel();
+      _gps?.cancel();
+      _gps = null;
+      return;
+    }
+    if (!_asking) unawaited(_locate(ask: !_asked));
+    unawaited(_stations(_version));
+    _refresh = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => _stations(_version),
+    );
+  }
+
+  Future<void> _locate({required bool ask}) async {
+    if (_asking || !_active) return;
+    _asking = true;
+    try {
+      await _gps?.cancel();
+      _gps = null;
+      var permission = await Geolocator.checkPermission();
+      if (!_active) return;
+      if (permission == LocationPermission.denied && ask) {
+        _asked = true;
+        permission = await Geolocator.requestPermission();
+      } else if (permission == LocationPermission.deniedForever &&
+          ask &&
+          _asked) {
+        await Geolocator.openAppSettings();
+      }
+      if (!_active) return;
+      _asked = true;
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        await _map.currentState?.liveIssue('Position non autorisée');
+        return;
+      }
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (!_active) return;
+        _map.currentState?.liveIssue('GPS désactivé');
+        if (ask) await Geolocator.openLocationSettings();
+        return;
+      }
+      if (!_active) return;
+      _map.currentState?.liveIssue(null);
+      final version = _version;
+      _gps =
+          Geolocator.getPositionStream(
+            locationSettings: AndroidSettings(
+              forceLocationManager: true,
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 0,
+              intervalDuration: const Duration(seconds: 1),
+            ),
+          ).listen(
+            (p) {
+              if (!_active || version != _version) return;
+              if (!p.latitude.isFinite ||
+                  !p.longitude.isFinite ||
+                  !p.accuracy.isFinite) {
+                return;
+              }
+              _map.currentState?.liveFix({
+                'point': [p.longitude, p.latitude],
+                'time': p.timestamp.millisecondsSinceEpoch,
+                'accuracy': p.accuracy,
+                if (p.speed.isFinite) 'speed': p.speed,
+                if (p.heading.isFinite) 'heading': p.heading,
+              });
+            },
+            onError: (_) {
+              if (_active && version == _version) {
+                _map.currentState?.liveIssue('GPS indisponible');
+              }
+            },
+          );
+    } catch (_) {
+      if (_active) _map.currentState?.liveIssue('GPS indisponible');
+    } finally {
+      _asking = false;
+    }
+  }
+
+  Future<void> _stations(int version) async {
+    final track = await _map.currentState?.preparedTrack;
+    if (track == null || !_active || version != _version) return;
+    final centers = FuelRepository.samples(jsonDecode(track)['points'] as List);
+    final prefs = await _preferences?.read() ?? {};
+    final cached = await _fuel.cached();
+    Future<void> display(Map<String, dynamic>? catalog) async {
+      if (!_active || version != _version) return;
+      await _map.currentState?.liveFuel({
+        'preferences': prefs,
+        'stations': catalog?['stations'],
+      });
+    }
+
+    if (cached != null) await display(cached);
+    if (!_active || version != _version) return;
+    final data = await _fuel.catalog(centers);
+    if (data != null || cached == null) await display(data);
+  }
+
+  void _action(String action) {
+    if (!_active) return;
+    switch (action) {
+      case 'leave':
+        Navigator.of(context).maybePop();
+      case 'retry':
+        unawaited(_locate(ask: true));
+      case 'fuel':
+        FuelButton.open(
+          context,
+          track: _map.currentState?.preparedTrack,
+          title: widget.stage.title,
+          along: true,
+        );
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refresh?.cancel();
+    _gps?.cancel();
+    if (_running) unawaited(_awake(false));
+    _fuel.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            RideMap(
+              key: _map,
+              fileUrl: widget.stage.file,
+              title: widget.stage.title,
+              event: true,
+              live: widget.stage,
+              positions: widget.people,
+              onLiveAction: _action,
+              onReady: () {
+                setState(() {
+                  _failed = false;
+                  _ready = true;
+                });
+                _sync();
+              },
+              onFallback: () {
+                setState(() => _failed = true);
+                _sync();
+              },
+            ),
+            if (!_ready || _failed)
+              Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: IconButton.filled(
+                    tooltip: 'Retour à la sortie',
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                ),
+              ),
+            if (!_ready && !_failed)
+              const Center(child: CircularProgressIndicator()),
+          ],
+        ),
+      ),
+    );
+  }
+}

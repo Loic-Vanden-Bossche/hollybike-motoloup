@@ -1,0 +1,410 @@
+const $ = (id) => document.getElementById(id);
+const paths = {
+  back: 'M20 12H4 M11 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  leaf: 'M5 18C-2 5 15 7 21 3C21 18 13 24 5 18ZM3 21l12-11',
+  route: 'M6 17a3 3 0 1 1-3 3 3 3 0 0 1 3-3ZM18 1a3 3 0 1 1-3 3 3 3 0 0 1 3-3ZM6 17h11a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h8',
+  signal: 'M4 20v-3m5 3v-8m5 8V8m5 12V4',
+  group: 'M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7ZM2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a3.5 3.5 0 0 1 0 7m2 3a5 5 0 0 1 4 5v1',
+  coffee: 'M3 9h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM17 10h2a3 3 0 1 1 0 6h-2M6 3v2m4-2v2m4-2v2',
+  pump: 'M3 21h12m-10 0V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M5 10h10m0 3h1a2 2 0 0 1 2 2v2a1.5 1.5 0 0 0 3 0V9l-3-4m3 4h-2V7',
+  arrow: 'M12 1L22 22 12 17 2 22Z',
+  flag: 'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
+};
+const icon = (id) => '<svg viewBox="0 0 24 24"><path d="' + paths[id] + '"/></svg>';
+for (const el of document.querySelectorAll('[data-icon]')) el.innerHTML = icon(el.dataset.icon);
+const time = () => performance.now();
+const clamp = (x) => Math.min(1, Math.max(x, 0));
+const mix = (x, y, t) => x + (y - x) * t;
+const clock = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const distance = (m) => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+const send = (action) => console.info('live-ride:' + action);
+const ecoKey = 'hollybike.ride.eco';
+let ready = false, map, loaded = false, reduced, eco, group = false, sleeping = false;
+let session, stage, people = [], me, pausePin, stationPin, pauseAt, next, scannedAt;
+let stations, prefs = { fuel: 'SP98' }, gpsIssue, timer, mapIssue, animation, oldSpeed;
+let cameraStarted = false, lastProgress, lastCenter;
+const disabledMotion = () => reduced || eco;
+
+function marker(cls, symbol) {
+  const el = document.createElement('i');
+  el.className = cls;
+  el.innerHTML = icon(symbol);
+  return new maplibregl.Marker({ element: el });
+}
+function frameBox() {
+  const sheet = $('dash').getBoundingClientRect();
+  const wide = sheet.right < innerWidth * .6;
+  return { left: wide ? sheet.right + 8 : 0, bottom: wide ? 0 : innerHeight - sheet.top,
+    top: Math.min(90, innerHeight * .2), right: 0 };
+}
+function camera(immediate = false) {
+  if (!loaded || sleeping) return;
+  const padding = frameBox();
+  const duration = disabledMotion() || immediate ? 0 : 880;
+  if (!session.fix || group) {
+    const bounds = new maplibregl.LngLatBounds();
+    if (session.read(Date.now()).valid) bounds.extend(session.fix.point);
+    if (group) {
+      for (const p of riders.values()) bounds.extend(p.to);
+    } else for (const p of session.track) bounds.extend(p.slice(0, 2));
+    if (bounds.isEmpty()) return;
+    // The following camera already has asymmetric padding. fitBounds would
+    // reserve the dashboard twice, leaving no room on a short screen.
+    const nw = maplibregl.MercatorCoordinate.fromLngLat(bounds.getNorthWest());
+    const se = maplibregl.MercatorCoordinate.fromLngLat(bounds.getSouthEast());
+    const width = Math.max(1, innerWidth - padding.left - 100);
+    const height = Math.max(1, innerHeight - padding.top - padding.bottom - 128);
+    const scale = Math.min(width / (se.x - nw.x), height / (se.y - nw.y));
+    const zoom = Math.min(15, Math.max(1, Math.log2(scale / 512)));
+    const center = new maplibregl.MercatorCoordinate((nw.x + se.x) / 2, (nw.y + se.y) / 2);
+    map.easeTo({ center: center.toLngLat(), pitch: 0, bearing: 0, zoom, padding, duration });
+    lastCenter = null;
+    if (session.fix) me.setLngLat(session.fix.point);
+    return;
+  }
+  // With asymmetric padding the camera centre stays above the instruments.
+  padding.top += Math.max(0, (innerHeight - padding.top - padding.bottom) * .23);
+  if (!immediate && lastCenter && !session.moving && FuelPlan.distance(lastCenter, session.fix.point) < 3) return;
+  lastCenter = session.fix.point;
+  cameraStarted = true;
+  map.easeTo({
+    center: session.fix.point, padding, duration, easing: (t) => t,
+    zoom: eco ? 14 : session.speed > 20 ? 14.3 : 15.1,
+    pitch: eco ? 0 : reduced ? 40 : 59,
+    bearing: eco || reduced ? 0 : session.heading,
+  });
+}
+// A moving camera needs a bounded frame cost. Keep the terrain shading
+// and 3D buildings, without re-draping every vector tile on each GPS fix.
+function quality() {
+  if (!loaded) return;
+  map.setPixelRatio(eco ? 1 : Math.min(devicePixelRatio, 1.5));
+  for (const id of ['blocks', 'block-shadows', 'altitude', 'shadows']) {
+    map.setLayoutProperty(id, 'visibility', eco ? 'none' : 'visible');
+  }
+}
+function initMap(day) {
+  const style = rideStyle(day, session.track);
+  // Put the buildings below the route so it stays legible in town.
+  const buildings = style.layers.find((l) => l.id === 'blocks');
+  buildings.type = 'fill-extrusion';
+  buildings.paint = {
+    'fill-extrusion-color': day ? '#adc4c5' : '#395768',
+    'fill-extrusion-height': ['min', 110, ['to-number', ['get', 'render_height'], 6]],
+    'fill-extrusion-opacity': .88,
+  };
+  style.sources.route.lineMetrics = true;
+  const path = style.layers.find((l) => l.id === 'path');
+  path.paint['line-color'] = day ? '#007b68' : '#57f0cd';
+  path.paint['line-width'] = 6;
+  style.layers.find((l) => l.id === 'outline').paint['line-width'] = 10;
+  map = new maplibregl.Map({
+    container: 'map', style, zoom: 13, center: session.track[0].slice(0, 2),
+    attributionControl: false, renderWorldCopies: false, interactive: false,
+    pixelRatio: eco ? 1 : Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
+  });
+  map.on('style.load', () => {
+    if (!$('sketch').hidden) return;
+    map.addImage('ripples', ripples(), { pixelRatio: 2 });
+    map.addImage('clearance', new ImageData(16, 16));
+    me = marker('me', 'arrow');
+    marker('stopPin', 'flag').setLngLat(session.track.at(-1).slice(0, 2)).addTo(map);
+    loaded = true;
+    refreshGroup();
+    paintFix(true);
+    if (eco) quality();
+  });
+  map.on('move', () => {
+    if (!session.fix || !loaded) return;
+    if (cameraStarted && !group) me.setLngLat(map.getCenter());
+    me.setRotation(session.heading - map.getBearing());
+  });
+  map.on('error', (e) => {
+    if (e.sourceId === 'land') mapIssue = 'Fond de carte indisponible';
+  });
+  map.on('sourcedata', (e) => {
+    if (e.sourceId === 'land' && e.isSourceLoaded) mapIssue = null;
+  });
+  map.on('webglcontextlost', useSketch);
+  setTimeout(() => { if (!loaded) useSketch(); }, 12000);
+}
+
+// Keep the instruments and the real track available if WebGL is unavailable.
+function useSketch() {
+  loaded = false;
+  $('map').hidden = true;
+  $('sketch').hidden = false;
+  mapIssue = 'Tracé simplifié';
+  drawSketch();
+}
+function drawSketch() {
+  const canvas = $('sketch');
+  const box = frameBox(), w = innerWidth - box.left, h = innerHeight - box.top - box.bottom;
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const ctx = canvas.getContext('2d');
+  const coords = session.track;
+  const xs = coords.map((p) => p[0]), ys = coords.map((p) => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  const midX = (Math.max(...xs) + x) / 2, midY = (Math.max(...ys) + y) / 2;
+  const cosine = Math.cos(midY * Math.PI / 180);
+  const scale = Math.max(0, Math.min((w - 60) / Math.max(1e-6, (midX - x) * 2 * cosine),
+    (h - 70) / Math.max(1e-6, (midY - y) * 2)));
+  const project = (p) => [box.left + w / 2 + scale * cosine * (p[0] - midX), box.top + h / 2 - scale * (p[1] - midY)];
+  ctx.strokeStyle = getComputedStyle($('ride')).getPropertyValue('--mint');
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  for (const p of coords) ctx.lineTo(...project(p));
+  ctx.stroke();
+  if (session.read(Date.now()).valid) {
+    ctx.fillStyle = '#ff9858';
+    ctx.beginPath();
+    ctx.arc(...project(session.fix.point), 7, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+}
+function paintFix(immediate) {
+  if (!$('sketch').hidden) return drawSketch();
+  if (!loaded) return;
+  if (session.fix) {
+    if (!me.getElement().isConnected) me.setLngLat(session.fix.point).addTo(map);
+    if (session.meters != null) {
+      const percent = Math.floor(session.meters / session.total * 1000) / 1000;
+      if (percent !== lastProgress) {
+        lastProgress = percent;
+        map.setPaintProperty('path', 'line-gradient', ['step', ['line-progress'],
+          stage.day ? '#67908d' : '#799aab', percent, stage.day ? '#007b68' : '#57f0cd']);
+      }
+    }
+  }
+  camera(immediate || !cameraStarted);
+  if (immediate) pins();
+}
+function pins() {
+  if (!loaded) return;
+  pausePin?.remove();
+  stationPin?.remove();
+  if (pauseAt != null) {
+    pausePin ??= marker('stopPin', 'coffee');
+    pausePin.setLngLat(FuelPlan.at(session.track, pauseAt)).addTo(map);
+  }
+  if (next) {
+    stationPin ??= marker('stopPin', 'pump');
+    stationPin.setLngLat(next.station.point).addTo(map);
+  }
+}
+
+function syncLivePeople(data) {
+  const previous = new Map(people.map(p => [p.id, p]));
+  people = data.positions;
+  for (const p of people) {
+    if (!p.image && p.hasImage && previous.get(p.id)?.image) p.image = previous.get(p.id).image;
+  }
+  refreshGroup();
+}
+function refreshGroup() {
+  const active = LiveMetrics.crew(people, stage.self, Date.now());
+  $('count').textContent = active.length;
+  $('crew').disabled = session.moving || !active.length || !loaded;
+  if (loaded && !sleeping && (active.length !== riders.size || active.some(p => {
+    const current = riders.get(p.id);
+    return !current || current.time < p.time || p.image || !current.label.textContent.startsWith(p.name + '\n');
+  }))) {
+    syncEvent({ positions: active });
+    for (const p of active) delete p.image;
+    if (!active.length && group) overview(false);
+  }
+}
+function overview(value) {
+  group = value;
+  $('crew').setAttribute('aria-pressed', group);
+  $('crew').setAttribute('aria-label', group ? 'Revenir à ma position' : 'Vue du groupe');
+  $('ride').classList.toggle('group', group);
+  camera();
+}
+function syncLiveFuel(data) {
+  prefs = { ...prefs, ...data.preferences };
+  stations = data.stations;
+  scannedAt = null;
+  update();
+}
+function speedometer(speed) {
+  if (speed === oldSpeed) return;
+  oldSpeed = speed;
+  const start = time(), from = Number($('speed').textContent);
+  cancelAnimationFrame(animation);
+  $('fill').style.strokeDasharray = Math.min(180, speed ?? 0) + ' 180';
+  function paint() {
+    const t = speed === null || !Number.isFinite(from) || disabledMotion() ? 1 : clamp((time() - start) / 340);
+    const value = t === 1 ? speed : Math.round(mix(from, speed, 1 - (1 - t) ** 3));
+    $('speed').textContent = value ?? '–';
+    $('speed').classList.toggle('triple', value >= 100);
+    if (t < 1) animation = requestAnimationFrame(paint);
+  }
+  paint();
+}
+function stopRow(id, label, title, ahead) {
+  const row = $(id);
+  row.querySelector('small').textContent = label;
+  row.querySelector('b').textContent = title;
+  row.querySelector('strong').textContent = ahead == null ? '' : distance(Math.max(0, ahead));
+}
+function stops(state) {
+  const m = session.meters;
+  const canPlan = state.onTrack && state.remaining > 1100;
+  if (pauseAt != null && m > pauseAt + 100) {
+    pauseAt = null;
+    pins();
+  }
+  $('rest').disabled = session.moving || (!canPlan && pauseAt == null);
+  $('fuel').disabled = session.moving;
+  if (pauseAt != null) stopRow('rest', 'Prochaine pause', 'Mon repère', state.onTrack ? pauseAt - m : null);
+  else stopRow('rest', stage.more ? 'Prochaine pause' : 'Fin de l’étape', stage.end || 'Arrivée', state.remaining);
+  if (!state.onTrack || !stations) {
+    if (next) stationPin?.remove();
+    next = null;
+    scannedAt = null;
+  } else if (scannedAt == null || m < scannedAt - 150 || (next && m > next.at + 40)) {
+    next = LiveMetrics.nextFuel(stations, prefs, session, Date.now());
+    scannedAt = m;
+    pins();
+  }
+  const who = FuelBrands(next?.station.brand);
+  const img = $('fuel').querySelector('img');
+  const logo = who?.logo;
+  if (img && img.getAttribute('src') !== logo) img.remove();
+  const pump = $('fuel').querySelector('i');
+  pump.hidden = !!logo && !img?.hidden;
+  if (logo && !$('fuel').querySelector('img')) {
+    const badge = document.createElement('img');
+    badge.alt = '';
+    badge.onerror = () => { badge.hidden = true; pump.hidden = false; };
+    badge.src = logo;
+    pump.after(badge);
+  }
+  const fuel = prefs.fuel;
+  if (!next) {
+    stopRow('fuel', 'Ravitaillement · ' + fuel, !state.onTrack ? 'Rechercher une station' :
+      stations == null ? 'Prix indisponibles' : 'Aucune station sur le tracé', null);
+  } else {
+    const recent = Date.now() - next.rate.updated <= 604800000;
+    const price = recent ? next.rate.price.toFixed(3).replace('.', ',') + ' €/L' : 'Prix ancien';
+    const label = fuel + ' · ' + (next.offset > 150 ? 'à ' + distance(next.offset) + ' du tracé' : price);
+    stopRow('fuel', label, who?.name || next.station.ville, next.at - m);
+  }
+}
+function update() {
+  if (sleeping) return;
+  const state = session.read(Date.now());
+  speedometer(state.speed);
+  $('gps').classList.toggle('weak', !state.valid);
+  $('gps').querySelector('span').textContent = state.valid ? 'GPS' : 'GPS…';
+  $('distanceLabel').textContent = state.arrived ? 'Étape terminée' : 'Distance restante';
+  const [number, unit] = state.onTrack ? distance(state.remaining).split(' ') : ['–', 'km'];
+  $('remaining').textContent = number;
+  $('unit').textContent = ' ' + unit;
+  $('eta').textContent = state.arrived ? 'Arrivé' : state.eta == null ? '–:–' : clock.format(state.eta);
+  const percent = 100 * (session.meters ?? 0) / session.total;
+  $('percent').textContent = state.onTrack ? Math.floor(percent) + ' %' : '– %';
+  $('rail').firstElementChild.style.width = percent + '%';
+  $('rail').lastElementChild.style.left = percent + '%';
+  $('eco').disabled = session.moving;
+  if (session.moving && $('planner').open) $('planner').close();
+  if (session.moving && group) overview(false);
+  if (me) me.getElement().hidden = !state.valid;
+  if (!state.valid && !$('sketch').hidden) drawSketch();
+  const message = gpsIssue || (!state.valid ? session.fix ? 'Signal GPS perdu' : 'Recherche du GPS…' :
+    session.off ? 'Hors du tracé' : group ? 'Positions partagées du groupe' : mapIssue);
+  $('notice').hidden = !message;
+  $('notice').firstElementChild.textContent = message || '';
+  $('retry').hidden = session.moving || (!gpsIssue && !(session.fix && !state.valid));
+  refreshGroup();
+  stops(state);
+}
+function liveFix(fix) {
+  if (sleeping) return;
+  if (!session.accept(fix, Date.now())) {
+    if (fix.accuracy > 65 && !session.read(Date.now()).valid) liveIssue('GPS trop imprécis');
+    return;
+  }
+  gpsIssue = null;
+  update();
+  paintFix(false);
+}
+function liveIssue(message) {
+  gpsIssue = message;
+  update();
+}
+function suspendRide() {
+  sleeping = true;
+  map?.stop();
+  clearInterval(timer);
+}
+function resumeRide() {
+  sleeping = false;
+  clearInterval(timer);
+  timer = setInterval(update, 2000);
+  update();
+}
+function setEco(value) {
+  eco = value;
+  $('eco').setAttribute('aria-pressed', eco);
+  $('ride').classList.toggle('eco', eco);
+  quality();
+  camera(true);
+}
+function planner() {
+  const remaining = session.total - session.meters;
+  $('distances').replaceChildren();
+  for (const km of [1, 5, 10, 25, 50]) {
+    if (remaining <= km * 1000 + 100) continue;
+    const button = document.createElement('button');
+    button.textContent = 'Dans ' + km + ' km';
+    button.onclick = () => {
+      pauseAt = session.meters + km * 1000;
+      $('planner').close();
+      pins();
+      update();
+    };
+    $('distances').append(button);
+  }
+  $('clear').hidden = pauseAt == null;
+  $('planner').showModal();
+}
+function openRide(track, options) {
+  if (ready || track.points.length < 2) return false;
+  stage = options.live;
+  stage.day = options.day;
+  session = new LiveMetrics.Session(track.points);
+  reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('ride').classList.toggle('day', options.day);
+  $('ride').classList.toggle('reduced', reduced);
+  document.querySelector('h1').textContent = options.title;
+  $('stage').textContent = stage.index ? stage.index + ' / ' + stage.count : '';
+  let saved = false;
+  try { saved = localStorage.getItem(ecoKey) === '1'; } catch {}
+  setEco(saved);
+  $('leave').onclick = () => send('leave');
+  $('retry').onclick = () => send('retry');
+  $('fuel').onclick = () => send('fuel');
+  $('eco').onclick = () => {
+    setEco(!eco);
+    try { localStorage.setItem(ecoKey, eco ? '1' : '0'); } catch {}
+  };
+  $('crew').onclick = () => { overview(!group); update(); };
+  $('rest').onclick = planner;
+  $('cancel').onclick = () => $('planner').close();
+  $('clear').onclick = () => {
+    pauseAt = null;
+    $('planner').close();
+    pins();
+    update();
+  };
+  try { initMap(options.day); } catch { useSketch(); }
+  window.addEventListener('resize', () => paintFix(true));
+  syncLivePeople(options.event);
+  ready = true;
+  resumeRide();
+  return true;
+}

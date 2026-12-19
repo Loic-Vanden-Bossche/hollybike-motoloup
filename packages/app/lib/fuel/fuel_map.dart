@@ -20,6 +20,19 @@ class FuelButton extends StatelessWidget {
   final String? fileUrl;
   final String? title;
 
+  static Future<void> open(
+    BuildContext context, {
+    Future<String?>? track,
+    String? fileUrl,
+    String? title,
+    bool along = false,
+  }) => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          _FuelMap(title: title, track: track, fileUrl: fileUrl, along: along),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -32,20 +45,15 @@ class FuelButton extends StatelessWidget {
         backgroundColor: colors.primaryContainer.withValues(alpha: .96),
         side: BorderSide(color: colors.secondary.withValues(alpha: .3)),
       ),
-      onPressed: () {
-        Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                _FuelMap(title: title, track: track?.call(), fileUrl: fileUrl),
-          ),
-        );
-      },
+      onPressed: () =>
+          open(context, title: title, track: track?.call(), fileUrl: fileUrl),
     );
   }
 }
 
 class _FuelMap extends StatefulWidget {
-  const _FuelMap({this.title, this.track, this.fileUrl});
+  const _FuelMap({this.title, this.track, this.fileUrl, required this.along});
+  final bool along;
   final String? title;
   final Future<String?>? track;
   final String? fileUrl;
@@ -209,6 +217,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
       'day': Theme.of(context).brightness == Brightness.light,
       'reduced': MediaQuery.disableAnimationsOf(context),
       'preferences': prefs,
+      'along': widget.along,
     });
     final ok = await controller.evaluateJavascript(
       source: 'openFuel($track,$options)',

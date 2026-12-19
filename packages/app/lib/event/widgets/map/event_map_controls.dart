@@ -14,6 +14,7 @@ class EventMapControls extends StatefulWidget {
     required this.onRequestFullscreen,
     required this.onSelectPhoto,
     this.onReplay,
+    this.onRide,
     this.onToggleTheme,
     this.onRecenter,
     this.fuel,
@@ -24,6 +25,7 @@ class EventMapControls extends StatefulWidget {
   final VoidCallback onRequestFullscreen;
   final ValueChanged<GeolocatedEventImage?> onSelectPhoto;
   final VoidCallback? onReplay;
+  final VoidCallback? onRide;
   final VoidCallback? onToggleTheme;
   final VoidCallback? onRecenter;
   final Widget? fuel;
@@ -212,14 +214,19 @@ class _EventMapControlsState extends State<EventMapControls> {
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
-            child: widget.onReplay == null
+            child: widget.onReplay == null && widget.onRide == null
                 ? null
                 : TextButton.icon(
-                    onPressed: widget.onReplay,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 22),
-                    label: const FittedBox(
+                    onPressed: widget.onRide ?? widget.onReplay,
+                    icon: Icon(
+                      widget.onRide == null
+                          ? Icons.play_arrow_rounded
+                          : Icons.navigation_rounded,
+                      size: 20,
+                    ),
+                    label: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('Relire'),
+                      child: Text(widget.onRide == null ? 'Relire' : 'Ride'),
                     ),
                     style: TextButton.styleFrom(
                       minimumSize: const Size(100, _controlSize),
@@ -227,7 +234,9 @@ class _EventMapControlsState extends State<EventMapControls> {
                       backgroundColor: scheme.primaryContainer.withValues(
                         alpha: .96,
                       ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: widget.onRide == null ? 14 : 6,
+                      ),
                       side: BorderSide(
                         color: scheme.secondary.withValues(alpha: .3),
                       ),
@@ -236,6 +245,10 @@ class _EventMapControlsState extends State<EventMapControls> {
           ),
         ),
         const SizedBox(width: RideSpacing.small),
+        if (widget.onRide != null && widget.onReplay != null) ...[
+          _action(scheme, 'Relire', Icons.play_arrow_rounded, widget.onReplay!),
+          const SizedBox(width: RideSpacing.small),
+        ],
         if (widget.fuel != null)
           SizedBox.square(dimension: _controlSize, child: widget.fuel),
         if (widget.onToggleTheme != null) ...[

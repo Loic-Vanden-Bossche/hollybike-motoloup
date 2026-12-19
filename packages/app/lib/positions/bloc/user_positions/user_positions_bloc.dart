@@ -28,6 +28,13 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
   final ProfileRepository profileRepository;
 
   final bool canSeeUserPositions;
+  WebsocketClient? _socket;
+
+  @override
+  Future<void> close() {
+    _socket?.close();
+    return super.close();
+  }
 
   UserPositionsBloc({
     required this.authPersistence,
@@ -91,6 +98,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
       return;
     }
 
+    if (emit.isDone) return;
     await emit.forEach(
       stream,
       onData: (message) {
@@ -135,6 +143,11 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
       authPersistence: authPersistence,
     ).connect();
 
+    if (isClosed) {
+      ws.close();
+      return const Stream.empty();
+    }
+    _socket = ws;
     ws.onDisconnect(() {
       log('Websocket Disconnected');
     });

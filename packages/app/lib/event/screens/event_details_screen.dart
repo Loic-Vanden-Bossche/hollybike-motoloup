@@ -27,7 +27,6 @@ import 'package:hollybike/shared/widgets/bar/top_bar_action_icon.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_title.dart';
 import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
-import 'package:provider/provider.dart';
 
 import '../../app/app_router.gr.dart';
 import '../../image/services/image_repository.dart';
@@ -442,9 +441,19 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         final details = state.eventDetails;
         final content = details == null
             ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                controller: _tabController,
-                children: _getTabs(details),
+            : BlocProvider(
+                // Both the embedded map and Ride listen to the same event socket.
+                // Create it lazily, only when either view is opened.
+                key: ValueKey((details.event.id, details.isParticipating)),
+                create: (context) => UserPositionsBloc(
+                  authPersistence: context.read<AuthPersistence>(),
+                  profileRepository: context.read<ProfileRepository>(),
+                  canSeeUserPositions: details.isParticipating,
+                )..add(SubscribeToUserPositions(eventId: details.event.id)),
+                child: TabBarView(
+                  controller: _tabController,
+                  children: _getTabs(details),
+                ),
               );
         if (MediaQuery.disableAnimationsOf(context)) return content;
         return AnimatedSwitcher(
@@ -501,27 +510,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
             eventDetails.callerParticipation?.isImagesPublic ?? false,
         eventId: eventDetails.event.id,
       ),
-      MultiBlocProvider(
-        providers: [
-          BlocProvider(
-            create: (context) => UserPositionsBloc(
-              authPersistence: Provider.of<AuthPersistence>(
-                context,
-                listen: false,
-              ),
-              profileRepository: RepositoryProvider.of<ProfileRepository>(
-                context,
-              ),
-              canSeeUserPositions: eventDetails.isParticipating,
-            ),
-          ),
-          BlocProvider(
-            create: (context) => EventMapImagesBloc(
-              eventId: eventDetails.event.id,
-              imageRepository: RepositoryProvider.of<ImageRepository>(context),
-            )..add(LoadEventMapImages()),
-          ),
-        ],
+      BlocProvider(
+        create: (context) => EventMapImagesBloc(
+          eventId: eventDetails.event.id,
+          imageRepository: context.read<ImageRepository>(),
+        )..add(LoadEventMapImages()),
         child: EventDetailsMap(
           tabController: _tabController,
           eventId: eventDetails.event.id,

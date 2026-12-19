@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -102,6 +103,17 @@ class MainActivity : FlutterActivity() {
 				else -> result.notImplemented()
 			}
 		}
+
+		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hollybike/ride_display")
+			.setMethodCallHandler { call, result ->
+				if (call.method != "keepAwake") {
+					result.notImplemented()
+					return@setMethodCallHandler
+				}
+				val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+				if (call.arguments == true) window.addFlags(flag) else window.clearFlags(flag)
+				result.success(null)
+			}
 
 		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hollybike/qr")
 			.setMethodCallHandler { call, result ->
