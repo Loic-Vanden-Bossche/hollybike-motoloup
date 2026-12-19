@@ -1,7 +1,6 @@
 package hollybike.api.services.waitlist
 
-import hollybike.api.json
-import hollybike.api.types.websocket.NotificationBody
+import hollybike.api.services.notifications.insertNotice
 import hollybike.api.types.websocket.WaitlistNotification
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -42,10 +41,6 @@ internal fun collectNotices(sql: Connection, event: Int): List<PendingPush> {
             it.setInt(2, row.id)
             it.executeUpdate()
         }
-        sql.prepareStatement("""INSERT INTO notifications("user",data) VALUES (?,?) RETURNING id_notification""").use {
-            it.setInt(1, row.member)
-            it.setString(2, json.encodeToString<NotificationBody>(notice))
-            it.executeQuery().use { r -> r.next(); PendingPush(row.member, r.getInt(1), notice) }
-        }
+        sql.insertNotice(row.member, notice)?.let { PendingPush(row.member, it, notice) }
     }
 }

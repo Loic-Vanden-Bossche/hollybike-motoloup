@@ -12,7 +12,10 @@ import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.Message
 import com.google.firebase.messaging.MessagingErrorCode
 import com.google.firebase.messaging.Notification as FirebaseNotification
-import hollybike.api.json
+import com.google.firebase.messaging.AndroidConfig
+import com.google.firebase.messaging.AndroidNotification
+import hollybike.api.services.notifications.*
+import java.sql.Connection
 import hollybike.api.repository.Notification
 import hollybike.api.repository.NotificationDeviceToken
 import hollybike.api.repository.NotificationDeviceTokens
@@ -22,14 +25,7 @@ import hollybike.api.repository.Users
 import hollybike.api.types.notification.TNotificationDeviceTokenUpsert
 import hollybike.api.types.user.EUserScope
 import hollybike.api.types.user.EUserStatus
-import hollybike.api.types.websocket.AddedToEventNotification
-import hollybike.api.types.websocket.DeleteEventNotification
-import hollybike.api.types.websocket.EventStatusUpdateNotification
-import hollybike.api.types.websocket.NewEventNotification
 import hollybike.api.types.websocket.NotificationBody
-import hollybike.api.types.websocket.WaitlistNotification
-import hollybike.api.types.websocket.RemovedFromEventNotification
-import hollybike.api.types.websocket.UpdateEventNotification
 import hollybike.api.utils.search.SearchParam
 import hollybike.api.utils.search.applyParam
 import org.jetbrains.exposed.v1.core.Op
@@ -39,7 +35,6 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.dao.load
 import org.jetbrains.exposed.v1.dao.with
-import org.jetbrains.exposed.v1.exceptions.ExposedSQLException
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.andWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -74,7 +69,7 @@ class NotificationService(
 		val messaging = runCatching {
 			createFirebaseMessaging(credentialsJson)
 		}.onFailure {
-			logger.warn("Push notifications disabled: unable to initialize Firebase Admin", it)
+			logger.warn("Push notifications disabled: unable to initialize Firebase Admin")
 		}.getOrNull()
 
 		return if (messaging == null) {
@@ -100,27 +95,22 @@ class NotificationService(
 		return FirebaseMessaging.getInstance(app)
 	}
 
-	fun send(user: User, notification: NotificationBody) {
-		val payload = mapNotification(notification)
-		val entity = transaction(db) {
-			Notification.new {
-				this.user = user
-				this.data = json.encodeToString(notification)
-			}
-		}
-		notification.notificationId = entity.id.value
+	internal val inbox = Inbox(db, pushTransport.isEnabled)
+	internal val delivery = Delivery(db)
 
-		sendPushToUser(
-			userId = user.id.value,
-			notificationId = entity.id.value,
-			payload = payload,
-		)
+	internal fun deliverNext() = pushTransport.isEnabled && delivery.deliver(send = pushTransport::send)
+
+	fun send(user: User, notification: NotificationBody) {
+		transaction(db) {
+			(connection.connection as Connection).insertNotice(user.id.value, notification)
+		}
 	}
 
 	fun send(users: List<User>, notification: NotificationBody, caller: User) {
-		users.forEach {
-			if (caller.id != it.id) {
-				send(it, notification)
+		transaction(db) {
+			val sql = connection.connection as Connection
+			users.asSequence().map { it.id.value }.distinct().filter { it != caller.id.value }.forEach {
+				sql.insertNotice(it, notification)
 			}
 		}
 	}
@@ -184,6 +174,10 @@ class NotificationService(
 			return
 		}
 
+		bindDevice(user, payload)
+	}
+
+	internal fun bindDevice(user: User, payload: TNotificationDeviceTokenUpsert) {
 		validateTokenPayload(payload)
 		val now = Clock.System.now()
 		val deviceId = payload.deviceId.trim()
@@ -191,28 +185,32 @@ class NotificationService(
 		val token = payload.token.trim()
 		val host = payload.host?.trim()?.takeIf { it.isNotEmpty() }
 
-		try {
-			transaction(db) {
-				if (!updateDeviceTokenRow(user, deviceId, platform, host, token, now)) {
-					NotificationDeviceToken.new {
-						this.user = user
-						this.deviceId = deviceId
-						this.platform = platform
-						this.token = token
-						this.host = host
-						this.active = true
-						this.createdAt = now
-						this.updatedAt = now
-					}
+		transaction(db) {
+			val sql = connection.connection as Connection
+			// A shared phone has a single FCM token, even when switching accounts.
+			sql.prepareStatement("SELECT pg_advisory_xact_lock(hashtext(?))").use {
+				it.setString(1, token)
+				it.execute()
+			}
+			sql.prepareStatement("""SELECT 1 FROM tokens WHERE "user"=? AND device=?""").use {
+				it.setInt(1, user.id.value)
+				it.setString(2, deviceId)
+				require(it.executeQuery().use { r -> r.next() })
+			}
+			NotificationDeviceTokens.update({ NotificationDeviceTokens.token eq token }) {
+				it[active] = false
+			}
+			if (!updateDeviceTokenRow(user, deviceId, platform, host, token, now)) {
+				NotificationDeviceToken.new {
+					this.user = user
+					this.deviceId = deviceId
+					this.platform = platform
+					this.token = token
+					this.host = host
+					this.active = true
+					this.createdAt = now
+					this.updatedAt = now
 				}
-			}
-		} catch (e: ExposedSQLException) {
-			if (!isDuplicateKeyViolation(e)) {
-				throw e
-			}
-			// Concurrent register for same token row: retry as update.
-			transaction(db) {
-				updateDeviceTokenRow(user, deviceId, platform, host, token, now)
 			}
 		}
 	}
@@ -245,6 +243,8 @@ class NotificationService(
 	}
 
 	private fun validateTokenPayload(payload: TNotificationDeviceTokenUpsert) {
+		require(payload.deviceId.length <= 40 && payload.platform.length <= 32)
+		require(payload.token.length <= 512 && (payload.host?.length ?: 0) <= 512)
 		if (payload.deviceId.isBlank() || payload.platform.isBlank() || payload.token.isBlank()) {
 			throw IllegalArgumentException("device_id, platform and token are required")
 		}
@@ -274,117 +274,6 @@ class NotificationService(
 		return updated > 0
 	}
 
-	private fun isDuplicateKeyViolation(error: ExposedSQLException): Boolean {
-		val message = error.cause?.message ?: error.message ?: ""
-		return message.contains("duplicate key value violates unique constraint", ignoreCase = true)
-	}
-
-	private fun sendPushToUser(userId: Int, notificationId: Int, payload: PushPayload) {
-		if (!pushTransport.isEnabled) {
-			return
-		}
-
-		val tokens = transaction(db) {
-			NotificationDeviceToken.find {
-				(NotificationDeviceTokens.user eq userId) and
-					(NotificationDeviceTokens.active eq true)
-			}.toList()
-		}
-		if (tokens.isEmpty()) {
-			return
-		}
-
-		val invalidTokenIds = mutableListOf<Int>()
-		tokens.forEach { deviceToken ->
-			when (
-				pushTransport.send(
-					token = deviceToken.token,
-					notificationId = notificationId,
-					payload = payload,
-				)
-			) {
-				PushSendResult.InvalidToken -> invalidTokenIds.add(deviceToken.id.value)
-				PushSendResult.Success -> {}
-				PushSendResult.Failure -> {}
-			}
-		}
-
-		if (invalidTokenIds.isNotEmpty()) {
-			val now = Clock.System.now()
-			transaction(db) {
-				invalidTokenIds.forEach { invalidTokenId ->
-					NotificationDeviceToken.findById(invalidTokenId)?.apply {
-						active = false
-						updatedAt = now
-					}
-				}
-			}
-		}
-	}
-
-	internal fun pushWaitlist(user: Int, id: Int, notification: WaitlistNotification) =
-		sendPushToUser(user, id, mapNotification(notification))
-
-	private fun mapNotification(notification: NotificationBody): PushPayload = when (notification) {
-		is EventStatusUpdateNotification -> PushPayload(
-			type = "EventStatusUpdateNotification",
-			title = notification.name,
-			body = "Le statut de l evenement ${notification.name} a ete mis a jour",
-			eventId = notification.id,
-			target = "event_details",
-		)
-		is WaitlistNotification -> PushPayload(
-			type = "WaitlistNotification",
-			title = notification.name,
-			body = notification.message,
-			eventId = notification.id,
-			target = "event_details",
-		)
-		is AddedToEventNotification -> PushPayload(
-			type = "AddedToEventNotification",
-			title = notification.name,
-			body = "Vous avez ete ajoute a l evenement ${notification.name}",
-			eventId = notification.id,
-			target = "event_details",
-		)
-		is RemovedFromEventNotification -> PushPayload(
-			type = "RemovedFromEventNotification",
-			title = notification.name,
-			body = "Vous avez ete retire de l evenement ${notification.name}",
-			eventId = notification.id,
-			target = "event_details",
-		)
-		is DeleteEventNotification -> PushPayload(
-			type = "DeleteEventNotification",
-			title = notification.name,
-			body = "L evenement ${notification.name} a ete supprime",
-			eventId = null,
-			target = "notifications_inbox",
-		)
-		is UpdateEventNotification -> PushPayload(
-			type = "UpdateEventNotification",
-			title = notification.name,
-			body = "L evenement ${notification.name} a ete mis a jour",
-			eventId = notification.id,
-			target = "event_details",
-		)
-		is NewEventNotification -> PushPayload(
-			type = "NewEventNotification",
-			title = notification.name,
-			body = "Nouvel evenement ${notification.name}",
-			eventId = notification.id,
-			target = "event_details",
-		)
-	}
-
-	private data class PushPayload(
-		val type: String,
-		val title: String,
-		val body: String,
-		val eventId: Int?,
-		val target: String,
-	)
-
 	private interface NotificationPushTransport {
 		val isEnabled: Boolean
 		fun send(token: String, notificationId: Int, payload: PushPayload): PushSendResult
@@ -409,7 +298,17 @@ class NotificationService(
 					.putData("notification_id", notificationId.toString())
 					.putData("title", payload.title)
 					.putData("body", payload.body)
-					.putData("target", payload.target)
+					.putData("target", if (payload.eventId == null) "notifications_inbox" else "event_details")
+					.putData("receipt", payload.receipt)
+					.putData("category", payload.category)
+					.setAndroidConfig(
+						AndroidConfig.builder().setTtl(payload.ttl)
+							.setNotification(AndroidNotification.builder()
+								.setChannelId("rides_${payload.category}")
+								.setTag("ride_$notificationId")
+								.build())
+							.build()
+					)
 					.apply {
 						payload.eventId?.let { putData("event_id", it.toString()) }
 					}
@@ -424,25 +323,18 @@ class NotificationService(
 				PushSendResult.Success
 			} catch (e: FirebaseMessagingException) {
 				if (
-					e.messagingErrorCode == MessagingErrorCode.UNREGISTERED ||
-					e.messagingErrorCode == MessagingErrorCode.INVALID_ARGUMENT
+					e.messagingErrorCode == MessagingErrorCode.UNREGISTERED
 				) {
 					PushSendResult.InvalidToken
 				} else {
-					logger.warn("Unable to send notification $notificationId via FCM", e)
+					logger.warn("Unable to send notification $notificationId via FCM ({})", e.javaClass.simpleName)
 					PushSendResult.Failure
 				}
 			} catch (e: Exception) {
-				logger.warn("Unable to send notification $notificationId via FCM", e)
+				logger.warn("Unable to send notification $notificationId via FCM ({})", e.javaClass.simpleName)
 				PushSendResult.Failure
 			}
 		}
-	}
-
-	private enum class PushSendResult {
-		Success,
-		InvalidToken,
-		Failure,
 	}
 
 	companion object {

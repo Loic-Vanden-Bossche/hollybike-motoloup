@@ -92,9 +92,8 @@ class NotificationController(
 			val payload = call.receive<TNotificationDeviceTokenUpsert>()
 			runCatching {
 				notificationService.registerDeviceToken(call.user, payload)
-			}.onFailure { error ->
-				error.printStackTrace()
-				return@post call.respond(HttpStatusCode.BadRequest, error.message ?: "Invalid payload")
+			}.onFailure {
+				return@post call.respond(HttpStatusCode.BadRequest, "Invalid payload")
 			}
 			call.respond(HttpStatusCode.OK)
 		}
@@ -105,8 +104,8 @@ class NotificationController(
 			val payload = call.receive<TNotificationDeviceTokenUpsert>()
 			runCatching {
 				notificationService.registerDeviceToken(call.user, payload)
-			}.onFailure { error ->
-				return@put call.respond(HttpStatusCode.BadRequest, error.message ?: "Invalid payload")
+			}.onFailure {
+				return@put call.respond(HttpStatusCode.BadRequest, "Invalid payload")
 			}
 			call.respond(HttpStatusCode.OK)
 		}
@@ -122,8 +121,8 @@ class NotificationController(
 					platform = payload.platform,
 					host = payload.host,
 				)
-			}.onFailure { error ->
-				return@delete call.respond(HttpStatusCode.BadRequest, error.message ?: "Invalid payload")
+			}.onFailure {
+				return@delete call.respond(HttpStatusCode.BadRequest, "Invalid payload")
 			}
 			call.respond(HttpStatusCode.OK)
 		}

@@ -831,3 +831,34 @@ CREATE TABLE ride_poll_answers (
 --changeset hollybike:ride-debrief
 ALTER TABLE users_journeys ADD COLUMN road_profile TEXT;
 CREATE INDEX users_journeys_comparison ON users_journeys(event, event_journey_step) WHERE event IS NOT NULL;
+
+--changeset hollybike:notification-center
+ALTER TABLE notifications ADD COLUMN reminder_key TEXT, ADD COLUMN receipt UUID;
+CREATE UNIQUE INDEX notifications_reminder ON notifications("user", reminder_key) WHERE reminder_key IS NOT NULL;
+CREATE INDEX notifications_inbox ON notifications("user", id_notification DESC);
+CREATE INDEX notifications_unread ON notifications("user", id_notification DESC) WHERE NOT seen;
+CREATE TABLE notification_preferences (
+    member INTEGER PRIMARY KEY REFERENCES users(id_user) ON DELETE CASCADE,
+    settings TEXT NOT NULL
+);
+CREATE TABLE notification_outbox (
+    notice INTEGER NOT NULL REFERENCES notifications(id_notification) ON DELETE CASCADE,
+    device INTEGER NOT NULL REFERENCES notification_device_tokens(id_notification_device_token) ON DELETE CASCADE,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    ready_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (notice, device)
+);
+CREATE INDEX notification_outbox_ready ON notification_outbox(ready_at);
+CREATE INDEX events_reminder_start ON events(start_date_time) WHERE status = 2;
+CREATE INDEX events_reminder_end ON events(COALESCE(end_date_time, start_date_time + INTERVAL '4 hours')) WHERE status IN (2,4,5);
+
+-- A token previously registered to multiple accounts must not broadcast to all of them.
+WITH duplicates AS (
+    SELECT id_notification_device_token, row_number() OVER (
+        PARTITION BY token ORDER BY updated_at DESC, id_notification_device_token DESC
+    ) AS position
+    FROM notification_device_tokens WHERE active
+)
+UPDATE notification_device_tokens SET active=false
+WHERE id_notification_device_token IN (SELECT id_notification_device_token FROM duplicates WHERE position>1);
+CREATE UNIQUE INDEX notification_active_token ON notification_device_tokens(token) WHERE active;

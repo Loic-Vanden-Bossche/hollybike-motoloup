@@ -1,7 +1,6 @@
 package hollybike.api.routing.controller
 
 import hollybike.api.plugins.user
-import hollybike.api.services.NotificationService
 import hollybike.api.services.waitlist.*
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -12,7 +11,7 @@ import io.ktor.server.routing.*
 import kotlinx.coroutines.*
 import org.jetbrains.exposed.v1.jdbc.Database
 
-internal fun Application.waitlistController(db: Database, notifications: NotificationService, runTimer: Boolean) {
+internal fun Application.waitlistController(db: Database, runTimer: Boolean) {
     val list = Waitlist(db)
     routing {
         authenticate {
@@ -27,7 +26,7 @@ internal fun Application.waitlistController(db: Database, notifications: Notific
             try {
                 for (event in list.events()) {
                     try {
-                        for (push in list.tick(event)) notifications.pushWaitlist(push.user, push.id, push.notice)
+                        list.tick(event)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
