@@ -14,6 +14,9 @@ _EventExpense _$EventExpenseFromJson(Map<String, dynamic> json) =>
       date: DateTime.parse(json['date'] as String),
       amount: (json['amount'] as num).toInt(),
       proof: json['proof'] as String?,
+      split: json['split'] == null
+          ? null
+          : ExpenseSplit.fromJson(json['split'] as Map<String, dynamic>),
       proofKey: json['proof_key'] as String?,
     );
 
@@ -25,5 +28,6 @@ Map<String, dynamic> _$EventExpenseToJson(_EventExpense instance) =>
       'date': instance.date.toIso8601String(),
       'amount': instance.amount,
       'proof': instance.proof,
+      'split': instance.split,
       'proof_key': instance.proofKey,
     };

@@ -69,8 +69,8 @@ class _ExpensesImagePickerModalState extends State<ExpensesImagePickerModal> {
         expenseId: widget.expenseId,
         successMessage:
             widget.isEditingExpense
-                ? 'Preuve de paiment modifiée.'
-                : 'Preuve de paiment ajoutée.',
+                ? 'Justificatif modifié.'
+                : 'Justificatif ajouté.',
       ),
     );
   }

@@ -1,114 +1,406 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:hollybike/event/widgets/expenses/currency_input.dart';
+import 'package:hollybike/event/types/event_expense.dart';
+import 'package:hollybike/event/types/event_summary.dart';
+import 'package:hollybike/event/types/expense_sharing.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
-import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'currency_input.dart';
 
 class AddExpenseModal extends StatefulWidget {
-  final void Function(String name, int amount, String? description)
-  onAddExpense;
+  final ExpenseStatement statement;
+  final EventExpense? expense;
+  final Future<void> Function(ExpenseDraft) save;
 
-  const AddExpenseModal({super.key, required this.onAddExpense});
+  const AddExpenseModal({
+    super.key,
+    required this.statement,
+    this.expense,
+    required this.save,
+  });
 
   @override
   State<AddExpenseModal> createState() => _AddExpenseModalState();
 }
 
 class _AddExpenseModalState extends State<AddExpenseModal> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController = TextEditingController();
-  late final TextEditingController _amountController = TextEditingController();
-  late final TextEditingController _descriptionController =
-      TextEditingController();
+  late final _name = TextEditingController(text: widget.expense?.name);
+  late final _note = TextEditingController(text: widget.expense?.description);
+  late final _amount = _money(widget.expense?.amount);
+  late final _people = widget.statement.active.toList()
+    ..sort(
+      (a, b) => widget.statement.name(a).compareTo(widget.statement.name(b)),
+    );
+  late final _parts = {
+    for (final id in _people) id: _money(widget.expense?.split?.shares[id]),
+  };
+  late final _selected =
+      widget.expense?.split?.shares.keys.toSet() ?? _people.toSet();
+  late SplitMode _mode = widget.expense?.split?.mode ?? SplitMode.budget;
+  late int? _payer =
+      widget.expense?.split?.payer ??
+      (_people.contains(widget.statement.me) ? widget.statement.me : null);
+  bool _saving = false;
+  String? _error;
+
+  TextEditingController _money(int? value) => TextEditingController(
+    text: value == null
+        ? ''
+        : CurrencyInputFormatter.defaultFormat(value.toString()),
+  );
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _amountController.dispose();
-    _descriptionController.dispose();
+    for (final c in [_name, _amount, _note, ..._parts.values]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  int get _cents => CurrencyInputFormatter.cents(_amount.text) ?? 0;
+  bool get _custom => _mode == SplitMode.custom;
+  bool get _individual => _mode == SplitMode.individual;
+  Map<int, int> get _shares => _custom
+      ? {
+          for (final id in _selected)
+            id: CurrencyInputFormatter.cents(_parts[id]?.text) ?? 0,
+        }
+      : ExpenseSplit.divide(_cents, _selected);
+
+  void _switch(SplitMode mode) {
+    setState(() {
+      _error = null;
+      if (mode == SplitMode.individual) {
+        _selected.clear();
+        if (_payer != null) _selected.add(_payer!);
+      } else if (_individual || _mode == SplitMode.budget) {
+        _selected
+          ..clear()
+          ..addAll(_people);
+      }
+      _mode = mode;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final amount = _cents;
+    final shares = _shares;
+    String? error;
+    if (_name.text.trim().isEmpty || amount == 0) {
+      error = 'Précisez le nom et un montant positif.';
+    } else if (_mode != SplitMode.budget) {
+      if (!_people.contains(_payer) ||
+          !_people.toSet().containsAll(_selected)) {
+        error =
+            'Rechoisissez le payeur et les bénéficiaires parmi les inscrits.';
+      } else if (_individual && _selected.length != 1) {
+        error = 'Sélectionnez un bénéficiaire.';
+      } else if (!_individual && _selected.length < 2) {
+        error = 'Sélectionnez au moins deux bénéficiaires.';
+      } else if (shares.values.any((n) => n <= 0) ||
+          shares.values.fold<int>(0, (a, b) => a + b) != amount) {
+        error = 'Répartissez le montant exact, au moins 0,01 € par personne.';
+      }
+    }
+    setState(() {
+      _error = error;
+      _saving = error == null;
+    });
+    if (error != null) return;
+    try {
+      await widget.save((
+        name: _name.text.trim(),
+        description: _note.text.trim(),
+        amount: amount,
+        split: _mode == SplitMode.budget
+            ? const ExpenseSplit(SplitMode.budget, null, {})
+            : ExpenseSplit(_mode, _payer, shares),
+      ));
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Enregistrement impossible. Vérifiez la connexion et les inscrits.';
+        });
+      }
+    }
+  }
+
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    bool money = false,
+  }) => TextField(
+    controller: controller,
+    enabled: !_saving,
+    keyboardType: money ? TextInputType.number : TextInputType.text,
+    textCapitalization: money
+        ? TextCapitalization.none
+        : TextCapitalization.sentences,
+    inputFormatters: money
+        ? [FilteringTextInputFormatter.digitsOnly, CurrencyInputFormatter()]
+        : [LengthLimitingTextInputFormatter(2048)],
+    onChanged: (_) => setState(() => _error = null),
+    decoration: buildGlassInputDecoration(context, labelText: label),
+  );
+
+  String _person(int id) {
+    final name = widget.statement.name(id);
+    final suffix =
+        widget.statement.members.values.where((n) => n == name).length > 1
+        ? ' · #$id'
+        : '';
+    return '$name$suffix${id == widget.statement.me ? " (moi)" : ""}';
   }
 
   @override
   Widget build(BuildContext context) {
-    return GlassDialog(
-      title: 'Ajouter une dépense',
-      onClose: () => Navigator.of(context).pop(),
-      body: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              controller: _nameController,
-              textCapitalization: TextCapitalization.sentences,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              decoration: buildGlassInputDecoration(context, labelText: 'Nom'),
-              validator: (value) {
-                if (value?.isEmpty == true) return 'Veuillez entrer un nom';
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _amountController,
-              keyboardType: TextInputType.number,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                CurrencyInputFormatter(),
-              ],
-              decoration: buildGlassInputDecoration(
-                context,
-                labelText: 'Montant',
+    final scheme = Theme.of(context).colorScheme;
+    final shares = _shares;
+    final left = _cents - shares.values.fold<int>(0, (a, b) => a + b);
+    final absent = _selected.difference(_people.toSet());
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        backgroundColor: scheme.primary,
+        appBar: AppBar(
+          title: Text(
+            widget.expense == null
+                ? 'Ajouter une dépense'
+                : 'Modifier la dépense',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: AbsorbPointer(
+                  absorbing: _saving,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _field('Nom de la dépense', _name),
+                      const SizedBox(height: 12),
+                      _field('Montant total', _amount, money: true),
+                      const SizedBox(height: 12),
+                      _field('Description (facultatif)', _note),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Répartition',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          for (final mode in SplitMode.values)
+                            ChoiceChip(
+                              label: Text(mode.label),
+                              selected: _mode == mode,
+                              showCheckmark: false,
+                              onSelected: (_) => _switch(mode),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      if (_mode == SplitMode.budget)
+                        const Text(
+                          'Comptabilisée dans le budget de la sortie, sans remboursement entre participants.',
+                        )
+                      else if (_people.isEmpty)
+                        const Text(
+                          'Il faut des inscrits pour répartir cette dépense.',
+                        )
+                      else ...[
+                        DropdownButtonFormField<int>(
+                          key: ValueKey(_payer),
+                          initialValue: _people.contains(_payer)
+                              ? _payer
+                              : null,
+                          isExpanded: true,
+                          decoration: buildGlassInputDecoration(
+                            context,
+                            labelText: 'Payé par',
+                          ),
+                          items: [
+                            for (final id in _people)
+                              DropdownMenuItem(
+                                value: id,
+                                child: Text(
+                                  _person(id),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (id) => setState(() {
+                            if (_individual &&
+                                _selected.length == 1 &&
+                                _selected.contains(_payer) &&
+                                id != null) {
+                              _selected
+                                ..clear()
+                                ..add(id);
+                            }
+                            _payer = id;
+                          }),
+                        ),
+                        const SizedBox(height: 12),
+                        if (absent.isNotEmpty ||
+                            (_payer != null && !_people.contains(_payer)))
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _selected.removeAll(absent);
+                              if (!_people.contains(_payer)) _payer = null;
+                            }),
+                            child: const Text(
+                              'Retirer les anciens inscrits de la répartition',
+                            ),
+                          ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          children: [
+                            Text(
+                              _individual
+                                  ? 'Bénéficiaire'
+                                  : 'Bénéficiaires · ${_selected.length}',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            if (!_individual)
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  if (_selected.containsAll(_people)) {
+                                    _selected.clear();
+                                  } else {
+                                    _selected.addAll(_people);
+                                  }
+                                }),
+                                child: Text(
+                                  _selected.containsAll(_people)
+                                      ? 'Désélectionner'
+                                      : 'Tout sélectionner',
+                                ),
+                              ),
+                          ],
+                        ),
+                        for (final id in _people)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: AnimatedContainer(
+                              duration: duration,
+                              decoration: BoxDecoration(
+                                color: _selected.contains(id)
+                                    ? scheme.secondary.withValues(alpha: .09)
+                                    : scheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              child: Column(
+                                children: [
+                                  InkWell(
+                                    onTap: () => setState(() {
+                                      if (_individual) _selected.clear();
+                                      if (!_selected.add(id)) {
+                                        _selected.remove(id);
+                                      }
+                                    }),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 52,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            _selected.contains(id)
+                                                ? Icons.check_circle_rounded
+                                                : Icons.circle_outlined,
+                                            color: _selected.contains(id)
+                                                ? scheme.secondary
+                                                : scheme.onPrimaryContainer,
+                                            size: 21,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(child: Text(_person(id))),
+                                          if (!_custom &&
+                                              shares.containsKey(id))
+                                            Flexible(
+                                              child: Text(
+                                                formatEventMoney(shares[id]!),
+                                                textAlign: TextAlign.end,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (_custom && shares.containsKey(id))
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: _field(
+                                        'Part de ${widget.statement.name(id)}',
+                                        _parts[id]!,
+                                        money: true,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Le justificatif peut être ajouté depuis le menu de la dépense après enregistrement.',
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              validator: (value) {
-                if ((CurrencyInputFormatter.cents(value) ?? 0) <= 0) {
-                  return 'Veuillez entrer un montant';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _descriptionController,
-              textCapitalization: TextCapitalization.sentences,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              decoration: buildGlassInputDecoration(
-                context,
-                labelText: 'Description (optionnel)',
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_custom)
+                      Text(
+                        left == 0
+                            ? 'Montant entièrement réparti'
+                            : '${left > 0 ? "Reste à répartir" : "En trop"} · ${formatEventMoney(left.abs())}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: left < 0 ? scheme.error : scheme.secondary,
+                        ),
+                      ),
+                    if (_error != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: scheme.error),
+                        ),
+                      ),
+                    const SizedBox(height: 6),
+                    FilledButton(
+                      onPressed: _saving ? null : _submit,
+                      child: Text(_saving ? 'Enregistrement…' : 'Enregistrer'),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(onPressed: _onSubmit, child: const Text('Ajouter')),
-      ],
     );
-  }
-
-  void _onSubmit() {
-    if (!_formKey.currentState!.validate()) return;
-
-    final name = _nameController.text;
-    final amount = int.parse(
-      _amountController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-    );
-    final description = _descriptionController.text.isNotEmpty
-        ? _descriptionController.text
-        : null;
-
-    widget.onAddExpense(name, amount, description);
-    Navigator.of(context).pop();
   }
 }

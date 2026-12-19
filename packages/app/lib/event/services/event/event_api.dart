@@ -16,6 +16,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../../../user_journey/type/user_journey.dart';
 import '../../types/event.dart';
+import '../../types/expense_sharing.dart';
 import '../../types/event_summary.dart';
 import '../../types/event_details.dart';
 import '../../types/event_journey_steps_state.dart';
@@ -194,23 +195,29 @@ class EventApi {
     await client.dio.delete('/expenses/$expenseId');
   }
 
-  Future<EventExpense> addExpense(
-    int eventId,
-    String name,
-    int amount,
-    String? description,
-  ) async {
-    final response = await client.dio.post(
-      '/expenses',
-      data: {
-        'name': name,
-        'description': description,
-        'date': DateTime.now().toUtc().toIso8601String(),
-        'amount': amount,
-        'event': eventId,
-      },
-    );
+  Future<ExpenseStatement> expenseStatement(int eventId) async {
+    final response = await client.dio.get('/events/$eventId/expenses/balance');
+    return ExpenseStatement.fromJson(response.data);
+  }
 
+  Future<EventExpense> saveExpense(
+    int eventId,
+    ExpenseDraft draft, {
+    int? id,
+  }) async {
+    final data = {
+      'name': draft.name,
+      'amount': draft.amount,
+      'description': draft.description,
+      'split': draft.split.toJson(),
+      if (id == null) ...{
+        'event': eventId,
+        'date': DateTime.now().toUtc().toIso8601String(),
+      },
+    };
+    final response = id == null
+        ? await client.dio.post('/expenses', data: data)
+        : await client.dio.patch('/expenses/$id', data: data);
     return EventExpense.fromJson(response.data);
   }
 

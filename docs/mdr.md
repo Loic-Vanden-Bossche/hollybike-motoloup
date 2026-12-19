@@ -107,6 +107,10 @@ Pour chaque dépense, préciser le payeur, les bénéficiaires et la répartitio
 
 Exemple de bilan personnel — 42,50 € à recevoir, dont 27,50 € de Thomas et 15 € de Julie.
 
+**Implémenté dans l’application Flutter, le web et l’API, à valider sur téléphone.** Dans les dépenses d’une sortie, les organisateurs et administrateurs peuvent attribuer une avance à un inscrit et choisir une personne, des parts égales ou des montants sur mesure. Le mode « Association » conserve les frais dans le budget sans créer de dette, y compris pour les anciennes dépenses. Tous les frais restent inclus dans le total de la sortie. Sur mobile, le menu de la dépense permet de joindre le justificatif.
+
+Les parts sont figées en centimes. Une inscription ou un départ ne modifie pas les frais déjà répartis. Chaque inscrit peut consulter ses avances, sa part et ses virements proposés. La gestion conserve le détail du groupe et les justificatifs. Les soldes se compensent sur l’ensemble de la sortie, avec priorité aux montants identiques puis aux plus grands soldes. Aucun virement réel ni suivi des paiements effectués.
+
 ### 21. Invitations simplifiées pour les personnes extérieures
 
 **Impact 5/5 · Complexité moyenne**

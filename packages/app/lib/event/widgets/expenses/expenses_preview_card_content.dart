@@ -30,7 +30,7 @@ class ExpensesPreviewCardContent extends StatelessWidget {
         children: [
           Container(
             width: double.infinity,
-            height: double.infinity,
+            constraints: const BoxConstraints(minHeight: 110),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
               gradient: LinearGradient(

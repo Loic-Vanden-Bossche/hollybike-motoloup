@@ -18,7 +18,6 @@ class EventExpensesBloc extends Bloc<EventExpensesEvent, EventExpensesState> {
   EventExpensesBloc({required this.eventId, required this.eventRepository})
     : super(EventJourneyInitial()) {
     on<DeleteExpense>(_onDeleteExpense);
-    on<AddExpense>(_onAddExpense);
     on<EditBudget>(_onEditBudget);
     on<DownloadReport>(_onDownloadReport);
     on<UploadExpenseProof>(_onUploadExpenseProof);
@@ -48,38 +47,6 @@ class EventExpensesBloc extends Bloc<EventExpensesEvent, EventExpensesState> {
         successMessage: 'Dépense supprimée.',
       ),
     );
-  }
-
-  Future<void> _onAddExpense(
-    AddExpense event,
-    Emitter<EventExpensesState> emit,
-  ) async {
-    emit(EventExpensesOperationInProgress(state));
-
-    try {
-      await eventRepository.addExpense(
-        eventId,
-        event.name,
-        event.amount,
-        event.description,
-      );
-
-      emit(
-        EventExpensesOperationSuccess(
-          state,
-          successMessage: 'Dépense ajoutée.',
-        ),
-      );
-    } catch (e) {
-      log("An error occurred while adding expense", error: e);
-
-      emit(
-        EventExpensesOperationFailure(
-          state,
-          errorMessage: 'Une erreur est survenue.',
-        ),
-      );
-    }
   }
 
   Future<void> _onEditBudget(

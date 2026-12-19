@@ -130,7 +130,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                     ? null
                     : _showItinerary,
                 onPhotos: widget.onPhotos,
-                onExpenses: hasExpenses
+                onExpenses: hasExpenses || eventDetails.isParticipating
                     ? () => ExpensesPreviewCard.open(context, event.id)
                     : null,
               ),
@@ -181,11 +181,19 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
             ],
 
             // ── DÉPENSES ─────────────────────────────────────────
-            if (!hasSummary && hasExpenses) ...[
+            if (!hasSummary &&
+                (hasExpenses || eventDetails.isParticipating)) ...[
               const SizedBox(height: RideSpacing.section),
               _sectionLabel(context, 'DÉPENSES'),
               const SizedBox(height: RideSpacing.gap),
-              ExpensesPreviewCard(eventDetails: eventDetails),
+              if (hasExpenses)
+                ExpensesPreviewCard(eventDetails: eventDetails)
+              else
+                OutlinedButton.icon(
+                  onPressed: () => ExpensesPreviewCard.open(context, event.id),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('Mes remboursements'),
+                ),
             ],
           ],
         ),

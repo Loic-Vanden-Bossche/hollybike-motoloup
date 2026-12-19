@@ -4,6 +4,7 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_expense.dart';
+import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/shared/widgets/gradient_progress_bar.dart';
 
 class BudgetProgress extends StatelessWidget {
@@ -23,15 +24,15 @@ class BudgetProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final expensesInEuro = totalExpenses.toDouble() / 100;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         // ── Header row: label + budget cap ──────────────────────────
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
           children: [
             Text(
               _expensesLabel(),
@@ -47,27 +48,13 @@ class BudgetProgress extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         // ── Hero amount ──────────────────────────────────────────────
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: expensesInEuro.toStringAsFixed(2),
-                style: TextStyle(
-                  color: scheme.onPrimary,
-                  fontSize: 22,
-                  fontVariations: const [FontVariation.weight(750)],
-                  height: 1.0,
-                ),
-              ),
-              TextSpan(
-                text: ' €',
-                style: TextStyle(
-                  color: scheme.onPrimary.withValues(alpha: 0.55),
-                  fontSize: 13,
-                  fontVariations: const [FontVariation.weight(600)],
-                ),
-              ),
-            ],
+        Text(
+          formatEventMoney(totalExpenses),
+          style: TextStyle(
+            color: scheme.onPrimary,
+            fontSize: 22,
+            fontVariations: const [FontVariation.weight(750)],
+            height: 1.0,
           ),
         ),
         const SizedBox(height: 8),
@@ -103,7 +90,7 @@ class BudgetProgress extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(
-            text: 'Budget: ',
+            text: 'Budget · ',
             style: TextStyle(
               color: scheme.onPrimary.withValues(alpha: 0.45),
               fontSize: 9,
@@ -111,7 +98,7 @@ class BudgetProgress extends StatelessWidget {
             ),
           ),
           TextSpan(
-            text: '${(budget! / 100).toStringAsFixed(2)} €',
+            text: formatEventMoney(budget!),
             style: TextStyle(
               color: scheme.onPrimary.withValues(alpha: 0.75),
               fontSize: 9,

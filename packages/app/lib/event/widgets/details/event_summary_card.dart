@@ -187,7 +187,12 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
   Widget get _expensesButton => TextButton.icon(
     onPressed: widget.onExpenses,
     icon: const Icon(Icons.receipt_long_outlined, size: 18),
-    label: const Text('Gérer les dépenses', textAlign: TextAlign.center),
+    label: Text(
+      widget.details.expenses == null
+          ? 'Mes remboursements'
+          : 'Gérer les dépenses',
+      textAlign: TextAlign.center,
+    ),
   );
 
   List<Widget> _content(BuildContext context, EventSummary data) {

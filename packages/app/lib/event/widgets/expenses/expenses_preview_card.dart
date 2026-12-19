@@ -26,7 +26,7 @@ class ExpensesPreviewCard extends StatelessWidget {
     }
 
     return SizedBox(
-      height: 110,
+      height: expensesHeight(context),
       width: double.infinity,
       child: _buildExpenses(
         context,
@@ -37,6 +37,11 @@ class ExpensesPreviewCard extends StatelessWidget {
     );
   }
 
+  double? expensesHeight(BuildContext context) =>
+      eventDetails.expenses!.isEmpty && eventDetails.event.budget == null
+      ? 110 * MediaQuery.textScalerOf(context).scale(1)
+      : null;
+
   Widget _buildExpenses(
     BuildContext context,
     List<EventExpense> expenses,
@@ -44,7 +49,9 @@ class ExpensesPreviewCard extends StatelessWidget {
     int totalExpenses,
   ) {
     if (expenses.isEmpty && budget == null) {
-      return EmptyPreviewExpensesCard(onTap: () => open(context, eventDetails.event.id));
+      return EmptyPreviewExpensesCard(
+        onTap: () => open(context, eventDetails.event.id),
+      );
     }
 
     return ExpensesPreviewCardContent(
@@ -67,13 +74,12 @@ class ExpensesPreviewCard extends StatelessWidget {
               value: BlocProvider.of<EventDetailsBloc>(context),
             ),
             BlocProvider(
-              create:
-                  (context) => EventExpensesBloc(
-                    eventId: eventId,
-                    eventRepository: RepositoryProvider.of<EventRepository>(
-                      context,
-                    ),
-                  ),
+              create: (context) => EventExpensesBloc(
+                eventId: eventId,
+                eventRepository: RepositoryProvider.of<EventRepository>(
+                  context,
+                ),
+              ),
             ),
           ],
           child: const ExpensesModal(),

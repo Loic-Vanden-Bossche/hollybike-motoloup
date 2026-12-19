@@ -5,6 +5,8 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hollybike/shared/types/json_map.dart';
 
+import 'expense_sharing.dart';
+
 part 'event_expense.freezed.dart';
 part 'event_expense.g.dart';
 
@@ -17,6 +19,7 @@ sealed class EventExpense with _$EventExpense {
     required DateTime date,
     required int amount,
     String? proof,
+    ExpenseSplit? split,
     @JsonKey(name: 'proof_key') String? proofKey,
   }) = _EventExpense;
 

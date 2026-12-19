@@ -15,18 +15,6 @@ class DeleteExpense extends EventExpensesEvent {
   DeleteExpense({required this.expenseId});
 }
 
-class AddExpense extends EventExpensesEvent {
-  final String name;
-  final int amount;
-  final String? description;
-
-  AddExpense({
-    required this.name,
-    required this.amount,
-    required this.description,
-  });
-}
-
 class EditBudget extends EventExpensesEvent {
   final String successMessage;
   final int? budget;

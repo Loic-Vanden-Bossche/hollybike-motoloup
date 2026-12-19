@@ -10,17 +10,10 @@ import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/widgets/expenses/edit_budget_modal.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 
-import 'add_expense_modal.dart';
-
-enum ExpensesModalAction {
-  addExpense,
-  editBudget,
-  addBudget,
-  downloadCSV,
-  removeBudget,
-}
+enum ExpensesModalAction { editBudget, addBudget, downloadCSV, removeBudget }
 
 class ExpensesModalHeader extends StatelessWidget {
+  final VoidCallback? onAdd;
   final int? budget;
   final List<EventExpense> expenses;
   final String eventName;
@@ -28,6 +21,7 @@ class ExpensesModalHeader extends StatelessWidget {
   const ExpensesModalHeader({
     super.key,
     this.budget,
+    required this.onAdd,
     required this.expenses,
     required this.eventName,
   });
@@ -49,42 +43,16 @@ class ExpensesModalHeader extends StatelessWidget {
             return _buildBudgetActions(context, scheme, budget, expenses);
           },
         ),
-        const Spacer(),
-        // Add expense button
-        GestureDetector(
-          onTap:
-              () => _onModalActionSelected(
-                context,
-                ExpensesModalAction.addExpense,
-                budget,
-                eventName,
-              ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(50),
-              color: scheme.secondary.withValues(alpha: 0.15),
-              border: Border.all(
-                color: scheme.secondary.withValues(alpha: 0.40),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add_rounded, size: 14, color: scheme.secondary),
-                const SizedBox(width: 6),
-                Text(
-                  'Ajouter',
-                  style: TextStyle(
-                    color: scheme.secondary,
-                    fontSize: 12,
-                    fontVariations: const [FontVariation.weight(650)],
-                  ),
-                ),
-              ],
-            ),
+        Expanded(
+          child: Text(
+            'Dépenses',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
+        ),
+        TextButton.icon(
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Ajouter'),
         ),
       ],
     );
@@ -97,24 +65,6 @@ class ExpensesModalHeader extends StatelessWidget {
     String eventName,
   ) {
     switch (action) {
-      case ExpensesModalAction.addExpense:
-        showDialog(
-          context: context,
-          builder: (_) {
-            return AddExpenseModal(
-              onAddExpense: (name, amount, description) {
-                context.read<EventExpensesBloc>().add(
-                  AddExpense(
-                    name: name,
-                    amount: amount,
-                    description: description,
-                  ),
-                );
-              },
-            );
-          },
-        );
-        break;
       case ExpensesModalAction.addBudget:
         showDialog(
           context: context,
@@ -167,15 +117,15 @@ class ExpensesModalHeader extends StatelessWidget {
     final actions = <PopupMenuItem<ExpensesModalAction>>[
       hasBudget
           ? glassPopupMenuItem(
-            value: ExpensesModalAction.editBudget,
-            icon: Icons.edit_outlined,
-            label: 'Modifier le budget',
-          )
+              value: ExpensesModalAction.editBudget,
+              icon: Icons.edit_outlined,
+              label: 'Modifier le budget',
+            )
           : glassPopupMenuItem(
-            value: ExpensesModalAction.addBudget,
-            icon: Icons.savings_outlined,
-            label: 'Ajouter un budget',
-          ),
+              value: ExpensesModalAction.addBudget,
+              icon: Icons.savings_outlined,
+              label: 'Ajouter un budget',
+            ),
     ];
 
     if (hasBudget) {

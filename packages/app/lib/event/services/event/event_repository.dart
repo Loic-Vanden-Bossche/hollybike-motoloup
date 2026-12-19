@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/event/types/event_details.dart';
-import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/types/event_journey_steps_state.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
@@ -20,6 +19,7 @@ import 'package:hollybike/shared/utils/streams/stream_value.dart';
 import '../../../shared/utils/streams/stream_mapper.dart';
 import '../../../user_journey/type/user_journey.dart';
 import '../../types/event.dart';
+import '../../types/expense_sharing.dart';
 import '../../types/event_journey_step.dart';
 import '../../types/minimal_event.dart';
 import '../../types/participation/event_participation.dart';
@@ -961,35 +961,24 @@ class EventRepository {
     );
   }
 
-  Future<EventExpense> addExpense(
-    int eventId,
-    String name,
-    int amount,
-    String? description,
-  ) async {
-    final expense = await eventApi.addExpense(
-      eventId,
-      name,
-      amount,
-      description,
-    );
+  Future<ExpenseStatement> expenseStatement(int eventId) =>
+      eventApi.expenseStatement(eventId);
 
+  Future<void> saveExpense(int eventId, ExpenseDraft draft, {int? id}) async {
+    final expense = await eventApi.saveExpense(eventId, draft, id: id);
     final details = _eventDetailsStreamMapper.get(eventId);
-
-    if (details == null) {
-      return expense;
-    }
-
-    final newTotal = (details.totalExpense ?? 0) + amount;
-
-    final newExpenses = <EventExpense>[expense, ...details.expenses ?? []];
-
+    if (details == null || details.expenses == null) return;
+    final items = [
+      expense,
+      ...details.expenses!.where((e) => e.id != expense.id),
+    ];
     _eventDetailsStreamMapper.add(
       eventId,
-      details.copyWith(expenses: newExpenses, totalExpense: newTotal),
+      details.copyWith(
+        expenses: items,
+        totalExpense: items.fold<int>(0, (total, e) => total + e.amount),
+      ),
     );
-
-    return expense;
   }
 
   Future<void> editBudget(int eventId, int? budget) async {
