@@ -330,6 +330,29 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   await request('DELETE', draftBase + '/participations', member)
   await request('POST', draftBase + '/participations', member, undefined, [403])
   await request('DELETE', '/events/' + draft.id, admin)
+
+  // Only an explicit copy of a personal ride reaches the API. A regular rider
+  // can create the draft with just the coordinates and no club recording.
+  const title = 'Balade du Vercors ' + suffix
+  const solo = await request('POST', '/events', member, {
+    name: title, start_date: date(10080), end_date: null, description: null, budget: null,
+  })
+  const personal = '/events/' + solo.id
+  assert.equal(solo.status, 'Pending')
+  const track = await request('POST', '/journeys', member, {name: title})
+  const coordinates = [[5.72, 45.19], [5.73, 45.20], [5.74, 45.21]]
+  const file = new FormData()
+  file.set('file', new Blob([JSON.stringify({
+    type: 'Feature', properties: {}, geometry: {type: 'LineString', coordinates},
+  })]), 'parcours.geojson')
+  assert.ok((await request('POST', '/journeys/' + track.id + '/file', member, file)).file)
+  const personalSteps = personal + '/journey-steps'
+  assert.equal((await request('GET', personalSteps, member)).journey_steps.length, 0)
+  await request('POST', personalSteps, member, {journey_id: track.id, name: title})
+  assert.deepEqual((await request('GET', personalSteps, member)).journey_steps.map(s => s.journey_id), [track.id])
+  assert.equal((await request('GET', personal, member)).status, 'Pending')
+  await request('DELETE', personal, member)
+
   const change = '/users/password/' + memberEmail
   await request('POST', change + '/send')
   const reset = await emailLink('mot de passe')

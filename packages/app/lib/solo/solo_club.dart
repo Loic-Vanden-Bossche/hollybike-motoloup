@@ -1,0 +1,106 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:hollybike/event/types/event_form_data.dart';
+import 'package:hollybike/offline/pack.dart';
+
+import 'solo_plan.dart';
+import 'solo_ride.dart';
+
+/// Explicit transfer only. Keep the IDs after each request so a failed
+/// attachment can be retried without creating a second event or route.
+class SoloClub {
+  final SoloRide ride;
+  final Endpoint api;
+  SoloClub(this.ride, this.api);
+  File get _state => File('${ride.dir.path}/club.json');
+
+  Future<Map<String, dynamic>> read() async => await _state.exists()
+      ? jsonDecode(await _state.readAsString())
+      : <String, dynamic>{};
+
+  Future<void> _write(Map data) async {
+    final temp = File('${_state.path}.next');
+    await temp.writeAsString(jsonEncode(data), flush: true);
+    await temp.rename(_state.path);
+  }
+
+  Future<int> create(EventFormData? form) async {
+    if (!ride.saved) throw StateError('Balade en cours');
+    final state = await read();
+    if (state['done'] == true) return state['event'];
+    final lines = sections(await ride.trace(), ride.breaks);
+    if (lines.isEmpty) {
+      throw const FormatException('Le tracé est indisponible.');
+    }
+    if (state['event'] == null) {
+      if (form == null) throw StateError('Informations de sortie manquantes');
+      final event = await api('/events', form.toJson());
+      state['event'] = event['id'] as int;
+      state['name'] = form.name;
+      await _write(state);
+    } else {
+      final current = await api('/events/${state['event']}');
+      if (current['status'] != 'Pending') {
+        throw const FormatException(
+          'La sortie n’est plus un brouillon. Son parcours est inchangé.',
+        );
+      }
+    }
+    final event = state['event'] as int;
+    final parts = state['parts'] ??= [
+      for (final _ in lines) <String, dynamic>{},
+    ];
+    for (var i = 0; i < lines.length; i++) {
+      final part = parts[i] as Map<String, dynamic>;
+      if (part['linked'] == true) continue;
+      final name = lines.length == 1
+          ? state['name'] as String
+          : '${state['name']} · ${i + 1}';
+      await _attach(event, name, lines[i], part, state);
+    }
+    state['done'] = true;
+    await _write(state);
+    return event;
+  }
+
+  Future<void> _attach(
+    int event,
+    String name,
+    List<Point> trace,
+    Map<String, dynamic> part,
+    Map<String, dynamic> state,
+  ) async {
+    if (part['journey'] == null) {
+      final route = await api('/journeys', {'name': name});
+      part['journey'] = route['id'] as int;
+      await _write(state);
+    }
+    final id = part['journey'] as int;
+    if (part['uploaded'] != true) {
+      final result = await api(
+        '/journeys/$id/file',
+        FormData.fromMap({
+          'file': MultipartFile.fromBytes(
+            utf8.encode(geometry(trace)),
+            filename: 'parcours.geojson',
+          ),
+        }),
+      );
+      if (result['file'] == null) {
+        throw const FormatException('Le tracé n’a pas été accepté.');
+      }
+      part['uploaded'] = true;
+      await _write(state);
+    }
+    final steps = '/events/$event/journey-steps';
+    final current = await api(steps);
+    final linked = (current['journey_steps'] as List).any(
+      (s) => s['journey_id'] == id,
+    );
+    if (!linked) await api(steps, {'journey_id': id, 'name': name});
+    part['linked'] = true;
+    await _write(state);
+  }
+}

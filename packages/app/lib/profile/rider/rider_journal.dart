@@ -1,6 +1,9 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../offline/library.dart';
+import '../../solo/solo_page.dart';
 import 'garage.dart';
 import 'logbook.dart';
 import 'rider_atlas.dart';
@@ -56,6 +59,12 @@ class RiderJournal extends StatelessWidget {
                   style: Theme.of(sheet).textTheme.titleMedium,
                 ),
               ),
+              if (record.id < 0)
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Ouvrir la balade personnelle'),
+                  onTap: () => Navigator.pop(sheet, -3),
+                ),
               if (atlas?.traces.containsKey(record.id) == true)
                 ListTile(
                   leading: const Icon(Icons.map_outlined),
@@ -99,6 +108,16 @@ class RiderJournal extends StatelessWidget {
       ),
     );
     if (!context.mounted || choice == null) return;
+    if (choice == -3) {
+      final ride = context
+          .read<OfflineLibrary?>()
+          ?.soloRides
+          .where((r) => r.id == -record.id && r.owner == book.owner)
+          .firstOrNull;
+      if (ride != null) await openPersonal(context, ride: ride);
+      if (context.mounted) await refresh();
+      return;
+    }
     if (choice == -2) {
       garage();
       return;
@@ -470,6 +489,7 @@ class RiderJournal extends StatelessWidget {
                         children: [
                           Text(
                             [
+                              if (r.id < 0) 'Privée',
                               DateFormat('d MMM yyyy', 'fr_FR').format(r.date),
                               if (r.meters != null) kilometers(r.meters!),
                             ].join(' · '),

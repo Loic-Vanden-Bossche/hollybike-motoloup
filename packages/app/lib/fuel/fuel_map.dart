@@ -46,6 +46,7 @@ class FuelButton extends StatelessWidget {
     Future<String?>? track,
     String? fileUrl,
     String? title,
+    Stream<Position>? privateGps,
     bool along = false,
     int? stepId,
   }) => Navigator.of(context).push<void>(
@@ -55,6 +56,7 @@ class FuelButton extends StatelessWidget {
         title: title,
         track: track,
         fileUrl: fileUrl,
+        privateGps: privateGps,
         along: along,
       ),
     ),
@@ -89,11 +91,13 @@ class _FuelMap extends StatefulWidget {
     this.track,
     this.fileUrl,
     this.stepId,
+    this.privateGps,
     this.picker = false,
     required this.along,
   });
   final bool along;
   final bool picker;
+  final Stream<Position>? privateGps;
   final String? title;
   final int? stepId;
   final Future<String?>? track;
@@ -177,6 +181,17 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
     final version = _locationVersion;
     bool valid() => mounted && _foreground && version == _locationVersion;
     try {
+      if (widget.privateGps case final stream?) {
+        _gps = stream.listen(
+          (p) {
+            if (valid()) _fix([p.longitude, p.latitude]);
+          },
+          onDone: () {
+            if (valid()) _fix(null);
+          },
+        );
+        return;
+      }
       final bloc = context.read<MyPositionBloc>();
       final facade = bloc.locationFacade;
       if (bloc.state.isRunning) {

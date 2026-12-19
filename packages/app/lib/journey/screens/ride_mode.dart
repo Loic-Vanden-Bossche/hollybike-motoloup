@@ -20,14 +20,25 @@ import 'package:material_ui/material_ui.dart';
 class RideMode extends StatefulWidget {
   final int eventId;
   final RideStage stage;
-  final UserPositionsBloc people;
+  final UserPositionsBloc? people;
+  final Stream<Position>? privateGps;
 
   const RideMode({
     super.key,
     required this.eventId,
     required this.stage,
-    required this.people,
-  });
+    required UserPositionsBloc this.people,
+  }) : privateGps = null;
+
+  RideMode.personal({
+    super.key,
+    required String title,
+    required String route,
+    required Stream<Position> fixes,
+  }) : stage = RideStage.personal(title, route),
+       eventId = 0,
+       people = null,
+       privateGps = fixes;
 
   static Future<void> open(BuildContext context) {
     final details = context.read<EventDetailsBloc>();
@@ -143,7 +154,37 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     });
   }
 
+  void _fix(Position p, int version) {
+    if (!_active || version != _version) return;
+    if (!p.latitude.isFinite || !p.longitude.isFinite || !p.accuracy.isFinite) {
+      return;
+    }
+    _map.currentState?.liveFix({
+      'point': [p.longitude, p.latitude],
+      'time': p.timestamp.millisecondsSinceEpoch,
+      'accuracy': p.accuracy,
+      if (p.speed.isFinite) 'speed': p.speed,
+      if (p.heading.isFinite) 'heading': p.heading,
+    });
+  }
+
   Future<void> _locate({required bool ask}) async {
+    if (widget.privateGps case final stream?) {
+      await _gps?.cancel();
+      if (!_active) return;
+      final version = _version;
+      _gps = stream.listen(
+        (p) => _fix(p, version),
+        onDone: () {
+          if (_active && version == _version) {
+            _map.currentState?.liveIssue(
+              'GPS interrompu · Revenez à la balade pour reprendre',
+            );
+          }
+        },
+      );
+      return;
+    }
     if (_asking || !_active) return;
     _asking = true;
     try {
@@ -184,21 +225,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
               intervalDuration: const Duration(seconds: 1),
             ),
           ).listen(
-            (p) {
-              if (!_active || version != _version) return;
-              if (!p.latitude.isFinite ||
-                  !p.longitude.isFinite ||
-                  !p.accuracy.isFinite) {
-                return;
-              }
-              _map.currentState?.liveFix({
-                'point': [p.longitude, p.latitude],
-                'time': p.timestamp.millisecondsSinceEpoch,
-                'accuracy': p.accuracy,
-                if (p.speed.isFinite) 'speed': p.speed,
-                if (p.heading.isFinite) 'heading': p.heading,
-              });
-            },
+            (p) => _fix(p, version),
             onError: (_) {
               if (_active && version == _version) {
                 _map.currentState?.liveIssue('GPS indisponible');
@@ -271,11 +298,12 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       case 'retry':
         unawaited(_locate(ask: true));
       case 'group':
+        if (widget.people == null) return;
         RideGroupScreen.open(
           context,
           widget.eventId,
           widget.stage.riderId,
-          widget.people,
+          widget.people!,
         );
       case 'fuel':
         FuelButton.open(
@@ -284,6 +312,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
           title: widget.stage.title,
           along: true,
           stepId: widget.stage.stepId,
+          privateGps: widget.privateGps,
         );
     }
   }
@@ -307,7 +336,8 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
           children: [
             RideMap(
               key: _map,
-              fileUrl: widget.stage.file,
+              fileUrl: widget.privateGps == null ? widget.stage.file : null,
+              localGeoJson: widget.stage.localGeoJson,
               title: widget.stage.title,
               event: true,
               live: widget.stage,

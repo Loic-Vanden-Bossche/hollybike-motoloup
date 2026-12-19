@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -14,6 +15,7 @@ import 'package:hollybike/positions/background/tracking_nav_intent.dart';
 import 'package:intl/intl.dart';
 
 import 'library.dart';
+import '../solo/solo_page.dart';
 import 'offline_page.dart';
 
 /// Start recovery independently of the profile and events HTTP requests.
@@ -48,6 +50,13 @@ class _OfflineScopeState extends State<OfflineScope>
             },
           );
     _library?.restore();
+    if (session != null) {
+      final profile = context
+          .read<ProfileBloc>()
+          .profileRepository
+          .profiles[session];
+      if (profile != null) _library?.bindProfile(profile.id);
+    }
   }
 
   @override
@@ -75,7 +84,18 @@ class _OfflineScopeState extends State<OfflineScope>
         listenWhen: (a, b) =>
             a.isRunning != b.isRunning || b is MyPositionFailure,
         listener: (_, state) => _library?.reloadLive(),
-        child: widget.child,
+        child: BlocListener<ProfileBloc, ProfileState>(
+          listener: (_, state) {
+            final lib = _library;
+            if (lib == null || lib.personalOwner != null) return;
+            final current = state.profilesLoad
+                .whereType<ProfileLoadSuccessEvent>()
+                .where((p) => p.session.key == lib.session)
+                .firstOrNull;
+            if (current != null) lib.bindProfile(current.profile.id);
+          },
+          child: widget.child,
+        ),
       ),
     ),
   );
@@ -220,6 +240,14 @@ class ResumeRideBar extends StatelessWidget {
     final gps = context.select<MyPositionBloc, int?>(
       (b) => b.state.isRunning ? b.state.eventId : null,
     );
+    if (gps == null &&
+        library.personal != null &&
+        (library.active == null || library.active!.isPersonal)) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16),
+        child: SoloEntry(compact: true),
+      );
+    }
     final log =
         library.active ??
         library.recordings

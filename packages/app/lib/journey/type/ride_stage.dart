@@ -7,6 +7,7 @@ class RideStage {
   final int journeyId;
   final int riderId;
   final String file;
+  final String? localGeoJson;
   final String title;
   final String end;
   final int index;
@@ -18,12 +19,25 @@ class RideStage {
     required this.journeyId,
     required this.riderId,
     required this.file,
+    this.localGeoJson,
     required this.title,
     required this.end,
     required this.index,
     required this.count,
     this.pauses,
   });
+
+  factory RideStage.personal(String title, String route) => RideStage._(
+    stepId: null,
+    journeyId: 0,
+    riderId: 0,
+    file: '',
+    localGeoJson: route,
+    title: title,
+    end: title,
+    index: 0,
+    count: 0,
+  );
 
   static RideStage? current(EventDetails details) {
     final rider = details.callerParticipation;
@@ -57,6 +71,7 @@ class RideStage {
 
   Map<String, Object> get display => {
     'self': riderId,
+    if (localGeoJson != null) 'personal': true,
     'pauses': ?pauses,
     'stepId': ?stepId,
     'end': end,

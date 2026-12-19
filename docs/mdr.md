@@ -123,6 +123,10 @@ Enregistrer les pleins par moto et calculer consommation observée, autonomie, c
 
 Depuis l’accueil, « Partir rouler » démarre une balade individuelle sans créer d’événement de club. Proposer l’enregistrement libre, le guidage vers une destination ou une suggestion de boucle. Donner accès aux stations, aux photos et aux statistiques. Sauvegarder la balade dans le carnet privé. Permettre ensuite au motard de transformer son parcours en sortie collective sur décision explicite.
 
+**Implémenté dans l’application Flutter, à valider sur téléphone.** Depuis « Partir rouler », le mode libre fonctionne hors connexion après identification du profil. La destination et les boucles de 30 à 180 km utilisent le réseau pour calculer l’itinéraire en France. Le mode Ride suit le tracé. Pour le guidage vocal vers une destination, le motard peut ouvrir Google Maps.
+
+Le carnet et les photos restent sur ce téléphone, séparés par serveur et par profil. Une interruption conserve le journal GPS et la reprise est manuelle. L’enregistrement est limité à 16 000 points. Une copie vers le club demande confirmation et crée un brouillon. Seuls les champs de la sortie et les coordonnées du parcours sont transmis au club, départ et arrivée compris. Les photos, les horaires GPS, la vitesse et la moto restent privés.
+
 ## Expérience et souvenirs
 
 ### 25. Carte personnelle des routes à découvrir

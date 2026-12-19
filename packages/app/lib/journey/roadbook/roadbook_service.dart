@@ -56,6 +56,7 @@ class RoadbookService {
       return response.data!;
     } on DioException catch (e) {
       return {
+        if (e.response?.statusCode == 422) 'unroutable': true,
         'error': switch (e.response?.statusCode) {
           400 => 'Vérifiez les deux points de passage',
           422 =>

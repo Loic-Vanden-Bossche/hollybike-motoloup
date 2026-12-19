@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'achievements.dart';
 import 'garage.dart';
 import 'logbook.dart';
+import '../../offline/library.dart';
+import '../../solo/solo_page.dart';
 import 'rider_atlas.dart';
 import 'rider_journal.dart';
 import 'rider_service.dart';
@@ -22,7 +24,15 @@ class RiderEntry extends StatelessWidget {
     final auth = context.read<AuthBloc>();
     final session = auth.state.authSession?.key;
     if (session == null) return;
-    final service = RiderService(context.read<DioClient>(), session, owner);
+    final library = context.read<OfflineLibrary?>();
+    final service = RiderService(
+      context.read<DioClient>(),
+      session,
+      owner,
+      privateRides: library?.session == session
+          ? library?.soloRides ?? const []
+          : const [],
+    );
     final navigator = Navigator.of(context);
     final origin = ModalRoute.of(context);
     navigator.push(
@@ -225,6 +235,17 @@ class _RiderScreenState extends State<RiderScreen>
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (context.select<OfflineLibrary?, bool>(
+            (l) => l?.soloRides.isNotEmpty == true,
+          ))
+            IconButton(
+              tooltip: 'Mes balades privées',
+              icon: const Icon(Icons.lock_outline_rounded),
+              onPressed: () async {
+                await openPersonal(context, history: true);
+                if (mounted) await _load();
+              },
+            ),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: _busy ? null : _load,

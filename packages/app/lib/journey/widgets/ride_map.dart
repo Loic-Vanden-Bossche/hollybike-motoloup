@@ -24,6 +24,7 @@ class RideMap extends StatefulWidget {
   const RideMap({
     super.key,
     required this.fileUrl,
+    this.localGeoJson,
     required this.title,
     required this.onReady,
     required this.onFallback,
@@ -40,6 +41,7 @@ class RideMap extends StatefulWidget {
   });
 
   final String? fileUrl;
+  final String? localGeoJson;
   final String title;
   final bool event;
   final RideStage? live;
@@ -129,6 +131,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   }
 
   Future<String?> _download() async {
+    if (widget.localGeoJson != null) return widget.localGeoJson;
     final url = widget.fileUrl;
     if (url == null) return null;
     try {
@@ -143,7 +146,9 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   }
 
   Future<String?> _prepare(Future<String?> source) async {
-    if (widget.fileUrl == null) return '{"points":[],"metrics":[]}';
+    if (widget.fileUrl == null && widget.localGeoJson == null) {
+      return '{"points":[],"metrics":[]}';
+    }
     final raw = await source;
     if (raw == null) return null;
     try {

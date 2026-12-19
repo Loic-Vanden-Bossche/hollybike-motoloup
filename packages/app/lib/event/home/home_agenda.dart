@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:hollybike/solo/solo_page.dart';
+import 'package:hollybike/offline/library.dart';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -135,7 +138,12 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
         : personal.phase == HomePhase.explore
         ? HomePlan.discover(widget.events, _now)
         : null;
-    if (plan == null) return widget.builder(null, widget.events);
+    final canRide = context.select<OfflineLibrary?, bool>(
+      (l) => l?.session != null && l!.personal == null,
+    );
+    if (plan == null) {
+      return widget.builder(canRide ? const SoloEntry() : null, widget.events);
+    }
     final account = context.select((AuthBloc b) => b.state.authSession?.key);
     final header = _Spotlight(
       key: ValueKey((account, plan.phase, plan.event?.id)),
@@ -144,7 +152,13 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
       explore: widget.explore,
     );
     return widget.builder(
-      header,
+      canRide
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [header, const SoloEntry()],
+            )
+          : header,
       widget.events.where((e) => e.id != plan.event?.id).toList(),
     );
   }

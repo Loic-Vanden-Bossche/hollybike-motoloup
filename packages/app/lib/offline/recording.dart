@@ -19,6 +19,13 @@ Future<Directory> recordingRoot(SessionKey session) async => Directory(
   '${(await getApplicationSupportDirectory()).path}/offline-v1/${accountFolder(session)}',
 );
 
+// The session directory changes on re-login. Personal rides live under the
+// stable, verified server and user ID, separate from club synchronization.
+Directory personalRoot(Directory root, SessionKey session, int owner) {
+  final id = sha256.convert(utf8.encode(jsonEncode([session.host, owner])));
+  return Directory('${root.parent.path}/personal-$id');
+}
+
 Future<int> departureBike(SessionKey session, int owner) async {
   final prefs = await FuelPreferences('fuel.${session.host}.$owner').read();
   final signature = prefs['garage'];
@@ -46,7 +53,9 @@ class Recording {
   final List<List<int>> fixes;
   Recording(this.file, this.meta, this.fixes);
 
-  int get event => meta['event'];
+  bool get isPersonal => meta['personal'] == true;
+  // Positive identifiers are reserved for club events.
+  int get event => isPersonal ? 0 : meta['event'];
   int? get step => meta['step'];
   bool get shared => meta['shared'] == true;
   String get filename => file.uri.pathSegments.last;
@@ -81,6 +90,13 @@ class Recording {
     if (meta.containsKey('bike')) 'bike': meta['bike'],
     if (shared) 'shared': true,
   });
+
+  static Future<Recording> personal(Directory directory, String name) async {
+    final meta = {'name': name, 'personal': true};
+    final file = File('${directory.path}/track.open');
+    await file.writeAsString('${jsonEncode(meta)}\n', flush: true);
+    return Recording(file, meta, []);
+  }
 
   static Future<Recording> begin(
     Directory root,
@@ -164,7 +180,9 @@ class Recording {
   }
 
   Future<Recording> finish() async {
-    if (pending || fixes.length < 2) throw StateError('Tracé incomplet');
+    if (isPersonal || pending || fixes.length < 2) {
+      throw StateError('Tracé incomplet');
+    }
     final sealed = await file.rename(
       file.path.replaceFirst(RegExp(r'\.open$'), '.ready'),
     );
@@ -172,7 +190,7 @@ class Recording {
   }
 
   Future<void> upload(EndpointSend send) async {
-    if (!pending) throw StateError('Trajet non terminé');
+    if (isPersonal || !pending) throw StateError('Trajet non terminé');
     final content = body;
     final response = await send(content);
     if (response['digest'] != sha256.convert(utf8.encode(content)).toString() ||
@@ -216,7 +234,7 @@ class Recording {
 typedef EndpointSend = Future<Json> Function(String);
 typedef StartGps = Future<Stream<Position>> Function();
 
-Future<Stream<Position>> startLocalGps() async {
+Future<Stream<Position>> startLocalGps({bool personal = false}) async {
   if (!await Geolocator.isLocationServiceEnabled() ||
       !(await Permission.locationWhenInUse.request()).isGranted ||
       !(await Permission.notification.request()).isGranted) {
@@ -230,11 +248,13 @@ Future<Stream<Position>> startLocalGps() async {
       accuracy: LocationAccuracy.best,
       distanceFilter: 0,
       intervalDuration: const Duration(seconds: 5),
-      foregroundNotificationConfig: const ForegroundNotificationConfig(
-        notificationTitle: 'HollyBike · GPS hors connexion',
+      foregroundNotificationConfig: ForegroundNotificationConfig(
+        notificationTitle: personal
+            ? 'HollyBike · Balade personnelle'
+            : 'HollyBike · GPS hors connexion',
         notificationText:
             'Enregistrement sur cet appareil. Ouvrez la balade pour terminer.',
-        notificationIcon: AndroidResource(
+        notificationIcon: const AndroidResource(
           name: 'ic_stat_hollybike',
           defType: 'drawable',
         ),

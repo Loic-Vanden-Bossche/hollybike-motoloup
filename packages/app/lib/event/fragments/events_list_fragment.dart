@@ -10,6 +10,8 @@ import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 import 'package:hollybike/theme/widgets/holly_mark.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:lottie/lottie.dart';
+import 'package:hollybike/solo/solo_page.dart';
+import 'package:hollybike/offline/library.dart';
 
 import '../../auth/bloc/auth_bloc.dart';
 import '../bloc/events_bloc/events_state.dart';
@@ -116,6 +118,41 @@ class _EventsListFragmentState<T extends EventsBloc>
   }
 
   Widget _buildPlaceholder(BuildContext context, EventsState state) {
+    if ((widget.prioritizeUpcomingFirst || T == FutureEventsBloc) &&
+        context.read<OfflineLibrary?>()?.session != null &&
+        (state.status == EventStatus.error ||
+            state.status == EventStatus.success)) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          MediaQuery.paddingOf(context).top + _kTopBarContentHeight + 8,
+          16,
+          128,
+        ),
+        children: [
+          const SoloEntry(),
+          const SizedBox(height: 32),
+          EmptyStatePlaceholder(
+            icon: state.status == EventStatus.error
+                ? Icons.cloud_off_rounded
+                : Icons.calendar_month_rounded,
+            title: state.status == EventStatus.error
+                ? 'Les sorties du club sont indisponibles'
+                : widget.placeholderText,
+            actionLabel: state.status == EventStatus.error
+                ? 'Réessayer'
+                : widget.emptyActionLabel,
+            onAction: state.status == EventStatus.error
+                ? widget.onRefreshRequested
+                : widget.onEmptyActionPressed,
+            actionIcon: state.status == EventStatus.error
+                ? Icons.refresh_rounded
+                : Icons.event_rounded,
+          ),
+        ],
+      );
+    }
     switch (state.status) {
       case EventStatus.loading:
         return ScrollablePlaceholder(

@@ -387,7 +387,7 @@ function update() {
   $('rail').firstElementChild.style.width = percent + '%';
   $('rail').lastElementChild.style.left = percent + '%';
   $('eco').disabled = session.moving;
-  $('board').hidden = session.moving;
+  $('board').hidden = !!stage.personal || session.moving;
   if (session.moving && $('planner').open) $('planner').close();
   if (session.moving && group) overview(false);
   if (me) me.getElement().hidden = !state.valid;
@@ -455,6 +455,7 @@ function openRide(track, options) {
   if (ready || track.points.length < 2) return false;
   stage = options.live;
   stage.day = options.day;
+  $('crew').hidden = !!stage.personal;
   session = new LiveMetrics.Session(track.points);
   schedule = track.schedule || [];
   if (stage.pauses?.length === schedule.length) {

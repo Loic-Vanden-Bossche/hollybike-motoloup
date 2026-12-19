@@ -1,0 +1,631 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/event/services/event/event_repository.dart';
+import 'package:hollybike/event/types/event_form_data.dart';
+import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/image/utils/upload_jpeg.dart';
+import 'package:hollybike/journey/screens/ride_mode.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'solo_club.dart';
+import 'solo_plan.dart';
+import 'solo_ride.dart';
+import 'solo_trace.dart';
+
+class SoloDetail extends StatefulWidget {
+  final OfflineLibrary library;
+  final SoloRide ride;
+  const SoloDetail({super.key, required this.library, required this.ride});
+
+  @override
+  State<SoloDetail> createState() => _SoloDetailState();
+}
+
+class _SoloDetailState extends State<SoloDetail> {
+  SoloRide get ride => widget.ride;
+  OfflineLibrary get library => widget.library;
+  bool get running => !ride.saved && library.active == ride.journal;
+  bool get valid =>
+      mounted && !library.closed && library.soloRides.contains(ride);
+  bool _busy = false;
+  String? _error;
+  List<Point>? _trace;
+  late final _transfer = SoloClub(ride, library.api);
+  bool _draft = false, _linked = false;
+  Timer? _timer;
+  bool get moving =>
+      running &&
+      (ride.speed ?? 0) > 5 &&
+      ride.lastFix != null &&
+      DateTime.now().millisecondsSinceEpoch - ride.lastFix! < 15000;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ride.saved) unawaited(_load());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && running && ModalRoute.isCurrentOf(context) == true) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final trace = await ride.trace();
+      final state = await _transfer.read();
+      if (valid) {
+        setState(() {
+          _trace = trace;
+          _draft = state['event'] != null;
+          _linked = state['done'] == true;
+        });
+      }
+    } catch (_) {
+      if (valid) {
+        setState(
+          () => _error = 'Tracé local indisponible. Les statistiques restent consultables.',
+        );
+      }
+    }
+  }
+
+  Future<void> _run(Future<void> Function() task) async {
+    if (_busy || !valid || moving) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await task();
+    } catch (e) {
+      if (valid) {
+        setState(
+          () => _error = switch (e) {
+            FormatException() => e.message,
+            DioException(response: final response)
+                when response?.statusCode == 403 =>
+              'Droits insuffisants pour cette association.',
+            _ => 'Action interrompue. Vérifiez la connexion ou le stockage et réessayez.',
+          },
+        );
+      }
+    } finally {
+      if (valid) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _finish() async {
+    var title = ride.name.characters.take(100).toString();
+    final ok = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Terminer ma balade ?',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            initialValue: title,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Nom de la balade'),
+            onChanged: (value) => title = value,
+          ),
+          const Text(
+            'Le tracé et les photos seront conservés dans le carnet privé de ce téléphone.',
+          ),
+        ],
+      ),
+      confirmLabel: 'Enregistrer',
+    );
+    if (ok != true || !valid || moving) return;
+    await library.savePersonal(ride, title: title);
+    if (ride.saved) await _load();
+  }
+
+  Future<void> _remove() async {
+    final ok = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Supprimer cette balade ?',
+      message: 'Le tracé et les photos de cette balade seront effacés de ce téléphone. Les sorties déjà créées pour le club seront conservées.',
+      confirmLabel: 'Supprimer',
+      destructiveConfirm: true,
+    );
+    if (ok != true || !valid || moving) return;
+    await library.removePersonal(ride);
+    if (mounted && !library.closed && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _photo() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Prendre une photo'),
+              onTap: () => Navigator.pop(sheet, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choisir dans la galerie'),
+              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !valid || moving) return;
+    final pick = await ImagePicker().pickImage(
+      source: source,
+      requestFullMetadata: false,
+      maxWidth: 2560,
+      maxHeight: 2560,
+    );
+    if (pick == null || !valid) return;
+    final jpeg = await uploadJpeg(File(pick.path));
+    if (valid) await ride.photo(jpeg);
+  }
+
+  void _view(File file) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (photoContext) => Scaffold(
+          appBar: AppBar(
+            title: const Text('Photo privée'),
+            actions: [
+              IconButton(
+                tooltip: 'Supprimer cette photo',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () async {
+                  final ok = await showGlassConfirmationDialog(
+                    context: context,
+                    title: 'Supprimer cette photo ?',
+                    message: 'La copie du carnet sera supprimée.',
+                    confirmLabel: 'Supprimer',
+                    destructiveConfirm: true,
+                  );
+                  if (!mounted || !valid || ok != true) return;
+                  try {
+                    await file.delete();
+                    if (valid) setState(() => ride.photos.remove(file));
+                  } on IOException {
+                    if (valid) {
+                      setState(() => _error = 'Suppression impossible.');
+                    }
+                  }
+                  if (photoContext.mounted &&
+                      ModalRoute.isCurrentOf(photoContext) == true) {
+                    Navigator.of(photoContext).pop();
+                  }
+                },
+              ),
+            ],
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 1,
+              maxScale: 5,
+              child: Image.file(file),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _convert() async {
+    var state = await _transfer.read();
+    if (!mounted || !valid) return;
+    final creating = state['done'] != true;
+    if (creating) {
+      final ok = await showGlassConfirmationDialog(
+        context: context,
+        title: 'Créer une sortie du club ?',
+        message: 'Le tracé complet, départ et arrivée inclus, sera copié dans les itinéraires de l’association. Vérifiez qu’il ne révèle pas votre domicile. Les horaires GPS, les photos et la moto restent privés. La sortie restera en brouillon.',
+        confirmLabel: 'Continuer',
+      );
+      if (!mounted || !valid || ok != true) return;
+      if (state['event'] == null) {
+        EventFormData? input;
+        final week = DateTime.now().add(const Duration(days: 7));
+        await showModalBottomSheet<void>(
+          context: context,
+          enableDrag: false,
+          isDismissible: false,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => EventFormModal(
+            enforceNoPastDates: true,
+            initialData: EventFormData(
+              name: ride.name,
+              description: null,
+              startDate: DateTime(week.year, week.month, week.day, 9),
+              endDate: null,
+            ),
+            submitButtonText: 'Copier et créer le brouillon',
+            onSubmit: (data) async {
+              input = data;
+              return true;
+            },
+          ),
+        );
+        if (input == null || !valid) return;
+        try {
+          await _transfer.create(input);
+        } finally {
+          if (valid) await _load();
+        }
+      } else {
+        await _transfer.create(null);
+        if (valid) await _load();
+      }
+      state = await _transfer.read();
+    }
+    if (!mounted || !valid || state['done'] != true) return;
+    final repository = context.read<EventRepository>();
+    if (creating) {
+      // The form used here attaches every stage before opening the draft.
+      // Refresh both home feeds without treating a refresh failure as an
+      // invitation to submit a second copy.
+      for (final feed in ['participating', 'future']) {
+        unawaited(
+          repository
+              .refreshEvents(feed)
+              .then<void>((_) {}, onError: (Object _) {}),
+        );
+      }
+    }
+    final details = await repository.fetchEventDetails(state['event']);
+    if (!mounted || !valid) return;
+    final router = context.router;
+    await router.push(
+      EventDetailsRoute(event: details.event.toMinimalEvent(), animate: false),
+    );
+  }
+
+  Future<void> _fuel() async {
+    final path = ride.plan?.path;
+    final along = path != null && path.length > 1;
+    await FuelButton.open(
+      context,
+      track: along ? compute(prepareReplay, geometry(path)) : null,
+      title: ride.name,
+      along: along,
+      privateGps: running ? library.personalPositions : null,
+    );
+  }
+
+  Future<void> _guide() async {
+    final point = ride.plan!.path.last;
+    if (!await launchUrl(
+      Uri.parse('google.navigation:q=${point[1]},${point[0]}&mode=d'),
+      mode: LaunchMode.externalApplication,
+    )) {
+      if (!await launchUrl(
+        Uri.https('www.google.com', '/maps/dir/', {
+          'api': '1',
+          'destination': '${point[1]},${point[0]}',
+          'travelmode': 'driving',
+        }),
+        mode: LaunchMode.externalApplication,
+      )) {
+        throw const FormatException(
+          'Aucune application de navigation disponible.',
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: library,
+    builder: (context, _) {
+      final c = Theme.of(context).colorScheme;
+      final plan = ride.plan;
+      final isRunning = running;
+      final canTap = !_busy && !library.starting && !moving;
+      final hasPlan = plan != null && plan.path.length >= 2;
+      final stale =
+          ride.lastFix == null ||
+          DateTime.now().millisecondsSinceEpoch - ride.lastFix! > 20000;
+      final status = ride.saved
+          ? 'Enregistrée sur ce téléphone'
+          : !isRunning
+          ? 'En pause'
+          : stale
+          ? 'Recherche du signal GPS'
+          : 'GPS actif';
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(ride.saved ? 'Ma balade' : 'Balade personnelle'),
+          actions: [
+            IconButton(
+              tooltip: 'Supprimer la balade',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: canTap ? () => _run(_remove) : null,
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            children: [
+              Text(
+                DateFormat('EEE d MMM yyyy · HH:mm', 'fr_FR').format(ride.date),
+                style: TextStyle(color: c.secondary),
+              ),
+              const SizedBox(height: 6),
+              Text(ride.name, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 14),
+              AbsorbPointer(
+                absorbing: !canTap,
+                child: SoloTrace(
+                  path: plan?.path ?? const [],
+                  recorded: _trace ?? ride.path,
+                  breaks: ride.breaks,
+                  title: ride.name,
+                ),
+              ),
+              const SizedBox(height: 14),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      c.secondary.withValues(alpha: .14),
+                      c.primaryContainer,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: c.secondary.withValues(alpha: .25)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Icon(
+                            ride.saved ? Icons.lock_outline : Icons.gps_fixed,
+                            size: 18,
+                            color: c.secondary,
+                          ),
+                          Expanded(
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                color: c.secondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 12,
+                        children: [
+                          _metric(
+                            'Distance',
+                            ride.meters < 1000
+                                ? '${ride.meters} m'
+                                : kilometers(ride.meters),
+                          ),
+                          _metric('Durée', soloDuration(ride.seconds)),
+                          if (isRunning)
+                            _metric(
+                              'Vitesse',
+                              stale || ride.speed == null
+                                  ? '—'
+                                  : '${ride.speed!.round()} km/h',
+                            ),
+                          _metric('Dénivelé +', '${ride.ascent} m'),
+                        ],
+                      ),
+                      if (hasPlan) ...[
+                        const Divider(height: 26),
+                        Text('Itinéraire prévu · ${kilometers(plan.meters)}'),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (_busy && ModalRoute.isCurrentOf(context) == true)
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: LinearProgressIndicator(),
+                ),
+              if (_error != null ||
+                  (!isRunning && !ride.saved && library.message != null))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    _error ?? library.message!,
+                    style: TextStyle(color: c.error),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              if (moving)
+                const Text(
+                  'Commandes disponibles à l’arrêt.',
+                  textAlign: TextAlign.center,
+                )
+              else if (!ride.saved) ...[
+                if (hasPlan && isRunning)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.explore_rounded),
+                    label: const Text('Suivre en mode Ride'),
+                    onPressed: canTap
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => RideMode.personal(
+                                title: ride.name,
+                                route: geometry(plan.path),
+                                fixes: library.personalPositions,
+                              ),
+                            ),
+                          )
+                        : null,
+                  ),
+                if (hasPlan && plan.mode == SoloMode.destination)
+                  TextButton.icon(
+                    icon: const Icon(Icons.navigation_outlined),
+                    label: const Text('Guider avec Google Maps'),
+                    onPressed: canTap ? () => _run(_guide) : null,
+                  ),
+                OutlinedButton.icon(
+                  onPressed:
+                      !canTap ||
+                          (!isRunning &&
+                              (library.active != null || ride.count >= 16000))
+                      ? null
+                      : () => _run(
+                          () => isRunning
+                              ? library.pausePersonal(ride)
+                              : library.resumePersonal(ride),
+                        ),
+                  icon: Icon(
+                    isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  ),
+                  label: Text(
+                    isRunning ? 'Mettre en pause' : 'Reprendre le GPS',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: canTap && ride.meters >= 10
+                      ? () => _run(_finish)
+                      : null,
+                  icon: const Icon(Icons.flag_rounded),
+                  label: const Text('Terminer la balade'),
+                ),
+                if (ride.meters < 10)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      'Le carnet est disponible après 10 m enregistrés.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                TextButton.icon(
+                  onPressed: canTap ? () => _run(_fuel) : null,
+                  icon: const Icon(Icons.local_gas_station_rounded),
+                  label: const Text('Trouver une station'),
+                ),
+              ] else ...[
+                FilledButton.icon(
+                  onPressed: canTap && _trace != null
+                      ? () => _run(_convert)
+                      : null,
+                  icon: const Icon(Icons.groups_rounded),
+                  label: Text(
+                    _linked
+                        ? 'Ouvrir la sortie du club'
+                        : _draft
+                        ? 'Reprendre la création'
+                        : 'Créer une sortie du club',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                if (!_linked)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Vous pourrez vérifier le brouillon avant publication.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+              ],
+              const Divider(height: 32),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Photos privées',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  TextButton.icon(
+                    onPressed: canTap ? () => _run(_photo) : null,
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: const Text('Ajouter'),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final file in ride.photos)
+                    GestureDetector(
+                      onTap: canTap ? () => _view(file) : null,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(
+                          file,
+                          width: 88,
+                          height: 88,
+                          cacheWidth: 240,
+                          fit: BoxFit.cover,
+                          semanticLabel: 'Ouvrir la photo',
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _metric(String label, String value) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+      AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
+        child: Text(
+          value,
+          key: ValueKey(value),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontSize: 21,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    ],
+  );
+}

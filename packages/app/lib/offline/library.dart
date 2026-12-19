@@ -11,6 +11,8 @@ import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
 
+import '../solo/solo_ride.dart';
+import '../solo/solo_plan.dart';
 import 'pack.dart';
 import 'recording.dart';
 import 'tiles.dart';
@@ -19,6 +21,7 @@ class OfflineLibrary extends ChangeNotifier {
   final Endpoint api;
   final Future<Directory> Function() directory;
   final StartGps gps;
+  final StartGps? personalGps;
   final Future<bool> Function() live;
   final VoidCallback? close;
   final Fetch? fetch;
@@ -30,6 +33,7 @@ class OfflineLibrary extends ChangeNotifier {
     required this.directory,
     required this.live,
     this.gps = startLocalGps,
+    this.personalGps,
     this.close,
     this.fetch,
     this.session,
@@ -54,7 +58,9 @@ class OfflineLibrary extends ChangeNotifier {
         cancelToken: token,
         options: Options(
           method: payload == null ? 'GET' : 'POST',
-          contentType: 'application/json',
+          contentType: payload is FormData
+              ? Headers.multipartFormDataContentType
+              : Headers.jsonContentType,
           extra: {AuthInterceptor.sessionKey: session},
           receiveTimeout: const Duration(seconds: 40),
           sendTimeout: const Duration(seconds: 30),
@@ -66,6 +72,7 @@ class OfflineLibrary extends ChangeNotifier {
 
     return OfflineLibrary(
       api: send,
+      personalGps: () => startLocalGps(personal: true),
       close: token.cancel,
       live: facade.isTrackingRunning,
       session: session,
@@ -85,6 +92,70 @@ class OfflineLibrary extends ChangeNotifier {
     );
   }
 
+  final soloRides = <SoloRide>[];
+  StreamController<Position>? _soloGps;
+  Stream<Position> get personalPositions =>
+      _soloGps?.stream ?? const Stream.empty();
+  File get _profileFile => File('${root.path}/personal-owner');
+  int? _owner;
+  int? get personalOwner => _owner;
+  Future<void>? _binding;
+  Directory? _privateRoot;
+
+  Future<void> _readPersonal(Directory dir, int? owner) async {
+    final entries = await dir
+        .list(followLinks: false)
+        .where(
+          (entry) =>
+              entry is Directory &&
+              RegExp(
+                r'^solo-\d+$',
+              ).hasMatch(entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty)),
+        )
+        .cast<Directory>()
+        .toList();
+    entries.sort((a, b) => b.path.compareTo(a.path));
+    for (final entry in entries) {
+      if (closed) return;
+      try {
+        final ride = await SoloRide.read(entry);
+        if (owner == null || ride.owner == owner) soloRides.add(ride);
+      } catch (_) {
+        message = 'Une balade personnelle illisible a été conservée.';
+      }
+    }
+  }
+
+  Future<void> _bind(int owner) async {
+    final dir = personalRoot(root, session!, owner);
+    await dir.create(recursive: true);
+    await _readPersonal(dir, owner);
+    _privateRoot = dir;
+    _owner = owner;
+    _update();
+  }
+
+  Future<bool> bindProfile(int owner) async {
+    await initialized;
+    if (closed || !ready || owner <= 0) return false;
+    if (session == null) return true;
+    try {
+      if (_owner == null) {
+        await (_binding ??= () async {
+          final temp = File('${_profileFile.path}.next');
+          await temp.writeAsString(owner.toString(), flush: true);
+          await temp.rename(_profileFile.path);
+          await _bind(owner);
+        }());
+      }
+      return !closed && _owner == owner;
+    } on IOException {
+      _binding = null;
+      return false;
+    }
+  }
+
+  SoloRide? get personal => soloRides.where((r) => !r.saved).firstOrNull;
   final packs = <int, Pack>{};
   final recordings = <Recording>[];
   final errors = <Recording, String>{};
@@ -151,6 +222,14 @@ class OfflineLibrary extends ChangeNotifier {
             parts[2] == '0' ? null : int.parse(parts[2]),
           ));
         }
+      }
+      // A fresh login may issue a new device ID. Reopen a private journal
+      // offline only if this exact session has already verified the profile.
+      if (session == null) {
+        await _readPersonal(root, null);
+      } else if (await _profileFile.exists()) {
+        final owner = int.tryParse(await _profileFile.readAsString());
+        if (owner != null && owner > 0) await _bind(owner);
       }
       ready = true;
     } catch (_) {
@@ -325,6 +404,96 @@ class OfflineLibrary extends ChangeNotifier {
     _update();
   }
 
+  Future<void> startPersonal(int owner, SoloPlan plan, String title) async {
+    if (!ready ||
+        closed ||
+        starting ||
+        active != null ||
+        personal != null ||
+        owner <= 0) {
+      return;
+    }
+    await _startLocal(0, null, () async {
+      if (!await bindProfile(owner) || personal != null) {
+        throw const FormatException('Carnet privé indisponible.');
+      }
+      final key = session;
+      final bike = key == null
+          ? await bikeFor?.call(owner)
+          : await departureBike(key, owner);
+      if (closed) throw StateError('Compte modifié');
+      final ride = await SoloRide.begin(
+        _privateRoot ?? root,
+        owner,
+        bike == 0 ? null : bike,
+        plan,
+        title,
+      );
+      soloRides.insert(0, ride);
+      return ride.journal!;
+    }, solo: true);
+  }
+
+  Future<void> resumePersonal(SoloRide ride) async {
+    if (closed ||
+        starting ||
+        active != null ||
+        ride != personal ||
+        ride.count >= 16000) {
+      return;
+    }
+    final log = ride.journal!;
+    await _startLocal(
+      0,
+      null,
+      () async {
+        await ride.markResume();
+        return log;
+      },
+      resume: log,
+      solo: true,
+    );
+  }
+
+  Future<void> pausePersonal(SoloRide ride) async {
+    if (closed || starting || ride != personal || active != ride.journal) {
+      return;
+    }
+    starting = true;
+    try {
+      await _stop();
+    } finally {
+      starting = false;
+      _update();
+    }
+  }
+
+  Future<void> savePersonal(SoloRide ride, {String? title}) async {
+    if (closed || starting || ride != personal) return;
+    starting = true;
+    try {
+      if (active == ride.journal) await _stop();
+      await ride.complete(title: title);
+      message = null;
+    } finally {
+      starting = false;
+      _update();
+    }
+  }
+
+  Future<void> removePersonal(SoloRide ride) async {
+    if (closed || starting || !soloRides.contains(ride)) return;
+    starting = true;
+    try {
+      if (!ride.saved && active == ride.journal) await _stop();
+      await ride.dir.delete(recursive: true);
+      soloRides.remove(ride);
+    } finally {
+      starting = false;
+      _update();
+    }
+  }
+
   Future<void> start(Pack pack, int index) async {
     if (pack.steps.isNotEmpty && (index < 0 || index >= pack.steps.length)) {
       return;
@@ -368,6 +537,7 @@ class OfflineLibrary extends ChangeNotifier {
     int? id,
     Future<Recording> Function() open, {
     Recording? resume,
+    bool solo = false,
   }) async {
     if (closed || starting || active != null || downloading == event) return;
     starting = true;
@@ -389,7 +559,7 @@ class OfflineLibrary extends ChangeNotifier {
       }
       if (closed) return;
       BackgroundLocationFacade.localRecording = true;
-      final stream = await gps();
+      final stream = await (solo ? personalGps ?? gps : gps)();
       if (closed) return;
       if (resume != null) {
         final copy = await Recording.read(resume.file);
@@ -399,18 +569,29 @@ class OfflineLibrary extends ChangeNotifier {
       }
       final log = await open();
       if (closed) return;
-      if (resume == null) recordings.add(log);
+      if (!solo && resume == null) recordings.add(log);
       active = log;
+      if (solo) _soloGps = StreamController<Position>.broadcast();
       _stream = stream.listen(
         (position) {
           if (active != log || closed) return;
+          if (solo &&
+              position.accuracy >= 0 &&
+              position.accuracy < 150 &&
+              DateTime.now().difference(position.timestamp).abs() <
+                  const Duration(minutes: 1)) {
+            _soloGps?.add(position);
+          }
           _writing = _writing
               .then((_) async {
                 if (DateTime.now().difference(position.timestamp).abs() >
                     const Duration(minutes: 2)) {
                   return;
                 }
-                if (await log.append(position)) _update();
+                if (await log.append(position)) {
+                  if (solo) personal?.update();
+                  _update();
+                }
                 if (log.fixes.length >= 16000) {
                   _interrupted(
                     'Limite de 16 000 points atteinte. Terminez le trajet.',
@@ -442,13 +623,22 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   void _interrupted(String text) {
+    if (closed || active == null) return;
     message = text;
-    unawaited(_stop());
+    starting = true;
+    unawaited(
+      _stop().whenComplete(() {
+        starting = false;
+        _update();
+      }),
+    );
     _update();
   }
 
   Future<void> _stop() async {
     active = null;
+    unawaited(_soloGps?.close());
+    _soloGps = null;
     final s = _stream;
     _stream = null;
     await s?.cancel();
@@ -457,7 +647,7 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> finish(Recording log) async {
-    if (log.pending || starting || closed) return;
+    if (log.isPersonal || log.pending || starting || closed) return;
     starting = true;
     try {
       if (log == active) await _stop();
@@ -486,7 +676,12 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> discard(Recording log) async {
-    if (log == sending || starting || (log.shared && await live())) return;
+    if (log.isPersonal ||
+        log == sending ||
+        starting ||
+        (log.shared && await live())) {
+      return;
+    }
     try {
       recordings.remove(log);
       if (log == active) await _stop();
