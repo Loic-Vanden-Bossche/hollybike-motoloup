@@ -13,6 +13,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 
+import '../event/trip/trip.dart';
+import '../event/trip/agenda.dart';
 import 'entry.dart';
 import 'library.dart';
 import 'offline_map.dart';
@@ -87,9 +89,10 @@ class DownloadsPage extends StatelessWidget {
                 'Les informations correspondent à la dernière copie enregistrée sur ce téléphone.',
               ),
               const SizedBox(height: 18),
-              for (final id in {
-                if (l.downloading != null) l.downloading!,
-                ...l.packs.keys,
+              for (final (id, date) in <(int, String?)>{
+                if (l.downloading != null) (l.downloading!, l.downloadingDay),
+                for (final id in l.packs.keys) (id, null),
+                ...l.dayPacks.keys,
               }) ...[
                 _card(
                   context,
@@ -101,25 +104,26 @@ class DownloadsPage extends StatelessWidget {
                     leading: Icon(
                       l.active?.event == id
                           ? Icons.gps_fixed
-                          : l.packs[id]?.complete == true
+                          : l.copyOf(id, date)?.complete == true
                           ? Icons.offline_pin_outlined
                           : Icons.downloading,
                       color: Theme.of(context).colorScheme.secondary,
                     ),
                     title: Text(
-                      l.packs[id]?.title ?? 'Téléchargement en cours',
+                      l.copyOf(id, date)?.title ?? 'Téléchargement en cours',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
                       [
-                        if (l.packs[id] case final pack?) _date(pack.date),
-                        if (l.downloading == id)
+                        if (l.copyOf(id, date) case final pack?)
+                          _date(pack.date),
+                        if (l.downloading == id && l.downloadingDay == date)
                           l.task
                         else if (l.active?.event == id)
                           'GPS en cours'
                         else if (l.recordings.any((r) => r.event == id))
                           'Trajet sur le téléphone'
-                        else if (l.packs[id] case final pack?)
+                        else if (l.copyOf(id, date) case final pack?)
                           '${pack.complete ? 'Disponible' : 'Copie partielle'} · ${_size(pack)}',
                       ].join('\n'),
                     ),
@@ -127,7 +131,8 @@ class DownloadsPage extends StatelessWidget {
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (_) => OfflinePage(library: l, event: id),
+                        builder: (_) =>
+                            OfflinePage(library: l, event: id, day: date),
                       ),
                     ),
                   ),
@@ -138,7 +143,9 @@ class DownloadsPage extends StatelessWidget {
                 (r) => !l.packs.containsKey(r.event),
               ))
                 _Journal(library: l, log: r),
-              if (l.packs.isEmpty && l.downloading == null)
+              if (l.packs.isEmpty &&
+                  l.dayPacks.isEmpty &&
+                  l.downloading == null)
                 const Text(
                   'Depuis une sortie à laquelle vous participez, choisissez « Télécharger la balade ».',
                 ),
@@ -154,7 +161,13 @@ class DownloadsPage extends StatelessWidget {
 class OfflinePage extends StatelessWidget {
   final OfflineLibrary library;
   final int event;
-  const OfflinePage({super.key, required this.library, required this.event});
+  final String? day;
+  const OfflinePage({
+    super.key,
+    required this.library,
+    required this.event,
+    this.day,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -163,7 +176,8 @@ class OfflinePage extends StatelessWidget {
     return ListenableBuilder(
       listenable: l,
       builder: (context, _) {
-        final pack = l.packs[event], busy = l.downloading == event;
+        final pack = l.copyOf(event, day),
+            busy = l.downloading == event && l.downloadingDay == day;
         final logs = l.recordings.where((log) => log.event == event);
         return Scaffold(
           appBar: AppBar(
@@ -195,7 +209,7 @@ class OfflinePage extends StatelessWidget {
                       'Retirer',
                     )) {
                       await l.remove(pack);
-                      if (context.mounted && !l.packs.containsKey(event)) {
+                      if (context.mounted && l.copyOf(event, day) == null) {
                         Navigator.pop(context);
                       }
                     }
@@ -244,6 +258,7 @@ class OfflinePage extends StatelessWidget {
                 if (pack == null && logs.isNotEmpty) ...[
                   for (final log in logs) _Journal(library: l, log: log),
                 ] else if (pack == null &&
+                    day == null &&
                     l.completed.any((key) => key.$1 == event)) ...[
                   const ListTile(
                     leading: Icon(Icons.cloud_done_outlined),
@@ -259,12 +274,16 @@ class OfflinePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'Prêt pour les zones blanches',
+                    day == null
+                        ? 'Prêt pour les zones blanches'
+                        : tripLabel(day!),
                     style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Gardez la balade sur votre téléphone et enregistrez votre propre parcours sans réseau.',
+                  Text(
+                    day == null
+                        ? 'Gardez la balade sur votre téléphone et enregistrez votre propre parcours sans réseau.'
+                        : 'Seule cette journée sera téléchargée, sans remplacer vos autres copies.',
                   ),
                   const SizedBox(height: 14),
                   _card(
@@ -272,6 +291,11 @@ class OfflinePage extends StatelessWidget {
                     Column(
                       children: [
                         for (final (icon, label) in [
+                          if (day != null)
+                            (
+                              Icons.hotel_outlined,
+                              'Horaires, réservations et chambres',
+                            ),
                           (
                             Icons.terrain_outlined,
                             'Carte et relief autour du parcours',
@@ -307,10 +331,14 @@ class OfflinePage extends StatelessWidget {
                     const SizedBox(height: 16),
                     FilledButton.icon(
                       onPressed: l.ready && l.downloading == null
-                          ? () => l.download(event)
+                          ? () => l.download(event, day: day)
                           : null,
                       icon: const Icon(Icons.download_rounded),
-                      label: const Text('Télécharger la balade'),
+                      label: Text(
+                        day == null
+                            ? 'Télécharger la balade'
+                            : 'Télécharger la journée',
+                      ),
                     ),
                   ],
                 ] else ...[
@@ -319,7 +347,7 @@ class OfflinePage extends StatelessWidget {
                   if (!busy)
                     OutlinedButton.icon(
                       onPressed: l.downloading == null && logs.isEmpty
-                          ? () => l.download(event)
+                          ? () => l.download(event, day: day)
                           : null,
                       icon: const Icon(Icons.refresh),
                       label: const Text('Actualiser la copie'),
@@ -363,6 +391,7 @@ class _Saved extends StatefulWidget {
 
 class _SavedState extends State<_Saved> {
   int index = 0;
+  final _routeKey = GlobalKey();
   RiderAtlas? atlas;
   Pack get pack => widget.pack;
   OfflineLibrary get library => widget.library;
@@ -513,6 +542,11 @@ class _SavedState extends State<_Saved> {
           ],
         ),
         Text(p.title, style: theme.textTheme.titleLarge),
+        if (l.outdatedTrip(p))
+          Text(
+            'Le programme a changé. Actualisez cette copie dès que possible.',
+            style: TextStyle(color: c.tertiary),
+          ),
         _card(
           context,
           Padding(
@@ -556,11 +590,49 @@ class _SavedState extends State<_Saved> {
             ),
           ),
         ),
+        if (p.trip case final plan?)
+          for (final entry in plan.days)
+            _card(
+              context,
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
+                  children: [
+                    TripAgenda(day: entry, plan: plan, heading: true),
+                    if (p.day == null)
+                      for (final (i, route) in p.steps.indexed)
+                        if (route['day'] == entry.date)
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.route_outlined),
+                            label: Text(route['name']),
+                            onPressed: () async {
+                              await _select(i);
+                              if (!mounted || index != i) return;
+                              final target = _routeKey.currentContext;
+                              if (target != null && target.mounted) {
+                                await Scrollable.ensureVisible(
+                                  target,
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(target)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 300),
+                                  curve: Curves.easeOutCubic,
+                                );
+                              }
+                            },
+                          ),
+                  ],
+                ),
+              ),
+            ),
         if (p.missing.isNotEmpty)
           Text(p.missing.join(' · '), style: TextStyle(color: c.tertiary)),
         if (p.steps.isNotEmpty) ...[
           Text(
             'Itinéraire${allMeters > 0 ? ' · ${kilometers(allMeters)}' : ''}',
+            key: _routeKey,
             style: theme.textTheme.titleMedium,
           ),
           if (p.steps.length > 1)
@@ -626,6 +698,11 @@ class _SavedState extends State<_Saved> {
                         ].join(' · '),
                         style: theme.textTheme.titleSmall,
                       ),
+                      if (p.day == null && step['day'] != null)
+                        Text(
+                          tripLabel(step['day']),
+                          style: TextStyle(color: c.secondary),
+                        ),
                       if (step['to'] != '') Text('Arrivée · ${step['to']}'),
                       if (step['schedule'] != null)
                         for (final stop in step['schedule'])
@@ -686,7 +763,7 @@ class _SavedState extends State<_Saved> {
           ),
         ],
         for (final log in logs) _Journal(library: l, log: log),
-        if (!logs.any((r) => r.step == step?['id']))
+        if (!p.rest && !logs.any((r) => r.step == step?['id']))
           if (locked)
             const Text('Cette étape possède déjà un enregistrement.')
           else
@@ -703,18 +780,19 @@ class _SavedState extends State<_Saved> {
           context,
           Column(
             children: [
-              ListTile(
-                leading: Icon(
-                  Icons.local_gas_station_outlined,
-                  color: c.secondary,
+              if (!p.rest)
+                ListTile(
+                  leading: Icon(
+                    Icons.local_gas_station_outlined,
+                    color: c.secondary,
+                  ),
+                  title: const Text('Stations et prix'),
+                  subtitle: Text(
+                    '${p.stations.length} station${p.stations.length > 1 ? 's' : ''}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _details(true),
                 ),
-                title: const Text('Stations et prix'),
-                subtitle: Text(
-                  '${p.stations.length} station${p.stations.length > 1 ? 's' : ''}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _details(true),
-              ),
               const Divider(height: 1),
               ListTile(
                 leading: Icon(Icons.groups_outlined, color: c.secondary),

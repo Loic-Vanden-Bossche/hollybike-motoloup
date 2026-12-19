@@ -13,6 +13,7 @@ import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/shared/types/position.dart';
 
+import '../event/trip/trip.dart';
 import 'tiles.dart';
 
 String accountFolder(SessionKey session) => sha256
@@ -33,6 +34,11 @@ class Pack {
   Pack(this.dir, this.data);
 
   int get id => data['event'];
+  String? get day => data['day'];
+  late final TripPlan? trip = data['trip'] == null
+      ? null
+      : TripPlan.fromJson(data['trip']);
+  bool get rest => day != null && steps.isEmpty;
   int get owner => data['owner'];
   String get title => data['name'];
   DateTime get date => DateTime.fromMillisecondsSinceEpoch(data['date']);
@@ -43,9 +49,15 @@ class Pack {
   Json get map => data['map'];
   bool stale(EventDetails d) {
     final event = d.event;
-    if (event.startDate.millisecondsSinceEpoch != data['date'] ||
-        event.updatedAt.millisecondsSinceEpoch != data['revision']) {
+    if (event.updatedAt.millisecondsSinceEpoch != data['revision'] ||
+        (day == null &&
+            event.startDate.millisecondsSinceEpoch != data['date'])) {
       return true;
+    }
+    if (day != null) {
+      final savedDay = trip?.on(day);
+      if (savedDay == null || !savedDay.within(event)) return true;
+      d = savedDay.forDay(d);
     }
     if (d.journeySteps.isEmpty) {
       return steps.firstOrNull?['route'] != d.currentJourney?.id;
@@ -59,22 +71,23 @@ class Pack {
         });
   }
 
-  bool get complete =>
-      data['group'] &&
-      data['fuel'] &&
-      steps.isNotEmpty &&
-      steps.every((s) => s['lines'] > 0) &&
-      map['vector'] >= 10 &&
-      map['terrain'] >= 9 &&
-      map['labels'];
+  bool get complete => rest
+      ? data['group']
+      : data['group'] &&
+            data['fuel'] &&
+            steps.isNotEmpty &&
+            steps.every((s) => s['lines'] > 0) &&
+            map['vector'] >= 10 &&
+            map['terrain'] >= 9 &&
+            map['labels'];
   List<String> get missing => [
-    if (steps.isEmpty) 'Itinéraire non renseigné',
+    if (steps.isEmpty && !rest) 'Itinéraire non renseigné',
     if (steps.any((s) => s['lines'] == 0)) 'Tracé manquant',
     if (steps.isNotEmpty && map['vector'] < 10) 'Fond de carte incomplet',
     if (steps.isNotEmpty && map['terrain'] < 9) 'Relief incomplet',
     if (map['vector'] > 0 && !map['labels']) 'Noms de lieux incomplets',
     if (!data['group']) 'Groupe incomplet',
-    if (!data['fuel']) 'Prix indisponibles ou incomplets',
+    if (!data['fuel'] && !rest) 'Prix indisponibles ou incomplets',
   ];
   int get size => data['bytes'];
 
@@ -103,6 +116,10 @@ class Pack {
       final data = jsonDecode(await file.readAsString()) as Json;
       if (data['version'] != 1) return null;
       final pack = Pack(dir, data);
+      if (pack.day != null && pack.trip?.on(pack.day) == null ||
+          pack.trip != null && pack.trip!.self != pack.owner) {
+        return null;
+      }
       final sizes = <String, int>{};
       await for (final f in dir.list(followLinks: false)) {
         if (f is File) sizes[f.uri.pathSegments.last] = await f.length();
@@ -187,7 +204,11 @@ class PackDownload {
   final Progress report;
   PackDownload(this.api, this.fetch, this.report);
 
-  Future<Pack> build(Directory stage, EventDetails details) async {
+  Future<Pack> build(
+    Directory stage,
+    EventDetails details, {
+    String? day,
+  }) async {
     final event = details.event, caller = details.callerParticipation;
     if (caller == null ||
         ![
@@ -196,18 +217,38 @@ class PackDownload {
         ].contains(event.status)) {
       throw const FormatException('Sortie indisponible');
     }
+    TripPlan? trip;
+    if (day != null || multiDay(event)) {
+      trip = TripPlan.fromJson(await api('/events/${event.id}/trip'));
+      if (trip.self != caller.userId ||
+          trip.days
+              .where((d) => day == null || d.date == day)
+              .any(
+                (d) =>
+                    !d.within(event) ||
+                    d.routes(details).length != d.steps.length,
+              )) {
+        throw const FormatException('Vérifiez les dates du programme.');
+      }
+    }
+    final selected = trip?.on(day);
+    if (day != null && selected == null) {
+      throw const FormatException('Journée introuvable.');
+    }
+    final base = selected?.start ?? event.startDate;
     await stage.create(recursive: true);
-    var elapsed = 0;
-    var knownStart = true;
+    // Each day starts its own roadbook clock, including in the full trip copy.
+    final elapsed = <String?, int>{};
+    final unknown = <String?>{};
     final steps = <Json>[], all = <List<List<num>>>[];
-    final ordered = [...details.journeySteps]
+    final ordered = selected?.routes(details) ?? [...details.journeySteps]
       ..sort((a, b) => a.position.compareTo(b.position));
     final routes = ordered
         .map<({int? id, MinimalJourney journey, String? name})>(
           (s) => (id: s.id, journey: s.journey, name: s.name),
         )
         .toList();
-    if (routes.isEmpty && details.currentJourney != null) {
+    if (selected == null && routes.isEmpty && details.currentJourney != null) {
       routes.add((
         id: details.currentStepId,
         journey: details.currentJourney!,
@@ -221,11 +262,17 @@ class PackDownload {
         .04 + .17 * i / routes.length,
       );
       final j = route.journey;
+      final scheduled = route.id == null ? null : trip?.forStep(route.id!);
+      final key = scheduled?.date;
+      final before =
+          elapsed[key] ??
+          (scheduled?.start ?? event.startDate).difference(base).inSeconds;
       final participation = caller.stepJourneys
           .where((s) => s.stepId == route.id)
           .firstOrNull;
       final step = <String, dynamic>{
         'id': route.id,
+        'day': ?key,
         'route': j.id,
         'name': route.name?.trim().isNotEmpty == true
             ? route.name
@@ -241,23 +288,25 @@ class PackDownload {
       };
       steps.add(step);
       if (j.file == null) {
-        knownStart = false;
+        unknown.add(key);
         continue;
       }
       try {
         final raw = await fetch(Uri.parse(j.file!), 16000000);
         final track = await compute(_offlineTrack, raw);
         final lines = track.lines;
-        if (knownStart && track.schedule != null) {
+        if (!unknown.contains(key) && track.schedule != null) {
           step['schedule'] = stageSchedule(
             track.schedule,
             ordered.elementAtOrNull(i)?.pauses,
           );
-          step['offset'] = elapsed;
+          step['offset'] = before;
         }
-        elapsed += step['schedule'] == null
-            ? track.seconds
-            : (step['schedule'].last['departure'] as int);
+        elapsed[key] =
+            before +
+            (step['schedule'] == null
+                ? track.seconds
+                : (step['schedule'].last['departure'] as int));
         if (track.navigation.any((m) => m != null)) {
           step['navigation'] = track.navigation;
         }
@@ -272,7 +321,7 @@ class PackDownload {
             .round();
         all.addAll(lines);
       } catch (_) {
-        knownStart = false;
+        unknown.add(key);
         report('Tracé indisponible', .21);
       }
     }
@@ -363,10 +412,14 @@ class PackDownload {
       'version': 1,
       'event': event.id,
       'owner': caller.userId,
-      'name': event.name,
-      'date': event.startDate.millisecondsSinceEpoch,
+      'name': selected == null
+          ? event.name
+          : '${event.name} · ${selected.title}',
+      'date': base.millisecondsSinceEpoch,
+      'day': ?day,
+      'trip': ?trip?.snapshot(day),
       'revision': event.updatedAt.millisecondsSinceEpoch,
-      'end': event.endDate?.millisecondsSinceEpoch,
+      'end': (selected?.finish ?? event.endDate)?.millisecondsSinceEpoch,
       'description': event.description,
       'organizer': event.owner.username,
       'steps': steps,

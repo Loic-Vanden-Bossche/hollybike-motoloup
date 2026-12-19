@@ -1,0 +1,582 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
+import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../home/departure_weather.dart';
+import '../home/home_landscape.dart';
+import '../types/event_details.dart';
+import '../types/event_status_state.dart';
+import '../types/event_summary.dart';
+import 'agenda.dart';
+import 'day_editor.dart';
+import 'trip.dart';
+
+class TripLink extends StatelessWidget {
+  final EventDetails details;
+  final ValueChanged<int> onMap;
+  const TripLink({super.key, required this.details, required this.onMap});
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Material(
+      color: c.secondary.withValues(alpha: .09),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: c.secondary.withValues(alpha: .24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: Icon(Icons.calendar_month_rounded, color: c.secondary),
+        title: Text(
+          'Voyage de ${dayCount(details.event)} jours',
+          style: TextStyle(color: c.secondary, fontWeight: FontWeight.bold),
+        ),
+        subtitle: const Text('Programme, réservations et budget'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final lib = context.read<OfflineLibrary?>();
+          if (lib == null) return;
+          final nav = Navigator.of(context), origin = ModalRoute.of(context);
+          final step = await nav.push<int>(
+            MaterialPageRoute(
+              builder: (_) => BlocListener<AuthBloc, AuthState>(
+                listenWhen: (a, b) => a.authSession?.key != b.authSession?.key,
+                listener: (_, state) =>
+                    nav.popUntil((r) => r == origin || r.isFirst),
+                child: TripPage(details: details, library: lib),
+              ),
+            ),
+          );
+          if (context.mounted && step != null && !lib.closed) onMap(step);
+        },
+      ),
+    );
+  }
+}
+
+class TripPage extends StatefulWidget {
+  final EventDetails details;
+  final OfflineLibrary library;
+  const TripPage({super.key, required this.details, required this.library});
+  @override
+  State<TripPage> createState() => _TripPageState();
+}
+
+class _TripPageState extends State<TripPage> {
+  EventDetails get details => widget.details;
+  late Future<TripPlan> plan = _request();
+  String? expanded;
+  Future<TripPlan> _request([Object? payload]) =>
+      widget.library.tripFor(details, payload);
+
+  Future<void> _edit(TripPlan current, String date) async {
+    String? open;
+    final result = await Navigator.push<TripPlan>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DayEditor(
+          plan: current,
+          date: date,
+          details: details,
+          save: (day) {
+            open = day?.date;
+            return _request({
+              'revision': current.revision,
+              'date': date,
+              'day': day?.toJson(),
+            });
+          },
+        ),
+      ),
+    );
+    if (mounted && result != null) {
+      setState(() {
+        expanded = open;
+        plan = Future.value(result);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Mon voyage'),
+      actions: [
+        IconButton(
+          tooltip: 'Actualiser le programme',
+          onPressed: () => setState(() => plan = _request()),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: FutureBuilder<TripPlan>(
+        future: plan,
+        builder: (ctx, state) {
+          if (state.hasError) {
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  spacing: 16,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined, size: 38),
+                    const Text(
+                      'Programme indisponible. Vérifiez votre inscription et votre connexion.',
+                      textAlign: TextAlign.center,
+                    ),
+                    FilledButton(
+                      onPressed: () => setState(() => plan = _request()),
+                      child: const Text('Réessayer'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => openOffline(context, widget.library),
+                      child: const Text('Mes téléchargements'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (!state.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final current = state.requireData;
+          final event = details.event;
+          final count = dayCount(event);
+          final from = tripDate(event.startDate), to = tripDate(event.endDate!);
+          final previous = current.days
+              .where(
+                (d) => d.date.compareTo(from) < 0 || d.date.compareTo(to) > 0,
+              )
+              .toList();
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
+            itemCount: count + previous.length + 1,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (_, index) {
+              if (index == 0) return _Summary(plan: current, details: details);
+              final date = index > count
+                  ? previous[index - count - 1].date
+                  : tripDate(tripDateAt(event, index - 1));
+              final entry = current.on(date);
+              final edit = current.manager && details.canEditJourney;
+              return _DayCard(
+                key: ValueKey(date),
+                index: index,
+                details: details,
+                plan: current,
+                library: widget.library,
+                date: date,
+                day: entry,
+                open: entry != null && date == expanded,
+                toggle: () =>
+                    setState(() => expanded = date == expanded ? null : date),
+                edit: edit ? () => _edit(current, date) : null,
+              );
+            },
+          );
+        },
+      ),
+    ),
+  );
+}
+
+String _distance(TripTotals totals) => totals.unknown == 0
+    ? kilometers(totals.meters)
+    : totals.meters == 0
+    ? 'Distance inconnue'
+    : '≥ ${kilometers(totals.meters)}';
+
+class _Summary extends StatelessWidget {
+  final TripPlan plan;
+  final EventDetails details;
+  const _Summary({required this.plan, required this.details});
+  @override
+  Widget build(BuildContext context) {
+    final e = details.event;
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final totals = TripTotals(plan, details);
+    final missing = details.journeySteps.length - totals.assigned;
+    final first = DateFormat('d MMM', 'fr_FR').format(e.startDate.toLocal());
+    final last = DateFormat('d MMM yyyy', 'fr_FR').format(e.endDate!.toLocal());
+    final pending = plan.days
+        .expand((d) => d.bookings)
+        .where((b) => !b.confirmed)
+        .length;
+    final amount = plan.budget;
+    Widget line(String label, String value, {Color? color}) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 10,
+      children: [
+        Expanded(flex: 3, child: Text(label)),
+        Expanded(
+          flex: 2,
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        Material(
+          color: c.primaryContainer,
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                alignment: Alignment.bottomLeft,
+                children: [
+                  Positioned.fill(
+                    child: HomeLandscape(
+                      now: e.startDate.toLocal(),
+                      sky: Sky.clear,
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: .84),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 72, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 5,
+                      children: [
+                        Text(
+                          '$first – $last',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          e.name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      e.status == EventStatusState.finished
+                          ? 'Bilan du voyage'
+                          : 'Vue d’ensemble',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    line(
+                      'Jours préparés',
+                      '${plan.days.length} / ${dayCount(e)}',
+                      color: c.secondary,
+                    ),
+                    if (totals.assigned > 0) ...[
+                      line('Distance prévue', _distance(totals)),
+                      if (e.status == EventStatusState.now ||
+                          e.status == EventStatusState.finished ||
+                          totals.completed > 0)
+                        line(
+                          'Mes étapes terminées',
+                          '${totals.completed} / ${totals.assigned}',
+                        ),
+                    ],
+                    if (plan.nights > 0)
+                      line('Nuitées prévues', '${plan.nights}'),
+                    if (pending > 0)
+                      line(
+                        'Réservations en attente',
+                        '$pending',
+                        color: c.tertiary,
+                      ),
+                    if (amount != null || totals.spent != null) ...[
+                      const Divider(height: 1),
+                      if (amount != null)
+                        line('Budgets des journées', formatEventMoney(amount)),
+                      if (e.budget != null)
+                        line(
+                          'Budget de la sortie',
+                          formatEventMoney(e.budget!),
+                        ),
+                      if (totals.spent != null)
+                        line(
+                          'Dépenses de la sortie',
+                          formatEventMoney(totals.spent!),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (missing > 0)
+          Text(
+            '$missing étape${missing == 1 ? '' : 's'} à répartir dans le programme.',
+            style: TextStyle(color: c.secondary),
+          ),
+        if (plan.days.isEmpty)
+          Text(
+            plan.manager && details.canEditJourney
+                ? 'Choisissez une date pour lui associer des étapes, un budget et des réservations.'
+                : 'L’organisation n’a pas encore renseigné le programme.',
+          ),
+      ],
+    );
+  }
+}
+
+Widget _reveal(Duration duration, Widget child) {
+  if (duration == Duration.zero) return child;
+  return AnimatedSize(
+    alignment: Alignment.topCenter,
+    duration: duration,
+    curve: Curves.easeOutCubic,
+    child: child,
+  );
+}
+
+class _DayCard extends StatelessWidget {
+  final EventDetails details;
+  final TripPlan plan;
+  final OfflineLibrary library;
+  final TripDay? day;
+  final int index;
+  final String date;
+  final bool open;
+  final VoidCallback toggle;
+  final VoidCallback? edit;
+  const _DayCard({
+    super.key,
+    required this.details,
+    required this.plan,
+    required this.library,
+    required this.day,
+    required this.index,
+    required this.date,
+    required this.open,
+    required this.toggle,
+    this.edit,
+  });
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final d = day;
+    final valid = d?.within(details.event) ?? true;
+    final today = tripDate(DateTime.now()) == date;
+    final totals = d == null ? null : TripTotals(plan, details, day: d);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
+    return Material(
+      color: c.primaryContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(
+          color: open || today
+              ? c.secondary.withValues(alpha: .55)
+              : c.outlineVariant.withValues(alpha: .28),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: d == null ? edit : toggle,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                spacing: 12,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.secondary.withValues(alpha: .11),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(11),
+                      child: Text(
+                        valid ? 'J$index' : '!',
+                        style: TextStyle(
+                          color: valid ? c.secondary : c.error,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          '${today ? 'Aujourd’hui · ' : ''}${tripLabel(date)}',
+                          style: TextStyle(
+                            color: c.secondary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          d?.title ??
+                              (edit != null
+                                  ? 'Préparer la journée'
+                                  : 'Programme à venir'),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        if (d != null)
+                          Text(
+                            '${d.hours} · ${totals!.assigned == 0 ? 'Sans trajet' : _distance(totals)}',
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        if (!valid)
+                          Text(
+                            'Hors des dates de la sortie',
+                            style: TextStyle(color: c.error),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (d != null)
+                    AnimatedRotation(
+                      duration: duration,
+                      turns: open ? 0.5 : 0,
+                      child: const Icon(Icons.expand_more),
+                    )
+                  else if (edit != null)
+                    Icon(Icons.add, color: c.secondary),
+                ],
+              ),
+            ),
+          ),
+          _reveal(
+            duration,
+            open && d != null
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        const Divider(height: 1),
+                        for (final s in d.routes(details))
+                          Material(
+                            color: c.secondary.withValues(alpha: .08),
+                            borderRadius: BorderRadius.circular(16),
+                            child: ListTile(
+                              leading: Icon(
+                                Icons.route_outlined,
+                                color: c.secondary,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              title: Text(s.name ?? 'Étape ${s.position + 1}'),
+                              subtitle: Text(s.journey.distanceLabel),
+                              trailing: const Icon(Icons.map_outlined),
+                              onTap: () => Navigator.pop(context, s.id),
+                            ),
+                          ),
+                        if (d.bookings.isNotEmpty)
+                          TripAgenda(day: d, plan: plan),
+                        if (d.budget != null)
+                          Text(
+                            'Budget · ${formatEventMoney(d.budget!)}',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        if (totals!.spent != null)
+                          Text(
+                            'Dépenses du jour · ${formatEventMoney(totals.spent!)}',
+                          ),
+                        if (valid &&
+                            details.event.status != EventStatusState.finished &&
+                            WeatherForecastCard.canShow(d.forDay(details)))
+                          WeatherForecastCard(eventDetails: d.forDay(details)),
+                        if (valid &&
+                            [
+                              EventStatusState.now,
+                              EventStatusState.scheduled,
+                            ].contains(details.event.status))
+                          ListenableBuilder(
+                            listenable: library,
+                            builder: (ctx, _) {
+                              final pack = library.copyOf(
+                                details.event.id,
+                                date,
+                              );
+                              final stale =
+                                  pack != null &&
+                                  (library.outdatedTrip(pack) ||
+                                      pack.stale(details));
+                              return OutlinedButton.icon(
+                                icon: Icon(
+                                  pack == null
+                                      ? Icons.download_outlined
+                                      : Icons.offline_pin_outlined,
+                                ),
+                                label: Text(
+                                  pack == null
+                                      ? 'Télécharger la journée'
+                                      : stale
+                                      ? 'Copie à actualiser'
+                                      : pack.complete
+                                      ? 'Voir hors connexion'
+                                      : 'Copie partielle',
+                                ),
+                                onPressed: () => openOffline(
+                                  context,
+                                  library,
+                                  details.event.id,
+                                  date,
+                                ),
+                              );
+                            },
+                          ),
+                        if (edit != null)
+                          FilledButton.icon(
+                            onPressed: edit,
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Modifier la journée'),
+                          ),
+                      ],
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}

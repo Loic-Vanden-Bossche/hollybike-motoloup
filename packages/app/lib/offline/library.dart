@@ -11,6 +11,7 @@ import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
 
+import '../event/trip/trip.dart';
 import '../solo/solo_ride.dart';
 import '../solo/solo_plan.dart';
 import 'pack.dart';
@@ -159,6 +160,41 @@ class OfflineLibrary extends ChangeNotifier {
 
   SoloRide? get personal => soloRides.where((r) => !r.saved).firstOrNull;
   final packs = <int, Pack>{};
+  final dayPacks = <(int, String), Pack>{};
+  final _tripRevisions = <int, int>{};
+
+  void _rememberRevision(int event, int? revision) {
+    if (revision != null && revision > (_tripRevisions[event] ?? 0)) {
+      _tripRevisions[event] = revision;
+    }
+  }
+
+  bool outdatedTrip(Pack pack) =>
+      (_tripRevisions[pack.id] ?? 0) > (pack.trip?.revision ?? 0);
+
+  Future<TripPlan> tripFor(EventDetails details, [Object? edit]) async {
+    final id = details.event.id;
+    final result = TripPlan.fromJson(await api('/events/$id/trip', edit));
+    if (closed || result.self != details.callerParticipation?.userId) {
+      throw StateError('Compte modifié');
+    }
+    _rememberRevision(id, result.revision);
+    _update();
+    return result;
+  }
+
+  String? downloadingDay;
+  Pack? copyOf(int event, String? day) =>
+      day == null ? packs[event] : dayPacks[(event, day)];
+  void _store(Pack pack) {
+    _rememberRevision(pack.id, pack.trip?.revision);
+    if (pack.day case final date?) {
+      dayPacks[(pack.id, date)] = pack;
+    } else {
+      packs[pack.id] = pack;
+    }
+  }
+
   final recordings = <Recording>[];
   final errors = <Recording, String>{};
   final completed = <(int, int?)>{};
@@ -203,10 +239,10 @@ class OfflineLibrary extends ChangeNotifier {
         } else if (entry is Directory && RegExp(r'^ride-\d+$').hasMatch(name)) {
           final pack = await Pack.open(entry);
           if (pack != null) {
-            if (packs.containsKey(pack.id)) {
+            if (copyOf(pack.id, pack.day) != null) {
               await entry.delete(recursive: true);
             } else {
-              packs[pack.id] = pack;
+              _store(pack);
             }
           }
         } else if (entry is File &&
@@ -246,7 +282,7 @@ class OfflineLibrary extends ChangeNotifier {
     _files?.close();
   }
 
-  Future<void> download(int event) async {
+  Future<void> download(int event, {String? day}) async {
     if (!ready ||
         closed ||
         downloading != null ||
@@ -255,6 +291,7 @@ class OfflineLibrary extends ChangeNotifier {
       return;
     }
     downloading = event;
+    downloadingDay = day;
     _canceled = false;
     message = null;
     final stamp = DateTime.now().microsecondsSinceEpoch;
@@ -280,9 +317,9 @@ class OfflineLibrary extends ChangeNotifier {
         api,
         fetch ?? files.read,
         status,
-      ).build(stage, details);
+      ).build(stage, details, day: day);
       status('Sauvegarde', 1);
-      final old = packs[event];
+      final old = copyOf(event, day);
       if (old != null &&
           !pack.complete &&
           (old.complete || pack.missing.any((m) => !old.missing.contains(m)))) {
@@ -290,7 +327,7 @@ class OfflineLibrary extends ChangeNotifier {
         return;
       }
       final dest = await stage.rename('${root.path}/ride-$stamp');
-      packs[event] = Pack(dest, pack.data);
+      _store(Pack(dest, pack.data));
       if (old != null) {
         try {
           if (await old.dir.exists()) await old.dir.delete(recursive: true);
@@ -312,6 +349,7 @@ class OfflineLibrary extends ChangeNotifier {
         /* Reclaimed on restart. */
       }
       downloading = null;
+      downloadingDay = null;
       _update();
     }
   }
@@ -322,7 +360,11 @@ class OfflineLibrary extends ChangeNotifier {
     }
     try {
       await pack.dir.delete(recursive: true);
-      packs.remove(pack.id);
+      if (pack.day case final date?) {
+        dayPacks.remove((pack.id, date));
+      } else {
+        packs.remove(pack.id);
+      }
       message = null;
     } on IOException {
       message = 'Suppression impossible.';
@@ -497,6 +539,7 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> start(Pack pack, int index) async {
+    if (pack.rest) return;
     if (pack.steps.isNotEmpty && (index < 0 || index >= pack.steps.length)) {
       return;
     }

@@ -83,6 +83,14 @@ Organiser plusieurs journées dans une même sortie. Chaque journée a son itin�
 
 Exemple sur trois jours avec Chambéry–Briançon le vendredi, la route des Grandes Alpes le samedi et le retour par le Vercors le dimanche.
 
+**Implémenté dans l’application Flutter et l’API, à valider sur téléphone.** Pour une sortie dont les dates couvrent plusieurs jours, les inscrits accèdent au voyage dans l’onglet Infos. Les organisateurs y préparent une journée par date. Les étapes sont créées dans l’itinéraire de la sortie et affectées à une seule journée, dans l’ordre de l’itinéraire. Une journée sans trajet est possible. La météo du parcours et les horaires du roadbook repartent au début de la journée concernée.
+
+Chaque journée réunit les horaires, le budget du groupe, les restaurants, les réservations et un hébergement. Les états « À confirmer » et « Réservé » servent au suivi des réservations faites auprès des établissements. Les inscrits voient les informations pratiques partagées, leur chambre et leurs colocataires. Les organisateurs gèrent la répartition complète.
+
+Le bilan additionne les budgets journaliers et la distance des étapes affectées. Le budget de la sortie reste indépendant. Les dépenses visibles selon les droits d’accès sont regroupées par date, sans créer de dépense à partir des réservations. Supprimer une journée conserve les étapes et les dépenses de la sortie.
+
+Avant le départ ou pendant la sortie, télécharger une journée ou toute la balade. Les copies coexistent dans Hors connexion. Une modification du programme est signalée à la prochaine consultation en ligne. Les copies enregistrées restent sur le téléphone jusqu’à leur actualisation ou leur suppression.
+
 ### 17. Sondages de disponibilité
 
 **Impact 4/5 · Complexité faible**

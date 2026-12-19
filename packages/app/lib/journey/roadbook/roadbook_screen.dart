@@ -11,6 +11,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_event.dart';
+import 'package:hollybike/event/trip/trip.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
@@ -401,8 +403,30 @@ class _PublishedRoadbookState extends State<PublishedRoadbook> {
           .timeout(const Duration(seconds: 12));
       if (response.statusCode == 200) {
         final file = publishedRoadbook(utf8.decode(response.bodyBytes));
-        final details = widget.details;
+        var details = widget.details;
         if (file == null || details == null) return file;
+        // A second day's first stop is not a continuation of yesterday's clock.
+        if (mounted &&
+            details.isParticipating &&
+            multiDay(details.event) &&
+            widget.stepId != null) {
+          final library = context.read<OfflineLibrary?>();
+          if (library != null) {
+            TripPlan? plan;
+            try {
+              plan = await library
+                  .tripFor(details)
+                  .timeout(const Duration(seconds: 6));
+            } catch (_) {
+              if (library.closed) return null;
+              plan = library.packs[details.event.id]?.trip;
+            }
+            final day = plan?.forStep(widget.stepId!);
+            if (day != null && day.within(details.event)) {
+              details = day.forDay(details);
+            }
+          }
+        }
         final steps = [...details.journeySteps]
           ..sort((a, b) => a.position.compareTo(b.position));
         var departure = details.event.startDate;

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:geolocator/geolocator.dart' as gps;
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
@@ -42,6 +43,7 @@ EventDetails _event() {
       name: 'Traversée de la Chartreuse',
       description: 'Plein fait, départ groupé à 9 h. Pause au col du Granier.',
       startDate: DateTime(2027, 5, 16, 8, 45),
+      updatedAt: DateTime(2027, 5, 12, 14),
       owner: empty.event.owner.copyWith(id: 1, username: 'Léa Martin'),
     ),
     callerParticipation: EventCallerParticipation(
@@ -81,6 +83,8 @@ EventDetails _event() {
 }
 
 class _Fake {
+  TripPlan? trip;
+  final fetchedRoutes = <String>[];
   var network = true, drop = false, live = false;
   int posted = 0, parallel = 0, peak = 0;
   List lines = [
@@ -100,12 +104,35 @@ class _Fake {
   Future<Uint8List> fetch(Uri uri, int limit) async {
     if (!network) throw const SocketException('off');
     if (uri.host == 'demo.invalid') {
+      fetchedRoutes.add(uri.path);
+      final geometry = {
+        'type': 'LineString',
+        'coordinates': lines[int.parse(uri.pathSegments.first)],
+      };
       return Uint8List.fromList(
         utf8.encode(
-          jsonEncode({
-            'type': 'LineString',
-            'coordinates': lines[int.parse(uri.pathSegments.first)],
-          }),
+          jsonEncode(
+            trip == null
+                ? geometry
+                : {
+                    'type': 'Feature',
+                    'geometry': geometry,
+                    'properties': {
+                      'roadbook': {
+                        'version': 1,
+                        'doc': {
+                          'stops': [
+                            for (final stop in ['Départ', 'Arrivée'])
+                              {'name': stop, 'kind': 'via', 'pause': 0},
+                          ],
+                        },
+                        'sections': [
+                          {'end': 2, 'seconds': 3600},
+                        ],
+                      },
+                    },
+                  },
+          ),
         ),
       );
     }
@@ -137,8 +164,18 @@ class _Fake {
 
   Future<Json> api(String path, [Object? payload]) async {
     if (path == '/events/19/details') {
-      return jsonDecode(jsonEncode(_event())) as Json;
+      final d = _event();
+      return jsonDecode(
+        jsonEncode(
+          trip == null
+              ? d
+              : d.copyWith(
+                  event: d.event.copyWith(endDate: DateTime(2027, 5, 18, 19)),
+                ),
+        ),
+      ) as Json;
     }
+    if (path.endsWith('/trip') && network) return trip!.snapshot(null);
     if (path.endsWith('/recordings')) posted++;
     if (!network) throw const SocketException('off');
     if (path.endsWith('/recordings')) {
@@ -255,6 +292,155 @@ void main() {
     return library.packs[19]!;
   }
 
+  void weekend() {
+    fake.trip = TripPlan(
+      revision: 3,
+      self: 4,
+      manager: false,
+      members: const {'a': 'Léa', 'b': 'Jules'},
+      days: [
+        for (final i in [0, 1, 2])
+          TripDay(
+            date: '2027-05-${16 + i}',
+            title: 'Jour ${i + 1}',
+            start: DateTime(2027, 5, 16 + i, 9),
+            finish: DateTime(2027, 5, 16 + i, 18),
+            steps: i == 2 ? [] : [70 + i],
+            bookings: [Booking('stay', 'Auberge $i')],
+            rooms: [
+              Room('Chambre $i', [i == 0 ? 'a' : 'b']),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> waitForAtlas(WidgetTester tester) async {
+    for (
+      var i = 0;
+      i < 30 && find.byType(LinearProgressIndicator).evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'Le programme complet ouvre le tracé de la journée choisie sans réseau',
+    (tester) async {
+      weekend();
+      await tester.runAsync(prepare);
+      fake.network = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: OfflinePage(library: library, event: 19),
+        ),
+      );
+      await waitForAtlas(tester);
+      final second = find.text('Les Bauges');
+      await tester.scrollUntilVisible(
+        second,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(second);
+      await tester.pump();
+      await waitForAtlas(tester);
+      expect(find.text('Arrivée · Annecy'), findsOneWidget);
+      expect(find.text('09:00'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Retrouver une chambre depuis les téléchargements sans réseau', (
+    tester,
+  ) async {
+    weekend();
+    await tester.runAsync(() => library.download(19, day: '2027-05-17'));
+    fake.network = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.dark,
+        home: DownloadsPage(library: library),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Traversée de la Chartreuse · Jour 2'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await waitForAtlas(tester);
+    await tester.scrollUntilVisible(
+      find.text('Chambre 1 · Jules'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Ma chambre'), findsOneWidget);
+    expect(find.text('Auberge 0'), findsNothing);
+    expect(find.text('Auberge 1'), findsOneWidget);
+  });
+
+  test('Les copies du voyage et des journées coexistent après redémarrage sans réseau', () async {
+    weekend();
+    final whole = await prepare();
+    expect(whole.trip!.days, hasLength(3));
+    expect(whole.steps.first['offset'], 15 * 60);
+    expect(whole.steps.last['offset'], 24 * 3600 + 15 * 60);
+    fake.fetchedRoutes.clear();
+    await library.download(19, day: '2027-05-17');
+    expect(fake.fetchedRoutes, ['/1']);
+    final saturday = library.copyOf(19, '2027-05-17')!;
+    expect(saturday.date, DateTime(2027, 5, 17, 9));
+    expect(saturday.steps.single['id'], 71);
+    expect(saturday.steps.single['offset'], 0);
+    final current = EventDetails.fromJson(await fake.api('/events/19/details'));
+    expect(saturday.stale(current), isFalse);
+    expect(
+      saturday.stale(
+        current.copyWith(
+          event: current.event.copyWith(updatedAt: DateTime(2027, 5, 14)),
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      saturday.stale(
+        current.copyWith(journeySteps: [current.journeySteps.first]),
+      ),
+      isTrue,
+    );
+    expect(library.outdatedTrip(saturday), isFalse);
+    fake.trip = TripPlan.fromJson({
+      ...fake.trip!.snapshot(null),
+      'revision': 4,
+    });
+    await library.tripFor(current);
+    expect(library.outdatedTrip(saturday), isTrue);
+    expect(library.outdatedTrip(whole), isTrue);
+    expect(saturday.trip!.days.single.bookings.single.name, 'Auberge 1');
+    expect(saturday.trip!.members.keys, ['b']);
+    await library.download(19, day: '2027-05-16');
+    await library.download(19, day: '2027-05-18');
+    expect(library.copyOf(19, '2027-05-18')!.rest, isTrue);
+    expect(fake.fetchedRoutes, ['/1', '/0']);
+    fake.network = false;
+    await library.download(19, day: '2027-05-17');
+    expect(library.copyOf(19, '2027-05-17')!.dir.path, saturday.dir.path);
+    library.dispose();
+    library = fake.shelf(dir);
+    await library.restore();
+    expect(library.dayPacks, hasLength(3));
+    expect(library.packs[19]!.dir.path, whole.dir.path);
+    expect(await library.copyOf(19, '2027-05-17')!.lines(0), isNotEmpty);
+    await library.remove(library.copyOf(19, '2027-05-16')!);
+    expect(library.dayPacks, hasLength(2));
+    expect(library.copyOf(19, '2027-05-17'), isNotNull);
+    expect(library.packs[19], isNotNull);
+  });
   test('service GPS interrompu, reprise sans réseau, la moto et l’étape restent celles du départ', () async {
     const key = (host: 'https://demo.invalid', email: 'a', deviceId: 'aa');
     final pref = 'fuel.${key.host}.4';

@@ -1,0 +1,312 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/trip/trip.dart';
+import 'package:hollybike/event/trip/trip_page.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_expense.dart';
+import 'package:hollybike/event/types/event_journey_step.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/event/types/participation/event_role.dart';
+import 'package:hollybike/journey/type/minimal_journey.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'event/visual_helpers.dart';
+
+const titles = [
+  'Chambéry – Briançon',
+  'Route des Grandes Alpes',
+  'Retour par le Vercors',
+];
+
+EventDetails details() {
+  final d = EventDetails.empty();
+  return d.copyWith(
+    event: d.event.copyWith(
+      id: 19,
+      name: 'La grande traversée des Alpes',
+      startDate: DateTime(2027, 6, 18, 8),
+      endDate: DateTime(2027, 6, 20, 20),
+      budget: 60000,
+    ),
+    callerParticipation: EventCallerParticipation(
+      userId: 4,
+      isImagesPublic: false,
+      role: EventRole.organizer,
+      joinedDateTime: DateTime(2026),
+      journey: null,
+      hasRecordedPositions: false,
+    ),
+    journeySteps: [
+      for (final i in [0, 1, 2])
+        EventJourneyStep(
+          id: 81 + i,
+          journeyId: 21 + i,
+          name: ['Col du Galibier', 'Col de la Bonette', 'Col de Rousset'][i],
+          position: i,
+          isCurrent: i == 0,
+          journey: MinimalJourney(
+            id: 21 + i,
+            file: null,
+            start: null,
+            end: null,
+            destination: null,
+            totalDistance: [174000, 235000, 193500][i],
+            minElevation: null,
+            maxElevation: null,
+            totalElevationGain: 1000,
+            totalElevationLoss: 500,
+          ),
+        ),
+    ],
+    expenses: [
+      EventExpense(
+        id: 1,
+        name: 'Repas',
+        date: DateTime(2027, 6, 19, 12),
+        amount: 10509,
+      ),
+    ],
+    totalExpense: 10509,
+  );
+}
+
+TripDay day(int i) => TripDay(
+  date: '2027-06-${18 + i}',
+  title: titles[i],
+  start: DateTime(2027, 6, 18 + i, 9),
+  finish: DateTime(2027, 6, 18 + i, 18),
+  steps: [81 + i],
+  budget: [21002, 25000, 11023][i],
+  bookings: [
+    Booking(
+      'food',
+      'La Table du Col',
+      at: DateTime(2027, 6, 18 + i, 12, 30),
+      confirmed: true,
+    ),
+    if (i < 2)
+      Booking(
+        'stay',
+        'Auberge des Mélèzes',
+        note: 'Garage fermé derrière le chalet.',
+        at: DateTime(2027, 6, 18 + i, 17, 30),
+        confirmed: i == 0,
+      ),
+  ],
+  rooms: i == 2
+      ? []
+      : const [
+          Room('Chambre 12', ['a', 'b']),
+        ],
+);
+TripPlan sample() => TripPlan(
+  revision: 2,
+  self: 4,
+  manager: true,
+  members: const {'a': 'Léa', 'b': 'Jules'},
+  days: [day(0), day(1), day(2)],
+);
+void main() {
+  loadVisualFonts();
+  test('Jours calendaires, changements d’heure et bilan en centimes', () {
+    final d = details(), p = sample();
+    expect(multiDay(d.event), true);
+    expect(
+      dayCount(
+        d.event.copyWith(
+          startDate: DateTime(2027, 3, 27, 22),
+          endDate: DateTime(2027, 3, 29, 1),
+        ),
+      ),
+      3,
+    );
+    expect(multiDay(d.event.copyWith(endDate: null)), false);
+    expect(p.budget, 57025);
+    expect(p.nights, 2);
+    expect(TripTotals(p, d).meters, 602500);
+    expect(TripTotals(p, d, day: day(1)).spent, 10509);
+    expect(TripTotals(p, d, day: day(2)).spent, 0);
+    final second = day(1).forDay(d);
+    expect(second.event.startDate, DateTime(2027, 6, 19, 9));
+    expect(second.journeySteps.single.id, 82);
+    expect(second.currentJourney!.id, 22);
+    expect(day(1).validate(d.event, p, null), isNotNull);
+    expect(day(1).validate(d.event, p, day(1).date), isNull);
+    for (final invalid in [
+      {
+        'steps': [81],
+      },
+      {'bookings': []},
+      {
+        'rooms': [
+          {
+            'name': 'A',
+            'guests': ['a'],
+          },
+          {
+            'name': 'B',
+            'guests': ['a'],
+          },
+        ],
+      },
+      {'finish': DateTime(2027, 6, 19, 11).millisecondsSinceEpoch},
+    ]) {
+      final edited = TripDay.fromJson({...day(1).toJson(), ...invalid});
+      expect(edited.validate(d.event, p, day(1).date), isNotNull);
+    }
+  });
+
+  testWidgets(
+    'Création, réservation, répartition, suppression puis conservation des étapes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 780);
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final data = sample().snapshot(null)..['days'] = <Map>[];
+      final library = OfflineLibrary(
+        directory: () async => Directory.systemTemp,
+        live: () async => false,
+        api: (path, [payload]) async {
+          if (payload is Map) {
+            final days = data['days'] as List;
+            days.removeWhere((d) => d['date'] == payload['date']);
+            if (payload['day'] != null) days.add(payload['day']);
+            data['revision'] = (data['revision'] as int) + 1;
+          }
+          return data;
+        },
+      );
+      addTearDown(library.dispose);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: HollyTheme.dark,
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: TripPage(details: details(), library: library),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final finder = find.text(label).first;
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Préparer la journée');
+      await tester.enterText(find.byType(TextField).first, 'Col du Galibier');
+      await tap('Col de la Bonette');
+      await tap('Ajouter une réservation');
+      await tap('Hébergement');
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(fields.first, 'Hôtel des Cimes');
+      await tap('Réservation confirmée');
+      await tap('Valider');
+      await tap('Ajouter une chambre');
+      await tap('Léa');
+      await tap('Jules');
+      await capture(tester, key, 'trip-room');
+      await tap('Attribuer');
+      await tap('Enregistrer la journée');
+      final saved = TripDay.fromJson((data['days'] as List).single);
+      expect(saved.rooms.single.guests, ['a', 'b']);
+      expect(saved.bookings.single.confirmed, isTrue);
+      expect(saved.steps, [82]);
+      await tap('Modifier la journée');
+      await tap('Supprimer la journée');
+      await tap('Supprimer');
+      expect(data['days'], isEmpty);
+      expect(
+        find.text('3 étapes à répartir dans le programme.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  for (final (mode, width, scale) in [
+    ('night', 390.0, 1.0),
+    ('day', 390.0, 1.0),
+    ('small', 320.0, 1.65),
+  ]) {
+    testWidgets('Voyage, horaires et édition · $mode', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 860);
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      final changes = <Map>[];
+      final library = OfflineLibrary(
+        directory: () async => Directory.systemTemp,
+        live: () async => false,
+        api: (path, [data]) async {
+          expect(path, '/events/19/trip');
+          final result = sample().snapshot(null);
+          if (data is Map) {
+            changes.add(data);
+            (result['days'] as List)[0] = data['day'];
+          }
+          return result;
+        },
+      );
+      addTearDown(library.dispose);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: mode == 'day' ? HollyTheme.light : HollyTheme.dark,
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                disableAnimations: mode != 'day',
+              ),
+              child: child!,
+            ),
+            home: TripPage(details: details(), library: library),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await capture(tester, key, 'trip-$mode');
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await tester.scrollUntilVisible(
+          target,
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(titles.first);
+      expect(find.text('Chambre 12 · Léa, Jules'), findsOneWidget);
+      await tester.ensureVisible(find.text('Modifier la journée'));
+      await tester.pumpAndSettle();
+      await capture(tester, key, 'trip-day-$mode');
+      await tap('Modifier la journée');
+      await capture(tester, key, 'trip-editor-$mode');
+      await tester.enterText(find.byType(TextField).first, 'Nouvelle étape');
+      await tester.tap(find.text('Enregistrer la journée'));
+      await tester.pumpAndSettle();
+      expect(changes.single['revision'], 2);
+      expect(changes.single['day']['budget'], 21002);
+      expect(changes.single['day']['title'], 'Nouvelle étape');
+      expect(find.text('Nouvelle étape'), findsOneWidget);
+    });
+  }
+}

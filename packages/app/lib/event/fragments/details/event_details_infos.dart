@@ -19,6 +19,8 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 
+import '../../trip/trip.dart';
+import '../../trip/trip_page.dart';
 import '../../group/ride_group.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
@@ -116,6 +118,11 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             EventStatusFeed(eventDetails: eventDetails),
+            if (eventDetails.isParticipating && multiDay(event)) ...[
+              const SizedBox(height: RideSpacing.gap),
+              TripLink(details: eventDetails, onMap: widget.onViewOnMap),
+              if (finished) const SizedBox(height: RideSpacing.gap),
+            ],
             if (finished && eventDetails.isParticipating)
               _PersonalJourney(
                 details: eventDetails,

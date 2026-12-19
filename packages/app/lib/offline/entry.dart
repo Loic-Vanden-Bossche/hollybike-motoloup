@@ -128,7 +128,12 @@ Future<bool> finishJournal(
   return true;
 }
 
-void openOffline(BuildContext context, OfflineLibrary library, [int? event]) {
+void openOffline(
+  BuildContext context,
+  OfflineLibrary library, [
+  int? event,
+  String? day,
+]) {
   final nav = Navigator.of(context);
   final origin = ModalRoute.of(context);
   nav.push(
@@ -144,7 +149,7 @@ void openOffline(BuildContext context, OfflineLibrary library, [int? event]) {
         },
         child: event == null
             ? DownloadsPage(library: library)
-            : OfflinePage(library: library, event: event),
+            : OfflinePage(library: library, event: event, day: day),
       ),
     ),
   );
@@ -159,8 +164,10 @@ class OfflineLink extends StatelessWidget {
     final library = context.watch<OfflineLibrary?>();
     if (library == null) return const SizedBox.shrink();
     final pack = library.packs[event];
-    final busy = library.downloading == event;
-    final stale = pack != null && details != null && pack.stale(details!);
+    final busy = library.downloading == event && library.downloadingDay == null;
+    final stale =
+        pack != null &&
+        (library.outdatedTrip(pack) || details != null && pack.stale(details!));
     final saved = pack == null
         ? ''
         : DateFormat('dd/MM · HH:mm').format(pack.saved);
