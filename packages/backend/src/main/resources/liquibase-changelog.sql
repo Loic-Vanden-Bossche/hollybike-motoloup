@@ -675,3 +675,19 @@ CREATE TABLE fuel_range_shares (
     shared_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX fuel_range_step ON fuel_range_shares (step, shared_at);
+
+--changeset hollybike:event-ride-groups
+CREATE TABLE event_ride_members (
+    participation INTEGER PRIMARY KEY REFERENCES event_participations(id_participation) ON DELETE CASCADE,
+    pace VARCHAR(16) NOT NULL DEFAULT 'main' CHECK (pace IN ('main','easy','steady','brisk')),
+    duty VARCHAR(12) NOT NULL DEFAULT 'rider' CHECK (duty IN ('rider','lead','sweep')),
+    pilot INTEGER REFERENCES event_participations(id_participation) ON DELETE SET NULL,
+    attendance VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (attendance IN ('pending','here','late')),
+    arrival BIGINT,
+    signal VARCHAR(12) CHECK (signal IN ('ok','pause','fuel','mechanical','meet')),
+    reported BIGINT,
+    CHECK (pilot IS NULL OR (pilot <> participation AND duty = 'rider')),
+    CHECK ((attendance = 'late') = (arrival IS NOT NULL)),
+    CHECK ((signal IS NULL) = (reported IS NULL))
+);
+CREATE INDEX event_ride_members_pilot ON event_ride_members (pilot) WHERE pilot IS NOT NULL;

@@ -10,6 +10,7 @@ import hollybike.api.exceptions.EventActionDeniedException
 import hollybike.api.exceptions.EventNotFoundException
 import hollybike.api.exceptions.NotParticipatingToEventException
 import hollybike.api.repository.*
+import hollybike.api.services.group.RideSeats
 import hollybike.api.types.event.EEventStatus
 import hollybike.api.types.user.EUserStatus
 import hollybike.api.types.event.participation.EEventRole
@@ -204,6 +205,8 @@ class EventParticipationService(
 
 		userParticipation.isJoined = false
 		userParticipation.leftDateTime = Clock.System.now()
+		userParticipation.flush()
+		RideSeats.forget(userParticipation.id.value)
 
 		notificationService.send(user, RemovedFromEventNotification(event.id.value, event.name))
 
@@ -312,6 +315,8 @@ class EventParticipationService(
 
 		participation.isJoined = false
 		participation.leftDateTime = Clock.System.now()
+		participation.flush()
+		RideSeats.forget(participation.id.value)
 
 		Result.success(Unit)
 	}

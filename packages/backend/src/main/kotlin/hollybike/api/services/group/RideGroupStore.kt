@@ -1,0 +1,110 @@
+package hollybike.api.services.group
+
+import hollybike.api.types.event.EEventStatus
+import hollybike.api.types.event.participation.EEventRole
+import hollybike.api.types.user.EUserStatus
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
+import java.sql.Connection
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+// Leaving a ride is a soft delete in HollyBike. Clear both ends of a
+// pairing in the same transaction, before that membership can be reused.
+internal object RideSeats : Table("event_ride_members") {
+    val participation = integer("participation")
+    val pilot = integer("pilot").nullable()
+
+    fun forget(id: Int) {
+        update({ pilot eq id }) { it[pilot] = null }
+        deleteWhere { participation eq id }
+    }
+}
+
+internal class RideGroupStore(private val db: Database) {
+    fun group(event: Int, user: Int, change: GroupChange? = null): RideGroup = transaction(db) {
+        val sql = connection.connection as Connection
+        // Serialize edits per event, including transfers of a role between two riders.
+        val lock = if (change != null) " FOR UPDATE OF e" else ""
+        val now = Clock.System.now()
+        val (phase, start) = sql.prepareStatement("""
+            SELECT e.status, e.start_date_time, e.end_date_time
+            FROM events e
+            JOIN event_participations p ON p.event = e.id_event AND p.is_joined
+            JOIN users u ON u.id_user = p."user" AND u.association = e.association
+            WHERE e.id_event = ? AND u.id_user = ? AND u.status = ?
+        """.trimIndent() + lock).use { stmt ->
+            stmt.setInt(1, event)
+            stmt.setInt(2, user)
+            stmt.setInt(3, EUserStatus.Enabled.value)
+            stmt.executeQuery().use { rs ->
+                if (!rs.next()) throw GroupDenied()
+                val start = Instant.fromEpochMilliseconds(rs.getTimestamp(2).time)
+                val end = rs.getTimestamp(3)?.let { Instant.fromEpochMilliseconds(it.time) }
+                EEventStatus.at(EEventStatus[rs.getInt(1)], start, end, now) to start
+            }
+        }
+        if (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled) throw GroupDenied()
+        val participants = mutableMapOf<Int, Int>()
+        val members = mutableListOf<RideMember>()
+        val guard = if (change != null) " FOR SHARE OF p,u" else ""
+        sql.prepareStatement("""
+            SELECT p.id_participation, u.id_user, u.username, p.role,
+                   r.pace, r.duty, r.pilot, r.attendance, r.arrival, r.signal, r.reported
+            FROM event_participations p
+            JOIN events e ON p.event = e.id_event
+            JOIN users u ON u.id_user = p."user" AND u.association = e.association
+            LEFT JOIN event_ride_members r ON r.participation = p.id_participation
+            WHERE p.event = ? AND p.is_joined AND u.status = ?
+            ORDER BY u.username, u.id_user
+        """.trimIndent() + guard).use { stmt ->
+            stmt.setInt(1, event)
+            stmt.setInt(2, EUserStatus.Enabled.value)
+            stmt.executeQuery().use { rs ->
+                while (rs.next()) {
+                    val id = rs.getInt(2)
+                    participants[id] = rs.getInt(1)
+                    members.add(RideMember(
+                        id, rs.getString(3), rs.getInt(4) == EEventRole.Organizer.value,
+                        rs.getString(5) ?: "main", rs.getString(6) ?: "rider",
+                        rs.getObject(7) as Int?, rs.getString(8) ?: "pending", rs.getObject(9) as Long?,
+                        if (phase == EEventStatus.Now) rs.getString(10) else null,
+                        if (phase == EEventStatus.Now) rs.getObject(11) as Long? else null,
+                    ))
+                }
+            }
+        }
+        if (user !in participants) throw GroupDenied()
+        val ids = participants.entries.associate { it.value to it.key }
+        val original = RideGroup(user, phase, start.toEpochMilliseconds(), now.toEpochMilliseconds(),
+            members.map { it.copy(pilot = ids[it.pilot]) })
+        if (change == null) return@transaction original
+        val updated = original.change(change)
+        sql.prepareStatement("""
+            INSERT INTO event_ride_members (participation, pace, duty, pilot, attendance, arrival, signal, reported)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (participation) DO UPDATE SET pace = excluded.pace, duty = excluded.duty,
+              pilot = excluded.pilot, attendance = excluded.attendance, arrival = excluded.arrival,
+              signal = excluded.signal, reported = excluded.reported
+        """.trimIndent()).use { stmt ->
+            for ((i, member) in updated.members.withIndex()) {
+                if (member == original.members[i]) continue
+                stmt.setInt(1, participants.getValue(member.id))
+                stmt.setString(2, member.pace)
+                stmt.setString(3, member.duty)
+                stmt.setObject(4, member.pilot?.let(participants::getValue))
+                stmt.setString(5, member.attendance)
+                stmt.setObject(6, member.arrival)
+                stmt.setString(7, member.signal)
+                stmt.setObject(8, member.reported)
+                stmt.addBatch()
+            }
+            stmt.executeBatch()
+        }
+        updated
+    }
+}
