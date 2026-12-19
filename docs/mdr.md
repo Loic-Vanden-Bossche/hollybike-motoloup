@@ -105,6 +105,12 @@ Avant le départ ou pendant la sortie, télécharger une journée ou toute la ba
 
 Avant publication, sonder les membres sur les dates, les destinations, la difficulté, le budget maximal et la présence d’un passager. Recommander la combinaison qui réunit le plus de participants. Transformer le résultat retenu en événement sans ressaisir les informations.
 
+**Implémenté dans l’application Flutter et l’API, à valider sur téléphone.** Dans Évènements, « Sondages du club » est disponible même sans sortie publiée. Chaque membre actif peut proposer jusqu’à six créneaux et six destinations, chacune avec une difficulté et un tarif par personne. Les propositions restent fixes après le lancement. Le vote est modifiable et peut être retiré.
+
+Un membre coche les dates qui lui conviennent pour chaque proposition. Il peut aussi déclarer son indisponibilité, fixer un plafond privé par personne et compter un passager qui ne vote pas séparément. Chaque combinaison est classée d’après les personnes disponibles ensemble. À égalité, la priorité va au nombre de membres, puis au tarif le plus bas et au départ le plus proche. Seuls les choix à venir avec au moins une personne sont éligibles.
+
+L’auteur peut retenir une autre combinaison que celle recommandée ou clore le sondage sans sortie. La clôture fige les totaux et efface les réponses individuelles. Le brouillon reprend le nom, les horaires et les précisions, avec la destination, le niveau et le tarif dans la description. Le budget du groupe est estimé en multipliant le prix par personne par l’effectif retenu, passagers compris. Seul l’organisateur est inscrit à la création. La publication et les inscriptions restent explicites.
+
 ## Vie associative
 
 ### 18. Liste d’attente intelligente

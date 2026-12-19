@@ -1,4 +1,8 @@
 import '../visual_helpers.dart';
+import '../poll_fixture.dart';
+
+import 'package:dio/dio.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 
 import 'package:hollybike/theme/holly_theme.dart';
 
@@ -72,8 +76,9 @@ class _EventsApi extends Fake implements EventApi {
 }
 
 class _Auth extends Fake implements AuthBloc {
+  _Auth(this.state);
   @override
-  AuthState get state => const AuthInitial();
+  final AuthState state;
   @override
   Stream<AuthState> get stream => const Stream.empty();
 }
@@ -106,6 +111,8 @@ Future<TabController> _open(
   _EventsApi api, {
   GlobalKey? boundary,
   ThemeData? theme,
+  DioClient? client,
+  AuthState session = const AuthInitial(),
 }) async {
   final router = RootStackRouter.build(
     routes: [
@@ -140,7 +147,9 @@ Future<TabController> _open(
       create: (_) => EventRepository(eventApi: api),
       child: MultiBlocProvider(
         providers: [
-          BlocProvider<AuthBloc>.value(value: _Auth()),
+          if (client != null)
+            RepositoryProvider<DioClient>.value(value: client),
+          BlocProvider<AuthBloc>.value(value: _Auth(session)),
           BlocProvider<ProfileBloc>.value(value: _Profile()),
           BlocProvider<MyPositionBloc>.value(value: _Position()),
         ],
@@ -168,6 +177,69 @@ Future<void> _finishTransition(WidgetTester tester) async {
 void main() {
   group('Aperçu des sorties', () {
     loadVisualFonts();
+    testWidgets(
+      'Pas de sortie → sondage du club → ouvrir le brouillon retenu',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 860);
+        addTearDown(tester.view.reset);
+        final account = PollAccount();
+        final club = PollClub();
+        final client = DioClient(authPersistence: account);
+        addTearDown(client.dio.close);
+        client.dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) async {
+              final listing = request.path == '/ride-polls';
+              if (!listing) {
+                expect(request.path, '/ride-polls/11');
+                await club.request(11, request.data);
+              }
+              handler.resolve(
+                Response(
+                  requestOptions: request,
+                  statusCode: 200,
+                  data: listing ? await club.load() : club.payload,
+                ),
+              );
+            },
+          ),
+        );
+        final api = _EventsApi();
+        final base = EventDetails.empty();
+        api.details = base.copyWith(event: base.event.copyWith(id: 51));
+        final key = GlobalKey();
+        await _open(
+          tester,
+          api,
+          client: client,
+          boundary: key,
+          theme: HollyTheme.dark,
+          session: AuthConnected(authSession: account.user!),
+        );
+        api.participations.complete([]);
+        await _finishTransition(tester);
+        await _finishTransition(tester);
+        expect(find.text('1 en attente de réponse'), findsOneWidget);
+        await capture(tester, key, 'poll-entry');
+        for (final label in [
+          'Sondages du club',
+          'La traversée des Bauges',
+          'Créer la sortie',
+          'Créer le brouillon',
+        ]) {
+          final target = find.text(label);
+          await tester.ensureVisible(target);
+          await _finishTransition(tester);
+          await tester.tap(target);
+          await _finishTransition(tester);
+        }
+        await _finishTransition(tester);
+        expect(club.selected, 0);
+        expect(find.text('51 · info'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
     final demo = MinimalEvent.empty().copyWith(
       id: 16,
       name: 'Café d’hiver à Montmélian',

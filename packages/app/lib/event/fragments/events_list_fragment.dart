@@ -10,6 +10,8 @@ import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 import 'package:hollybike/theme/widgets/holly_mark.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:lottie/lottie.dart';
+import 'package:hollybike/event/polls/poll_page.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/offline/library.dart';
 
@@ -118,8 +120,10 @@ class _EventsListFragmentState<T extends EventsBloc>
   }
 
   Widget _buildPlaceholder(BuildContext context, EventsState state) {
-    if ((widget.prioritizeUpcomingFirst || T == FutureEventsBloc) &&
-        context.read<OfflineLibrary?>()?.session != null &&
+    final polls = T == FutureEventsBloc && context.read<DioClient?>() != null;
+    final solo = (widget.prioritizeUpcomingFirst || T == FutureEventsBloc) &&
+        context.read<OfflineLibrary?>()?.session != null;
+    if ((solo || polls) &&
         (state.status == EventStatus.error ||
             state.status == EventStatus.success)) {
       return ListView(
@@ -131,7 +135,9 @@ class _EventsListFragmentState<T extends EventsBloc>
           128,
         ),
         children: [
-          const SoloEntry(),
+          if (polls) const PollEntry(),
+          if (polls && solo) const SizedBox(height: 10),
+          if (solo) const SoloEntry(),
           const SizedBox(height: 32),
           EmptyStatePlaceholder(
             icon: state.status == EventStatus.error

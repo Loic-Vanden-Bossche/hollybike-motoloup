@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/offline/library.dart';
 
@@ -141,8 +142,21 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
     final canRide = context.select<OfflineLibrary?, bool>(
       (l) => l?.session != null && l!.personal == null,
     );
+    Widget? shortcuts([Widget? spotlight]) {
+      final entries = [
+        ?spotlight,
+        if (!widget.personal) const PollEntry(),
+        if (canRide) const SoloEntry(),
+      ];
+      if (entries.length <= 1) return entries.firstOrNull;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: entries,
+      );
+    }
     if (plan == null) {
-      return widget.builder(canRide ? const SoloEntry() : null, widget.events);
+      return widget.builder(shortcuts(), widget.events);
     }
     final account = context.select((AuthBloc b) => b.state.authSession?.key);
     final header = _Spotlight(
@@ -152,13 +166,7 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
       explore: widget.explore,
     );
     return widget.builder(
-      canRide
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: [header, const SoloEntry()],
-            )
-          : header,
+      shortcuts(header),
       widget.events.where((e) => e.id != plan.event?.id).toList(),
     );
   }
