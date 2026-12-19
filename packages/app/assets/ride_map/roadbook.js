@@ -22,6 +22,7 @@ const paths = {
   view: 'M2 19 10 5l5 8 3-4 5 10ZM7 11l3 2 3-2',
   flag: 'M4 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
   loop: 'M20 8A9 9 0 1 0 21 15M20 3v6h-6',
+  stars: 'M9 4l2.4 6.6L18 13l-6.6 2.4L9 22l-2.4-6.6L0 13l6.6-2.4L9 4ZM19 2v6m-3-3h6',
   plus: 'M4 12h16M12 4v16',
 };
 function el(tag, cls = '', text) {
@@ -42,7 +43,8 @@ function icon(name) {
 }
 for (const btn of document.querySelectorAll('[data-icon]')) btn.prepend(icon(btn.dataset.icon));
 const action = (name, data) => window.flutter_inappwebview.callHandler('roadbook', name, data);
-const engine = Roadbook.routing((input) => action('route', input));
+const routeCache = new Map();
+const engine = Roadbook.routing((input) => action('route', input), routeCache);
 const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const km = (m) =>
   m < 1000 ? Math.round(m) + ' m' : (m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km';
@@ -101,7 +103,7 @@ function persist() {
     })
     .catch(() => toast('Brouillon non enregistré sur cet appareil.'));
 }
-function apply(next, remember = true, fitRoute = true) {
+function apply(next, remember = true, fitRoute = true, selected = null) {
   if (viewer || working || flight || !Roadbook.valid(next)) return;
   if (remember) {
     undoStack.push(doc);
@@ -110,12 +112,22 @@ function apply(next, remember = true, fitRoute = true) {
   }
   doc = next;
   persist();
-  calculate(fitRoute);
+  calculate(fitRoute, selected);
 }
-function calculate(fitRoute = true) {
+function calculate(fitRoute = true, selected = null) {
   const id = ++version;
   clearTimeout(delay);
   engine.invalidate();
+  if (selected && selected.doc === doc) {
+    // Use the exact route that was compared, even if the router is now offline.
+    plan = selected;
+    message(null);
+    render();
+    $('steps').scrollTop = 0;
+    paint(true);
+    fit();
+    return;
+  }
   plan = null;
   previousFit = fitRoute;
   message(doc.stops.length < 2 ? null : 'Calcul de la route…');
@@ -149,10 +161,10 @@ function buttons() {
   $('save').disabled = !plan || working;
   $('fit').disabled = !doc.stops.length || !loaded;
 }
-function arrival(t) {
+function arrival(t, startTime = doc.start) {
   t = Math.round(t / 60000) * 60000;
   const date = new Date(t),
-    start = new Date(doc.start);
+    start = new Date(startTime);
   const mid = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const days = (mid(date) - mid(start)) / 86400000;
   return time(t) + (days ? ' +' + days + 'j' : '');
@@ -177,6 +189,7 @@ function render() {
     add.prepend(icon('via'));
     add.append(el('small', '', 'Touchez la carte ou recherchez une adresse'));
     add.onclick = search;
+    if (!viewer) list.append(loopButton());
     list.append(add);
   }
   doc.stops.forEach((s, i) => {
@@ -537,6 +550,7 @@ function settings() {
   if (working || viewer) return;
   const next = clone(doc);
   const form = sheet('Mon roadbook');
+  form.append(loopButton());
   const name = input(form, 'Nom du parcours', doc.name);
   const dt = new Date(doc.start);
   const start = input(
@@ -877,5 +891,9 @@ function openRoadbook(options) {
   if (viewer) render();
   else calculate();
   createMap();
+  if (!viewer) {
+    loopConsumption = options.consumption;
+    if (options.generate) openGenerator();
+  }
   return true;
 }

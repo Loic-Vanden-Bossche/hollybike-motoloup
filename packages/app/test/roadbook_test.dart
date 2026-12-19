@@ -131,6 +131,11 @@ void main() {
       await tester.tap(find.text('Créer un roadbook'));
       await tester.pumpAndSettle();
       expect(selected, NewJourneyType.roadbook);
+      await tester.tap(find.text('Ajouter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Générer une balade'));
+      await tester.pumpAndSettle();
+      expect(selected, NewJourneyType.generator);
     },
   );
 }

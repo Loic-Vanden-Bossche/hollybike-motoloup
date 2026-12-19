@@ -6,7 +6,7 @@
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ https://data.geopf.fr blob:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ https://data.geopf.fr https://api.open-meteo.com blob:; base-uri 'none'; form-action 'none'"
     />
     <title>HollyBike · Roadbook</title>
     <link rel="stylesheet" href="maplibre-gl.css" />
@@ -15,6 +15,9 @@
     <script src="cartography.js"></script>
     <script src="fuel_plan.js"></script>
     <script src="roadbook_plan.js"></script>
+    <script src="weather_plan.js"></script>
+    <script src="loop_plan.js"></script>
+    <link rel="stylesheet" href="loop_editor.css" />
   </head>
   <body>
     <main id="book">
@@ -74,5 +77,6 @@
     </dialog>
     <div id="toast" role="status" hidden></div>
     <script src="roadbook.js"></script>
+    <script src="loop_editor.js"></script>
   </body>
 </html>

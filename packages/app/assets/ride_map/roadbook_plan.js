@@ -59,9 +59,8 @@ const Roadbook = (() => {
   }
   // Invalidate immediately on edits. A request can still finish and warm the
   // cache, but it can no longer replace the newer route or enable an export.
-  function routing(fetchLeg) {
-    const cache = new Map(),
-      pending = new Map();
+  function routing(fetchLeg, cache = new Map()) {
+    const pending = new Map();
     let version = 0;
     async function leg(input) {
       const key = JSON.stringify(input);

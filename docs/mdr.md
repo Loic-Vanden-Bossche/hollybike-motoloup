@@ -61,6 +61,10 @@ Saisir le départ, la durée, la distance maximale, les envies de route, les pau
 
 Exemple à tester depuis Chambéry avec quatre heures disponibles, 180 km maximum, une pause déjeuner, des routes de montagne et aucune autoroute.
 
+**Implémenté dans l’application Flutter, à valider sur téléphone.** Dans l’ajout d’itinéraire ou l’éditeur de roadbooks, « Générer une balade » propose jusqu’à trois boucles en France. La recherche nécessite une connexion. Elle tient compte des pauses dans la durée et écarte les trajets hors limites ou trop similaires. Les pauses se situent dans des communes, à préciser dans l’éditeur. Les horaires hors trafic, le dénivelé et le carburant sont estimés. Les prévisions dépendent de la date et des données disponibles.
+
+Le brouillon reste intact jusqu’au choix d’une boucle. Le tracé retenu s’ouvre sans nouveau calcul et le bouton Annuler restaure le brouillon précédent.
+
 ### 15. Carte collaborative des bonnes adresses
 
 **Impact 5/5 · Complexité moyenne**

@@ -75,8 +75,13 @@ void journeyImportModalFromType(
   }
 
   switch (type) {
+    case NewJourneyType.generator:
     case NewJourneyType.roadbook:
-      final added = await RoadbookScreen.edit(context, event);
+      final added = await RoadbookScreen.edit(
+        context,
+        event,
+        generate: type == NewJourneyType.generator,
+      );
       if (added == true && context.mounted) {
         Toast.showSuccessToast(context, 'Roadbook ajouté à la sortie');
         selected?.call();

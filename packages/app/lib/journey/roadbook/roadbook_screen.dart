@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -27,9 +28,22 @@ class RoadbookScreen extends StatefulWidget {
   final EventJourneyBloc? bloc;
   final RoadbookService? service;
   final Map<String, dynamic>? file;
-  const RoadbookScreen._({this.event, this.bloc, this.service, this.file});
+  final bool generate;
+  final FuelPreferences? fuel;
+  const RoadbookScreen._({
+    this.event,
+    this.bloc,
+    this.service,
+    this.file,
+    this.generate = false,
+    this.fuel,
+  });
 
-  static Future<bool?> edit(BuildContext context, Event event) async {
+  static Future<bool?> edit(
+    BuildContext context,
+    Event event, {
+    bool generate = false,
+  }) async {
     final account = context.read<AuthBloc>().state.authSession;
     if (account == null) return false;
     final profile = context.read<ProfileBloc>().currentProfile;
@@ -41,11 +55,20 @@ class RoadbookScreen extends StatefulWidget {
           ? profile.profile.id
           : null,
     );
+    final fuel =
+        profile is ProfileLoadSuccessEvent && profile.session.key == account.key
+        ? FuelPreferences.current(context)
+        : null;
     final bloc = context.read<EventJourneyBloc>();
     return Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) =>
-            RoadbookScreen._(event: event, bloc: bloc, service: service),
+        builder: (_) => RoadbookScreen._(
+          event: event,
+          bloc: bloc,
+          service: service,
+          generate: generate,
+          fuel: fuel,
+        ),
       ),
     );
   }
@@ -83,12 +106,21 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
   Future<void> _open(InAppWebViewController web, WebUri? url) async {
     if (_ready || _failed || !mounted || url.toString() != _url) return;
     final draft = await widget.service?.read();
+    num? consumption;
+    try {
+      final value = (await widget.fuel?.read())?['consumption'];
+      if (value is num && value >= 1 && value <= 30) consumption = value;
+    } catch (_) {
+      // The generator can still use its editable default without the garage.
+    }
     if (!mounted || _failed) return;
     final options = {
       'name': widget.event?.name,
       'start': widget.event?.startDate.millisecondsSinceEpoch,
       'day': Theme.of(context).brightness == Brightness.light,
       'reduced': MediaQuery.disableAnimationsOf(context),
+      'generate': widget.generate,
+      'consumption': ?consumption,
       'draft': draft,
       'file': widget.file,
     };

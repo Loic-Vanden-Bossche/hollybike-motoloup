@@ -1,0 +1,258 @@
+.inspire {
+  width: 100%;
+  min-height: 48px;
+  color: var(--mint);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--mint) 16%, var(--card)), var(--card));
+  border: 1px solid color-mix(in srgb, var(--mint) 35%, transparent);
+}
+#steps .inspire {
+  margin-bottom: 8px;
+}
+.loops {
+  gap: 12px;
+}
+.loops > *,
+.loop-stop > * {
+  min-width: 0;
+}
+.loops .row {
+  align-items: flex-end;
+  gap: 12px;
+}
+.loops .row input,
+.loops select {
+  min-width: 0;
+  height: 46px;
+}
+.loops input[type='datetime-local'] {
+  display: block;
+  min-width: 0;
+}
+.loops .row button {
+  flex: 0 0 46px;
+  height: 46px;
+  color: var(--mint);
+}
+.located input {
+  border-color: var(--mint);
+}
+.locations:not(:empty) {
+  padding: 6px 0;
+  color: var(--sub);
+}
+.locations button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 9px 5px;
+}
+.locations svg,
+.sight svg {
+  color: var(--mint);
+}
+.loops .choices {
+  margin-top: -6px;
+}
+.loops .chip {
+  font-size: 12px;
+  padding: 0 8px;
+  flex: 1 auto;
+}
+.loops .balance {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--mint);
+  margin: 0;
+}
+.loops .bad {
+  color: var(--red);
+}
+.loops .bad:empty {
+  display: none;
+}
+.exclusions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.exclusions .switch {
+  flex: 1 auto;
+  gap: 6px;
+  font-size: 13px;
+}
+.loops .caption {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 600;
+}
+.loop-wait {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 34px 0;
+}
+.loop-wait svg {
+  width: 42px;
+  height: 42px;
+  color: var(--mint);
+}
+.loop-tabs {
+  display: flex;
+  gap: 6px;
+}
+.loop-tabs button {
+  flex: 1;
+  background: var(--card);
+  padding: 10px 3px;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  gap: 4px;
+  font-size: clamp(11px, 3.05vw, 14px);
+}
+.loop-tabs b {
+  font-size: clamp(10px, 2.95vw, 13px);
+  overflow-wrap: anywhere;
+}
+.loop-tabs button[aria-pressed='true'] {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 10%, var(--card));
+}
+.loop-tabs span {
+  font-size: clamp(14px, 4.2vw, 18px);
+  font-weight: 780;
+}
+.loop-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  gap: 6px;
+  align-items: center;
+  padding: 10px;
+  background:
+    radial-gradient(ellipse at 18% 80%, color-mix(in srgb, var(--mint) 14%, transparent), transparent 82%),
+    var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.loop-hero svg {
+  width: 100%;
+  height: auto;
+  max-height: 172px;
+}
+.loop-hero polyline {
+  stroke: var(--mint);
+  stroke-width: 2.4;
+  filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--mint) 30%, transparent));
+}
+.loop-hero circle {
+  stroke: var(--card);
+}
+.loop-metrics {
+  display: grid;
+  gap: 8px;
+  border-left: 1px solid var(--edge);
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+.loop-metrics strong {
+  font-size: 15px;
+}
+.loop-metrics div:last-child strong {
+  color: var(--mint);
+}
+.loop-info {
+  display: grid;
+  gap: 10px;
+}
+.loop-stops {
+  padding-block: 2px;
+}
+.loop-stop,
+.sight {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+}
+.loop-stop {
+  padding: 7px 0;
+}
+.loop-stop time {
+  color: var(--mint);
+  font-weight: 700;
+  font-size: 13px;
+}
+.loop-stop div,
+.sight span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.loop-stop strong {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.loop-stop small {
+  margin-top: 3px;
+}
+.sight {
+  font-size: 13px;
+}
+.sight small {
+  flex: none;
+}
+.loop-wait progress {
+  grid-column: 1;
+  width: min(220px, 100%);
+  accent-color: var(--mint);
+  height: 6px;
+}
+.loop-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-height: 490px) {
+  dialog[open]:has(.loop-body) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  dialog:has(.loop-body) .heading {
+    flex: 0 0 auto;
+  }
+  .loops:has(.loop-body) {
+    min-height: 0;
+  }
+  .loops:has(.loop-body) > * {
+    flex: 0 0 auto;
+  }
+  .loops:has(.loop-body) > .loop-body {
+    flex: 1 1 auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+@keyframes reveal-loop {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes spin-loop {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.reduced) .loop-hero polyline {
+    stroke-dasharray: 1;
+    animation: reveal-loop 0.85s ease-out;
+  }
+  :root:not(.reduced) .loop-wait svg {
+    animation: spin-loop 1.8s linear infinite;
+  }
+}
