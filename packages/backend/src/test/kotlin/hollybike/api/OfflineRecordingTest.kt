@@ -18,6 +18,14 @@ class OfflineRecordingTest : FunSpec({
         samples.last().accuracyM shouldBe 4.5
         samples.last().timeMillis shouldBe 10000L
     }
+    test("read legacy journals and freeze the departure bike independently of live sharing") {
+        val legacy = kotlinx.serialization.json.Json.decodeFromString<OfflineRecording>(
+            """{"owner":1,"event":5,"step":2,"points":[$first,$next]}"""
+        )
+        legacy shouldBe ride
+        ride.copy(shared = true, bike = 34).samples(11000) shouldBe ride.samples(11000)
+        shouldThrow<IllegalArgumentException> { ride.copy(bike = -1).samples(11000) }
+    }
     test("reject short, out of order, future and malformed recordings") {
         for (invalid in listOf(listOf(first), listOf(first, first), listOf(next, first),
             listOf(first, next.take(4)), listOf(first, next + 1), listOf(first, listOf(500000L) + next.drop(1)),

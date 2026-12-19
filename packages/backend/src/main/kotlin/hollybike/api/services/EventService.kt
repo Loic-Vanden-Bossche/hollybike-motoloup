@@ -554,12 +554,24 @@ class EventService(
 		description: String?,
 		startDate: Instant,
 		endDate: Instant?,
-		association: Association
+		association: Association,
+		reuseRoute: Int? = null
 	): Result<Event> {
 		checkEventInputDates(startDate, endDate).onFailure { return Result.failure(it) }
 		checkEventTextFields(name, description).onFailure { return Result.failure(it) }
 
 		return transaction(db) {
+			val template = if (reuseRoute == null) emptyList() else {
+				val source = findEventIfOrganizer(reuseRoute, caller).getOrElse { return@transaction Result.failure(it) }
+				if (source.association.id != association.id || EEventStatus.fromEvent(source) != EEventStatus.Finished) {
+					return@transaction Result.failure(EventActionDeniedException("Choisissez une sortie terminée de cette association"))
+				}
+				val route = getEventJourneyStepsForEvent(reuseRoute)
+				if (route.isEmpty() || route.any { it.journey.association.id != association.id }) {
+					return@transaction Result.failure(BadRequestException("Itinéraire indisponible"))
+				}
+				route
+			}
 			val createdEvent = Event.new {
 				owner = caller
 				this.association = association
@@ -570,6 +582,18 @@ class EventService(
 				status = EEventStatus.Pending
 			}
 
+			// Share only the association's route references. Membership, personal
+			// tracks, media, spending and live status belong to the old outing.
+			template.forEachIndexed { index, old ->
+				EventJourneyStep.new {
+					event = createdEvent
+					journey = old.journey
+					this.name = old.name
+					position = index + 1
+					isCurrent = index == 0
+					pauseMinutes = old.pauseMinutes
+				}
+			}
 			EventParticipation.new {
 				user = caller
 				event = createdEvent
@@ -616,6 +640,7 @@ class EventService(
 
 		currentSteps.filter { it.position >= insertPosition }.asReversed().forEach { it.position += 1; it.flush() }
 
+		event.updateDateTime = Clock.System.now()
 		val createdStep = EventJourneyStep.new {
 			this.event = event
 			this.journey = journey
@@ -657,6 +682,7 @@ class EventService(
 
 		val removedPosition = step.position
 		val wasCurrent = step.isCurrent
+		event.updateDateTime = Clock.System.now()
 		step.delete()
 
 		val remaining = getEventJourneyStepsForEvent(eventId).toMutableList()
@@ -695,6 +721,7 @@ class EventService(
 		if (normalizedName != null && normalizedName.length > 255) {
 			return@transaction Result.failure(BadRequestException("Le nom de l’étape dépasse 255 caractères"))
 		}
+		step.event.updateDateTime = Clock.System.now()
 		step.name = normalizedName
 		Result.success(getEventJourneyStepsForEvent(eventId))
 	}
@@ -716,6 +743,7 @@ class EventService(
 			it.isCurrent = false
 			it.flush()
 		}
+		step.event.updateDateTime = Clock.System.now()
 		step.isCurrent = true
 		syncLegacyParticipationJourneysForCurrentStep(eventId)
 
@@ -729,15 +757,39 @@ class EventService(
 		description: String?,
 		startDate: Instant,
 		endDate: Instant?,
-		budget: Int?
+		budget: Int?,
+		publish: Boolean = false,
+		revision: Long? = null,
+		pauses: Map<Int, List<Int>> = emptyMap()
 	): Result<Event> {
 		if (budget != null && budget < 0) return Result.failure(BadRequestException("Budget négatif"))
 		checkEventInputDates(startDate, endDate).onFailure { return Result.failure(it) }
 		checkEventTextFields(name, description).onFailure { return Result.failure(it) }
 
+		var previous: EEventStatus? = null
 		return transaction(db) {
+				Events.select(Events.id).where { Events.id eq eventId }.forUpdate().firstOrNull()
 				findEventIfOrganizer(eventId, caller).onFailure { return@transaction Result.failure(it) }
 				.onSuccess { event ->
+					if (revision != null && revision != event.updateDateTime.toEpochMilliseconds()) {
+						return@transaction Result.failure(BadRequestException("La sortie a changé. Actualisez avant de continuer."))
+					}
+					if (publish) {
+						if (event.participants.none { it.isJoined && it.user.id == caller.id && it.role == EEventRole.Organizer }) {
+							return@transaction Result.failure(EventActionDeniedException("Seul un organisateur peut publier la sortie"))
+						}
+						if (event.status !in listOf(EEventStatus.Pending, EEventStatus.Cancelled) || startDate <= Clock.System.now()) {
+							return@transaction Result.failure(InvalidDateException("Vérifiez le statut et la date de départ avant publication"))
+						}
+					}
+					val changes = if (pauses.isEmpty()) emptyMap() else {
+						val steps = getEventJourneyStepsForEvent(eventId).associateBy { it.id.value }
+						if (EEventStatus.fromEvent(event) in listOf(EEventStatus.Now, EEventStatus.Finished) ||
+							pauses.any { (id, values) -> id !in steps || values.size !in 2..24 || values.any { it !in 0..360 } }) {
+							return@transaction Result.failure(BadRequestException("Étape ou durée de pause invalide"))
+						}
+						pauses.mapKeys { (id, _) -> steps.getValue(id) }
+					}
 					// Compare at minute precision because the web calendar input does
 					// not expose seconds and may normalize them when untouched.
 					val hasDateChanges =
@@ -766,7 +818,11 @@ class EventService(
 						}
 					}
 
+					changes.forEach { (step, values) -> step.pauseMinutes = values.joinToString(",") }
+					previous = event.status
 					event.apply {
+						this.updateDateTime = Clock.System.now()
+						if (publish) status = EEventStatus.Scheduled
 						this.name = name
 						this.description = description
 						this.startDateTime = startDate
@@ -778,7 +834,12 @@ class EventService(
 				}
 		}.apply {
 			onSuccess { event ->
-				if(event.status == EEventStatus.Scheduled) {
+				if (publish && previous == EEventStatus.Pending) {
+					notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller)
+				} else if (publish) {
+					notificationService.send(event.participants.filter { it.isJoined }.map { it.user },
+						EventStatusUpdateNotification(event, requireNotNull(previous)), caller)
+				} else if(event.status == EEventStatus.Scheduled) {
 					notificationService.send(
 						event.participants.filter { it.isJoined }.map { it.user },
 						UpdateEventNotification(event),
@@ -842,6 +903,7 @@ class EventService(
 			EEventStatus.Now -> Unit
 		}
 
+		event.updateDateTime = Clock.System.now()
 		event.status = status
 
 		if(status != EEventStatus.Pending && oldStatus != EEventStatus.Pending) {

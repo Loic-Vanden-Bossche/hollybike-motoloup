@@ -223,7 +223,8 @@ class EventController(
 				newEvent.description,
 				newEvent.startDate,
 				newEvent.endDate,
-				association
+				association,
+				newEvent.reuseRoute
 			).onSuccess {
 				call.respond(HttpStatusCode.Created, TEvent(it, expenseService.authorizeBudget(call.user, it)))
 			}.onFailure {
@@ -314,7 +315,10 @@ class EventController(
 				updateEvent.description,
 				updateEvent.startDate,
 				updateEvent.endDate,
-				updateEvent.budget
+				updateEvent.budget,
+				updateEvent.publish,
+				updateEvent.revision,
+				updateEvent.pauses
 			).onSuccess {
 				call.respond(HttpStatusCode.OK, TEvent(it, expenseService.authorizeBudget(call.user, it)))
 			}.onFailure {

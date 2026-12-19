@@ -85,15 +85,18 @@ internal fun GeoJson.outline(id: Int): Outline {
 }
 
 // Snapshot the chosen bike when recording is finalized, in the same transaction.
-internal fun attachRiderBike(sql: Connection, user: Int, id: Int, shape: GeoJson) {
+internal fun attachRiderBike(sql: Connection, user: Int, id: Int, shape: GeoJson, bike: Int? = null) {
     sql.prepareStatement("""
-        UPDATE users_journeys SET rider_bike = (SELECT id FROM rider_bikes WHERE owner = ? AND active),
+        UPDATE users_journeys SET rider_bike = (SELECT id FROM rider_bikes WHERE owner = ? AND
+            CASE WHEN ?::int IS NULL THEN active ELSE id = ? END),
             rider_outline = ? WHERE id_user_journey = ? AND "user" = ?
     """).use {
         it.setInt(1, user)
-        it.setString(2, Json.encodeToString(shape.outline(id)))
-        it.setInt(3, id)
-        it.setInt(4, user)
+        it.setObject(2, bike)
+        it.setObject(3, bike)
+        it.setString(4, Json.encodeToString(shape.outline(id)))
+        it.setInt(5, id)
+        it.setInt(6, user)
         check(it.executeUpdate() == 1)
     }
 }

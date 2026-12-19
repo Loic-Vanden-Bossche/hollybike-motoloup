@@ -119,7 +119,11 @@ class UserEventPositionService(
 		for (message in this) {
 			if(message is UserSendPosition) {
 				val entity = transaction(db) {
-					val currentStep = getCurrentEventStep(event.id.value)
+					val currentStep = when (val pinned = message.recordedStep) {
+						null -> getCurrentEventStep(eventId)
+						0 -> null
+						else -> getStepForEvent(eventId, pinned) ?: return@transaction null
+					}
 					UserEventPosition.new {
 						this.user = user
 						this.event = event
@@ -137,7 +141,7 @@ class UserEventPositionService(
 						this.accuracy = message.accuracy
 						this.speedAccuracy = message.speedAccuracy
 					}.load(UserEventPosition::user)
-				}
+				} ?: continue
 				lastPosition[eventId]!![userId] = entity
 				sendPosition(eventId, entity)
 			} else if(message is StopUserSendPosition) {
@@ -482,11 +486,17 @@ class UserEventPositionService(
 	// A finished offline recording is never published to the live position channel.
 	internal suspend fun importRecording(user: User, recording: OfflineRecording, digest: String): Int {
 		if (recording.owner != user.id.value) throw RecordingDenied()
-		val raw = recording.samples()
+		val journal = recording.samples()
 		val event = transaction(db) {
 			recording.checkTarget(connection.connection as java.sql.Connection, digest)
 			Event.findById(recording.event) ?: throw RecordingDenied()
 		}
+		// Prefer the live accelerometer sample when both channels saw the same fix.
+		// Recovery never writes to the live channel or changes another step.
+		val raw = if (recording.shared) {
+			(loadRawJourneySamples(user, event, recording.step) + journal)
+				.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
+		} else journal
 		val filter = computeFilteringArtifacts(raw)
 		val computed = buildJourneyComputation(raw, filter.smoothedStates, filter.origin, filter.accelMetrics)
 		val file = uploadUserJourney(computed.geoJson, recording.event, recording.owner)
@@ -824,7 +834,7 @@ class UserEventPositionService(
 					event.name
 				}
 			}.apply {
-				attachRiderBike(sql, user.id.value, this.id.value, computed.geoJson)
+				attachRiderBike(sql, user.id.value, this.id.value, computed.geoJson, recording?.bike)
 				if (recording != null) {
 					sql.prepareStatement("UPDATE users_journeys SET offline_digest=? WHERE id_user_journey=?").use {
 						it.setString(1, digest)
@@ -853,7 +863,7 @@ class UserEventPositionService(
 					participation.journey = this
 				}
 
-				if (recording == null) UsersEventsPositions.deleteWhere {
+				if (recording == null || recording.shared) UsersEventsPositions.deleteWhere {
 					(UsersEventsPositions.user eq user.id) and
 						(UsersEventsPositions.event eq event.id) and
 						if (step == null) {

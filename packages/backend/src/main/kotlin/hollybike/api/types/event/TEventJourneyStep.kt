@@ -19,6 +19,7 @@ data class TEventJourneyStep(
 	@SerialName("is_current")
 	val isCurrent: Boolean,
 	val journey: TJourneyPartial,
+	val pauses: List<Int>? = null,
 ) {
 	constructor(entity: EventJourneyStep) : this(
 		id = entity.id.value,
@@ -27,6 +28,7 @@ data class TEventJourneyStep(
 		position = entity.position,
 		isCurrent = entity.isCurrent,
 		journey = TJourneyPartial(entity.journey),
+		pauses = entity.pauseMinutes?.split(",")?.map(String::toInt),
 	)
 }
 

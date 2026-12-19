@@ -16,7 +16,10 @@ data class TUpdateEvent(
 	val startDate: Instant,
 	@SerialName("end_date")
 	val endDate: Instant? = null,
-	val budget: Int? = null
+	val budget: Int? = null,
+	val publish: Boolean = false,
+	val revision: Long? = null,
+	val pauses: Map<Int, List<Int>> = emptyMap()
 )
 
 

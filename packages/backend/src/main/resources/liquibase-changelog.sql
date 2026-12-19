@@ -724,3 +724,7 @@ CREATE INDEX rider_outings ON users_journeys(event, "user");
 ALTER TABLE users_journeys ADD COLUMN offline_digest VARCHAR(64);
 CREATE UNIQUE INDEX offline_recording_once ON users_journeys ("user", offline_digest)
     WHERE offline_digest IS NOT NULL;
+
+--changeset hollybike:event-roadbook-pauses
+-- Optional, ordered minute values for this outing only. Library routes stay immutable.
+ALTER TABLE event_journey_steps ADD COLUMN pause_minutes TEXT;

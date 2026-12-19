@@ -144,7 +144,9 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   assert.equal(details.journey_steps[1].name, 'Sommet')
   const edit = {name: 'Sortie, Alpes ' + suffix, start_date: date(1440), end_date: date(1620), budget: 4550}
   await request('PUT', base, admin, {...edit, budget: -1}, [400])
-  await request('PUT', base, admin, edit)
+  await request('PUT', base, admin, {...edit, pauses: {[second]: [0, 361, 0]}}, [400])
+  await request('PUT', base, admin, {...edit, revision: 1}, [400])
+  await request('PUT', base, admin, {...edit, pauses: {[second]: [0, 20, 0]}})
   const saved = await request('GET', base, admin)
   assert.equal(saved.budget, 4550)
   assert.equal(Date.parse(saved.start_date_time), Date.parse(edit.start_date))
@@ -237,12 +239,18 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
     for (const [index, step] of itinerary.journey_steps.slice(0, 2).entries()) {
       const stepPath = base + '/journey-steps/' + step.id
       await request('PATCH', stepPath + '/current', admin)
+      const points = []
       for (let i = 0; i < 5; i++) {
         const sample = {
           type: 'send-user-position', latitude: 45.19 + i * 0.0002, longitude: 5.72 + index * 0.01,
           altitude: 220 + i, speed: 5, heading: 0, acceleration_x: 0, acceleration_y: 0,
           acceleration_z: 9.81, accuracy: 3, speed_accuracy: 1,
           time: new Date(+now - 120000 + (index * 30 + i * 5) * 1000).toISOString(),
+        }
+        if (index === 1) {
+          sample.recordedStep = step.id
+          points.push([Date.parse(sample.time), Math.round(sample.longitude * 1e5),
+            Math.round(sample.latitude * 1e5), sample.altitude * 10, 30, 500])
         }
         rider.send(JSON.stringify({channel: '/event/' + event.id, data: sample}))
         for (let wait = 0; received <= index * 5 + i && wait < 100; wait++) await Bun.sleep(50)
@@ -253,7 +261,22 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
       assert.ok(participants.data.find(p => p.user.id === profile.id).stepJourneys.some(
         s => s.stepId === step.id && s.hasRecordedPositions))
       await request('DELETE', stepPath, admin, undefined, [403])
-      const savedRide = await request('POST', stepPath + '/participations/me/journey/terminate', member)
+      let savedRide
+      if (index === 0) {
+        savedRide = await request('POST', stepPath + '/participations/me/journey/terminate', member)
+      } else {
+        // The last fix was recorded without a connection. Recover the whole journal
+        // twice and check it does not broadcast any old positions or count it twice.
+        const [time, lon, lat] = points.at(-1)
+        points.push([time + 5000, lon, lat + 20, 2250, 30, 500])
+        const log = {owner: profile.id, event: event.id, step: step.id, points, bike: 0, shared: true}
+        const receipt = await request('POST', '/rider/recordings', member, log)
+        assert.deepEqual(await request('POST', '/rider/recordings', member, log), receipt)
+        const rides = await request('GET', '/user-journeys/user/' + profile.id, member)
+        savedRide = rides.data.find(j => j.id === receipt.journey)
+        assert.equal(savedRide.total_time, 25)
+        assert.equal(received, 10)
+      }
       assert.ok(savedRide.total_distance > 0 && savedRide.total_time > 0)
       // The replay player must resolve the same recording from either entry point.
       const history = await request('GET', '/user-journeys/user/' + profile.id, member)
@@ -284,6 +307,19 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   await request('PATCH', base + '/finish', admin)
   assert.equal((await request('GET', base, member)).status, 'Finished')
   assert.equal((await request('GET', base + '/summary', member)).completedRiders, 1)
+  const reused = await request('POST', '/events', admin, {
+    name: 'Même route ' + suffix, start_date: date(1440), reuseRoute: event.id,
+  })
+  const copy = '/events/' + reused.id
+  const routeCopy = await request('GET', copy + '/details', admin)
+  assert.deepEqual(routeCopy.journey_steps.map(s => s.journey_id), routes)
+  assert.deepEqual(routeCopy.journey_steps[1].pauses, [0, 20, 0])
+  assert.equal(routeCopy.current_step_id, routeCopy.journey_steps[0].id)
+  const copyStats = await request('GET', copy + '/summary', admin)
+  assert.deepEqual([copyStats.participants, copyStats.photos, copyStats.completedRiders], [1, 0, 0])
+  await request('PUT', copy, admin, {...edit, publish: true, revision: Date.parse(reused.update_date_time)})
+  assert.equal((await request('GET', copy, admin)).status, 'Scheduled')
+  await request('DELETE', copy, admin)
   const draft = await create('Brouillon')
   const draftBase = '/events/' + draft.id
   await request('POST', draftBase + '/participations/add-users', admin, {userIds: [profile.id]})

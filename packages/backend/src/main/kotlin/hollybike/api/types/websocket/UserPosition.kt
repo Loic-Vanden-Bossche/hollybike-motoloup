@@ -26,7 +26,8 @@ data class UserSendPosition(
 	val accelerationZ: Double,
 	val accuracy: Double,
 	@SerialName("speed_accuracy")
-	val speedAccuracy: Double
+	val speedAccuracy: Double,
+	val recordedStep: Int? = null
 ): Body
 
 @Serializable

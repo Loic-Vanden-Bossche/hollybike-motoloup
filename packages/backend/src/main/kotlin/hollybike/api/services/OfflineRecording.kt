@@ -14,10 +14,13 @@ internal class AlreadyImported(val journey: Int) : RuntimeException()
 
 @Serializable
 internal data class OfflineRecording(
-    val owner: Int, val event: Int, val step: Int?, val points: List<List<Long>>
+    val owner: Int, val event: Int, val step: Int?, val points: List<List<Long>>,
+    // Old journals have no bike. Zero explicitly means no bike at departure.
+    val bike: Int? = null, val shared: Boolean = false
 ) {
     // epoch ms, longitude/latitude E5, altitude and accuracy in decimetres, speed in cm/s.
     fun samples(now: Long = Clock.System.now().toEpochMilliseconds()): List<PositionSample> {
+        require(bike == null || bike >= 0)
         require(owner > 0 && event > 0 && (step == null || step > 0) && points.size in 2..16000)
         var previous = 0L
         return points.map { p ->
@@ -74,7 +77,7 @@ internal data class OfflineRecording(
             it.executeQuery().use { r ->
                 r.next()
                 if (if (step == null) r.getBoolean(2) else !r.getBoolean(1)) throw RecordingConflict()
-                if (r.getBoolean(3) || r.getBoolean(4)) throw RecordingConflict()
+                if (r.getBoolean(3) || (!shared && r.getBoolean(4))) throw RecordingConflict()
             }
         }
     }
