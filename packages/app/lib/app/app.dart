@@ -18,6 +18,7 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/guards/auth_stream.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/notification/background/notification_nav_intent.dart';
+import 'package:hollybike/notification/inbox_bell.dart';
 
 import 'app_router.gr.dart';
 
@@ -74,6 +75,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     _notificationNavSubscription = NotificationNavIntent.stream.listen(
       _navigateFromNotification,
     );
+    final session = _lastAuthSession;
+    if (session != null) {
+      context.read<NotificationBloc>().add(StartNotificationService(session));
+    }
   }
 
   @override
@@ -173,8 +178,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         final switchedAccount =
             previousSession != null &&
             currentSession != null &&
-            _sessionIdentity(previousSession) !=
-                _sessionIdentity(currentSession);
+            previousSession.key != currentSession.key;
 
         if (disconnected) {
           _stopAllBackgroundServices(context);
@@ -281,7 +285,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
   Future<void> _navigateFromNotification(int? eventId) async {
     if (eventId == null) {
-      appRouter.navigate(const EventsRoute());
+      final nav = appRouter.navigatorKey.currentState?.overlay?.context;
+      if (nav != null && nav.mounted) await showInbox(nav);
       return;
     }
     await _navigateToTrackingEvent(eventId, tracking: false);
@@ -291,7 +296,4 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     context.read<NotificationBloc>().add(StopNotificationService());
     context.read<MyPositionBloc>().add(DisableSendPositions());
   }
-
-  String _sessionIdentity(AuthSession session) =>
-      '${session.host}|${session.email}';
 }

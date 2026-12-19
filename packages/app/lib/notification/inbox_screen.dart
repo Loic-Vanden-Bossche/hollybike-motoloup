@@ -1,0 +1,461 @@
+import 'dart:async';
+
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import 'alert_settings.dart';
+import 'inbox.dart';
+import 'notice_card.dart';
+
+class InboxScreen extends StatefulWidget {
+  const InboxScreen({
+    super.key,
+    required this.api,
+    required this.onEvent,
+    required this.onPermissionGranted,
+  });
+  final InboxApi api;
+  final ValueChanged<int> onEvent;
+  final VoidCallback onPermissionGranted;
+
+  @override
+  State<InboxScreen> createState() => _InboxScreenState();
+}
+
+class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
+  final _items = <InboxEntry>[];
+  final _scroll = ScrollController();
+  InboxPage? _page;
+  int _unread = 0;
+  int _through = 0;
+  bool _onlyUnread = false;
+  bool _loading = false;
+  bool _saving = false;
+  bool _failed = false;
+  bool _settings = false;
+  bool _pending = false;
+  bool _permissionMissing = false;
+  int _request = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    InboxApi.changed.addListener(_incoming);
+    _resume();
+  }
+
+  Future<void> _checkPermission() async {
+    try {
+      final missing = !await Permission.notification.isGranted;
+      if (mounted) setState(() => _permissionMissing = missing);
+    } catch (_) {
+      // The inbox is also available without Android notification services.
+    }
+  }
+
+  void _resume() {
+    _checkPermission();
+    _incoming();
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted || _settings) return;
+      setState(() {});
+      if (!_loading &&
+          !_saving &&
+          (!_scroll.hasClients || _scroll.offset <= 60)) {
+        _load();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _timer?.cancel();
+    if (state == AppLifecycleState.resumed) _resume();
+  }
+
+  void _incoming() {
+    if (_saving || _settings) return;
+    if (_scroll.hasClients && _scroll.offset > 60) {
+      setState(() => _pending = true);
+    } else {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    InboxApi.changed.removeListener(_incoming);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool more = false}) async {
+    if (_saving) return;
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final result = await widget.api.page(
+        unread: _onlyUnread,
+        before: more ? _page?.next : null,
+      );
+      if (!mounted || request != _request) return;
+      setState(() {
+        if (!more) {
+          _items.clear();
+          _pending = false;
+          _through = result.through;
+        } else if (result.through > _through) {
+          // Loading older messages must not acknowledge newly arrived ones.
+          _pending = true;
+        }
+        _page = result;
+        _items.addAll(result.items);
+        _unread = result.unread;
+      });
+    } catch (_) {
+      if (mounted && request == _request) setState(() => _failed = true);
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  void _filter(bool unread) {
+    if (_saving || unread == _onlyUnread) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _onlyUnread = unread;
+      _items.clear();
+    });
+    _load();
+  }
+
+  Future<void> _mark({InboxEntry? item, bool open = false}) async {
+    if (_saving) return;
+    final seen = open || item == null || !item.seen;
+    final all = item == null;
+    // Ignore any older GET that was in flight at the time of this action.
+    _request++;
+    setState(() {
+      _loading = false;
+      _saving = true;
+    });
+    var reload = false;
+    try {
+      if (all || item.seen != seen) {
+        await widget.api.change(
+          all
+              ? 'all'
+              : seen
+              ? 'read'
+              : 'unread',
+          id: item?.id,
+          through: all ? _through : null,
+        );
+        if (!mounted) return;
+        setState(() {
+          _unread = all ? 0 : (_unread + (seen ? -1 : 1)).clamp(0, 1 << 31);
+          for (final entry in _items) {
+            if (all || entry.id == item.id) entry.seen = seen;
+          }
+          if (_onlyUnread) _items.removeWhere((e) => e.seen);
+        });
+        reload = all || (_items.isEmpty && _unread > 0);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Lecture non synchronisée. Réessayez une fois en ligne.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (open && item?.event != null) {
+      widget.onEvent(item!.event!);
+    } else if (reload) {
+      await _load();
+    }
+  }
+
+  String _group(DateTime time) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (DateUtils.isSameDay(time, today)) return 'Aujourd’hui';
+    if (DateUtils.isSameDay(time, DateUtils.addDaysToDate(today, -1))) {
+      return 'Hier';
+    }
+    return DateFormat('d MMMM y', 'fr_FR').format(time);
+  }
+
+  void _closeSettings() {
+    setState(() => _settings = false);
+    _checkPermission();
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    if (_settings) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) _closeSettings();
+        },
+        child: AlertSettingsScreen(
+          api: widget.api,
+          initial: _page!,
+          onPermissionGranted: widget.onPermissionGranted,
+          onClose: _closeSettings,
+        ),
+      );
+    }
+    final empty = _items.isEmpty;
+    return Scaffold(
+      backgroundColor: c.primary,
+      appBar: AppBar(
+        title: const FittedBox(child: Text('Notifications')),
+        actions: [
+          IconButton(
+            tooltip: 'Réglages des alertes',
+            onPressed: _page == null || _saving
+                ? null
+                : () => setState(() => _settings = true),
+            icon: const Icon(Icons.tune_rounded),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: c.primaryContainer,
+                            borderRadius: BorderRadius.circular(28),
+                            border: Border.all(
+                              color: c.outline.withValues(alpha: .18),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              for (final unread in [false, true])
+                                Expanded(
+                                  child: Semantics(
+                                    selected: _onlyUnread == unread,
+                                    button: true,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(22),
+                                      onTap: () => _filter(unread),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        curve: Curves.easeOutCubic,
+                                        constraints: const BoxConstraints(
+                                          minHeight: 40,
+                                        ),
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: _onlyUnread == unread
+                                              ? c.secondaryContainer
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(
+                                            22,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          unread
+                                              ? 'À lire${_unread > 0 ? ' · $_unread' : ''}'
+                                              : 'Toutes',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            color: _onlyUnread == unread
+                                                ? c.secondary
+                                                : c.outline,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Tout marquer comme lu',
+                        onPressed:
+                            _unread == 0 || _saving || _loading || _failed
+                            ? null
+                            : () => _mark(),
+                        icon: const Icon(Icons.done_all_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!_failed &&
+                    !_pending &&
+                    _page?.push == true &&
+                    _page?.settings['enabled'] != false &&
+                    _permissionMissing)
+                  TextButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () => setState(() => _settings = true),
+                    icon: const Icon(Icons.notifications_off_outlined),
+                    label: const Text('Activer les alertes Android'),
+                  ),
+                if (_failed || _pending)
+                  TextButton.icon(
+                    onPressed: () {
+                      if (_scroll.hasClients) _scroll.jumpTo(0);
+                      _load();
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: Text(
+                      _failed
+                          ? 'Actualisation impossible · Réessayer'
+                          : 'Actualiser les notifications',
+                    ),
+                  ),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: c.secondary,
+                    onRefresh: _load,
+                    child: ListView.builder(
+                      controller: _scroll,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      itemCount: _items.length + 1,
+                      itemBuilder: (context, index) {
+                        if (index == _items.length) {
+                          if (_loading) {
+                            return const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(32),
+                                child: CircularProgressIndicator(),
+                              ),
+                            );
+                          }
+                          if (empty) return _empty(context);
+                          if (_page?.next == null) {
+                            return const SizedBox.shrink();
+                          }
+                          return TextButton.icon(
+                            onPressed: _saving ? null : () => _load(more: true),
+                            icon: const Icon(Icons.expand_more),
+                            label: const Text('Voir les précédentes'),
+                          );
+                        }
+                        final item = _items[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (index == 0 ||
+                                !DateUtils.isSameDay(
+                                  item.created,
+                                  _items[index - 1].created,
+                                ))
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  4,
+                                  16,
+                                  0,
+                                  12,
+                                ),
+                                child: Text(
+                                  _group(item.created).toUpperCase(),
+                                  style: TextStyle(
+                                    color: c.secondary,
+                                    fontSize: 12,
+                                    letterSpacing: 1.4,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            NoticeCard(
+                              key: ValueKey(item.id),
+                              item: item,
+                              onToggle: () => _mark(item: item),
+                              onOpen: () => _mark(item: item, open: true),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _empty(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 88, 16, 0),
+      child: Column(
+        children: [
+          CircleAvatar(
+            radius: 36,
+            backgroundColor: theme.colorScheme.secondaryContainer,
+            child: Icon(
+              _failed
+                  ? Icons.cloud_off_rounded
+                  : Icons.notifications_none_rounded,
+              size: 34,
+              color: theme.colorScheme.secondary,
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            _failed
+                ? 'Notifications indisponibles'
+                : _onlyUnread
+                ? 'Tout est lu'
+                : 'Rien pour le moment',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _failed
+                ? 'Vérifiez votre connexion pour retrouver vos messages.'
+                : _onlyUnread
+                ? 'Retrouvez les messages déjà lus dans « Toutes ».'
+                : 'Les nouvelles sorties, vos inscriptions et vos rappels apparaîtront ici.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: theme.colorScheme.outline),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -1,4 +1,8 @@
 import '../visual_helpers.dart';
+
+import 'package:hollybike/notification/bloc/notification_bloc.dart'
+    show NotificationBloc, NotificationState, NotificationInitial;
+
 import '../poll_fixture.dart';
 
 import 'package:dio/dio.dart';
@@ -75,6 +79,13 @@ class _EventsApi extends Fake implements EventApi {
   }
 }
 
+class _Alerts extends Fake implements NotificationBloc {
+  @override
+  NotificationState get state => NotificationInitial();
+  @override
+  Stream<NotificationState> get stream => const Stream.empty();
+}
+
 class _Auth extends Fake implements AuthBloc {
   _Auth(this.state);
   @override
@@ -112,6 +123,7 @@ Future<TabController> _open(
   GlobalKey? boundary,
   ThemeData? theme,
   DioClient? client,
+  bool alerts = false,
   AuthState session = const AuthInitial(),
 }) async {
   final router = RootStackRouter.build(
@@ -147,6 +159,7 @@ Future<TabController> _open(
       create: (_) => EventRepository(eventApi: api),
       child: MultiBlocProvider(
         providers: [
+          if (alerts) BlocProvider<NotificationBloc>.value(value: _Alerts()),
           if (client != null)
             RepositoryProvider<DioClient>.value(value: client),
           BlocProvider<AuthBloc>.value(value: _Auth(session)),
@@ -177,6 +190,65 @@ Future<void> _finishTransition(WidgetTester tester) async {
 void main() {
   group('Aperçu des sorties', () {
     loadVisualFonts();
+    testWidgets('La cloche synchronise le badge et ouvre le centre', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 740);
+      addTearDown(tester.view.reset);
+      final account = PollAccount();
+      final club = PollClub();
+      final client = DioClient(authPersistence: account);
+      addTearDown(client.dio.close);
+      client.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) async {
+            final polls = request.path == '/ride-polls';
+            if (!polls) expect(request.path, '/notifications/inbox');
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                statusCode: 200,
+                data: polls
+                    ? await club.load()
+                    : <String, dynamic>{
+                        'items': [],
+                        'through': 2,
+                        'unread': request.queryParameters['summary'] == true
+                            ? 2
+                            : 0,
+                        'push': false,
+                        'settings': <String, dynamic>{},
+                      },
+              ),
+            );
+          },
+        ),
+      );
+      final api = _EventsApi();
+      final key = GlobalKey();
+      await _open(
+        tester,
+        api,
+        alerts: true,
+        client: client,
+        boundary: key,
+        theme: HollyTheme.dark,
+        session: AuthConnected(authSession: account.user!),
+      );
+      api.participations.complete([]);
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      await capture(tester, key, 'bell');
+      await tester.tap(find.byTooltip('Notifications · 2 à lire'));
+      await _finishTransition(tester);
+      expect(find.text('Rien pour le moment'), findsOneWidget);
+      await tester.tap(find.byTooltip('Réglages des alertes'));
+      await _finishTransition(tester);
+      expect(find.textContaining('Ce serveur propose'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
     testWidgets(
       'Pas de sortie → sondage du club → ouvrir le brouillon retenu',
       (tester) async {

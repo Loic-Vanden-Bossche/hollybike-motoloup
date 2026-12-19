@@ -6,6 +6,9 @@ import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/notification/bloc/notification_bloc.dart'
+    show NotificationBloc;
+import 'package:hollybike/notification/inbox_bell.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/fragments/future_events.dart';
@@ -132,18 +135,27 @@ class _EventsScreenState extends State<EventsScreen>
                     l.recordings.isNotEmpty ||
                     l.downloading != null),
           );
+          final inbox = context.read<NotificationBloc?>() != null;
+          final controls = (inbox ? 1 : 0) + (downloads ? 1 : 0);
           final shortTabs =
-              MediaQuery.sizeOf(context).width - (downloads ? 224 : 176) <
+              MediaQuery.sizeOf(context).width - 176 - controls * 48 <
               MediaQuery.textScalerOf(context).scale(105);
           return Hud(
             appBar: TopBar(
               noPadding: true,
-              suffix: downloads ? const OfflineShortcut() : null,
+              prefix: inbox && downloads
+                  ? const InboxBell(leading: true)
+                  : null,
+              suffix: downloads
+                  ? const OfflineShortcut()
+                  : inbox
+                  ? const InboxBell(leading: false)
+                  : null,
               useTitleContainer: false,
               title: GlassTabBar(
                 controller: _controller,
                 compactIndex:
-                    MediaQuery.sizeOf(context).width <
+                    MediaQuery.sizeOf(context).width - controls * 48 <
                         MediaQuery.textScalerOf(context).scale(520)
                     ? _currentTab
                     : null,

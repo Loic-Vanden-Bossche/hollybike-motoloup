@@ -14,19 +14,24 @@ part 'notification_state.dart';
 
 class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
   final RealtimeNotificationsFacade notifications;
-  String? _activeSessionKey;
+  SessionKey? _activeSessionKey;
 
   NotificationBloc({required this.notifications})
     : super(NotificationInitial()) {
-    on<StartNotificationService>(_onStartNotificationService);
-    on<StopNotificationService>(_onStopNotificationService);
+    on<NotificationEvent>((event, emit) async {
+      if (event is StartNotificationService) {
+        await _onStartNotificationService(event, emit);
+      } else if (event is StopNotificationService) {
+        await _onStopNotificationService(event, emit);
+      }
+    }, transformer: (events, mapper) => events.asyncExpand(mapper));
   }
 
   Future<void> _onStartNotificationService(
     StartNotificationService event,
     Emitter<NotificationState> emit,
   ) async {
-    final sessionKey = _sessionKey(event.session);
+    final sessionKey = event.session.key;
     if (_activeSessionKey == sessionKey) {
       return;
     }
@@ -37,7 +42,9 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
       }
       final started = await notifications.connectNotifications(event.session);
       _activeSessionKey = started ? sessionKey : null;
-      emit(started ? NotificationServiceRunning() : NotificationServiceStopped());
+      emit(
+        started ? NotificationServiceRunning() : NotificationServiceStopped(),
+      );
     } catch (_) {
       _activeSessionKey = null;
       emit(NotificationServiceStopped());
@@ -48,11 +55,6 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
     StopNotificationService event,
     Emitter<NotificationState> emit,
   ) async {
-    if (_activeSessionKey == null) {
-      emit(NotificationServiceStopped());
-      return;
-    }
-
     try {
       await notifications.disconnect();
     } catch (_) {
@@ -65,11 +67,9 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
 
   @override
   Future<void> close() async {
+    await super.close();
     try {
       await notifications.disconnect();
     } catch (_) {}
-    return super.close();
   }
-
-  String _sessionKey(AuthSession session) => '${session.host}|${session.token}';
 }

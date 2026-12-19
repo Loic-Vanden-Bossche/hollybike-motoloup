@@ -17,6 +17,7 @@ internal class SystemActions(private val activity: Activity) {
         MethodChannel(messenger, "com.hollybike/system").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
+                    "timeZone" -> result.success(java.util.TimeZone.getDefault().id)
                     "calendar" -> calendar(call)
                     "download" -> download(call)
                     else -> return@setMethodCallHandler result.notImplemented()

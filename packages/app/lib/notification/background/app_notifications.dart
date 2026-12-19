@@ -1,79 +1,96 @@
-import 'dart:math';
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../inbox.dart';
+
 class AppNotifications {
-  static final FlutterLocalNotificationsPlugin plugin =
-      FlutterLocalNotificationsPlugin();
-
-  static const String trackingChannelId = 'tracking_channel';
-  static const String eventUpdates = 'hollybike-event-updates-notifications';
-
-  static final Random _random = Random();
-  static bool _initialized = false;
+  static final plugin = FlutterLocalNotificationsPlugin();
+  static const trackingChannelId = 'tracking_channel';
+  static Future<void>? _ready;
+  static Future<void> Function(String?)? _onTap;
+  static bool _launchHandled = false;
 
   static Future<void> init({
     Future<void> Function(String? payload)? onTapPayload,
   }) async {
-    if (_initialized) {
-      return;
+    if (onTapPayload != null) _onTap = onTapPayload;
+    try {
+      await (_ready ??= _initialize());
+    } catch (_) {
+      _ready = null;
+      rethrow;
     }
+  }
 
-    const init = InitializationSettings(
-      android: AndroidInitializationSettings('ic_stat_hollybike'),
-    );
+  static Future<String?> launchPayload() async {
+    if (_launchHandled) return null;
+    final details = await plugin.getNotificationAppLaunchDetails();
+    _launchHandled = true;
+    return details?.didNotificationLaunchApp == true
+        ? details?.notificationResponse?.payload
+        : null;
+  }
+
+  static Future<void> _initialize() async {
     await plugin.initialize(
-      settings: init,
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('ic_stat_hollybike'),
+      ),
       onDidReceiveNotificationResponse: (response) {
-        onTapPayload?.call(response.payload);
+        if (response.payload != null) _onTap?.call(response.payload);
       },
     );
-
-    final android =
-        plugin
-            .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin
-            >();
-
+    final android = plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     await android?.createNotificationChannel(
       const AndroidNotificationChannel(
         trackingChannelId,
-        'Location tracking',
-        description: 'Localisation en arriere-plan',
+        'Suivi GPS',
+        description: 'Localisation en arrière-plan',
         importance: Importance.low,
       ),
     );
-    await android?.createNotificationChannel(
-      const AndroidNotificationChannel(
-        eventUpdates,
-        'Mises a jour evenements',
-        description: 'Notifications des evenements',
-        importance: Importance.high,
-      ),
-    );
-
-    _initialized = true;
+    for (final entry in alertCategories.entries) {
+      await android?.createNotificationChannel(
+        AndroidNotificationChannel(
+          'rides_${entry.key}',
+          entry.value,
+          importance: _importance(entry.key),
+        ),
+      );
+    }
   }
 
+  static Importance _importance(String category) =>
+      const {'registration', 'changes', 'hour'}.contains(category)
+      ? Importance.high
+      : Importance.defaultImportance;
+
   static Future<void> showOneShot({
-    required String channelId,
+    required int id,
+    required String category,
     required String title,
     required String body,
-    String? payload,
+    required String payload,
   }) async {
+    final importance = _importance(category);
     await plugin.show(
-      id: _random.nextInt(1 << 20),
+      id: id,
       title: title,
       body: body,
       payload: payload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          channelId,
-          channelId,
-          channelDescription: 'HollyBike',
-          importance: Importance.high,
-          priority: Priority.high,
-          showWhen: false,
+          'rides_$category',
+          alertCategories[category]!,
+          tag: 'ride_$id',
+          importance: importance,
+          priority: importance == Importance.high
+              ? Priority.high
+              : Priority.defaultPriority,
+          styleInformation: BigTextStyleInformation(body),
+          onlyAlertOnce: true,
         ),
       ),
     );
