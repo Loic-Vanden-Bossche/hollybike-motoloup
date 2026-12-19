@@ -77,48 +77,58 @@ internal class JourneyThumbnails(
 		}
 	}
 
+	// Only one suspension point in the loop. Multiple resume paths inside nested
+	// loops force GraalVM to duplicate the coroutine's exception handlers.
 	private suspend fun refreshBatch() {
 		var afterId = 0
 		var failures = 0
 		while (currentCoroutineContext().isActive) {
-			val rows = transaction(db) {
-				Journeys.select(Journeys.id, Journeys.file, Journeys.previewImage).where {
-					(Journeys.id greater afterId) and Journeys.file.isNotNull() and
-						(Journeys.previewImage.isNull() or (Journeys.previewImage notLike "j/%/${JourneyPreviewKeys.MAP_PREFIX}%"))
-				}.orderBy(Journeys.id).limit(20).toList()
-			}
+			val rows = pendingPreviews(afterId)
 			if (rows.isEmpty()) return
 			for (row in rows) {
-				val id = row[Journeys.id].value
-				afterId = id
-				val file = row[Journeys.file] ?: continue
-				val previous = row[Journeys.previewImage]
-				try {
-					val data = storage.retrieve(file) ?: continue
-					val track = json.decodeFromString<GeoJson>(data.decodeToString())
-					val key = store(id, track, allowFallback = false)
-					if (key == null) {
-						// Skip a bad region without starving the rest of the library. Back off during outages.
-						failures = (failures + 1).coerceAtMost(7)
-						delay((1 shl failures).seconds)
-						continue
-					}
-					failures = 0
-					// A concurrent upload, delete or another API replica may have won the race.
-					val published = transaction(db) {
-						Journeys.update({
-							(Journeys.id eq id) and (Journeys.file eq file) and (Journeys.previewImage eq previous)
-						}) { it[Journeys.previewImage] = key } == 1
-					}
-					if (!published) delete(id, key)
-					else if (previous?.startsWith("j/$id/") == true && previous != file) delete(id, previous)
-				} catch (e: CancellationException) {
-					throw e
-				} catch (e: Exception) {
-					log.warn("Cannot refresh journey preview ({})", e.javaClass.simpleName)
-				}
-				delay(2.seconds)
+				currentCoroutineContext().ensureActive()
+				afterId = row[Journeys.id].value
+				failures = refreshPreview(afterId, row, failures)
 			}
 		}
+	}
+
+	private fun pendingPreviews(afterId: Int) = transaction(db) {
+		Journeys.select(Journeys.id, Journeys.file, Journeys.previewImage).where {
+			(Journeys.id greater afterId) and Journeys.file.isNotNull() and
+				(Journeys.previewImage.isNull() or (Journeys.previewImage notLike "j/%/${JourneyPreviewKeys.MAP_PREFIX}%"))
+		}.orderBy(Journeys.id).limit(20).toList()
+	}
+
+	private suspend fun refreshPreview(id: Int, row: ResultRow, failures: Int): Int {
+		val file = row[Journeys.file] ?: return failures
+		val previous = row[Journeys.previewImage]
+		var nextFailures = failures
+		try {
+			val data = storage.retrieve(file) ?: return failures
+			val track = json.decodeFromString<GeoJson>(data.decodeToString())
+			val key = store(id, track, allowFallback = false)
+			if (key == null) {
+				// Skip a bad region without starving the rest of the library. Back off during outages.
+				val backoff = (failures + 1).coerceAtMost(7)
+				delay((1 shl backoff).seconds)
+				return backoff
+			}
+			nextFailures = 0
+			// A concurrent upload, delete or another API replica may have won the race.
+			val published = transaction(db) {
+				Journeys.update({
+					(Journeys.id eq id) and (Journeys.file eq file) and (Journeys.previewImage eq previous)
+				}) { it[Journeys.previewImage] = key } == 1
+			}
+			if (!published) delete(id, key)
+			else if (previous?.startsWith("j/$id/") == true && previous != file) delete(id, previous)
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			log.warn("Cannot refresh journey preview ({})", e.javaClass.simpleName)
+		}
+		delay(2.seconds)
+		return nextFailures
 	}
 }
