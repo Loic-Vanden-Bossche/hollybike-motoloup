@@ -2,6 +2,8 @@
 
 Liste de référence du 18 décembre 2026. Conserver cette numérotation pour les prochaines demandes. Les pistes décrivent les objectifs produit, indépendamment de leur état de livraison.
 
+La suite de la liste et le classement proposé se trouvent dans [MDR · Idées 10 à 27](mdr.md). Pour une demande comme « Implémente 24 », utiliser le numéro de l’idée, quel que soit son rang dans le classement.
+
 1. **Mode Ride immersif** — priorité absolue, impact 5/5, complexité élevée. Pendant la sortie, carte 3D plein écran, caméra dynamique, compteur animé, progression, distance restante et heure d’arrivée. Indiquer la prochaine pause, le ravitaillement et les positions des participants consentants. Prévoir un mode économe et réserver les interactions aux arrêts.
 2. **Assistant carburant intelligent** — impact 5/5, complexité moyenne. Mémoriser les caractéristiques de la moto, suivre son autonomie estimée et planifier les arrêts sur le trajet. Comparer les coûts en incluant le détour, indiquer la station compatible suivante et tenir compte de la moto ayant la plus faible autonomie déclarée du groupe.
 3. **Météo sur l’itinéraire** — impact 5/5, complexité moyenne. Synchroniser les prévisions avec l’heure de passage prévue à chaque lieu. Parcourir la journée sur une carte animée et proposer un décalage du départ si les prévisions indiquent moins de pluie.

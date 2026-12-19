@@ -1,0 +1,144 @@
+# HollyBike · MDR · Idées 10 à 27
+
+Propositions du 19 décembre 2026, dans la continuité des [idées 1 à 9](idees-produit.md). Conserver les numéros pour les demandes futures. « Implémente 24 » désigne toujours le mode balade personnelle. Ajouter les nouvelles idées à partir du numéro 28.
+
+L’objectif est de relier les sorties personnelles du motard à la vie de son club. Le classement, l’impact et la complexité sont des estimations initiales. Aucun calendrier de livraison n’est engagé. Le plan d’unification envisagé pour la 2.4.0 reste un chantier distinct, mis de côté.
+
+## Classement proposé
+
+| Rang | Idée | Intérêt principal |
+| ---: | --- | --- |
+| 1 | 24 · Mode balade personnelle | Utiliser HollyBike entre deux sorties du club |
+| 2 | 10 · Navigation GPS intégrée | Suivre tout le parcours dans l’application |
+| 3 | 11 · Ne plus perdre un membre du groupe | Garder le groupe ensemble |
+| 4 | 14 · Générateur de balades | Découvrir de nouvelles routes |
+| 5 | 20 · Dépenses partagées | Simplifier les comptes du groupe |
+| 6 | 15 · Carte collaborative | Conserver les bonnes adresses du club |
+| 7 | 16 · Voyages sur plusieurs jours | Organiser des séjours complets |
+| 8 | 22 · Carnet d’entretien | Suivre sa moto toute l’année |
+| 9 | 18 · Liste d’attente | Gérer les places disponibles |
+| 10 | 12 · Conditions routières | Anticiper les difficultés du parcours |
+
+## Pendant la balade
+
+### 10. Navigation GPS intégrée
+
+**Impact 5/5 · Complexité très élevée**
+
+Guider le pilote virage par virage, avec la distance avant la prochaine intersection et des instructions vocales compatibles avec les intercoms Bluetooth. Détecter un écart et recalculer une liaison vers le tracé initial. Prévoir le guidage hors connexion et un affichage minimaliste lisible en plein soleil sur le guidon.
+
+### 11. Ne plus perdre un membre du groupe
+
+**Impact 5/5 · Complexité élevée**
+
+À partir des positions partagées volontairement, repérer un éloignement, une immobilisation prolongée ou une sortie du parcours. Distinguer une perte de signal GPS d’un arrêt confirmé. Prévenir l’ouvreur et le serre-file, suggérer un point de regroupement et permettre au participant de demander un itinéraire pour rejoindre les autres.
+
+### 12. Navigation adaptée aux conditions routières
+
+**Impact 5/5 · Complexité élevée**
+
+Analyser le parcours avant le départ pour identifier les cols fermés, travaux, routes barrées, risques de gel, fortes rafales, intempéries et portions temporairement impraticables. Proposer des variantes lorsque les données le permettent. Afficher la source et la date de chaque information.
+
+### 13. Incidents et assistance
+
+**Impact 5/5 · Complexité moyenne**
+
+À l’arrêt, signaler une panne mécanique, une crevaison, un accident, une immobilisation ou un besoin d’assistance. Transmettre aux membres concernés l’heure, la dernière position partagée et les informations utiles. Permettre à un membre de se déclarer en route et de confirmer la résolution. Ce dispositif complète les services de secours.
+
+## Préparation des sorties
+
+### 14. Générateur automatique de balades
+
+**Impact 5/5 · Complexité très élevée**
+
+Saisir le départ, la durée, la distance maximale, les envies de route, les pauses et les axes à éviter. Calculer trois propositions distinctes, par exemple une panoramique, une sinueuse et une découverte tranquille. Afficher météo, dénivelé, consommation estimée, horaires et points d’intérêt. Ouvrir la proposition retenue dans l’éditeur de roadbooks.
+
+Exemple à tester depuis Chambéry avec quatre heures disponibles, 180 km maximum, une pause déjeuner, des routes de montagne et aucune autoroute.
+
+### 15. Carte collaborative des bonnes adresses
+
+**Impact 5/5 · Complexité moyenne**
+
+Permettre au club de recommander restaurants pour groupes, parkings moto, points de vue, aires de pique-nique, hébergements avec garage, ateliers, stations et belles routes. Associer photos, commentaires et date de dernière vérification. Afficher ces recommandations sur la carte pendant la préparation d’une balade.
+
+### 16. Voyages sur plusieurs jours
+
+**Impact 5/5 · Complexité élevée**
+
+Organiser plusieurs journées dans une même sortie. Chaque journée a son itinéraire, ses horaires, ses restaurants, ses réservations, son hébergement, sa répartition des chambres, son budget et son téléchargement hors connexion. Réunir les journées dans un bilan global.
+
+Exemple sur trois jours avec Chambéry–Briançon le vendredi, la route des Grandes Alpes le samedi et le retour par le Vercors le dimanche.
+
+### 17. Sondages de disponibilité
+
+**Impact 4/5 · Complexité faible**
+
+Avant publication, sonder les membres sur les dates, les destinations, la difficulté, le budget maximal et la présence d’un passager. Recommander la combinaison qui réunit le plus de participants. Transformer le résultat retenu en événement sans ressaisir les informations.
+
+## Vie associative
+
+### 18. Liste d’attente intelligente
+
+**Impact 5/5 · Complexité faible**
+
+Gérer séparément les limites de personnes et de motos, en tenant compte des passagers. Après un désistement, proposer automatiquement la place disponible avec un délai de confirmation. Envoyer un rappel avant la clôture et laisser l’organisateur gérer les exceptions.
+
+### 19. Messagerie dédiée à chaque sortie
+
+**Impact 5/5 · Complexité élevée**
+
+Réunir les annonces des organisateurs, la discussion entre inscrits et les sondages de la sortie. Ajouter messages épinglés, réactions, notifications configurables et modération. Pour un changement important, permettre à l’organisateur de demander une confirmation de lecture.
+
+### 20. Dépenses partagées
+
+**Impact 5/5 · Complexité moyenne**
+
+Pour chaque dépense, préciser le payeur, les bénéficiaires et la répartition égale ou personnalisée. Joindre un justificatif, distinguer les dépenses individuelles et collectives, puis calculer les remboursements en limitant le nombre de virements. La première version peut fonctionner sans paiement intégré.
+
+Exemple de bilan personnel — 42,50 € à recevoir, dont 27,50 € de Thomas et 15 € de Julie.
+
+### 21. Invitations simplifiées pour les personnes extérieures
+
+**Impact 5/5 · Complexité moyenne**
+
+Partager un lien temporaire ou un QR code ouvrant un aperçu web sans installation. Réserver des places aux invités, simplifier l’inscription et laisser l’organisateur valider les demandes. Protéger les données sensibles et les positions des participants. Après la sortie, proposer de rejoindre l’association.
+
+## Utilisation personnelle
+
+### 22. Carnet d’entretien intelligent
+
+**Impact 5/5 · Complexité moyenne**
+
+Pour chaque moto du garage, suivre vidanges, pneus, kit chaîne, freinage, révisions, contrôle technique et assurance. Conserver historique et factures. Estimer les échéances avec les kilomètres enregistrés et permettre de corriger le compteur manuellement. Signaler avant un voyage les échéances susceptibles de tomber pendant le trajet.
+
+### 23. Suivi réel de la consommation
+
+**Impact 4/5 · Complexité faible**
+
+Enregistrer les pleins par moto et calculer consommation observée, autonomie, coût au kilomètre, évolution dans le temps, dépenses mensuelles et annuelles et coût de chaque sortie. Utiliser cet historique pour affiner les recommandations de l’assistant carburant.
+
+### 24. Mode balade personnelle
+
+**Impact 5/5 · Complexité moyenne · Première priorité proposée**
+
+Depuis l’accueil, « Partir rouler » démarre une balade individuelle sans créer d’événement de club. Proposer l’enregistrement libre, le guidage vers une destination ou une suggestion de boucle. Donner accès aux stations, aux photos et aux statistiques. Sauvegarder la balade dans le carnet privé. Permettre ensuite au motard de transformer son parcours en sortie collective sur décision explicite.
+
+## Expérience et souvenirs
+
+### 25. Carte personnelle des routes à découvrir
+
+**Impact 5/5 · Complexité élevée**
+
+Afficher les routes parcourues et favorites, les zones inconnues, les cols à découvrir, les départements visités et les recommandations des compagnons. Relier cette carte au générateur de balades pour demander, par exemple, une boucle de 150 km empruntant un maximum de routes inédites pour le pilote.
+
+### 26. Comparaison du parcours prévu et réalisé
+
+**Impact 4/5 · Complexité moyenne**
+
+Comparer la distance, la durée, les pauses et le budget réels aux prévisions. Superposer le tracé prévu et le trajet effectué sur une carte animée. Aider l’organisateur à comprendre les écarts et à ajuster une future édition.
+
+### 27. Partage temporaire avec les proches
+
+**Impact 5/5 · Complexité moyenne**
+
+Générer un lien privé accessible sans compte à une personne de confiance. Afficher l’heure de départ, la destination, l’arrivée estimée et, au choix du pilote, sa position. Proposer une notification d’arrivée. Laisser le pilote choisir la précision et la durée du partage, avec expiration automatique et révocation immédiate.
