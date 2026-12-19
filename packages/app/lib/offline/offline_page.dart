@@ -1,0 +1,871 @@
+import 'package:hollybike/event/home/departure_weather.dart';
+import 'package:hollybike/event/home/home_landscape.dart';
+import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
+import 'package:hollybike/profile/rider/rider_atlas.dart';
+import 'package:hollybike/profile/rider/rider_map.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'library.dart';
+import 'offline_map.dart';
+import 'pack.dart';
+import 'recording.dart';
+
+String _date(DateTime time) =>
+    DateFormat('d MMM yyyy · HH:mm', 'fr_FR').format(time);
+String _size(Pack p) =>
+    '${NumberFormat('0.#', 'fr_FR').format(p.size / 1e6)} Mo';
+const _network =
+    'Connexion nécessaire pour le suivi du groupe en direct, la météo, les prix actualisés et le calcul des détours.';
+Future<bool> _confirm(
+  BuildContext context,
+  String title,
+  String body,
+  String action,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+Widget _card(BuildContext context, Widget child) {
+  final c = Theme.of(context).colorScheme;
+  return Material(
+    color: c.primaryContainer,
+    clipBehavior: Clip.antiAlias,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(22),
+      side: BorderSide(color: c.outlineVariant.withValues(alpha: .48)),
+    ),
+    child: child,
+  );
+}
+
+class DownloadsPage extends StatelessWidget {
+  final OfflineLibrary library;
+  const DownloadsPage({super.key, required this.library});
+  @override
+  Widget build(BuildContext context) {
+    final l = library;
+    return ListenableBuilder(
+      listenable: l,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(title: const Text('Hors connexion')),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Mes balades',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Les informations correspondent à la dernière copie enregistrée sur ce téléphone.',
+              ),
+              const SizedBox(height: 18),
+              for (final id in {
+                if (l.downloading != null) l.downloading!,
+                ...l.packs.keys,
+              }) ...[
+                _card(
+                  context,
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    leading: Icon(
+                      l.active?.event == id
+                          ? Icons.gps_fixed
+                          : l.packs[id]?.complete == true
+                          ? Icons.offline_pin_outlined
+                          : Icons.downloading,
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                    title: Text(
+                      l.packs[id]?.title ?? 'Téléchargement en cours',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (l.packs[id] case final pack?) _date(pack.date),
+                        if (l.downloading == id)
+                          l.task
+                        else if (l.active?.event == id)
+                          'GPS en cours'
+                        else if (l.recordings.any((r) => r.event == id))
+                          'Trajet sur le téléphone'
+                        else if (l.packs[id] case final pack?)
+                          '${pack.complete ? 'Disponible' : 'Copie partielle'} · ${_size(pack)}',
+                      ].join('\n'),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => OfflinePage(library: l, event: id),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              for (final r in l.recordings.where(
+                (r) => !l.packs.containsKey(r.event),
+              ))
+                _Journal(library: l, log: r),
+              if (l.packs.isEmpty && l.downloading == null)
+                const Text(
+                  'Depuis une sortie à laquelle vous participez, choisissez « Télécharger la balade ».',
+                ),
+              if (l.message != null) Text(l.message!),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class OfflinePage extends StatelessWidget {
+  final OfflineLibrary library;
+  final int event;
+  const OfflinePage({super.key, required this.library, required this.event});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = library;
+    final theme = Theme.of(context), c = theme.colorScheme;
+    return ListenableBuilder(
+      listenable: l,
+      builder: (context, _) {
+        final pack = l.packs[event], busy = l.downloading == event;
+        final logs = l.recordings.where((log) => log.event == event);
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'Hors connexion',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            actions: [
+              if (pack != null && !busy)
+                IconButton(
+                  tooltip: 'Retirer la copie',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    if (logs.isNotEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Terminez et synchronisez le GPS ou retirez le tracé local avant de supprimer la balade.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                    if (await _confirm(
+                      context,
+                      'Retirer la balade ?',
+                      'Seule la copie sur ce téléphone sera supprimée.',
+                      'Retirer',
+                    )) {
+                      await l.remove(pack);
+                      if (context.mounted && !l.packs.containsKey(event)) {
+                        Navigator.pop(context);
+                      }
+                    }
+                  },
+                ),
+            ],
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
+              children: [
+                if (busy) ...[
+                  _card(
+                    context,
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        spacing: 12,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  l.task,
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Annuler le téléchargement',
+                                onPressed: l.cancel,
+                                icon: const Icon(Icons.close),
+                              ),
+                            ],
+                          ),
+                          LinearProgressIndicator(
+                            value: l.progress,
+                            color: c.secondary,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (pack == null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: HomeLandscape(now: DateTime.now(), sky: Sky.clear),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Prêt pour les zones blanches',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Gardez la balade sur votre téléphone et enregistrez votre propre parcours sans réseau.',
+                  ),
+                  const SizedBox(height: 14),
+                  _card(
+                    context,
+                    Column(
+                      children: [
+                        for (final (icon, label) in [
+                          (
+                            Icons.terrain_outlined,
+                            'Carte et relief autour du parcours',
+                          ),
+                          (
+                            Icons.route_outlined,
+                            'Tracés, étapes et rendez-vous',
+                          ),
+                          (
+                            Icons.groups_outlined,
+                            'Participants et rôles du groupe',
+                          ),
+                          (
+                            Icons.local_gas_station_outlined,
+                            'Stations et derniers prix connus',
+                          ),
+                        ])
+                          ListTile(
+                            leading: Icon(icon, color: c.secondary),
+                            title: Text(
+                              label,
+                              style: const TextStyle(fontSize: 15),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Privilégiez le Wi-Fi. Le niveau de détail de la carte dépend de la longueur de la sortie.',
+                  ),
+                  if (!busy) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: l.ready && l.downloading == null
+                          ? () => l.download(event)
+                          : null,
+                      icon: const Icon(Icons.download_rounded),
+                      label: const Text('Télécharger la balade'),
+                    ),
+                  ],
+                ] else ...[
+                  _Saved(key: ValueKey(pack.dir.path), library: l, pack: pack),
+                  const SizedBox(height: 16),
+                  if (!busy)
+                    OutlinedButton.icon(
+                      onPressed: l.downloading == null && logs.isEmpty
+                          ? () => l.download(event)
+                          : null,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Actualiser la copie'),
+                    ),
+                ],
+                if (l.message != null && (l.downloading == null)) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    l.message!,
+                    style: TextStyle(
+                      color: c.secondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Text(
+                  _network,
+                  style: TextStyle(
+                    color: c.onPrimaryContainer,
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Saved extends StatefulWidget {
+  final OfflineLibrary library;
+  final Pack pack;
+  const _Saved({super.key, required this.library, required this.pack});
+  @override
+  State<_Saved> createState() => _SavedState();
+}
+
+class _SavedState extends State<_Saved> {
+  int index = 0;
+  RiderAtlas? atlas;
+  Pack get pack => widget.pack;
+  OfflineLibrary get library => widget.library;
+  @override
+  void initState() {
+    super.initState();
+    final selected = pack.steps.indexWhere(
+      (s) => library.recordings.any(
+        (r) => r.event == pack.id && r.step == s['id'],
+      ),
+    );
+    _select(selected < 0 ? 0 : selected);
+  }
+
+  Future<void> _select(int i) async {
+    setState(() {
+      index = i;
+      atlas = null;
+    });
+    RiderAtlas result;
+    try {
+      final lines = await pack.lines(i);
+      result = RiderAtlas(
+        traces: {
+          if (lines.isNotEmpty)
+            i: [
+              for (final List line in lines)
+                [
+                  for (final List p in line)
+                    ((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+                ],
+            ],
+        },
+      );
+    } catch (_) {
+      result = const RiderAtlas();
+    }
+    if (mounted && index == i) setState(() => atlas = result);
+  }
+
+  void _map([List? focus]) {
+    if (atlas == null || atlas!.traces.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => OfflineMap(
+          pack: pack,
+          index: index,
+          atlas: atlas!,
+          library: library,
+          focus: focus,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _start() async {
+    if (await _confirm(
+          context,
+          'Enregistrer mon parcours ?',
+          'Votre GPS sera enregistré sur ce téléphone, même écran éteint. Aucune position ne sera diffusée en direct. Après validation, le trajet sera envoyé à HollyBike dès que possible.',
+          'Démarrer',
+        ) &&
+        mounted) {
+      await library.start(pack, index);
+      if (mounted && library.active == null && library.message != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(library.message!)));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final l = library, p = pack;
+    final step = p.steps.isEmpty ? null : p.steps[index];
+    final logs = l.recordings.where((r) => r.event == p.id);
+    final locked =
+        step?['locked'] == true ||
+        l.completed.contains((p.id, step?['id'] as int?));
+    final available = atlas != null && atlas!.traces.isNotEmpty;
+    final allMeters = p.steps.fold<int>(
+      0,
+      (n, s) => n + (s['meters'] as int? ?? 0),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        Row(
+          children: [
+            Icon(
+              p.complete ? Icons.offline_pin : Icons.warning_amber_rounded,
+              color: p.complete ? c.secondary : c.tertiary,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${p.complete ? 'Disponible hors ligne' : 'Copie partielle'} · ${_size(p)}',
+                style: TextStyle(
+                  color: p.complete ? c.secondary : c.tertiary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        Text(p.title, style: theme.textTheme.titleLarge),
+        _card(
+          context,
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 18,
+                      color: c.secondary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _date(p.date),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                if (p.steps.isNotEmpty && p.steps.first['from'] != '')
+                  Text('Départ · ${p.steps.first['from']}'),
+                if ((p.data['description'] as String?)?.trim().isNotEmpty ==
+                    true)
+                  Text(
+                    p.data['description'],
+                    style: TextStyle(color: c.onPrimaryContainer, height: 1.4),
+                  ),
+                Text(
+                  'Organisation · ${p.data['organizer']}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (p.missing.isNotEmpty)
+          Text(p.missing.join(' · '), style: TextStyle(color: c.tertiary)),
+        if (p.steps.isNotEmpty) ...[
+          Text(
+            'Itinéraire${allMeters > 0 ? ' · ${kilometers(allMeters)}' : ''}',
+            style: theme.textTheme.titleMedium,
+          ),
+          if (p.steps.length > 1)
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final (i, s) in p.steps.indexed)
+                  ChoiceChip(
+                    label: Text(
+                      '${i + 1} · ${s['name']}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    selected: i == index,
+                    onSelected: (_) => _select(i),
+                  ),
+              ],
+            ),
+          _card(
+            context,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (available)
+                  Semantics(
+                    button: true,
+                    label: 'Ouvrir la carte hors connexion',
+                    child: GestureDetector(
+                      onTap: _map,
+                      child: SizedBox(
+                        height: 174,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AtlasSketch(key: ValueKey(index), atlas: atlas!),
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: CircleAvatar(
+                                radius: 20,
+                                backgroundColor: c.primaryContainer,
+                                foregroundColor: c.secondary,
+                                child: const Icon(Icons.open_in_full, size: 19),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (atlas == null) const LinearProgressIndicator(),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    spacing: 6,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        [
+                          step!['name'],
+                          if (step['meters'] != null)
+                            kilometers(step['meters']),
+                        ].join(' · '),
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      if (step['to'] != '') Text('Arrivée · ${step['to']}'),
+                      if (available)
+                        TextButton.icon(
+                          onPressed: _map,
+                          icon: const Icon(Icons.open_in_full, size: 16),
+                          label: Text(
+                            p.map['vector'] < 7
+                                ? 'Voir le tracé simplifié'
+                                : 'Ouvrir la carte',
+                          ),
+                        )
+                      else if (atlas != null)
+                        const Text('Tracé indisponible'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        for (final log in logs) _Journal(library: l, log: log, pack: p),
+        if (!logs.any((r) => r.step == step?['id']))
+          if (locked)
+            const Text('Cette étape possède déjà un enregistrement.')
+          else
+            FilledButton.icon(
+              onPressed: l.starting || l.active != null || l.downloading == p.id
+                  ? null
+                  : _start,
+              icon: const Icon(Icons.gps_fixed),
+              label: const Text('Enregistrer mon trajet'),
+            ),
+        if (l.active != null && l.active!.event != p.id)
+          const Text('Un enregistrement est en cours sur une autre sortie.'),
+        _card(
+          context,
+          Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  Icons.local_gas_station_outlined,
+                  color: c.secondary,
+                ),
+                title: const Text('Stations et prix'),
+                subtitle: Text(
+                  '${p.stations.length} station${p.stations.length > 1 ? 's' : ''}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _details(true),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(Icons.groups_outlined, color: c.secondary),
+                title: const Text('Mon groupe'),
+                subtitle: Text(
+                  '${p.people.length} participant${p.people.length > 1 ? 's' : ''}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _details(false),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          'Copie du ${_date(p.saved)}',
+          style: TextStyle(color: c.onPrimaryContainer, fontSize: 13),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _details(bool gas) async {
+    final entries = gas ? pack.stations : pack.people;
+    final date = pack.data['prices'];
+    final point = await showModalBottomSheet<List>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: FractionallySizedBox(
+          heightFactor: .82,
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+            itemCount: entries.length + 1,
+            itemBuilder: (context, i) {
+              final theme = Theme.of(context);
+              if (i == 0) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      gas ? 'Stations et prix' : 'Mon groupe',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    if (gas)
+                      Text(
+                        'Derniers prix connus, à vérifier sur place.${date == null ? '' : '\nCatalogue du ${_date(DateTime.fromMillisecondsSinceEpoch(date))}'}',
+                      ),
+                    if (entries.isEmpty)
+                      Text(
+                        gas
+                            ? 'Aucune station enregistrée.'
+                            : 'Groupe indisponible.',
+                      ),
+                    const SizedBox(height: 2),
+                  ],
+                );
+              }
+              final e = entries[i - 1];
+              if (!gas) {
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    e['organizer'] ? Icons.star_rounded : Icons.person_outline,
+                    color: theme.colorScheme.secondary,
+                  ),
+                  title: Text(e['name']),
+                  subtitle: Text(
+                    [
+                      if (e['organizer']) 'Organisation',
+                      e['role'],
+                      if (e['pace'] != null) e['pace'],
+                    ].join(' · '),
+                  ),
+                );
+              }
+              final prices = e['fuels'] as Map;
+              final canOpen =
+                  atlas?.traces.isNotEmpty == true && pack.map['vector'] >= 7;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _card(
+                  context,
+                  InkWell(
+                    onTap: canOpen
+                        ? () => Navigator.pop(sheet, e['point'])
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          Text(
+                            [
+                              if (e['brand'] != null) e['brand'],
+                              e['ville'],
+                            ].join(' · '),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          Text(e['adresse']),
+                          for (final price in prices.entries)
+                            Text(
+                              '${price.key} · ${NumberFormat('0.000', 'fr_FR').format(price.value['price'])} €/L · ${_date(DateTime.fromMillisecondsSinceEpoch(price.value['updated']))}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          if (canOpen)
+                            Text(
+                              'Situer sur la carte',
+                              style: TextStyle(
+                                color: theme.colorScheme.secondary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    if (point != null && mounted) _map(point);
+  }
+}
+
+class _Journal extends StatelessWidget {
+  final OfflineLibrary library;
+  final Recording log;
+  final Pack? pack;
+  const _Journal({required this.library, required this.log, this.pack});
+  @override
+  Widget build(BuildContext context) {
+    final l = library, r = log;
+    final active = l.active == r, sending = l.sending == r;
+    final theme = Theme.of(context);
+    final count = r.fixes.length;
+    return _card(
+      context,
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Text(r.name, style: theme.textTheme.titleMedium),
+            Text(
+              active
+                  ? 'GPS en cours'
+                  : sending
+                  ? 'Synchronisation…'
+                  : r.pending
+                  ? 'À synchroniser'
+                  : 'Enregistrement interrompu',
+              style: TextStyle(
+                color: theme.colorScheme.secondary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              count == 0
+                  ? 'En attente du GPS…'
+                  : '$count point${count > 1 ? 's' : ''} sur le téléphone',
+            ),
+            if (l.errors[r] != null) Text(l.errors[r]!),
+            if (!active && !r.pending && pack != null && count < 16000)
+              OutlinedButton(
+                onPressed: l.starting || l.active != null
+                    ? null
+                    : () => l.start(
+                        pack!,
+                        pack!.steps.indexWhere((s) => s['id'] == r.step),
+                        resume: r,
+                      ),
+                child: const Text('Reprendre le GPS'),
+              ),
+            if (r.pending)
+              OutlinedButton(
+                onPressed: sending ? null : () => l.sync(manual: true),
+                child: const Text('Synchroniser'),
+              )
+            else
+              FilledButton(
+                onPressed: l.starting || count < 2
+                    ? null
+                    : () async {
+                        if (await _confirm(
+                              context,
+                              'Terminer le trajet ?',
+                              'HollyBike synchronisera le tracé avec votre compte et cette sortie dès que la connexion sera disponible.',
+                              'Terminer',
+                            ) &&
+                            context.mounted) {
+                          await l.finish(r);
+                        }
+                      },
+                child: const Text('Terminer le trajet'),
+              ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              children: [
+                if (!active && count >= 2)
+                  TextButton(
+                    onPressed: () async {
+                      try {
+                        await r.export();
+                      } catch (_) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Export impossible.')),
+                          );
+                        }
+                      }
+                    },
+                    child: const Text('Exporter GPX'),
+                  ),
+                TextButton(
+                  onPressed: sending || l.starting
+                      ? null
+                      : () async {
+                          if (await _confirm(
+                                context,
+                                'Supprimer le tracé local ?',
+                                'Les points de cet enregistrement seront définitivement perdus sur ce téléphone.',
+                                'Supprimer',
+                              ) &&
+                              context.mounted) {
+                            await l.discard(r);
+                          }
+                        },
+                  child: Text(
+                    active ? 'Abandonner' : 'Supprimer',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

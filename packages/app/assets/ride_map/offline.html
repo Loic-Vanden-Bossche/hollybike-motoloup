@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src blob:; base-uri 'none'; form-action 'none'">
+<title>HollyBike · Balade hors connexion</title>
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>
+body{margin:0;background:#0a151c}
+#map{position:absolute;inset:0}
+footer{position:absolute;bottom:8px;right:8px;left:8px;text-align:center;pointer-events:none}
+span{display:inline-block;border-radius:12px;padding:6px 10px;font:11px/1.5 sans-serif;color:#deeeed;background:#071923d9;pointer-events:auto}
+a{color:inherit}
+</style>
+<script src="maplibre-gl.js"></script><script src="cartography.js"></script><script src="offline.js"></script>
+</head><body>
+<div id="map" aria-label="Itinéraire hors connexion"></div>
+<footer><span><a href="https://openfreemap.org/">OpenFreeMap</a> · © <a href="https://openmaptiles.org/">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://www.mapzen.com/">Mapzen</a></span></footer>
+</body></html>

@@ -68,6 +68,7 @@ dependencies:
   flutter_inappwebview: 6.2.0-beta.3 # 6.1.5 uses the ProGuard configuration removed in AGP 9.
   sliver_tools: ^0.2.12
   path_provider: ^2.1.5
+  crypto: ^3.0.8
   path: ^1.9.1
   image: ^4.13.1
   http_parser: ^4.1.3

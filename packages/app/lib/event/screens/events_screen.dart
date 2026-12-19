@@ -5,6 +5,8 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/fragments/future_events.dart';
 import 'package:hollybike/event/fragments/user_events.dart';
@@ -123,12 +125,20 @@ class _EventsScreenState extends State<EventsScreen>
             ),
           ];
 
+          final downloads = context.select<OfflineLibrary?, bool>(
+            (l) =>
+                l != null &&
+                (l.packs.isNotEmpty ||
+                    l.recordings.isNotEmpty ||
+                    l.downloading != null),
+          );
           final shortTabs =
-              MediaQuery.sizeOf(context).width - 176 <
+              MediaQuery.sizeOf(context).width - (downloads ? 224 : 176) <
               MediaQuery.textScalerOf(context).scale(105);
           return Hud(
             appBar: TopBar(
               noPadding: true,
+              suffix: downloads ? const OfflineShortcut() : null,
               useTitleContainer: false,
               title: GlassTabBar(
                 controller: _controller,

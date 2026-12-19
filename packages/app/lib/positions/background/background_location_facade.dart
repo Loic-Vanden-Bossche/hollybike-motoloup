@@ -10,6 +10,7 @@ import '../../auth/types/auth_session.dart';
 import 'background_location_shim.dart';
 
 class BackgroundLocationFacade {
+  static bool localRecording = false;
   static const _fgsControl = MethodChannel('com.hollybike/fgs_control');
   static const _uiBridge = MethodChannel('com.hollybike/location_bridge');
   static const _prefsKeyEventId = 'tracking_event_id';
@@ -48,6 +49,7 @@ class BackgroundLocationFacade {
   Stream<void> getPositionStream() => _positionEvents.stream;
 
   Future<void> start(int eventId, AuthSession session) async {
+    if (localRecording) throw StateError("GPS local en cours");
     await _ensureNotificationPermission();
     await _ensureForegroundLocationPermission();
     await _ensureLocationServicesEnabled();

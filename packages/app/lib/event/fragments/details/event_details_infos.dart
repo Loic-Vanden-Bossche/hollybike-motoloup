@@ -6,6 +6,7 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/widgets/details/event_details_description.dart';
 import 'package:hollybike/event/widgets/expenses/expenses_preview_card.dart';
@@ -143,6 +144,9 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                   self: eventDetails.callerParticipation!.userId,
                   live: event.status == EventStatusState.now,
                 ),
+                if (event.status == EventStatusState.scheduled ||
+                    event.status == EventStatusState.now)
+                  OfflineLink(event: event.id),
               ],
             ],
             if (!finished) ...about,

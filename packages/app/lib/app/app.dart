@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.dart';
@@ -212,7 +213,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
             systemNavigationBarIconBrightness: icons,
             statusBarIconBrightness: icons,
           ),
-          child: child!,
+          child: OfflineScope(child: child!),
         );
       },
     ),

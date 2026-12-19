@@ -1,0 +1,331 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/event/group/ride_group.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/journey/type/minimal_journey.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/shared/types/position.dart';
+
+import 'tiles.dart';
+
+String accountFolder(SessionKey session) => sha256
+    .convert(
+      utf8.encode(jsonEncode([session.host, session.email, session.deviceId])),
+    )
+    .toString();
+
+String place(Position? p) => {
+  p?.placeName,
+  p?.cityName,
+  p?.countyName,
+}.whereType<String>().where((s) => s.trim().isNotEmpty).join(' · ');
+
+class Pack {
+  final Directory dir;
+  final Json data;
+  Pack(this.dir, this.data);
+
+  int get id => data['event'];
+  int get owner => data['owner'];
+  String get title => data['name'];
+  DateTime get date => DateTime.fromMillisecondsSinceEpoch(data['date']);
+  DateTime get saved => DateTime.fromMillisecondsSinceEpoch(data['saved']);
+  List<Json> get steps => (data['steps'] as List).cast<Json>();
+  List<Json> get people => (data['people'] as List).cast<Json>();
+  List<Json> get stations => (data['stations'] as List).cast<Json>();
+  Json get map => data['map'];
+  bool get complete =>
+      data['group'] &&
+      data['fuel'] &&
+      steps.isNotEmpty &&
+      steps.every((s) => s['lines'] > 0) &&
+      map['vector'] >= 10 &&
+      map['terrain'] >= 9 &&
+      map['labels'];
+  List<String> get missing => [
+    if (steps.isEmpty) 'Itinéraire non renseigné',
+    if (steps.any((s) => s['lines'] == 0)) 'Tracé manquant',
+    if (steps.isNotEmpty && map['vector'] < 10) 'Fond de carte incomplet',
+    if (steps.isNotEmpty && map['terrain'] < 9) 'Relief incomplet',
+    if (map['vector'] > 0 && !map['labels']) 'Noms de lieux incomplets',
+    if (!data['group']) 'Groupe incomplet',
+    if (!data['fuel']) 'Prix indisponibles ou incomplets',
+  ];
+  int get size => data['bytes'];
+
+  Future<List> lines(int index) async {
+    if (index < 0 || index >= steps.length || steps[index]['lines'] == 0) {
+      return [];
+    }
+    return jsonDecode(await File('${dir.path}/step-$index').readAsString())
+        as List;
+  }
+
+  Future<String?> tile(String name) async {
+    if (!fileKey.hasMatch(name) || map['files'][name] == null) return null;
+    try {
+      final bytes = await File('${dir.path}/$name').readAsBytes();
+      if (bytes.length == map['files'][name]) return base64Encode(bytes);
+    } on IOException {
+      return null;
+    }
+    return null;
+  }
+
+  static Future<Pack?> open(Directory dir) async {
+    try {
+      final file = File('${dir.path}/pack.json');
+      final data = jsonDecode(await file.readAsString()) as Json;
+      if (data['version'] != 1) return null;
+      final pack = Pack(dir, data);
+      final sizes = <String, int>{};
+      await for (final f in dir.list(followLinks: false)) {
+        if (f is File) sizes[f.uri.pathSegments.last] = await f.length();
+      }
+      for (final (i, step) in pack.steps.indexed) {
+        if (step['lines'] > 0 && sizes['step-$i'] != step['bytes']) {
+          step['lines'] = 0;
+        }
+      }
+      for (final entry in (pack.map['files'] as Json).entries) {
+        if (sizes[entry.key] != entry.value) {
+          if (entry.key.startsWith('v-')) pack.map['vector'] = 0;
+          if (entry.key.startsWith('r-')) pack.map['terrain'] = 0;
+          if (entry.key.startsWith('f-')) pack.map['labels'] = false;
+        }
+      }
+      return pack;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Multiple geometries are independent legs. A gap must not acquire either a
+/// connecting road or a line of fuel stations across the mountains.
+List<List<List<num>>> readTrack(Uint8List bytes) {
+  final lines = <List<List<num>>>[];
+  var count = 0;
+  void visit(Map shape) {
+    switch (shape['type']) {
+      case 'FeatureCollection':
+        for (final f in shape['features']) {
+          visit(f);
+        }
+      case 'Feature':
+        if (shape['geometry'] != null) visit(shape['geometry']);
+      case 'GeometryCollection':
+        for (final g in shape['geometries']) {
+          visit(g);
+        }
+      case 'MultiLineString':
+        for (final l in shape['coordinates']) {
+          visit({'type': 'LineString', 'coordinates': l});
+        }
+      case 'LineString':
+        final coords = shape['coordinates'] as List;
+        if (coords.length < 2) return;
+        count += coords.length;
+        if (count > 150000 || lines.length >= 300) {
+          throw const FormatException();
+        }
+        final result =
+            jsonDecode(prepareReplay(jsonEncode(shape)))['points'] as List;
+        lines.add([for (final List point in result) point.cast<num>()]);
+    }
+  }
+
+  visit(jsonDecode(utf8.decode(bytes)));
+  if (lines.isEmpty) throw const FormatException('Aucun tracé lisible');
+  return lines;
+}
+
+typedef Endpoint = Future<Json> Function(String path, [Object? payload]);
+
+class PackDownload {
+  final Endpoint api;
+  final Fetch fetch;
+  final Progress report;
+  PackDownload(this.api, this.fetch, this.report);
+
+  Future<Pack> build(Directory stage, EventDetails details) async {
+    final event = details.event, caller = details.callerParticipation;
+    if (caller == null ||
+        ![
+          EventStatusState.now,
+          EventStatusState.scheduled,
+        ].contains(event.status)) {
+      throw const FormatException('Sortie indisponible');
+    }
+    await stage.create(recursive: true);
+    final steps = <Json>[], all = <List<List<num>>>[];
+    final routes = details.journeySteps
+        .map<({int? id, MinimalJourney journey, String? name})>(
+          (s) => (id: s.id, journey: s.journey, name: s.name),
+        )
+        .toList();
+    if (routes.isEmpty && details.currentJourney != null) {
+      routes.add((
+        id: details.currentStepId,
+        journey: details.currentJourney!,
+        name: event.name,
+      ));
+    }
+    var bytes = 0;
+    for (final (i, route) in routes.indexed) {
+      report(
+        'Étape ${i + 1} sur ${routes.length}',
+        .04 + .17 * i / routes.length,
+      );
+      final j = route.journey;
+      final participation = caller.stepJourneys
+          .where((s) => s.stepId == route.id)
+          .firstOrNull;
+      final step = <String, dynamic>{
+        'id': route.id,
+        'name': route.name?.trim().isNotEmpty == true
+            ? route.name
+            : 'Étape ${i + 1}',
+        'from': place(j.start),
+        'to': place(j.end),
+        'meters': j.totalDistance,
+        'lines': 0,
+        'locked': route.id == null
+            ? caller.journey != null || caller.hasRecordedPositions
+            : participation?.journey != null ||
+                  participation?.hasRecordedPositions == true,
+      };
+      steps.add(step);
+      if (j.file == null) continue;
+      try {
+        final raw = await fetch(Uri.parse(j.file!), 16000000);
+        final lines = await compute(readTrack, raw);
+        final compact = jsonEncode(lines);
+        if (bytes + compact.length > 24000000) throw const FormatException();
+        await File('${stage.path}/step-$i').writeAsString(compact);
+        step['bytes'] = compact.length;
+        bytes += compact.length;
+        step['lines'] = lines.length;
+        step['meters'] ??= lines
+            .fold<double>(0, (n, line) => n + line.last[2])
+            .round();
+        all.addAll(lines);
+      } catch (_) {
+        report('Tracé indisponible', .21);
+      }
+    }
+    report('Participants', .23);
+    final people = <Json>[];
+    bool group = false;
+    try {
+      final result = RideGroup.fromJson(await api('/events/${event.id}/group'));
+      if (result.self != caller.userId) throw const FormatException();
+      for (final m in result.members) {
+        people.add({
+          'name': m.name,
+          'role': m.role,
+          'pace': ridePaces[m.pace],
+          'organizer': m.organizer,
+        });
+      }
+      group = people.isNotEmpty;
+    } catch (_) {
+      for (final p in details.previewParticipants) {
+        people.add({
+          'name': p.user.username,
+          'role': 'Participant',
+          'organizer': p.user.id == event.owner.id,
+        });
+      }
+    }
+    report('Stations et derniers prix', .26);
+    final stations = <int, Json>{};
+    int? fetched;
+    final centers = <List<double>>[];
+    for (final line in all) {
+      // Split long tracks to retain even coverage through the last kilometre.
+      for (int start = 0; start < line.length - 1;) {
+        int end = start + 1;
+        while (end + 1 < line.length &&
+            line[end][2] - line[start][2] < 600000) {
+          end++;
+        }
+        final part = [
+          for (final p in line.sublist(start, end + 1))
+            [p[0], p[1], p[2] - line[start][2]],
+        ];
+        centers.addAll(FuelRepository.samples(part));
+        start = end;
+      }
+    }
+    final start = routes.firstOrNull?.journey.start;
+    if (centers.isEmpty && start != null) {
+      centers.add([start.longitude, start.latitude]);
+    }
+    bool fuel = centers.isNotEmpty && centers.length <= 640;
+    for (int i = 0; i < math.min(centers.length, 640); i += 64) {
+      try {
+        final result = await api('/fuel/stations', {
+          'centers': centers.skip(i).take(64).toList(),
+        });
+        fetched = math.min(
+          fetched ?? result['fetchedAt'] as int,
+          result['fetchedAt'] as int,
+        );
+        for (final Json station in result['stations']) {
+          stations[station['id']] = station;
+        }
+      } catch (_) {
+        fuel = false;
+      }
+      report('Stations et derniers prix', .29);
+    }
+    Json map = {
+      'vector': 0,
+      'terrain': 0,
+      'labels': false,
+      'files': <String, int>{},
+    };
+    if (all.isNotEmpty) {
+      try {
+        map = await TilePack(fetch, stage, report).save(all);
+      } catch (_) {
+        report('Fond indisponible', .98);
+      }
+    }
+    report('Vérification', .99);
+    for (final int n in map['files'].values) {
+      bytes += n;
+    }
+    final data = <String, dynamic>{
+      'version': 1,
+      'event': event.id,
+      'owner': caller.userId,
+      'name': event.name,
+      'date': event.startDate.millisecondsSinceEpoch,
+      'end': event.endDate?.millisecondsSinceEpoch,
+      'description': event.description,
+      'organizer': event.owner.username,
+      'steps': steps,
+      'group': group,
+      'people': people,
+      'stations': stations.values.toList(),
+      'fuel': fuel,
+      'prices': fetched,
+      'saved': DateTime.now().millisecondsSinceEpoch,
+      'map': map,
+      'bytes': bytes,
+    };
+    data['bytes'] = bytes + utf8.encode(jsonEncode(data)).length;
+    await File('${stage.path}/pack.json')
+        .writeAsString(jsonEncode(data), flush: true);
+    return (await Pack.open(stage))!;
+  }
+}
