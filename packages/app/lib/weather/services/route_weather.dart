@@ -28,6 +28,15 @@ class RouteWeather {
   }
 
   Future<Map<String, dynamic>> load(EventDetails details) async {
+    final plan = await itinerary(details);
+    await forecast(plan);
+    return plan;
+  }
+
+  Future<Map<String, dynamic>> itinerary(
+    EventDetails details, {
+    bool navigation = false,
+  }) async {
     final rides = stages(details);
     if (!available(details)) throw const FormatException('Tracé absent');
     final tracks = <Map<String, dynamic>>[];
@@ -49,9 +58,15 @@ class RouteWeather {
       }
     }
 
-    final plan = timetable(details, tracks);
+    return timetable(details, tracks, navigation: navigation);
+  }
+
+  Future<void> forecast(Map<String, dynamic> plan) async {
     final stops = plan['stops'] as List<Map<String, dynamic>>;
-    final first = details.event.startDate.toUtc();
+    final first = DateTime.fromMillisecondsSinceEpoch(
+      plan['start'] * 1000,
+      isUtc: true,
+    );
     final last = first.add(Duration(seconds: plan['duration'] as int));
     final now = DateTime.now().toUtc();
     // Request just the UTC days needed, including both edges of the comparison.
@@ -68,7 +83,7 @@ class RouteWeather {
           name: batch
               .map((s) => (s['point'][index] as num).toStringAsFixed(3))
               .join(','),
-        'hourly': 'temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,is_day',
+        'hourly': 'temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,is_day',
         'timeformat': 'unixtime',
         'timezone': 'UTC',
         'start_date': start.toIso8601String().substring(0, 10),
@@ -102,7 +117,6 @@ class RouteWeather {
     )) {
       throw const FormatException('Aucune prévision disponible');
     }
-    return plan;
   }
 
   // The forecast is already interactive. Resolve only unnamed intermediate
@@ -152,11 +166,11 @@ class RouteWeather {
 
   /// Tracks have independent origins. Never draw or time a straight line
   /// between the end of one GPX and the beginning of the next one.
-  @visibleForTesting
   static Map<String, dynamic> timetable(
     EventDetails details,
-    List<Map<String, dynamic>> tracks,
-  ) {
+    List<Map<String, dynamic>> tracks, {
+    bool navigation = false,
+  }) {
     final ordered = [...details.journeySteps]
       ..sort((a, b) => a.position.compareTo(b.position));
     tracks = [
@@ -169,15 +183,38 @@ class RouteWeather {
           ),
         },
     ];
-    final rides = stages(details);
+    final event = details.event;
+    return _plan(
+      tracks,
+      stages(details),
+      event.name,
+      event.startDate,
+      event.endDate?.difference(event.startDate).inSeconds ?? 0,
+      navigation,
+    );
+  }
+
+  static Map<String, dynamic> singleTrack(
+    Map<String, dynamic> track,
+    String title,
+    DateTime start,
+    int seconds,
+  ) => _plan([track], [null], title, start, seconds, true);
+
+  static Map<String, dynamic> _plan(
+    List<Map<String, dynamic>> tracks,
+    List<MinimalJourney?> rides,
+    String title,
+    DateTime start,
+    int planned,
+    bool navigation,
+  ) {
     final lines = <List>[];
     final stops = <Map<String, dynamic>>[];
     final lengths = [
       for (final t in tracks) (t['points'].last[2] as num).toDouble(),
     ];
     final total = lengths.reduce((a, b) => a + b);
-    final event = details.event;
-    final planned = event.endDate?.difference(event.startDate).inSeconds ?? 0;
     bool realistic(double meters, num seconds) =>
         seconds > 0 &&
         meters * 3.6 / seconds >= 4 &&
@@ -223,12 +260,12 @@ class RouteWeather {
       );
       final samples = <double, String?>{
         for (var j = 1; j < count; j++) length * j / count: null,
-        0: _label(ride.start) ?? (i == 0 ? 'Départ' : 'Étape ${i + 1}'),
+        0: _label(ride?.start) ?? (i == 0 ? 'Départ' : 'Étape ${i + 1}'),
         length:
-            _label(ride.end) ??
+            _label(ride?.end) ??
             (i + 1 == rides.length ? 'Arrivée' : 'Fin de l’étape ${i + 1}'),
       };
-      final destination = ride.destination;
+      final destination = ride?.destination;
       if (destination != null && _label(destination) != null) {
         double nearest = 1500, at = 0;
         for (final p in line) {
@@ -300,8 +337,9 @@ class RouteWeather {
       if (times != null) elapsed += (times.last - times.first) / 1000;
     }
     return {
-      'start': event.startDate.millisecondsSinceEpoch ~/ 1000,
-      'title': event.name,
+      'start': start.millisecondsSinceEpoch ~/ 1000,
+      'title': title,
+      if (navigation) 'tracks': tracks,
       'duration': duration,
       'distance': total,
       'timing': roadbook

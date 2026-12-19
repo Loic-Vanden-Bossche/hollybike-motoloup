@@ -202,7 +202,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                 event.status != EventStatusState.canceled &&
                 WeatherForecastCard.canShow(eventDetails)) ...[
               const SizedBox(height: RideSpacing.section),
-              _sectionLabel(context, 'MÉTÉO'),
+              _sectionLabel(context, 'CONDITIONS DE ROUTE'),
               const SizedBox(height: RideSpacing.gap),
               WeatherForecastCard(eventDetails: eventDetails),
             ],

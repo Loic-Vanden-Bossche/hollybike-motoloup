@@ -45,6 +45,14 @@ La détection attend 15 secondes à plus de 120 m du tracé, 20 secondes à plus
 
 Analyser le parcours avant le départ pour identifier les cols fermés, travaux, routes barrées, risques de gel, fortes rafales, intempéries et portions temporairement impraticables. Proposer des variantes lorsque les données le permettent. Afficher la source et la date de chaque information.
 
+**Implémenté dans l’API et l’application Flutter, à valider sur téléphone et en sortie.** Avant le départ, « Vérifier le parcours » est accessible depuis les conditions de route de la sortie, le détail de chaque journée d’un voyage ou une balade personnelle planifiée. Les alertes affichent l’étape, la distance depuis le départ, l’heure de passage estimée, la source et sa date. Le calcul tient compte des pauses et sépare les tracés de chaque étape.
+
+L’API mutualise le [bulletin routier de Bison Futé](https://transport.data.gouv.fr/datasets/evenements-routiers-sur-le-reseau-routier-national-non-concede) pendant trois minutes et écarte les bulletins de plus d’une heure. Le téléphone compare les points publiés au tracé dans un rayon de 150 m. La couverture est partielle, principalement sur le réseau national non concédé. Une route parallèle ou le sens opposé peuvent être concernés. Les restrictions horaires particulières sont indiquées quand elles sont fournies. Toujours vérifier la signalisation locale.
+
+[Open-Meteo](https://open-meteo.com/en/docs) reçoit des points du parcours arrondis au millième de degré. HollyBike signale notamment un risque de gel dès 2 °C ou moins, des rafales à partir de 60 km/h, une pluie forte dès 5 mm en une heure, ainsi que les phénomènes indiqués par les codes météo. Ces seuils sont des repères choisis pour l’application. Une source indisponible est signalée séparément.
+
+« Chercher une variante » compare les routes IGN autour d’une fermeture, de travaux ou d’un obstacle. Un itinéraire est proposé uniquement s’il passe à plus de 200 m des points concernés, respecte les arrêts du roadbook et les exclusions et ne rencontre aucune autre coupure détectée après recalcul. Le pilote peut comparer les tracés et lancer un guidage temporaire sur l’étape. La sortie commune reste inchangée. Une connexion est nécessaire pour l’analyse et le calcul des variantes.
+
 ### 13. Incidents et assistance
 
 **Impact 5/5 · Complexité moyenne**

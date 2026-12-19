@@ -39,6 +39,19 @@ class RoadbookService {
     return store.setString(draftKey!, raw);
   }
 
+  Future<Map<String, dynamic>?> conditions() async {
+    if (!await active()) return null;
+    final response = await client.dio.get<Map<String, dynamic>>(
+      '/roadbooks/conditions',
+      cancelToken: _cancel,
+      options: Options(
+        extra: {AuthInterceptor.sessionKey: account},
+        receiveTimeout: const Duration(seconds: 18),
+      ),
+    );
+    return response.data;
+  }
+
   Future<Map<String, dynamic>> route(Map request) async {
     try {
       if (!await active()) {

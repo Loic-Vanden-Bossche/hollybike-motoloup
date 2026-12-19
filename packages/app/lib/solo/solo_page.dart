@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
+import 'package:hollybike/journey/conditions/road_check_button.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -502,6 +503,8 @@ class _SoloPageState extends State<SoloPage> {
                             Text(
                               '${kilometers(plan.meters)} · ${soloDuration(plan.seconds)} estimées',
                             ),
+                            const SizedBox(height: 12),
+                            RoadCheckButton.personal(plan),
                             TextButton(
                               onPressed: _busy ? null : () => _reset(_mode),
                               child: Text(

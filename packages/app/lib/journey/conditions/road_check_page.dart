@@ -1,0 +1,515 @@
+import 'dart:convert';
+
+import 'package:hollybike/journey/navigation/guidance.dart';
+import 'package:hollybike/solo/solo_trace.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'detour.dart';
+import 'road_check.dart';
+
+String _date(int seconds, [String format = 'dd/MM/yyyy · HH:mm']) => DateFormat(
+  format,
+  'fr_FR',
+).format(DateTime.fromMillisecondsSinceEpoch(seconds * 1000));
+String _km(num meters) =>
+    '${NumberFormat('0.#', 'fr_FR').format(meters / 1000)} km';
+String _signed(num n) => n > 0
+    ? '+'
+    : n < 0
+    ? '−'
+    : '';
+
+class RoadCheckPage extends StatefulWidget {
+  final Future<RoadReport> Function() load;
+  final Future<Detour> Function(RoadReport, RoadAlert) detour;
+  const RoadCheckPage({super.key, required this.load, required this.detour});
+  @override
+  State<RoadCheckPage> createState() => _RoadCheckPageState();
+}
+
+class _RoadCheckPageState extends State<RoadCheckPage> {
+  late Future<RoadReport> _future = widget.load();
+  RoadAlert? _busy;
+  String? _error;
+  RoadAlert? _failed;
+
+  void _refresh() => setState(() {
+    _failed = null;
+    _future = widget.load();
+  });
+
+  Future<void> _calculate(RoadReport report, RoadAlert alert) async {
+    if (_busy != null) return;
+    setState(() {
+      _busy = alert;
+      _failed = null;
+    });
+    try {
+      final result = await widget.detour(report, alert);
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => _VariantPage(result)));
+    } catch (e) {
+      if (!mounted) return;
+      _failed = alert;
+      _error = e is FormatException
+          ? e.message
+          : 'Calcul indisponible. Réessayez avec une connexion.';
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<RoadReport>(
+    future: _future,
+    builder: (context, state) {
+      final ready = state.connectionState == ConnectionState.done;
+      final report = state.data;
+      return Scaffold(
+        appBar: AppBar(
+          title: const FittedBox(child: Text('État du parcours')),
+          actions: [
+            IconButton(
+              tooltip: 'Actualiser',
+              onPressed: !ready || _busy != null ? null : _refresh,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 280),
+            child: !ready
+                ? const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 16,
+                      children: [
+                        CircularProgressIndicator(),
+                        Text('Vérification du tracé…'),
+                      ],
+                    ),
+                  )
+                : report == null
+                ? Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        spacing: 16,
+                        children: [
+                          const Icon(Icons.route_outlined, size: 36),
+                          const Text(
+                            'Impossible de lire le tracé de la sortie. Vérifiez la connexion et les étapes.',
+                            textAlign: TextAlign.center,
+                          ),
+                          FilledButton(
+                            onPressed: _refresh,
+                            child: const Text('Réessayer'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                    children: [
+                      _Overview(report),
+                      for (final alert in report.alerts)
+                        _AlertCard(
+                          alert,
+                          report,
+                          busy: _busy == alert,
+                          error: _failed == alert ? _error : null,
+                          onDetour:
+                              _busy == null &&
+                                  alert.notice != null &&
+                                  (alert.blocking ||
+                                      alert.notice!.kind == 'works' ||
+                                      alert.notice!.kind == 'obstacle')
+                              ? () => _calculate(report, alert)
+                              : null,
+                        ),
+                      const _Sources(),
+                    ],
+                  ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _Overview extends StatelessWidget {
+  final RoadReport report;
+  const _Overview(this.report);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final n = report.alerts.length;
+    final total = report.plan['distance'] as num;
+    final closure = report.alerts.any((a) => a.blocking);
+    final accent = closure
+        ? c.error
+        : n > 0 || report.partial
+        ? c.copper
+        : c.secondary;
+    final title = n == 0
+        ? (report.partial
+              ? 'Vérification incomplète'
+              : 'Aucune alerte détectée')
+        : n == 1
+        ? '1 point à vérifier'
+        : '$n points à vérifier';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              c.secondary.withValues(alpha: .14),
+              c.primaryContainer,
+            ),
+            c.primaryContainer,
+          ],
+        ),
+        border: Border.all(color: c.secondary.withValues(alpha: .23)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Text(report.plan['title'], style: theme.textTheme.titleMedium),
+          Text(
+            '${_date(report.plan['start'], 'd MMM · HH:mm')}   /   ${_km(total)}',
+            style: TextStyle(color: c.onPrimaryContainer),
+          ),
+          SizedBox(
+            height: 24,
+            child: LayoutBuilder(
+              builder: (context, box) => TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                curve: Curves.easeOutCubic,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 650),
+                builder: (_, t, _) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    LinearProgressIndicator(
+                      value: t,
+                      minHeight: 3,
+                      color: c.secondary,
+                      backgroundColor: c.secondary.withValues(alpha: .12),
+                    ),
+                    for (final a in report.alerts)
+                      Positioned(
+                        left:
+                            (box.maxWidth - 16) *
+                            (report.stages[a.stage].offset + a.at) /
+                            total,
+                        child: Transform.scale(
+                          scale: t,
+                          child: Container(
+                            width: 16,
+                            height: 16,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: a.blocking ? c.error : c.copper,
+                              border: Border.all(
+                                color: c.primaryContainer,
+                                width: 3,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: accent,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (report.published == null)
+            Text(
+              'Trafic indisponible ou ancien. Fermetures non vérifiées.',
+              style: TextStyle(color: c.copper),
+            )
+          else
+            Text(
+              'Bison Futé · ${_date(report.published!)}',
+              style: theme.textTheme.bodySmall,
+            ),
+          if (report.forecasts != report.samples)
+            Text(
+              report.forecasts == 0
+                  ? 'Météo indisponible pour ces horaires.'
+                  : 'Météo partielle sur ${report.forecasts} des ${report.samples} points.',
+              style: TextStyle(color: c.copper),
+            )
+          else
+            Text(
+              'Open-Meteo · ${report.samples} points de passage',
+              style: theme.textTheme.bodySmall,
+            ),
+          Text(
+            'Couverture partielle du réseau français. Les avis à proximité peuvent concerner une autre voie ou un seul sens.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: c.onPrimaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AlertCard extends StatelessWidget {
+  final RoadAlert alert;
+  final RoadReport report;
+  final bool busy;
+  final String? error;
+  final VoidCallback? onDetour;
+  const _AlertCard(
+    this.alert,
+    this.report, {
+    this.busy = false,
+    this.error,
+    this.onDetour,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final a = alert;
+    final notice = a.notice;
+    final color = a.blocking ? c.error : c.copper;
+    final label = [
+      if (report.stages.length > 1) 'Étape ${a.stage + 1}',
+      _km(report.stages[a.stage].offset + a.at),
+      _date(a.passage, 'HH:mm'),
+    ].join('  ·  ');
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: c.primaryContainer,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: color.withValues(alpha: a.blocking ? .45 : .2),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 9,
+        children: [
+          Row(
+            spacing: 10,
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: color.withValues(alpha: .13),
+                child: Icon(
+                  a.blocking
+                      ? Icons.block_rounded
+                      : a.weather
+                      ? Icons.thunderstorm_outlined
+                      : notice?.kind == 'works'
+                      ? Icons.construction_rounded
+                      : Icons.warning_amber_rounded,
+                  size: 20,
+                  color: color,
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(a.title, style: theme.textTheme.titleMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (a.place.isNotEmpty)
+            Text(a.place, style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (a.details.isNotEmpty) Text(a.details),
+          if (notice?.end != null)
+            Text(
+              'Fin annoncée le ${_date(notice!.end!)}',
+              style: theme.textTheme.bodySmall,
+            ),
+          Text(
+            '${a.weather ? 'Open-Meteo · Prévision du' : 'Bison Futé · Mis à jour le'} ${_date(a.date)}',
+            style: TextStyle(fontSize: 13, color: c.onPrimaryContainer),
+          ),
+          if (error != null) Text(error!, style: TextStyle(color: c.error)),
+          if (busy)
+            const LinearProgressIndicator()
+          else if (onDetour != null)
+            OutlinedButton.icon(
+              onPressed: onDetour,
+              icon: const Icon(Icons.alt_route_rounded),
+              label: const Text(
+                'Chercher une variante',
+                textAlign: TextAlign.center,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VariantPage extends StatelessWidget {
+  final Detour result;
+  const _VariantPage(this.result);
+
+  @override
+  Widget build(BuildContext context) {
+    final report = result.report;
+    final c = Theme.of(context).colorScheme;
+    final minutes = (result.extraSeconds / 60).round();
+    final points = [for (final p in report.stages.single.path) p.coordinates];
+    return Scaffold(
+      appBar: AppBar(title: const FittedBox(child: Text('Variante proposée'))),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            SoloTrace(
+              path: result.original,
+              recorded: points,
+              title: report.plan['title'],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Variante en turquoise · Original en gris',
+              style: TextStyle(color: c.onPrimaryContainer),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${_signed(result.extraMeters)}${_km(result.extraMeters.abs())}   ·   ${_signed(minutes)}${minutes.abs()} min',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(
+              'IGN · Calcul du ${_date(result.calculated)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            _Overview(report),
+            for (final alert in report.alerts) _AlertCard(alert, report),
+            const SizedBox(height: 16),
+            const Text(
+              'Le guidage couvre cette étape uniquement. Le parcours du groupe et les étapes suivantes restent inchangés. Vérifiez la signalisation sur place.',
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () {
+                if (!fresh(
+                  report.published!,
+                  DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                )) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Actualisez les conditions avant de repartir.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                openGuidance(
+                  context,
+                  title: report.plan['title'],
+                  track: Future.value(jsonEncode(report.stages.single.track)),
+                );
+              },
+              icon: const Icon(Icons.navigation_outlined),
+              label: const Text(
+                'Guider sur la variante',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const _Sources(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Sources extends StatelessWidget {
+  const _Sources();
+
+  Future<void> _open(BuildContext context, String url) async {
+    try {
+      if (await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
+        return;
+      }
+    } catch (_) {}
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Impossible d’ouvrir la source.")),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Les horaires sont estimés. Vérifiez les arrêtés locaux et la signalisation avant de partir. Les conditions peuvent évoluer.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: () => _open(
+                context,
+                'https://www.bison-fute.gouv.fr/maintenant.html',
+              ),
+              child: const Text('Bison Futé ↗'),
+            ),
+            TextButton(
+              onPressed: () => _open(context, 'https://open-meteo.com/'),
+              child: const Text('Open-Meteo ↗'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}

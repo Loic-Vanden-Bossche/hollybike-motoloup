@@ -4,6 +4,9 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/event/trip/trip.dart';
+import 'package:hollybike/journey/conditions/road_check_button.dart';
 import 'package:intl/intl.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
@@ -17,8 +20,7 @@ class WeatherForecastCard extends StatelessWidget {
   const WeatherForecastCard({super.key, required this.eventDetails});
 
   static bool canShow(EventDetails details) =>
-      details.journey?.destination != null ||
-      (RideMap.supported && RouteWeather.available(details));
+      details.journey?.destination != null || RouteWeather.available(details);
 
   @override
   Widget build(BuildContext context) {
@@ -31,23 +33,30 @@ class WeatherForecastCard extends StatelessWidget {
     final event = eventDetails.event;
     final start = event.startDate.toLocal();
     final available = DateTime(start.year, start.month, start.day - 5);
-    if (DateTime.now().isBefore(available)) {
-      final date = DateFormat('d MMMM', 'fr_FR').format(available);
-      return WeatherForecastEmptyCard(
-        message: 'Prévisions disponibles à partir du $date.',
-      );
-    }
+    final early = DateTime.now().isBefore(available);
+    final track = RouteWeather.available(eventDetails);
     return Column(
       spacing: 10,
       children: [
-        if (destination != null)
+        if (track &&
+            !multiDay(event) &&
+            event.status != EventStatusState.finished &&
+            event.status != EventStatusState.canceled &&
+            start.isAfter(DateTime.now().subtract(const Duration(minutes: 15))))
+          RoadCheckButton.event(eventDetails),
+        if (early)
+          WeatherForecastEmptyCard(
+            message:
+                "Prévisions disponibles à partir du ${DateFormat('d MMMM', 'fr_FR').format(available)}.",
+          )
+        else if (destination != null)
           WeatherForecastCardContent(
             key: ValueKey((destination, start, event.endDate)),
             destination: destination,
             startDate: start,
             endDate: event.endDate?.toLocal(),
           ),
-        if (RideMap.supported && RouteWeather.available(eventDetails))
+        if (!early && RideMap.supported && track)
           RouteWeatherButton(details: eventDetails),
       ],
     );
