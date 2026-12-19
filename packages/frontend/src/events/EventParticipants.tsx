@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { EventGroup } from "./EventGroup.tsx";
 import { List } from "../components/List/List.tsx";
 import { TEventParticipation } from "../types/TEventParticipation.ts";
 import { Cell } from "../components/List/Cell.tsx";
@@ -49,6 +50,7 @@ export function EventParticipant(props: EventParticipantsProps) {
 	return (
 		<Card>
 			<h2 className={"text-xl font-bold mb-4"}>Participants</h2>
+			{ props.editable && <EventGroup id={props.event.id} refresh={props.refresh}/> }
 			<List
 				action={props.editable && <Button onClick={() => setVisible(true)}>Ajouter des participants</Button>}
 				if={props.event.id !== -1}

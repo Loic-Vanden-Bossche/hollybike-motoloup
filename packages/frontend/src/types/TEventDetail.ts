@@ -13,6 +13,7 @@ export interface TEventDetail {
 		name?: string,
 		position: number,
 		is_current: boolean,
+		pauses?: number[],
 		journey: TJourneyPartial
 	}[],
 	current_step_id?: number,

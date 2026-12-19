@@ -15,6 +15,9 @@ import { EEventStatus } from "../types/EEventStatus.ts";
 import {
 	TEventDetail, TEventSummary,
 } from "../types/TEventDetail.ts";
+import { useEventDecision } from "./EventDecision.tsx";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 import { EventInfo } from "./EventInfo.tsx";
 import { EventJourney } from "./EventJourney.tsx";
 import { EventParticipant } from "./EventParticipants.tsx";
@@ -39,6 +42,11 @@ function EventPage({ id }: { id: string }) {
 		reload, doReload,
 	} = useReload();
 	const { user } = useUser();
+	const {
+		ask, dialog,
+	} = useEventDecision();
+	const navigate = useNavigate();
+	const [copying, setCopying] = useState(false);
 	const base = `/events/${id}`;
 	const [data, setData] = useState<TEvent>();
 	const [detail, setDetail] = useState<TEventDetail>();
@@ -72,8 +80,35 @@ function EventPage({ id }: { id: string }) {
 	const stats = summary.data;
 	const km = (meters: number) => (meters / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 	const money = stats?.finances;
+	async function reuse() {
+		if (!finished || !editable || !data || copying) { return; }
+		if (!await ask({
+			title: "Reprendre cet itinéraire ?",
+			action: "Créer le brouillon",
+			description: "Seuls les tracés, les noms des étapes et les pauses seront repris dans ce club. Choisissez le départ avant de publier.",
+		})) { return; }
+		setCopying(true);
+		try {
+			const departure = new Date();
+			departure.setDate(departure.getDate()+7);
+			departure.setHours(9, 0, 0, 0);
+			const res = await api<TEvent>("/events", {
+				method: "POST",
+				body: {
+					reuseRoute: data.id,
+					name: data.name,
+					association: data.association.id,
+					start_date: departure.toISOString(),
+				},
+			});
+			if (res.status !== 201 || !res.data) { return toast.error(res.message ?? "Copie impossible"); }
+			toast.success("Brouillon créé. Vérifiez le départ proposé.");
+			navigate(`/events/${res.data.id}`);
+		} catch { toast.error("Connexion interrompue. Vérifiez les brouillons avant de réessayer."); } finally { setCopying(false); }
+	}
 	return (
 		<div className={"grid gap-6 w-full min-w-0"}>
+			{ dialog }
 			<Card>
 				{ failed && <p role={"alert"}>Actualisation impossible. Les informations affichées peuvent être anciennes.</p> }
 				<div className={"flex flex-wrap gap-3 justify-between items-center mb-3"}>
@@ -82,6 +117,8 @@ function EventPage({ id }: { id: string }) {
 						<EventStatus status={data.status}/>
 						<h2 className={"text-2xl font-bold mt-2 break-words"}>{ data.name }</h2>
 					</div>
+					{ finished && editable && detail.journey_steps.length > 0 &&
+						<Button onClick={reuse} loading={copying}>Réutiliser l’itinéraire</Button> }
 					<Button tone={"secondary"} onClick={doReload}><RefreshCw size={16}/>Actualiser</Button>
 				</div>
 				{ stats ?
@@ -106,7 +143,7 @@ function EventPage({ id }: { id: string }) {
 					<p>{ summary.status === 0 ? "Chargement…" : "Bilan indisponible. Actualisez pour réessayer." }</p> }
 			</Card>
 			<div className={"grid gap-6 xl:grid-cols-2 items-start"}>
-				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps.length} doReload={doReload} onSaved={setData}/>
+				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps} participants={stats?.participants ?? detail.previewParticipantsCount} doReload={doReload} onSaved={setData}/>
 				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
 				<EventParticipant refresh={reload} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
 				<EventGallery key={data.id} eventId={data.id} onChange={doReload}/>

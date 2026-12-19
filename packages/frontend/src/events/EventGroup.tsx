@@ -1,0 +1,155 @@
+import { useState } from "preact/hooks";
+import { toast } from "react-toastify";
+import { Button } from "../components/Button/Button.tsx";
+import { Modal } from "../components/Modal/Modal.tsx";
+import {
+	api, useApi,
+} from "../utils/useApi.ts";
+import { useEventDecision } from "./EventDecision.tsx";
+
+const paces = {
+	main: "Principal",
+	easy: "Tranquille",
+	steady: "Régulier",
+	brisk: "Dynamique",
+};
+const duties = {
+	rider: "Pilote",
+	lead: "Ouvreur",
+	sweep: "Serre-file",
+};
+const signals = {
+	ok: "Tout va bien",
+	pause: "Pause",
+	fuel: "Besoin d’essence",
+	mechanical: "Panne",
+	meet: "Prochain arrêt",
+};
+interface Member {
+	id: number,
+	name: string,
+	pace: keyof typeof paces,
+	duty: keyof typeof duties,
+	pilot?: number | null,
+	signal?: keyof typeof signals,
+	attendance: string,
+	organizer: boolean
+}
+interface Group {
+	members: Member[],
+	self: number
+}
+
+export function EventGroup({
+	id, refresh,
+}: {
+	id: number,
+	refresh: boolean
+}) {
+	const path = `/events/${id}/group`;
+	const [tick, setTick] = useState(0);
+	const {
+		data: group, status,
+	} = useApi<Group>(path, [
+		id,
+		refresh,
+		tick,
+	]);
+	const [target, setTarget] = useState<Member>();
+	const [busy, setBusy] = useState(false);
+	const {
+		ask, dialog,
+	} = useEventDecision();
+	if (!group) { return status === 0 ? null : <p role={"status"}>Groupe indisponible. Actualisez la sortie pour réessayer.</p>; }
+	const {
+		members, self,
+	} = group;
+	const organizer = members.some(m => m.id === self && m.organizer);
+	const passenger = members.find(m => m.pilot === target?.id && m.pilot != null);
+	const pilots = members.filter(m => m.id !== target?.id && !m.pilot && !members.some(p => p.pilot === m.id && p.id !== target?.id));
+	async function save(member:Member) {
+		if (!organizer || busy) { return; }
+		const duty = member.pilot ? "rider" : member.duty;
+		const former = duty === "rider" ? undefined : members.find(m => m.id !== member.id && m.duty===duty && m.pace===member.pace);
+		if (former && !await ask({
+			title: "Transférer le rôle ?",
+			action: "Transférer",
+			description: `${member.name} remplacera ${former.name} comme ${duties[duty].toLowerCase()} du groupe ${paces[member.pace]}.`,
+		})) { return; }
+		setBusy(true);
+		try {
+			const res=await api<Group>(path, {
+				method: "PATCH",
+				body: {
+					action: "assign",
+					target: member.id,
+					duty,
+					pace: member.pace,
+					pilot: member.pilot ?? null,
+					replace: former?.id,
+				},
+			});
+			if (res.status===200) { toast.success("Groupe mis à jour"); } else { toast.error("Attribution impossible. Vérifiez la composition du groupe."); }
+			setTarget(undefined);
+			setTick(t => t+1);
+		} catch { toast.error("Connexion interrompue. Actualisez avant de réessayer."); } finally { setBusy(false); }
+	}
+	return (
+		<details className={"rounded-2xl border border-surface-2 mb-4"}>
+			<summary className={"p-4 font-semibold cursor-pointer"}>Groupe · Présences { members.filter(m => m.attendance==="here").length }/{ members.length }</summary>
+			<div className={"px-4 pb-4 grid gap-3"}>
+				{ members.map(m =>
+					<div key={m.id} className={"flex items-center flex-wrap gap-2"}>
+						<div className={"flex-1 min-w-32 break-words"}>
+							<strong>{ m.name }</strong>
+							<p className={"text-sm text-subtext-1"}>{ paces[m.pace] } · { m.pilot ? "Passager" : duties[m.duty] }</p>
+							<p className={"text-sm text-teal"}>{ m.attendance==="late" ? "En retard" : m.attendance==="here" ? "Sur place" : "À confirmer" }{ m.signal && ` · ${signals[m.signal]}` }</p>
+						</div>
+						{ organizer && <Button tone={"secondary"} onClick={() => setTarget(m)}>Répartir</Button> }
+					</div>) }
+			</div>
+			{ target &&
+			<Modal visible setVisible={() => { if (!busy) { setTarget(undefined); } }} title={`Groupe de ${target.name}`}>
+				<fieldset disabled={busy} className={"grid gap-4 min-w-0"}>
+					<label>Équipage
+						<select
+							className={"ui-control w-full p-3"} value={target.pilot ?? ""} onChange={e => setTarget({
+								...target,
+								pilot: Number(e.currentTarget.value)||null,
+							})}
+						>
+							<option value={""}>Pilote</option>
+							{ !passenger && pilots.map(m => <option key={m.id} value={m.id}>Passager de { m.name }</option>) }
+						</select>
+					</label>
+					{ !target.pilot &&
+<>
+	<label>Rythme
+		<select
+			className={"ui-control w-full p-3"} value={target.pace} onChange={e => setTarget({
+				...target,
+				pace: e.currentTarget.value as Member["pace"],
+			})}
+		>
+			{ Object.entries(paces).map(([v, name]) => <option key={v} value={v}>{ name }</option>) }
+		</select>
+	</label>
+	<label>Rôle
+		<select
+			className={"ui-control w-full p-3"} value={target.duty} onChange={e => setTarget({
+				...target,
+				duty: e.currentTarget.value as Member["duty"],
+			})}
+		>
+			{ Object.entries(duties).map(([v, name]) => <option key={v} value={v}>{ name }</option>) }
+		</select>
+	</label>
+</> }
+					{ passenger && <p>{ passenger.name } suivra le même rythme.</p> }
+					<Button onClick={() => save(target)}>Enregistrer le groupe</Button>
+				</fieldset>
+			</Modal> }
+			{ dialog }
+		</details>
+	);
+}

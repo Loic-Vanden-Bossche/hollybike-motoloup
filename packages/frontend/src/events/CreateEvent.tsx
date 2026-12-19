@@ -34,7 +34,9 @@ export function CreateEvent() {
 	const [end, setEnd] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [association, setAssociation] = useState<number>();
-	const allowLeave = useUnsavedEvent(!!(name || description || end || association || start !== initialStart));
+	const {
+		allowLeave, leaveDialog,
+	} = useUnsavedEvent(!!(name || description || end || association || start !== initialStart));
 
 	const [total, setTotal] = useState(20);
 
@@ -56,6 +58,7 @@ export function CreateEvent() {
 
 	return (
 		<div className={"ride-form"}>
+			{ leaveDialog }
 			<Card>
 				<span className={"ride-kicker"}>Brouillon</span>
 				<h2 className={"text-2xl font-bold mt-1"}>Préparer la sortie</h2>

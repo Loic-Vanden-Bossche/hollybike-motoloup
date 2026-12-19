@@ -1,3 +1,4 @@
+import { useEventDecision } from "./EventDecision.tsx";
 import { useState } from "preact/hooks";
 import { toast } from "react-toastify";
 import { FileInput } from "../components/Input/FileInput.tsx";
@@ -49,6 +50,9 @@ export function EventJourney({
 	const {
 		event, journey_steps: steps,
 	} = detail;
+	const {
+		ask, dialog,
+	} = useEventDecision();
 	const [file, setFile] = useState<File | null>(null);
 	const [selected, setSelected] = useState("");
 	const [name, setName] = useState("");
@@ -73,10 +77,19 @@ export function EventJourney({
 			if (step) {
 				const url = `${base}/${step.id}`;
 				if (action === "remove") {
-					if (!window.confirm("Retirer cette étape de la sortie ? Le trajet restera dans la bibliothèque.")) { return; }
+					if (!await ask({
+						title: "Retirer cette étape ?",
+						action: "Retirer l’étape",
+						danger: true,
+						description: `${step.name || step.journey.name } restera dans la bibliothèque.`,
+					})) { return; }
 					res = await api(url, { method: "DELETE" });
 				} else if (action === "rename") {
-					const label = window.prompt("Nom de l’étape", step.name ?? step.journey.name)?.trim();
+					const label = await ask({
+						title: "Renommer l’étape",
+						action: "Enregistrer",
+						initial: step.name ?? step.journey.name,
+					});
 					if (!label) { return; }
 					res = await api(url, {
 						method: "PATCH",
@@ -160,6 +173,7 @@ export function EventJourney({
 
 	return (
 		<Card className={"space-y-4"}>
+			{ dialog }
 			<h2 className={"text-xl font-bold"}>Itinéraire{ steps.length > 0 && ` · ${steps.length} étape${steps.length > 1 ? "s" : ""}` }</h2>
 			{ steps.length === 0 && <p>Aucune étape prévue.</p> }
 			{ steps.map(step =>

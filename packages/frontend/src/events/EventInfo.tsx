@@ -7,7 +7,13 @@ import { ButtonDanger } from "../components/Button/ButtonDanger.tsx";
 import { Card } from "../components/Card/Card.tsx";
 import { api } from "../utils/useApi.ts";
 import { TEvent } from "../types/TEvent.ts";
-import { TEventSummary } from "../types/TEventDetail.ts";
+import { useEventDecision } from "./EventDecision.tsx";
+import {
+	EventSchedule, Pauses, schedule, useStages,
+} from "./EventSchedule.tsx";
+import {
+	TEventDetail, TEventSummary,
+} from "../types/TEventDetail.ts";
 import { EEventStatus } from "../types/EEventStatus.ts";
 import {
 	cents, euros, instant, localMinute,
@@ -16,7 +22,8 @@ import { useUnsavedEvent } from "./useUnsavedEvent.ts";
 
 interface Props {
 	event: TEvent,
-	steps: number,
+	steps: TEventDetail["journey_steps"],
+	participants: number,
 	editable: boolean,
 	organizer: boolean,
 	onSaved: (event: TEvent) => void,
@@ -34,23 +41,43 @@ function fields(event: TEvent) {
 }
 
 export function EventInfo({
-	event, steps, editable, organizer, onSaved, doReload,
+	event, steps, participants, editable, organizer, onSaved, doReload,
 }: Props) {
 	const navigate = useNavigate();
 	const [draft, setDraft] = useState<ReturnType<typeof fields>>();
 	const form = draft ?? fields(event);
-	const dirty = JSON.stringify(form) !== JSON.stringify(fields(event));
-	const allowLeave = useUnsavedEvent(dirty);
+	const {
+		ask, dialog,
+	} = useEventDecision();
+	const stages = useStages(steps);
+	const [pauses, setPauses] = useState<Pauses>({});
+	const [revision, setRevision] = useState<number>();
+	const dirty = Object.keys(pauses).length > 0 || JSON.stringify(form) !== JSON.stringify(fields(event));
+	const {
+		allowLeave, leaveDialog,
+	} = useUnsavedEvent(dirty);
+	const departure = instant(form.start, event.start_date_time);
+	const validPauses = Object.values(pauses).flat().every(v => Number.isInteger(v) && v >= 0 && v <= 360);
+	const rows = departure && stages ? schedule(stages, departure, pauses) : [];
+	const delta = departure ? Math.round((departure.getTime() - event.start_date_time.getTime()) / 60000) : 0;
+	const count = (n: number) => n + (n > 1 ? " inscrits" : " inscrit");
+	const date = (d: Date) => d.toLocaleString("fr-FR", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	});
+	const shift = delta ? `${(delta > 0 ? "+" : "−") + Math.abs(delta) } min · ${count(participants)}` : "";
+	const remember = () => setRevision(old => old ?? event.update_date_time.getTime());
 	const [busy, setBusy] = useState(false);
 	const url = `/events/${event.id}`;
 	const {
 		Pending, Cancelled, Scheduled, Now,
 	} = EEventStatus;
-	const update = (key: keyof typeof form, value: string) => setDraft({
-		...form,
-		[key]: value,
-	});
-
+	const update = (key: keyof typeof form, value: string) => {
+		remember(); setDraft({
+			...form,
+			[key]: value,
+		});
+	};
 	async function submit(action: "save" | "schedule" | "finish" | "cancel" | "delete") {
 		if (busy || !editable) { return; }
 		const start = instant(form.start, event.start_date_time);
@@ -62,24 +89,35 @@ export function EventInfo({
 				return toast.warn("Vérifiez le nom et les dates. La fin doit suivre le départ.");
 			}
 			if (form.budget && budget === undefined) { return toast.warn("Saisissez un montant positif avec deux décimales au maximum."); }
-			if (publishing) {
-				if (start.getTime() <= Date.now()) { return toast.warn("Choisissez une date de départ future avant de publier."); }
-				const recap = [
-					event.status === Cancelled ? "Republier et prévenir les inscrits ?" : "Enregistrer et publier ?",
-					form.name,
-					start.toLocaleString("fr-FR"),
-					end?.toLocaleString("fr-FR") ?? "Fin non précisée",
-					steps ? `${steps} étape${steps > 1 ? "s" : ""}` : "Aucun itinéraire",
-					budget == null ? "Budget non renseigné" : euros(budget),
-					form.description.trim() || "Description non renseignée",
-				];
-				if (!window.confirm(recap.join("\n"))) { return; }
+			if (!validPauses) { return toast.warn("Chaque pause doit durer de 0 à 360 minutes."); }
+			if (publishing && start.getTime() <= Date.now()) { return toast.warn("Choisissez une date de départ future avant de publier."); }
+			if (publishing || delta !== 0 || Object.keys(pauses).length) {
+				if (!await ask({
+					title: publishing ? "Publier cette sortie ?" : "Confirmer le programme ?",
+					action: publishing ? "Confirmer la publication" : "Confirmer le programme",
+					description:
+						<>
+							<span className={"ride-kicker"}>Aperçu participant</span>
+							<h3 className={"text-xl font-bold"}>{ form.name }</h3>
+							<p>{ date(start) }{ end && ` → ${ date(end)}` }</p>
+							{ shift && <p className={"text-teal font-semibold"}>{ shift }</p> }
+							<p>{ form.description.trim() }</p>
+							{ steps.length ? <EventSchedule rows={rows}/> : <p>Aucun itinéraire</p> }
+							<hr/>
+							<p className={"text-sm"}>Organisation · { count(participants) } · { budget == null ? "Budget non renseigné" : euros(budget) }</p>
+						</>,
+				})) { return; }
 			}
 		}
 		setBusy(true);
 		try {
 			if (action === "delete") {
-				if (!window.confirm("Supprimer définitivement cette sortie ?")) { return; }
+				if (!await ask({
+					title: "Supprimer définitivement cette sortie ?",
+					action: "Supprimer la sortie",
+					danger: true,
+					description: event.name,
+				})) { return; }
 				const res = await api(url, { method: "DELETE" });
 				if (res.status !== 200 && res.status !== 204) { return toast.error(res.message); }
 				allowLeave();
@@ -91,13 +129,21 @@ export function EventInfo({
 				if (!summary.data) { return toast.error("Impossible de vérifier les participations. Réessayez."); }
 				const message = action === "finish" ?
 					`Terminer la sortie ? ${summary.data.openRecordings} enregistrement(s) encore ouvert(s).` :
-					`Annuler la sortie et prévenir les ${summary.data.participants} inscrit(s) ?`;
-				if (!window.confirm(message)) { return; }
+					`Annuler la sortie et prévenir les ${count(summary.data.participants)} ?`;
+				if (!await ask({
+					title: action === "finish" ? "Clôturer la sortie pour tous ?" : "Annuler la sortie ?",
+					action: action === "finish" ? "Clôturer pour tous" : "Confirmer l’annulation",
+					description: message,
+					danger: true,
+				})) { return; }
 			}
-			if (action === "save" || publishing && dirty) {
+			if (action === "save" || publishing) {
 				const res = await api<TEvent>(url, {
 					method: "PUT",
 					body: {
+						publish: publishing,
+						revision: revision ?? event.update_date_time.getTime(),
+						pauses,
 						name: form.name.trim(),
 						description: form.description.trim() || null,
 						start_date: start,
@@ -108,15 +154,15 @@ export function EventInfo({
 				if (!res.data || res.status !== 200) { return toast.error(res.message ?? "Enregistrement impossible"); }
 				onSaved(res.data);
 				setDraft(undefined);
-				if (!publishing) {
-					doReload();
-					return toast.success("Modifications enregistrées");
-				}
+				setPauses({});
+				setRevision(undefined);
+				doReload();
+				return toast.success(publishing ? "Sortie publiée" : "Modifications enregistrées");
 			}
 			const res = await api(`${url}/${action}`, { method: "PATCH" });
 			if (res.status !== 200) { return toast.error(res.message ?? "Échec du changement de statut"); }
 			doReload();
-			toast.success(publishing ? "Sortie publiée" : action === "cancel" ? "Sortie annulée" : "Sortie terminée");
+			toast.success(action === "cancel" ? "Sortie annulée" : "Sortie terminée");
 		} catch {
 			toast.error("Connexion interrompue. Vérifiez le statut de la sortie avant de réessayer.");
 		} finally {
@@ -127,6 +173,8 @@ export function EventInfo({
 	const input = "ui-control w-full min-w-0 px-3 py-2.5";
 	return (
 		<Card>
+			{ dialog }
+			{ leaveDialog }
 			<h2 className={"text-xl font-bold mb-4"}>Sortie <EventStatus status={event.status}/></h2>
 			<fieldset disabled={busy || !editable} className={"grid gap-4 sm:grid-cols-2 min-w-0"}>
 				<label>Nom<input className={input} value={form.name} maxLength={100} onInput={e => update("name", e.currentTarget.value)}/></label>
@@ -134,6 +182,22 @@ export function EventInfo({
 				<label>Départ<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.start} onInput={e => update("start", e.currentTarget.value)}/></label>
 				<label>Fin<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.end} onInput={e => update("end", e.currentTarget.value)}/></label>
 				<label className={"sm:col-span-2"}>Description<textarea className={input} maxLength={1000} value={form.description} onInput={e => update("description", e.currentTarget.value)}/></label>
+				{ steps.length > 0 &&
+<div className={"sm:col-span-2 grid gap-2 min-w-0"}>
+	<h3 className={"font-semibold"}>Programme de la sortie</h3>
+	{ shift && <p role={"status"} className={"text-sm text-teal"}>Départ { shift } · pauses conservées</p> }
+	{ !stages && <p role={"status"}>Lecture du parcours…</p> }
+	{ !validPauses && <p role={"alert"}>Indiquez une durée de 0 à 360 minutes.</p> }
+	<EventSchedule
+		rows={rows} change={editable && event.status !== Now && event.status !== EEventStatus.Finished ?
+			(id, values) => {
+				remember(); setPauses(old => ({
+					...old,
+					[id]: values,
+				}));
+			} : undefined}
+	/>
+</div> }
 				{ editable &&
 					<div className={"sm:col-span-2 flex flex-wrap gap-3"}>
 						<Button
@@ -141,13 +205,13 @@ export function EventInfo({
 								Pending,
 								Cancelled,
 								Now,
-							].includes(event.status) ? "secondary" : "primary"} disabled={!dirty} onClick={() => submit("save")}
+							].includes(event.status) ? "secondary" : "primary"} disabled={!dirty || !validPauses || !stages} onClick={() => submit("save")}
 						>Enregistrer
 						</Button>
 						{ organizer && (event.status === Pending || event.status === Cancelled) &&
-							<Button onClick={() => submit("schedule")}>{ event.status === Cancelled ? "Enregistrer et republier" : "Enregistrer et publier" }</Button> }
+							<Button disabled={!validPauses || !stages} onClick={() => submit("schedule")}>{ event.status === Cancelled ? "Enregistrer et republier" : "Enregistrer et publier" }</Button> }
 						{ organizer && event.status === Scheduled && <ButtonDanger disabled={dirty} onClick={() => submit("cancel")}>Annuler la sortie</ButtonDanger> }
-						{ organizer && event.status === Now && <Button disabled={dirty} onClick={() => submit("finish")}>Terminer la sortie</Button> }
+						{ organizer && event.status === Now && <Button disabled={dirty} onClick={() => submit("finish")}>Clôturer la sortie pour tous</Button> }
 						{ event.status !== Now && <ButtonDanger onClick={() => submit("delete")}>Supprimer</ButtonDanger> }
 					</div> }
 			</fieldset>

@@ -59,7 +59,7 @@ export async function browserScenario(origin, dir, account) {
     await fill(/textbox "Description"/, 'Départ à la gare')
     for (const action of [/button "Enregistrer et publier"/, /button "Annuler la sortie"/, /button "Enregistrer et republier"/]) {
       await click(action)
-      await cli('dialog-accept')
+      await click(/button "Confirmer (la publication|l’annulation)"/)
     }
     await find(/button "Annuler la sortie"/)
     await cli('reload')
