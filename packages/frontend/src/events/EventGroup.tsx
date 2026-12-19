@@ -41,10 +41,11 @@ interface Group {
 }
 
 export function EventGroup({
-	id, refresh,
+	id, refresh, onChange,
 }: {
 	id: number,
-	refresh: boolean
+	refresh: boolean,
+	onChange?: () => void
 }) {
 	const path = `/events/${id}/group`;
 	const [tick, setTick] = useState(0);
@@ -89,7 +90,7 @@ export function EventGroup({
 					replace: former?.id,
 				},
 			});
-			if (res.status===200) { toast.success("Groupe mis à jour"); } else { toast.error("Attribution impossible. Vérifiez la composition du groupe."); }
+			if (res.status===200) { toast.success("Groupe mis à jour"); onChange?.(); } else { toast.error("Attribution impossible. Vérifiez la capacité et les binômes du groupe."); }
 			setTarget(undefined);
 			setTick(t => t+1);
 		} catch { toast.error("Connexion interrompue. Actualisez avant de réessayer."); } finally { setBusy(false); }
