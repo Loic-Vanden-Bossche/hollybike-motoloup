@@ -14,6 +14,7 @@ import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/bloc/profile_images_bloc/profile_images_bloc.dart';
 import 'package:hollybike/profile/bloc/profile_journeys_bloc/profile_journeys_bloc.dart';
+import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/profile/widgets/profile_banner/profile_banner.dart';
 import 'package:hollybike/profile/widgets/profile_page/placeholder_profile_page.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
@@ -106,6 +107,9 @@ class _ProfilePageState extends State<ProfilePage> {
               onSettings: widget.onSettings,
             ),
           ),
+
+          if (widget.isMe)
+            SliverToBoxAdapter(child: RiderEntry(owner: widget.profile!.id)),
 
           // ── Pinned glass pill tab bar ────────────────────────────────
           PinnedTabHeader(
