@@ -2,6 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:dio/dio.dart';
+import 'package:hollybike/user_journey/debrief/ride_summary.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
 import 'package:hollybike/shared/http/downloader.dart';
@@ -28,6 +30,22 @@ class UserJourneyApi {
     );
 
     return PaginatedList.fromJson(response.data, UserJourney.fromJson);
+  }
+
+  Future<List<RideSummary>> debrief(int id) async {
+    final session = (await client.authPersistence?.currentSession)?.key;
+    final result = await client.dio.get<List>(
+      '/user-journeys/$id/debrief',
+      options: Options(receiveTimeout: const Duration(seconds: 12)),
+    );
+    if (session != (await client.authPersistence?.currentSession)?.key) {
+      throw StateError('Session modifiée');
+    }
+    final rows = result.data!.map((e) => RideSummary.read(e)).toList();
+    if (rows.isEmpty || rows.first.id != id) {
+      throw const FormatException('Trajet inconnu');
+    }
+    return rows;
   }
 
   Future<void> downloadUserJourneyFile(

@@ -4,6 +4,7 @@
 */
 import 'package:hollybike/user_journey/services/user_journey_api.dart';
 
+import '../debrief/ride_summary.dart';
 import '../../shared/types/paginated_list.dart';
 import '../type/user_journey.dart';
 
@@ -38,6 +39,8 @@ class UserJourneyRepository {
 
     return pageResult;
   }
+
+  Future<List<RideSummary>> debrief(int id) => userJourneyApi.debrief(id);
 
   Future<void> downloadUserJourneyFile(int userJourneyId, String fileName) {
     return userJourneyApi.downloadUserJourneyFile(userJourneyId, fileName);

@@ -17,7 +17,6 @@ import '../../../app/app_router.gr.dart';
 
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/maintenance/departure_maintenance.dart';
-import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 
 import '../../trip/trip.dart';
@@ -33,6 +32,7 @@ import '../../services/event/event_repository.dart';
 import '../../types/event_details.dart';
 import '../../types/event_status_state.dart';
 import '../../widgets/details/event_summary_card.dart';
+import '../../widgets/details/personal_journey.dart';
 import '../../widgets/details/event_details_scroll_wrapper.dart';
 import '../../widgets/details/event_join_button.dart';
 import '../../widgets/details/event_participations_preview.dart';
@@ -129,10 +129,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               if (finished) const SizedBox(height: RideSpacing.gap),
             ],
             if (finished && eventDetails.isParticipating)
-              _PersonalJourney(
-                details: eventDetails,
-                onPhotos: widget.onPhotos,
-              ),
+              PersonalJourney(details: eventDetails, onPhotos: widget.onPhotos),
             if (hasSummary) ...[
               if (!finished) const SizedBox(height: RideSpacing.gap),
               EventSummaryCard(
@@ -357,54 +354,6 @@ class EventGroupTab extends StatelessWidget {
       people: context.read<UserPositionsBloc>(),
       self: caller.userId,
       roster: roster,
-    );
-  }
-}
-
-class _PersonalJourney extends StatelessWidget {
-  final EventDetails details;
-  final VoidCallback onPhotos;
-  const _PersonalJourney({required this.details, required this.onPhotos});
-
-  @override
-  Widget build(BuildContext context) {
-    final caller = details.callerParticipation!;
-    final journeys = caller.stepJourneys
-        .map((s) => s.journey)
-        .nonNulls
-        .toList();
-    if (journeys.isEmpty && caller.journey != null) {
-      journeys.add(caller.journey!);
-    }
-    final meters = journeys.fold(0, (a, b) => a + (b.totalDistance ?? 0));
-    final km = (meters / 1000).toStringAsFixed(1).replaceFirst('.', ',');
-    return Padding(
-      padding: EdgeInsets.only(
-        top: details.canFinishRecording ? RideSpacing.gap : 0,
-        bottom: RideSpacing.gap,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (meters > 0)
-            TextButton.icon(
-              onPressed: () => RiderEntry.open(context, owner: caller.userId),
-              icon: const Icon(Icons.route_outlined),
-              label: Text(
-                'Mon carnet · $km km parcourus',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          FilledButton.icon(
-            icon: const Icon(Icons.photo_library_outlined),
-            onPressed: onPhotos,
-            label: const Text(
-              'Retrouver les souvenirs',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

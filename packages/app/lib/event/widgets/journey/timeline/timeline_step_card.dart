@@ -273,21 +273,16 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
         Divider(height: 1, color: scheme.onPrimary.withValues(alpha: .1)),
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-          title: const Text('Mon trajet'),
+          title: const Text('Mon trajet · Bilan moto'),
           subtitle: Text(
             '${journey.distanceLabel}  ·  ${journey.totalTimeLabel}',
           ),
           trailing: Icon(Icons.chevron_right_rounded, color: scheme.secondary),
-          onTap: () => showModalBottomSheet(
-            backgroundColor: Colors.transparent,
-            isScrollControlled: true,
-            context: context,
-            builder: (_) => UserJourneyModal(
-              journey: journey,
-              isCurrentEvent: true,
-              stepId: step.id,
-            ),
-          ),
+          onTap: () => UserJourneyModal(
+            journey: journey,
+            isCurrentEvent: true,
+            stepId: step.id,
+          ).show(context),
         ),
       ];
     }

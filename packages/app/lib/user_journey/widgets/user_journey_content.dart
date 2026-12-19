@@ -3,12 +3,11 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 import 'package:hollybike/user_journey/type/user_journey.dart';
 
+import '../debrief/ride_summary.dart';
 import 'user_journey_modal.dart';
 
 class UserJourneyContent extends StatelessWidget {
@@ -40,177 +39,114 @@ class UserJourneyContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final highlight = accentColor ?? scheme.secondary.withValues(alpha: 0.24);
 
-    return Stack(
-      children: [
-        Padding(
-          padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (showDate)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.onPrimary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: scheme.onPrimary.withValues(alpha: 0.10),
-                        ),
-                      ),
-                      child: Text(
-                        'Trajet du ${existingJourney.dateLabel}',
-                        style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.76),
-                          fontSize: 11,
-                          fontVariations: const [FontVariation.weight(600)],
-                        ),
-                      ),
-                    ),
-                  if (showDate) const Spacer(),
-                  if (onJourneySelected != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: highlight.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: highlight.withValues(alpha: 0.42),
-                        ),
-                      ),
-                      child: Text(
-                        'Choisir',
-                        style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.86),
-                          fontSize: 11,
-                          fontVariations: const [FontVariation.weight(650)],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              if (showDate || onJourneySelected != null)
-                const SizedBox(height: 8),
-              if (contextLabel != null) ...[
-                Text(
-                  contextLabel!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: scheme.onPrimary.withValues(alpha: 0.78),
-                    fontSize: 11.5,
-                    fontVariations: const [FontVariation.weight(620)],
+    return Material(
+      color: color,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        splashColor: (accentColor ?? scheme.secondary).withValues(alpha: .14),
+        highlightColor: scheme.onPrimary.withValues(alpha: .05),
+        onTap: onJourneySelected == null ? () => showDetails(context) : null,
+        onTapDown: onJourneySelected != null
+            ? (details) => showJourneyMenu(context, details)
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                if (showDate)
+                  Text(
+                    existingJourney.dateLabel,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ),
-                const SizedBox(height: 6),
+                if (onJourneySelected != null)
+                  Text('Choisir', style: TextStyle(color: scheme.secondary)),
               ],
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      existingJourney.distanceLabel,
-                      style: TextStyle(
-                        color: scheme.onPrimary,
-                        fontSize: 22,
-                        fontVariations: const [FontVariation.weight(760)],
-                        height: 1.0,
-                      ),
-                      softWrap: true,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.secondary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: scheme.secondary.withValues(alpha: 0.28),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 14,
-                          color: scheme.onPrimary.withValues(alpha: 0.78),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          existingJourney.totalTimeLabel,
-                          style: TextStyle(
-                            color: scheme.onPrimary.withValues(alpha: 0.86),
-                            fontSize: 11.5,
-                            fontVariations: const [FontVariation.weight(650)],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            ),
+            if (showDate || onJourneySelected != null)
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
+            if (contextLabel != null) ...[
+              Text(
+                contextLabel!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: scheme.onPrimary.withValues(alpha: 0.78),
+                  fontSize: 11.5,
+                  fontVariations: const [FontVariation.weight(620)],
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (existingJourney.totalDistance != null)
+                  Text(
+                    rideDistance(existingJourney.totalDistance!),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                if (existingJourney.totalTime != null)
+                  Text(
+                    rideTime(existingJourney.totalTime!),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (existingJourney.totalElevationGain != null)
                   _JourneyMetricPill(
                     icon: Icons.north_east_rounded,
                     label: 'D+',
-                    value:
-                        '${existingJourney.totalElevationGain?.round() ?? 0} m',
+                    value: '${existingJourney.totalElevationGain!.round()} m',
                   ),
+                if (existingJourney.maxElevation != null)
                   _JourneyMetricPill(
                     icon: Icons.terrain_rounded,
-                    label: 'Alt max',
-                    value: '${existingJourney.maxElevation?.round() ?? 0} m',
+                    label: 'Altitude max.',
+                    value: '${existingJourney.maxElevation!.round()} m',
                   ),
-                  _JourneyMetricPill(
-                    icon: Icons.speed_rounded,
-                    label: 'V max',
-                    value: existingJourney.maxSpeedLabel,
+              ],
+            ),
+            if (onJourneySelected == null) ...[
+              const SizedBox(height: 10),
+              Row(
+                spacing: 6,
+                children: [
+                  Icon(
+                    Icons.two_wheeler_rounded,
+                    size: 18,
+                    color: scheme.secondary,
                   ),
-                  _JourneyMetricPill(
-                    icon: Icons.gps_fixed_rounded,
-                    label: 'G max',
-                    value: existingJourney.maxGForceLabel,
+                  Expanded(
+                    child: Text(
+                      'Bilan moto et comparaison',
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(color: scheme.secondary),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: scheme.secondary,
                   ),
                 ],
               ),
             ],
-          ),
+          ],
         ),
-        Positioned.fill(
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              splashColor: scheme.onPrimary.withValues(alpha: 0.09),
-              highlightColor: scheme.onPrimary.withValues(alpha: 0.05),
-              onTap:
-                  onJourneySelected == null ? () => showDetails(context) : null,
-              onTapDown:
-                  onJourneySelected != null
-                      ? (details) => showJourneyMenu(context, details)
-                      : null,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -236,33 +172,13 @@ class UserJourneyContent extends StatelessWidget {
     }
   }
 
-  void showDetails(BuildContext context) {
-    showModalBottomSheet(
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      context: context,
-      builder: (_) {
-        final eventDetailsBloc = context.readOrNull<EventDetailsBloc>();
-
-        final modal = UserJourneyModal(
-          journey: existingJourney,
-          user: user,
-          isCurrentEvent: isCurrentEvent,
-          onDeleted: onDeleted,
-          stepId: eventStepId,
-        );
-
-        if (eventDetailsBloc == null) {
-          return modal;
-        }
-
-        return BlocProvider<EventDetailsBloc>.value(
-          value: eventDetailsBloc,
-          child: modal,
-        );
-      },
-    );
-  }
+  void showDetails(BuildContext context) => UserJourneyModal(
+    journey: existingJourney,
+    user: user,
+    isCurrentEvent: isCurrentEvent,
+    onDeleted: onDeleted,
+    stepId: eventStepId,
+  ).show(context);
 }
 
 class _JourneyMetricPill extends StatelessWidget {
@@ -291,26 +207,18 @@ class _JourneyMetricPill extends StatelessWidget {
         children: [
           Icon(icon, size: 13, color: scheme.secondary.withValues(alpha: 0.70)),
           const SizedBox(width: 4),
-          Text(
-            '$label $value',
-            style: TextStyle(
-              color: scheme.secondary.withValues(alpha: 0.85),
-              fontSize: 11,
-              fontVariations: const [FontVariation.weight(600)],
+          Flexible(
+            child: Text(
+              '$label $value',
+              style: TextStyle(
+                color: scheme.secondary.withValues(alpha: 0.85),
+                fontSize: 11,
+                fontVariations: const [FontVariation.weight(600)],
+              ),
             ),
           ),
         ],
       ),
     );
-  }
-}
-
-extension ReadOrNull on BuildContext {
-  T? readOrNull<T>() {
-    try {
-      return read<T>();
-    } on ProviderNotFoundException catch (_) {
-      return null;
-    }
   }
 }
