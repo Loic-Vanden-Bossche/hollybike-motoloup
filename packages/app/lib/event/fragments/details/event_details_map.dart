@@ -50,14 +50,20 @@ class EventDetailsMap extends StatefulWidget {
   State<EventDetailsMap> createState() => _EventDetailsMapState();
 }
 
-class _EventDetailsMapState extends State<EventDetailsMap> {
+class _EventDetailsMapState extends State<EventDetailsMap>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   int? _selectedStepId;
 
   @override
   void initState() {
     super.initState();
-    _selectedStepId = widget.journeySteps.any((s) => s.id == widget.focusedStepId)
-        ? widget.focusedStepId : _defaultSelectedStepId();
+    _selectedStepId =
+        widget.journeySteps.any((s) => s.id == widget.focusedStepId)
+        ? widget.focusedStepId
+        : _defaultSelectedStepId();
   }
 
   @override
@@ -107,6 +113,7 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return BlocBuilder<UserPositionsBloc, UserPositionsState>(
       builder: (context, posState) {
         final imagesState = context.watch<EventMapImagesBloc>().state;
@@ -115,8 +122,9 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
             imagesState.images.isNotEmpty;
 
         final selectedJourney = _selectedStep?.journey;
-        final visibleUserPositions =
-            _showLivePositions ? posState.userPositions : const [];
+        final visibleUserPositions = _showLivePositions
+            ? posState.userPositions
+            : const [];
 
         if (selectedJourney == null &&
             visibleUserPositions.isEmpty &&
@@ -138,7 +146,9 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
             hasScrollBody: false,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                RideSpacing.inset, 0, RideSpacing.inset,
+                RideSpacing.inset,
+                0,
+                RideSpacing.inset,
                 MediaQuery.paddingOf(context).bottom + RideSpacing.inset,
               ),
               child: Column(
@@ -198,20 +208,23 @@ class _EventDetailsMapState extends State<EventDetailsMap> {
               });
             },
             child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: RideSpacing.gap, vertical: RideSpacing.small),
+              padding: const EdgeInsets.symmetric(
+                horizontal: RideSpacing.gap,
+                vertical: RideSpacing.small,
+              ),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(100),
-                color:
-                    selected
-                        ? scheme.secondary.withValues(alpha: 0.18)
-                        : scheme.primaryContainer.withValues(alpha: 0.45),
+                color: selected
+                    ? scheme.secondary.withValues(alpha: 0.18)
+                    : scheme.primaryContainer.withValues(alpha: 0.45),
                 border: Border.all(
-                  color:
-                      selected
-                          ? scheme.secondary.withValues(alpha: 0.55)
-                          : scheme.onPrimary.withValues(alpha: 0.12),
+                  color: selected
+                      ? scheme.secondary.withValues(alpha: 0.55)
+                      : scheme.onPrimary.withValues(alpha: 0.12),
                   width: 1,
                 ),
               ),

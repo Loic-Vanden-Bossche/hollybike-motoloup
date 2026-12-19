@@ -22,6 +22,7 @@ const distance = (m) => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1).
 const send = (action) => console.info('live-ride:' + action);
 const ecoKey = 'hollybike.ride.eco';
 let ready = false, map, loaded = false, reduced, eco, group = false, sleeping = false;
+let schedule = [];
 let session, stage, people = [], me, pausePin, stationPin, pauseAt, next, scannedAt;
 let fuelKey, sharedRange, range, cachedOnly, fuelScan;
 let stations, prefs = { fuel: 'SP98', liters: 15, consumption: 5 }, gpsIssue, timer, mapIssue, animation, oldSpeed;
@@ -311,7 +312,11 @@ function stops(state) {
   }
   $('rest').disabled = session.moving || (!canPlan && pauseAt == null);
   $('fuel').disabled = session.moving;
-  if (pauseAt != null) stopRow('rest', 'Prochaine pause', 'Mon repère', state.onTrack ? pauseAt - m : null);
+  const planned = schedule.find(s => s.pause && s.meters > m - 30);
+  const fuelStop = schedule.find(s => s.kind === 'fuel' && s.meters > m - 30);
+  if (planned && (pauseAt == null || planned.meters < pauseAt))
+    stopRow('rest', 'Pause · ' + planned.pause + ' min', planned.name, state.onTrack ? Math.max(0, planned.meters - m) : null);
+  else if (pauseAt != null) stopRow('rest', 'Prochaine pause', 'Mon repère', state.onTrack ? pauseAt - m : null);
   else stopRow('rest', stage.more ? 'Prochaine pause' : 'Fin de l’étape', stage.end || 'Arrivée', state.remaining);
   range = state.onTrack ? FuelAssistant.range(prefs, fuelKey, m, sharedRange, Date.now()) : null;
   $('tank').hidden = !range;
@@ -356,7 +361,8 @@ function stops(state) {
       !range ? 'Aucune station sur le tracé' :
       cachedOnly ? 'Accès non vérifiés' :
       fuelScan?.pending ? 'Calcul des arrêts…' : 'Aucun arrêt vérifié';
-    stopRow('fuel', 'Ravitaillement · ' + fuel, message, null);
+    if (fuelStop && state.onTrack) stopRow('fuel', 'Station prévue', fuelStop.name, Math.max(0, fuelStop.meters - m));
+    else stopRow('fuel', 'Ravitaillement · ' + fuel, message, null);
   } else {
     const recent = Date.now() - next.rate.updated <= 604800000;
     const price = recent ? next.rate.price.toFixed(3).replace('.', ',') + ' €/L' : 'Prix ancien';
@@ -375,7 +381,7 @@ function update() {
   const [number, unit] = state.onTrack ? distance(state.remaining).split(' ') : ['–', 'km'];
   $('remaining').textContent = number;
   $('unit').textContent = ' ' + unit;
-  $('eta').textContent = state.arrived ? 'Arrivé' : state.eta == null ? '–:–' : clock.format(state.eta);
+  $('eta').textContent = state.arrived ? 'Arrivé' : state.eta == null ? '–:–' : clock.format(state.eta + schedule.reduce((ms, s) => ms + (s.meters > session.meters + 30 ? s.pause * 60000 : 0), 0));
   const percent = 100 * (session.meters ?? 0) / session.total;
   $('percent').textContent = state.onTrack ? Math.floor(percent) + ' %' : '– %';
   $('rail').firstElementChild.style.width = percent + '%';
@@ -450,6 +456,10 @@ function openRide(track, options) {
   stage = options.live;
   stage.day = options.day;
   session = new LiveMetrics.Session(track.points);
+  schedule = track.schedule || [];
+  if (stage.pauses?.length === schedule.length) {
+    schedule = schedule.map((stop, i) => ({...stop, pause: stage.pauses[i]}));
+  }
   fuelKey = FuelAssistant.scope(track.points, stage.stepId);
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('ride').classList.toggle('day', options.day);

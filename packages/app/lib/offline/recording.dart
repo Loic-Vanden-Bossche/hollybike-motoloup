@@ -7,7 +7,36 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'pack.dart';
 import 'tiles.dart';
+
+Future<Directory> recordingRoot(SessionKey session) async => Directory(
+  '${(await getApplicationSupportDirectory()).path}/offline-v1/${accountFolder(session)}',
+);
+
+Future<int> departureBike(SessionKey session, int owner) async {
+  final prefs = await FuelPreferences('fuel.${session.host}.$owner').read();
+  final signature = prefs['garage'];
+  if (signature is String) {
+    try {
+      final bike = jsonDecode(signature);
+      if (bike is List &&
+          bike.isNotEmpty &&
+          bike.first is int &&
+          bike.first > 0) {
+        return bike.first;
+      }
+    } on FormatException {
+      // Never substitute a different motorcycle on upload.
+    }
+  }
+  return 0;
+}
 
 /// No token or profile details in the journal. Only an explicit Finish makes a
 /// draft eligible for sync. A torn last line never invalidates previous fixes.
@@ -19,6 +48,29 @@ class Recording {
 
   int get event => meta['event'];
   int? get step => meta['step'];
+  bool get shared => meta['shared'] == true;
+  String get filename => file.uri.pathSegments.last;
+
+  // Pass only a basename to the background engine. Resolve it in the
+  // authenticated account's directory, never in another owner's storage.
+  Future<void> select(SessionKey key) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString('live.${accountFolder(key)}', filename)) {
+      throw const FileSystemException('Journal GPS indisponible');
+    }
+  }
+
+  static Future<Recording?> selected(SessionKey key, int event) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final name = prefs.getString('live.${accountFolder(key)}');
+    if (name == null || !RegExp(r'^gps-\d+\.open$').hasMatch(name)) return null;
+    final file = File('${(await recordingRoot(key)).path}/$name');
+    if (!await file.exists()) return null;
+    final log = await read(file);
+    return log.shared && log.event == event ? log : null;
+  }
+
   bool get pending => file.path.endsWith('.ready');
   String get name => meta['name'];
   String get body => jsonEncode({
@@ -26,6 +78,8 @@ class Recording {
     'event': event,
     'step': step,
     'points': fixes,
+    if (meta.containsKey('bike')) 'bike': meta['bike'],
+    if (shared) 'shared': true,
   });
 
   static Future<Recording> begin(
@@ -33,9 +87,22 @@ class Recording {
     int owner,
     int event,
     int? step,
-    String name,
-  ) async {
-    final meta = {'owner': owner, 'event': event, 'step': step, 'name': name};
+    String name, {
+    int? bike,
+    bool shared = false,
+    int? route,
+    int? revision,
+  }) async {
+    final meta = {
+      'owner': owner,
+      'event': event,
+      'step': step,
+      'name': name,
+      'bike': ?bike,
+      if (shared) 'shared': true,
+      'route': ?route,
+      'revision': ?revision,
+    };
     final file = File(
       '${root.path}/gps-${DateTime.now().microsecondsSinceEpoch}.open',
     );
@@ -43,7 +110,7 @@ class Recording {
     return Recording(file, meta, []);
   }
 
-  static Future<Recording> read(File file) async {
+  static Future<Recording> read(File file, {bool repair = true}) async {
     final raw = await file.readAsString();
     final last = raw.lastIndexOf('\n');
     if (last < 0) throw const FormatException();
@@ -51,7 +118,7 @@ class Recording {
     final fixes = [
       for (final line in lines.skip(1)) (jsonDecode(line) as List).cast<int>(),
     ];
-    if (last < raw.length - 1) {
+    if (repair && last < raw.length - 1) {
       if (file.path.endsWith('.ready')) throw const FormatException();
       final handle = await file.open(mode: FileMode.append);
       try {

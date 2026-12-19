@@ -14,7 +14,12 @@ import 'package:hollybike/event/widgets/journey/timeline/journey_timeline.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 
 import '../../../app/app_router.gr.dart';
-import '../../../journey/film/film_screen.dart';
+
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/profile/rider/rider_screen.dart';
+import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
+
+import '../../group/ride_group.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
@@ -32,6 +37,7 @@ import '../../widgets/details/status/event_status_feed.dart';
 class EventDetailsInfos extends StatefulWidget {
   final EventDetails eventDetails;
   final VoidCallback onPhotos;
+  final VoidCallback? onGroup;
   final void Function(int stepId) onViewOnMap;
 
   const EventDetailsInfos({
@@ -39,6 +45,7 @@ class EventDetailsInfos extends StatefulWidget {
     required this.eventDetails,
     required this.onViewOnMap,
     required this.onPhotos,
+    this.onGroup,
   });
 
   @override
@@ -91,10 +98,8 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
       ],
     ];
     // Give the itinerary shortcut room to clear the last summary row
-    // under the pinned tabs, even without the organizer's floating button.
-    final bottom =
-        eventDetails.isOrganizer ||
-            (hasSummary && eventDetails.journeySteps.isNotEmpty)
+    // under the pinned tabs.
+    final bottom = hasSummary && eventDetails.journeySteps.isNotEmpty
         ? RideSpacing.fabClearance
         : RideSpacing.section;
     return EventDetailsTabScrollWrapper(
@@ -111,12 +116,11 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             EventStatusFeed(eventDetails: eventDetails),
-            if (finished && eventDetails.isParticipating) ...[
-              if (eventDetails.canFinishRecording)
-                const SizedBox(height: RideSpacing.gap),
-              RideFilmLink(event: event.id),
-              const SizedBox(height: RideSpacing.gap),
-            ],
+            if (finished && eventDetails.isParticipating)
+              _PersonalJourney(
+                details: eventDetails,
+                onPhotos: widget.onPhotos,
+              ),
             if (hasSummary) ...[
               if (!finished) const SizedBox(height: RideSpacing.gap),
               EventSummaryCard(
@@ -136,18 +140,6 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               _sectionLabel(context, 'PARTICIPANTS'),
               const SizedBox(height: RideSpacing.gap),
               _participants(context),
-              if (event.status != EventStatusState.canceled &&
-                  eventDetails.callerParticipation != null) ...[
-                const SizedBox(height: RideSpacing.gap),
-                RideGroupLink(
-                  eventId: event.id,
-                  self: eventDetails.callerParticipation!.userId,
-                  live: event.status == EventStatusState.now,
-                ),
-                if (event.status == EventStatusState.scheduled ||
-                    event.status == EventStatusState.now)
-                  OfflineLink(event: event.id),
-              ],
             ],
             if (!finished) ...about,
 
@@ -172,6 +164,10 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               ),
             ],
 
+            if (eventDetails.isParticipating &&
+                (event.status == EventStatusState.now ||
+                    event.status == EventStatusState.scheduled))
+              OfflineLink(event: event.id, details: eventDetails),
             if (finished) ...about,
 
             // ── MÉTÉO ────────────────────────────────────────────
@@ -197,13 +193,19 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
     );
   }
 
-  void _showParticipants() => context.router.push(
-    EventParticipationsRoute(
-      eventDetails: eventDetails,
-      participationPreview: eventDetails.previewParticipants,
-      eventDetailsBloc: context.read<EventDetailsBloc>(),
-    ),
-  );
+  void _showParticipants() {
+    if (widget.onGroup != null) {
+      widget.onGroup!();
+      return;
+    }
+    context.router.push(
+      EventParticipationsRoute(
+        eventDetails: eventDetails,
+        participationPreview: eventDetails.previewParticipants,
+        eventDetailsBloc: context.read<EventDetailsBloc>(),
+      ),
+    );
+  }
 
   Widget _participants(BuildContext context) {
     final preview = EventParticipationsPreview(
@@ -279,5 +281,93 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
 
   void _onJoin(BuildContext context) {
     context.read<EventDetailsBloc>().add(JoinEvent());
+  }
+}
+
+class EventGroupTab extends StatelessWidget {
+  final EventDetails details;
+  const EventGroupTab({super.key, required this.details});
+
+  @override
+  Widget build(BuildContext context) {
+    final event = details.event;
+    final roster = EventParticipationsPreview(
+      event: event,
+      previewParticipants: details.previewParticipants,
+      previewParticipantsCount: details.previewParticipantsCount,
+      onTap: () => context.router.push(
+        EventParticipationsRoute(
+          eventDetails: details,
+          participationPreview: details.previewParticipants,
+          eventDetailsBloc: context.read<EventDetailsBloc>(),
+        ),
+      ),
+    );
+    final caller = details.callerParticipation;
+    if (caller == null ||
+        event.status == EventStatusState.canceled ||
+        event.status == EventStatusState.finished) {
+      return EventDetailsTabScrollWrapper(
+        scrollViewKey: 'group_${event.id}',
+        child: Padding(
+          padding: const EdgeInsets.all(RideSpacing.inset),
+          child: roster,
+        ),
+      );
+    }
+    return RideGroupScreen(
+      api: RideGroupApi(context.read<DioClient>(), event.id),
+      people: context.read<UserPositionsBloc>(),
+      self: caller.userId,
+      roster: roster,
+    );
+  }
+}
+
+class _PersonalJourney extends StatelessWidget {
+  final EventDetails details;
+  final VoidCallback onPhotos;
+  const _PersonalJourney({required this.details, required this.onPhotos});
+
+  @override
+  Widget build(BuildContext context) {
+    final caller = details.callerParticipation!;
+    final journeys = caller.stepJourneys
+        .map((s) => s.journey)
+        .nonNulls
+        .toList();
+    if (journeys.isEmpty && caller.journey != null) {
+      journeys.add(caller.journey!);
+    }
+    final meters = journeys.fold(0, (a, b) => a + (b.totalDistance ?? 0));
+    final km = (meters / 1000).toStringAsFixed(1).replaceFirst('.', ',');
+    return Padding(
+      padding: EdgeInsets.only(
+        top: details.canFinishRecording ? RideSpacing.gap : 0,
+        bottom: RideSpacing.gap,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (meters > 0)
+            TextButton.icon(
+              onPressed: () => RiderEntry.open(context, owner: caller.userId),
+              icon: const Icon(Icons.route_outlined),
+              label: Text(
+                'Mon carnet · $km km parcourus',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          FilledButton.icon(
+            icon: const Icon(Icons.photo_library_outlined),
+            onPressed: onPhotos,
+            label: const Text(
+              'Retrouver les souvenirs',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

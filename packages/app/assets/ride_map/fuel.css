@@ -886,7 +886,7 @@ input[type='checkbox']:checked:before {
 .proposal .fine { margin-top: 8px; line-height: 1.45; font-size: 12px }
 .proposal .benefit { color: var(--mint) }
 #see-route { width: 100%; background: #ff9959; border-radius: 15px; color: #0c202a }
-#see-route[hidden], #group-options[hidden] { display: none }
+#pick[hidden], #see-route[hidden], #group-options[hidden] { display: none }
 @media (orientation: portrait) and (max-width:849px) {
   #sheet { height: min(56dvh, 492px) }
 }

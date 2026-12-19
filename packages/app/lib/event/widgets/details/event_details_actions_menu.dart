@@ -16,7 +16,15 @@ import '../../services/event/event_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
 
-enum EventDetailsAction { leave, delete, cancel, finish, uploadImage, report }
+enum EventDetailsAction {
+  edit,
+  leave,
+  delete,
+  cancel,
+  finish,
+  uploadImage,
+  report,
+}
 
 class EventDetailsActionsMenu extends StatelessWidget {
   final int eventId;
@@ -25,6 +33,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
   final bool isJoined;
   final bool isOrganizer;
   final bool hasImage;
+  final VoidCallback onEdit;
 
   const EventDetailsActionsMenu({
     super.key,
@@ -34,6 +43,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
     required this.isJoined,
     required this.isOrganizer,
     required this.hasImage,
+    required this.onEdit,
   });
 
   @override
@@ -43,7 +53,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
     if (actions.isEmpty) return const SizedBox();
 
     return GlassPopupMenuButton<EventDetailsAction>(
-      tooltip: 'Actions de l’événement',
+      tooltip: isOrganizer || isOwner ? 'Organiser' : 'Actions de l’événement',
       padding: const EdgeInsets.all(14),
       icon: Icon(
         Icons.more_vert_rounded,
@@ -58,6 +68,15 @@ class EventDetailsActionsMenu extends StatelessWidget {
   List<PopupMenuItem<EventDetailsAction>> _buildActions(BuildContext context) {
     final actions = <PopupMenuItem<EventDetailsAction>>[];
 
+    if (isOrganizer) {
+      actions.add(
+        glassPopupMenuItem(
+          value: EventDetailsAction.edit,
+          icon: Icons.edit_rounded,
+          label: 'Modifier la sortie',
+        ),
+      );
+    }
     if (isJoined && !isOwner) {
       actions.add(
         glassPopupMenuItem(
@@ -93,7 +112,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
         glassPopupMenuItem(
           value: EventDetailsAction.finish,
           icon: Icons.flag,
-          label: "Terminer l'événement",
+          label: "Clôturer la sortie pour tous",
         ),
       );
     }
@@ -119,6 +138,9 @@ class EventDetailsActionsMenu extends StatelessWidget {
 
   void _onSelected(BuildContext context, EventDetailsAction value) {
     switch (value) {
+      case EventDetailsAction.edit:
+        onEdit();
+        break;
       case EventDetailsAction.leave:
         _onLeave(context);
         break;
@@ -158,7 +180,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
     if (!context.mounted) return;
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: "Terminer l'événement",
+      title: "Clôturer la sortie pour tous",
       message: open > 0
           ? "$open enregistrement(s) encore ouvert(s). Terminer tout de même la sortie ?"
           : "Terminer cette sortie ?",

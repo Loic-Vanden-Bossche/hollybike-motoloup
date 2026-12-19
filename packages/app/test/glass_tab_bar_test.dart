@@ -1,8 +1,61 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets(
+    'Les quatre onglets restent lisibles à 320 px avec texte à 200 %',
+    (tester) async {
+      final tabs = TabController(length: 4, vsync: tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 720),
+                textScaler: TextScaler.linear(2),
+              ),
+              child: SizedBox(
+                width: 288,
+                child: GlassTabBar(
+                  controller: tabs,
+                  compactIndex: 0,
+                  showCompactLabels: true,
+                  margin: EdgeInsets.zero,
+                  items: const [
+                    GlassTabItem(icon: Icons.info, label: 'Aperçu'),
+                    GlassTabItem(icon: Icons.explore, label: 'Carte'),
+                    GlassTabItem(icon: Icons.groups, label: 'Groupe'),
+                    GlassTabItem(
+                      icon: Icons.photo,
+                      label: 'Souvenirs',
+                      shortLabel: 'Album',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final (index, label) in [
+        'Aperçu',
+        'Carte',
+        'Groupe',
+        'Album',
+      ].indexed) {
+        tabs.animateTo(index);
+        await tester.pumpAndSettle();
+        final text = tester.renderObject<RenderParagraph>(find.text(label));
+        expect(text.didExceedMaxLines, isFalse, reason: label);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox());
+      tabs.dispose();
+    },
+  );
+
   for (final (width, count) in [(320.0, 4), (390.0, 3), (720.0, 4)]) {
     testWidgets('Pills share remaining space at $width', (tester) async {
       final controller = TabController(length: count, vsync: tester);

@@ -9,6 +9,7 @@ import 'package:hollybike/journey/widgets/journey_image.dart';
 import 'package:hollybike/journey/widgets/journey_location.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 
+import '../../types/event_details.dart';
 import '../../../journey/roadbook/roadbook_screen.dart';
 import '../../../journey/type/minimal_journey.dart';
 import 'journey_stats.dart';
@@ -17,12 +18,14 @@ class JourneyModal extends StatelessWidget {
   final void Function(int stepId) onViewOnMap;
   final MinimalJourney journey;
   final int stepId;
+  final EventDetails? details;
 
   const JourneyModal({
     super.key,
     required this.journey,
     required this.onViewOnMap,
     required this.stepId,
+    this.details,
   });
 
   @override
@@ -63,7 +66,12 @@ class JourneyModal extends StatelessWidget {
 
             JourneyStats(journey: journey),
             if (journey.file case final url?)
-              PublishedRoadbook(key: ValueKey(url), url: url),
+              PublishedRoadbook(
+                key: ValueKey((url, details?.event.updatedAt)),
+                url: url,
+                details: details,
+                stepId: stepId,
+              ),
             const SizedBox(height: 4),
           ],
         ),

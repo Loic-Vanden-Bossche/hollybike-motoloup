@@ -3,6 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loic Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/event/types/event.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_form.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
@@ -10,6 +12,36 @@ import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 import 'event_discard_changes_dialog.dart';
 
 class EventFormModal extends StatefulWidget {
+  static void edit(
+    BuildContext context,
+    Event event,
+    Future<bool> Function(EventFormData) onEdit,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      enableDrag: false,
+      isDismissible: false,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext context) {
+        return EventFormModal(
+          canEditDates: event.status != EventStatusState.now,
+          enforceNoPastDates:
+              event.status == EventStatusState.finished ||
+              event.status == EventStatusState.canceled,
+          initialData: EventFormData(
+            name: event.name,
+            description: event.description,
+            startDate: event.startDate,
+            endDate: event.endDate,
+          ),
+          onSubmit: onEdit,
+          submitButtonText: 'Sauvegarder',
+        );
+      },
+    );
+  }
+
   final Future<bool> Function(EventFormData) onSubmit;
   final String submitButtonText;
   final EventFormData? initialData;

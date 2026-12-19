@@ -9,6 +9,11 @@ import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/map_surface.dart';
 import 'package:material_ui/material_ui.dart';
 
+class PhotoReplaySettings extends RouteSettings {
+  final int imageId;
+  const PhotoReplaySettings(this.imageId);
+}
+
 @RoutePage()
 class UserJourneyMapScreen extends StatefulWidget {
   final String fileUrl;
@@ -58,7 +63,13 @@ class _UserJourneyMapScreenState extends State<UserJourneyMapScreen> {
                   eventId: widget.eventId,
                   stepId: widget.stepId,
                   journeyId: widget.journeyId,
-                  onReady: () => setState(() => _mapLoading = false),
+                  onReady: () {
+                    setState(() => _mapLoading = false);
+                    final settings = ModalRoute.settingsOf(context);
+                    if (settings is PhotoReplaySettings) {
+                      _ride.currentState?.replayPhoto(settings.imageId);
+                    }
+                  },
                   onFallback: () => setState(() {
                     _viewerOpen = false;
                     _mapLoading = false;

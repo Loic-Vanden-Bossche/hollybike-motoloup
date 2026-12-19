@@ -4,6 +4,8 @@
 */
 import 'dart:async';
 
+import '../../screens/event_details_screen.dart' show EventDetailsTab;
+
 import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
@@ -27,6 +29,11 @@ import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 
 import 'event_map_controls.dart';
+import '../../types/event_details.dart';
+import '../../types/event_status_state.dart';
+import '../../group/ride_group_screen.dart';
+
+import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 
 class JourneyMap extends StatefulWidget {
   final TabController tabController;
@@ -67,6 +74,42 @@ class _JourneyMapState extends State<JourneyMap> {
 
   bool? _day;
 
+  void _tools(EventDetails details, bool group, bool weather) {
+    final positions = group ? context.read<UserPositionsBloc>() : null;
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                details.event.name,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (group)
+                BlocProvider.value(
+                  value: positions!,
+                  child: RideGroupLink(
+                    eventId: widget.eventId,
+                    self: details.callerParticipation!.userId,
+                    live: details.event.status == EventStatusState.now,
+                  ),
+                ),
+              if (weather) WeatherForecastCard(eventDetails: details),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _preloadFuel() async {
     if (!widget.showLivePositions) return;
     final raw = await _ride.currentState?.preparedTrack;
@@ -88,6 +131,12 @@ class _JourneyMapState extends State<JourneyMap> {
     final file = widget.journey?.file;
     final details = context.watch<EventDetailsBloc>().state.eventDetails;
     final live = details == null ? null : RideStage.current(details);
+    final open =
+        details != null &&
+        (details.event.status == EventStatusState.now ||
+            details.event.status == EventStatusState.scheduled);
+    final group = open && details.isParticipating;
+    final weather = open && WeatherForecastCard.canShow(details);
     final title =
         widget.title ?? widget.journey?.readablePartialLocation ?? 'Itinéraire';
     final state = context.watch<EventMapImagesBloc>().state;
@@ -128,6 +177,9 @@ class _JourneyMapState extends State<JourneyMap> {
           Positioned.fill(
             child: EventMapControls(
               images: images,
+              onTools: details != null && (weather || group)
+                  ? () => _tools(details, group, weather)
+                  : null,
               isMapFullscreen: widget.isMapFullscreen,
               onRequestFullscreen: widget.onRequestFullscreen,
               onSelectPhoto: _selectPhoto,
@@ -175,7 +227,7 @@ class _JourneyMapState extends State<JourneyMap> {
   Widget build(BuildContext context) {
     return MapSurface(
       transition: widget.tabController.animation,
-      target: widget.tabController.length - 1.0,
+      target: EventDetailsTab.map.index.toDouble(),
       loading: _mapLoading,
       child: Listener(
         onPointerDown: (_) {

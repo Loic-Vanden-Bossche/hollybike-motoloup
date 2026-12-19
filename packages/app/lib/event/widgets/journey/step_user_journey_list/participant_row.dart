@@ -82,7 +82,7 @@ class ParticipantRow extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: FilledButton.tonal(
             onPressed: () => onTerminateStep?.call(stepJourney.stepId),
-            child: const Text('Terminer le parcours'),
+            child: const Text('Terminer mon trajet'),
           ),
         );
       }

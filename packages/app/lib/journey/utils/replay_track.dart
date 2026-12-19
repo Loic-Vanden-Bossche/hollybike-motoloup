@@ -184,10 +184,120 @@ String prepareReplay(String raw) {
   final count = math.min(limit, points.length);
   int index(int i) => (i * (points.length - 1) / (count - 1)).round();
   final times = _times(properties, coords.length);
+  final schedule = _schedule(properties['roadbook'], indices, points);
   return jsonEncode({
+    'schedule': ?schedule,
     'points': List.generate(count, (i) => points[index(i)]),
     'metrics': metrics,
     if (times != null)
       'times': List.generate(count, (i) => times[indices[index(i)]]),
   });
+}
+
+/// Seconds relative to departure. The event, not the editor's draft start,
+/// anchors every stage. Ignore malformed metadata without losing a valid GPX.
+List<Map<String, dynamic>>? _schedule(
+  dynamic book,
+  List<int> indices,
+  List<List<double>> points,
+) {
+  if (book is! Map || book['version'] != 1 || book['doc'] is! Map) return null;
+  final stops = book['doc']['stops'], legs = book['sections'];
+  if (stops is! List ||
+      stops.length < 2 ||
+      stops.length > 24 ||
+      legs is! List ||
+      legs.length != stops.length - 1) {
+    return null;
+  }
+  final result = <Map<String, dynamic>>[];
+  var seconds = 0.0, index = 0;
+  for (var i = 0; i < stops.length; i++) {
+    final s = stops[i];
+    if (s is! Map ||
+        s['name'] is! String ||
+        s['name'].length > 80 ||
+        s['pause'] is! int ||
+        s['pause'] < 0 ||
+        s['pause'] > 360 ||
+        !const {'pause', 'view', 'food', 'fuel', 'via'}.contains(s['kind'])) {
+      return null;
+    }
+    if (i > 0) {
+      final leg = legs[i - 1];
+      if (leg is! Map ||
+          leg['end'] is! int ||
+          leg['end'] <= indices[index] ||
+          leg['seconds'] is! num ||
+          leg['seconds'] <= 0 ||
+          leg['seconds'] > 86400) {
+        return null;
+      }
+      while (index < indices.length && indices[index] < leg['end']) {
+        index++;
+      }
+      if (index == indices.length || indices[index] != leg['end']) return null;
+      seconds += leg['seconds'];
+    }
+    final pause = s['pause'] as int;
+    result.add({
+      'name': s['name'],
+      'kind': s['kind'],
+      'meters': points[index][2],
+      'pause': pause,
+      'arrival': seconds.round(),
+      'departure': seconds.round() + pause * 60,
+    });
+    seconds += pause * 60;
+  }
+  return index == points.length - 1 ? result : null;
+}
+
+int stageSeconds(Map track) {
+  final schedule = track['schedule'] as List?;
+  if (schedule != null) return schedule.last['departure'];
+  final meters = track['points'].last[2] as num;
+  final times = track['times'] as List?;
+  if (times != null) {
+    final seconds = (times.last - times.first) / 1000;
+    final speed = meters * 3.6 / seconds;
+    if (speed >= 4 && speed <= 140) return seconds.round();
+  }
+  return math.max(60, (meters * 3.6 / 50).round());
+}
+
+double scheduleTime(List schedule, double meters) {
+  for (var i = 1; i < schedule.length; i++) {
+    final a = schedule[i - 1], b = schedule[i];
+    if (meters == a['meters']) return a['arrival'].toDouble();
+    if (meters <= b['meters']) {
+      final f = (meters - a['meters']) / (b['meters'] - a['meters']);
+      return a['departure'] + f * (b['arrival'] - a['departure']);
+    }
+  }
+  return schedule.last['arrival'].toDouble();
+}
+
+/// Keep the public shape immutable when the organizer edits this event's stops.
+List? stageSchedule(List? source, List<int>? pauses) {
+  if (source == null ||
+      pauses == null ||
+      pauses.length != source.length ||
+      pauses.any((m) => m < 0 || m > 360)) {
+    return source;
+  }
+  var shift = 0;
+  return [
+    for (final (i, stop) in source.indexed)
+      (() {
+        final arrival = (stop['arrival'] as int) + shift;
+        shift += (pauses[i] - (stop['pause'] as int)) * 60;
+        return {
+          ...stop as Map<String, dynamic>,
+          'arrival': arrival,
+          'pause': pauses[i],
+          'departure': arrival + pauses[i] * 60,
+        };
+      })(),
+  ];
 }

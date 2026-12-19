@@ -27,6 +27,20 @@ class FuelButton extends StatelessWidget {
   final String? title;
   final int? stepId;
 
+  static Future<Map<String, dynamic>?> choose(
+    BuildContext context,
+    List points,
+  ) => Navigator.of(context).push(
+    MaterialPageRoute<Map<String, dynamic>>(
+      builder: (_) => _FuelMap(
+        title: 'Arrêt carburant',
+        picker: true,
+        track: Future.value(jsonEncode({'points': points})),
+        along: true,
+      ),
+    ),
+  );
+
   static Future<void> open(
     BuildContext context, {
     Future<String?>? track,
@@ -75,9 +89,11 @@ class _FuelMap extends StatefulWidget {
     this.track,
     this.fileUrl,
     this.stepId,
+    this.picker = false,
     required this.along,
   });
   final bool along;
+  final bool picker;
   final String? title;
   final int? stepId;
   final Future<String?>? track;
@@ -142,7 +158,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (!_ready || _failed) return;
-    if (_foreground) {
+    if (_foreground && !widget.picker) {
       _locate();
     } else {
       _stopLocation();
@@ -243,6 +259,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
       'reduced': MediaQuery.disableAnimationsOf(context),
       'preferences': prefs,
       'along': widget.along,
+      'picker': widget.picker,
       'stepId': widget.stepId,
     });
     final ok = await controller.evaluateJavascript(
@@ -251,7 +268,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
     if (ok != true) return _fail();
     _timer?.cancel();
     _ready = true;
-    if (_foreground) unawaited(_locate(ask: true));
+    if (_foreground && !widget.picker) unawaited(_locate(ask: true));
   }
 
   Future<dynamic> _handle(JavaScriptHandlerFunctionData data) async {
@@ -315,6 +332,21 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
           return null;
         }
         return _repository.route(Map<String, dynamic>.from(value));
+      case 'pick':
+        if (!widget.picker ||
+            !_foreground ||
+            value is! Map ||
+            value['name'] is! String ||
+            value['name'].length > 80) {
+          return false;
+        }
+        final point = _stations[value['id']];
+        if (point == null || ModalRoute.isCurrentOf(context) != true) {
+          return false;
+        }
+        Navigator.of(context)
+            .pop(<String, dynamic>{'point': point, 'name': value['name']});
+        return true;
       case 'navigate':
         if (value is! Map || !_foreground) return false;
         final point = _stations[value['id']];

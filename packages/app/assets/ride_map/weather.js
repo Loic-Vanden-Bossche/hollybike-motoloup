@@ -206,7 +206,7 @@ function move(value, chosen) {
   }
   $('role').textContent=index===0?'Départ':index===rows.length-1?'Arrivée':'Passage';
   $('km').textContent=km(row.stop.meters);
-  $('place').textContent=row.stop.name || 'Point '+(index+1);
+  $('place').textContent=(row.stop.name || 'Point '+(index+1)) + (row.stop.pause ? ' · Pause '+row.stop.pause+' min' : '');
   $('degrees').textContent=degrees(row.temp);
   $('summary').textContent=row.description+' · '+datedTime(row.time);
   $('sky').innerHTML=sky(row.icon);

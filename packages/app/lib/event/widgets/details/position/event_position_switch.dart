@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
@@ -147,14 +148,24 @@ class EventPositionSwitch extends StatelessWidget {
           'de votre association pour enregistrer votre trajet et le partager '
           'en direct avec les participants de cet événement, même lorsque '
           'l’application est en arrière-plan ou l’écran éteint. '
-          'Vous pouvez arrêter le partage ici à tout moment.',
+          'Le trajet reste sur ce téléphone jusqu’à sa synchronisation. '
+          'Vous pouvez arrêter le partage à tout moment.',
       confirmLabel: 'Partager',
     );
     if (accepted == true && context.mounted) {
+      final library = context.read<OfflineLibrary?>();
       context.read<MyPositionBloc>().add(
         EnableSendPosition(
           eventId: eventDetails.event.id,
           eventName: eventDetails.event.name,
+          prepare: library == null
+              ? null
+              : (key) async {
+                  if (library.session != key) {
+                    throw StateError('Compte modifié');
+                  }
+                  await library.prepareLive(eventDetails);
+                },
         ),
       );
     }

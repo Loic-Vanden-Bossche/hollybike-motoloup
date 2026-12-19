@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
@@ -37,7 +38,7 @@ class EventFinishedStatus extends StatelessWidget {
       message:
           'Terminé ${formatPastTime(eventDetails.event.endDate ?? eventDetails.event.startDate.add(const Duration(hours: 4)))}',
       loading: isLoading,
-      actionText: 'Terminer le parcours',
+      actionText: 'Terminer mon trajet',
       onAction: _getOnAction(context),
     );
   }
@@ -46,14 +47,21 @@ class EventFinishedStatus extends StatelessWidget {
     return () async {
       final confirmed = await showGlassConfirmationDialog(
         context: context,
-        title: "Terminer le parcours",
-        message:
-            "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
+        title: "Terminer mon trajet",
+        message: "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
         cancelLabel: "Annuler",
         confirmLabel: "Terminer",
       );
 
       if (confirmed == true && context.mounted) {
+        if (await finishJournal(
+              context,
+              eventDetails.event.id,
+              currentStepId,
+            ) ||
+            !context.mounted) {
+          return;
+        }
         context.read<EventDetailsBloc>().add(
           TerminateUserJourney(stepId: currentStepId),
         );

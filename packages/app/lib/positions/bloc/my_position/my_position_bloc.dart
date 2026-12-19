@@ -31,6 +31,16 @@ class MyPositionBloc extends Bloc<MyPositionEvent, MyPositionState> {
     on<SubscribeToMyPositionUpdates>(_onSubscribeToPositionUpdates);
     on<EnableSendPosition>(_onListenAndSendUserPosition);
     on<DisableSendPositions>(_onDisableSendPositions);
+    locationFacade.onFailure = () => add(TrackingFailed());
+    on<TrackingFailed>((event, emit) {
+      _trackedEventId = null;
+      emit(
+        MyPositionFailure(
+          state.copyWith(isRunning: false, status: MyPositionStatus.error),
+          'GPS interrompu. Vérifiez le stockage et reprenez le trajet.',
+        ),
+      );
+    });
   }
 
   Future<void> _onSubscribeToPositionUpdates(
@@ -46,8 +56,8 @@ class MyPositionBloc extends Bloc<MyPositionEvent, MyPositionState> {
       MyPositionInitialized(state.copyWith(isRunning: false, eventId: null)),
     );
 
-    final isRunning =
-        await locationFacade.backgroundService.isTrackingRunning();
+    final isRunning = await locationFacade.backgroundService
+        .isTrackingRunning();
 
     emit(
       MyPositionInitialized(
@@ -79,17 +89,23 @@ class MyPositionBloc extends Bloc<MyPositionEvent, MyPositionState> {
   ) async {
     emit(MyPositionLoading(state));
 
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('tracking_event_id', event.eventId);
-    _trackedEventId = event.eventId;
-
     if (state.isRunning) {
       await locationFacade.stop();
     }
 
     try {
       final session = await authPersistence.currentSession;
-      await locationFacade.start(event.eventId, session!);
+      await locationFacade.start(
+        event.eventId,
+        session!,
+        beforeStart: () async {
+          await event.prepare?.call(session.key);
+          if ((await authPersistence.currentSession)?.key != session.key) {
+            throw StateError('Compte modifié');
+          }
+        },
+      );
+      _trackedEventId = event.eventId;
     } catch (e) {
       emit(
         MyPositionFailure(
@@ -143,6 +159,7 @@ class MyPositionBloc extends Bloc<MyPositionEvent, MyPositionState> {
   @override
   Future<void> close() async {
     await _positionSubscription?.cancel();
+    locationFacade.onFailure = null;
     await locationFacade.dispose();
     return super.close();
   }

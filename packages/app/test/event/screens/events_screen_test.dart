@@ -447,7 +447,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Recherche'));
       await _finishTransition(tester);
       expect(find.byType(SearchScreen), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Événements'));
+      await tester.tap(find.bySemanticsLabel('Sorties'));
       await _finishTransition(tester);
       final restored = tester
           .widget<TabBarView>(find.byType(TabBarView))

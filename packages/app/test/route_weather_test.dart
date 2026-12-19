@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
@@ -46,6 +47,80 @@ const line = {
 };
 
 void main() {
+  test('roadbook pauses survive rescheduling, including later stages', () {
+    final geo = {
+      'type': 'Feature',
+      'properties': {
+        'roadbook': {
+          'version': 1,
+          'doc': {
+            'start': 0,
+            'stops': [
+              for (final name in ['Chambéry', 'Granier', 'Grenoble'])
+                {
+                  'kind': 'pause',
+                  'name': name,
+                  'pause': name == 'Granier' ? 20 : 0,
+                },
+            ],
+          },
+          'sections': [
+            {'end': 1, 'seconds': 600},
+            {'end': 2, 'seconds': 900},
+          ],
+        },
+      },
+      'geometry': {
+        'type': 'LineString',
+        'coordinates': [
+          [5.9, 45.6],
+          [5.9, 45.7],
+          [5.9, 45.8],
+        ],
+      },
+    };
+    final track =
+        jsonDecode(prepareReplay(jsonEncode(geo))) as Map<String, dynamic>;
+    final d = event(minutes: 120, count: 2);
+    final plan = RouteWeather.timetable(d, [track, track]);
+    final later = RouteWeather.timetable(
+      d.copyWith(
+        event: d.event.copyWith(
+          startDate: date.add(const Duration(minutes: 30)),
+        ),
+      ),
+      [track, track],
+    );
+    expect(later['start'] - plan['start'], 1800);
+    expect(later['duration'], 5400);
+    expect(later['stops'], plan['stops']);
+    final passes = (plan['stops'] as List).where((s) => s['name'] == 'Granier');
+    expect(passes.map((s) => s['seconds']), [600, 3300]);
+    expect(passes.first['pause'], 20);
+    final changed = d.copyWith(
+      journeySteps: d.journeySteps
+          .map(
+            (step) => EventJourneyStep.fromJson({
+              ...step.toJson(),
+              'pauses': [0, 10, 0],
+            }),
+          )
+          .toList(),
+    );
+    expect(RouteWeather.timetable(changed, [track, track])['duration'], 4200);
+    expect(track['schedule'][1]['pause'], 20);
+    final invalid = {
+      ...geo,
+      'properties': {
+        'roadbook': {
+          'version': 1,
+          'doc': {'stops': 'bad'},
+        },
+      },
+    };
+    expect(jsonDecode(prepareReplay(jsonEncode(invalid)))['schedule'], isNull);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   test('uses the scheduled window and orders disconnected GPX stages without bridging the gap', () {
     final details = event(minutes: 120, count: 2);

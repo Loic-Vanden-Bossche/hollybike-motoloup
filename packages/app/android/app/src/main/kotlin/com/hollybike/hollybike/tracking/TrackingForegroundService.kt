@@ -91,6 +91,13 @@ class TrackingForegroundService : Service() {
 					}
 					result.success(null)
 				}
+				"recordingFailed" -> {
+					MainActivity.uiMessenger?.let { messenger ->
+						MethodChannel(messenger, UI_BRIDGE_CHANNEL).invokeMethod("recordingFailed", null)
+					}
+					result.success(null)
+					stopSelf()
+				}
 				"updateNotification" -> {
 					val args = call.arguments as? Map<*, *>
 					val speed = (args?.get("speed") as? Double) ?: 0.0
@@ -139,7 +146,7 @@ class TrackingForegroundService : Service() {
 		notificationBuilder
 			.setContentIntent(openPendingIntent)
 			.clearActions()
-			.addAction(0, "Terminer le parcours", terminatePendingIntent)
+			.addAction(0, "Terminer mon trajet", terminatePendingIntent)
 		notificationManager.notify(NOTIF_ID, notificationBuilder.build())
 
 		running = true
@@ -149,7 +156,17 @@ class TrackingForegroundService : Service() {
 			EXTRA_EVENT_ID to eventId,
 			EXTRA_REFRESH_TOKEN to intent.getStringExtra(EXTRA_REFRESH_TOKEN),
 			EXTRA_DEVICE_ID to intent.getStringExtra(EXTRA_DEVICE_ID),
-		))
+		), object : MethodChannel.Result {
+			override fun success(result: Any?) = Unit
+			override fun error(code: String, message: String?, details: Any?) = failed()
+			override fun notImplemented() = failed()
+			private fun failed() {
+				MainActivity.uiMessenger?.let { messenger ->
+					MethodChannel(messenger, UI_BRIDGE_CHANNEL).invokeMethod("recordingFailed", null)
+				}
+				stopSelf(startId)
+			}
+		})
 		return START_NOT_STICKY
 	}
 

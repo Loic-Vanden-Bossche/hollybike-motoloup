@@ -19,10 +19,16 @@ class BackgroundLocationFacade {
   final StreamController<void> _positionEvents =
       StreamController<void>.broadcast();
 
+  void Function()? onFailure;
   ({double lng, double lat, DateTime time})? lastFix;
 
   BackgroundLocationFacade() {
     _uiBridge.setMethodCallHandler((call) async {
+      if (call.method == 'recordingFailed') {
+        lastFix = null;
+        onFailure?.call();
+        return null;
+      }
       if (call.method == _methodPosition && !_positionEvents.isClosed) {
         final args = call.arguments;
         if (args is Map &&
@@ -48,11 +54,17 @@ class BackgroundLocationFacade {
 
   Stream<void> getPositionStream() => _positionEvents.stream;
 
-  Future<void> start(int eventId, AuthSession session) async {
+  Future<void> start(
+    int eventId,
+    AuthSession session, {
+    Future<void> Function()? beforeStart,
+  }) async {
     if (localRecording) throw StateError("GPS local en cours");
     await _ensureNotificationPermission();
     await _ensureForegroundLocationPermission();
     await _ensureLocationServicesEnabled();
+    await beforeStart?.call();
+    if (localRecording) throw StateError('GPS local en cours');
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_prefsKeyEventId, eventId);

@@ -41,6 +41,24 @@ class Pack {
   List<Json> get people => (data['people'] as List).cast<Json>();
   List<Json> get stations => (data['stations'] as List).cast<Json>();
   Json get map => data['map'];
+  bool stale(EventDetails d) {
+    final event = d.event;
+    if (event.startDate.millisecondsSinceEpoch != data['date'] ||
+        event.updatedAt.millisecondsSinceEpoch != data['revision']) {
+      return true;
+    }
+    if (d.journeySteps.isEmpty) {
+      return steps.firstOrNull?['route'] != d.currentJourney?.id;
+    }
+    return steps.length != d.journeySteps.length ||
+        steps.indexed.any((pair) {
+          final (index, step) = pair;
+          final current = d.journeySteps[index];
+          return step['id'] != current.id ||
+              step['route'] != current.journey.id;
+        });
+  }
+
   bool get complete =>
       data['group'] &&
       data['fuel'] &&
@@ -110,17 +128,23 @@ class Pack {
 
 /// Multiple geometries are independent legs. A gap must not acquire either a
 /// connecting road or a line of fuel stations across the mountains.
-List<List<List<num>>> readTrack(Uint8List bytes) {
+List<List<List<num>>> readTrack(Uint8List bytes) => _offlineTrack(bytes).lines;
+
+({List<List<List<num>>> lines, List? schedule, int seconds}) _offlineTrack(
+  Uint8List bytes,
+) {
+  var seconds = 0;
+  List? schedule;
   final lines = <List<List<num>>>[];
   var count = 0;
-  void visit(Map shape) {
+  void visit(Map shape, [Map? feature]) {
     switch (shape['type']) {
       case 'FeatureCollection':
         for (final f in shape['features']) {
           visit(f);
         }
       case 'Feature':
-        if (shape['geometry'] != null) visit(shape['geometry']);
+        if (shape['geometry'] != null) visit(shape['geometry'], shape);
       case 'GeometryCollection':
         for (final g in shape['geometries']) {
           visit(g);
@@ -136,15 +160,21 @@ List<List<List<num>>> readTrack(Uint8List bytes) {
         if (count > 150000 || lines.length >= 300) {
           throw const FormatException();
         }
-        final result =
-            jsonDecode(prepareReplay(jsonEncode(shape)))['points'] as List;
+        final track = jsonDecode(prepareReplay(jsonEncode(feature ?? shape)));
+        seconds += stageSeconds(track);
+        schedule = track['schedule'];
+        final result = track['points'] as List;
         lines.add([for (final List point in result) point.cast<num>()]);
     }
   }
 
   visit(jsonDecode(utf8.decode(bytes)));
   if (lines.isEmpty) throw const FormatException('Aucun tracé lisible');
-  return lines;
+  return (
+    lines: lines,
+    schedule: lines.length == 1 ? schedule : null,
+    seconds: seconds,
+  );
 }
 
 typedef Endpoint = Future<Json> Function(String path, [Object? payload]);
@@ -165,8 +195,12 @@ class PackDownload {
       throw const FormatException('Sortie indisponible');
     }
     await stage.create(recursive: true);
+    var elapsed = 0;
+    var knownStart = true;
     final steps = <Json>[], all = <List<List<num>>>[];
-    final routes = details.journeySteps
+    final ordered = [...details.journeySteps]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final routes = ordered
         .map<({int? id, MinimalJourney journey, String? name})>(
           (s) => (id: s.id, journey: s.journey, name: s.name),
         )
@@ -190,6 +224,7 @@ class PackDownload {
           .firstOrNull;
       final step = <String, dynamic>{
         'id': route.id,
+        'route': j.id,
         'name': route.name?.trim().isNotEmpty == true
             ? route.name
             : 'Étape ${i + 1}',
@@ -203,10 +238,24 @@ class PackDownload {
                   participation?.hasRecordedPositions == true,
       };
       steps.add(step);
-      if (j.file == null) continue;
+      if (j.file == null) {
+        knownStart = false;
+        continue;
+      }
       try {
         final raw = await fetch(Uri.parse(j.file!), 16000000);
-        final lines = await compute(readTrack, raw);
+        final track = await compute(_offlineTrack, raw);
+        final lines = track.lines;
+        if (knownStart && track.schedule != null) {
+          step['schedule'] = stageSchedule(
+            track.schedule,
+            ordered.elementAtOrNull(i)?.pauses,
+          );
+          step['offset'] = elapsed;
+        }
+        elapsed += step['schedule'] == null
+            ? track.seconds
+            : (step['schedule'].last['departure'] as int);
         final compact = jsonEncode(lines);
         if (bytes + compact.length > 24000000) throw const FormatException();
         await File('${stage.path}/step-$i').writeAsString(compact);
@@ -218,6 +267,7 @@ class PackDownload {
             .round();
         all.addAll(lines);
       } catch (_) {
+        knownStart = false;
         report('Tracé indisponible', .21);
       }
     }
@@ -310,6 +360,7 @@ class PackDownload {
       'owner': caller.userId,
       'name': event.name,
       'date': event.startDate.millisecondsSinceEpoch,
+      'revision': event.updatedAt.millisecondsSinceEpoch,
       'end': event.endDate?.millisecondsSinceEpoch,
       'description': event.description,
       'organizer': event.owner.username,

@@ -97,7 +97,7 @@ def test_ride():
     tap(find("^Partager$"))
     tap(find("^Allow$"))
     tap(find("^While using the app$"))
-    find("Votre position est partagée")
+    find("Suivi GPS activé")
     if "isForeground=true" not in shell("dumpsys", "activity", "services", APP):
         raise RuntimeError("Tracking service did not start")
     shell("appops", "set", "com.android.shell", "android:mock_location", "allow")
@@ -111,7 +111,7 @@ def test_ride():
               f"{45.192 + index * 0.0002:.5f},{5.724 + index * 0.0001:.5f}", "--accuracy", "4")
         time.sleep(6)
     shell("cmd", "statusbar", "expand-notifications")
-    tap(find("^Terminer le parcours$"))
+    tap(find("^Terminer mon trajet$"))
     tap(find("^Terminer$"))
     time.sleep(3)
     if "isForeground=true" in shell("dumpsys", "activity", "services", APP):

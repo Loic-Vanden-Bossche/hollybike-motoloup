@@ -72,13 +72,23 @@ const ReplayTimeline = (() => {
     return null;
   }
 
-  function scenes(album) {
+  function scenes(album, preferredKey) {
     const result = [];
     for (const [index, photo] of album.entries()) {
       if (photo.stop == null) continue;
       const last = result.at(-1);
       if (last && photo.stop - last.stop < 0.065) last.count++;
       else result.push({ stop: photo.stop, index, count: 1 });
+    }
+    // Selecting a photo from the album should show that exact shot even
+    // when an earlier photo normally represents the same cluster.
+    if (preferredKey != null) {
+      const index = album.findIndex(p => p.key === preferredKey && p.stop != null);
+      const group = result.find(s => index >= s.index && index < s.index + s.count);
+      if (group) {
+        group.index = index;
+        group.stop = album[index].stop;
+      }
     }
     return result;
   }

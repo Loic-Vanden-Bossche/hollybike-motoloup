@@ -6,6 +6,7 @@ import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
@@ -40,7 +41,9 @@ class EventNowStatus extends StatelessWidget {
       loading: isLoading,
       status: EventStatusState.now,
       message: 'L’événement est en cours',
-      actionText: ride ? 'Ouvrir le mode Ride' : 'Terminer le parcours',
+      actionText: ride
+          ? (isCurrentEvent ? 'Reprendre Ride' : 'Ouvrir le mode Ride')
+          : 'Terminer mon trajet',
       onAction: ride ? () => RideMode.open(context) : finish,
     );
     if (!ride || finish == null) return badge;
@@ -49,7 +52,7 @@ class EventNowStatus extends StatelessWidget {
         badge,
         TextButton.icon(
           icon: const Icon(Icons.flag_outlined),
-          label: const Text('Terminer le parcours'),
+          label: const Text('Terminer mon trajet'),
           onPressed: isLoading ? null : finish,
         ),
       ],
@@ -64,13 +67,21 @@ class EventNowStatus extends StatelessWidget {
     return () async {
       final confirmed = await showGlassConfirmationDialog(
         context: context,
-        title: "Terminer le parcours",
+        title: "Terminer mon trajet",
         message: "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
         cancelLabel: "Annuler",
         confirmLabel: "Terminer",
       );
 
       if (confirmed == true && context.mounted) {
+        if (await finishJournal(
+              context,
+              eventDetails.event.id,
+              currentStepId,
+            ) ||
+            !context.mounted) {
+          return;
+        }
         context.read<EventDetailsBloc>().add(
           TerminateUserJourney(stepId: currentStepId),
         );

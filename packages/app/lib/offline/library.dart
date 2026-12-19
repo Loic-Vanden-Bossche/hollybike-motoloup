@@ -9,7 +9,7 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/positions/background/background_location_facade.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:hollybike/profile/rider/rider_service.dart';
 
 import 'pack.dart';
 import 'recording.dart';
@@ -22,6 +22,9 @@ class OfflineLibrary extends ChangeNotifier {
   final Future<bool> Function() live;
   final VoidCallback? close;
   final Fetch? fetch;
+  final SessionKey? session;
+  final Future<int> Function(int)? bikeFor;
+  final Future<void> Function(int)? onSent;
   OfflineLibrary({
     required this.api,
     required this.directory,
@@ -29,13 +32,17 @@ class OfflineLibrary extends ChangeNotifier {
     this.gps = startLocalGps,
     this.close,
     this.fetch,
+    this.session,
+    this.bikeFor,
+    this.onSent,
   });
 
   factory OfflineLibrary.forUser(
     DioClient client,
     SessionKey session,
-    BackgroundLocationFacade facade,
-  ) {
+    BackgroundLocationFacade facade, {
+    Future<void> Function(int)? onSent,
+  }) {
     final token = CancelToken();
     Future<Json> send(String path, [Object? payload]) async {
       if ((await client.authPersistence?.currentSession)?.key != session) {
@@ -61,9 +68,20 @@ class OfflineLibrary extends ChangeNotifier {
       api: send,
       close: token.cancel,
       live: facade.isTrackingRunning,
-      directory: () async => Directory(
-        '${(await getApplicationSupportDirectory()).path}/offline-v1/${accountFolder(session)}',
-      ),
+      session: session,
+      bikeFor: (owner) async {
+        final rider = RiderService(client, session, owner);
+        try {
+          final book = await rider.load().timeout(const Duration(seconds: 3));
+          return book.active?.id ?? 0;
+        } catch (_) {
+          return departureBike(session, owner);
+        } finally {
+          rider.close();
+        }
+      },
+      onSent: onSent,
+      directory: () => recordingRoot(session),
     );
   }
 
@@ -87,8 +105,19 @@ class OfflineLibrary extends ChangeNotifier {
     if (!closed) notifyListeners();
   }
 
+  final _initialized = Completer<void>();
+  Future<void> get initialized => _initialized.future;
   Future<void> restore() async {
     try {
+      await _restore();
+    } finally {
+      if (!_initialized.isCompleted) _initialized.complete();
+    }
+  }
+
+  Future<void> _restore() async {
+    try {
+      final tracking = await live().catchError((_) => true);
       root = await directory();
       await root.create(recursive: true);
       final dirs = (await root.list(followLinks: false).toList())
@@ -110,7 +139,7 @@ class OfflineLibrary extends ChangeNotifier {
         } else if (entry is File &&
             RegExp(r'^gps-\d+\.(open|ready)$').hasMatch(name)) {
           try {
-            recordings.add(await Recording.read(entry));
+            recordings.add(await Recording.read(entry, repair: !tracking));
           } catch (_) {
             message =
                 'Un journal GPS illisible a été conservé sur le téléphone.';
@@ -163,6 +192,8 @@ class OfflineLibrary extends ChangeNotifier {
         await api('/events/$event/details'),
       );
       if (details.event.id != event) throw const FormatException();
+      final owner = details.callerParticipation?.userId;
+      if (owner != null && bikeFor != null) await bikeFor!(owner);
       status('Préparation', .03);
       final pack = await PackDownload(
         api,
@@ -218,21 +249,134 @@ class OfflineLibrary extends ChangeNotifier {
     _update();
   }
 
-  Future<void> start(Pack pack, int index, {Recording? resume}) async {
-    if (closed || starting || active != null || downloading == pack.id) return;
+  Recording? journal(int event, int? step) =>
+      recordings.where((r) => r.event == event && r.step == step).firstOrNull;
+
+  Recording? sharedDraft(int event) => recordings
+      .where((r) => r.event == event && r.shared && !r.pending)
+      .firstOrNull;
+
+  Future<Recording> prepareLive(EventDetails details) async {
+    final key = session;
+    final owner = details.callerParticipation?.userId;
+    if (closed ||
+        !ready ||
+        starting ||
+        active != null ||
+        owner == null ||
+        key == null) {
+      throw StateError('GPS non disponible');
+    }
+    starting = true;
+    try {
+      if (await live() || closed) throw StateError('GPS déjà en cours');
+      final id = details.event.id, step = details.currentStepId;
+      final previous = journal(id, step);
+      final open = sharedDraft(id);
+      if (open != null && open != previous) {
+        throw StateError('Terminez le trajet précédent dans Hors connexion.');
+      }
+      final route = details.currentJourney?.id;
+      if (previous != null &&
+          (!previous.shared ||
+              previous.pending ||
+              previous.meta['owner'] != owner ||
+              previous.meta['route'] != route)) {
+        throw StateError('Terminez le trajet précédent dans Hors connexion.');
+      }
+      final log =
+          previous ??
+          await Recording.begin(
+            root,
+            owner,
+            id,
+            step,
+            details.event.name,
+            shared: true,
+            bike: await (bikeFor?.call(owner) ?? departureBike(key, owner)),
+            route: route,
+            revision: details.event.updatedAt.millisecondsSinceEpoch,
+          );
+      if (closed) throw StateError('Compte modifié');
+      if (previous == null) recordings.add(log);
+      await log.select(key);
+      return log;
+    } finally {
+      starting = false;
+      _update();
+    }
+  }
+
+  // The Android foreground service writes this same file in a second isolate.
+  Future<void> reloadLive() async {
+    if (!ready || closed) return;
+    for (final log in recordings.toList()) {
+      if (!log.shared || log.pending || log == active) continue;
+      try {
+        final copy = await Recording.read(log.file, repair: false);
+        if (!recordings.contains(log) || closed || log == active) continue;
+        log.fixes
+          ..clear()
+          ..addAll(copy.fixes);
+      } on IOException {
+        continue;
+      }
+    }
+    _update();
+  }
+
+  Future<void> start(Pack pack, int index) async {
     if (pack.steps.isNotEmpty && (index < 0 || index >= pack.steps.length)) {
       return;
     }
+    final step = pack.steps.isEmpty ? null : pack.steps[index];
+    final id = step?['id'] as int?;
+    if (step?['locked'] == true) {
+      message = 'Un enregistrement existe déjà pour cette étape.';
+      _update();
+      return;
+    }
+    await _startLocal(
+      pack.id,
+      id,
+      () async => Recording.begin(
+        root,
+        pack.owner,
+        pack.id,
+        id,
+        step?['name'] ?? pack.title,
+        route: step?['route'],
+        revision: pack.data['revision'] as int?,
+        bike: session == null
+            ? null
+            : await departureBike(session!, pack.owner),
+      ),
+    );
+  }
+
+  // A journal survives removal of the map pack and later itinerary edits.
+  // Local resume never grants permission to share positions with the group.
+  Future<void> resumeLocal(Recording log) async {
+    if (!recordings.contains(log) || log.pending || log.fixes.length >= 16000) {
+      return;
+    }
+    await _startLocal(log.event, log.step, () async => log, resume: log);
+  }
+
+  Future<void> _startLocal(
+    int event,
+    int? id,
+    Future<Recording> Function() open, {
+    Recording? resume,
+  }) async {
+    if (closed || starting || active != null || downloading == event) return;
     starting = true;
     message = null;
     _update();
-    final step = pack.steps.isEmpty ? null : pack.steps[index];
-    final id = resume?.step ?? step?['id'] as int?;
     try {
-      if (completed.contains((pack.id, id)) ||
-          step?['locked'] == true ||
+      if (completed.contains((event, id)) ||
           recordings.any(
-            (r) => r.event == pack.id && r.step == id && r != resume,
+            (r) => r.event == event && r.step == id && r != resume,
           )) {
         throw const FormatException(
           'Un enregistrement existe déjà pour cette étape.',
@@ -247,15 +391,13 @@ class OfflineLibrary extends ChangeNotifier {
       BackgroundLocationFacade.localRecording = true;
       final stream = await gps();
       if (closed) return;
-      final log =
-          resume ??
-          await Recording.begin(
-            root,
-            pack.owner,
-            pack.id,
-            id,
-            step?['name'] ?? pack.title,
-          );
+      if (resume != null) {
+        final copy = await Recording.read(resume.file);
+        resume.fixes
+          ..clear()
+          ..addAll(copy.fixes);
+      }
+      final log = await open();
       if (closed) return;
       if (resume == null) recordings.add(log);
       active = log;
@@ -319,6 +461,13 @@ class OfflineLibrary extends ChangeNotifier {
     starting = true;
     try {
       if (log == active) await _stop();
+      if (log.shared) {
+        if (await live()) {
+          message = 'Arrêtez le partage en direct avant de terminer.';
+          return;
+        }
+        await reloadLive();
+      }
       if (log.fixes.length < 2) {
         message = 'Deux points GPS au minimum sont nécessaires.';
         return;
@@ -337,7 +486,7 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> discard(Recording log) async {
-    if (log == sending || starting) return;
+    if (log == sending || starting || (log.shared && await live())) return;
     try {
       recordings.remove(log);
       if (log == active) await _stop();
@@ -374,6 +523,9 @@ class OfflineLibrary extends ChangeNotifier {
           completed.add((log.event, log.step));
           await log.file.delete();
           recordings.remove(log);
+          if (onSent != null) {
+            unawaited(onSent!(log.event).catchError((Object _) {}));
+          }
           message = 'Trajet synchronisé · Retrouvez-le dans votre carnet.';
         } catch (e) {
           final status = e is DioException ? e.response?.statusCode : null;

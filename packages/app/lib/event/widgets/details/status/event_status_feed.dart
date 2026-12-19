@@ -29,7 +29,7 @@ class EventStatusFeed extends StatelessWidget {
           children: [
             _buildFeed(
               state is MyPositionLoading,
-              state.eventId == eventDetails.event.id,
+              state.isRunning && state.eventId == eventDetails.event.id,
             ),
             EventPositionSwitch(eventDetails: eventDetails, state: state),
           ],

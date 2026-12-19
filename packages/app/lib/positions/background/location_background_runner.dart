@@ -80,57 +80,61 @@ class LocationBackgroundRunner {
       deviceId: deviceId,
     );
 
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: settings,
-    ).listen(
-      (position) async {
-        await _positionRepository.callback(position);
+    _positionSubscription =
+        Geolocator.getPositionStream(locationSettings: settings).listen(
+          (position) async {
+            await _positionRepository.callback(position);
+            if (!_positionRepository.recording) {
+              await _positionSubscription?.cancel();
+              await _locChannel.invokeMethod('recordingFailed');
+              return;
+            }
 
-        // Accumulate distance from the previous fix.
-        final prev = _lastPosition;
-        _lastPosition = position;
-        if (prev != null) {
-          _totalDistanceMeters += Geolocator.distanceBetween(
-            prev.latitude,
-            prev.longitude,
-            position.latitude,
-            position.longitude,
-          );
-        }
+            // Accumulate distance from the previous fix.
+            final prev = _lastPosition;
+            _lastPosition = position;
+            if (prev != null) {
+              _totalDistanceMeters += Geolocator.distanceBetween(
+                prev.latitude,
+                prev.longitude,
+                position.latitude,
+                position.longitude,
+              );
+            }
 
-        // Update the foreground service notification with live metrics.
-        final speedKmh = max(0.0, position.speed) * 3.6;
-        final distanceKm = _totalDistanceMeters / 1000.0;
-        try {
-          await _locChannel.invokeMethod(_methodUpdateNotification, {
-            'speed': speedKmh,
-            'distance': distanceKm,
-          });
-        } catch (_) {
-          // Best effort — Kotlin service may not be ready yet.
-        }
+            // Update the foreground service notification with live metrics.
+            final speedKmh = max(0.0, position.speed) * 3.6;
+            final distanceKm = _totalDistanceMeters / 1000.0;
+            try {
+              await _locChannel.invokeMethod(_methodUpdateNotification, {
+                'speed': speedKmh,
+                'distance': distanceKm,
+              });
+            } catch (_) {
+              // Best effort — Kotlin service may not be ready yet.
+            }
 
-        // Forward raw position to the UI isolate.
-        try {
-          await _locChannel.invokeMethod(_methodPosition, {
-            'lat': position.latitude,
-            'lng': position.longitude,
-            'ts': position.timestamp.toIso8601String(),
-            'accuracy': position.accuracy,
-          });
-        } catch (_) {
-          // UI isolate may be gone; forwarding is best effort only.
-        }
-      },
-      onError: (_) {
-        // Service keeps running; repository handles retry internally.
-      },
-    );
+            // Forward raw position to the UI isolate.
+            try {
+              await _locChannel.invokeMethod(_methodPosition, {
+                'lat': position.latitude,
+                'lng': position.longitude,
+                'ts': position.timestamp.toIso8601String(),
+                'accuracy': position.accuracy,
+              });
+            } catch (_) {
+              // UI isolate may be gone; forwarding is best effort only.
+            }
+          },
+          onError: (_) {
+            // Service keeps running; repository handles retry internally.
+          },
+        );
   }
 
   Future<void> _stopStream() async {
-    await _positionRepository.dispose();
     await _positionSubscription?.cancel();
+    await _positionRepository.dispose();
     _positionSubscription = null;
     _totalDistanceMeters = 0.0;
     _lastPosition = null;

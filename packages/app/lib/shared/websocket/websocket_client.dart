@@ -126,12 +126,17 @@ class WebsocketClient {
     session = await authPersistence.renew(session);
   }
 
-  void sendUserPosition(String channel, WebsocketSendPosition position) {
-    log(
-      'Sending user position: ${position.latitude}, ${position.longitude}, ${position.altitude}, ${position.time}, ${position.speed}',
-      name: 'WebsocketClient.sendUserPosition',
+  void sendUserPosition(
+    String channel,
+    WebsocketSendPosition position, {
+    int? recordedStep,
+  }) {
+    _send(
+      jsonEncode({
+        'channel': channel,
+        'data': {...position.toJson(), 'recordedStep': ?recordedStep},
+      }),
     );
-    _sendMessage(channel, position);
   }
 
   void stopSendPositions(String channel) {

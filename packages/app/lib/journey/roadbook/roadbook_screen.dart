@@ -3,12 +3,16 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_event.dart';
 import 'package:hollybike/event/types/event.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_modal.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -155,6 +159,28 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
     final data = call.args.length > 1 ? call.args[1] : null;
     try {
       switch (call.args.first) {
+        case 'station':
+          if (_busy ||
+              widget.service == null ||
+              data is! List ||
+              data.isEmpty ||
+              data.length > 90000) {
+            return null;
+          }
+          if (!data.every(
+            (p) =>
+                p is List &&
+                p.length == 3 &&
+                p.every((v) => v is num && v.isFinite),
+          )) {
+            return null;
+          }
+          _busy = true;
+          try {
+            return await FuelButton.choose(context, data);
+          } finally {
+            _busy = false;
+          }
         case 'route':
           if (data is Map) return await widget.service?.route(data);
         case 'draft':
@@ -289,7 +315,14 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
 /// Older GPX imports have no itinerary metadata. Only present the action for
 /// an actual HollyBike roadbook when a participant opens the details sheet.
 class PublishedRoadbook extends StatefulWidget {
-  const PublishedRoadbook({super.key, required this.url});
+  final EventDetails? details;
+  final int? stepId;
+  const PublishedRoadbook({
+    super.key,
+    required this.url,
+    this.details,
+    this.stepId,
+  });
   final String url;
   @override
   State<PublishedRoadbook> createState() => _PublishedRoadbookState();
@@ -304,7 +337,37 @@ class _PublishedRoadbookState extends State<PublishedRoadbook> {
           .get(Uri.parse(widget.url))
           .timeout(const Duration(seconds: 12));
       if (response.statusCode == 200) {
-        return publishedRoadbook(utf8.decode(response.bodyBytes));
+        final file = publishedRoadbook(utf8.decode(response.bodyBytes));
+        final details = widget.details;
+        if (file == null || details == null) return file;
+        final steps = [...details.journeySteps]
+          ..sort((a, b) => a.position.compareTo(b.position));
+        var departure = details.event.startDate;
+        for (final step in steps) {
+          if (step.id == widget.stepId) {
+            final doc = file['properties']['roadbook']['doc'];
+            doc['start'] = departure.millisecondsSinceEpoch;
+            final stops = doc['stops'] as List;
+            if (step.pauses?.length == stops.length) {
+              for (var i = 0; i < stops.length; i++) {
+                stops[i]['pause'] = step.pauses![i];
+              }
+            }
+            return file;
+          }
+          final url = step.journey.file;
+          if (url == null) return null;
+          final previous = await _client
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 10));
+          if (previous.statusCode != 200) return null;
+          final track = jsonDecode(
+            await compute(prepareReplay, utf8.decode(previous.bodyBytes)),
+          );
+          track['schedule'] = stageSchedule(track['schedule'], step.pauses);
+          departure = departure.add(Duration(seconds: stageSeconds(track)));
+        }
+        return file;
       }
     } catch (_) {
       return null;

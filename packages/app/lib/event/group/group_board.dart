@@ -3,6 +3,7 @@ import 'package:hollybike/theme/widgets/ride_trail.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/details/event_details_scroll_wrapper.dart';
 import 'ride_group.dart';
 
 String groupClock(int time) =>
@@ -33,6 +34,7 @@ Color signalColor(ColorScheme c, String? key) => switch (key) {
 };
 
 class GroupBoard extends StatefulWidget {
+  final Widget? roster;
   final RideGroup group;
   final int now;
   final Map<int, int> positions;
@@ -44,6 +46,7 @@ class GroupBoard extends StatefulWidget {
 
   const GroupBoard({
     super.key,
+    this.roster,
     required this.group,
     required this.now,
     required this.positions,
@@ -88,208 +91,208 @@ class _GroupBoardState extends State<GroupBoard> {
         .where((key) => all.any((m) => m.pace == key))
         .toList();
     final me = group.me;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
-          child: Row(
-            children: [
-              const BackButton(),
-              Expanded(
-                child: Text(
-                  'Le groupe',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Actualiser le groupe',
-                onPressed: widget.saving ? null : widget.onRefresh,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
-          ),
-        ),
-        if (widget.saving)
-          LinearProgressIndicator(color: c.secondary, minHeight: 2),
-        if (widget.error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(widget.error!, style: TextStyle(color: c.error)),
-          ),
-        Expanded(
-          child: AbsorbPointer(
-            absorbing: widget.saving,
-            child: RefreshIndicator(
-              onRefresh: widget.onRefresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Color.alphaBlend(
-                            c.secondary.withValues(alpha: .115),
-                            c.primaryContainer,
-                          ),
-                          c.primaryContainer,
-                        ],
-                      ),
-                      border: Border.all(
-                        color: c.secondary.withValues(alpha: .26),
-                      ),
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 5,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                spacing: 5,
-                                children: [
-                                  Text(
-                                    group.live
-                                        ? 'EN ROUTE'
-                                        : group.draft
-                                        ? 'PRÉPARATION'
-                                        : 'RENDEZ-VOUS',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: c.secondary,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 1,
-                                    ),
-                                  ),
-                                  AnimatedSwitcher(
-                                    duration: duration,
-                                    child: Text(
-                                      group.draft
-                                          ? '${all.length} inscrit${all.length > 1 ? 's' : ''}'
-                                          : '$attending / ${all.length}',
-                                      key: ValueKey(attending),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 29,
-                                        height: 1.04,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    group.draft
-                                        ? 'Départ à ${groupClock(group.start)}'
-                                        : 'Présences confirmées',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: c.onPrimaryContainer,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Expanded(
-                              flex: 4,
-                              child: AspectRatio(
-                                aspectRatio: 2.5,
-                                child: RideTrail(),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (!group.draft) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween(
-                                begin: 0,
-                                end: attending / all.length,
-                              ),
-                              duration: duration,
-                              builder: (context, value, _) =>
-                                  LinearProgressIndicator(
-                                    value: value,
-                                    minHeight: 5,
-                                    color: c.secondary,
-                                    backgroundColor: c.onPrimary.withValues(
-                                      alpha: .09,
-                                    ),
-                                  ),
-                            ),
-                          ),
-                          if (group.live)
-                            FilledButton.icon(
-                              onPressed: widget.onSignal,
-                              icon: Icon(signalIcon(me.signal)),
-                              label: Text(
-                                me.signal == null
-                                    ? 'Envoyer un statut'
-                                    : 'Modifier mon statut',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          if (!group.live || !me.checkedIn || me.late)
-                            _attendanceAction(me)
-                          else
-                            _personal(me),
-                        ] else
-                          Text(
-                            'Répartissez les équipages avant de publier la sortie.',
-                            style: TextStyle(color: c.onPrimaryContainer),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (!group.draft) ...[const SizedBox(height: 14), _filters()],
-                  if (me.organizer && !group.live)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(
-                        'Touchez un membre pour choisir son rôle et son rythme.',
-                        style: TextStyle(
-                          color: c.onPrimaryContainer,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  if (visible.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: TextButton(
-                        onPressed: () => setState(() => _filter = null),
-                        child: const Text(
-                          'Aucun résultat · Afficher tout le groupe',
-                        ),
-                      ),
-                    ),
-                  for (final key in paces)
-                    if (visible.any((m) => m.pace == key))
-                      _section(key, visible),
-                  if (group.live) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'GPS · Dernière position volontairement partagée. Une position de plus d’une minute est signalée comme ancienne.',
-                      style: TextStyle(
-                        color: c.onPrimaryContainer,
-                        fontSize: 12,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+      child: Row(
+        children: [
+          if (widget.roster == null) const BackButton(),
+          Expanded(
+            child: Text(
+              'Le groupe',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
-        ),
+          IconButton(
+            tooltip: 'Actualiser le groupe',
+            onPressed: widget.saving ? null : widget.onRefresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+    );
+    final list = AbsorbPointer(
+      absorbing: widget.saving,
+      child: RefreshIndicator(
+        onRefresh: widget.onRefresh,
+        child: _list([
+          if (widget.roster != null) ...[widget.roster!, header],
+          if (widget.saving)
+            LinearProgressIndicator(color: c.secondary, minHeight: 2),
+          if (widget.error != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(widget.error!, style: TextStyle(color: c.error)),
+            ),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(
+                    c.secondary.withValues(alpha: .115),
+                    c.primaryContainer,
+                  ),
+                  c.primaryContainer,
+                ],
+              ),
+              border: Border.all(color: c.secondary.withValues(alpha: .26)),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 5,
+                        children: [
+                          Text(
+                            group.live
+                                ? 'EN ROUTE'
+                                : group.draft
+                                ? 'PRÉPARATION'
+                                : 'RENDEZ-VOUS',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.secondary,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                          AnimatedSwitcher(
+                            duration: duration,
+                            child: Text(
+                              group.draft
+                                  ? '${all.length} inscrit${all.length > 1 ? 's' : ''}'
+                                  : '$attending / ${all.length}',
+                              key: ValueKey(attending),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 29,
+                                height: 1.04,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            group.draft
+                                ? 'Départ à ${groupClock(group.start)}'
+                                : 'Présences confirmées',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: c.onPrimaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Expanded(
+                      flex: 4,
+                      child: AspectRatio(aspectRatio: 2.5, child: RideTrail()),
+                    ),
+                  ],
+                ),
+                if (!group.draft) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: attending / all.length),
+                      duration: duration,
+                      builder: (context, value, _) => LinearProgressIndicator(
+                        value: value,
+                        minHeight: 5,
+                        color: c.secondary,
+                        backgroundColor: c.onPrimary.withValues(alpha: .09),
+                      ),
+                    ),
+                  ),
+                  if (group.live)
+                    FilledButton.icon(
+                      onPressed: widget.onSignal,
+                      icon: Icon(signalIcon(me.signal)),
+                      label: Text(
+                        me.signal == null
+                            ? 'Envoyer un statut'
+                            : 'Modifier mon statut',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (!group.live || !me.checkedIn || me.late)
+                    _attendanceAction(me)
+                  else
+                    _personal(me),
+                ] else
+                  Text(
+                    'Répartissez les équipages avant de publier la sortie.',
+                    style: TextStyle(color: c.onPrimaryContainer),
+                  ),
+              ],
+            ),
+          ),
+          if (!group.draft) ...[const SizedBox(height: 14), _filters()],
+          if (me.organizer && !group.live)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(
+                'Touchez un membre pour choisir son rôle et son rythme.',
+                style: TextStyle(color: c.onPrimaryContainer, fontSize: 13),
+              ),
+            ),
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: TextButton(
+                onPressed: () => setState(() => _filter = null),
+                child: const Text('Aucun résultat · Afficher tout le groupe'),
+              ),
+            ),
+          for (final key in paces)
+            if (visible.any((m) => m.pace == key)) _section(key, visible),
+          if (group.live) ...[
+            const SizedBox(height: 16),
+            Text(
+              'GPS · Dernière position volontairement partagée. Une position de plus d’une minute est signalée comme ancienne.',
+              style: TextStyle(
+                color: c.onPrimaryContainer,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+    if (widget.roster != null) return list;
+    return Column(
+      children: [
+        header,
+        Expanded(child: list),
       ],
+    );
+  }
+
+  Widget _list(List<Widget> children) {
+    const padding = EdgeInsets.fromLTRB(16, 0, 16, 24);
+    if (widget.roster == null) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        children: children,
+      );
+    }
+    return EventDetailsTabScrollWrapper(
+      scrollViewKey: 'event_group',
+      sliverChild: true,
+      child: SliverPadding(
+        padding: padding,
+        sliver: SliverList.list(children: children),
+      ),
     );
   }
 

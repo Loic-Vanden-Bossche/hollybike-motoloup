@@ -18,6 +18,7 @@ class EventMapControls extends StatefulWidget {
     this.onToggleTheme,
     this.onRecenter,
     this.fuel,
+    this.onTools,
   });
 
   final List<GeolocatedEventImage> images;
@@ -29,6 +30,7 @@ class EventMapControls extends StatefulWidget {
   final VoidCallback? onToggleTheme;
   final VoidCallback? onRecenter;
   final Widget? fuel;
+  final VoidCallback? onTools;
 
   @override
   State<EventMapControls> createState() => _EventMapControlsState();
@@ -277,6 +279,15 @@ class _EventMapControlsState extends State<EventMapControls> {
             'Sources de la carte',
             Icons.info_outline_rounded,
             () => _sources(context),
+          ),
+          const SizedBox(width: RideSpacing.small),
+        ],
+        if (widget.onTools != null) ...[
+          _action(
+            scheme,
+            'Outils de la sortie',
+            Icons.layers_outlined,
+            widget.onTools!,
           ),
           const SizedBox(width: RideSpacing.small),
         ],

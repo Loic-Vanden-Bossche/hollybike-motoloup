@@ -1,4 +1,9 @@
 import 'package:hollybike/event/services/event/event_api.dart';
+import 'package:hollybike/event/widgets/details/status/event_scheduled_status.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/offline/pack.dart' show accountFolder;
+import 'package:provider/provider.dart' show ListenableProvider;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hollybike/event/widgets/images/event_image_picker_modal.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_summary.dart';
@@ -119,6 +124,53 @@ void main() {
   exerciseDetails(event);
   exerciseFinishedDetails();
 
+  testWidgets('Départ décalé après ouverture du calendrier · choix explicite', (
+    tester,
+  ) async {
+    const session = (host: 'https://test.invalid', email: 'm', deviceId: 'aa');
+    final key = 'calendar.${accountFolder(session)}.${event.id}';
+    final earlier = event.startDate
+        .subtract(const Duration(minutes: 30))
+        .millisecondsSinceEpoch;
+    SharedPreferences.setMockInitialValues({key: earlier});
+    final library = OfflineLibrary(
+      api: (_, [payload]) => throw UnimplementedError(),
+      directory: () => throw UnimplementedError(),
+      live: () async => false,
+      session: session,
+    );
+    addTearDown(library.dispose);
+    final details = EventDetails.empty().copyWith(
+      event: event.copyWith(status: EventStatusState.scheduled),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.dark,
+        home: ListenableProvider<OfflineLibrary?>.value(
+          value: library,
+          child: BlocProvider<EventDetailsBloc>.value(
+            value: _Details(details),
+            child: Scaffold(
+              body: EventScheduledStatus(
+                eventDetails: details,
+                isLoading: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Voir le nouvel horaire'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvrir le calendrier'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getInt(key), earlier);
+    expect(find.text('Départ modifié'), findsOneWidget);
+  });
+
   testWidgets(
     'Accueil → ajout de photos une seule fois, sans partage de position par défaut',
     (tester) async {
@@ -163,7 +215,7 @@ void main() {
       expect(modal, findsNothing);
       expect(
         tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index,
-        EventDetailsTab.myPhotos.index,
+        EventDetailsTab.photos.index,
       );
     },
   );
@@ -239,7 +291,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 700));
       expect(
-        find.text('Terminer le parcours'),
+        find.text('Terminer mon trajet'),
         recorded ? findsOneWidget : findsNothing,
       );
       final waiting = find.textContaining('En attente de position');
@@ -753,7 +805,7 @@ void exerciseFinishedDetails({
       expect(find.text('Budget dépassé de'), findsOneWidget);
       await capture(tester, key, 'recap-$name');
       if (scale > 1) return;
-      expect(find.text('Mes photos'), findsOneWidget);
+      expect(find.text('Souvenirs'), findsOneWidget);
       final stages = find.text('2 étapes');
       await tester.tap(stages);
       await tester.pumpAndSettle();

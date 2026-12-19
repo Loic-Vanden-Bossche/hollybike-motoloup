@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 ///
 /// Two notification interactions are handled:
 ///   • Body tap → navigate to the event details page.
-///   • "Terminer le parcours" action button → navigate to event details AND
+///   • "Terminer mon trajet" action button → navigate to event details AND
 ///     auto-trigger the terminate-journey confirmation dialog.
 ///
 /// Both interactions work for warm starts (app already running) and cold
@@ -37,7 +37,8 @@ class TrackingNavIntent {
 
       // Both actions navigate to the event — emit the eventId to trigger
       // App's navigation listener regardless of action type.
-      if (call.method == 'openTrackingEvent' || call.method == 'terminateTrackingJourney') {
+      if (call.method == 'openTrackingEvent' ||
+          call.method == 'terminateTrackingJourney') {
         _controller.add(eventId);
       }
 
@@ -70,7 +71,10 @@ class TrackingNavIntent {
   /// Returns and clears the pending terminate event ID.
   /// Called from EventDetailsScreen.initState to check whether this screen
   /// should auto-trigger the terminate-journey confirmation dialog.
-  static int? consumePendingTerminate() {
+  static bool wantsToFinish(int event) => _pendingTerminateEventId == event;
+
+  static int? consumePendingTerminate([int? event]) {
+    if (event != null && !wantsToFinish(event)) return null;
     final id = _pendingTerminateEventId;
     _pendingTerminateEventId = null;
     return id;
@@ -78,5 +82,7 @@ class TrackingNavIntent {
 
   /// Emits the event ID for every notification tap (open or terminate).
   /// App subscribes to this stream and navigates to EventDetailsRoute.
+  static void resume(int event) => _controller.add(event);
+
   static Stream<int> get stream => _controller.stream;
 }

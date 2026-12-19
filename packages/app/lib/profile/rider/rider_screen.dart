@@ -18,7 +18,7 @@ class RiderEntry extends StatelessWidget {
   final int owner;
   const RiderEntry({super.key, required this.owner});
 
-  void _open(BuildContext context) {
+  static void open(BuildContext context, {required int owner}) {
     final auth = context.read<AuthBloc>();
     final session = auth.state.authSession?.key;
     if (session == null) return;
@@ -55,7 +55,7 @@ class RiderEntry extends StatelessWidget {
           side: BorderSide(color: c.secondary.withValues(alpha: .28)),
         ),
         child: InkWell(
-          onTap: () => _open(context),
+          onTap: () => open(context, owner: owner),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(

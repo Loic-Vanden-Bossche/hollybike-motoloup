@@ -3,6 +3,9 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'dart:async';
+
+import 'package:hollybike/offline/recording.dart';
+
 import 'dart:developer';
 
 import 'package:geolocator/geolocator.dart';
@@ -33,6 +36,7 @@ class MyPositionServiceRepository {
   WebsocketClient? _client;
   String _channel = '';
   bool _shouldRun = false;
+  bool get recording => _shouldRun;
   int _connectionGeneration = 0;
   final ExponentialBackoff _reconnectBackoff = ExponentialBackoff(
     baseDelay: const Duration(seconds: 2),
@@ -51,7 +55,8 @@ class MyPositionServiceRepository {
   double accelerationY = 0;
   double accelerationZ = 0;
 
-  final _locationBuffer = <Position>[];
+  Recording? _journal;
+  Future<void> _writing = Future.value();
   StreamSubscription<UserAccelerometerEvent>? _accelerometerSubscription;
 
   Future<void> init(
@@ -67,6 +72,9 @@ class MyPositionServiceRepository {
       return;
     }
 
+    await _writing;
+    _journal = null;
+    _email = '';
     _shouldRun = true;
     _connectionGeneration += 1;
     _reconnectBackoff.reset();
@@ -79,11 +87,18 @@ class MyPositionServiceRepository {
     _eventId = parsedEventId;
     _channel = 'event/$_eventId';
 
-    try {
-      await _attemptConnect(generation);
-    } catch (e) {
-      log('Error while init callback: $e', stackTrace: StackTrace.current);
+    await _syncCredentialsFromPersistence();
+    if (!_shouldRun || generation != _connectionGeneration) return;
+    final key = (host: _host, deviceId: _deviceId, email: _email.toLowerCase());
+    final journal = await Recording.selected(key, parsedEventId);
+    if (!_shouldRun || generation != _connectionGeneration) return;
+    if (journal == null) {
+      _stopRealtime();
+      throw StateError('Journal GPS indisponible');
     }
+    _journal = journal;
+    // Location acquisition must not wait for a network handshake.
+    unawaited(_attemptConnect(generation));
 
     await _accelerometerSubscription?.cancel();
     _accelerometerSubscription = userAccelerometerEventStream().listen((event) {
@@ -141,6 +156,10 @@ class MyPositionServiceRepository {
       authPersistence: _authPersistence,
     ).connect();
 
+    if (!_shouldRun || generation != _connectionGeneration) {
+      ws.close();
+      return;
+    }
     final subscriptionReady = Completer<void>();
     var subscribedSuccessfully = false;
 
@@ -163,6 +182,10 @@ class MyPositionServiceRepository {
     });
 
     ws.listen((message) async {
+      if (!_shouldRun || generation != _connectionGeneration) {
+        ws.close();
+        return;
+      }
       switch (message.data.type) {
         case 'subscribed':
           final subscribed = message.data as WebsocketSubscribed;
@@ -220,6 +243,7 @@ class MyPositionServiceRepository {
   }
 
   Future<void> dispose() async {
+    await _writing;
     _client?.stopSendPositions(_channel);
     _stopRealtime();
 
@@ -227,22 +251,32 @@ class MyPositionServiceRepository {
     _accelerometerSubscription = null;
   }
 
-  Future<void> callback(Position locationDto) async {
-    if (_client == null) {
-      _locationBuffer.add(locationDto);
-      return;
-    }
-
-    if (_locationBuffer.isNotEmpty) {
-      final buffer = List<Position>.from(_locationBuffer);
-      _locationBuffer.clear();
-
-      for (final location in buffer) {
-        _sendLocation(location);
-      }
-    }
-
-    _sendLocation(locationDto);
+  Future<void> callback(Position position) {
+    final generation = _connectionGeneration;
+    return _writing = _writing
+        .then((_) async {
+          if (!_shouldRun || _connectionGeneration != generation) return;
+          final journal = _journal;
+          if (journal == null || !await journal.append(position)) return;
+          // Only a fresh fix may appear on the group's map. The complete journal
+          // travels separately on explicit finish, even after a process restart.
+          if (_shouldRun &&
+              generation == _connectionGeneration &&
+              _client != null &&
+              DateTime.now().difference(position.timestamp).abs() <=
+                  const Duration(seconds: 30)) {
+            try {
+              _sendLocation(position);
+            } catch (_) {
+              // A socket may close between the connectivity check and send.
+              // Its disconnect listener reconnects. The fix is already durable.
+            }
+          }
+        })
+        .catchError((Object error) {
+          log('GPS recording failed', name: 'MyPositionServiceRepository');
+          _stopRealtime();
+        });
   }
 
   void _sendLocation(Position location) {
@@ -261,6 +295,7 @@ class MyPositionServiceRepository {
         speedAccuracy: keepFiveDigits(location.speedAccuracy),
         accuracy: keepFiveDigits(location.accuracy),
       ),
+      recordedStep: _journal == null ? null : (_journal!.step ?? 0),
     );
   }
 
@@ -298,7 +333,7 @@ class MyPositionServiceRepository {
     _shouldRun = false;
     _connectionGeneration += 1;
     _reconnectBackoff.reset();
-    _locationBuffer.clear();
+    _journal = null;
     _client?.close();
     _client = null;
   }

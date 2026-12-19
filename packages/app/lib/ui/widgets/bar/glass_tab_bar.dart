@@ -231,6 +231,11 @@ class GlassTabBar extends StatelessWidget {
 
   Widget _label(GlassTabItem item, double width, double amount) {
     final compact = compactIndex != null;
+    final text = Text(
+      compact ? item.shortLabel ?? item.label : item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Align(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: amount,
@@ -247,11 +252,15 @@ class GlassTabBar extends StatelessWidget {
             width: width + (compact ? 0 : 6),
             child: Padding(
               padding: const EdgeInsetsDirectional.only(start: 6),
-              child: Text(
-                compact ? item.shortLabel ?? item.label : item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              // Size against the full selected width, even during a swipe.
+              // Only shrink the label when enlarged text would be clipped.
+              child: compact && showCompactLabels
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: text,
+                    )
+                  : text,
             ),
           ),
         ),

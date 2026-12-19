@@ -132,7 +132,11 @@ class HomeCard extends StatelessWidget {
         Icons.play_arrow_rounded,
         'Voir le film',
       ),
-      HomePhase.prepare when hasMap => map,
+      HomePhase.prepare when hasMap => (
+        HomeAction.map,
+        Icons.map_outlined,
+        'Préparer mon départ',
+      ),
       _ => view,
     };
     final _Shortcut? secondary = switch (phase) {

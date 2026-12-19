@@ -157,6 +157,18 @@ class RouteWeather {
     EventDetails details,
     List<Map<String, dynamic>> tracks,
   ) {
+    final ordered = [...details.journeySteps]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    tracks = [
+      for (final (i, track) in tracks.indexed)
+        {
+          ...track,
+          'schedule': stageSchedule(
+            track['schedule'],
+            ordered.elementAtOrNull(i)?.pauses,
+          ),
+        },
+    ];
     final rides = stages(details);
     final lines = <List>[];
     final stops = <Map<String, dynamic>>[];
@@ -170,27 +182,33 @@ class RouteWeather {
         seconds > 0 &&
         meters * 3.6 / seconds >= 4 &&
         meters * 3.6 / seconds <= 140;
-    final timed = tracks.asMap().entries.every((entry) {
-      final times = entry.value['times'] as List?;
-      return times != null &&
-          times.length == entry.value['points'].length &&
-          realistic(lengths[entry.key], (times.last - times.first) / 1000);
-    });
+    final roadbook = tracks.any((t) => t['schedule'] != null);
+    final durations = tracks.map(stageSeconds).toList();
+    final timed =
+        !roadbook &&
+        tracks.asMap().entries.every((entry) {
+          final times = entry.value['times'] as List?;
+          return times != null &&
+              times.length == entry.value['points'].length &&
+              realistic(lengths[entry.key], (times.last - times.first) / 1000);
+        });
     final recorded = timed
         ? tracks.fold<double>(
             0,
             (sum, t) => sum + (t['times'].last - t['times'].first) / 1000,
           )
         : 0.0;
-    final usePlanned = realistic(total, planned);
-    final duration = math.max(
-      60,
-      usePlanned
-          ? planned
-          : timed
-          ? recorded.round()
-          : (total * 3.6 / 50).round(),
-    );
+    final usePlanned = !roadbook && realistic(total, planned);
+    final duration = roadbook
+        ? durations.reduce((a, b) => a + b)
+        : math.max(
+            60,
+            usePlanned
+                ? planned
+                : timed
+                ? recorded.round()
+                : (total * 3.6 / 50).round(),
+          );
     var distance = 0.0;
     var elapsed = 0.0;
 
@@ -232,6 +250,18 @@ class RouteWeather {
           samples[at] = _label(destination);
         }
       }
+      final schedule = tracks[i]['schedule'] as List?;
+      final pauses = <double, int>{};
+      if (schedule != null) {
+        for (final stop in schedule) {
+          final at = (stop['meters'] as num).toDouble();
+          samples.removeWhere(
+            (m, label) => label == null && (m - at).abs() < length / count * .5,
+          );
+          samples[at] = stop['name'];
+          pauses[at] = stop['pause'];
+        }
+      }
       var k = 1;
       for (final m in samples.keys.toList()..sort()) {
         while (k + 1 < line.length && line[k][2] < m) {
@@ -239,7 +269,12 @@ class RouteWeather {
         }
         final a = line[k - 1], b = line[k];
         final f = (m - a[2]) / (b[2] - a[2]);
-        final seconds = times == null
+        final seconds = roadbook
+            ? elapsed +
+                  (schedule == null
+                      ? durations[i] * m / length
+                      : scheduleTime(schedule, m))
+            : times == null
             ? (distance + m) * duration / total
             : (elapsed +
                       (times[k - 1] -
@@ -254,12 +289,14 @@ class RouteWeather {
           'at': m,
           'meters': distance + m,
           'seconds': seconds.round(),
+          if (pauses[m] != null) 'pause': pauses[m],
           'name': samples[m],
         };
         stops.add(stop);
       }
       lines.add(line);
       distance += length;
+      if (roadbook) elapsed += durations[i];
       if (times != null) elapsed += (times.last - times.first) / 1000;
     }
     return {
@@ -267,7 +304,9 @@ class RouteWeather {
       'title': event.name,
       'duration': duration,
       'distance': total,
-      'timing': usePlanned
+      'timing': roadbook
+          ? 'Roadbook · pauses comprises'
+          : usePlanned
           ? 'Horaires de la sortie'
           : timed
           ? 'Durée du GPX'

@@ -29,6 +29,15 @@ test('nearby photos form one scene, unlocated shots are only browsed in the albu
   ]);
 });
 
+test('opening a photo uses its precise location within the group and respects missing locations', () => {
+  const photos = [0, .3, .35, .37, null].map((stop, i) => ({stop, key: 'p' + i}));
+  assert.deepEqual(timeline.scenes(photos, 'p2'), [
+    {stop: 0, count: 1, index: 0}, {stop: .35, count: 2, index: 2}, {stop: .37, count: 1, index: 3},
+  ]);
+  assert.deepEqual(timeline.scenes(photos, 'p4'), timeline.scenes(photos));
+  assert.deepEqual(timeline.scenes(photos, 'revoked'), timeline.scenes(photos));
+});
+
 test('crowded markers keep their GPS dot rather than covering the photo or the lead', () => {
   const point = {x:160,y:184};
   const bounds = {top:64,right:316,bottom:299};

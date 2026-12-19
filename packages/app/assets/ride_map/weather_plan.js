@@ -31,8 +31,8 @@ const WeatherPlan = (() => {
     let sum = 0;
     for (let i = 0; i < stops.length; i++) {
       const stop = stops[i];
-      let time = start + (i ? (stops[i-1].seconds + stop.seconds) / 2 : 0);
-      const end = start + (i + 1 < stops.length ? (stops[i+1].seconds + stop.seconds) / 2 : duration);
+      let time = start + (i ? (stops[i-1].seconds + (stops[i-1].pause || 0)*60 + stop.seconds) / 2 : 0);
+      const end = start + (i + 1 < stops.length ? (stops[i+1].seconds + stop.seconds + (stop.pause || 0)*60) / 2 : duration);
       while (time < end) {
         const boundary = Math.min(end, (Math.floor(time / hour) + 1) * hour);
         const risk = forecast(stop.hours, (time + boundary) / 2).risk;
@@ -68,7 +68,9 @@ const WeatherPlan = (() => {
     while (i + 1 < rows.length && rows[i+1].seconds <= seconds) i++;
     const a = rows[i], b = rows[i+1];
     if (!b || b.stage !== a.stage) return { index: i, point: a.point, meters: a.meters };
-    const f = Math.max(0, (seconds - a.seconds) / (b.seconds - a.seconds));
+    const departure = a.seconds + (a.pause || 0) * 60;
+    if (seconds <= departure) return { index: i, point: a.point, meters: a.meters };
+    const f = Math.max(0, (seconds - departure) / (b.seconds - departure));
     return {
       index: f < .5 ? i : i + 1,
       point: geo.at(data.lines[a.stage], a.at + f * (b.at - a.at)),

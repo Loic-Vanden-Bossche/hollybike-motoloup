@@ -20,7 +20,7 @@ class EventDetailsStatusBadge extends StatelessWidget {
   final String? actionText;
   final bool loading;
   final EventStatusState status;
-  final String message;
+  final String? message;
   final Event? event;
 
   const EventDetailsStatusBadge({
@@ -31,7 +31,7 @@ class EventDetailsStatusBadge extends StatelessWidget {
     this.onAction,
     this.actionText,
     this.event,
-  });
+  }) : assert(event != null || message != null);
 
   bool _isLoading(EventDetailsState state) =>
       state is EventOperationInProgress || loading;
@@ -174,7 +174,7 @@ class EventDetailsStatusBadge extends StatelessWidget {
           const SizedBox(width: 12),
           Flexible(
             child: Text(
-              message,
+              message!,
               style: TextStyle(
                 color: scheme.onPrimary.withValues(alpha: 0.88),
                 fontSize: 13,
@@ -192,7 +192,7 @@ class EventDetailsStatusBadge extends StatelessWidget {
       eventStarted: () => _eventStarted(context),
       statusTextBuilder: (status) {
         return Text(
-          fromDateToDuration(minimalEvent.startDate),
+          message ?? fromDateToDuration(minimalEvent.startDate),
           style: TextStyle(
             color: scheme.onPrimary.withValues(alpha: 0.88),
             fontSize: 13,

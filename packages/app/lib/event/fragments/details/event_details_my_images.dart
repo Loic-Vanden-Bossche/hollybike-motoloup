@@ -28,12 +28,14 @@ class EventDetailsMyImages extends StatefulWidget {
   final int eventId;
   final bool isImagesPublic;
   final bool isParticipating;
+  final Widget? header;
   final ScrollController scrollController;
   final ValueNotifier<bool>? selectionNotifier;
 
   const EventDetailsMyImages({
     super.key,
     required this.eventId,
+    this.header,
     required this.scrollController,
     required this.isParticipating,
     required this.isImagesPublic,
@@ -58,7 +60,11 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
     widget.selectionNotifier?.value = true;
   }
 
-  void _onImageTap(BuildContext context, EventImage image, ImageListState state) {
+  void _onImageTap(
+    BuildContext context,
+    EventImage image,
+    ImageListState state,
+  ) {
     if (_selectionMode) {
       setState(() {
         if (_selectedIds.contains(image.id)) {
@@ -154,8 +160,11 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
               child: BlocBuilder<EventMyImagesBloc, ImageListState>(
                 builder: (context, state) {
                   final imageCount = state.images.length;
-                  final bottomPadding = MediaQuery.viewPaddingOf(context).bottom +
-                      (_selectionMode ? 96.0 : widget.isParticipating
+                  final bottomPadding =
+                      MediaQuery.viewPaddingOf(context).bottom +
+                      (_selectionMode
+                          ? 96.0
+                          : widget.isParticipating
                           ? RideSpacing.fabClearance
                           : RideSpacing.section);
 
@@ -164,19 +173,26 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
                     scrollViewKey: 'event_details_my_images_${widget.eventId}',
                     child: SliverMainAxisGroup(
                       slivers: [
+                        if (!_selectionMode && widget.header != null)
+                          SliverToBoxAdapter(child: widget.header),
                         if (widget.isParticipating)
                           SliverToBoxAdapter(
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(RideSpacing.inset, 0, RideSpacing.inset, RideSpacing.gap),
+                              padding: const EdgeInsets.fromLTRB(
+                                RideSpacing.inset,
+                                0,
+                                RideSpacing.inset,
+                                RideSpacing.gap,
+                              ),
                               child: _MyImagesHeader(
                                 imageCount: imageCount,
                                 isImagesPublic: widget.isImagesPublic,
                                 onVisibilityTap: () =>
                                     showEventImagesVisibilityDialog(
-                                  context,
-                                  isImagesPublic: widget.isImagesPublic,
-                                  eventId: widget.eventId,
-                                ),
+                                      context,
+                                      isImagesPublic: widget.isImagesPublic,
+                                      eventId: widget.eventId,
+                                    ),
                               ),
                             ),
                           ),
@@ -189,17 +205,17 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
                             bottomPadding,
                           ),
                           emptyPlaceholder: _buildPlaceholder(context),
-                          errorMessage:
-                              state is ImageListPageLoadFailure
-                                  ? state.errorMessage
-                                  : null,
+                          errorMessage: state is ImageListPageLoadFailure
+                              ? state.errorMessage
+                              : null,
                           onRefresh: () => _refreshImages(context),
                           onLoadNextPage: () => _loadNextPage(context),
                           images: state.images,
                           loading: state is ImageListPageLoadInProgress,
                           error: state is ImageListPageLoadFailure,
-                          selectedImageIds:
-                              _selectionMode ? Set.of(_selectedIds) : null,
+                          selectedImageIds: _selectionMode
+                              ? Set.of(_selectedIds)
+                              : null,
                           onLongPress: _onLongPress,
                           onImageTap: (image) =>
                               _onImageTap(context, image, state),
@@ -267,9 +283,7 @@ class _SelectionActionBar extends StatelessWidget {
           decoration: BoxDecoration(
             color: scheme.primaryContainer.withValues(alpha: 0.72),
             border: Border(
-              top: BorderSide(
-                color: scheme.onPrimary.withValues(alpha: 0.10),
-              ),
+              top: BorderSide(color: scheme.onPrimary.withValues(alpha: 0.10)),
             ),
           ),
           child: Row(
@@ -301,7 +315,9 @@ class _SelectionActionBar extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  count == 1 ? '1 photo sélectionnée' : '$count photos sélectionnées',
+                  count == 1
+                      ? '1 photo sélectionnée'
+                      : '$count photos sélectionnées',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: scheme.onPrimary.withValues(alpha: 0.72),

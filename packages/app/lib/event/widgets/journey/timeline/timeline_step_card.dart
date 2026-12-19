@@ -12,6 +12,7 @@ import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/user_journey/widgets/user_journey_modal.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
 
 import 'timeline_step_actions_menu.dart';
 
@@ -239,6 +240,7 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
                   isScrollControlled: true,
                   context: context,
                   builder: (_) => JourneyModal(
+                    details: widget.eventDetails,
                     journey: route,
                     stepId: step.id,
                     onViewOnMap: widget.onViewOnMap,
@@ -300,18 +302,26 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
         onPressed: () async {
           final confirm = await showGlassConfirmationDialog(
             context: context,
-            title: 'Terminer le parcours',
+            title: 'Terminer mon trajet',
             message: 'Finaliser votre trajet pour l’étape ${widget.number} ?',
             cancelLabel: 'Annuler',
             confirmLabel: 'Terminer',
           );
           if (confirm == true && context.mounted) {
+            if (await finishJournal(
+                  context,
+                  widget.eventDetails.event.id,
+                  step.id,
+                ) ||
+                !context.mounted) {
+              return;
+            }
             context.read<EventDetailsBloc>().add(
               TerminateUserJourney(stepId: step.id),
             );
           }
         },
-        child: const Text('Terminer le parcours', textAlign: TextAlign.center),
+        child: const Text('Terminer mon trajet', textAlign: TextAlign.center),
       ),
     ];
   }

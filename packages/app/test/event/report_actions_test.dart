@@ -124,6 +124,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      var edited = false;
       Widget event({bool joined = false, bool organizer = false}) => Align(
         alignment: Alignment.topRight,
         child: EventDetailsActionsMenu(
@@ -133,6 +134,7 @@ void main() {
           isJoined: joined,
           isOrganizer: organizer,
           hasImage: false,
+          onEdit: () => edited = true,
         ),
       );
       await render(event());
@@ -146,12 +148,13 @@ void main() {
       await choose('Actions de l’événement', 'Signaler cet événement');
       await send('event', 18);
       await render(event(joined: true, organizer: true));
-      await tester.tap(find.byTooltip('Actions de l’événement'));
+      await tester.tap(find.byTooltip('Organiser'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Signaler'), findsNothing);
       expect(find.text('Ajouter une image'), findsOneWidget);
-      await tester.tapAt(const Offset(20, 720));
+      await tester.tap(find.text('Modifier la sortie'));
       await tester.pumpAndSettle();
+      expect(edited, isTrue);
 
       final member = MinimalUser.empty().copyWith(id: 42, username: 'Camille');
       await tester.runAsync(

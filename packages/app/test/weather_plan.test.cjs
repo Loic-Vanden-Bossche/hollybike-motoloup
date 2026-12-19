@@ -68,3 +68,13 @@ test('severe conditions stay distinct from rain and missing data',()=>{
   assert.equal(weather.condition(0,false)[0],'moon');
   assert.equal(weather.condition(null)[0],'unknown');
 });
+
+test('a planned pause holds the rider on the pass before interpolating the descent', () => {
+  const data = {lines: [[[0,0,0],[1,1,100],[2,2,200]]], stops: [
+    {stage:0,seconds:0,point:[0,0],meters:0,at:0},
+    {stage:0,seconds:600,point:[1,1],meters:100,at:100,pause:20},
+    {stage:0,seconds:2400,point:[2,2],meters:200,at:200},
+  ]};
+  assert.equal(weather.frame(data, 1600).meters, 100);
+  assert.equal(weather.frame(data, 2100).meters, 150);
+});

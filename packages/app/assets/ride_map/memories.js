@@ -14,6 +14,33 @@ const memories = (() => {
     }
   };
 
+  let requestedPhoto;
+  function focus(key) {
+    requestedPhoto = key;
+    if (album.length) {
+      refreshScenes();
+      focusIfAvailable();
+    }
+  }
+  function refreshScenes() {
+    scenes = ReplayTimeline.scenes(album, requestedPhoto);
+    $('stops').replaceChildren();
+    for (const s of scenes) {
+      const tick = document.createElement('b');
+      tick.style.left = s.stop * 100 + '%';
+      $('stops').append(tick);
+    }
+  }
+  function focusIfAvailable() {
+    if (!requestedPhoto) return;
+    const photo = album.find(p => p.key === requestedPhoto);
+    requestedPhoto = null;
+    // The server may have removed the location or revoked access since the tap.
+    if (photo?.stop == null || !relief) return;
+    pause();
+    following = true;
+    update(photo.stop);
+  }
   function init(times) {
     enabled = true;
     timed = !!times;
@@ -75,13 +102,9 @@ const memories = (() => {
     if (data.loaded || data.photos || data.people) $('preparing').hidden = true;
     if (data.photos) {
       album = data.photos.sort((a, b) => (a.stop ?? 2) - (b.stop ?? 2));
-      scenes = ReplayTimeline.scenes(album);
-      for (const s of scenes) {
-        const tick = document.createElement('b');
-        tick.style.left = s.stop * 100 + '%';
-        $('stops').append(tick);
-      }
+      refreshScenes();
       count('album', album.length, 'photo');
+      focusIfAvailable();
     }
     if (data.people) {
       for (const person of data.people) {
@@ -373,8 +396,13 @@ const memories = (() => {
     if (touch != null && Math.abs(e.clientX - touch) > 42) show(selected + (touch > e.clientX ? 1 : -1));
     touch = null;
   };
-  return { init, mode, layout, paint, sync, close, suspend, duration: () => (current && !reduced ? 78000 : 44000) };
+  return { init, focus, mode, layout, paint, sync, close, suspend, duration: () => (current && !reduced ? 78000 : 44000) };
 })();
+function replayPhoto(key) {
+  interacted = true;
+  mode(true);
+  memories.focus(key);
+}
 function syncMemories(data) { memories.sync(data); }
 function closeViewer() { memories.close(); }
 function suspendRide() {

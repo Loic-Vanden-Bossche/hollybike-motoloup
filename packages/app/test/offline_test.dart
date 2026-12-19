@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:geolocator/geolocator.dart' as gps;
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
@@ -254,6 +255,60 @@ void main() {
     return library.packs[19]!;
   }
 
+  test('service GPS interrompu, reprise sans réseau, la moto et l’étape restent celles du départ', () async {
+    const key = (host: 'https://demo.invalid', email: 'a', deviceId: 'aa');
+    final pref = 'fuel.${key.host}.4';
+    String bike(int id) => jsonEncode({
+      'garage': jsonEncode([id, 'Moto $id']),
+    });
+    SharedPreferences.setMockInitialValues({pref: bike(37)});
+    library.dispose();
+    OfflineLibrary reopen() => OfflineLibrary(
+      api: fake.api,
+      directory: () async => dir,
+      live: () async => fake.live,
+      gps: () async => fake.stream.stream,
+      session: key,
+    );
+    library = reopen();
+    await library.restore();
+    final d = _event().copyWith(
+      currentStepId: 71,
+      currentJourney: _event().journeySteps.last.journey,
+    );
+    final r = await library.prepareLive(d);
+    await r.append(fix(0));
+    fake.network = false;
+    library.dispose();
+    await (await SharedPreferences.getInstance()).setString(pref, bike(38));
+    library = reopen();
+    await library.restore();
+    final resumed = await library.prepareLive(d);
+    expect(resumed.file.path, r.file.path);
+    expect(resumed.meta['revision'], d.event.updatedAt.millisecondsSinceEpoch);
+    await expectLater(
+      library.prepareLive(d.copyWith(currentStepId: 72)),
+      throwsStateError,
+    );
+    expect(library.sharedDraft(19), same(resumed));
+    expect(library.packs, isEmpty);
+    await library.resumeLocal(resumed);
+    expect(library.active, same(resumed));
+    fake.stream.add(fix(5));
+    await library.finish(resumed);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    final ready = library.recordings.single;
+    expect(ready.pending, isTrue);
+    expect(jsonDecode(ready.body), containsPair('bike', 37));
+    expect(jsonDecode(ready.body), containsPair('shared', true));
+    expect(ready.step, 71);
+    expect(ready.gpx, contains('<trkpt'));
+    fake.network = true;
+    await library.sync(manual: true);
+    expect(library.completed, contains((19, 71)));
+    expect(library.recordings, isEmpty);
+  });
+
   test('Dossiers privés et corridor sans pont entre deux tracés', () {
     const a = (host: 'https://demo.invalid', email: 'a', deviceId: 'a');
     const b = (host: 'https://demo.invalid', email: 'b', deviceId: 'b');
@@ -333,7 +388,7 @@ void main() {
       await library.restore();
       final r = library.recordings.single;
       expect(r.pending, false);
-      await library.start(library.packs[19]!, 1, resume: r);
+      await library.resumeLocal(r);
       fake.stream.add(fix(6));
       await library.finish(r);
       expect(library.recordings.single.pending, true);

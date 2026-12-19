@@ -11,6 +11,7 @@ class RideStage {
   final String end;
   final int index;
   final int count;
+  final List<int>? pauses;
 
   const RideStage._({
     required this.stepId,
@@ -21,6 +22,7 @@ class RideStage {
     required this.end,
     required this.index,
     required this.count,
+    this.pauses,
   });
 
   static RideStage? current(EventDetails details) {
@@ -49,11 +51,13 @@ class RideStage {
       end: end?.cityName ?? end?.placeName ?? 'Arrivée',
       index: i + 1,
       count: steps.length,
+      pauses: step?.pauses,
     );
   }
 
   Map<String, Object> get display => {
     'self': riderId,
+    'pauses': ?pauses,
     'stepId': ?stepId,
     'end': end,
     'index': index,

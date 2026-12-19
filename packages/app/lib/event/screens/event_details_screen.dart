@@ -5,6 +5,11 @@
 
 import 'dart:async';
 
+import '../../offline/entry.dart';
+import '../../offline/library.dart';
+import '../../journey/film/film_screen.dart';
+import '../types/event_status_state.dart';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,7 +21,7 @@ import 'package:hollybike/event/services/participation/event_participation_repos
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/widgets/details/event_details_header.dart';
-import 'package:hollybike/event/widgets/details/event_edit_floating_button.dart';
+import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
 import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
@@ -55,7 +60,7 @@ import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
 enum EventLanding { info, map, ride, addPhotos }
 
-enum EventDetailsTab { info, photos, myPhotos, map }
+enum EventDetailsTab { info, map, group, photos }
 
 const _mapFullscreenThreshold = 24.0;
 
@@ -102,7 +107,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController = TabController(
     length: EventDetailsTab.values.length,
-    animationDuration: const Duration(milliseconds: 240),
+    animationDuration: const Duration(milliseconds: 220),
     vsync: this,
     initialIndex: currentTab.index,
   );
@@ -114,7 +119,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   bool _interceptBackOnMap = false;
   bool _mapFullscreen = false;
 
-  // Set to true when the screen is opened via the "Terminer le parcours"
+  // Set to true when the screen is opened via the "Terminer mon trajet"
   // notification action.  Cleared after the confirmation dialog is shown once.
   bool _pendingAutoTerminate = false;
   StreamSubscription<int>? _trackingNavSubscription;
@@ -123,9 +128,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   late EventDetailsTab currentTab = switch (widget.landing) {
     EventLanding.map => EventDetailsTab.map,
-    EventLanding.addPhotos => EventDetailsTab.myPhotos,
+    EventLanding.addPhotos => EventDetailsTab.photos,
     _ => EventDetailsTab.info,
   };
+  late bool _mine = widget.landing == EventLanding.addPhotos;
   bool _landingHandled = false;
 
   // Wait for membership and the current stage to be confirmed. This context
@@ -176,10 +182,12 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     _scrollController.addListener(_syncBackInterception);
     _refreshEventDetails();
 
-    // If this screen was opened from the "Terminer le parcours" notification
+    // If this screen was opened from the "Terminer mon trajet" notification
     // action, mark that we should auto-trigger the confirmation dialog once
     // the event details have finished loading.
-    final pendingTerminateId = TrackingNavIntent.consumePendingTerminate();
+    final pendingTerminateId = TrackingNavIntent.consumePendingTerminate(
+      widget.event.id,
+    );
     if (pendingTerminateId == widget.event.id) {
       _pendingAutoTerminate = true;
     }
@@ -187,7 +195,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     _trackingNavSubscription = TrackingNavIntent.stream.listen((eventId) {
       if (!mounted || eventId != widget.event.id) return;
 
-      final pendingTerminateId = TrackingNavIntent.consumePendingTerminate();
+      final pendingTerminateId = TrackingNavIntent.consumePendingTerminate(
+        widget.event.id,
+      );
       if (pendingTerminateId != widget.event.id) return;
 
       final detailsState = context.read<EventDetailsBloc>().state;
@@ -393,19 +403,20 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                           items: const [
                             GlassTabItem(
                               icon: Icons.info_rounded,
-                              label: 'Infos',
-                            ),
-                            GlassTabItem(
-                              icon: Icons.photo_library_rounded,
-                              label: 'Photos',
-                            ),
-                            GlassTabItem(
-                              icon: Icons.add_photo_alternate_rounded,
-                              label: 'Mes photos',
+                              label: 'Aperçu',
                             ),
                             GlassTabItem(
                               icon: Icons.explore_rounded,
                               label: 'Carte',
+                            ),
+                            GlassTabItem(
+                              icon: Icons.groups_rounded,
+                              label: 'Groupe',
+                            ),
+                            GlassTabItem(
+                              icon: Icons.photo_library_rounded,
+                              label: 'Souvenirs',
+                              shortLabel: 'Album',
                             ),
                           ],
                         ),
@@ -490,9 +501,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                 child: Builder(
                   builder: (inner) {
                     _handleLanding(inner, details);
-                    return TabBarView(
-                      controller: _tabController,
-                      children: _getTabs(details),
+                    return BlocProvider(
+                      create: (context) => EventMapImagesBloc(
+                        eventId: details.event.id,
+                        imageRepository: context.read<ImageRepository>(),
+                      )..add(LoadEventMapImages()),
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: _getTabs(details),
+                      ),
                     );
                   },
                 ),
@@ -513,6 +530,12 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         onRefresh: _refreshEventDetails,
         child: EventDetailsInfos(
           eventDetails: eventDetails,
+          onGroup: () => _tabController.animateTo(
+            EventDetailsTab.group.index,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : null,
+          ),
           onPhotos: () => _tabController.animateTo(
             EventDetailsTab.photos.index,
             duration: MediaQuery.disableAnimationsOf(context)
@@ -534,29 +557,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
           },
         ),
       ),
-      Builder(
-        builder: (context) {
-          return EventDetailsImages(
-            scrollController: _scrollController,
-            eventId: eventDetails.event.id,
-            isParticipating: eventDetails.isParticipating,
-            onAddPhotos: () => _onAddPhotoFromAllPhotos(context),
-          );
-        },
-      ),
-      EventDetailsMyImages(
-        scrollController: _scrollController,
-        isParticipating: eventDetails.isParticipating,
-        selectionNotifier: _myImagesSelectionActive,
-        isImagesPublic:
-            eventDetails.callerParticipation?.isImagesPublic ?? false,
-        eventId: eventDetails.event.id,
-      ),
-      BlocProvider(
-        create: (context) => EventMapImagesBloc(
-          eventId: eventDetails.event.id,
-          imageRepository: context.read<ImageRepository>(),
-        )..add(LoadEventMapImages()),
+      TickerMode(
+        enabled: currentTab == EventDetailsTab.map,
         child: EventDetailsMap(
           tabController: _tabController,
           eventId: eventDetails.event.id,
@@ -569,6 +571,67 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
           isMapFullscreen: _mapFullscreen,
           onRequestFullscreen: _scrollMapToFullscreen,
         ),
+      ),
+      EventGroupTab(details: eventDetails),
+      Builder(
+        builder: (context) {
+          final joined = eventDetails.isParticipating;
+          final header = !joined
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      if (eventDetails.event.status ==
+                          EventStatusState.finished)
+                        RideFilmLink(event: eventDetails.event.id),
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            label: Text('Toutes', textAlign: TextAlign.center),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            label: Text(
+                              'Les miennes',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                        selected: {_mine},
+                        onSelectionChanged: (choice) =>
+                            setState(() => _mine = choice.single),
+                      ),
+                    ],
+                  ),
+                );
+          if (joined && _mine) {
+            return EventDetailsMyImages(
+              header: header,
+              scrollController: _scrollController,
+              isParticipating: true,
+              selectionNotifier: _myImagesSelectionActive,
+              isImagesPublic: eventDetails.callerParticipation!.isImagesPublic,
+              eventId: eventDetails.event.id,
+            );
+          }
+          return EventDetailsImages(
+            replay:
+                RideMap.supported &&
+                    eventDetails.event.status == EventStatusState.finished
+                ? eventDetails
+                : null,
+            header: header,
+            scrollController: _scrollController,
+            eventId: eventDetails.event.id,
+            isParticipating: joined,
+            onAddPhotos: () => _onAddPhotoFromAllPhotos(context),
+          );
+        },
       ),
     ];
   }
@@ -617,7 +680,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   }
 
   // Called once after the event details load when the screen was opened via
-  // the "Terminer le parcours" notification action.  Reuses the same
+  // the "Terminer mon trajet" notification action.  Reuses the same
   // confirmation dialog and BLoC events as EventNowStatus / EventFinishedStatus.
   Future<void> _autoTriggerTerminate(
     BuildContext context,
@@ -629,17 +692,28 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     final canTerminate =
         details.callerParticipation?.journey == null &&
         details.callerParticipation?.hasRecordedPositions == true;
-    if (!canTerminate) return;
+    final draft = context.read<OfflineLibrary?>()?.sharedDraft(
+      details.event.id,
+    );
+    if (!canTerminate && draft == null) return;
 
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: "Terminer le parcours",
+      title: "Terminer mon trajet",
       message: "Êtes-vous sûr de vouloir terminer le parcours ? Vous ne pourrez plus partager votre position en temps réel.",
       cancelLabel: "Annuler",
       confirmLabel: "Terminer",
     );
 
     if (confirmed == true && context.mounted) {
+      if (await finishJournal(
+            context,
+            details.event.id,
+            draft == null ? details.currentStepId : draft.step,
+          ) ||
+          !context.mounted) {
+        return;
+      }
       context.read<EventDetailsBloc>().add(
         TerminateUserJourney(stepId: details.currentStepId),
       );
@@ -650,27 +724,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   Widget? _getFloatingButton() {
     switch (currentTab) {
       case EventDetailsTab.info:
-        return BlocBuilder<EventDetailsBloc, EventDetailsState>(
-          builder: (context, state) {
-            if (state is EventDetailsLoadFailure ||
-                (state is EventDetailsLoadInProgress &&
-                    state.eventDetails == null) ||
-                state.eventDetails == null) {
-              return const SizedBox();
-            }
-
-            final eventDetails = state.eventDetails!;
-
-            return EventEditFloatingButton(
-              canEdit: eventDetails.isOrganizer,
-              event: eventDetails.event,
-              onEdit: _onEdit,
-            );
-          },
-        );
-      case EventDetailsTab.photos:
+      case EventDetailsTab.group:
         return null;
-      case EventDetailsTab.myPhotos:
+      case EventDetailsTab.photos:
+        if (!_mine) return null;
         return ValueListenableBuilder<bool>(
           valueListenable: _myImagesSelectionActive,
           builder: (context, selectionActive, _) {
@@ -711,9 +768,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   void _onAddPhotoFromAllPhotos(BuildContext providerContext) {
     final eventMyImagesBloc = providerContext.read<EventMyImagesBloc>();
-    _tabController.animateTo(2);
-
-    Future.delayed(const Duration(milliseconds: 500), () {
+    setState(() => _mine = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       showEventImagesPicker(context, widget.event.id, bloc: eventMyImagesBloc);
     });
@@ -732,6 +788,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         isJoined: event.isParticipating,
         isOrganizer: event.isOrganizer,
         hasImage: event.event.image != null,
+        onEdit: () => EventFormModal.edit(context, event.event, _onEdit),
       ),
     );
   }

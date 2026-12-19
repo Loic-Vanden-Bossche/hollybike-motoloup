@@ -99,7 +99,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     _positions = widget.positions?.stream.listen((_) {
       if (_failed) {
         setState(() {});
-      } else if (_ready) {
+      } else if (_ready && !_hidden) {
         _syncPeople();
       }
     });
@@ -154,9 +154,39 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     }
   }
 
+  bool _hidden = false, _background = false, _covered = false;
+
+  void _visibility() {
+    if (!widget.event || widget.live != null || _failed) return;
+    final hidden = _background || _covered;
+    if (_hidden == hidden) return;
+    _hidden = hidden;
+    _updateSurface();
+  }
+
+  Future<void> _updateSurface() async {
+    if (!_ready || _controller == null) return;
+    try {
+      if (_hidden) {
+        await _controller!.pause();
+      } else {
+        await _controller!.resume();
+        if (mounted && !_hidden) _syncPeople();
+      }
+    } catch (_) {
+      // The WebView can be disposed while a sheet is being dismissed.
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.event) {
+      _covered =
+          !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.isCurrentOf(context) == false;
+      _visibility();
+    }
     final light = Theme.of(context).brightness == Brightness.light;
     if (_ready && widget.live == null && light != _light) {
       _send('changeTheme', light);
@@ -174,7 +204,9 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (widget.live == null && state != AppLifecycleState.resumed) {
+    _background = state != AppLifecycleState.resumed;
+    _visibility();
+    if (!widget.event && widget.live == null && _background) {
       _send('suspendRide', null);
     }
   }
@@ -322,6 +354,9 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> replayPhoto(int id) =>
+      _send('replayPhoto', 'p$id', optional: true);
+
   Future<void> closeViewer() => _send('closeViewer', null, optional: true);
 
   Future<void> recenter() => _send('fit', null);
@@ -388,6 +423,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
           if (widget.event) {
             _syncPeople(initial: true);
           }
+          if (_hidden) _updateSurface();
           widget.onReady();
           return;
         }

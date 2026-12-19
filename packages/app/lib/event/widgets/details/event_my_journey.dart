@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/offline/entry.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
@@ -42,10 +43,15 @@ class EventMyJourney extends StatelessWidget {
       stepJourneys: steps,
       journeySteps: eventDetails.journeySteps,
       currentStepId: eventDetails.currentStepId,
-      onTerminateStep:
-          (stepId) => context.read<EventDetailsBloc>().add(
-            TerminateUserJourney(stepId: stepId),
-          ),
+      onTerminateStep: (stepId) async {
+        if (await finishJournal(context, eventDetails.event.id, stepId) ||
+            !context.mounted) {
+          return;
+        }
+        context.read<EventDetailsBloc>().add(
+          TerminateUserJourney(stepId: stepId),
+        );
+      },
     );
   }
 }

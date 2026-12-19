@@ -6,6 +6,11 @@ import 'package:hollybike/profile/rider/rider_map.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
+import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
+
+import 'entry.dart';
 import 'library.dart';
 import 'offline_map.dart';
 import 'pack.dart';
@@ -233,7 +238,18 @@ class OfflinePage extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
-                if (pack == null) ...[
+                if (pack == null && logs.isNotEmpty) ...[
+                  for (final log in logs) _Journal(library: l, log: log),
+                ] else if (pack == null &&
+                    l.completed.any((key) => key.$1 == event)) ...[
+                  const ListTile(
+                    leading: Icon(Icons.cloud_done_outlined),
+                    title: Text('Trajet synchronisé'),
+                    subtitle: Text(
+                      'Retrouvez votre parcours dans le carnet de route.',
+                    ),
+                  ),
+                ] else if (pack == null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(22),
                     child: HomeLandscape(now: DateTime.now(), sky: Sky.clear),
@@ -569,6 +585,39 @@ class _SavedState extends State<_Saved> {
                         style: theme.textTheme.titleSmall,
                       ),
                       if (step['to'] != '') Text('Arrivée · ${step['to']}'),
+                      if (step['schedule'] != null)
+                        for (final stop in step['schedule'])
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 12,
+                              children: [
+                                Text(
+                                  DateFormat('HH:mm').format(
+                                    p.date.add(
+                                      Duration(
+                                        seconds:
+                                            step['offset'] + stop['arrival'],
+                                      ),
+                                    ),
+                                  ),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      stop['name'],
+                                      if (stop['pause'] > 0)
+                                        "${stop['pause']} min",
+                                    ].join(' · '),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       if (available)
                         TextButton.icon(
                           onPressed: _map,
@@ -588,7 +637,7 @@ class _SavedState extends State<_Saved> {
             ),
           ),
         ],
-        for (final log in logs) _Journal(library: l, log: log, pack: p),
+        for (final log in logs) _Journal(library: l, log: log),
         if (!logs.any((r) => r.step == step?['id']))
           if (locked)
             const Text('Cette étape possède déjà un enregistrement.')
@@ -755,12 +804,16 @@ class _SavedState extends State<_Saved> {
 class _Journal extends StatelessWidget {
   final OfflineLibrary library;
   final Recording log;
-  final Pack? pack;
-  const _Journal({required this.library, required this.log, this.pack});
+  const _Journal({required this.library, required this.log});
   @override
   Widget build(BuildContext context) {
     final l = library, r = log;
-    final active = l.active == r, sending = l.sending == r;
+    final state = r.shared
+        ? context.select<MyPositionBloc, MyPositionState>((b) => b.state)
+        : null;
+    final sharing =
+        !r.pending && state?.isRunning == true && state?.eventId == r.event;
+    final active = l.active == r || sharing, sending = l.sending == r;
     final theme = Theme.of(context);
     final count = r.fixes.length;
     return _card(
@@ -774,7 +827,7 @@ class _Journal extends StatelessWidget {
             Text(r.name, style: theme.textTheme.titleMedium),
             Text(
               active
-                  ? 'GPS en cours'
+                  ? (sharing ? 'Partage en direct' : 'GPS en cours')
                   : sending
                   ? 'Synchronisation…'
                   : r.pending
@@ -791,16 +844,16 @@ class _Journal extends StatelessWidget {
                   : '$count point${count > 1 ? 's' : ''} sur le téléphone',
             ),
             if (l.errors[r] != null) Text(l.errors[r]!),
-            if (!active && !r.pending && pack != null && count < 16000)
+            if (!active && !r.pending && count > 0)
+              Text(
+                'Dernier point · ${_date(DateTime.fromMillisecondsSinceEpoch(r.fixes.last.first))}',
+              ),
+            if (!active && !r.pending && count < 16000)
               OutlinedButton(
                 onPressed: l.starting || l.active != null
                     ? null
-                    : () => l.start(
-                        pack!,
-                        pack!.steps.indexWhere((s) => s['id'] == r.step),
-                        resume: r,
-                      ),
-                child: const Text('Reprendre le GPS'),
+                    : () => l.resumeLocal(r),
+                child: const Text('Reprendre le GPS sans partage'),
               ),
             if (r.pending)
               OutlinedButton(
@@ -809,7 +862,7 @@ class _Journal extends StatelessWidget {
               )
             else
               FilledButton(
-                onPressed: l.starting || count < 2
+                onPressed: l.starting || (!sharing && count < 2)
                     ? null
                     : () async {
                         if (await _confirm(
@@ -819,7 +872,16 @@ class _Journal extends StatelessWidget {
                               'Terminer',
                             ) &&
                             context.mounted) {
-                          await l.finish(r);
+                          if (sharing) {
+                            await finishJournal(
+                              context,
+                              r.event,
+                              r.step,
+                              show: false,
+                            );
+                          } else {
+                            await l.finish(r);
+                          }
                         }
                       },
                 child: const Text('Terminer le trajet'),
@@ -842,25 +904,26 @@ class _Journal extends StatelessWidget {
                     },
                     child: const Text('Exporter GPX'),
                   ),
-                TextButton(
-                  onPressed: sending || l.starting
-                      ? null
-                      : () async {
-                          if (await _confirm(
-                                context,
-                                'Supprimer le tracé local ?',
-                                'Les points de cet enregistrement seront définitivement perdus sur ce téléphone.',
-                                'Supprimer',
-                              ) &&
-                              context.mounted) {
-                            await l.discard(r);
-                          }
-                        },
-                  child: Text(
-                    active ? 'Abandonner' : 'Supprimer',
-                    style: TextStyle(color: theme.colorScheme.error),
+                if (!sharing)
+                  TextButton(
+                    onPressed: sending || l.starting
+                        ? null
+                        : () async {
+                            if (await _confirm(
+                                  context,
+                                  'Supprimer le tracé local ?',
+                                  'Les points de cet enregistrement seront définitivement perdus sur ce téléphone.',
+                                  'Supprimer',
+                                ) &&
+                                context.mounted) {
+                              await l.discard(r);
+                            }
+                          },
+                    child: Text(
+                      active ? 'Abandonner' : 'Supprimer',
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
                   ),
-                ),
               ],
             ),
           ],

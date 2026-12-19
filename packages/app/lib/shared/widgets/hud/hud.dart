@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bar/bottom_bar.dart';
 
+import 'package:hollybike/offline/entry.dart';
+
 class Hud extends StatelessWidget {
   static const appBarHeight = 60.0;
 
@@ -89,7 +91,12 @@ class Hud extends StatelessWidget {
           ),
         ],
       ),
-      bottomNavigationBar: displayNavBar ? const BottomBar() : null,
+      bottomNavigationBar: displayNavBar
+          ? const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [ResumeRideBar(), BottomBar()],
+            )
+          : null,
     );
   }
 

@@ -706,6 +706,15 @@ function openFuel(track, options) {
   $('app').classList.toggle('reduced', lowMotion);
   document.querySelector('.kicker').textContent = options.title || 'HollyBike';
   bind();
+  if (options.picker) {
+    $('waze').hidden = $('maps').hidden = true;
+    $('pick').hidden = false;
+    $('pick').onclick = () => {
+      if (!active) return;
+      const name = [active.identity?.name || 'Station', active.ville].filter(Boolean).join(' · ');
+      call('pick', {id: active.id, name: name.slice(0, 80)});
+    };
+  }
   planning.init(options);
   if (along) order = planning.range() ? 'Conseillé' : 'Détour';
   mount(options.day);

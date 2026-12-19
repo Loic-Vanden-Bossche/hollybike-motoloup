@@ -39,8 +39,13 @@ class HomePlan {
   }) {
     MinimalEvent? live, next, recent;
     for (final event in events) {
+      if (event.id == tracking &&
+          (event.status == EventStatusState.now ||
+              (event.status == EventStatusState.scheduled &&
+                  !event.startDate.isAfter(now)))) {
+        return HomePlan(HomePhase.ride, event);
+      }
       if (_active(event, now)) {
-        if (event.id == tracking) return HomePlan(HomePhase.ride, event);
         if (live == null || event.startDate.isAfter(live.startDate)) {
           live = event;
         }

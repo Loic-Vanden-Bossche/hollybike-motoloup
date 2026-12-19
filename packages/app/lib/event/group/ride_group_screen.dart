@@ -80,11 +80,13 @@ class RideGroupLink extends StatelessWidget {
 }
 
 class RideGroupScreen extends StatefulWidget {
+  final Widget? roster;
   final RideGroupApi api;
   final int self;
   final StateStreamable<UserPositionsState> people;
   const RideGroupScreen({
     super.key,
+    this.roster,
     required this.api,
     required this.self,
     required this.people,
@@ -110,6 +112,7 @@ class RideGroupScreen extends StatefulWidget {
 
 class _RideGroupScreenState extends State<RideGroupScreen>
     with WidgetsBindingObserver {
+  late final RideGroupApi _api = widget.api;
   RideGroup? _group;
   final _elapsed = Stopwatch();
   Map<int, int> _positions = {};
@@ -165,7 +168,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     String? error;
     bool conflict = false;
     try {
-      final group = await widget.api.request(change);
+      final group = await _api.request(change);
       if (!mounted || id != _request) return;
       if (group.self != widget.self || group.byId(widget.self) == null) {
         _denied = true;
@@ -230,55 +233,55 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     WidgetsBinding.instance.removeObserver(this);
     _timer.cancel();
     _subscription.cancel();
-    widget.api.close();
+    _api.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final group = _group;
-    return Scaffold(
-      body: SafeArea(
-        child: group == null
-            ? Stack(
-                children: [
-                  const Positioned(top: 8, left: 8, child: BackButton()),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: _error == null
-                          ? const CircularProgressIndicator()
-                          : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 16,
-                              children: [
-                                Text(_error!, textAlign: TextAlign.center),
-                                if (!_denied)
-                                  FilledButton.icon(
-                                    onPressed: _reading ? null : _refresh,
-                                    icon: const Icon(Icons.refresh),
-                                    label: const Text('Réessayer'),
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ),
-                ],
-              )
-            : GroupBoard(
-                group: group,
-                positions: _positions,
-                now: group.now + _elapsed.elapsedMilliseconds,
-                onRefresh: _refresh,
-                saving: _saving,
-                error: _error,
-                onAttendance: (member) =>
-                    _edit(AttendanceSheet(group: group, member: member)),
-                onSignal: () => _edit(SignalSheet(current: group.me.signal)),
-                onAssign: (member) =>
-                    _edit(AssignmentSheet(group: group, member: member)),
+    final content = group == null
+        ? Stack(
+            children: [
+              if (widget.roster == null)
+                const Positioned(top: 8, left: 8, child: BackButton()),
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: _error == null
+                      ? const CircularProgressIndicator()
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 16,
+                          children: [
+                            Text(_error!, textAlign: TextAlign.center),
+                            if (!_denied)
+                              FilledButton.icon(
+                                onPressed: _reading ? null : _refresh,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text('Réessayer'),
+                              ),
+                          ],
+                        ),
+                ),
               ),
-      ),
-    );
+            ],
+          )
+        : GroupBoard(
+            roster: widget.roster,
+            group: group,
+            positions: _positions,
+            now: group.now + _elapsed.elapsedMilliseconds,
+            onRefresh: _refresh,
+            saving: _saving,
+            error: _error,
+            onAttendance: (member) =>
+                _edit(AttendanceSheet(group: group, member: member)),
+            onSignal: () => _edit(SignalSheet(current: group.me.signal)),
+            onAssign: (member) =>
+                _edit(AssignmentSheet(group: group, member: member)),
+          );
+    if (widget.roster != null) return content;
+    return Scaffold(body: SafeArea(child: content));
   }
 }

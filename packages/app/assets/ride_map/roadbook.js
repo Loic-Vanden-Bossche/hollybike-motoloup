@@ -467,11 +467,30 @@ function pointEditor(stop, index = -1) {
   const label = input(form, 'Nom du lieu', stop.name || suggested);
   let kind = stop.kind || 'via';
   const minutes = { via: 0, pause: 15, food: 60, view: 10, fuel: 10 };
+  let point = stop.point;
+  const station = button('Choisir une station sur la carte', async () => {
+    station.disabled = true;
+    try {
+      // Only a confirmed selection changes this draft. The route and detour
+      // are recalculated by the normal editor when the point is accepted.
+      const path = plan?.track || [[...point, 0]];
+      const result = await action('station', path);
+      if (!result || !station.isConnected || !$('sheet').open) return;
+      point = result.point;
+      label.value = result.name;
+      station.textContent = 'Changer de station';
+    } finally {
+      station.disabled = false;
+    }
+  });
+  station.hidden = kind !== 'fuel';
   choices(form, Roadbook.kinds, kind, (k) => {
+    station.hidden = k !== 'fuel';
     if (label.value === suggested || label.value === Roadbook.kinds[kind]) label.value = Roadbook.kinds[k];
     if (+pause.value === minutes[kind]) pause.value = minutes[k];
     kind = k;
   });
+  form.append(station);
   const row = el('div', 'row');
   form.append(row);
   const pause = input(row, 'Pause en minutes', stop.pause ?? 0, 'number');
@@ -495,7 +514,7 @@ function pointEditor(stop, index = -1) {
     if (!adding) next.stops.splice(index, 1);
     next.stops.splice(+place.value, 0, {
       name: label.value.trim(),
-      point: stop.point,
+      point,
       kind,
       pause: +pause.value,
     });

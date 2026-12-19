@@ -98,7 +98,7 @@ class _BottomBarState extends State<BottomBar> {
                     },
                     children: [
                       NavBarItem(
-                        label: 'Événements',
+                        label: 'Sorties',
                         selectedIcon: Icon(
                           Icons.event_rounded,
                           color: selectedColor,
@@ -124,7 +124,7 @@ class _BottomBarState extends State<BottomBar> {
                         ),
                       ),
                       NavBarItem(
-                        label: 'Mon profil',
+                        label: 'Profil',
                         selectedIcon: ProfileBottomBarButton(
                           isSelected: true,
                           size: iconSize,

@@ -13,6 +13,7 @@ class EventJourneyStep {
   final int position;
   final bool isCurrent;
   final MinimalJourney journey;
+  final List<int>? pauses;
 
   const EventJourneyStep({
     required this.id,
@@ -21,6 +22,7 @@ class EventJourneyStep {
     required this.position,
     required this.isCurrent,
     required this.journey,
+    this.pauses,
   });
 
   factory EventJourneyStep.fromJson(JsonMap json) {
@@ -30,6 +32,7 @@ class EventJourneyStep {
       name: json['name'] as String?,
       position: json['position'] as int,
       isCurrent: json['is_current'] as bool,
+      pauses: (json['pauses'] as List?)?.cast<int>(),
       journey: MinimalJourney.fromJson(json['journey'] as JsonMap),
     );
   }
@@ -41,6 +44,7 @@ class EventJourneyStep {
       'name': name,
       'position': position,
       'is_current': isCurrent,
+      'pauses': ?pauses,
       'journey': journey.toJson(),
     };
   }

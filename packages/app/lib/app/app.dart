@@ -6,6 +6,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/event/screens/event_details_screen.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.dart';
@@ -89,14 +92,71 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _navigateToTrackingEvent(int eventId) async {
+  Future<void> _navigateToTrackingEvent(
+    int eventId, {
+    bool tracking = true,
+  }) async {
+    final nav = appRouter.navigatorKey.currentState?.overlay?.context;
+    if (nav == null || !nav.mounted) return;
+    final library = nav.read<OfflineLibrary?>();
+    final session = _lastAuthSession?.key;
+    if (session == null) return;
+    bool valid() =>
+        mounted &&
+        nav.mounted &&
+        session == _lastAuthSession?.key &&
+        library?.closed != true;
+    final finish = tracking && TrackingNavIntent.wantsToFinish(eventId);
+    if (library != null && tracking) {
+      await library.initialized;
+      if (!valid() || !nav.mounted) return;
+      final log = library.sharedDraft(eventId);
+      if (finish && log != null) {
+        if (TrackingNavIntent.consumePendingTerminate(eventId) == null) return;
+        final ok = await showGlassConfirmationDialog(
+          context: nav,
+          title: 'Terminer mon trajet',
+          message: 'Le partage s’arrêtera. Votre trajet sera synchronisé dès que possible.',
+          cancelLabel: 'Annuler',
+          confirmLabel: 'Terminer',
+        );
+        if (valid() && nav.mounted && ok == true) {
+          await finishJournal(nav, eventId, log.step);
+        }
+        return;
+      }
+    }
     try {
-      final details = await _eventRepository.fetchEventDetails(eventId);
+      final details = await _eventRepository
+          .fetchEventDetails(eventId)
+          .timeout(const Duration(seconds: 4));
+      if (!valid() || !nav.mounted) return;
       appRouter.navigate(
-        EventDetailsRoute(event: details.event.toMinimalEvent()),
+        EventDetailsRoute(
+          event: details.event.toMinimalEvent(),
+          landing: tracking && !finish ? EventLanding.ride : EventLanding.info,
+        ),
       );
     } catch (_) {
-      // Best effort — if the fetch fails, the user stays on the current screen.
+      if (!valid() || !nav.mounted) return;
+      if (finish) TrackingNavIntent.consumePendingTerminate(eventId);
+      if (library != null &&
+          (library.packs.containsKey(eventId) ||
+              library.recordings.any((r) => r.event == eventId))) {
+        await library.reloadLive();
+        if (valid() && nav.mounted) openOffline(nav, library, eventId);
+      } else {
+        ScaffoldMessenger.maybeOf(nav)?.showSnackBar(
+          SnackBar(
+            content: const Text('Sortie indisponible. Vérifiez la connexion.'),
+            action: SnackBarAction(
+              label: 'Réessayer',
+              onPressed: () =>
+                  _navigateToTrackingEvent(eventId, tracking: tracking),
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -224,7 +284,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       appRouter.navigate(const EventsRoute());
       return;
     }
-    await _navigateToTrackingEvent(eventId);
+    await _navigateToTrackingEvent(eventId, tracking: false);
   }
 
   void _stopAllBackgroundServices(BuildContext context) {

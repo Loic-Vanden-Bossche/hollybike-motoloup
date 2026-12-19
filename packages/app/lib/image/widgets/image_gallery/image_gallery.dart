@@ -14,6 +14,7 @@ class ImageGallery extends StatefulWidget {
   final List<EventImage> images;
   final bool loading;
   final bool error;
+  final Widget? Function(EventImage)? overlay;
   final void Function(EventImage) onImageTap;
   final void Function() onRefresh;
   final void Function() onLoadNextPage;
@@ -34,6 +35,7 @@ class ImageGallery extends StatefulWidget {
     required this.onImageTap,
     required this.emptyPlaceholder,
     this.contentPadding = const EdgeInsets.all(4),
+    this.overlay,
     this.errorMessage,
     this.selectedImageIds,
     this.onLongPress,
@@ -122,7 +124,7 @@ class _ImageGalleryState extends State<ImageGallery> {
         itemBuilder: (context, index) {
           final image = widget.images[index];
 
-          return EventImageWithLoader(
+          final photo = EventImageWithLoader(
             key: ValueKey(image.id),
             image: image,
             isSelected: widget.selectedImageIds?.contains(image.id) ?? false,
@@ -130,6 +132,14 @@ class _ImageGalleryState extends State<ImageGallery> {
             onLongPress: widget.onLongPress != null
                 ? () => widget.onLongPress!(image)
                 : null,
+          );
+          final action = widget.overlay?.call(image);
+          if (action == null) return photo;
+          return Stack(
+            children: [
+              photo,
+              Positioned(right: 6, bottom: 6, child: action),
+            ],
           );
         },
       ),
