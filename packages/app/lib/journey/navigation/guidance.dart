@@ -34,6 +34,7 @@ Future<void> openGuidance(
   required Future<String?> track,
   Stream<Position>? positions,
   bool offline = false,
+  Widget? banner,
 }) async {
   final auth = context.read<AuthBloc>();
   final session = auth.state.authSession?.key;
@@ -72,6 +73,7 @@ Future<void> openGuidance(
         },
         child: GuidancePage(
           title: title,
+          banner: banner,
           route: route,
           positions: stream,
           router: offline
@@ -85,6 +87,7 @@ Future<void> openGuidance(
 
 class GuidancePage extends StatefulWidget {
   final String title;
+  final Widget? banner;
   final GuideRoute route;
   final Stream<Position>? positions;
   final RoadbookService Function()? router;
@@ -93,6 +96,7 @@ class GuidancePage extends StatefulWidget {
     required this.title,
     required this.route,
     this.positions,
+    this.banner,
     this.router,
   });
   @override
@@ -369,6 +373,7 @@ class _GuidancePageState extends State<GuidancePage>
     final day = _sun ?? (Theme.of(context).brightness == Brightness.light);
     return GuidePanel(
       title: widget.title,
+      banner: widget.banner,
       session: _session,
       day: day,
       issue: _issue,

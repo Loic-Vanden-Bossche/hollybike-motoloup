@@ -8,7 +8,11 @@ import 'ride_group.dart';
 
 class SignalSheet extends StatefulWidget {
   final String? current;
-  const SignalSheet({super.key, required this.current});
+  final String? meeting;
+  const SignalSheet({super.key, required this.current}) : meeting = null;
+  const SignalSheet.regroup({super.key, required String destination})
+    : meeting = destination,
+      current = null;
   @override
   State<SignalSheet> createState() => _SignalSheetState();
 }
@@ -110,7 +114,7 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
             (p) {
               if (!valid()) return;
               if (p.accuracy >= 0 &&
-                  p.accuracy <= 50 &&
+                  p.accuracy <= (widget.meeting == null ? 50 : 40) &&
                   p.speed >= 0 &&
                   (now - p.timestamp.millisecondsSinceEpoch).abs() <= 6000) {
                 listenForFix();
@@ -130,7 +134,9 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
                   now: now,
                   time: p.timestamp.millisecondsSinceEpoch,
                   speed: p.speed,
-                  accuracy: p.accuracy,
+                  accuracy: widget.meeting != null && p.accuracy > 40
+                      ? double.infinity
+                      : p.accuracy,
                   distance: distance,
                 );
               });
@@ -152,23 +158,72 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => SignalChoices(
-    current: widget.current,
-    ready: ready,
-    message:
+  Widget build(BuildContext context) {
+    final message =
         _error ??
         (_check.moving
-            ? 'En mouvement · Arrêtez-vous avant l’envoi.'
-            : 'Vérification de l’arrêt par GPS…'),
-    retry: _error == null ? null : () => _start(ask: true),
-    onSelect: (value) {
-      if (!ready) return;
-      Navigator.pop(context, <String, dynamic>{
-        'action': 'signal',
-        'value': value,
-      });
-    },
-  );
+            ? 'En mouvement · Arrêtez-vous pour continuer.'
+            : 'Vérification de l’arrêt par GPS…');
+    if (widget.meeting case final destination?) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Text(
+            'Rejoindre le groupe',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              const Icon(Icons.flag_rounded),
+              Expanded(
+                child: Text(
+                  destination,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const Text(
+            'Vérifiez que le groupe vous attend à ce point. Le calcul en ligne transmet votre position et cette destination au calculateur routier via HollyBike. Votre partage de position reste inchangé.',
+          ),
+          if (!ready) Text(message),
+          if (_error != null)
+            TextButton(
+              onPressed: () => _start(ask: true),
+              child: const Text('Réessayer'),
+            ),
+          FilledButton.icon(
+            onPressed: ready
+                ? () {
+                    if (ready) Navigator.pop(context, _previous);
+                  }
+                : null,
+            icon: const Icon(Icons.directions_rounded),
+            label: const Text('Calculer et guider'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+        ],
+      );
+    }
+    return SignalChoices(
+      current: widget.current,
+      ready: ready,
+      message: message,
+      retry: _error == null ? null : () => _start(ask: true),
+      onSelect: (value) {
+        if (!ready) return;
+        Navigator.pop(context, <String, dynamic>{
+          'action': 'signal',
+          'value': value,
+        });
+      },
+    );
+  }
 }
 
 class SignalChoices extends StatelessWidget {

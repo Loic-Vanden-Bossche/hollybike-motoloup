@@ -34,7 +34,7 @@ Color signalColor(ColorScheme c, String? key) => switch (key) {
 };
 
 class GroupBoard extends StatefulWidget {
-  final Widget? roster;
+  final Widget? roster, crew;
   final RideGroup group;
   final int now;
   final Map<int, int> positions;
@@ -47,6 +47,7 @@ class GroupBoard extends StatefulWidget {
   const GroupBoard({
     super.key,
     this.roster,
+    this.crew,
     required this.group,
     required this.now,
     required this.positions,
@@ -235,6 +236,7 @@ class _GroupBoardState extends State<GroupBoard> {
               ],
             ),
           ),
+          if (group.live) ?widget.crew,
           if (!group.draft) ...[const SizedBox(height: 14), _filters()],
           if (me.organizer && !group.live)
             Padding(
@@ -540,7 +542,9 @@ class _GroupBoardState extends State<GroupBoard> {
     final own = m.id == group.self;
     final time = widget.positions[m.id];
     final fresh =
-        time != null && widget.now - time <= 60000 && time <= widget.now + 5000;
+        time != null &&
+        widget.now - time <= sharedPositionLifetimeMs &&
+        time <= widget.now + 3000;
     final roleColor = m.duty == 'lead'
         ? c.secondary
         : m.duty == 'sweep'
@@ -679,7 +683,7 @@ class _GroupBoardState extends State<GroupBoard> {
                         ),
                         Expanded(
                           child: Text(
-                            time == null || time > widget.now + 5000
+                            time == null || time > widget.now + 3000
                                 ? 'Aucune position reçue'
                                 : 'GPS ${fresh ? '' : 'ancien · '}${ageLabel(widget.now, time)}',
                             style: TextStyle(

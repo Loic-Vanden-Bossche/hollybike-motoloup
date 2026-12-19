@@ -2,7 +2,9 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:developer';
+import 'dart:async';
+
+import 'package:hollybike/event/group/crew_watch.dart';
 
 import 'package:bloc/bloc.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -29,9 +31,27 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
 
   final bool canSeeUserPositions;
   WebsocketClient? _socket;
+  final CrewWatch? crew;
+  Timer? _retry;
+  SessionKey? _owner;
+  bool _closed = false;
+  int _delay = 3;
+
+  void _retryLater(SubscribeToUserPositions event) {
+    if (_closed || crew == null) return;
+    crew?.connection(false);
+    _retry?.cancel();
+    _retry = Timer(Duration(seconds: _delay), () {
+      if (!_closed) add(event);
+    });
+    _delay = (_delay * 2).clamp(3, 60);
+  }
 
   @override
   Future<void> close() {
+    _closed = true;
+    _retry?.cancel();
+    crew?.dispose();
     _socket?.close();
     return super.close();
   }
@@ -40,6 +60,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
     required this.authPersistence,
     required this.profileRepository,
     required this.canSeeUserPositions,
+    this.crew,
     AuthSession? currentSession,
   }) : super(UserPositionsInitial()) {
     on<SubscribeToUserPositions>(_onSubscribeToUserPositions);
@@ -81,16 +102,21 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
 
     final currentSession = await authPersistence.currentSession;
 
-    if (currentSession == null) {
+    if (_closed || emit.isDone) return;
+    if (currentSession == null ||
+        _owner != null && _owner != currentSession.key) {
+      crew?.invalidate();
       emit(UserPositionsError(state, 'Error: No session'));
       return;
     }
 
+    _owner = currentSession.key;
     final Stream<WebsocketMessage> stream;
     try {
       stream = await _listenAndSubscribe(currentSession, event.eventId);
     } catch (_) {
       if (!emit.isDone) {
+        _retryLater(event);
         emit(
           UserPositionsError(state, 'Positions temporairement indisponibles'),
         );
@@ -99,28 +125,49 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
     }
 
     if (emit.isDone) return;
+    var denied = false;
     await emit.forEach(
       stream,
+      onError: (Object _, StackTrace _) {
+        crew?.connection(false);
+        _socket?.close();
+        return UserPositionsError(
+          state.copyWith(userPositions: const []),
+          'Positions temporairement indisponibles',
+        );
+      },
       onData: (message) {
         switch (message.data.type) {
           case 'subscribed':
             final subscribed = message.data as WebsocketSubscribed;
 
             if (subscribed.subscribed) {
+              _delay = 3;
+              crew?.connection(true);
               return UserPositionsInitialized(state);
             }
 
-            return UserPositionsError(state, 'Error: Not subscribed');
+            denied = true;
+            crew?.connection(false);
+            _socket?.close();
+            return UserPositionsError(
+              state.copyWith(userPositions: const []),
+              'Error: Not subscribed',
+            );
           case 'receive-user-position':
+            if (denied) return state;
+            final incoming = message.data as WebsocketReceivePosition;
+            crew?.receive(incoming);
             final newPositions = _replaceUserPosition(
               state.userPositions,
-              message.data as WebsocketReceivePosition,
+              incoming,
             );
 
             _updateUsersProfiles(newPositions);
             return UserPositionsUpdated(state, newPositions);
           case 'stop-receive-user-position':
             final event = message.data as WebsocketStopReceivePosition;
+            crew?.withdraw(event.userId);
 
             final newPositions = state.userPositions
                 .where((position) => position.userId != event.userId)
@@ -132,6 +179,15 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
         }
       },
     );
+    if (!emit.isDone && !_closed && !denied) {
+      _retryLater(event);
+      emit(
+        UserPositionsError(
+          state.copyWith(userPositions: const []),
+          'Positions temporairement indisponibles',
+        ),
+      );
+    }
   }
 
   Future<Stream<WebsocketMessage>> _listenAndSubscribe(
@@ -143,14 +199,12 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
       authPersistence: authPersistence,
     ).connect();
 
-    if (isClosed) {
+    if (isClosed || _closed) {
       ws.close();
       return const Stream.empty();
     }
     _socket = ws;
-    ws.onDisconnect(() {
-      log('Websocket Disconnected');
-    });
+    ws.pingInterval(15);
 
     await ws.subscribe('event/$eventId');
 
@@ -169,6 +223,7 @@ class UserPositionsBloc extends Bloc<UserPositionsEvent, UserPositionsState> {
       return [...userPositions, position];
     }
 
+    if (!position.time.isAfter(userPositions[index].time)) return userPositions;
     final updatedPositions = List<WebsocketReceivePosition>.from(userPositions);
     updatedPositions[index] = position;
 

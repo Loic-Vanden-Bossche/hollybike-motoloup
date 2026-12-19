@@ -3,6 +3,9 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 
+// Shared with the freshness window in assets/ride_map/live_metrics.js.
+const sharedPositionLifetimeMs = 60000;
+
 const ridePaces = {
   'main': 'Groupe principal',
   'easy': 'Tranquille',
@@ -119,6 +122,7 @@ class GroupSessionChanged implements Exception {}
 class RideGroupApi {
   final DioClient client;
   SessionKey? _session;
+  SessionKey? get session => _session;
   final int eventId;
   final CancelToken _cancel = CancelToken();
   RideGroupApi(this.client, this.eventId);

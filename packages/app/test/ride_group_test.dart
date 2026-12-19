@@ -251,6 +251,58 @@ void main() {
     },
   );
 
+  testWidgets(
+    'regrouping requires a local stop and explicit route request; no signal is sent',
+    (tester) async {
+      final old = GeolocatorPlatform.instance;
+      final gps = _Gps();
+      GeolocatorPlatform.instance = gps;
+      addTearDown(() async {
+        GeolocatorPlatform.instance = old;
+        await gps.fixes.close();
+      });
+      Position? requested;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  requested = await showGroupSheet<Position>(
+                    context,
+                    const SignalSheet.regroup(destination: 'Belvédère du lac'),
+                  );
+                },
+                child: const Text('Rejoindre'),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(gps.fixes.hasListener, isFalse);
+      await tester.tap(find.text('Rejoindre'));
+      await tester.pumpAndSettle();
+      expect(gps.fixes.hasListener, isTrue);
+      expect(find.text('Tout va bien'), findsNothing);
+      gps.sample(5, 12);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('En mouvement'), findsOneWidget);
+      final calculate = find.text('Calculer et guider');
+      await tester.tap(calculate);
+      await tester.pump();
+      expect(requested, isNull);
+      gps.sample(4, 0);
+      gps.sample(0, 0);
+      await tester.pumpAndSettle();
+      expect(requested, isNull);
+      await tester.tap(calculate);
+      await tester.pumpAndSettle();
+      expect(requested?.longitude, 6);
+      expect(gps.fixes.hasListener, isFalse);
+    },
+  );
+
   test(
     'pilots are followed by their passenger, with lead first and sweep last',
     () {

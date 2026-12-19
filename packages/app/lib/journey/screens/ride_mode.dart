@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
+import 'package:hollybike/event/group/crew_panel.dart';
 import 'package:hollybike/event/group/ride_group_screen.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
@@ -100,6 +101,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    widget.people?.crew?.startRide();
     _fuel = FuelRepository(context.read<DioClient>());
     _preferences = FuelPreferences.current(context);
     WidgetsBinding.instance.addObserver(this);
@@ -307,6 +309,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
               title: widget.stage.title,
               track: track,
               positions: widget.privateGps,
+              banner: _banner,
             ),
           );
         }
@@ -336,53 +339,68 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     _refresh?.cancel();
     _gps?.cancel();
     if (_running) unawaited(_awake(false));
+    widget.people?.crew?.endRide();
     _fuel.close();
     super.dispose();
+  }
+
+  Widget? get _banner {
+    final watch = widget.people?.crew;
+    return watch == null ? null : CrewBanner(watch: watch);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
+        child: Column(
           children: [
-            RideMap(
-              key: _map,
-              fileUrl: widget.privateGps == null ? widget.stage.file : null,
-              localGeoJson: widget.stage.localGeoJson,
-              title: widget.stage.title,
-              event: true,
-              live: widget.stage,
-              positions: widget.people,
-              onLiveAction: _action,
-              onFuelRoute: _route,
-              onReady: () {
-                setState(() {
-                  _failed = false;
-                  _ready = true;
-                });
-                _sync();
-              },
-              onFallback: () {
-                setState(() => _failed = true);
-                _sync();
-              },
-            ),
-            if (!_ready || _failed)
-              Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: IconButton.filled(
-                    tooltip: 'Retour à la sortie',
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back_rounded),
+            ?_banner,
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RideMap(
+                    key: _map,
+                    fileUrl: widget.privateGps == null
+                        ? widget.stage.file
+                        : null,
+                    localGeoJson: widget.stage.localGeoJson,
+                    title: widget.stage.title,
+                    event: true,
+                    live: widget.stage,
+                    positions: widget.people,
+                    onLiveAction: _action,
+                    onFuelRoute: _route,
+                    onReady: () {
+                      setState(() {
+                        _failed = false;
+                        _ready = true;
+                      });
+                      _sync();
+                    },
+                    onFallback: () {
+                      setState(() => _failed = true);
+                      _sync();
+                    },
                   ),
-                ),
+                  if (!_ready || _failed)
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: IconButton.filled(
+                          tooltip: 'Retour à la sortie',
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        ),
+                      ),
+                    ),
+                  if (!_ready && !_failed)
+                    const Center(child: CircularProgressIndicator()),
+                ],
               ),
-            if (!_ready && !_failed)
-              const Center(child: CircularProgressIndicator()),
+            ),
           ],
         ),
       ),

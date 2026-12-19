@@ -4,7 +4,10 @@ import 'group_board.dart';
 import 'ride_group.dart';
 
 Future<Map<String, dynamic>?> groupSheet(BuildContext context, Widget sheet) =>
-    showModalBottomSheet<Map<String, dynamic>>(
+    showGroupSheet<Map<String, dynamic>>(context, sheet);
+
+Future<T?> showGroupSheet<T>(BuildContext context, Widget sheet) =>
+    showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

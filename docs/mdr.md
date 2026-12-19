@@ -35,6 +35,10 @@ Guider le pilote virage par virage, avec la distance avant la prochaine intersec
 
 À partir des positions partagées volontairement, repérer un éloignement, une immobilisation prolongée ou une sortie du parcours. Distinguer une perte de signal GPS d’un arrêt confirmé. Prévenir l’ouvreur et le serre-file, suggérer un point de regroupement et permettre au participant de demander un itinéraire pour rejoindre les autres.
 
+**Implémenté dans l’application Flutter, à valider en sortie.** Durant la balade, l’ouvreur et le serre-file voient les alertes de leur groupe de rythme dans Ride, le guidage et la fiche du groupe. Seules les positions partagées sont analysées, sur le téléphone. La coupure du suivi suspend ces alertes. Pas de notification en arrière-plan.
+
+La détection attend 15 secondes à plus de 120 m du tracé, 20 secondes à plus de 1,5 km du pilote le plus proche ou deux minutes de positions stationnaires. Après plus d’une minute sans relevé, la position est ancienne et l’arrêt reste inconnu. Une pause confirmée nécessite une déclaration du pilote. Le point proposé est la prochaine pause du roadbook ou l’arrivée de l’étape. Chaque participant peut demander un guidage vers ce point à l’arrêt, avec une connexion.
+
 ### 12. Navigation adaptée aux conditions routières
 
 **Impact 5/5 · Complexité élevée**

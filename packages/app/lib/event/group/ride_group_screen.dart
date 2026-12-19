@@ -7,6 +7,16 @@ import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dar
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/journey/navigation/guidance.dart';
+import 'package:hollybike/journey/roadbook/roadbook_service.dart';
+
+import 'crew_tracker.dart';
+import 'crew_watch.dart';
+import 'crew_route.dart';
+import 'crew_panel.dart';
 import 'group_board.dart';
 import 'group_sheets.dart';
 import 'ride_group.dart';
@@ -114,6 +124,11 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     with WidgetsBindingObserver {
   late final RideGroupApi _api = widget.api;
   RideGroup? _group;
+  CrewWatch? get _crew => switch (widget.people) {
+    UserPositionsBloc bloc => bloc.crew,
+    _ => null,
+  };
+  RoadbookService? _directions;
   final _elapsed = Stopwatch();
   Map<int, int> _positions = {};
   late final StreamSubscription<UserPositionsState> _subscription;
@@ -131,6 +146,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (!_foreground || _denied) return;
+      if (_group?.live == true) _crew?.tick();
       if (_group != null) setState(() {});
       if (timer.tick % (_group?.live == true ? 2 : 6) == 0 &&
           !_reading &&
@@ -152,6 +168,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _directions?.close();
     if (_foreground && !_saving && !_denied) _refresh();
   }
 
@@ -176,6 +193,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         error = 'Ce groupe n’est plus accessible.';
       } else {
         _group = group;
+        _crew?.update(group);
         _elapsed
           ..reset()
           ..start();
@@ -205,6 +223,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
       error = 'Groupe temporairement indisponible.';
     }
     if (!mounted || id != _request) return;
+    if (_denied) _crew?.invalidate();
     setState(() {
       _error = error;
       _reading = false;
@@ -222,6 +241,71 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     }
   }
 
+  Future<void> _join(Meeting meeting) async {
+    final session = _api.session;
+    final watch = _crew;
+    if (_directions != null ||
+        session == null ||
+        watch == null ||
+        !watch.stillCurrent(meeting)) {
+      return;
+    }
+    final auth = context.read<AuthBloc>();
+    final position = await showGroupSheet<Position>(
+      context,
+      SignalSheet.regroup(destination: meeting.name),
+    );
+    if (!mounted || position == null || !_foreground) return;
+    bool valid() =>
+        mounted &&
+        !_denied &&
+        _foreground &&
+        auth.state.authSession?.key == session &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        watch.stillCurrent(meeting);
+    void message(String text) {
+      if (mounted && _foreground) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(text)));
+      }
+    }
+
+    const changed =
+        'Le groupe ou le point de rendez-vous a changé. Actualisez la sortie.';
+    if (!valid()) {
+      message(changed);
+      return;
+    }
+    final router = RoadbookService(_api.client, session, _api.eventId, null);
+    setState(() => _directions = router);
+    try {
+      final data = await crewLeg(position, meeting, router.route);
+      if (!valid()) {
+        message(changed);
+        return;
+      }
+      final track = await compute(prepareCrewLeg, data);
+      if (!mounted) return;
+      if (!valid()) {
+        message(changed);
+        return;
+      }
+      await openGuidance(
+        context,
+        title: meeting.name,
+        track: Future.value(track),
+        banner: CrewBanner(watch: watch),
+      );
+    } on FormatException catch (e) {
+      message(e.message);
+    } catch (_) {
+      message('Calcul indisponible. Vérifiez votre connexion et réessayez.');
+    } finally {
+      router.close();
+      if (mounted) setState(() => _directions = null);
+    }
+  }
+
   Future<void> _edit(Widget sheet) async {
     if (_saving || _denied) return;
     final change = await groupSheet(context, sheet);
@@ -233,6 +317,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     WidgetsBinding.instance.removeObserver(this);
     _timer.cancel();
     _subscription.cancel();
+    _directions?.close();
     _api.close();
     super.dispose();
   }
@@ -269,6 +354,23 @@ class _RideGroupScreenState extends State<RideGroupScreen>
           )
         : GroupBoard(
             roster: widget.roster,
+            crew: _crew == null
+                ? null
+                : ListenableBuilder(
+                    listenable: _crew!,
+                    builder: (context, _) {
+                      final watch = _crew!;
+                      final report = watch.report;
+                      if (report == null) return const SizedBox.shrink();
+                      return CrewPanel(
+                        report: report,
+                        connected: watch.connected,
+                        loading: watch.loading,
+                        busy: _directions != null,
+                        onJoin: _join,
+                      );
+                    },
+                  ),
             group: group,
             positions: _positions,
             now: group.now + _elapsed.elapsedMilliseconds,

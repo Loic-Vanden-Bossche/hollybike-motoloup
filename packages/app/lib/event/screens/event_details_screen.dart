@@ -5,6 +5,9 @@
 
 import 'dart:async';
 
+import '../group/crew_watch.dart';
+import '../group/ride_group.dart';
+import '../../shared/http/dio_client.dart';
 import '../../offline/entry.dart';
 import '../../offline/library.dart';
 import '../../journey/film/film_screen.dart';
@@ -492,12 +495,38 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
             : BlocProvider(
                 // Both the embedded map and Ride listen to the same event socket.
                 // Create it lazily, only when either view is opened.
-                key: ValueKey((details.event.id, details.isParticipating)),
-                create: (context) => UserPositionsBloc(
-                  authPersistence: context.read<AuthPersistence>(),
-                  profileRepository: context.read<ProfileRepository>(),
-                  canSeeUserPositions: details.isParticipating,
-                )..add(SubscribeToUserPositions(eventId: details.event.id)),
+                key: ValueKey((
+                  details.event.id,
+                  details.isParticipating,
+                  details.callerParticipation?.userId,
+                )),
+                create: (context) {
+                  final events = context.read<EventDetailsBloc>();
+                  final self = details.callerParticipation?.userId;
+                  return UserPositionsBloc(
+                    crew: self == null || !details.isParticipating
+                        ? null
+                        : CrewWatch(
+                            RideGroupApi(
+                              context.read<DioClient>(),
+                              details.event.id,
+                            ),
+                            self,
+                            () {
+                              final active = events.state.eventDetails;
+                              if (active == null ||
+                                  active.callerParticipation?.userId != self ||
+                                  active.event.id != details.event.id) {
+                                return null;
+                              }
+                              return RideStage.current(active);
+                            },
+                          ),
+                    authPersistence: context.read<AuthPersistence>(),
+                    profileRepository: context.read<ProfileRepository>(),
+                    canSeeUserPositions: details.isParticipating,
+                  )..add(SubscribeToUserPositions(eventId: details.event.id));
+                },
                 child: Builder(
                   builder: (inner) {
                     _handleLanding(inner, details);

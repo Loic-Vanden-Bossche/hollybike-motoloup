@@ -27,6 +27,7 @@ IconData _icon(Direction direction) => switch (direction) {
 
 class GuidePanel extends StatelessWidget {
   final String title;
+  final Widget? banner;
   final GuideSession session;
   final int now;
   final String? issue;
@@ -36,6 +37,7 @@ class GuidePanel extends StatelessWidget {
   const GuidePanel({
     super.key,
     required this.title,
+    this.banner,
     required this.session,
     required this.now,
     required this.day,
@@ -337,7 +339,14 @@ class GuidePanel extends StatelessWidget {
           ),
       ],
     );
-    final drawing = GuideCanvas(session: session, day: day, valid: valid);
+    final drawing = Column(
+      children: [
+        ?banner,
+        Expanded(
+          child: GuideCanvas(session: session, day: day, valid: valid),
+        ),
+      ],
+    );
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(
