@@ -36,6 +36,7 @@ private fun meters(a: List<Double>, b: List<Double>) = 111195 * hypot(
 internal data class FuelRoute(
     val meters: Int, val seconds: Int, val shape: List<List<Double>>,
     val extraMeters: Int?, val extraSeconds: Int?,
+    val toPumpMeters: Int,
 )
 
 @Serializable
@@ -90,6 +91,8 @@ internal class FuelRouting(
 
         val end = trip.end
         val withStop = route(end ?: pump, if (end != null) pump else null) ?: return null
+        val access = if (end == null) withStop.distance else withStop.portions.first().distance
+        if (!access.isFinite() || access !in 0.0..withStop.distance) return null
         val baseline = if (end != null) {
             val mid = requireNotNull(trip.via)
             // Preserve a bend in the planned road instead of letting the
@@ -101,6 +104,7 @@ internal class FuelRouting(
             withStop.distance.roundToInt(), withStop.duration.roundToInt(), withStop.geometry.coordinates,
             baseline?.let { (withStop.distance - it.distance).roundToInt() },
             baseline?.let { (withStop.duration - it.duration).roundToInt() },
+            access.roundToInt(),
         )
     }
 }

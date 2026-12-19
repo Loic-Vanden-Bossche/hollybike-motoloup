@@ -41,9 +41,11 @@ header button { width: 48px; height: 48px }
 h1 { margin: 4px 0 0; font-size: clamp(15px,4.6vw,22px); font-weight: 760; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.5px }
 #tools { top: calc(var(--gap) + 60px); align-items: flex-start }
 #crew { height: 44px; padding: 0 15px; font-weight: 740 }
-#gps { display: flex; align-items: center; gap: 5px; color: var(--mint); padding: 8px 12px; font-size: 11px; font-weight: 760 }
-#gps i svg { width: 16px; height: 16px; stroke-width: 3 }
-#gps.weak { color: var(--warm) }
+#tank, #gps { display: flex; align-items: center; gap: 5px; color: var(--mint); padding: 8px 12px; font-size: 11px; font-weight: 760 }
+#tank i svg, #gps i svg { width: 16px; height: 16px; stroke-width: 3 }
+#tank { color: var(--text); font-size: 13px }
+#tank i { color: var(--warm) }
+#tank.low, #gps.weak { color: var(--warm) }
 #lower { position: absolute; left: 50%; transform: translateX(-50%); bottom: 0; width: min(475px, 100% - var(--gap) * 2) }
 #notice { display: flex; align-items: center; justify-content: center; border-radius: 18px; padding: 9px 14px; margin: 0 auto 10px; width: fit-content; gap: 10px; font-size: 13px; font-weight: 630; color: var(--warm) }
 #retry { font-weight: 750; color: var(--mint); min-height: 36px }
@@ -96,6 +98,7 @@ dialog button { width: 100%; min-height: 48px; border-radius: 16px; margin-top: 
 .reduced *, .eco * { animation: none !important; transition: none !important }
 @media (max-width: 360px), (max-height: 700px) {
   #ride { --gap: 10px; --dial: 104px }
+  #tank { position: absolute; top: 50px; right: 0 }
   #dash { padding: 6px 14px 3px; border-radius: 24px }
   .progress { margin-bottom: 5px }
   .stop { min-height: 49px; gap: 8px; font-size: 13px }
@@ -108,6 +111,7 @@ dialog button { width: 100%; min-height: 48px; border-radius: 16px; margin-top: 
   #lower { width: min(45%,365px); left: 10px; transform: none; max-height: 100%; overflow: auto }
   #ride::before { background: linear-gradient(var(--haze), transparent 40%) }
   header, #tools { left: min(49%,395px); gap: 5px }
+  #tank { position: absolute; top: 50px; right: 0 }
   #dash { padding: 6px 12px; border-radius: 22px }
   .progress { margin: 0 }
   .readings strong { font-size: 21px }

@@ -14,6 +14,7 @@
     <script src="maplibre-gl.js"></script>
     <script src="cartography.js"></script>
     <script src="fuel_plan.js"></script>
+    <script src="fuel_assistant.js"></script>
     <script src="fuel_brands.js"></script>
   </head>
   <body>
@@ -60,6 +61,12 @@
           <button id="near" aria-pressed="true">À proximité</button>
           <button id="along" aria-pressed="false">Sur le trajet</button>
         </div>
+        <button id="assistant">
+          <svg viewBox="0 0 24 24"><path d="M3 19a10 10 0 1 1 18 0H3Zm9-5 5-6M5 10l2 1m5-6v2m6 7h1"/><circle cx="12" cy="14" r="1.5"/></svg>
+          <span id="range-label">Configurer ma moto</span>
+          <b id="range-action">Autonomie</b>
+          <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
         <div class="sub" role="status" id="summary">Recherche des stations…</div>
         <div id="items"></div>
         <div class="source">
@@ -89,7 +96,7 @@
           <label>Hors autoroute<input type="checkbox" name="avoid" /></label>
           <label>Prix de moins de 7 jours<input type="checkbox" name="recent" /></label>
           <label
-            >Plein estimé (L)<input name="liters" type="number" min="1" max="200" step="0.5" required
+            >Volume comparé (L)<input name="liters" type="number" min="1" max="200" step="0.5" required
           /></label>
           <label
             >Consommation (L/100 km)<input
@@ -112,6 +119,54 @@
             <button type="button" class="dismiss">Annuler</button><button class="action">Appliquer</button>
           </div>
         </form>
+      </dialog>
+      <dialog id="motorcycle" class="glass assist-dialog" aria-labelledby="motorcycle-title">
+        <div class="title">
+          <h2 id="motorcycle-title">Ma moto</h2>
+          <button class="dismiss" aria-label="Fermer">×</button>
+        </div>
+        <form id="motor">
+          <label>Modèle <input name="model" placeholder="Ma moto" type="text" maxlength="40" /></label>
+          <label>Carburant<select name="grade"></select></label>
+          <label>Réservoir (L)<input name="tank" type="number" step=".1" min="1" max="200" required /></label>
+          <label>Conso (L/100 km)<input name="average" type="number" step=".1" min=".5" max="40" required /></label>
+          <div class="range-reading">
+            <small>AUTONOMIE ESTIMÉE APRÈS LE PLEIN</small>
+            <strong id="maximum"></strong>
+          </div>
+          <label>Autonomie actuelle (km)<input name="available" type="number" min="0" max="2000" step="1" required /></label>
+          <label>Marge à garder (km)<input name="reserve" type="number" min="0" step="1" max="500" required /></label>
+          <p id="reading-help"></p>
+          <p class="assist-error" id="motor-error" role="alert"></p>
+          <div class="actions"><button type="button" class="dismiss">Annuler</button>
+            <button type="submit" class="action">Enregistrer</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="planning" class="glass assist-dialog" aria-labelledby="planning-title">
+        <div class="title">
+          <h2 id="planning-title">Mes arrêts</h2>
+          <button class="dismiss" aria-label="Fermer">×</button>
+        </div>
+        <div class="range-reading">
+          <div class="title"><b id="model"></b><span id="fuel-grade"></span></div>
+          <strong id="autonomy"></strong>
+          <div class="gauge"><div id="usable"></div><div id="margin"></div></div>
+          <div id="buffer"></div>
+        </div>
+        <div class="bike-actions">
+          <button id="edit-bike">Ma moto</button>
+          <button id="refill">Plein fait</button>
+        </div>
+        <p id="advice" role="status"></p>
+        <div id="recommendations"></div>
+        <button id="see-route" class="action" hidden>Calculer sur le trajet</button>
+        <section id="group-options" hidden>
+          <div class="title"><b>Arrêt en groupe</b><button id="share-range"></button></div>
+          <p id="group-note"></p>
+          <p id="group-error" class="assist-error" role="alert"></p>
+        </section>
+        <p class="assist-help">Estimation sur le tracé, hors écarts et pauses. Vérifiez la jauge de votre moto. En orange, la portion au-delà de la marge.</p>
       </dialog>
       <dialog id="order" class="glass">
         <h2>Trier par</h2>
@@ -148,5 +203,6 @@
       <div class="credits">OpenFreeMap · © OpenMapTiles · © OpenStreetMap · Mapzen</div>
     </main>
     <script src="fuel.js"></script>
+    <script src="fuel_planning.js"></script>
   </body>
 </html>

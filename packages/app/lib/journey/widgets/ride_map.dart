@@ -30,6 +30,7 @@ class RideMap extends StatefulWidget {
     this.event = false,
     this.live,
     this.onLiveAction,
+    this.onFuelRoute,
     this.eventId,
     this.stepId,
     this.journeyId,
@@ -43,6 +44,8 @@ class RideMap extends StatefulWidget {
   final bool event;
   final RideStage? live;
   final ValueChanged<String>? onLiveAction;
+  final Future<Map<String, dynamic>?> Function(Map<String, dynamic> trip)?
+  onFuelRoute;
   final int? eventId;
   final int? stepId;
   final int? journeyId;
@@ -419,7 +422,16 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
         ),
         // The local player stores just the Eco mode preference on this origin.
         domStorageEnabled: true,
-        javaScriptBridgeEnabled: false,
+        javaScriptBridgeEnabled:
+            widget.live != null && widget.onFuelRoute != null,
+        javaScriptBridgeOriginAllowList: {
+          'https://appassets.androidplatform.net',
+        },
+        javaScriptBridgeForMainFrameOnly: true,
+        javaScriptHandlersForMainFrameOnly: true,
+        javaScriptHandlersOriginAllowList: {
+          r'^https://appassets\.androidplatform\.net/?$',
+        },
         allowFileAccess: false,
         allowContentAccess: false,
         useShouldOverrideUrlLoading: true,
@@ -440,6 +452,23 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
       },
       onWebViewCreated: (controller) {
         if (mounted && !_failed) _controller = controller;
+        if (widget.live != null && widget.onFuelRoute != null) {
+          controller.addJavaScriptHandler(
+            handlerName: 'rideFuelRoute',
+            callback: (JavaScriptHandlerFunctionData data) async {
+              if (!_isCurrent(controller) ||
+                  !data.isMainFrame ||
+                  data.requestUrl.toString() != _url ||
+                  data.args.length != 1 ||
+                  data.args.first is! Map) {
+                return null;
+              }
+              return widget.onFuelRoute?.call(
+                Map<String, dynamic>.from(data.args.first),
+              );
+            },
+          );
+        }
       },
       onLoadStop: _open,
       onReceivedError: (controller, request, error) {

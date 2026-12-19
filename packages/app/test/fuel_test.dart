@@ -35,6 +35,24 @@ void main() {
     expect(await first.read(), {'liters': 17.5, 'fuel': 'E10'});
     expect(await FuelPreferences('fuel.example.2').read(), isEmpty);
   });
+  test(
+    'a range reading survives reopening and damaged settings can be replaced',
+    () async {
+      const key = 'fuel.local.4';
+      SharedPreferences.setMockInitialValues({key: '{'});
+      final first = FuelPreferences(key);
+      expect(await first.read(), isEmpty);
+      final settings = {
+        'fuel': 'SP98',
+        'consumption': 5.2,
+        'bike': {'name': 'Tracer', 'reserve': 20, 'tank': 19},
+        'reading': {'time': 123, 'key': 'step:2', 'limit': 49200},
+      };
+      expect(await first.save(settings), isTrue);
+      expect(await FuelPreferences(key).read(), settings);
+      expect(await FuelPreferences('fuel.local.5').read(), isEmpty);
+    },
+  );
   test('Android tracking bridge provides a local fix and rejects inaccurate updates', () async {
     final facade = BackgroundLocationFacade();
     addTearDown(facade.dispose);

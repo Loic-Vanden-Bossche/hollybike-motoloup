@@ -121,7 +121,7 @@ const FuelPlan = (() => {
     trip.via = at(track, d);
     trip.end = at(track, end);
     if (distance(trip.start, trip.end) < 25) return null;
-    return { air, ahead: d - progress, trip };
+    return { air, ahead: d - progress, entry: start, exit: end, trip };
   }
 
   // Gross difference for a fill, relative to the most expensive displayed

@@ -664,3 +664,14 @@ CREATE TABLE fuel_feed (
     fetched_at BIGINT NOT NULL
 );
 INSERT INTO fuel_feed (fetched_at) VALUES (0);
+
+--changeset hollybike:fuel-range-shares
+CREATE TABLE fuel_range_shares (
+    participation INTEGER PRIMARY KEY REFERENCES event_participations(id_participation) ON DELETE CASCADE,
+    step INTEGER NOT NULL REFERENCES event_journey_steps(id_event_journey_step) ON DELETE CASCADE,
+    reach_m INTEGER NOT NULL CHECK (reach_m BETWEEN 0 AND 10000000),
+    full_m INTEGER NOT NULL CHECK (full_m BETWEEN 1000 AND 2000000),
+    fuel VARCHAR(8) NOT NULL,
+    shared_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX fuel_range_step ON fuel_range_shares (step, shared_at);

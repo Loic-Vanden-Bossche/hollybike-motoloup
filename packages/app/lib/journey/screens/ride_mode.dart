@@ -64,6 +64,9 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   late final FuelPreferences? _preferences;
   StreamSubscription<Position>? _gps;
   Timer? _refresh;
+  Set<int> _stationIds = {};
+  bool _sharing = false;
+  Map<String, dynamic>? _group;
   bool _ready = false;
   bool _failed = false;
   bool _current = false;
@@ -123,10 +126,13 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     }
     if (!_asking) unawaited(_locate(ask: !_asked));
     unawaited(_stations(_version));
-    _refresh = Timer.periodic(
-      const Duration(minutes: 15),
-      (_) => _stations(_version),
-    );
+    _refresh = Timer.periodic(const Duration(minutes: 1), (timer) {
+      if (timer.tick % 15 == 0) {
+        unawaited(_stations(_version));
+      } else if (_sharing) {
+        unawaited(_readGroup(_version));
+      }
+    });
   }
 
   Future<void> _locate({required bool ask}) async {
@@ -198,24 +204,55 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _readGroup(int version) async {
+    final stepId = widget.stage.stepId;
+    if (stepId == null || !_active || version != _version) return;
+    final result = await _fuel.groupRange(stepId);
+    if (!_active || version != _version) return;
+    _group = result;
+    if (result != null) _sharing = result['sharing'] == true;
+    await _map.currentState?.liveFuel({'group': _group});
+  }
+
+  Future<Map<String, dynamic>?> _route(Map<String, dynamic> trip) async {
+    if (!_active || !_stationIds.contains(trip['stationId'])) return null;
+    final version = _version;
+    final route = await _fuel.route(trip);
+    if (route == null || !_active || version != _version) return null;
+    return {
+      for (final k in ['meters', 'toPumpMeters', 'extraMeters', 'extraSeconds'])
+        k: route[k],
+    };
+  }
+
   Future<void> _stations(int version) async {
     final track = await _map.currentState?.preparedTrack;
     if (track == null || !_active || version != _version) return;
     final centers = FuelRepository.samples(jsonDecode(track)['points'] as List);
     final prefs = await _preferences?.read() ?? {};
+    if (!_active || version != _version) return;
+    _group = null;
+    if (prefs['bike'] != null) unawaited(_readGroup(version));
     final cached = await _fuel.cached();
-    Future<void> display(Map<String, dynamic>? catalog) async {
+    Future<void> display(
+      Map<String, dynamic>? catalog, {
+      bool offline = false,
+    }) async {
       if (!_active || version != _version) return;
+      final stations = catalog?['stations'] as List?;
+      _stationIds = {for (final s in stations ?? []) s['id'] as int};
       await _map.currentState?.liveFuel({
         'preferences': prefs,
-        'stations': catalog?['stations'],
+        'stations': stations,
+        'group': _group,
+        'offline': offline,
       });
     }
 
-    if (cached != null) await display(cached);
+    await display(cached, offline: true);
     if (!_active || version != _version) return;
     final data = await _fuel.catalog(centers);
-    if (data != null || cached == null) await display(data);
+    if (data != null) await display(data);
   }
 
   void _action(String action) {
@@ -231,6 +268,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
           track: _map.currentState?.preparedTrack,
           title: widget.stage.title,
           along: true,
+          stepId: widget.stage.stepId,
         );
     }
   }
@@ -260,6 +298,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
               live: widget.stage,
               positions: widget.people,
               onLiveAction: _action,
+              onFuelRoute: _route,
               onReady: () {
                 setState(() {
                   _failed = false;

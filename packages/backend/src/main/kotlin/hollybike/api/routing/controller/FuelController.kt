@@ -1,6 +1,7 @@
 package hollybike.api.routing.controller
 
 import hollybike.api.isTestEnv
+import hollybike.api.plugins.user
 import hollybike.api.services.fuel.*
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -36,6 +37,7 @@ internal suspend fun downloadStations(client: HttpClient): List<FuelStation> {
 
 fun Application.fuelController(db: Database) {
     val store = FuelStore(db)
+    val ranges = FuelRangeStore(db)
     val client = HttpClient(CIO) {
         install(HttpTimeout) { requestTimeoutMillis = 6500 }
     }
@@ -81,9 +83,29 @@ fun Application.fuelController(db: Database) {
         }
     }
 
+    if (!isTestEnv) launch(Dispatchers.IO) {
+        while (isActive) {
+            try {
+                ranges.expire()
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                log.warn("Fuel range cleanup unavailable ({})", e.javaClass.simpleName)
+            }
+            delay(15 * 60 * 1000L)
+        }
+    }
+
     routing {
         authenticate {
             route("/api/fuel") {
+                post("/range") {
+                    val request = call.receive<RangeRequest>()
+                    if (!request.valid()) return@post call.respond(HttpStatusCode.BadRequest)
+                    val id = call.user.id.value
+                    val result = withContext(Dispatchers.IO) { ranges.update(id, request) }
+                        ?: return@post call.respond(HttpStatusCode.Forbidden)
+                    call.respond(result)
+                }
                 post("/stations") {
                     val area = call.receive<FuelArea>()
                     if (area.centers.size !in 1..64 || !area.centers.all { it.validPoint() }) {

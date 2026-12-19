@@ -22,7 +22,8 @@ const send = (action) => console.info('live-ride:' + action);
 const ecoKey = 'hollybike.ride.eco';
 let ready = false, map, loaded = false, reduced, eco, group = false, sleeping = false;
 let session, stage, people = [], me, pausePin, stationPin, pauseAt, next, scannedAt;
-let stations, prefs = { fuel: 'SP98' }, gpsIssue, timer, mapIssue, animation, oldSpeed;
+let fuelKey, sharedRange, range, cachedOnly, fuelScan;
+let stations, prefs = { fuel: 'SP98', liters: 15, consumption: 5 }, gpsIssue, timer, mapIssue, animation, oldSpeed;
 let cameraStarted = false, lastProgress, lastCenter;
 const disabledMotion = () => reduced || eco;
 
@@ -171,10 +172,15 @@ function paintFix(immediate) {
     if (!me.getElement().isConnected) me.setLngLat(session.fix.point).addTo(map);
     if (session.meters != null) {
       const percent = Math.floor(session.meters / session.total * 1000) / 1000;
-      if (percent !== lastProgress) {
-        lastProgress = percent;
-        map.setPaintProperty('path', 'line-gradient', ['step', ['line-progress'],
-          stage.day ? '#67908d' : '#799aab', percent, stage.day ? '#007b68' : '#57f0cd']);
+      const limit = range ? clamp(range.reach / session.total) : 1;
+      const key = percent + ':' + limit;
+      if (key !== lastProgress) {
+        lastProgress = key;
+        const orange = stage.day ? '#c54809' : '#ff9858';
+        const paint = ['step', ['line-progress'], stage.day ? '#67908d' : '#799aab',
+          percent, limit <= percent ? orange : stage.day ? '#007b68' : '#57f0cd'];
+        if (limit > percent && limit < 1) paint.push(limit, orange);
+        map.setPaintProperty('path', 'line-gradient', paint);
       }
     }
   }
@@ -224,10 +230,55 @@ function overview(value) {
   camera();
 }
 function syncLiveFuel(data) {
-  prefs = { ...prefs, ...data.preferences };
-  stations = data.stations;
-  scannedAt = null;
+  if ('stations' in data) {
+    prefs = { fuel: 'SP98', liters: 15, consumption: 5, ...data.preferences };
+    stations = data.stations;
+    cachedOnly = data.offline;
+    scannedAt = null;
+    fuelScan = null;
+  }
+  if (JSON.stringify(data.group) !== JSON.stringify(sharedRange)) {
+    sharedRange = data.group;
+    fuelScan = null;
+  }
   update();
+}
+
+// Ask for the same bounded shortlist as the search sheet. The bridge only
+// receives GPX waypoints, never the rider's live GPS fix. Discard old results
+// after a pause, a change to the group, or passing the chosen road.
+async function verifyStops(scan) {
+  for (const row of scan.rows) {
+    if (sleeping || scan !== fuelScan) return;
+    if (row.at < session.meters || row.route) continue;
+    try {
+      row.route = await window.flutter_inappwebview.callHandler('rideFuelRoute', row.trip);
+    } catch { row.route = null; }
+    if (!sleeping && scan === fuelScan && row.route) update();
+  }
+  scan.pending = false;
+  if (!sleeping && scan === fuelScan) update();
+}
+function recommendedStop() {
+  const m = session.meters;
+  if (range.reach >= session.total || !range.usable || cachedOnly) return null;
+  if (!fuelScan || m < fuelScan.from - 150 || m >= fuelScan.refreshAt) {
+    const rows = FuelAssistant.candidates(stations, prefs, session.fix.point, session.track, m, true, Date.now());
+    const shortlist = FuelAssistant.shortlist(rows, range, m, session.total);
+    const previous = new Map(fuelScan?.rows.map(s => [s.key, s.route]));
+    for (const row of shortlist) row.route = previous.get(row.key);
+    fuelScan = { rows: shortlist, from: m, refreshAt: m + 5000, pending: true };
+    // Empty and cached-only shortlists must not re-enter update synchronously.
+    const scan = fuelScan;
+    queueMicrotask(() => verifyStops(scan));
+  }
+  const plan = FuelAssistant.plan(fuelScan.rows, range, fuelScan.from, session.total, prefs);
+  const first = plan.stops[0];
+  if (!first) return null;
+  const station = first.s;
+  fuelScan.refreshAt = Math.min(fuelScan.refreshAt, Math.max(fuelScan.from + 300, station.entry + 1), station.at + 1);
+  if (station.at < m || first.access < m) return null;
+  return { station, rate: station, at: first.access, offset: 0, planned: true };
 }
 function speedometer(speed) {
   if (speed === oldSpeed) return;
@@ -261,9 +312,21 @@ function stops(state) {
   $('fuel').disabled = session.moving;
   if (pauseAt != null) stopRow('rest', 'Prochaine pause', 'Mon repère', state.onTrack ? pauseAt - m : null);
   else stopRow('rest', stage.more ? 'Prochaine pause' : 'Fin de l’étape', stage.end || 'Arrivée', state.remaining);
+  range = state.onTrack ? FuelAssistant.range(prefs, fuelKey, m, sharedRange, Date.now()) : null;
+  $('tank').hidden = !range;
+  if (range) {
+    $('tank').querySelector('span').textContent = Math.floor(range.remaining / 1000) + ' km';
+    $('tank').classList.toggle('low', range.usable < 10000);
+    $('tank').setAttribute('aria-label', 'Autonomie estimée ' + distance(range.remaining));
+  }
   if (!state.onTrack || !stations) {
     if (next) stationPin?.remove();
     next = null;
+    scannedAt = null;
+  } else if (range) {
+    const prior = next?.station.id;
+    next = recommendedStop();
+    if (prior !== next?.station.id) pins();
     scannedAt = null;
   } else if (scannedAt == null || m < scannedAt - 150 || (next && m > next.at + 40)) {
     next = LiveMetrics.nextFuel(stations, prefs, session, Date.now());
@@ -285,12 +348,19 @@ function stops(state) {
   }
   const fuel = prefs.fuel;
   if (!next) {
-    stopRow('fuel', 'Ravitaillement · ' + fuel, !state.onTrack ? 'Rechercher une station' :
-      stations == null ? 'Prix indisponibles' : 'Aucune station sur le tracé', null);
+    const message = !state.onTrack ? 'Rechercher une station' :
+      range?.reach >= session.total ? 'Étape couverte' :
+      range?.usable === 0 ? 'Marge atteinte' :
+      stations == null ? 'Prix indisponibles' :
+      !range ? 'Aucune station sur le tracé' :
+      cachedOnly ? 'Accès non vérifiés' :
+      fuelScan?.pending ? 'Calcul des arrêts…' : 'Aucun arrêt vérifié';
+    stopRow('fuel', 'Ravitaillement · ' + fuel, message, null);
   } else {
     const recent = Date.now() - next.rate.updated <= 604800000;
     const price = recent ? next.rate.price.toFixed(3).replace('.', ',') + ' €/L' : 'Prix ancien';
-    const label = fuel + ' · ' + (next.offset > 150 ? 'à ' + distance(next.offset) + ' du tracé' : price);
+    const label = (next.planned ? range.others ? 'Groupe · ' : 'Conseil · ' : '') +
+      fuel + ' · ' + (next.offset > 150 ? 'à ' + distance(next.offset) + ' du tracé' : price);
     stopRow('fuel', label, who?.name || next.station.ville, next.at - m);
   }
 }
@@ -338,6 +408,7 @@ function liveIssue(message) {
 }
 function suspendRide() {
   sleeping = true;
+  fuelScan = null;
   map?.stop();
   clearInterval(timer);
 }
@@ -377,6 +448,7 @@ function openRide(track, options) {
   stage = options.live;
   stage.day = options.day;
   session = new LiveMetrics.Session(track.points);
+  fuelKey = FuelAssistant.scope(track.points, stage.stepId);
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('ride').classList.toggle('day', options.day);
   $('ride').classList.toggle('reduced', reduced);

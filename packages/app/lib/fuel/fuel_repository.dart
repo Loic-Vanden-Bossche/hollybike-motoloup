@@ -25,13 +25,20 @@ class FuelPreferences {
   }
 
   Future<Map<String, dynamic>> read() async {
-    final raw = (await SharedPreferences.getInstance()).getString(key);
-    return raw == null ? {} : jsonDecode(raw) as Map<String, dynamic>;
+    final raw = (await SharedPreferences.getInstance()).get(key);
+    if (raw is! String) return {};
+    try {
+      final values = jsonDecode(raw);
+      if (values is Map<String, dynamic>) return values;
+    } on FormatException {
+      // A damaged preference should never prevent access to the map.
+    }
+    return {};
   }
 
-  Future<void> save(Map<String, dynamic> values) async {
+  Future<bool> save(Map<String, dynamic> values) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, jsonEncode(values));
+    return prefs.setString(key, jsonEncode(values));
   }
 }
 
@@ -62,6 +69,18 @@ class FuelRepository {
 
   Future<Map<String, dynamic>?> route(Map<String, dynamic> trip) =>
       _post('route', trip);
+
+  Future<Map<String, dynamic>?> groupRange(
+    int stepId, {
+    String action = 'read',
+    int? reach,
+    int? full,
+    String? fuel,
+  }) => _post('range', {
+    'stepId': stepId,
+    'action': action,
+    if (action == 'share') ...{'reach': reach, 'full': full, 'fuel': fuel},
+  });
 
   Future<File> _snapshot() async {
     final dir = await getTemporaryDirectory();

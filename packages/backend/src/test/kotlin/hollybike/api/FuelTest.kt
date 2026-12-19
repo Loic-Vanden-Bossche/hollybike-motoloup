@@ -65,6 +65,17 @@ class FuelTest : FunSpec({
         original.stations.first().brand shouldBe null
     }
 
+    test("range sharing requires explicit valid declarations on a single stage") {
+        val share = RangeRequest(2, "share", 86000, 240000, "SP98")
+        share.valid() shouldBe true
+        for (invalid in listOf(
+            share.copy(stepId = 0), share.copy(action = "read"), share.copy(action = "clear"),
+            share.copy(reach = -1), share.copy(full = 0), share.copy(fuel = "unknown"), share.copy(full = null),
+        )) invalid.valid() shouldBe false
+        RangeRequest(2).valid() shouldBe true
+        RangeRequest(2, "clear").valid() shouldBe true
+    }
+
     val start = listOf(5.9,45.68)
     val mid = listOf(5.9,45.69)
     val end = listOf(5.9,45.70)
@@ -85,6 +96,7 @@ class FuelTest : FunSpec({
         val route = service.calculate(trip, station)!!
         route.extraMeters shouldBe 600
         route.extraSeconds shouldBe 120
+        route.toPumpMeters shouldBe 1100
         service.calculate(trip, station) shouldBe route
         stops shouldBe listOf(station.point, mid)
         service.calculate(trip, station.copy(highway = true)) shouldBe null
@@ -98,6 +110,7 @@ class FuelTest : FunSpec({
         }
         val trip = FuelTrip(1, start)
         service.calculate(trip, station)!!.extraMeters shouldBe null
+        service.calculate(trip, station)!!.toPumpMeters shouldBe 1500
         service.calculate(trip.copy(via = mid, end = end), station) shouldBe null
     }
 })

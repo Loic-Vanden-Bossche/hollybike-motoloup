@@ -800,3 +800,103 @@ input[type='checkbox']:checked:before {
 #attribution p:last-child {
   font-size: 11px;
 }
+
+/* Fuel range, setup and stop planning share the search sheet's theme. */
+#assistant, .bike-actions, #group-options .title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#assistant {
+  margin: 6px 0 0;
+  padding: 9px 10px;
+  border: 1px solid #41ceaf40;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #41ceaf1f, #41ceaf08);
+  text-align: left;
+  min-height: 44px;
+  font-size: 13px;
+}
+#assistant svg { color: var(--mint); flex: none }
+#assistant svg:last-child { width: 15px }
+#range-label { flex: 1; min-width: 0 }
+#range-action { font-size: 12px; color: var(--mint) }
+#assistant.reached #range-action { color: var(--orange) }
+.assist-dialog {
+  width: min(94%, 415px);
+  padding: 20px;
+  background: #10242e;
+  color: inherit;
+  scrollbar-width: thin;
+}
+.assist-dialog .dismiss { font-size: 22px }
+.assist-dialog .title h2 { margin: 0 }
+.assist-dialog button { min-height: 42px }
+.assist-dialog label { min-height: 48px; font-size: 13px }
+.assist-dialog input, .assist-dialog select { width: 38%; min-width: 82px; font-size: 15px }
+.assist-dialog input[name="model"] { width: 70% }
+.assist-dialog .actions .dismiss { font-size: 14px }
+.assist-dialog .actions button { padding: 0 9px }
+.range-reading {
+  padding: 16px;
+  margin: 14px 0 6px;
+  border: 1px solid #40d6be40;
+  border-radius: 19px;
+  background: radial-gradient(ellipse at 92% 20%,#42dabc24,transparent 70%), #41ceaf09;
+  font-size: 12px;
+}
+.range-reading strong { display: block; font-size: 30px; letter-spacing: -1px; margin-top: 5px }
+.range-reading small, #fuel-grade { color: var(--mint); font-weight: 750; letter-spacing: .8px }
+#model { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px }
+.gauge { display: flex; height: 7px; margin: 10px 0; border-radius: 10px; background: #8dabab35; overflow: hidden }
+.gauge div { transition: width .45s ease-out }
+#usable { background: var(--mint) }
+#margin { background: var(--orange) }
+#buffer { line-height: 1.45 }
+.bike-actions { margin-top: 10px }
+.bike-actions button, #share-range {
+  font-size: 13px;
+  color: var(--mint);
+  background: #41ceaf14;
+  padding: 6px 12px;
+  border-radius: 15px;
+}
+.bike-actions button { flex: 1 }
+#group-options { border-top: 1px solid #9db8c636; padding-top: 12px; margin-top: 14px }
+#group-options .title { flex-wrap: wrap }
+#group-note, .assist-help { margin: 6px 0 0; font-size: 12px }
+#group-note { color: inherit }
+.assist-error { color: var(--orange); font-weight: 650 }
+.assist-error:empty { display: none }
+#advice { color: inherit; font-weight: 650 }
+.proposal {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: #95b9ce0d;
+  border: 1px solid #93b7c63b;
+  padding: 14px;
+  border-radius: 19px;
+  margin-bottom: 10px;
+}
+.proposal:first-child { border-color: #ff985875; background: #ff98580b }
+.proposal .title { gap: 10px }
+.proposal .title strong { font-size: 16px; flex: 1; letter-spacing: -.3px; overflow-wrap: anywhere }
+.proposal .title b { text-align: right; color: var(--orange); font-size: 14px }
+.proposal .fine { margin-top: 8px; line-height: 1.45; font-size: 12px }
+.proposal .benefit { color: var(--mint) }
+#see-route { width: 100%; background: #ff9959; border-radius: 15px; color: #0c202a }
+#see-route[hidden], #group-options[hidden] { display: none }
+@media (orientation: portrait) and (max-width:849px) {
+  #sheet { height: min(56dvh, 492px) }
+}
+@media (max-width:360px) {
+  .assist-dialog { padding: 14px }
+  #assistant { font-size: 12px; gap: 5px }
+  #range-action { font-size: 11px }
+}
+@media (max-height:400px) {
+  #sheet { overflow-y: auto }
+  #items { flex: none; overflow: visible }
+  #assistant { min-height: 38px; margin-top: 2px; padding: 4px 8px }
+}

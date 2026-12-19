@@ -54,6 +54,7 @@ class RideStage {
 
   Map<String, Object> get display => {
     'self': riderId,
+    'stepId': ?stepId,
     'end': end,
     'index': index,
     'count': count,

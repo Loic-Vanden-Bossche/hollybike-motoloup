@@ -153,6 +153,9 @@ class _JourneyMapState extends State<JourneyMap> {
                   : () => _ride.currentState?.recenter(),
               fuel: RideMap.supported
                   ? FuelButton(
+                      stepId: live?.stepId == widget.stepId
+                          ? widget.stepId
+                          : null,
                       fileUrl: file,
                       title: title,
                       track: () =>

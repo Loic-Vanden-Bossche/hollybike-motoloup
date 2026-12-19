@@ -15,10 +15,17 @@ import 'package:url_launcher/url_launcher.dart';
 import 'fuel_repository.dart';
 
 class FuelButton extends StatelessWidget {
-  const FuelButton({super.key, this.track, this.fileUrl, this.title});
+  const FuelButton({
+    super.key,
+    this.track,
+    this.fileUrl,
+    this.stepId,
+    this.title,
+  });
   final Future<String?> Function()? track;
   final String? fileUrl;
   final String? title;
+  final int? stepId;
 
   static Future<void> open(
     BuildContext context, {
@@ -26,10 +33,16 @@ class FuelButton extends StatelessWidget {
     String? fileUrl,
     String? title,
     bool along = false,
+    int? stepId,
   }) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
-      builder: (_) =>
-          _FuelMap(title: title, track: track, fileUrl: fileUrl, along: along),
+      builder: (_) => _FuelMap(
+        stepId: stepId,
+        title: title,
+        track: track,
+        fileUrl: fileUrl,
+        along: along,
+      ),
     ),
   );
 
@@ -45,16 +58,28 @@ class FuelButton extends StatelessWidget {
         backgroundColor: colors.primaryContainer.withValues(alpha: .96),
         side: BorderSide(color: colors.secondary.withValues(alpha: .3)),
       ),
-      onPressed: () =>
-          open(context, title: title, track: track?.call(), fileUrl: fileUrl),
+      onPressed: () => open(
+        context,
+        stepId: stepId,
+        title: title,
+        track: track?.call(),
+        fileUrl: fileUrl,
+      ),
     );
   }
 }
 
 class _FuelMap extends StatefulWidget {
-  const _FuelMap({this.title, this.track, this.fileUrl, required this.along});
+  const _FuelMap({
+    this.title,
+    this.track,
+    this.fileUrl,
+    this.stepId,
+    required this.along,
+  });
   final bool along;
   final String? title;
+  final int? stepId;
   final Future<String?>? track;
   final String? fileUrl;
 
@@ -218,6 +243,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
       'reduced': MediaQuery.disableAnimationsOf(context),
       'preferences': prefs,
       'along': widget.along,
+      'stepId': widget.stepId,
     });
     final ok = await controller.evaluateJavascript(
       source: 'openFuel($track,$options)',
@@ -246,9 +272,30 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
         return null;
       case 'preferences':
         if (value is Map && fuelTypes.contains(value['fuel'])) {
-          await _preferences?.save(Map<String, dynamic>.from(value));
+          return await _preferences?.save(Map<String, dynamic>.from(value)) ??
+              false;
         }
-        return null;
+        return false;
+      case 'groupRange':
+        final stepId = widget.stepId;
+        if (stepId == null || !_foreground || value is! Map) return null;
+        final action = value['action'];
+        if (action == 'read' || action == 'clear') {
+          return _repository.groupRange(stepId, action: action);
+        }
+        if (action != 'share' ||
+            value['reach'] is! int ||
+            value['full'] is! int ||
+            !fuelTypes.contains(value['fuel'])) {
+          return null;
+        }
+        return _repository.groupRange(
+          stepId,
+          action: 'share',
+          reach: value['reach'],
+          full: value['full'],
+          fuel: value['fuel'],
+        );
       case 'cached':
       case 'stations':
         final catalog = data.args.first == 'cached'

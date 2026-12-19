@@ -177,7 +177,7 @@ function estimate(s) {
   if (along)
     return (
       'Dans ' +
-      km(s.ahead) +
+      km(Number.isFinite(r.toPumpMeters) ? Math.max(0, s.entry + r.toPumpMeters - progress) : s.ahead) +
       ' · ' +
       plus(r.extraSeconds) +
       minutes(r.extraSeconds) +
@@ -206,25 +206,32 @@ function details() {
     date(s.updated) +
     (s.old ? ' (ancien)' : '');
   $('method').textContent = along
-    ? 'La distance indiquée suit le tracé jusqu’au point le plus proche de la station.'
+    ? Number.isFinite(s.route?.toPumpMeters)
+      ? 'Distance sur le tracé puis par la route jusqu’à la pompe.'
+      : 'Distance sur le tracé jusqu’au point le plus proche de la station.'
     : 'Estimation routière depuis ' +
       (live ? 'votre position.' : lastFixTime ? 'la dernière position.' : 'le départ.');
   if (!s.route && !along) $('method').textContent = 'Distance à vol d’oiseau. Temps de route indisponible.';
-  const diff = (Math.max(...results.map((r) => r.price)) - s.price) * prefs.liters;
-  $('savings').textContent =
-    'Plein de ' +
-    prefs.liters +
-    ' L · ' +
-    (prefs.liters * s.price).toFixed(2).replace('.', ',') +
-    ' €' +
-    (diff > 0.005
-      ? ' · ' +
-        diff.toFixed(2).replace('.', ',') +
-        ' € de moins que le prix le plus élevé de la liste, hors détour.'
-      : '');
+  const cost = FuelAssistant.cost(s, prefs);
+  const state = planning.range();
+  const access = along ? s.entry - progress + (s.route?.toPumpMeters ?? NaN) : s.route?.meters;
+  const warning = stationWarning(s, state);
+  const message = warning ? ' · ' + warning :
+    state && Number.isFinite(access) ? ' · Avant la marge' : '';
+  const liters = Math.min(prefs.liters, prefs.bike?.tank ?? Infinity);
+  $('savings').textContent = liters + ' L · ' + (cost?.total ?? s.price * liters).toFixed(2).replace('.', ',') +
+    (cost ? ' € avec carburant du détour' : ' € hors trajet') + message;
+}
+function stationWarning(s, state) {
+  if (!state) return '';
+  if (!FuelAssistant.compatible(s, state)) return 'Carburant manquant pour le groupe';
+  const distance = along ? s.entry + s.route?.toPumpMeters - progress : s.route?.meters;
+  return distance > state.usable ? 'Au-delà de la marge' : '';
 }
 function updateRow(s) {
+  const warning = stationWarning(s, planning.range());
   s.info.textContent = estimate(s) + (s.card ? ' · CB 24h/24' : '') + (s.highway ? ' · Autoroute' : '');
+  if (warning) s.info.append(element('span', 'fine old', warning));
 }
 function makeRow(s) {
   const row = element('button', 'row'),
@@ -247,7 +254,11 @@ function makeRow(s) {
 }
 function sortMetric(s) {
   if (order === 'Prix') return s.price;
-  if (order === 'Conseillé') return FuelPlan.score(s, prefs.liters, prefs.consumption);
+  if (order === 'Conseillé') {
+    if (planning.recommended(s)) return -1;
+    if (stationWarning(s, planning.range())) return Infinity;
+    return FuelPlan.score(s, Math.min(prefs.liters, prefs.bike?.tank ?? Infinity), prefs.consumption);
+  }
   if (order === 'Trajet') return s.ahead;
   if (!s.route) return Infinity;
   if (order === 'Distance') return s.route.meters;
@@ -302,7 +313,7 @@ function draw(reset) {
       element(
         'p',
         'fine',
-        'Calcul automatique sur les 12 premières stations. Touchez une autre station pour calculer son trajet.',
+        'Calcul automatique sur 12 stations au maximum. Touchez une autre station pour calculer son trajet.',
       ),
     );
   }
@@ -361,26 +372,14 @@ function render(reset = true) {
   const id = ++version;
   results = [];
   if (snapshot && here && !(along && offTrack)) {
-    for (const s of snapshot.stations) {
-      const f = s.fuels[prefs.fuel];
-      if (!f || (prefs.card && !s.card) || (prefs.avoid && s.highway)) continue;
-      const old = Date.now() - f.updated > 604800000;
-      if (prefs.recent && old) continue;
-      const candidate = FuelPlan.candidate(s, here, tour, progress, along, prefs.avoid);
-      if (!candidate) continue;
-      const key = JSON.stringify(candidate.trip);
-      results.push({
-        ...s,
-        ...f,
-        ...candidate,
-        identity: FuelBrands(s.brand),
-        at: along ? progress + candidate.ahead : null,
-        old,
-        key,
-        route: cache.get(key),
-      });
+    results = FuelAssistant.candidates(snapshot.stations, prefs, here, tour, progress, along, Date.now());
+    for (const s of results) {
+      s.identity = FuelBrands(s.brand);
+      s.route = cache.get(s.key);
     }
   }
+  planning.resetOrigin();
+  planning.update();
   draw(reset);
   if (!offline && snapshot) scheduleRoutes(id);
 }
@@ -399,6 +398,7 @@ async function calculate(s, id) {
   s.route = route;
   s.pending = false;
   updateRow(s);
+  planning.update();
   if (focused && s === active) {
     details();
     showRoute();
@@ -408,11 +408,12 @@ async function calculate(s, id) {
 async function scheduleRoutes(id) {
   if (calculating) return;
   calculating = true;
-  for (const s of results.slice(0, maxAutomaticRoutes)) {
+  for (const s of planning.queue()) {
     if (id !== version || document.hidden) break;
     if (!s.route && !s.pending) await calculate(s, id);
   }
   calculating = false;
+  planning.update();
   if (id !== version) {
     if (!offline) scheduleRoutes(version);
     return;
@@ -477,6 +478,7 @@ function fuelPosition(point) {
     summary();
     return;
   }
+  const lastProgress = progress;
   const first = !live;
   const wasOffTrack = offTrack;
   lastFixTime = Date.now();
@@ -489,7 +491,8 @@ function fuelPosition(point) {
   }
   movePosition();
   // Keep distance-to-stop live without querying the provider on every fix.
-  const passed = along && results.some((s) => s.at < progress);
+  const passed = along && results.some((s) => s.at < progress ||
+    (s.entry < progress && s.entry > lastProgress && planning.recommended(s)));
   if (
     first ||
     !lastCalculation ||
@@ -507,6 +510,7 @@ function fuelPosition(point) {
       s.ahead = s.at - progress;
       updateRow(s);
     }
+    planning.update();
   }
   if (
     (!lastSearch || FuelPlan.distance(here, lastSearch) > 5000) &&
@@ -540,6 +544,11 @@ function movePosition() {
 function mount(day) {
   const style = rideStyle(day, tour);
   style.layers.find((l) => l.id === 'path').paint['line-color'] = day ? '#00756a' : '#51dabe';
+  style.sources.reserve = { type: 'geojson', data: empty };
+  style.layers.push({
+    id: 'reserve', source: 'reserve', type: 'line', layout: smooth,
+    paint: { 'line-width': 5, 'line-color': day ? '#c54810' : '#ff9858' },
+  });
   style.sources.stop = { type: 'geojson', data: empty };
   for (const [width, color] of [
     [8, '#162b36'],
@@ -571,6 +580,7 @@ function mount(day) {
     map.addImage('ripples', ripples(), { pixelRatio: 2 });
     map.addImage('clearance', new ImageData(16, 16));
     mapReady = true;
+    planning.update();
     movePosition();
     collisions();
     showRoute();
@@ -591,7 +601,7 @@ function mount(day) {
 }
 function setMode(onRoute) {
   along = onRoute;
-  order = along ? 'Détour' : 'Durée';
+  order = along ? planning.range() ? 'Conseillé' : 'Détour' : 'Durée';
   render();
 }
 function bind() {
@@ -621,12 +631,15 @@ function bind() {
   };
   const save = () => {
     call('preferences', prefs);
+    planning.syncBike();
+    if (along && planning.range()) order = 'Conseillé';
     render();
   };
   $('options').onsubmit = (e) => {
     e.preventDefault();
     for (const key of Object.keys(prefs)) {
       const input = $('options').elements.namedItem(key);
+      if (!input) continue;
       prefs[key] =
         input.type === 'checkbox'
           ? input.checked
@@ -693,6 +706,8 @@ function openFuel(track, options) {
   $('app').classList.toggle('reduced', lowMotion);
   document.querySelector('.kicker').textContent = options.title || 'HollyBike';
   bind();
+  planning.init(options);
+  if (along) order = planning.range() ? 'Conseillé' : 'Détour';
   mount(options.day);
   refresh();
   render();
