@@ -110,15 +110,21 @@ internal class FuelRouting(
 }
 
 /** IGN Géoplateforme allows five requests per second per outgoing IP. */
-internal class IgnRoutes(private val client: HttpClient) {
+internal object IgnGate {
     private val gate = Mutex()
     private var next = 0L
 
-    suspend fun fetch(start: List<Double>, end: List<Double>, via: List<Double>?, avoid: Boolean): RoadPath {
+    suspend fun awaitSlot() {
         gate.withLock {
             delay(((next - System.nanoTime()) / 1_000_000).coerceAtLeast(0))
             next = System.nanoTime() + 260_000_000
         }
+    }
+}
+
+internal class IgnRoutes(private val client: HttpClient) {
+    suspend fun fetch(start: List<Double>, end: List<Double>, via: List<Double>?, avoid: Boolean): RoadPath {
+        IgnGate.awaitSlot()
         val response = client.get("https://data.geopf.fr/navigation/itineraire") {
             parameter("resource", "bdtopo-osrm")
             parameter("profile", "car")

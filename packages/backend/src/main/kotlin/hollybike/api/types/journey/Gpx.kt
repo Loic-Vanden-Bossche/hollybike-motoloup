@@ -88,7 +88,7 @@ data class Wpt(
 	constructor(coordinates: GeoJsonCoordinates, properties: JsonObject?) : this(
 		coordinates[0],
 		coordinates[1],
-		ele = coordinates[2],
+		ele = coordinates.getOrNull(2),
 		time = properties?.getInstantOrNull("time"),
 		name = properties?.getStringOrNull("name"),
 		cmt = properties?.getStringOrNull("cmt"),
@@ -100,7 +100,7 @@ data class Wpt(
 	constructor(coordinates: GeoJsonCoordinates, properties: JsonObject?, index: Int) : this(
 		coordinates[0],
 		coordinates[1],
-		ele = coordinates[2],
+		ele = coordinates.getOrNull(2),
 		time = properties?.get("coordTimes")?.getInstantOrNull(index),
 		name = properties?.getStringOrNull("name"),
 		cmt = properties?.getStringOrNull("cmt"),
