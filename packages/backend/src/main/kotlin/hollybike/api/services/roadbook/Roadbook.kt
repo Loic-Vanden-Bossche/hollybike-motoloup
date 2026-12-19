@@ -19,12 +19,16 @@ internal data class LegRequest(
 }
 
 @Serializable
+internal data class RoadJunction(val index: Int, val road: String, val roundabout: Boolean)
+
+@Serializable
 internal data class RoadLeg(
     val shape: List<List<Double>>,
     val meters: Int,
     val seconds: Int,
     val alternatives: Int,
     val relief: Boolean,
+    val junctions: List<RoadJunction> = emptyList(),
 )
 
 internal data class Candidate(
@@ -32,6 +36,7 @@ internal data class Candidate(
     val meters: Double,
     val seconds: Double,
     val ruralShare: Double,
+    val junctions: List<RoadJunction> = emptyList(),
 ) {
     // Sample at road scale. Summing every tiny bearing change rewards noisy
     // geometries. Cap sharp changes so a single interchange cannot win.
@@ -106,6 +111,6 @@ internal class RoadbookPlanner(
             }
         }
         val chosen = choices[index]
-        RoadLeg(chosen.shape, chosen.meters.roundToInt(), chosen.seconds.roundToInt(), choices.size, elevations != null)
+        RoadLeg(chosen.shape, chosen.meters.roundToInt(), chosen.seconds.roundToInt(), choices.size, elevations != null, chosen.junctions)
     }
 }

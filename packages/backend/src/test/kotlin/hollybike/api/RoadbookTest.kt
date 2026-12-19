@@ -29,6 +29,25 @@ class RoadbookTest : FunSpec({
         input.copy(profile = "racing").valid() shouldBe false
     }
 
+    test("turn references follow the selected leg and collapse a roundabout to one entry") {
+        val c = listOf(5.91, 45.6)
+        val d = listOf(5.915, 45.6)
+        val shape = listOf(a, c, d, b, c, a)
+        val steps = listOf("A", "B", "B", "B", "C").mapIndexed { i, road ->
+            IgnStep(300.0, mapOf("nom_1_gauche" to road, "nature" to
+                if (i == 2 || i == 3) "Rond-point" else "Route à 1 chaussée"),
+                RoadGeometry(shape.subList(i, i + 2)))
+        }
+        val path = IgnPath(1500.0, 150.0, RoadGeometry(shape), listOf(IgnPortion(steps)))
+        val request = input.copy(end = a, avoidHighways = false, avoidTolls = false)
+        val candidate = path.checked(request)!!
+        candidate.junctions shouldBe listOf(RoadJunction(1, "B", false), RoadJunction(2, "C", true))
+        val planner = RoadbookPlanner({ _, _ -> candidate }, { null })
+        planner.plan(input.copy(avoidTolls = false))?.junctions shouldBe candidate.junctions
+        path.copy(portions = listOf(IgnPortion(steps.map { it.copy(geometry = null) })))
+            .checked(request)?.junctions shouldBe emptyList()
+    }
+
     test("avoidance checks every road, including a toll outside a motorway") {
         val attr = mapOf("acces_vehicule_leger" to "Libre", "cpx_classement_administratif" to "Départementale")
         fun path(last: Map<String, String?>) = IgnPath(3300.0, 300.0, RoadGeometry(direct.shape),

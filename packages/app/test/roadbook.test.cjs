@@ -135,3 +135,12 @@ test('junctions and loops are re-routed from the actual snapped arrival', async 
   assert.deepEqual(queries.at(-1).end, start);
   assert.deepEqual(book.read(book.feature(result)).line, result.line);
 });
+
+test('turn vertices survive shared stops, duplicate points and editing', () => {
+  const legs = [[a, a, [5.89, 45.57], b], [b, [5.91, 45.63], c]].map(shape => ({
+    shape, meters: 12000, seconds: 800, junctions: [{ index: shape.length - 2, road: 'D 5' }],
+  }));
+  const saved = book.feature(book.assemble(draft(), legs));
+  assert.deepEqual(saved.properties.roadbook.junctions.map(j => j.index), [1, 3]);
+  assert.deepEqual(book.read(saved).junctions, saved.properties.roadbook.junctions);
+});

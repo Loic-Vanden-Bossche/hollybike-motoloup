@@ -31,8 +31,9 @@ i svg { display: block; width: 21px; height: 21px; fill: none; stroke: currentCo
 header, #tools { position: absolute; inset: var(--gap) var(--gap) auto; display: flex; justify-content: space-between; align-items: center; gap: 12px }
 header button, #tools > * { border-radius: 30px; flex: none }
 header button { width: 48px; height: 48px }
-#eco { flex-direction: column; font-size: 10px; font-weight: 720; gap: 0 }
-#eco i svg { width: 18px; height: 18px }
+#guide { color: var(--mint); border-color: var(--mint) }
+#guide, #eco { flex-direction: column; font-size: 10px; font-weight: 720; gap: 0 }
+#guide i svg, #eco i svg { width: 18px; height: 18px }
 [aria-pressed=true].surface { color: var(--mint); border-color: var(--mint) }
 .heading { min-width: 0; flex: 1; text-align: center; text-shadow: 0 2px 6px var(--bg) }
 .eyebrow { font-size: 11px; font-weight: 820; letter-spacing: 1.5px; text-transform: uppercase; color: var(--mint); display: flex; align-items: center; justify-content: center; gap: 7px }

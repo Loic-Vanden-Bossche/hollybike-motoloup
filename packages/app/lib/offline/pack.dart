@@ -130,10 +130,10 @@ class Pack {
 /// connecting road or a line of fuel stations across the mountains.
 List<List<List<num>>> readTrack(Uint8List bytes) => _offlineTrack(bytes).lines;
 
-({List<List<List<num>>> lines, List? schedule, int seconds}) _offlineTrack(
-  Uint8List bytes,
-) {
+({List<List<List<num>>> lines, List? schedule, int seconds, List navigation})
+_offlineTrack(Uint8List bytes) {
   var seconds = 0;
+  final navigation = <Map?>[];
   List? schedule;
   final lines = <List<List<num>>>[];
   var count = 0;
@@ -163,6 +163,7 @@ List<List<List<num>>> readTrack(Uint8List bytes) => _offlineTrack(bytes).lines;
         final track = jsonDecode(prepareReplay(jsonEncode(feature ?? shape)));
         seconds += stageSeconds(track);
         schedule = track['schedule'];
+        navigation.add(track['navigation']);
         final result = track['points'] as List;
         lines.add([for (final List point in result) point.cast<num>()]);
     }
@@ -172,6 +173,7 @@ List<List<List<num>>> readTrack(Uint8List bytes) => _offlineTrack(bytes).lines;
   if (lines.isEmpty) throw const FormatException('Aucun tracé lisible');
   return (
     lines: lines,
+    navigation: navigation,
     schedule: lines.length == 1 ? schedule : null,
     seconds: seconds,
   );
@@ -256,6 +258,9 @@ class PackDownload {
         elapsed += step['schedule'] == null
             ? track.seconds
             : (step['schedule'].last['departure'] as int);
+        if (track.navigation.any((m) => m != null)) {
+          step['navigation'] = track.navigation;
+        }
         final compact = jsonEncode(lines);
         if (bytes + compact.length > 24000000) throw const FormatException();
         await File('${stage.path}/step-$i').writeAsString(compact);

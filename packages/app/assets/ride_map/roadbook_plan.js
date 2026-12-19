@@ -143,7 +143,8 @@ const Roadbook = (() => {
     const schedule = [],
       line = [],
       track = [],
-      sections = [];
+      sections = [],
+      junctions = [];
     for (let i = 0; i < doc.stops.length; i++) {
       const stop = doc.stops[i];
       const pause = stop.pause * 60;
@@ -156,12 +157,21 @@ const Roadbook = (() => {
       if (line.length && geo.distance(line.at(-1), leg.shape[0]) > 5)
         throw new Error('Tronçons disjoints · Déplacez le point ' + (i + 1));
       const first = line.length;
+      const offsets = [];
       for (const p of leg.shape) {
         const dist = line.length ? geo.distance(line.at(-1), p) : 0;
-        if (line.length && dist < 0.01) continue;
+        const duplicate = line.length && dist < 0.01;
+        offsets.push(duplicate ? line.length - 1 : line.length);
+        if (duplicate) continue;
         length += dist;
         line.push(p);
         track.push([p[0], p[1], length]);
+      }
+      if (Array.isArray(leg.junctions)) {
+        for (const mark of leg.junctions) {
+          if (Number.isInteger(mark?.index) && mark.index > 0 && mark.index < offsets.length - 1)
+            junctions.push({ ...mark, index: offsets[mark.index] });
+        }
       }
       if (line.length > limits.total) throw new Error('Tracé trop long · Divisez la sortie en étapes');
       if (line.length <= first || line.length < 2) throw new Error('Tracé vide');
@@ -186,6 +196,7 @@ const Roadbook = (() => {
       track,
       length,
       sections,
+      junctions,
       relief: legs.some((l) => l.relief),
       alternatives: legs.some((l) => l.alternatives > 1),
     };
@@ -199,6 +210,7 @@ const Roadbook = (() => {
           version: 1,
           doc: plan.doc,
           sections: plan.sections,
+          junctions: plan.junctions,
           relief: plan.relief,
           alternatives: plan.alternatives,
         },
@@ -224,9 +236,13 @@ const Roadbook = (() => {
     const legs = data.sections.map(({ end, meters, seconds }) => {
       if (!Number.isInteger(end) || end <= start || end >= coords.length) throw new Error('Étape illisible');
       const shape = coords.slice(start, end + 1);
+      const junctions = Array.isArray(data.junctions)
+        ? data.junctions.filter(j => j?.index > start && j.index < end).map(j => ({ ...j, index: j.index - start }))
+        : [];
       start = end;
       return {
         shape,
+        junctions,
         meters,
         seconds,
         relief: data.relief === true,

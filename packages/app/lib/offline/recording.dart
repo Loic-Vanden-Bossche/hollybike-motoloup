@@ -247,7 +247,7 @@ Future<Stream<Position>> startLocalGps({bool personal = false}) async {
       forceLocationManager: true,
       accuracy: LocationAccuracy.best,
       distanceFilter: 0,
-      intervalDuration: const Duration(seconds: 5),
+      intervalDuration: const Duration(seconds: 1),
       foregroundNotificationConfig: ForegroundNotificationConfig(
         notificationTitle: personal
             ? 'HollyBike · Balade personnelle'

@@ -11,6 +11,7 @@ import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
+import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/library.dart';
@@ -478,8 +479,23 @@ class _SoloDetailState extends State<SoloDetail> {
                   textAlign: TextAlign.center,
                 )
               else if (!ride.saved) ...[
-                if (hasPlan && isRunning)
+                if (hasPlan && isRunning) ...[
                   FilledButton.icon(
+                    icon: const Icon(Icons.navigation_rounded),
+                    label: const Text('Guidage GPS'),
+                    onPressed: canTap
+                        ? () => _run(
+                            () => openGuidance(
+                              context,
+                              title: ride.name,
+                              track: compute(prepareReplay, plan.route),
+                              positions: library.personalPositions,
+                            ),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
                     icon: const Icon(Icons.explore_rounded),
                     label: const Text('Suivre en mode Ride'),
                     onPressed: canTap
@@ -487,17 +503,18 @@ class _SoloDetailState extends State<SoloDetail> {
                             MaterialPageRoute<void>(
                               builder: (_) => RideMode.personal(
                                 title: ride.name,
-                                route: geometry(plan.path),
+                                route: plan.route,
                                 fixes: library.personalPositions,
                               ),
                             ),
                           )
                         : null,
                   ),
+                ],
                 if (hasPlan && plan.mode == SoloMode.destination)
                   TextButton.icon(
                     icon: const Icon(Icons.navigation_outlined),
-                    label: const Text('Guider avec Google Maps'),
+                    label: const Text('Ouvrir Google Maps'),
                     onPressed: canTap ? () => _run(_guide) : null,
                   ),
                 OutlinedButton.icon(

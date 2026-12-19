@@ -26,6 +26,7 @@ private const val NAV_INTENT_CHANNEL = "com.hollybike/nav_intent"
 
 class MainActivity : FlutterActivity() {
 	private val channel = "com.hollybike/fgs_control"
+	private var navigationVoice: NavigationVoice? = null
 	private val filmEncoder by lazy { FilmEncoder(cacheDir) }
 	private val mediaPickerChannel = "com.hollybike/media_picker"
 	private val singleMediaPickerRequestCode = 1101
@@ -82,6 +83,8 @@ class MainActivity : FlutterActivity() {
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		navigationVoice?.dispose()
+		navigationVoice = null
 		filmEncoder.dispose()
 		super.cleanUpFlutterEngine(flutterEngine)
 	}
@@ -89,6 +92,7 @@ class MainActivity : FlutterActivity() {
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
 		flutterEngine.plugins.add(SessionStoreLock())
+		navigationVoice = NavigationVoice(this, flutterEngine.dartExecutor.binaryMessenger)
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger

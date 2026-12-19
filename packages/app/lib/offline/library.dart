@@ -93,9 +93,11 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   final soloRides = <SoloRide>[];
-  StreamController<Position>? _soloGps;
+  StreamController<Position>? _localGps;
   Stream<Position> get personalPositions =>
-      _soloGps?.stream ?? const Stream.empty();
+      active?.isPersonal == true ? localPositions : const Stream.empty();
+  Stream<Position> get localPositions =>
+      _localGps?.stream ?? const Stream.empty();
   File get _profileFile => File('${root.path}/personal-owner');
   int? _owner;
   int? get personalOwner => _owner;
@@ -571,19 +573,26 @@ class OfflineLibrary extends ChangeNotifier {
       if (closed) return;
       if (!solo && resume == null) recordings.add(log);
       active = log;
-      if (solo) _soloGps = StreamController<Position>.broadcast();
+      _localGps = StreamController<Position>.broadcast();
       _stream = stream.listen(
         (position) {
           if (active != log || closed) return;
-          if (solo &&
-              position.accuracy >= 0 &&
+          if (position.accuracy >= 0 &&
               position.accuracy < 150 &&
               DateTime.now().difference(position.timestamp).abs() <
                   const Duration(minutes: 1)) {
-            _soloGps?.add(position);
+            _localGps?.add(position);
           }
           _writing = _writing
               .then((_) async {
+                // Guidance uses every fix, while the durable journal keeps
+                // its existing five-second budget for long rides.
+                if (log.fixes.isNotEmpty &&
+                    position.timestamp.millisecondsSinceEpoch -
+                            log.fixes.last.first <
+                        4500) {
+                  return;
+                }
                 if (DateTime.now().difference(position.timestamp).abs() >
                     const Duration(minutes: 2)) {
                   return;
@@ -637,8 +646,8 @@ class OfflineLibrary extends ChangeNotifier {
 
   Future<void> _stop() async {
     active = null;
-    unawaited(_soloGps?.close());
-    _soloGps = null;
+    unawaited(_localGps?.close());
+    _localGps = null;
     final s = _stream;
     _stream = null;
     await s?.cancel();

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
@@ -416,6 +419,45 @@ class _SavedState extends State<_Saved> {
     );
   }
 
+  Future<void> _guide() async {
+    final selected = index;
+    final step = pack.steps[selected];
+    final lines = await pack.lines(selected);
+    if (!mounted || lines.isEmpty || library.closed || selected != index) {
+      return;
+    }
+    final line = lines.length == 1
+        ? 0
+        : await showModalBottomSheet<int>(
+            context: context,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (sheet) => ListView.builder(
+              shrinkWrap: true,
+              itemCount: lines.length,
+              itemBuilder: (_, i) => ListTile(
+                leading: const Icon(Icons.route_outlined),
+                title: Text(
+                  'Tronçon ${i + 1} · ${kilometers((lines[i].last[2] as num).round())}',
+                ),
+                onTap: () => Navigator.pop(sheet, i),
+              ),
+            ),
+          );
+    if (line == null || !mounted || library.closed || selected != index) return;
+    await openGuidance(
+      context,
+      title: step['name'],
+      offline: true,
+      track: Future.value(
+        jsonEncode({
+          'points': lines[line],
+          'navigation': ?(step['navigation'] as List?)?.elementAtOrNull(line),
+        }),
+      ),
+    );
+  }
+
   Future<void> _start() async {
     if (await _confirm(
           context,
@@ -618,6 +660,12 @@ class _SavedState extends State<_Saved> {
                               ],
                             ),
                           ),
+                      if (available)
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.navigation_rounded),
+                          label: const Text('Guidage hors connexion'),
+                          onPressed: _guide,
+                        ),
                       if (available)
                         TextButton.icon(
                           onPressed: _map,

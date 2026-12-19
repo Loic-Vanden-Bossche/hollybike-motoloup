@@ -19,9 +19,12 @@ Point? coordinates(Object? raw) {
   return [x, y];
 }
 
-String geometry(List<Point> path) => jsonEncode({
+String geometry(
+  List<Point> path, {
+  Map<String, dynamic> properties = const {},
+}) => jsonEncode({
   'type': 'Feature',
-  'properties': <String, dynamic>{},
+  'properties': properties,
   'geometry': {'type': 'LineString', 'coordinates': path},
 });
 
@@ -60,7 +63,24 @@ class SoloPlan {
   final String title;
   final List<Point> path;
   final int meters, seconds;
-  const SoloPlan(this.mode, this.title, this.path, this.meters, this.seconds);
+  final List junctions;
+  const SoloPlan(
+    this.mode,
+    this.title,
+    this.path,
+    this.meters,
+    this.seconds, [
+    this.junctions = const [],
+  ]);
+
+  String get route => geometry(
+    path,
+    properties: {
+      'junctions': junctions,
+      'avoidHighways': mode == SoloMode.loop,
+      'avoidTolls': mode == SoloMode.loop,
+    },
+  );
   const SoloPlan.free() : this(SoloMode.free, 'Balade libre', const [], 0, 0);
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +89,7 @@ class SoloPlan {
     'path': path,
     'meters': meters,
     'seconds': seconds,
+    'junctions': junctions,
   };
 
   factory SoloPlan.read(Map data) => SoloPlan(
@@ -77,6 +98,7 @@ class SoloPlan {
     [for (final p in data['path']) coordinates(p)!],
     data['meters'],
     data['seconds'],
+    data['junctions'] ?? const [],
   );
 }
 
@@ -139,6 +161,7 @@ class SoloPlanner {
           plan.path,
           plan.meters,
           plan.seconds,
+          plan.junctions,
         );
       } on _Unroutable {
         continue;
@@ -163,6 +186,7 @@ class SoloPlanner {
 
   Future<SoloPlan> _calculate(List<Point> stops, String name, bool loop) async {
     final path = <Point>[];
+    final junctions = <Map<String, dynamic>>[];
     int meters = 0, seconds = 0;
     for (var i = 1; i < stops.length; i++) {
       final start = path.isEmpty ? stops.first : path.last;
@@ -203,6 +227,15 @@ class SoloPlanner {
           'Impossible de relier ces points par la route.',
         );
       }
+      final offset = path.isEmpty ? 0 : path.length - 1;
+      if (data['junctions'] case final List marks) {
+        for (final mark in marks.whereType<Map<String, dynamic>>()) {
+          final index = mark['index'];
+          if (index is int && index > 0 && index < line.length - 1) {
+            junctions.add({...mark, 'index': offset + index});
+          }
+        }
+      }
       path.addAll(line.skip(path.isEmpty ? 0 : 1));
       meters += data['meters'] as int;
       seconds += data['seconds'] as int;
@@ -213,6 +246,7 @@ class SoloPlanner {
       path,
       meters,
       seconds,
+      junctions,
     );
   }
 }

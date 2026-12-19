@@ -387,6 +387,7 @@ function update() {
   $('rail').firstElementChild.style.width = percent + '%';
   $('rail').lastElementChild.style.left = percent + '%';
   $('eco').disabled = session.moving;
+  $('guide').disabled = session.moving;
   $('board').hidden = !!stage.personal || session.moving;
   if (session.moving && $('planner').open) $('planner').close();
   if (session.moving && group) overview(false);
@@ -471,6 +472,7 @@ function openRide(track, options) {
   try { saved = localStorage.getItem(ecoKey) === '1'; } catch {}
   setEco(saved);
   $('leave').onclick = () => send('leave');
+  $('guide').onclick = () => { if (!session.moving) send('guide'); };
   $('retry').onclick = () => send('retry');
   $('fuel').onclick = () => send('fuel');
   $('eco').onclick = () => {

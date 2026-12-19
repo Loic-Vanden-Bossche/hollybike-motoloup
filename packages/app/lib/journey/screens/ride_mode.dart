@@ -9,6 +9,7 @@ import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart
 import 'package:hollybike/event/group/ride_group_screen.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
@@ -297,6 +298,18 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         Navigator.of(context).maybePop();
       case 'retry':
         unawaited(_locate(ask: true));
+      case 'guide':
+        final track = _map.currentState?.preparedTrack;
+        if (track != null) {
+          unawaited(
+            openGuidance(
+              context,
+              title: widget.stage.title,
+              track: track,
+              positions: widget.privateGps,
+            ),
+          );
+        }
       case 'group':
         if (widget.people == null) return;
         RideGroupScreen.open(

@@ -13,7 +13,41 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class IgnStep(val distance: Double, val attributes: Map<String, String?> = emptyMap())
+internal data class IgnStep(
+    val distance: Double,
+    val attributes: Map<String, String?> = emptyMap(),
+    val geometry: RoadGeometry? = null,
+) {
+    val circle get() = attributes["nature"] == "Rond-point"
+    val road get() = listOf("cpx_numero", "nom_1_gauche", "nom_1_droite")
+        .firstNotNullOfOrNull { key -> attributes[key]?.trim()?.takeIf { it.isNotEmpty() } }
+        .orEmpty().take(80)
+}
+
+// Keep the exact vertex on the chosen geometry, including the second pass
+// through the same junction on a loop. A junction is not a turn instruction.
+private fun junctions(shape: List<List<Double>>, steps: List<IgnStep>): List<RoadJunction> {
+    val result = mutableListOf<RoadJunction>()
+    var cursor = 0
+    var roundabout = false
+    var road = ""
+    for ((i, step) in steps.withIndex()) {
+        val point = step.geometry?.coordinates?.firstOrNull() ?: return emptyList()
+        while (cursor < shape.size && shape[cursor] != point) cursor++
+        if (cursor >= shape.size) return emptyList()
+        val name = step.road
+        val entering = step.circle && !roundabout
+        if (cursor in 1 until shape.lastIndex && (entering || !step.circle && !roundabout && name != road)) {
+            var next = i
+            while (next < steps.size && steps[next].circle) next++
+            result.add(RoadJunction(cursor, steps.getOrNull(next)?.road.orEmpty(), entering))
+        }
+        road = name
+        roundabout = step.circle
+        if (step.distance > 0) cursor++
+    }
+    return result
+}
 
 @Serializable
 internal data class IgnPortion(val steps: List<IgnStep>)
@@ -45,7 +79,7 @@ internal data class IgnPath(
             if (input.avoidHighways && (highway == null || highway.equals("Autoroute", true))) return null
             if (attr["urbain"] == "f" && attr["nature"] != "Type autoroutier") rural += step.distance
         }
-        return Candidate(shape, distance, duration, (rural / distance).coerceIn(0.0, 1.0))
+        return Candidate(shape, distance, duration, (rural / distance).coerceIn(0.0, 1.0), junctions(shape, steps))
     }
 }
 

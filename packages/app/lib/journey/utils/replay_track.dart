@@ -187,11 +187,59 @@ String prepareReplay(String raw) {
   final schedule = _schedule(properties['roadbook'], indices, points);
   return jsonEncode({
     'schedule': ?schedule,
+    'navigation': ?_navigation(properties, indices, points),
     'points': List.generate(count, (i) => points[index(i)]),
     'metrics': metrics,
     if (times != null)
       'times': List.generate(count, (i) => times[indices[index(i)]]),
   });
+}
+
+// Exact vertex distances survive replay resampling and duplicated coordinates.
+// Old GPX files without road references can still use geometric bend cues.
+Map<String, dynamic>? _navigation(
+  Map properties,
+  List<int> indices,
+  List<List<double>> points,
+) {
+  final book = properties['roadbook'];
+  final meta = book is Map ? book : properties;
+  final rules = meta['doc'] is Map ? meta['doc'] as Map : meta;
+  final entries = meta['junctions'];
+  final marks = <Map<String, dynamic>>[];
+  if (entries is List && entries.length <= 90000) {
+    var cursor = 1;
+    for (final item in entries.whereType<Map>()) {
+      final i = item['index'];
+      if (i is! int || i <= 0 || i >= indices.last || item['road'] is! String) {
+        continue;
+      }
+      while (cursor < indices.length - 1 && indices[cursor] < i) {
+        cursor++;
+      }
+      if (indices[cursor] != i) continue;
+      final road = (item['road'] as String)
+          .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')
+          .trim();
+      marks.add({
+        'at': points[cursor][2],
+        'road': road.length <= 80 ? road : '',
+        'circle': item['roundabout'] == true,
+      });
+      cursor++;
+      if (cursor >= indices.length - 1) break;
+    }
+  }
+  if (marks.isEmpty &&
+      rules['avoidHighways'] != true &&
+      rules['avoidTolls'] != true) {
+    return null;
+  }
+  return {
+    'marks': marks,
+    'avoidHighways': rules['avoidHighways'] == true,
+    'avoidTolls': rules['avoidTolls'] == true,
+  };
 }
 
 /// Seconds relative to departure. The event, not the editor's draft start,
