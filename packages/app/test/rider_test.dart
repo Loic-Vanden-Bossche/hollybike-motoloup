@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/profile/rider/garage.dart';
 import 'package:hollybike/profile/rider/logbook.dart';
+import 'package:hollybike/profile/rider/maintenance/maintenance.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
@@ -66,6 +67,18 @@ class _Fake implements RiderSource {
   bool offline = false, closed = false;
   final changes = <RiderJson>[];
   _Fake(this.data);
+  @override
+  Future<MaintenanceBook?> maintenance([int? bike, RiderJson? change]) async =>
+      MaintenanceBook.fromJson({
+        'bike': bike,
+        'name': 'Ma moto',
+        'revision': 0,
+        'meters': 0,
+        'rows': [],
+      });
+  @override
+  Future<Uint8List> invoice(int bike, int id, String type) =>
+      throw UnimplementedError();
   @override
   void close() => closed = true;
   @override
@@ -312,6 +325,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tap(find.text('Carnet d’entretien').first);
+    expect(find.text('Renseigner le compteur'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     final menu = find.byTooltip('Gérer Honda CB500F');
     await tap(menu);
     await tap(find.text('Retirer du garage'));

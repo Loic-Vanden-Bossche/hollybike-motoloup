@@ -137,6 +137,10 @@ Partager un lien temporaire ou un QR code ouvrant un aperçu web sans installati
 
 Pour chaque moto du garage, suivre vidanges, pneus, kit chaîne, freinage, révisions, contrôle technique et assurance. Conserver historique et factures. Estimer les échéances avec les kilomètres enregistrés et permettre de corriger le compteur manuellement. Signaler avant un voyage les échéances susceptibles de tomber pendant le trajet.
 
+**Implémenté dans l’application Flutter et l’API, à valider sur téléphone.** Dans « Mon espace moto » → « Garage » → « Carnet d’entretien », saisir le compteur réel puis planifier une échéance par date, kilométrage total ou les deux. Le premier seuil atteint déclenche le rappel. Valider un rappel ou ajouter directement une intervention, son coût, une note, une facture PDF ou photo (4 Mo maximum) et la prochaine échéance.
+
+Le compteur estimé ajoute au dernier relevé les trajets ultérieurs attribués à cette moto. Les balades privées ne comptent que sur leur téléphone. Sur la fiche d’une sortie à venir, les inscrits voient pour leur moto active les échéances avant le départ et celles susceptibles de survenir jusqu’au retour. Le calcul utilise les distances connues des étapes et signale les données manquantes. Le carnet nécessite une connexion et reste réservé au propriétaire. Retirer une moto supprime son carnet et ses factures.
+
 ### 23. Suivi réel de la consommation
 
 **Impact 4/5 · Complexité faible**

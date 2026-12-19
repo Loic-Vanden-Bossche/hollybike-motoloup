@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
@@ -6,8 +9,9 @@ import 'package:hollybike/shared/http/dio_client.dart';
 
 import '../../solo/solo_ride.dart';
 import 'logbook.dart';
+import 'maintenance/maintenance.dart';
 
-abstract interface class RiderSource {
+abstract interface class RiderSource implements MaintenanceSource {
   Future<Logbook> load([RiderJson? edit]);
   Future<List<RiderJson>> outlines(List<int> ids);
   void close();
@@ -82,6 +86,38 @@ class RiderService implements RiderSource {
       // Local storage may be unavailable. The server mutation has already succeeded.
     }
     return book;
+  }
+
+  @override
+  Future<MaintenanceBook?> maintenance([int? bike, RiderJson? change]) async {
+    final data = await _send<RiderJson>(
+      bike == null ? '/rider/maintenance' : '/rider/maintenance/$bike',
+      edit: change,
+    );
+    if (data['owner'] != owner) throw StateError('Ce profil a changé.');
+    final book = data['book'] as RiderJson?;
+    if (book == null) return null;
+    if (bike != null && book['bike'] != bike) {
+      throw StateError('Moto introuvable.');
+    }
+    final measured = book['measured'] as int?;
+    final meters = _local
+        .where(
+          (r) =>
+              r.bike == book['bike'] &&
+              (measured == null || r.date.millisecondsSinceEpoch > measured),
+        )
+        .fold<int>(0, (m, r) => m + r.meters);
+    return MaintenanceBook.fromJson(book, localMeters: meters);
+  }
+
+  @override
+  Future<Uint8List> invoice(int bike, int id, String type) async {
+    final document = await _send<RiderJson>(
+      '/rider/maintenance/$bike/invoice/$id',
+    );
+    if (document['type'] != type) throw StateError('Facture modifiée.');
+    return base64Decode(document['data']);
   }
 
   @override

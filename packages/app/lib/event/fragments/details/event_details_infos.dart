@@ -16,6 +16,7 @@ import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import '../../../app/app_router.gr.dart';
 
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/profile/rider/maintenance/departure_maintenance.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 
@@ -118,6 +119,9 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             EventStatusFeed(eventDetails: eventDetails),
+            if (eventDetails.isParticipating &&
+                event.status == EventStatusState.scheduled)
+              DepartureMaintenance(details: eventDetails),
             if (eventDetails.isParticipating && multiDay(event)) ...[
               const SizedBox(height: RideSpacing.gap),
               TripLink(details: eventDetails, onMap: widget.onViewOnMap),

@@ -308,7 +308,7 @@ class _RiderScreenState extends State<RiderScreen>
                         garage: () => _tabs.animateTo(1),
                         refresh: _load,
                       ),
-                      Garage(book: book, save: _save),
+                      Garage(book: book, save: _save, source: widget.source),
                       Achievements(
                         book: book,
                         atlas: _atlas,

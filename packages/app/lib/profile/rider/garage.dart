@@ -9,13 +9,21 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'logbook.dart';
+import 'maintenance/maintenance.dart';
+import 'maintenance/maintenance_page.dart';
 
 typedef SaveRide = Future<bool> Function(RiderJson);
 
 class Garage extends StatelessWidget {
   final Logbook book;
   final SaveRide save;
-  const Garage({super.key, required this.book, required this.save});
+  final MaintenanceSource source;
+  const Garage({
+    super.key,
+    required this.book,
+    required this.save,
+    required this.source,
+  });
 
   Future<void> _edit(BuildContext context, [Bike? bike]) async {
     await Navigator.of(context).push(
@@ -31,7 +39,7 @@ class Garage extends StatelessWidget {
       builder: (dialog) => AlertDialog(
         title: Text('Retirer ${bike.title} du garage ?'),
         content: const Text(
-          'La fiche et sa photo seront supprimées. Vos trajets resteront dans le carnet, sans moto associée.',
+          'La fiche, sa photo, le carnet d’entretien et ses factures seront supprimés. Vos trajets resteront dans le carnet, sans moto associée.',
         ),
         actions: [
           TextButton(
@@ -240,6 +248,12 @@ class Garage extends StatelessWidget {
                             color: c.secondary,
                             fontWeight: FontWeight.w700,
                           ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              openMaintenance(context, source, bike.id),
+                          icon: const Icon(Icons.build_outlined),
+                          label: const Text('Carnet d’entretien'),
                         ),
                         if (!bike.active)
                           OutlinedButton.icon(
