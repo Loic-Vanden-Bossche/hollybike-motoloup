@@ -48,11 +48,17 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
       child: ImagePickerModal(
         isLoading: _loading,
         mode: ImagePickerMode.multiple,
-        options: CheckboxListTile(
-          value: _shareLocation,
-          onChanged: (value) => setState(() => _shareLocation = value ?? false),
-          title: const Text('Partager le lieu et la date des photos'),
-          subtitle: const Text('Si disponibles, ces données seront envoyées au serveur et visibles sur la carte de la sortie.'),
+        options: Material(
+          type: MaterialType.transparency,
+          child: CheckboxListTile(
+            value: _shareLocation,
+            onChanged: (value) =>
+                setState(() => _shareLocation = value ?? false),
+            title: const Text('Partager le lieu et la date des photos'),
+            subtitle: const Text(
+              'Si disponibles, ces données seront envoyées au serveur et visibles sur la carte de la sortie.',
+            ),
+          ),
         ),
         onClose: () {
           Navigator.of(context).pop();
@@ -63,6 +69,8 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
   }
 
   void onSubmit(BuildContext context, List<File> images) {
-    context.read<EventMyImagesBloc>().add(UploadEventImages(images: images, shareLocation: _shareLocation));
+    context.read<EventMyImagesBloc>().add(
+      UploadEventImages(images: images, shareLocation: _shareLocation),
+    );
   }
 }

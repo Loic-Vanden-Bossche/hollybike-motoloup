@@ -9,6 +9,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
   final ColorScheme colorScheme;
   final String? badgeText;
   final Widget? trailing;
+  final bool trailingWhenPinned;
   final double height;
   final double baseHorizontalMargin;
 
@@ -18,6 +19,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.colorScheme,
     this.badgeText,
     this.trailing,
+    this.trailingWhenPinned = false,
     this.height = 52,
     this.baseHorizontalMargin = 0,
   });
@@ -120,7 +122,9 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                         Flexible(
                           child: Align(
                             alignment: Alignment.centerRight,
-                            child: trailing,
+                            child: trailingWhenPinned
+                                ? Opacity(opacity: t, child: trailing)
+                                : trailing,
                           ),
                         ),
                       if (badgeText != null) ...[
@@ -175,6 +179,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
         oldDelegate.animateTitle != animateTitle ||
         oldDelegate.badgeText != badgeText ||
         oldDelegate.trailing != trailing ||
+        oldDelegate.trailingWhenPinned != trailingWhenPinned ||
         oldDelegate.colorScheme != colorScheme ||
         oldDelegate.height != height ||
         oldDelegate.baseHorizontalMargin != baseHorizontalMargin;

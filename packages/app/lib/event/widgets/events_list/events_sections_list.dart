@@ -5,6 +5,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/theme/widgets/ride_trail.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/slivers/glass_sliver_headers.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -31,6 +32,7 @@ class EventSection {
 class EventsSectionsList extends StatefulWidget {
   final List<MinimalEvent> events;
   final bool hasMore;
+  final Widget? header;
   final bool isNested;
   final ScrollController? controller;
   final ScrollPhysics physics;
@@ -40,6 +42,7 @@ class EventsSectionsList extends StatefulWidget {
     super.key,
     required this.events,
     required this.hasMore,
+    this.header,
     this.isNested = false,
     this.controller,
     this.prioritizeUpcomingFirst = false,
@@ -119,10 +122,19 @@ class _EventsSectionsListState extends State<EventsSectionsList>
             delegate: PinnedSpacerHeaderDelegate(height: topInset),
           ),
 
+        if (widget.header != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 10),
+              child: widget.header,
+            ),
+          ),
+
         // ── Month sections ────────────────────────────────────────────────
         if (sections.isNotEmpty)
           _PinnedMonth(
             sections: sections,
+            afterHero: widget.header != null,
             measurements: _measurements,
             distance: _distance,
             reveal: reduced ? kAlwaysCompleteAnimation : _trail,
@@ -170,7 +182,13 @@ class _EventsSectionsListState extends State<EventsSectionsList>
             ),
         ],
 
-        SliverToBoxAdapter(child: SizedBox(height: insets.bottom)),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height:
+                insets.bottom +
+                (widget.header == null ? 0 : RideSpacing.fabClearance),
+          ),
+        ),
       ],
     );
     if (!widget.isNested) return list;
@@ -275,12 +293,14 @@ class _EventsSectionsListState extends State<EventsSectionsList>
 
 class _PinnedMonth extends StatelessWidget {
   final List<EventSection> sections;
+  final bool afterHero;
   final ValueNotifier<int> measurements;
   final ValueNotifier<double> distance;
   final Animation<double> reveal;
 
   const _PinnedMonth({
     required this.sections,
+    required this.afterHero,
     required this.measurements,
     required this.distance,
     required this.reveal,
@@ -310,6 +330,7 @@ class _PinnedMonth extends StatelessWidget {
               delegate: GlassSectionHeaderDelegate(
                 title: section.title,
                 animateTitle: true,
+                trailingWhenPinned: afterHero,
                 colorScheme: scheme,
                 height: _kMonthHeaderHeight,
                 trailing: SizedBox(

@@ -1,4 +1,5 @@
 import 'package:hollybike/event/services/event/event_api.dart';
+import 'package:hollybike/event/widgets/images/event_image_picker_modal.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/shared/widgets/switch_with_text.dart';
@@ -48,6 +49,10 @@ class _Journeys extends Fake implements JourneyRepository {}
 class _Events extends Fake implements EventRepository {}
 
 class _Images extends Fake implements ImageRepository {
+  @override
+  Future<PaginatedList<EventImage>> refreshMyEventImages(int id, int limit) =>
+      refreshEventImages(id, limit);
+
   @override
   Future<PaginatedList<EventImage>> refreshEventImages(
     int id,
@@ -113,6 +118,55 @@ void main() {
   );
   exerciseDetails(event);
   exerciseFinishedDetails();
+
+  testWidgets(
+    'Accueil → ajout de photos une seule fois, sans partage de position par défaut',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 920);
+      addTearDown(tester.view.reset);
+      final rider = EventParticipation(
+        user: MinimalUser.empty(),
+        isImagesPublic: false,
+        role: EventRole.member,
+        joinedDateTime: event.startDate,
+        journey: null,
+      );
+      final details = EventDetails.empty().copyWith(
+        event: event.copyWith(status: EventStatusState.finished),
+        callerParticipation: rider.toEventCallerParticipation(),
+      );
+      await _renderDetails(
+        tester,
+        details,
+        EventRepository(eventApi: _FinishedApi()),
+        ThemeMode.dark,
+        390,
+        1,
+        landing: EventLanding.addPhotos,
+      );
+      final modal = find.byType(EventImagePickerModal);
+      expect(modal, findsOneWidget);
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.descendant(
+                of: modal,
+                matching: find.byType(CheckboxListTile),
+              ),
+            )
+            .value,
+        isFalse,
+      );
+      Navigator.of(tester.element(modal)).pop();
+      await tester.pumpAndSettle();
+      expect(modal, findsNothing);
+      expect(
+        tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index,
+        EventDetailsTab.myPhotos.index,
+      );
+    },
+  );
 
   for (final (width, scale, mode, recorded, failed) in [
     (411.0, 1.0, ThemeMode.dark, true, false),
@@ -524,8 +578,9 @@ Future<GlobalKey> _renderDetails(
   EventRepository repository,
   ThemeMode mode,
   double width,
-  double scale,
-) async {
+  double scale, {
+  EventLanding landing = EventLanding.info,
+}) async {
   final key = GlobalKey();
   await tester.pumpWidget(
     MaterialApp(
@@ -552,6 +607,7 @@ Future<GlobalKey> _renderDetails(
             child: EventDetailsScreen(
               event: details.event.toMinimalEvent(),
               animate: false,
+              landing: landing,
             ),
           ),
         ),

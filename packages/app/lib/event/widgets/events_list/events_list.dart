@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
 
+import '../../home/home_agenda.dart';
 import '../../types/minimal_event.dart';
 
 class EventsList extends StatefulWidget {
@@ -13,6 +14,8 @@ class EventsList extends StatefulWidget {
   final void Function() onRefreshRequested;
   final bool hasMore;
   final bool prioritizeUpcomingFirst;
+  final bool discovery;
+  final VoidCallback? explore;
 
   const EventsList({
     super.key,
@@ -21,6 +24,8 @@ class EventsList extends StatefulWidget {
     required this.onRefreshRequested,
     required this.hasMore,
     this.prioritizeUpcomingFirst = false,
+    this.discovery = false,
+    this.explore,
   });
 
   @override
@@ -32,14 +37,25 @@ class _EventsListState extends State<EventsList> {
 
   @override
   Widget build(BuildContext context) {
+    Widget sections(Widget? header, List<MinimalEvent> events) =>
+        EventsSectionsList(
+          events: events,
+          header: header,
+          hasMore: widget.hasMore,
+          controller: _scrollController,
+          prioritizeUpcomingFirst: widget.prioritizeUpcomingFirst,
+        );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: EventsSectionsList(
-        events: widget.events,
-        hasMore: widget.hasMore,
-        controller: _scrollController,
-        prioritizeUpcomingFirst: widget.prioritizeUpcomingFirst,
-      ),
+      child: widget.prioritizeUpcomingFirst || widget.discovery
+          ? HomeAgenda(
+              events: widget.events,
+              personal: widget.prioritizeUpcomingFirst,
+              explore: widget.explore,
+              refresh: widget.onRefreshRequested,
+              builder: sections,
+            )
+          : sections(null, widget.events),
     );
   }
 

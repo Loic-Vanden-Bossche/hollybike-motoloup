@@ -16,11 +16,13 @@ void showEventImagesPicker(
 
   showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (_) {
       return BlocProvider.value(
         value: eventMyImagesBloc,
-        child: const EventImagePickerModal(),
+        child: const SingleChildScrollView(child: EventImagePickerModal()),
       );
     },
   );

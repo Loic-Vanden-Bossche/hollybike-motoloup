@@ -90,6 +90,8 @@ class _EventsListFragmentState<T extends EventsBloc>
                     onNextPageRequested: widget.onNextPageRequested,
                     onRefreshRequested: widget.onRefreshRequested,
                     prioritizeUpcomingFirst: widget.prioritizeUpcomingFirst,
+                    discovery: T == FutureEventsBloc,
+                    explore: widget.onEmptyActionPressed,
                   )
                 : _buildPlaceholder(context, state);
 

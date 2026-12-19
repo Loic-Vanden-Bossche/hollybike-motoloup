@@ -16,7 +16,7 @@ class RideFilmLink extends StatelessWidget {
   final int event;
   const RideFilmLink({super.key, required this.event});
 
-  void _open(BuildContext context) {
+  static void open(BuildContext context, int event) {
     final auth = context.read<AuthBloc>();
     final session = auth.state.authSession;
     if (session == null) return;
@@ -39,7 +39,7 @@ class RideFilmLink extends StatelessWidget {
         side: BorderSide(color: c.secondary.withValues(alpha: .26)),
       ),
       child: InkWell(
-        onTap: () => _open(context),
+        onTap: () => open(context, event),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(

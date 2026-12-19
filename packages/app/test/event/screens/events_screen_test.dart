@@ -7,7 +7,13 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/event/home/home_card.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/event/types/participation/event_role.dart';
+import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/event/screens/events_screen.dart';
 import 'package:hollybike/event/services/event/event_api.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
@@ -27,6 +33,16 @@ import 'package:hollybike/search/screens/search_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _EventsApi extends Fake implements EventApi {
+  EventDetails? details;
+
+  @override
+  Future<EventDetails> getEventDetails(int eventId) async {
+    if (details == null || details!.event.id != eventId) {
+      throw StateError('Connexion indisponible');
+    }
+    return details!;
+  }
+
   List<MinimalEvent> future = [];
   List<MinimalEvent> archived = [];
   final participations = Completer<List<MinimalEvent>>();
@@ -99,6 +115,16 @@ Future<TabController> _open(
         builder: (context, _) => const EventsScreen().wrappedRoute(context),
       ),
       NamedRouteDef(
+        name: EventDetailsRoute.name,
+        path: '/event-details',
+        builder: (_, data) {
+          final args = data.argsAs<EventDetailsRouteArgs>();
+          return Scaffold(
+            body: Text('${args.event.id} · ${args.landing.name}'),
+          );
+        },
+      ),
+      NamedRouteDef(
         name: 'SearchRoute',
         path: '/search',
         builder: (_, _) => BlocProvider<SearchBloc>.value(
@@ -149,6 +175,96 @@ void main() {
       participantsCount: 9,
       distance: 124500,
     );
+    for (final (action, landing) in [
+      (HomeAction.ride, 'ride'),
+      (HomeAction.map, 'map'),
+      (HomeAction.details, 'info'),
+    ]) {
+      testWidgets(
+        'Accueil → $landing, une seule fiche pour la sortie en cours',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 844);
+          addTearDown(tester.view.reset);
+          final api = _EventsApi();
+          final key = GlobalKey();
+          final trip = demo.copyWith(
+            id: 47,
+            name: 'La boucle des Bauges',
+            status: EventStatusState.now,
+            startDate: DateTime.now().subtract(const Duration(minutes: 50)),
+          );
+          if (action != HomeAction.details) {
+            final empty = EventDetails.empty();
+            api.details = empty.copyWith(
+              event: empty.event.copyWith(
+                id: trip.id,
+                name: trip.name,
+                status: trip.status,
+                startDate: trip.startDate,
+              ),
+              callerParticipation: EventCallerParticipation(
+                userId: 1,
+                isImagesPublic: false,
+                role: EventRole.member,
+                joinedDateTime: trip.startDate,
+                journey: null,
+                hasRecordedPositions: false,
+              ),
+              currentJourney: MinimalJourney.fromJson({
+                'id': 7,
+                'file': 'https://test.invalid/bauges.gpx',
+              }),
+            );
+          }
+          await _open(tester, api, boundary: key, theme: HollyTheme.dark);
+          api.participations.complete([
+            trip,
+            demo,
+            for (var i = 3; i < 7; i++)
+              demo.copyWith(
+                id: 20 + i,
+                name: 'Sortie $i',
+                startDate: DateTime.now().add(Duration(days: 7 * i)),
+              ),
+          ]);
+          await _finishTransition(tester);
+          await tester.pump(const Duration(seconds: 3));
+          expect(find.text(trip.name), findsOneWidget);
+          if (action == HomeAction.ride) {
+            await capture(tester, key, 'sorties-ride');
+            final scroll = tester
+                .state<ScrollableState>(
+                  find
+                      .descendant(
+                        of: find.byType(EventsSectionsList),
+                        matching: find.byType(Scrollable),
+                      )
+                      .first,
+                )
+                .position;
+            final trail = find.byType(RideTrail);
+            double trailOpacity() => tester
+                .widgetList<Opacity>(
+                  find.ancestor(of: trail, matching: find.byType(Opacity)),
+                )
+                .first
+                .opacity;
+            expect(trailOpacity(), 0);
+            scroll.jumpTo(480);
+            await _finishTransition(tester);
+            expect(trailOpacity(), 1);
+            await capture(tester, key, 'sorties-pinned');
+            scroll.jumpTo(0);
+            await _finishTransition(tester);
+          }
+          await tester.tap(find.byKey(ValueKey(action)));
+          await _finishTransition(tester);
+          expect(find.text('47 · $landing'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
     for (final reduced in [false, true]) {
       testWidgets(
         'Tracé continu de décembre à janvier · mouvement réduit $reduced',

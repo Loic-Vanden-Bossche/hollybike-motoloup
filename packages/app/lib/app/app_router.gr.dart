@@ -115,6 +115,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
     required _i17.MinimalEvent event,
     bool animate = true,
     String uniqueKey = "default",
+    _i3.EventLanding landing = _i3.EventLanding.info,
     List<_i15.PageRouteInfo>? children,
   }) : super(
          EventDetailsRoute.name,
@@ -123,6 +124,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
            event: event,
            animate: animate,
            uniqueKey: uniqueKey,
+           landing: landing,
          ),
          initialChildren: children,
        );
@@ -139,6 +141,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
           event: args.event,
           animate: args.animate,
           uniqueKey: args.uniqueKey,
+          landing: args.landing,
         ),
       );
     },
@@ -151,6 +154,7 @@ class EventDetailsRouteArgs {
     required this.event,
     this.animate = true,
     this.uniqueKey = "default",
+    this.landing = _i3.EventLanding.info,
   });
 
   final _i16.Key? key;
@@ -161,9 +165,11 @@ class EventDetailsRouteArgs {
 
   final String uniqueKey;
 
+  final _i3.EventLanding landing;
+
   @override
   String toString() {
-    return 'EventDetailsRouteArgs{key: $key, event: $event, animate: $animate, uniqueKey: $uniqueKey}';
+    return 'EventDetailsRouteArgs{key: $key, event: $event, animate: $animate, uniqueKey: $uniqueKey, landing: $landing}';
   }
 
   @override
@@ -173,12 +179,17 @@ class EventDetailsRouteArgs {
     return key == other.key &&
         event == other.event &&
         animate == other.animate &&
-        uniqueKey == other.uniqueKey;
+        uniqueKey == other.uniqueKey &&
+        landing == other.landing;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ event.hashCode ^ animate.hashCode ^ uniqueKey.hashCode;
+      key.hashCode ^
+      event.hashCode ^
+      animate.hashCode ^
+      uniqueKey.hashCode ^
+      landing.hashCode;
 }
 
 /// generated route for
@@ -608,7 +619,7 @@ class SignupRoute extends _i15.PageRouteInfo<void> {
 /// [_i14.UserJourneyMapScreen]
 class UserJourneyMapRoute extends _i15.PageRouteInfo<UserJourneyMapRouteArgs> {
   UserJourneyMapRoute({
-    _i24.Key? key,
+    _i16.Key? key,
     required String fileUrl,
     required String title,
     int? eventId,
@@ -656,7 +667,7 @@ class UserJourneyMapRouteArgs {
     this.journeyId,
   });
 
-  final _i24.Key? key;
+  final _i16.Key? key;
 
   final String fileUrl;
 

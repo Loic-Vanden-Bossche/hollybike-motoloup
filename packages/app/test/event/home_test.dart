@@ -1,0 +1,318 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/home/departure_weather.dart';
+import 'package:hollybike/event/home/home_card.dart';
+import 'package:hollybike/event/home/home_plan.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/event/types/event_summary.dart';
+import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/event/types/participation/event_role.dart';
+import 'package:hollybike/journey/type/minimal_journey.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'visual_helpers.dart';
+
+MinimalEvent _trip(
+  DateTime date, {
+  int id = 1,
+  EventStatusState status = EventStatusState.scheduled,
+}) => MinimalEvent.empty().copyWith(
+  id: id,
+  name: 'Les balcons du lac du Bourget',
+  startDate: date,
+  updatedAt: date.subtract(const Duration(days: 3)),
+  distance: 86400,
+  participantsCount: 12,
+  status: status,
+);
+
+EventDetails _details(MinimalEvent trip) {
+  final base = EventDetails.empty();
+  return base.copyWith(
+    event: base.event.copyWith(
+      id: trip.id,
+      name: trip.name,
+      status: trip.status,
+      startDate: trip.startDate,
+    ),
+    callerParticipation: EventCallerParticipation(
+      userId: 7,
+      isImagesPublic: false,
+      role: EventRole.member,
+      joinedDateTime: trip.updatedAt,
+      journey: null,
+      hasRecordedPositions: false,
+    ),
+    currentJourney: MinimalJourney.fromJson({
+      'id': 42,
+      'file': 'https://test.invalid/tour.gpx',
+      'start': {
+        'latitude': 45.57529,
+        'longitude': 5.91666,
+        'city_name': 'Chambéry',
+        'place_type': 'city',
+      },
+    }),
+  );
+}
+
+void main() {
+  final start = DateTime(2026, 6, 14, 9);
+  final event = _trip(start);
+  test('Un démarrage et une fin sans heure explicite suivent les bornes du serveur', () {
+    HomePlan at(DateTime now) => HomePlan.personal([event], now);
+    expect(at(DateTime(2026, 6, 13, 23, 59)).phase, HomePhase.prepare);
+    expect(at(DateTime(2026, 6, 14)).phase, HomePhase.today);
+    expect(at(start).phase, HomePhase.ride);
+    expect(at(start.add(const Duration(hours: 4))).phase, HomePhase.memories);
+    expect(at(DateTime(2026, 6, 21, 13)).phase, HomePhase.explore);
+    expect(
+      at(start).countdown(start.subtract(const Duration(seconds: 45))),
+      'Départ imminent',
+    );
+    expect(
+      at(start).countdown(start.subtract(const Duration(minutes: 63))),
+      'Dans 1 h 03',
+    );
+  });
+  test('Le suivi actif prime sur les autres sorties, même avec des dates désordonnées', () {
+    final second = _trip(start.add(const Duration(minutes: 10)), id: 2);
+    final later = _trip(start.add(const Duration(hours: 2)), id: 3);
+    final now = start.add(const Duration(hours: 1));
+    expect(HomePlan.personal([second, later, event], now).event, second);
+    expect(
+      HomePlan.personal([event, later, second], now, tracking: 1).event,
+      event,
+    );
+    expect(
+      HomePlan.personal([second, later, event], now, tracking: 3).event,
+      second,
+    );
+  });
+  test(
+    'Retour de balade pendant un jour sauf si le prochain départ est proche',
+    () {
+      final finished = event.copyWith(
+        status: EventStatusState.finished,
+        updatedAt: start.add(const Duration(hours: 1)),
+      );
+      final next = _trip(DateTime(2026, 6, 18), id: 2);
+      final tomorrow = _trip(DateTime(2026, 6, 15, 8), id: 3);
+      final now = DateTime(2026, 6, 14, 11);
+      expect(
+        HomePlan.personal([finished, next], now).phase,
+        HomePhase.memories,
+      );
+      expect(
+        HomePlan.personal([finished, next, tomorrow], now).event,
+        tomorrow,
+      );
+      expect(
+        HomePlan.personal([
+          next,
+          finished,
+        ], now.add(const Duration(days: 1))).event,
+        next,
+      );
+      expect(
+        HomePlan.personal([finished], now.add(const Duration(days: 2))).event,
+        finished,
+      );
+    },
+  );
+  test(
+    'Découverte exclut les brouillons, les annulations et les départs passés',
+    () {
+      final next = _trip(start.add(const Duration(days: 1)), id: 2);
+      final ignored = [
+        event.copyWith(status: EventStatusState.pending),
+        event.copyWith(status: EventStatusState.canceled),
+      ];
+      expect(HomePlan.personal(ignored, start).phase, HomePhase.explore);
+      expect(HomePlan.discover([event, ...ignored], start), isNull);
+      expect(
+        HomePlan.discover([
+          next,
+          ...ignored,
+          event,
+        ], start.subtract(const Duration(minutes: 1)))?.event,
+        event,
+      );
+    },
+  );
+  test('Météo à l’heure la plus proche même au changement de date UTC, sans compte ni GPS', () async {
+    final when = DateTime.utc(2026, 12, 31, 23, 45);
+    final times = [DateTime.utc(2027).millisecondsSinceEpoch ~/ 1000];
+    final client = MockClient((req) async {
+      final query = req.url.queryParameters;
+      expect(req.url.host, 'api.open-meteo.com');
+      expect(query['start_date'], '2027-01-01');
+      expect(query['end_date'], query['start_date']);
+      expect(query['latitude'], '45.575');
+      expect(query['longitude'], '5.917');
+      expect(req.headers.containsKey('authorization'), isFalse);
+      return http.Response(
+        jsonEncode({
+          'hourly': {
+            'time': times,
+            'weather_code': [71],
+            'temperature_2m': [-1.6],
+          },
+        }),
+        200,
+      );
+    });
+    final result = await DepartureWeather.fetch(
+      client,
+      _details(event).journey!.start!,
+      when,
+    );
+    expect(result?.degrees, -2);
+    expect(result?.sky, Sky.snow);
+    for (final codes in [
+      [],
+      [null],
+      [999],
+    ]) {
+      expect(
+        DepartureWeather.read({
+          'hourly': {
+            'time': times,
+            'weather_code': codes,
+            'temperature_2m': [2],
+          },
+        }, when),
+        isNull,
+      );
+    }
+  });
+
+  group('Accueil de la sortie', () {
+    loadVisualFonts();
+    for (final (phase, now, date, forecast, actions) in [
+      (
+        HomePhase.discover,
+        DateTime(2026, 3, 26, 11),
+        DateTime(2026, 3, 28, 10),
+        null,
+        [HomeAction.details],
+      ),
+      (
+        HomePhase.prepare,
+        DateTime(2026, 10, 7, 17, 30),
+        DateTime(2026, 10, 10, 9),
+        const DepartureWeather(13, 61),
+        [HomeAction.map, HomeAction.weather],
+      ),
+      (
+        HomePhase.today,
+        DateTime(2026, 5, 2, 7, 45),
+        DateTime(2026, 5, 2, 9),
+        const DepartureWeather(18, 1),
+        [HomeAction.directions, HomeAction.map],
+      ),
+      (
+        HomePhase.ride,
+        DateTime(2026, 7, 5, 13),
+        DateTime(2026, 7, 5, 11),
+        null,
+        [HomeAction.ride, HomeAction.map],
+      ),
+      (
+        HomePhase.memories,
+        DateTime(2026, 12, 12, 21),
+        DateTime(2026, 12, 12, 10),
+        null,
+        [HomeAction.film, HomeAction.photos],
+      ),
+    ]) {
+      testWidgets('Raccourcis, thème et accessibilité · ${phase.name}', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+        final status = switch (phase) {
+          HomePhase.ride => EventStatusState.now,
+          HomePhase.memories => EventStatusState.finished,
+          _ => EventStatusState.scheduled,
+        };
+        final trip = _trip(date, status: status);
+        final plan = phase == HomePhase.discover
+            ? HomePlan.discover([trip], now)!
+            : HomePlan.personal([trip], now);
+        expect(plan.phase, phase);
+        final key = GlobalKey();
+        final calls = <HomeAction>[];
+        Future<void> render({bool large = false}) => tester.pumpWidget(
+          MaterialApp(
+            theme: phase == HomePhase.discover || phase == HomePhase.today
+                ? HollyTheme.light
+                : HollyTheme.dark,
+            home: MediaQuery(
+              data: MediaQueryData(
+                disableAnimations: large,
+                textScaler: TextScaler.linear(large ? 2 : 1),
+              ),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: RepaintBoundary(
+                    key: key,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: HomeCard(
+                        plan: plan,
+                        now: now,
+                        forecast: forecast,
+                        details: phase == HomePhase.discover
+                            ? null
+                            : _details(trip),
+                        summary: phase == HomePhase.memories
+                            ? EventSummary.fromJson({
+                                'participants': 12,
+                                'completedRiders': 10,
+                                'openRecordings': 0,
+                                'steps': 2,
+                                'photos': 18,
+                                'plannedMeters': 86400,
+                              })
+                            : null,
+                        onAction: calls.add,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await render();
+        await tester.pump(const Duration(seconds: 4));
+        expect(tester.takeException(), isNull);
+        if (phase == HomePhase.memories) {
+          expect(find.textContaining('18 photos'), findsOneWidget);
+        }
+        if (forecast != null) {
+          expect(find.text('${forecast.degrees} °C'), findsOneWidget);
+        }
+        await capture(tester, key, 'home-${phase.name}');
+        await tester.tap(find.text(trip.name));
+        for (final action in actions) {
+          await tester.tap(find.byKey(ValueKey(action)));
+        }
+        expect(calls, [HomeAction.details, ...actions]);
+        tester.view.physicalSize = const Size(320, 800);
+        await render(large: true);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      });
+    }
+  });
+}

@@ -1,0 +1,389 @@
+import 'package:hollybike/journey/type/minimal_journey.dart';
+import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/weather/services/route_weather.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../types/event_details.dart';
+import '../types/event_summary.dart';
+import 'departure_weather.dart';
+import 'home_landscape.dart';
+import 'home_plan.dart';
+
+enum HomeAction {
+  details,
+  map,
+  weather,
+  directions,
+  ride,
+  photos,
+  film,
+  explore,
+}
+
+typedef _Shortcut = (HomeAction, IconData, String);
+
+class HomeCard extends StatelessWidget {
+  final HomePlan plan;
+  final DateTime now;
+  final EventDetails? details;
+  final DepartureWeather? forecast;
+  final EventSummary? summary;
+  final bool supportsMap;
+  final ValueChanged<HomeAction> onAction;
+  const HomeCard({
+    super.key,
+    required this.plan,
+    required this.now,
+    required this.onAction,
+    this.details,
+    this.forecast,
+    this.summary,
+    this.supportsMap = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final event = plan.event;
+    final phase = plan.phase;
+    final memories = phase == HomePhase.memories;
+    final steps = details == null
+        ? <MinimalJourney>[]
+        : RouteWeather.stages(details!);
+    final start = steps.firstOrNull?.start;
+    final names = [
+      start?.placeName,
+      start?.cityName,
+    ].nonNulls.map((s) => s.trim()).where((s) => s.isNotEmpty).toSet();
+    final place = phase == HomePhase.today
+        ? names.join(', ')
+        : names.lastOrNull;
+    final hasMap = steps.any((s) => s.file?.trim().isNotEmpty == true);
+    final hasWeather =
+        supportsMap &&
+        details != null &&
+        RouteWeather.available(details!) &&
+        event != null &&
+        event.startDate.difference(now) < const Duration(days: 14);
+    final canRide =
+        supportsMap && details != null && RideStage.current(details!) != null;
+    final title = event?.name ?? 'Envie de rouler ?';
+    final tag = switch (phase) {
+      HomePhase.discover => 'À découvrir',
+      HomePhase.explore => 'À vous de choisir',
+      HomePhase.prepare || HomePhase.today => plan.countdown(now),
+      HomePhase.ride => 'En cours',
+      HomePhase.memories => 'Retour de balade',
+    };
+    final date = event?.startDate.toLocal();
+    final calendar = date == null
+        ? ''
+        : DateFormat('EEE d MMM · HH:mm', 'fr_FR').format(date);
+    final hour = date == null ? '' : DateFormat('HH:mm', 'fr_FR').format(date);
+    final when = switch (phase) {
+      HomePhase.today => 'Aujourd’hui · $hour',
+      HomePhase.ride => 'Départ à $hour',
+      HomePhase.memories => DateFormat('d MMMM y', 'fr_FR').format(date!),
+      _ => calendar,
+    };
+    final distance = MinimalJourney.getDistanceLabel(
+      summary?.plannedMeters ?? event?.distance,
+    );
+    final count = summary?.participants ?? event?.participantsCount ?? 0;
+    final metrics = [
+      if (distance.isNotEmpty) distance,
+      if (count > 0) '$count inscrit${count == 1 ? '' : 's'}',
+      if (memories && summary != null) summary!.gallery,
+    ];
+    final subline = phase == HomePhase.explore
+        ? 'Découvrez les prochaines sorties du club.'
+        : place != null &&
+              place.isNotEmpty &&
+              (phase == HomePhase.today || phase == HomePhase.prepare)
+        ? ['Départ à $place', if (distance.isNotEmpty) distance].join('  ·  ')
+        : metrics.join('  ·  ');
+
+    const view = (
+      HomeAction.details,
+      Icons.arrow_forward_rounded,
+      'Voir la sortie',
+    );
+    const map = (HomeAction.map, Icons.map_outlined, 'Itinéraire');
+    const weather = (HomeAction.weather, Icons.cloud_outlined, 'Météo');
+    final _Shortcut primary = switch (phase) {
+      HomePhase.explore => (
+        HomeAction.explore,
+        Icons.explore_outlined,
+        'Découvrir les sorties',
+      ),
+      HomePhase.today when start != null => (
+        HomeAction.directions,
+        Icons.near_me_rounded,
+        'Y aller',
+      ),
+      HomePhase.ride when canRide => (
+        HomeAction.ride,
+        Icons.two_wheeler_rounded,
+        'Mode Ride',
+      ),
+      HomePhase.memories => (
+        HomeAction.film,
+        Icons.play_arrow_rounded,
+        'Voir le film',
+      ),
+      HomePhase.prepare when hasMap => map,
+      _ => view,
+    };
+    final _Shortcut? secondary = switch (phase) {
+      HomePhase.memories => (
+        HomeAction.photos,
+        Icons.add_a_photo_outlined,
+        'Ajouter',
+      ),
+      HomePhase.today when start != null && hasMap => map,
+      HomePhase.prepare when hasWeather => weather,
+      HomePhase.ride when hasMap && canRide => map,
+      _ => null,
+    };
+    final open = event == null ? HomeAction.explore : HomeAction.details;
+    return Material(
+      color: colors.primaryContainer,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colors.secondary.withValues(alpha: .28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => onAction(open),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Stack(
+                  children: [
+                    HomeLandscape(now: now, sky: forecast?.sky ?? Sky.clear),
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 12,
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: _badge(
+                              context,
+                              phase == HomePhase.ride
+                                  ? Icons.radio_button_checked_rounded
+                                  : memories
+                                  ? Icons.movie_filter_outlined
+                                  : phase == HomePhase.discover ||
+                                        phase == HomePhase.explore
+                                  ? Icons.explore_outlined
+                                  : Icons.schedule_rounded,
+                              tag,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 14, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 7,
+                    children: [
+                      if (event != null)
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 5,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _detail(
+                              context,
+                              Icons.calendar_today_outlined,
+                              when,
+                            ),
+                            if (forecast != null)
+                              Semantics(
+                                label:
+                                    'Météo au départ, ${forecast!.label}, ${forecast!.degrees} degrés',
+                                excludeSemantics: true,
+                                child: Tooltip(
+                                  message:
+                                      '${forecast!.label} au départ · Open-Meteo',
+                                  child: _detail(
+                                    context,
+                                    switch (forecast!.sky) {
+                                      Sky.clear => Icons.wb_sunny_outlined,
+                                      Sky.cloud => Icons.cloud_outlined,
+                                      Sky.mist => Icons.foggy,
+                                      Sky.rain => Icons.water_drop_outlined,
+                                      Sky.snow => Icons.ac_unit,
+                                      Sky.storm => Icons.thunderstorm_outlined,
+                                    },
+                                    '${forecast!.degrees} °C',
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: colors.onPrimary,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w800,
+                                height: 1.16,
+                                letterSpacing: -.55,
+                              ),
+                            ),
+                          ),
+                          if (secondary != null || primary.$1 != open)
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: colors.secondary,
+                              size: 22,
+                            ),
+                        ],
+                      ),
+                      if (subline.isNotEmpty)
+                        Text(
+                          subline,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.onPrimaryContainer,
+                            fontSize: 13.5,
+                            height: 1.35,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: LayoutBuilder(
+              builder: (_, box) {
+                final first = FilledButton.icon(
+                  key: ValueKey(primary.$1),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    minimumSize: const Size(0, 48),
+                  ),
+                  onPressed: () => onAction(primary.$1),
+                  icon: Icon(primary.$2, size: 19),
+                  label: Text(primary.$3, textAlign: TextAlign.center),
+                );
+                if (secondary == null) {
+                  return SizedBox(width: double.infinity, child: first);
+                }
+                final second = OutlinedButton.icon(
+                  key: ValueKey(secondary.$1),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: colors.secondary,
+                    side: BorderSide(
+                      color: colors.secondary.withValues(alpha: .5),
+                    ),
+                  ),
+                  onPressed: () => onAction(secondary.$1),
+                  icon: Icon(secondary.$2, size: 18),
+                  label: Text(
+                    secondary.$3,
+                    textAlign: TextAlign.center,
+                    semanticsLabel: secondary.$1 == HomeAction.photos
+                        ? 'Ajouter des photos'
+                        : null,
+                  ),
+                );
+                if (box.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(296)) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [first, second],
+                  );
+                }
+                return Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(child: first),
+                    Expanded(child: second),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detail(BuildContext context, IconData icon, String value) {
+    final color = Theme.of(context).colorScheme.secondary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 7,
+      children: [
+        Icon(icon, size: 15, color: color),
+        Flexible(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _badge(BuildContext context, IconData icon, String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0xe3091c27),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0x49ffffff)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icon(icon, size: 14, color: const Color(0xff62efd0)),
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}

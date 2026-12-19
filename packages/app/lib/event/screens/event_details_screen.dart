@@ -30,6 +30,9 @@ import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 
 import '../../app/app_router.gr.dart';
 import '../../image/services/image_repository.dart';
+import '../../journey/screens/ride_mode.dart';
+import '../../journey/type/ride_stage.dart';
+import '../../journey/widgets/ride_map.dart';
 import '../../positions/background/tracking_nav_intent.dart';
 import '../../positions/bloc/my_position/my_position_bloc.dart';
 import '../../positions/bloc/my_position/my_position_event.dart';
@@ -50,6 +53,8 @@ import '../widgets/images/show_event_images_picker.dart';
 
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
+enum EventLanding { info, map, ride, addPhotos }
+
 enum EventDetailsTab { info, photos, myPhotos, map }
 
 const _mapFullscreenThreshold = 24.0;
@@ -66,12 +71,14 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
   final MinimalEvent event;
   final bool animate;
   final String uniqueKey;
+  final EventLanding landing;
 
   const EventDetailsScreen({
     super.key,
     required this.event,
     this.animate = true,
     this.uniqueKey = "default",
+    this.landing = EventLanding.info,
   });
 
   @override
@@ -97,7 +104,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     length: EventDetailsTab.values.length,
     animationDuration: const Duration(milliseconds: 240),
     vsync: this,
-    initialIndex: 0,
+    initialIndex: currentTab.index,
   );
 
   late bool _animate = widget.animate;
@@ -114,7 +121,37 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   int? _focusedMapStepId;
   int _mapFocusRequestVersion = 0;
 
-  EventDetailsTab currentTab = EventDetailsTab.info;
+  late EventDetailsTab currentTab = switch (widget.landing) {
+    EventLanding.map => EventDetailsTab.map,
+    EventLanding.addPhotos => EventDetailsTab.myPhotos,
+    _ => EventDetailsTab.info,
+  };
+  bool _landingHandled = false;
+
+  // Wait for membership and the current stage to be confirmed. This context
+  // is below the event's existing images and live positions providers.
+  void _handleLanding(BuildContext inner, EventDetails details) {
+    if (_landingHandled ||
+        widget.landing == EventLanding.info ||
+        widget.landing == EventLanding.map) {
+      return;
+    }
+    _landingHandled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !inner.mounted || ModalRoute.isCurrentOf(inner) != true) {
+        return;
+      }
+      if (widget.landing == EventLanding.ride) {
+        if (RideMap.supported && RideStage.current(details) != null) {
+          RideMode.open(inner);
+        }
+      } else if (details.isParticipating) {
+        showEventImagesPicker(inner, details.event.id);
+      } else {
+        _tabController.animateTo(EventDetailsTab.info.index);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -450,9 +487,14 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                   profileRepository: context.read<ProfileRepository>(),
                   canSeeUserPositions: details.isParticipating,
                 )..add(SubscribeToUserPositions(eventId: details.event.id)),
-                child: TabBarView(
-                  controller: _tabController,
-                  children: _getTabs(details),
+                child: Builder(
+                  builder: (inner) {
+                    _handleLanding(inner, details);
+                    return TabBarView(
+                      controller: _tabController,
+                      children: _getTabs(details),
+                    );
+                  },
                 ),
               );
         if (MediaQuery.disableAnimationsOf(context)) return content;
