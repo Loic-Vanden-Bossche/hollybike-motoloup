@@ -13,8 +13,10 @@ internal data class LegRequest(
     val profile: String,
     val avoidHighways: Boolean,
     val avoidTolls: Boolean,
+    val avoid: List<List<Double>> = emptyList(),
 ) {
     fun valid() = profile in setOf("fast", "winding", "scenic") && start.validPoint() && end.validPoint() &&
+        avoid.size <= 8 && avoid.all { it.validPoint() } &&
         calculateDistance(listOf(start, end)) in 20.0..150000.0
 }
 
@@ -60,6 +62,26 @@ internal data class Candidate(
     }
 }
 
+// Check the segments, not just vertices. IGN can route straight through a
+// restriction between two otherwise distant points on a sparsely sampled road.
+private fun Candidate.clears(point: List<Double>): Boolean {
+    val scale = 111195 * cos(Math.toRadians(point[1]))
+    var x = (shape.first()[0] - point[0]) * scale
+    var y = (shape.first()[1] - point[1]) * 111195
+    for (i in 1 until shape.size) {
+        val nextX = (shape[i][0] - point[0]) * scale
+        val nextY = (shape[i][1] - point[1]) * 111195
+        val dx = nextX - x
+        val dy = nextY - y
+        val length2 = dx * dx + dy * dy
+        val t = if (length2 == 0.0) 0.0 else (-(x * dx + y * dy) / length2).coerceIn(0.0, 1.0)
+        if (hypot(x + t * dx, y + t * dy) <= 200) return false
+        x = nextX
+        y = nextY
+    }
+    return true
+}
+
 internal enum class Variant { Direct, Short, Secondary }
 
 internal class RoadbookPlanner(
@@ -68,7 +90,7 @@ internal class RoadbookPlanner(
 ) {
     suspend fun plan(input: LegRequest): RoadLeg? = coroutineScope {
         require(input.valid())
-        val variants = if (input.profile == "fast" && !input.avoidTolls) listOf(Variant.Direct)
+        val variants = if (input.profile == "fast" && !input.avoidTolls && input.avoid.isEmpty()) listOf(Variant.Direct)
             else Variant.entries
         var failed = false
         val paths = variants.map { v ->
@@ -77,7 +99,7 @@ internal class RoadbookPlanner(
             currentCoroutineContext().ensureActive()
             if (result.isFailure) failed = true
             result.getOrNull()
-        }.distinctBy { it.shape }
+        }.distinctBy { it.shape }.filter { path -> input.avoid.all(path::clears) }
         val best = paths.minOfOrNull { it.seconds }
         if (best == null) {
             check(!failed)

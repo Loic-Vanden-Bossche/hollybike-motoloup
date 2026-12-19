@@ -21,8 +21,16 @@ fun Application.roadbookController() {
     monitor.subscribe(ApplicationStopped) { client.close() }
     val service = IgnRoadbook(client)
     val planner = RoadbookPlanner(service::route, service::elevations)
+    val conditions = RoadConditions(client)
     routing {
-        authenticate { roadbookRoutes(planner) }
+        authenticate {
+            roadbookRoutes(planner)
+            get("/api/roadbooks/conditions") {
+                call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+                val bulletin = conditions.current() ?: return@get call.respond(HttpStatusCode.ServiceUnavailable)
+                call.respond(bulletin)
+            }
+        }
     }
 }
 
