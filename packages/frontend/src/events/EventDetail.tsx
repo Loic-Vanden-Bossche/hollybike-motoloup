@@ -147,7 +147,8 @@ function EventPage({ id }: { id: string }) {
 				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
 				<EventParticipant refresh={reload} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
 				<EventGallery key={data.id} eventId={data.id} onChange={doReload}/>
-				{ detail.expenses && <EventExpense expenses={detail.expenses} eventId={data.id} doReload={doReload}/> }
+				{ (detail.expenses || detail.callerParticipation) &&
+					<EventExpense key={data.id} expenses={detail.expenses ?? undefined} eventId={data.id} doReload={doReload} reload={reload}/> }
 			</div>
 		</div>
 	);

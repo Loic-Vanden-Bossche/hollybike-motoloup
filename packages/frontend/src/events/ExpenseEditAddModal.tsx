@@ -3,7 +3,12 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import { cents } from "./eventValues.ts";
-import { TExpense } from "../types/TExpense.ts";
+import {
+	draftOf, SplitFields, toSplit,
+} from "./ExpenseSharing.tsx";
+import {
+	ExpenseStatement, TExpense,
+} from "../types/TExpense.ts";
 import {
 	Dispatch, StateUpdater, useEffect, useState,
 } from "preact/hooks";
@@ -24,6 +29,7 @@ import {
 interface ExpenseEditAddModalProps {
 	type: "edit" | "add",
 	data?: TExpense,
+	statement: ExpenseStatement,
 	setData: Dispatch<StateUpdater<TExpense | undefined>>,
 	visible: boolean,
 	setVisible: Dispatch<StateUpdater<boolean>>,
@@ -46,12 +52,14 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 	const [date, setDate] = useState<Date | undefined>(new Date());
 	const [amount, setAmount] = useState("");
 	const [proof, setProof] = useState<File | null>(null);
+	const [draft, setDraft] = useState(draftOf());
 	const [busy, setBusy] = useState(false);
 	const [savedId, setSavedId] = useState<number>();
 	useEffect(() => {
 		if (!visible) { return; }
 		const current = type === "edit" ? data : undefined;
 		setName(current?.name ?? "");
+		setDraft(draftOf(current?.split));
 		setDescription(current?.description);
 		setDate(current?.date ?? new Date());
 		setAmount(current ? (current.amount / 100).toFixed(2) : "");
@@ -67,15 +75,18 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 		if (busy) { return; }
 		const value = cents(amount);
 		if (!name.trim() || !value || !date) { return toast.warn("Vérifiez le nom, la date et le montant de la dépense."); }
+		const split = toSplit(draft, value, props.statement);
+		if (!split) { return toast.warn("Vérifiez le payeur, les bénéficiaires et le total des parts."); }
 		setBusy(true);
 		try {
 			const res = await api<TExpense>(savedId ? `/expenses/${savedId}` : "/expenses", {
 				method: savedId ? "PATCH" : "POST",
 				body: {
 					name: name.trim(),
-					description,
+					description: description ?? "",
 					date,
 					amount: value,
+					split,
 					event: eventId,
 				},
 			});
@@ -125,6 +136,7 @@ export function ExpenseEditAddModal(props: ExpenseEditAddModalProps) {
 					value={amount}
 					onInput={e => setAmount(e.currentTarget.value)}
 				/>
+				<SplitFields data={props.statement} draft={draft} setDraft={setDraft} total={cents(amount) ?? 0}/>
 				<p>Justificatif</p>
 				<FileInput value={proof} setValue={setProof} placeholder={"Choisir un fichier"}/>
 				<Button className={"sm:col-span-2 sm:justify-self-end"} loading={busy} onClick={save}>

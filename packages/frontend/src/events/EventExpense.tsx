@@ -2,8 +2,15 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { euros } from "./eventValues.ts";
 import { Card } from "../components/Card/Card.tsx";
-import { TExpense } from "../types/TExpense.ts";
+import { useApi } from "../utils/useApi.ts";
+import {
+	Balance, modes,
+} from "./ExpenseSharing.tsx";
+import {
+	ExpenseStatement, TExpense,
+} from "../types/TExpense.ts";
 import { Button } from "../components/Button/Button.tsx";
 import {
 	Dispatch, StateUpdater, useState,
@@ -20,7 +27,8 @@ import { clsx } from "clsx";
 import { ExpenseEditAddModal } from "./ExpenseEditAddModal.tsx";
 
 interface EventExpenseProps {
-	expenses: TExpense[],
+	expenses?: TExpense[],
+	reload: boolean,
 	eventId: number,
 	doReload: DoReload
 }
@@ -29,14 +37,22 @@ export function EventExpense(props: EventExpenseProps) {
 	const {
 		expenses, eventId, doReload,
 	} = props;
+	const statement = useApi<ExpenseStatement>(`/events/${eventId}/expenses/balance`, [props.reload]);
 	const [display, setDisplay] = useState(false);
 	const [type, setType] = useState<"add" | "edit">("add");
 	const [data, setData] = useState<TExpense>();
+	const summary = statement.data ? <Balance data={statement.data}/> :
+		statement.status === 0 ? <p>Calcul des remboursements…</p> :
+			<Button onClick={doReload}>Bilan indisponible · Réessayer</Button>;
+	if (!expenses) {
+		return <Card><h2 className={"text-xl font-bold mb-4"}>Mes remboursements</h2>{ summary }</Card>;
+	}
 	return (
 		<Card className={"grow-[1] overflow-hidden flex flex-col"}>
 			<div className={"flex justify-between items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>Dépenses</h2>
 				<Button
+					disabled={!statement.data?.manager}
 					onClick={() => {
 						setDisplay(true);
 						setType("add");
@@ -45,6 +61,7 @@ export function EventExpense(props: EventExpenseProps) {
 					Ajouter
 				</Button>
 			</div>
+			{ summary }
 			<div className={"overflow-auto flex flex-col gap-1"}>
 				{ !expenses.length && <p className={"text-sm text-subtext-0"}>Aucune dépense enregistrée.</p> }
 				{ expenses.map(expense =>
@@ -52,11 +69,13 @@ export function EventExpense(props: EventExpenseProps) {
 						expense={expense}
 						key={expense.id}
 						setEditModalVisibility={setDisplay}
+						statement={statement.data}
 						setData={setData}
 						setType={setType}
 					/>) }
 			</div>
-			<ExpenseEditAddModal
+			{ statement.data?.manager && <ExpenseEditAddModal
+				statement={statement.data}
 				type={type}
 				setData={setData}
 				visible={display}
@@ -64,13 +83,14 @@ export function EventExpense(props: EventExpenseProps) {
 				eventId={eventId}
 				doReload={doReload}
 				data={data}
-			/>
+			/> }
 		</Card>
 	);
 }
 
 interface ExpenseProps {
 	expense: TExpense,
+	statement?: ExpenseStatement,
 	setEditModalVisibility: Dispatch<StateUpdater<boolean>>,
 	setData: Dispatch<StateUpdater<TExpense | undefined>>,
 	setType: Dispatch<StateUpdater<"add" | "edit">>
@@ -79,6 +99,8 @@ interface ExpenseProps {
 function Expense(props: ExpenseProps) {
 	const [visible, setVisible] = useState(false);
 	const [modal, setModal] = useState(false);
+	const { split } = props.expense;
+	const name = (id: number) => props.statement?.members.find(m => m.id === id)?.name ?? `#${id}`;
 	return (
 		<div className={"p-3 rounded-xl bg-surface-0/30"}>
 			<button className={"flex w-full justify-between items-center min-h-11 gap-2 text-left"} aria-expanded={visible} onClick={() => setVisible(!visible)}>
@@ -89,16 +111,20 @@ function Expense(props: ExpenseProps) {
 						currency: "EUR",
 					}) }
 					</span>
-					<span className={"text-xs text-subtext-0"}>{ dateToFrenchString(props.expense.date) }</span>
+					<span className={"text-xs text-subtext-0"}>{ modes[split?.mode ?? "budget"] } · { dateToFrenchString(props.expense.date) }</span>
 				</span>
 				<ChevronDown size={16} className={clsx("shrink-0 transition-transform", visible && "rotate-180")}/>
 			</button>
 			{ visible &&
 				<div className={"flex flex-wrap justify-between items-center gap-2 mt-2"}>
-					<p className={"text-sm text-subtext-0 break-words min-w-0"}>{ props.expense.description }</p>
+					<div className={"text-sm text-subtext-0 break-words min-w-0"}>
+						{ props.expense.description && <p>{ props.expense.description }</p> }
+						{ split?.payer && <p className={"text-teal"}>Payé par { name(split.payer) }</p> }
+						{ split?.shares?.map(s => <p key={s.user}>{ name(s.user) } · { euros(s.amount) }</p>) }
+					</div>
 					<div className={"flex gap-2"}>
 						<button
-							className={"icon-control"} aria-label={"Modifier la dépense"} onClick={() => {
+							className={"icon-control"} disabled={!props.statement?.manager} aria-label={"Modifier la dépense"} onClick={() => {
 								props.setData(props.expense);
 								props.setType("edit");
 								props.setEditModalVisibility(true);
