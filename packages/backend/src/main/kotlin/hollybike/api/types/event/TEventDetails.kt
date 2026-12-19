@@ -29,7 +29,7 @@ data class TEventDetails(
 	val previewParticipants: List<TEventParticipation>,
 	val previewParticipantsCount: Long,
 	val expenses: List<TExpense>? = null,
-	val totalExpense: Int? = null
+	val totalExpense: Long? = null
 ) {
 	constructor(
 		event: Event,
@@ -56,7 +56,7 @@ data class TEventDetails(
 		previewParticipants = participants.map { TEventParticipation(it, emptyMap()) },
 		previewParticipantsCount = participantsCount,
 		expenses = expenses?.map { TExpense(it) },
-		totalExpense = expenses?.sumOf { it.amount }
+		totalExpense = expenses?.sumOf { it.amount.toLong() }
 	)
 }
 

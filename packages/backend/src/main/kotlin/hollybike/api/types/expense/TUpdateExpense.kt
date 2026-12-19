@@ -12,7 +12,8 @@ data class TUpdateExpense(
 	val name: String? = null,
 	val description: String? = null,
 	val amount: Int? = null,
-	val date: Instant? = null
+	val date: Instant? = null,
+	val split: ExpenseSplit? = null
 )
 
 

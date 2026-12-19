@@ -151,9 +151,7 @@ class EventController(
 				userEventPositionService.getCallerStepJourneys(call.user, event, journeySteps)
 			}
 
-			val eventExpenses = callerParticipation?.let {
-				expenseService.getEventExpense(it, call.user, event)
-			}
+			val eventExpenses = expenseService.getEventExpense(call.user, event)
 
 			eventParticipationService.getParticipationsPreview(call.user, id.details.id)
 				.onSuccess { (participants, participantsCount) ->
@@ -183,11 +181,7 @@ class EventController(
 				return@get call.respond(HttpStatusCode.NotFound, "L'évènement n'existe pas")
 			}
 
-			val callerParticipation = eventParticipationService.getParticipation(call.user, event.id.value).getOrElse {
-				return@get eventService.handleEventExceptions(it, call)
-			}
-
-			val expenses = expenseService.getEventExpense(callerParticipation, call.user, event) ?: run {
+			val expenses = expenseService.getEventExpense(call.user, event) ?: run {
 				return@get call.respond(HttpStatusCode.NotFound, "Les dépenses n'ont pas été trouvé")
 			}
 

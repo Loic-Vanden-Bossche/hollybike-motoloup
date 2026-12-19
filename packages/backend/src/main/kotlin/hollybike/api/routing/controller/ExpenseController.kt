@@ -13,6 +13,8 @@ import hollybike.api.repository.eventMapper
 import hollybike.api.repository.expenseMapper
 import hollybike.api.routing.resources.Expenses
 import hollybike.api.services.ExpenseService
+import hollybike.api.services.InvalidSplit
+import hollybike.api.routing.resources.Events
 import hollybike.api.types.expense.TExpense
 import hollybike.api.types.expense.TNewExpense
 import hollybike.api.types.expense.TUpdateExpense
@@ -43,6 +45,12 @@ class ExpenseController(
 		application.routing {
 			authenticate {
 				getAllExpenses()
+				get<Events.Id.Expenses.Balance> { route ->
+					call.response.headers.append(HttpHeaders.CacheControl, "private, no-store")
+					val statement = expenseService.balance(call.user, route.expenses.id.id)
+						?: return@get call.respond(HttpStatusCode.NotFound)
+					call.respond(statement)
+				}
 				getMetadata()
 				getExpense()
 				createExpense()
@@ -85,6 +93,7 @@ class ExpenseController(
 				call.respond(HttpStatusCode.Created, TExpense(it))
 			}.onFailure {
 				when (it) {
+					is InvalidSplit -> call.respond(HttpStatusCode.BadRequest, it.message!!)
 					is EventNotFoundException -> call.respond(HttpStatusCode.NotFound, "L'évènement n'existe pas")
 					is CannotCreateExpenseException -> call.respond(HttpStatusCode.Forbidden)
 					is BadAmountException -> call.respond(
@@ -109,6 +118,7 @@ class ExpenseController(
 				call.respond(HttpStatusCode.OK, TExpense(e))
 			}.onFailure {
 				when (it) {
+					is InvalidSplit -> call.respond(HttpStatusCode.BadRequest, it.message!!)
 					is NotAllowedException -> call.respond(HttpStatusCode.Forbidden)
 				}
 			}

@@ -123,6 +123,9 @@ class Events(val api: API = API()) {
 
 		@Resource("expenses")
 		class Expenses(val id: Id) {
+			@Resource("balance")
+			class Balance(val expenses: Expenses)
+
 			@Resource("report")
 			class Report(val expenses: Expenses)
 		}

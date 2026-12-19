@@ -13,7 +13,8 @@ data class TNewExpense(
 	val description: String? = null,
 	val date: Instant,
 	val amount: Int,
-	val event: Int
+	val event: Int,
+	val split: ExpenseSplit? = null
 )
 
 

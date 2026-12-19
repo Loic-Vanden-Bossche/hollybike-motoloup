@@ -11,14 +11,14 @@ import hollybike.api.exceptions.NotAllowedException
 import hollybike.api.repository.*
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.event.participation.EEventRole
-import hollybike.api.types.expense.TNewExpense
-import hollybike.api.types.expense.TUpdateExpense
+import hollybike.api.types.expense.*
 import hollybike.api.types.user.EUserScope
 import hollybike.api.utils.search.Filter
 import hollybike.api.utils.search.FilterMode
 import hollybike.api.utils.search.SearchParam
 import hollybike.api.utils.search.applyParam
 import io.ktor.http.*
+import kotlinx.coroutines.ensureActive
 import org.jetbrains.exposed.v1.dao.load
 import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -34,27 +34,8 @@ class ExpenseService(
 	private val eventService: EventService,
 	private val storageService: StorageService
 ) {
-	private fun authorizeGetOrUpdateOrDelete(caller: User, expense: Expense): Boolean = when (caller.scope) {
-		EUserScope.Root -> true
-		EUserScope.Admin -> expense.event.association.id == caller.association.id
-		EUserScope.User -> expense.event.participants.any { it.isJoined && it.user.id == caller.id && it.role == EEventRole.Organizer }
-	}
-
 	private infix fun Expense?.getIfAllowed(caller: User) =
-		this?.let { if (authorizeGetOrUpdateOrDelete(caller, it)) it else null }
-
-	private fun authorizeCreate(caller: User, event: Event): Boolean = when (caller.scope) {
-		EUserScope.Root -> true
-		EUserScope.Admin -> event.association.id == caller.association.id
-		EUserScope.User -> event.participants.any { it.isJoined && it.user.id == caller.id && it.role == EEventRole.Organizer }
-	}
-
-	private fun authorizeParticipant(callerParticipation: EventParticipation, caller: User, event: Event): Boolean = when {
-		callerParticipation.role == EEventRole.Organizer -> true
-		caller.scope == EUserScope.Admin && event.association.id == caller.association.id -> true
-		caller.scope == EUserScope.Root -> true
-		else -> false
-	}
+		this?.takeIf { authorizeBudget(caller, it.event) }
 
 	fun authorizeBudget(caller: User, event: Event): Boolean = when (caller.scope) {
 		EUserScope.Root -> true
@@ -66,8 +47,8 @@ class ExpenseService(
 		Expense.findById(id)?.load(Expense::event) getIfAllowed caller
 	}
 
-	fun getEventExpense(callerParticipation: EventParticipation, caller: User, event: Event): List<Expense>? = transaction(db) {
-		if (authorizeParticipant(callerParticipation, caller, event)) {
+	fun getEventExpense(caller: User, event: Event): List<Expense>? = transaction(db) {
+		if (authorizeBudget(caller, event)) {
 			Expense.find { Expenses.event eq event.id }.orderBy(Expenses.date to SortOrder.ASC).toList()
 		} else {
 			null
@@ -113,43 +94,69 @@ class ExpenseService(
 		}
 	}
 
-	fun createExpense(caller: User, newExpense: TNewExpense): Result<Expense> {
-		val event = eventService.getEvent(caller, newExpense.event) ?: run {
-			return Result.failure(EventNotFoundException())
+	fun balance(caller: User, id: Int): ExpenseStatement? = transaction(db) {
+		val event = eventService.getEvent(caller, id) ?: return@transaction null
+		val manager = authorizeBudget(caller, event)
+		val members = event.participants.map {
+			ExpenseMember(it.user.id.value, it.user.username, it.isJoined)
 		}
-		if (!authorizeCreate(caller, event)) {
-			return Result.failure(CannotCreateExpenseException())
+		if (!manager && members.none { it.id == caller.id.value && it.active }) return@transaction null
+		val rows = Expense.find { Expenses.event eq id }.orderBy(Expenses.date to SortOrder.DESC).mapNotNull { e ->
+			e.split?.let { AllocatedExpense(e.id.value, e.name, e.amount, it) }
 		}
-		if (newExpense.amount < 1) {
-			return Result.failure(BadAmountException())
-		}
-		val expense = transaction(db) {
-			Expense.new {
-				name = newExpense.name
-				description = newExpense.description
-				date = newExpense.date
-				amount = newExpense.amount
-				this.event = event
-			}
-		}
-		return Result.success(expense)
+		ExpenseSharing.statement(caller.id.value, manager, members, rows)
 	}
 
-	fun updateExpense(caller: User, expense: Expense, update: TUpdateExpense): Result<Expense> {
-		if (!authorizeGetOrUpdateOrDelete(caller, expense)) {
-			return Result.failure(NotAllowedException())
+	private fun Event.allocate(amount: Int, split: ExpenseSplit) = ExpenseSharing.allocate(
+		amount, split, participants.filter { it.isJoined }.mapTo(mutableSetOf()) { it.user.id.value }
+	)
+
+	fun createExpense(caller: User, newExpense: TNewExpense): Result<Expense> = transaction(db) {
+		val event = eventService.getEvent(caller, newExpense.event)
+			?: return@transaction Result.failure(EventNotFoundException())
+		if (!authorizeBudget(caller, event)) return@transaction Result.failure(CannotCreateExpenseException())
+		if (newExpense.amount < 1) return@transaction Result.failure(BadAmountException())
+		val allocation = try {
+			newExpense.split?.let { event.allocate(newExpense.amount, it) }
+		} catch (e: InvalidSplit) {
+			return@transaction Result.failure(e)
 		}
-		transaction(db) {
-			update.name?.let { expense.name = it }
-			update.description?.let { expense.description = it }
-			update.date?.let { expense.date = it }
-			update.amount?.let { expense.amount = it }
+		Result.success(Expense.new {
+			name = newExpense.name
+			description = newExpense.description
+			date = newExpense.date
+			amount = newExpense.amount
+			this.event = event
+			split = allocation
+		})
+	}
+
+	fun updateExpense(caller: User, expense: Expense, update: TUpdateExpense): Result<Expense> = transaction(db) {
+		val row = Expense.find { Expenses.id eq expense.id }.forUpdate().firstOrNull()
+			?: return@transaction Result.failure(NotAllowedException())
+		if (!authorizeBudget(caller, row.event)) return@transaction Result.failure(NotAllowedException())
+		val amount = update.amount ?: row.amount
+		val allocation = try {
+			when {
+				amount < 1 -> throw InvalidSplit("Le montant doit être positif.")
+				amount == row.amount && (update.split == null || update.split == row.split) -> row.split
+				update.split != null -> row.event.allocate(amount, update.split)
+				row.split != null -> throw InvalidSplit("Vérifiez la répartition avant de modifier le montant.")
+				else -> null
+			}
+		} catch (e: InvalidSplit) {
+			return@transaction Result.failure(e)
 		}
-		return Result.success(expense)
+		update.name?.let { row.name = it }
+		update.description?.let { row.description = it }
+		update.date?.let { row.date = it }
+		row.amount = amount
+		row.split = allocation
+		Result.success(row)
 	}
 
 	suspend fun deleteExpense(caller: User, expense: Expense): Result<Unit> {
-		if(!authorizeGetOrUpdateOrDelete(caller, expense)) {
+		if(!authorizeBudget(caller, expense.event)) {
 			return Result.failure(NotAllowedException())
 		}
 		transaction(db) { expense.delete() }
@@ -160,22 +167,26 @@ class ExpenseService(
 	}
 
 	suspend fun uploadProof(caller: User, expense: Expense, data: ByteArray, contentType: ContentType): Result<Expense> {
-		if(!authorizeGetOrUpdateOrDelete(caller, expense)) {
+		if(!authorizeBudget(caller, expense.event)) {
 			return Result.failure(NotAllowedException())
 		}
 
-		try {
-			expense.proof?.let { storageService.delete(it) }
-		} catch (e: Exception) {
-			e.printStackTrace()
-		}
-
+		val previous = expense.proof
 		val uuid = UUID.randomUUID().toString()
 		val path = "e/${expense.event.id}/e/${expense.id}/p-$uuid"
-		storageService.store(data, path, contentType.contentType)
+		storageService.store(data, path, contentType.toString())
 
 		transaction(db) {
 			expense.proof = path
+		}
+		// Keep the previous receipt available if the upload or database write fails.
+		if (previous != null) {
+			try {
+				storageService.delete(previous)
+			} catch (e: Exception) {
+				kotlinx.coroutines.currentCoroutineContext().ensureActive()
+				// The new proof is already saved. Do not retry the whole expense.
+			}
 		}
 		return Result.success(expense)
 	}

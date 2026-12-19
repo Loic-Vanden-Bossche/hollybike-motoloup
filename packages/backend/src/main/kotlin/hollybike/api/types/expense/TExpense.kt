@@ -16,7 +16,8 @@ data class TExpense(
 	val date: Instant,
 	val amount: Int,
 	val proof: String? = null,
-	val proofKey: String? = null
+	val proofKey: String? = null,
+	val split: ExpenseSplit? = null
 ) {
 	constructor(entity: Expense): this(
 		entity.id.value,
@@ -25,7 +26,8 @@ data class TExpense(
 		entity.date,
 		entity.amount,
 		entity.proofSigned,
-		entity.proof
+		entity.proof,
+		entity.split
 	)
 }
 

@@ -728,3 +728,7 @@ CREATE UNIQUE INDEX offline_recording_once ON users_journeys ("user", offline_di
 --changeset hollybike:event-roadbook-pauses
 -- Optional, ordered minute values for this outing only. Library routes stay immutable.
 ALTER TABLE event_journey_steps ADD COLUMN pause_minutes TEXT;
+
+--changeset hollybike:expense-split
+-- Immutable participant IDs and cents at purchase time. NULL is budget-only.
+ALTER TABLE expenses ADD COLUMN split TEXT;
