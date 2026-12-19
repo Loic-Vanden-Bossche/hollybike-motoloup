@@ -759,3 +759,10 @@ CREATE TABLE club_place_posts (
     CHECK (length(comment) > 0 OR photo IS NOT NULL)
 );
 CREATE INDEX club_place_discussion ON club_place_posts(place, id);
+
+--changeset hollybike:event-trips
+CREATE TABLE event_trips (
+    event INTEGER PRIMARY KEY REFERENCES events(id_event) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    days TEXT NOT NULL
+);
