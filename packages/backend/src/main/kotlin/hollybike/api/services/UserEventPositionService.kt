@@ -479,6 +479,28 @@ class UserEventPositionService(
 		return journey
 	}
 
+	// A finished offline recording is never published to the live position channel.
+	internal suspend fun importRecording(user: User, recording: OfflineRecording, digest: String): Int {
+		if (recording.owner != user.id.value) throw RecordingDenied()
+		val raw = recording.samples()
+		val event = transaction(db) {
+			recording.checkTarget(connection.connection as java.sql.Connection, digest)
+			Event.findById(recording.event) ?: throw RecordingDenied()
+		}
+		val filter = computeFilteringArtifacts(raw)
+		val computed = buildJourneyComputation(raw, filter.smoothedStates, filter.origin, filter.accelMetrics)
+		val file = uploadUserJourney(computed.geoJson, recording.event, recording.owner)
+		return try {
+			persistJourney(user, event, recording.step, file, computed, recording, digest).id.value
+		} catch (e: Exception) {
+			// A duplicate or changed membership was detected before any row was inserted.
+			if (e is AlreadyImported || e is RecordingDenied || e is RecordingConflict) {
+				storageService.delete(file)
+			}
+			throw e
+		}
+	}
+
 	private fun loadRawJourneySamples(user: User, event: Event, stepId: Int?): List<PositionSample> = transaction(db) {
 		UserEventPosition.find {
 			(UsersEventsPositions.user eq user.id) and
@@ -753,9 +775,13 @@ class UserEventPositionService(
 		event: Event,
 		stepId: Int?,
 		file: String,
-		computed: JourneyComputation
+		computed: JourneyComputation,
+		recording: OfflineRecording? = null,
+		digest: String? = null
 	): UserJourney {
 		return transaction(db) {
+			val sql = connection.connection as java.sql.Connection
+			recording?.checkTarget(sql, requireNotNull(digest))
 			val participation = EventParticipation.find {
 				(EventParticipations.user eq user.id) and (EventParticipations.event eq event.id)
 			}.first()
@@ -776,6 +802,7 @@ class UserEventPositionService(
 			}
 			UserJourney.new {
 				this.journey = file
+				if (recording != null) this.createdAt = Instant.fromEpochMilliseconds(recording.points.first().first())
 				this.avgSpeed = computed.avgSpeed
 				this.totalElevationGain = computed.totalElevationGain
 				this.totalElevationLoss = computed.totalElevationLoss
@@ -797,7 +824,14 @@ class UserEventPositionService(
 					event.name
 				}
 			}.apply {
-				attachRiderBike(connection.connection as java.sql.Connection, user.id.value, this.id.value, computed.geoJson)
+				attachRiderBike(sql, user.id.value, this.id.value, computed.geoJson)
+				if (recording != null) {
+					sql.prepareStatement("UPDATE users_journeys SET offline_digest=? WHERE id_user_journey=?").use {
+						it.setString(1, digest)
+						it.setInt(2, this.id.value)
+						check(it.executeUpdate() == 1)
+					}
+				}
 				if (step != null) {
 					val existingStepJourney = EventParticipationStepJourney.find {
 						(EventParticipationStepJourneys.participation eq participation.id) and
@@ -819,7 +853,7 @@ class UserEventPositionService(
 					participation.journey = this
 				}
 
-				UsersEventsPositions.deleteWhere {
+				if (recording == null) UsersEventsPositions.deleteWhere {
 					(UsersEventsPositions.user eq user.id) and
 						(UsersEventsPositions.event eq event.id) and
 						if (step == null) {

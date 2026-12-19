@@ -719,3 +719,8 @@ ALTER TABLE users_journeys
     ADD COLUMN rider_outline TEXT;
 CREATE INDEX rider_logbook ON users_journeys("user", created_at);
 CREATE INDEX rider_outings ON users_journeys(event, "user");
+
+--changeset hollybike:offline-recordings
+ALTER TABLE users_journeys ADD COLUMN offline_digest VARCHAR(64);
+CREATE UNIQUE INDEX offline_recording_once ON users_journeys ("user", offline_digest)
+    WHERE offline_digest IS NOT NULL;
