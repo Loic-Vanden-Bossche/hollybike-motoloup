@@ -26,7 +26,7 @@ internal class PreviewRelief(png: ByteArray) {
 		}
 	}
 
-	fun apply(canvas: PreviewCanvas, origin: Pixel, size: Double) {
+	fun apply(dark: PreviewCanvas, day: PreviewCanvas, origin: Pixel, size: Double) {
 		val x0 = origin.x.roundToInt().coerceAtLeast(0)
 		val y0 = origin.y.roundToInt().coerceAtLeast(0)
 		val x1 = (origin.x + size).roundToInt().coerceAtMost(WIDTH)
@@ -41,8 +41,13 @@ internal class PreviewRelief(png: ByteArray) {
 				val a = light[i] * (1 - dx) + light[i+1] * dx
 				val b = light[i+256] * (1 - dx) + light[i+257] * dx
 				val slope = a * (1 - dy) + b * dy
-				if (slope > 0) canvas.paint(x, y, 0x96DFCF, slope * .53)
-				else canvas.paint(x, y, 0x030C1D, -slope * .86)
+				if (slope > 0) {
+					dark.paint(x, y, 0x96DFCF, slope * .53)
+					day.paint(x, y, 0xFFFDE6, slope * .77)
+				} else {
+					dark.paint(x, y, 0x030C1D, -slope * .86)
+					day.paint(x, y, 0x284F57, -slope * .53)
+				}
 			}
 		}
 	}

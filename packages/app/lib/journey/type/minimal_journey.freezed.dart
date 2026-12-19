@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$MinimalJourney {
 
- int get id; String? get file; Position? get start; Position? get end; Position? get destination; int? get totalDistance; int? get minElevation; int? get maxElevation; int? get totalElevationGain; int? get totalElevationLoss;@JsonKey(name: 'preview_image') String? get previewImage;@JsonKey(name: 'preview_image_key') String? get previewImageKey;
+ int get id; String? get file; Position? get start; Position? get end; Position? get destination; int? get totalDistance; int? get minElevation; int? get maxElevation; int? get totalElevationGain; int? get totalElevationLoss;@JsonKey(name: 'preview_image') String? get previewImage;@JsonKey(name: 'preview_image_light') String? get previewImageLight;@JsonKey(name: 'preview_image_key') String? get previewImageKey;
 /// Create a copy of MinimalJourney
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -30,20 +30,20 @@ $MinimalJourneyCopyWith<MinimalJourney> get copyWith => _$MinimalJourneyCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as MinimalJourney;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is MinimalJourney&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.file, _this.file) || other.file == _this.file)&&(identical(other.start, _this.start) || other.start == _this.start)&&(identical(other.end, _this.end) || other.end == _this.end)&&(identical(other.destination, _this.destination) || other.destination == _this.destination)&&(identical(other.totalDistance, _this.totalDistance) || other.totalDistance == _this.totalDistance)&&(identical(other.minElevation, _this.minElevation) || other.minElevation == _this.minElevation)&&(identical(other.maxElevation, _this.maxElevation) || other.maxElevation == _this.maxElevation)&&(identical(other.totalElevationGain, _this.totalElevationGain) || other.totalElevationGain == _this.totalElevationGain)&&(identical(other.totalElevationLoss, _this.totalElevationLoss) || other.totalElevationLoss == _this.totalElevationLoss)&&(identical(other.previewImage, _this.previewImage) || other.previewImage == _this.previewImage)&&(identical(other.previewImageKey, _this.previewImageKey) || other.previewImageKey == _this.previewImageKey));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is MinimalJourney&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.file, _this.file) || other.file == _this.file)&&(identical(other.start, _this.start) || other.start == _this.start)&&(identical(other.end, _this.end) || other.end == _this.end)&&(identical(other.destination, _this.destination) || other.destination == _this.destination)&&(identical(other.totalDistance, _this.totalDistance) || other.totalDistance == _this.totalDistance)&&(identical(other.minElevation, _this.minElevation) || other.minElevation == _this.minElevation)&&(identical(other.maxElevation, _this.maxElevation) || other.maxElevation == _this.maxElevation)&&(identical(other.totalElevationGain, _this.totalElevationGain) || other.totalElevationGain == _this.totalElevationGain)&&(identical(other.totalElevationLoss, _this.totalElevationLoss) || other.totalElevationLoss == _this.totalElevationLoss)&&(identical(other.previewImage, _this.previewImage) || other.previewImage == _this.previewImage)&&(identical(other.previewImageLight, _this.previewImageLight) || other.previewImageLight == _this.previewImageLight)&&(identical(other.previewImageKey, _this.previewImageKey) || other.previewImageKey == _this.previewImageKey));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as MinimalJourney;
-  return Object.hash(runtimeType,_this.id,_this.file,_this.start,_this.end,_this.destination,_this.totalDistance,_this.minElevation,_this.maxElevation,_this.totalElevationGain,_this.totalElevationLoss,_this.previewImage,_this.previewImageKey);
+  return Object.hash(runtimeType,_this.id,_this.file,_this.start,_this.end,_this.destination,_this.totalDistance,_this.minElevation,_this.maxElevation,_this.totalElevationGain,_this.totalElevationLoss,_this.previewImage,_this.previewImageLight,_this.previewImageKey);
 }
 
 @override
 String toString() {
   final _this = this as MinimalJourney;
-  return 'MinimalJourney(id: ${_this.id}, file: ${_this.file}, start: ${_this.start}, end: ${_this.end}, destination: ${_this.destination}, totalDistance: ${_this.totalDistance}, minElevation: ${_this.minElevation}, maxElevation: ${_this.maxElevation}, totalElevationGain: ${_this.totalElevationGain}, totalElevationLoss: ${_this.totalElevationLoss}, previewImage: ${_this.previewImage}, previewImageKey: ${_this.previewImageKey})';
+  return 'MinimalJourney(id: ${_this.id}, file: ${_this.file}, start: ${_this.start}, end: ${_this.end}, destination: ${_this.destination}, totalDistance: ${_this.totalDistance}, minElevation: ${_this.minElevation}, maxElevation: ${_this.maxElevation}, totalElevationGain: ${_this.totalElevationGain}, totalElevationLoss: ${_this.totalElevationLoss}, previewImage: ${_this.previewImage}, previewImageLight: ${_this.previewImageLight}, previewImageKey: ${_this.previewImageKey})';
 }
 
 
@@ -54,7 +54,7 @@ abstract mixin class $MinimalJourneyCopyWith<$Res>  {
   factory $MinimalJourneyCopyWith(MinimalJourney value, $Res Function(MinimalJourney) _then) = _$MinimalJourneyCopyWithImpl;
 @useResult
 $Res call({
- int id, String? file, Position? start, Position? end, Position? destination, int? totalDistance, int? minElevation, int? maxElevation, int? totalElevationGain, int? totalElevationLoss,@JsonKey(name: 'preview_image') String? previewImage,@JsonKey(name: 'preview_image_key') String? previewImageKey
+ int id, String? file, Position? start, Position? end, Position? destination, int? totalDistance, int? minElevation, int? maxElevation, int? totalElevationGain, int? totalElevationLoss,@JsonKey(name: 'preview_image') String? previewImage,@JsonKey(name: 'preview_image_light') String? previewImageLight,@JsonKey(name: 'preview_image_key') String? previewImageKey
 });
 
 
@@ -71,7 +71,7 @@ class _$MinimalJourneyCopyWithImpl<$Res>
 
 /// Create a copy of MinimalJourney
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? file = freezed,Object? start = freezed,Object? end = freezed,Object? destination = freezed,Object? totalDistance = freezed,Object? minElevation = freezed,Object? maxElevation = freezed,Object? totalElevationGain = freezed,Object? totalElevationLoss = freezed,Object? previewImage = freezed,Object? previewImageKey = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? file = freezed,Object? start = freezed,Object? end = freezed,Object? destination = freezed,Object? totalDistance = freezed,Object? minElevation = freezed,Object? maxElevation = freezed,Object? totalElevationGain = freezed,Object? totalElevationLoss = freezed,Object? previewImage = freezed,Object? previewImageLight = freezed,Object? previewImageKey = freezed,}) {
   return _then(MinimalJourney(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,file: freezed == file ? _self.file : file // ignore: cast_nullable_to_non_nullable
@@ -84,6 +84,7 @@ as int?,maxElevation: freezed == maxElevation ? _self.maxElevation : maxElevatio
 as int?,totalElevationGain: freezed == totalElevationGain ? _self.totalElevationGain : totalElevationGain // ignore: cast_nullable_to_non_nullable
 as int?,totalElevationLoss: freezed == totalElevationLoss ? _self.totalElevationLoss : totalElevationLoss // ignore: cast_nullable_to_non_nullable
 as int?,previewImage: freezed == previewImage ? _self.previewImage : previewImage // ignore: cast_nullable_to_non_nullable
+as String?,previewImageLight: freezed == previewImageLight ? _self.previewImageLight : previewImageLight // ignore: cast_nullable_to_non_nullable
 as String?,previewImageKey: freezed == previewImageKey ? _self.previewImageKey : previewImageKey // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
@@ -203,10 +204,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? file,  Position? start,  Position? end,  Position? destination,  int? totalDistance,  int? minElevation,  int? maxElevation,  int? totalElevationGain,  int? totalElevationLoss, @JsonKey(name: 'preview_image')  String? previewImage, @JsonKey(name: 'preview_image_key')  String? previewImageKey)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  String? file,  Position? start,  Position? end,  Position? destination,  int? totalDistance,  int? minElevation,  int? maxElevation,  int? totalElevationGain,  int? totalElevationLoss, @JsonKey(name: 'preview_image')  String? previewImage, @JsonKey(name: 'preview_image_light')  String? previewImageLight, @JsonKey(name: 'preview_image_key')  String? previewImageKey)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _MinimalJourney() when $default != null:
-return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_that.totalDistance,_that.minElevation,_that.maxElevation,_that.totalElevationGain,_that.totalElevationLoss,_that.previewImage,_that.previewImageKey);case _:
+return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_that.totalDistance,_that.minElevation,_that.maxElevation,_that.totalElevationGain,_that.totalElevationLoss,_that.previewImage,_that.previewImageLight,_that.previewImageKey);case _:
   return orElse();
 
 }
@@ -224,10 +225,10 @@ return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? file,  Position? start,  Position? end,  Position? destination,  int? totalDistance,  int? minElevation,  int? maxElevation,  int? totalElevationGain,  int? totalElevationLoss, @JsonKey(name: 'preview_image')  String? previewImage, @JsonKey(name: 'preview_image_key')  String? previewImageKey)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  String? file,  Position? start,  Position? end,  Position? destination,  int? totalDistance,  int? minElevation,  int? maxElevation,  int? totalElevationGain,  int? totalElevationLoss, @JsonKey(name: 'preview_image')  String? previewImage, @JsonKey(name: 'preview_image_light')  String? previewImageLight, @JsonKey(name: 'preview_image_key')  String? previewImageKey)  $default,) {final _that = this;
 switch (_that) {
 case _MinimalJourney():
-return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_that.totalDistance,_that.minElevation,_that.maxElevation,_that.totalElevationGain,_that.totalElevationLoss,_that.previewImage,_that.previewImageKey);}
+return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_that.totalDistance,_that.minElevation,_that.maxElevation,_that.totalElevationGain,_that.totalElevationLoss,_that.previewImage,_that.previewImageLight,_that.previewImageKey);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -241,10 +242,10 @@ return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? file,  Position? start,  Position? end,  Position? destination,  int? totalDistance,  int? minElevation,  int? maxElevation,  int? totalElevationGain,  int? totalElevationLoss, @JsonKey(name: 'preview_image')  String? previewImage, @JsonKey(name: 'preview_image_key')  String? previewImageKey)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  String? file,  Position? start,  Position? end,  Position? destination,  int? totalDistance,  int? minElevation,  int? maxElevation,  int? totalElevationGain,  int? totalElevationLoss, @JsonKey(name: 'preview_image')  String? previewImage, @JsonKey(name: 'preview_image_light')  String? previewImageLight, @JsonKey(name: 'preview_image_key')  String? previewImageKey)?  $default,) {final _that = this;
 switch (_that) {
 case _MinimalJourney() when $default != null:
-return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_that.totalDistance,_that.minElevation,_that.maxElevation,_that.totalElevationGain,_that.totalElevationLoss,_that.previewImage,_that.previewImageKey);case _:
+return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_that.totalDistance,_that.minElevation,_that.maxElevation,_that.totalElevationGain,_that.totalElevationLoss,_that.previewImage,_that.previewImageLight,_that.previewImageKey);case _:
   return null;
 
 }
@@ -256,7 +257,7 @@ return $default(_that.id,_that.file,_that.start,_that.end,_that.destination,_tha
 @JsonSerializable()
 
 class _MinimalJourney extends MinimalJourney {
-  const _MinimalJourney({required this.id, required this.file, required this.start, required this.end, required this.destination, required this.totalDistance, required this.minElevation, required this.maxElevation, required this.totalElevationGain, required this.totalElevationLoss, @JsonKey(name: 'preview_image') this.previewImage, @JsonKey(name: 'preview_image_key') this.previewImageKey}): super._();
+  const _MinimalJourney({required this.id, required this.file, required this.start, required this.end, required this.destination, required this.totalDistance, required this.minElevation, required this.maxElevation, required this.totalElevationGain, required this.totalElevationLoss, @JsonKey(name: 'preview_image') this.previewImage, @JsonKey(name: 'preview_image_light') this.previewImageLight, @JsonKey(name: 'preview_image_key') this.previewImageKey}): super._();
   factory _MinimalJourney.fromJson(Map<String, dynamic> json) => _$MinimalJourneyFromJson(json);
 
 @override final  int id;
@@ -270,6 +271,7 @@ class _MinimalJourney extends MinimalJourney {
 @override final  int? totalElevationGain;
 @override final  int? totalElevationLoss;
 @override@JsonKey(name: 'preview_image') final  String? previewImage;
+@override@JsonKey(name: 'preview_image_light') final  String? previewImageLight;
 @override@JsonKey(name: 'preview_image_key') final  String? previewImageKey;
 
 /// Create a copy of MinimalJourney
@@ -285,18 +287,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _MinimalJourney&&(identical(other.id, id) || other.id == id)&&(identical(other.file, file) || other.file == file)&&(identical(other.start, start) || other.start == start)&&(identical(other.end, end) || other.end == end)&&(identical(other.destination, destination) || other.destination == destination)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss)&&(identical(other.previewImage, previewImage) || other.previewImage == previewImage)&&(identical(other.previewImageKey, previewImageKey) || other.previewImageKey == previewImageKey));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _MinimalJourney&&(identical(other.id, id) || other.id == id)&&(identical(other.file, file) || other.file == file)&&(identical(other.start, start) || other.start == start)&&(identical(other.end, end) || other.end == end)&&(identical(other.destination, destination) || other.destination == destination)&&(identical(other.totalDistance, totalDistance) || other.totalDistance == totalDistance)&&(identical(other.minElevation, minElevation) || other.minElevation == minElevation)&&(identical(other.maxElevation, maxElevation) || other.maxElevation == maxElevation)&&(identical(other.totalElevationGain, totalElevationGain) || other.totalElevationGain == totalElevationGain)&&(identical(other.totalElevationLoss, totalElevationLoss) || other.totalElevationLoss == totalElevationLoss)&&(identical(other.previewImage, previewImage) || other.previewImage == previewImage)&&(identical(other.previewImageLight, previewImageLight) || other.previewImageLight == previewImageLight)&&(identical(other.previewImageKey, previewImageKey) || other.previewImageKey == previewImageKey));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,file,start,end,destination,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss,previewImage,previewImageKey);
+    return Object.hash(runtimeType,id,file,start,end,destination,totalDistance,minElevation,maxElevation,totalElevationGain,totalElevationLoss,previewImage,previewImageLight,previewImageKey);
 }
 
 @override
 String toString() {
-    return 'MinimalJourney(id: $id, file: $file, start: $start, end: $end, destination: $destination, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss, previewImage: $previewImage, previewImageKey: $previewImageKey)';
+    return 'MinimalJourney(id: $id, file: $file, start: $start, end: $end, destination: $destination, totalDistance: $totalDistance, minElevation: $minElevation, maxElevation: $maxElevation, totalElevationGain: $totalElevationGain, totalElevationLoss: $totalElevationLoss, previewImage: $previewImage, previewImageLight: $previewImageLight, previewImageKey: $previewImageKey)';
 }
 
 
@@ -307,7 +309,7 @@ abstract mixin class _$MinimalJourneyCopyWith<$Res> implements $MinimalJourneyCo
   factory _$MinimalJourneyCopyWith(_MinimalJourney value, $Res Function(_MinimalJourney) _then) = __$MinimalJourneyCopyWithImpl;
 @override @useResult
 $Res call({
- int id, String? file, Position? start, Position? end, Position? destination, int? totalDistance, int? minElevation, int? maxElevation, int? totalElevationGain, int? totalElevationLoss,@JsonKey(name: 'preview_image') String? previewImage,@JsonKey(name: 'preview_image_key') String? previewImageKey
+ int id, String? file, Position? start, Position? end, Position? destination, int? totalDistance, int? minElevation, int? maxElevation, int? totalElevationGain, int? totalElevationLoss,@JsonKey(name: 'preview_image') String? previewImage,@JsonKey(name: 'preview_image_light') String? previewImageLight,@JsonKey(name: 'preview_image_key') String? previewImageKey
 });
 
 
@@ -324,7 +326,7 @@ class __$MinimalJourneyCopyWithImpl<$Res>
 
 /// Create a copy of MinimalJourney
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? file = freezed,Object? start = freezed,Object? end = freezed,Object? destination = freezed,Object? totalDistance = freezed,Object? minElevation = freezed,Object? maxElevation = freezed,Object? totalElevationGain = freezed,Object? totalElevationLoss = freezed,Object? previewImage = freezed,Object? previewImageKey = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? file = freezed,Object? start = freezed,Object? end = freezed,Object? destination = freezed,Object? totalDistance = freezed,Object? minElevation = freezed,Object? maxElevation = freezed,Object? totalElevationGain = freezed,Object? totalElevationLoss = freezed,Object? previewImage = freezed,Object? previewImageLight = freezed,Object? previewImageKey = freezed,}) {
   return _then(_MinimalJourney(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,file: freezed == file ? _self.file : file // ignore: cast_nullable_to_non_nullable
@@ -337,6 +339,7 @@ as int?,maxElevation: freezed == maxElevation ? _self.maxElevation : maxElevatio
 as int?,totalElevationGain: freezed == totalElevationGain ? _self.totalElevationGain : totalElevationGain // ignore: cast_nullable_to_non_nullable
 as int?,totalElevationLoss: freezed == totalElevationLoss ? _self.totalElevationLoss : totalElevationLoss // ignore: cast_nullable_to_non_nullable
 as int?,previewImage: freezed == previewImage ? _self.previewImage : previewImage // ignore: cast_nullable_to_non_nullable
+as String?,previewImageLight: freezed == previewImageLight ? _self.previewImageLight : previewImageLight // ignore: cast_nullable_to_non_nullable
 as String?,previewImageKey: freezed == previewImageKey ? _self.previewImageKey : previewImageKey // ignore: cast_nullable_to_non_nullable
 as String?,
   ));

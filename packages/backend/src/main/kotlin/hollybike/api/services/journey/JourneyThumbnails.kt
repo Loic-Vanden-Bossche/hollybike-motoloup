@@ -4,6 +4,7 @@ import hollybike.api.json
 import hollybike.api.repository.Journeys
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.journey.GeoJson
+import hollybike.api.types.journey.JourneyPreviewKeys
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -13,7 +14,6 @@ import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.slf4j.LoggerFactory
-import java.util.UUID
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,12 +41,26 @@ internal class JourneyThumbnails(
 			null
 		}
 		if (mapped == null && !allowFallback) return@withPermit null
-		val bytes = mapped ?: withContext(Dispatchers.Default) { preview.render() }
-		val prefix = if (mapped == null) "route" else VERSION
-		val key = "j/$id/$prefix-${UUID.randomUUID()}"
-		storage.store(bytes, key, "image/png")
+		val images = mapped ?: withContext(Dispatchers.Default) { preview.render() }
+		val key = JourneyPreviewKeys.create(id, mapped != null)
+		val lightKey = checkNotNull(JourneyPreviewKeys.light(id, key))
+		try {
+			storage.store(images.dark, key, "image/png")
+			storage.store(images.light, lightKey, "image/png")
+		} catch (e: Exception) {
+			withContext(NonCancellable) {
+				try {
+					delete(id, key)
+				} catch (cleanup: Exception) {
+					e.addSuppressed(cleanup)
+				}
+			}
+			throw e
+		}
 		key
 	}
+
+	suspend fun delete(id: Int, key: String) = storage.batchDelete(JourneyPreviewKeys.all(id, key))
 
 	// Run after startup, outside request handling. A failed refresh leaves the previous image untouched.
 	suspend fun refreshOldPreviews() {
@@ -70,7 +84,7 @@ internal class JourneyThumbnails(
 			val rows = transaction(db) {
 				Journeys.select(Journeys.id, Journeys.file, Journeys.previewImage).where {
 					(Journeys.id greater afterId) and Journeys.file.isNotNull() and
-						(Journeys.previewImage.isNull() or (Journeys.previewImage notLike "j/%/$VERSION-%"))
+						(Journeys.previewImage.isNull() or (Journeys.previewImage notLike "j/%/${JourneyPreviewKeys.MAP_PREFIX}%"))
 				}.orderBy(Journeys.id).limit(20).toList()
 			}
 			if (rows.isEmpty()) return
@@ -96,8 +110,8 @@ internal class JourneyThumbnails(
 							(Journeys.id eq id) and (Journeys.file eq file) and (Journeys.previewImage eq previous)
 						}) { it[Journeys.previewImage] = key } == 1
 					}
-					if (!published) storage.delete(key)
-					else if (previous?.startsWith("j/$id/") == true && previous != file) storage.delete(previous)
+					if (!published) delete(id, key)
+					else if (previous?.startsWith("j/$id/") == true && previous != file) delete(id, previous)
 				} catch (e: CancellationException) {
 					throw e
 				} catch (e: Exception) {
@@ -106,9 +120,5 @@ internal class JourneyThumbnails(
 				delay(2.seconds)
 			}
 		}
-	}
-
-	private companion object {
-		const val VERSION = "map-v2"
 	}
 }

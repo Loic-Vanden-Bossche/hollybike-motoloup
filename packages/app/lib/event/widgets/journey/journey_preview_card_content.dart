@@ -73,6 +73,7 @@ class JourneyPreviewCardContent extends StatelessWidget {
                 child: JourneyImage(
                   imageKey: existingJourney.previewImageKey,
                   imageUrl: existingJourney.previewImage,
+                  lightImageUrl: existingJourney.previewImageLight,
                 ),
               ),
             ),

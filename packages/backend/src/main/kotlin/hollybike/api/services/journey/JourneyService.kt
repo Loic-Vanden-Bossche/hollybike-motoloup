@@ -156,7 +156,7 @@ class JourneyService(
 		}
 		if (previous != null) {
 			try {
-				storageService.delete(previous)
+				thumbnails.delete(journey.id.value, previous)
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
@@ -173,7 +173,9 @@ class JourneyService(
 		}
 		val files = transaction(db) {
 			if (EventJourneyStep.count(EventJourneySteps.journey eq target.id) > 0) return@transaction null
-			val paths = listOfNotNull(target.file, target.previewImage)
+			val row = Journeys.select(Journeys.file, Journeys.previewImage).where { Journeys.id eq target.id }
+				.forUpdate().single()
+			val paths = listOfNotNull(row[Journeys.file]) + JourneyPreviewKeys.all(target.id.value, row[Journeys.previewImage])
 			target.delete()
 			paths
 		} ?: return false

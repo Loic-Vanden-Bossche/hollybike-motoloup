@@ -33,6 +33,8 @@ data class TJourney(
 	val maxElevation: Double? = null,
 	val totalElevationGain: Double? = null,
 	val totalElevationLoss: Double? = null,
+	@SerialName("preview_image_light")
+	val previewImageLight: String? = null,
 ) {
 	constructor(journey: Journey) : this(
 		journey.id.value,
@@ -50,7 +52,8 @@ data class TJourney(
 		journey.minElevation,
 		journey.maxElevation,
 		journey.totalElevationGain,
-		journey.totalElevationLoss
+		journey.totalElevationLoss,
+		journey.signedPreviewImageLight
 	)
 }
 

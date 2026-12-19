@@ -76,6 +76,7 @@ class TimelineCurrentStepBodyCard extends StatelessWidget {
                             child: JourneyImage(
                               imageKey: step.journey.previewImageKey,
                               imageUrl: step.journey.previewImage,
+                              lightImageUrl: step.journey.previewImageLight,
                             ),
                           ),
                         ),

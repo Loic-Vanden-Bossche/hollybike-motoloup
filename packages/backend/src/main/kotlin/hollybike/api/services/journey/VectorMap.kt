@@ -15,10 +15,11 @@ internal inline fun ByteArray.fields(read: CodedInputStream.(Int) -> Unit) {
 
 /** Small subset of the OpenMapTiles schema used at thumbnail scale. */
 internal class VectorMap {
-	private enum class Paint(val color: Int, val width: Double = 0.0) {
-		TOWN(0x233946), PARK(0x20504C), FOREST(0x195149), WATER(0x1674A0),
-		RIVER(0x197196, 2.8), STREET(0x36505C, 1.25), ROAD(0x4C6570, 2.2),
-		MAIN(0x657D87, 2.8), HIGHWAY(0x748991, 3.2), LABEL(0)
+	private enum class Paint(val dark: Int, val light: Int, val width: Double = 0.0) {
+		TOWN(0x233946, 0xF5F1E8), PARK(0x20504C, 0xB4DCC3), FOREST(0x195149, 0x85BCA3),
+		WATER(0x1674A0, 0x6CBED6), RIVER(0x197196, 0x58B2CA, 2.8),
+		STREET(0x36505C, 0xD5DDD8, 1.25), ROAD(0x4C6570, 0xC0CEC9, 2.2),
+		MAIN(0x657D87, 0xFFFDF6, 2.8), HIGHWAY(0x748991, 0xFFFFFF, 3.2), LABEL(0, 0)
 	}
 
 	private fun style(layer: String, kind: String): Paint? = when (layer) {
@@ -130,12 +131,20 @@ internal class VectorMap {
 		return paths
 	}
 
-	fun draw(canvas: PreviewCanvas) {
+	fun draw(dark: PreviewCanvas, light: PreviewCanvas) {
 		for ((style, features) in shapes) {
 			for (shape in features) {
 				val paths = project(shape)
-				if (style.width == 0.0) canvas.fill(paths, style.color)
-				else for (part in paths) canvas.road(part, style.width, style.color)
+				if (style.width == 0.0) {
+					dark.fill(paths, style.dark)
+					light.fill(paths, style.light)
+				} else for (part in paths) {
+					dark.road(part, style.width, style.dark)
+					if (style == Paint.MAIN || style == Paint.HIGHWAY) {
+						light.road(part, style.width + 2.0, 0xACBEBB)
+					}
+					light.road(part, style.width, style.light)
+				}
 			}
 		}
 	}

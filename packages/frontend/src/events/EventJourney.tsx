@@ -9,7 +9,33 @@ import {
 } from "../utils/useApi.ts";
 import { TEventDetail } from "../types/TEventDetail.ts";
 import { TJourney } from "../types/TJourney.ts";
+import { useTheme } from "../theme/context.tsx";
+import { TJourneyPartial } from "../types/TJourneyPartial.ts";
 import { TList } from "../types/TList.ts";
+
+function JourneyThumbnail({ journey }: { journey: TJourneyPartial }) {
+	const { dark } = useTheme();
+	const night = journey.preview_image;
+	const day = journey.preview_image_light;
+	const src = dark ? night || day : day || night;
+	if (!src) { return null; }
+	const fallback = dark ? day : night;
+
+	return <img
+		className={"mx-auto w-full max-w-[26.67rem] aspect-[5/3] rounded-xl object-contain"}
+		loading="lazy"
+		decoding="async"
+		width={1000}
+		height={600}
+		src={src}
+		alt={`Carte du trajet ${journey.name}`}
+		onError={({ currentTarget }) => {
+			if (fallback && currentTarget.getAttribute("src") !== fallback) {
+				currentTarget.src = fallback;
+			}
+		}}
+	/>;
+}
 
 interface Props {
 	detail: TEventDetail,
@@ -141,15 +167,7 @@ export function EventJourney({
 					<h3 className={"font-semibold"}>{ step.position }. { step.name || step.journey.name }
 						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
 					</h3>
-					{ step.journey.preview_image && <img
-						className={"mx-auto w-full max-w-[26.67rem] aspect-[5/3] rounded-xl object-contain"}
-						loading="lazy"
-						decoding="async"
-						width={1000}
-						height={600}
-						src={step.journey.preview_image}
-						alt={`Carte du trajet ${step.journey.name}`}
-					/> }
+					<JourneyThumbnail journey={step.journey}/>
 					<p className={"flex flex-wrap items-baseline gap-x-2 gap-y-1"}>
 						<span className={"break-words min-w-0"}>{ step.journey.name }</span>
 						<span className={"whitespace-nowrap font-semibold text-teal"}>

@@ -12,6 +12,7 @@ _Journey _$JourneyFromJson(Map<String, dynamic> json) => _Journey(
   file: json['file'] as String?,
   createdAt: DateTime.parse(json['created_at'] as String),
   previewImage: json['preview_image'] as String?,
+  previewImageLight: json['preview_image_light'] as String?,
   previewImageKey: json['preview_image_key'] as String?,
   creator: MinimalUser.fromJson(json['creator'] as Map<String, dynamic>),
   start: json['start'] == null
@@ -36,6 +37,7 @@ Map<String, dynamic> _$JourneyToJson(_Journey instance) => <String, dynamic>{
   'file': instance.file,
   'created_at': instance.createdAt.toIso8601String(),
   'preview_image': instance.previewImage,
+  'preview_image_light': instance.previewImageLight,
   'preview_image_key': instance.previewImageKey,
   'creator': instance.creator,
   'start': instance.start,

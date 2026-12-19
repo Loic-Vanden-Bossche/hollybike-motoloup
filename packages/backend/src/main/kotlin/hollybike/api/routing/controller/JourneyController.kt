@@ -344,7 +344,8 @@ class JourneyController(
 						TPartialAssociation(journey.association),
 						journeyPosition.start?.let { TPosition(it) },
 						journeyPosition.end?.let { TPosition(it) },
-						journeyPosition.destination?.let { TPosition(it) }
+						journeyPosition.destination?.let { TPosition(it) },
+						previewImageLight = journey.signedPreviewImageLight
 					)
 				)
 			} ?: run {

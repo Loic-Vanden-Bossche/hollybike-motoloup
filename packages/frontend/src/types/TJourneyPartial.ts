@@ -9,6 +9,7 @@ export interface TJourneyPartial {
 	name: string,
 	file?: string,
 	preview_image?: string,
+	preview_image_light?: string,
 	start?: TPosition,
 	end?: TPosition,
 	destination?: TPosition,

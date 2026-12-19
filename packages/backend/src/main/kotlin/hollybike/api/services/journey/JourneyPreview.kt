@@ -10,6 +10,7 @@ import kotlin.math.*
 
 internal const val WIDTH = 1000
 internal const val HEIGHT = 600
+internal data class PreviewImages(val dark: ByteArray, val light: ByteArray)
 internal data class Pixel(val x: Double, val y: Double)
 internal data class Tile(val z: Int, val x: Int, val y: Int)
 
@@ -74,18 +75,24 @@ internal class JourneyPreview(track: GeoJson) {
 		}
 	}
 
-	fun render(map: MapData? = null): ByteArray {
-		val canvas = PreviewCanvas()
+	// One tile set, vector projection and route mask for both palettes.
+	fun render(map: MapData? = null): PreviewImages {
+		val dark = PreviewCanvas(light = false)
+		val light = PreviewCanvas(light = true)
 		val scene = VectorMap()
 		if (map != null) {
 			for ((corner, tile) in tiles) scene.add(map.tiles.getValue(tile), corner, scale / count)
-			scene.draw(canvas)
-			for ((corner, tile) in tiles) map.relief[tile]?.apply(canvas, corner, scale / count)
+			scene.draw(dark, light)
+			for ((corner, tile) in tiles) map.relief[tile]?.apply(dark, light, corner, scale / count)
 		}
-		canvas.shade()
-		canvas.drawRoute(lines)
-		map?.font?.annotate(canvas, scene.labels, map.relief.isNotEmpty())
-		return encode(canvas.pixels)
+		val distances = dark.routeMask(lines)
+		fun finish(canvas: PreviewCanvas): ByteArray {
+			canvas.shade()
+			canvas.drawRoute(lines, distances)
+			map?.font?.annotate(canvas, scene.labels, map.relief.isNotEmpty(), distances)
+			return encode(canvas.pixels)
+		}
+		return PreviewImages(finish(dark), finish(light))
 	}
 
 	// Use raw RGB rows. No AWT, native image codecs or installed fonts.

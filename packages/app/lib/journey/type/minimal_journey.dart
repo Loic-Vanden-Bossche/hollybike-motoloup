@@ -26,6 +26,7 @@ sealed class MinimalJourney with _$MinimalJourney {
     required int? totalElevationGain,
     required int? totalElevationLoss,
     @JsonKey(name: 'preview_image') String? previewImage,
+    @JsonKey(name: 'preview_image_light') String? previewImageLight,
     @JsonKey(name: 'preview_image_key') String? previewImageKey,
   }) = _MinimalJourney;
 

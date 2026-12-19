@@ -67,7 +67,7 @@ internal class PreviewFont(bytes: ByteArray) {
 							val a = sample(i) * (1 - dx) + sample(i + 1) * dx
 							val b = sample(i + glyph.width) * (1 - dx) + sample(i + glyph.width + 1) * dx
 							val distance = a * (1 - dy) + b * dy - 192
-							if (halo) canvas.paint(x0+x, y0+y, 0x091C27, (distance + 76) / 42.0)
+							if (halo) canvas.paint(x0+x, y0+y, if (canvas.light) 0xFFFFFF else 0x091C27, (distance + 76) / 42.0)
 							else canvas.paint(x0+x, y0+y, color, (distance + 18) / 36.0)
 						}
 					}
@@ -81,7 +81,7 @@ internal class PreviewFont(bytes: ByteArray) {
 		fun overlaps(other: Box) = abs(x - other.x) < halfWidth + other.halfWidth + 68 && abs(y - other.y) < 94
 	}
 
-	fun annotate(canvas: PreviewCanvas, places: List<Place>, relief: Boolean) {
+	fun annotate(canvas: PreviewCanvas, places: List<Place>, relief: Boolean, distances: FloatArray) {
 		val occupied = mutableListOf<Box>()
 		val seen = mutableSetOf<String>()
 		val priority = compareBy<Place> { it.rank }.thenBy {
@@ -95,15 +95,20 @@ internal class PreviewFont(bytes: ByteArray) {
 			val y = point.y.roundToInt()
 			val box = listOf(y, y - 32, y + 32).map { Box(x, it, halfWidth) }.firstOrNull { candidate ->
 				candidate.y in 44..HEIGHT - 84 && occupied.none { it.overlaps(candidate) } &&
-					!canvas.intersectsRoute(x, candidate.y, halfWidth)
+					!canvas.intersectsRoute(distances, x, candidate.y, halfWidth)
 			} ?: continue
 			occupied.add(box)
 			seen.add(name)
-			text(canvas, name, x - halfWidth, box.y + 8, if (rank == 0) 0xE2EFED else 0xABC6C8)
+			val ink = if (canvas.light) {
+				if (rank == 0) 0x143439 else 0x405C60
+			} else {
+				if (rank == 0) 0xE2EFED else 0xABC6C8
+			}
+			text(canvas, name, x - halfWidth, box.y + 8, ink)
 			if (occupied.size == 6) break
 		}
 		val source = if (relief) "$credit  ·  Mapzen" else credit
-		text(canvas, source, WIDTH - 36 - (width(source) * .8).roundToInt(), HEIGHT - 24, 0xB4C9CE, .8)
+		text(canvas, source, WIDTH - 36 - (width(source) * .8).roundToInt(), HEIGHT - 24, if (canvas.light) 0x435C60 else 0xB4C9CE, .8)
 	}
 
 	private companion object {

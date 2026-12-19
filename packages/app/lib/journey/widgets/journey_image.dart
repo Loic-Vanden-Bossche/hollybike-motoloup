@@ -7,25 +7,41 @@ class JourneyImage extends StatelessWidget {
 
   final String? imageKey;
   final String? imageUrl;
+  final String? lightImageUrl;
 
-  const JourneyImage({super.key, this.imageKey, this.imageUrl});
+  const JourneyImage({
+    super.key,
+    this.imageKey,
+    this.imageUrl,
+    this.lightImageUrl,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final url = imageUrl;
+    final day = lightImageUrl;
+    final useLight =
+        Theme.of(context).brightness == Brightness.light &&
+        day != null &&
+        day.trim().isNotEmpty;
+    final url = useLight ? day : imageUrl;
     if (url == null || url.trim().isEmpty) return const _MissingPreview();
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
     return CachedNetworkImage(
-      cacheKey: imageKey,
+      // Reuse signed links across refreshes without mixing themes or journeys.
+      key: ValueKey(imageKey ?? imageUrl),
+      cacheKey: useLight && imageKey != null ? '$imageKey-light' : imageKey,
+      useOldImageOnUrlChange: duration != Duration.zero,
       imageUrl: url,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
       fadeInDuration: duration,
       fadeOutDuration: duration,
       placeholder: (_, _) => const GradientLoadingPlaceholder(),
-      errorWidget: (_, _, _) => const _MissingPreview(),
+      errorWidget: (_, _, _) => useLight && imageUrl != day
+          ? JourneyImage(imageKey: imageKey, imageUrl: imageUrl)
+          : const _MissingPreview(),
     );
   }
 }

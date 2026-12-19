@@ -50,6 +50,7 @@ class JourneyModal extends StatelessWidget {
                 child: JourneyImage(
                   imageKey: journey.previewImageKey,
                   imageUrl: journey.previewImage,
+                  lightImageUrl: journey.previewImageLight,
                 ),
               ),
             ),

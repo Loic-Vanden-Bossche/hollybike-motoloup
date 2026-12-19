@@ -3,9 +3,10 @@ package hollybike.api.services.journey
 import kotlin.math.*
 
 /** Small RGB rasterizer for the headless native server. All coordinates are in output pixels. */
-internal class PreviewCanvas {
-	val pixels = IntArray(WIDTH * HEIGHT) { 0x142C3B }
-	private val distances = FloatArray(pixels.size) { 64f }
+internal class PreviewCanvas(val light: Boolean) {
+	val pixels = IntArray(WIDTH * HEIGHT) { if (light) 0xE2EDE4 else 0x142C3B }
+	private val trace = if (light) 0x00695F else 0x55E1C3
+	private val arrival = if (light) 0xB04416 else 0xFF9657
 
 	fun paint(x: Int, y: Int, color: Int, opacity: Double) {
 		if (x !in 0 until WIDTH || y !in 0 until HEIGHT || opacity <= 0) return
@@ -93,13 +94,14 @@ internal class PreviewCanvas {
 			val v = (y - HEIGHT * .41) / (HEIGHT * .66)
 			val i = y * WIDTH + x
 			val footer = ((y - HEIGHT + 72) / 72.0).coerceAtLeast(0.0)
-			val shade = ((u*u + v*v) * .36 + footer * .55).coerceAtMost(.90)
+			val shade = ((u*u + v*v) * (if (light) .16 else .36) + footer * .55).coerceAtMost(.90)
 			// Limit near-identical background shades for compact PNGs. Keep the route and type full colour.
-			pixels[i] = blend(pixels[i], 0x03121E, shade) and 0xFCFCFC
+			pixels[i] = blend(pixels[i], if (light) 0xF8FCFA else 0x03121E, shade) and 0xFCFCFC
 		}
 	}
 
-	fun drawRoute(lines: List<List<Pixel>>) {
+	fun routeMask(lines: List<List<Pixel>>): FloatArray {
+		val distances = FloatArray(pixels.size) { 64f }
 		// Union the sections before shading. Tight hairpins and repeated GPS fixes never build up opacity.
 		for (line in lines) stroke(line, 2.0) { x, y, d ->
 			val i = y * WIDTH + x
@@ -114,23 +116,29 @@ internal class PreviewCanvas {
 					min(distances[row] + 1, min(distances[row-1], distances[row+1]) + 1.4142f))
 			}
 		}
+		return distances
+	}
+
+	fun drawRoute(lines: List<List<Pixel>>, distances: FloatArray) {
+		val glow = if (light) 0x006961 else 0x27FFD5
+		val outline = if (light) 0xFAFFFE else 0x06252B
 		for (i in distances.indices) {
 			val d = distances[i].toDouble()
 			if (d > 40) continue
-			var color = blend(pixels[i], 0x27FFD5, (1 - d / 40).pow(2) * .42)
-			color = blend(color, 0x06252B, (8 - d).coerceIn(0.0, 1.0))
-			color = blend(color, 0x55E1C3, (5.2 - d).coerceIn(0.0, 1.0))
+			var color = blend(pixels[i], glow, (1 - d / 40).pow(2) * .42)
+			color = blend(color, outline, (8 - d).coerceIn(0.0, 1.0))
+			color = blend(color, trace, (5.2 - d).coerceIn(0.0, 1.0))
 			pixels[i] = color
 		}
 		val start = lines.first().first()
 		val finish = lines.last().last()
 		val loop = hypot(start.x - finish.x, start.y - finish.y) < 49
-		if (!loop) marker(start, 0x55E1C3, false)
-		marker(finish, 0xFF9657, loop)
+		if (!loop) marker(start, trace, false)
+		marker(finish, arrival, loop)
 	}
 
 	// Check the whole line under a place label, including long segments with sparse GPS samples.
-	fun intersectsRoute(x: Int, y: Int, halfWidth: Int): Boolean {
+	fun intersectsRoute(distances: FloatArray, x: Int, y: Int, halfWidth: Int): Boolean {
 		for (row in y - 16..y + 16 step 4) {
 			for (col in x - halfWidth..x + halfWidth step 4) {
 				if (distances[row * WIDTH + col] < 34) return true
@@ -146,14 +154,14 @@ internal class PreviewCanvas {
 			val d = sqrt((x*x + y*y).toDouble())
 			fun layer(radius: Double, rgb: Int) = paint(cx+x, cy+y, rgb, radius + .5 - d)
 			paint(cx+x, cy+y, color, (1 - d / 55).coerceAtLeast(0.0) * .46)
-			layer(25.0, 0x071D25)
-			layer(20.0, if (loop) 0x55E1C3 else 0xF5FFFE)
-			layer(16.0, 0x0C2732)
-			layer(if (color == 0xFF9657) 14.5 else 11.0, color)
+			layer(25.0, if (light) 0xFFFFFF else 0x071D25)
+			layer(20.0, if (loop) trace else if (light) 0x173B41 else 0xF5FFFE)
+			layer(16.0, if (light) 0xFFFFFF else 0x0C2732)
+			layer(if (color == arrival) 14.5 else 11.0, color)
 			// A checkered flag also distinguishes arrival without relying on colour.
-			if (color == 0xFF9657 && ((x in -8..-6 && y in -8..9) ||
+			if (color == arrival && ((x in -8..-6 && y in -8..9) ||
 				(x in -5..9 && y in -8..3 && ((x + 5) / 5 + (y + 8) / 4) % 2 == 0))) {
-				paint(cx+x, cy+y, 0x102630, 1.0)
+				paint(cx+x, cy+y, if (light) 0xFFFFFF else 0x102630, 1.0)
 			}
 		}
 	}

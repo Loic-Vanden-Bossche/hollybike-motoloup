@@ -14,7 +14,8 @@ void main() {
     tester,
   ) async {
     const url = 'https://demo.invalid/preview';
-    const key = 'j/1/map-v2-demo';
+    const key = 'j/1/map-v3-demo';
+    const lightUrl = 'https://demo.invalid/preview-light';
     const start = Position(
       latitude: 48.89,
       longitude: 2.24,
@@ -42,6 +43,7 @@ void main() {
       totalElevationGain: 143,
       totalElevationLoss: 133,
       previewImage: url,
+      previewImageLight: lightUrl,
       previewImageKey: key,
     );
 
@@ -52,10 +54,16 @@ void main() {
       const CachedNetworkImageProvider(url, cacheKey: key),
       () => OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image))),
     );
+    imageCache.putIfAbsent(
+      const CachedNetworkImageProvider(lightUrl, cacheKey: '$key-light'),
+      () => OneFrameImageStreamCompleter(
+        Future.value(ImageInfo(image: image.clone())),
+      ),
+    );
     tester.view.physicalSize = const Size(320, 620);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    for (final theme in [HollyTheme.light, HollyTheme.dark]) {
+    for (final theme in [HollyTheme.light, HollyTheme.dark, HollyTheme.light]) {
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
@@ -83,11 +91,37 @@ void main() {
         find.byType(CachedNetworkImage),
       );
       expect(thumbnail.fit, BoxFit.contain);
-      expect(thumbnail.cacheKey, key);
+      final light = theme.brightness == Brightness.light;
+      expect(thumbnail.imageUrl, light ? lightUrl : url);
+      expect(thumbnail.cacheKey, light ? '$key-light' : key);
       expect(thumbnail.fadeInDuration, Duration.zero);
       expect(find.bySemanticsLabel('Départ'), findsOneWidget);
       expect(find.bySemanticsLabel('Arrivée'), findsOneWidget);
     }
+  });
+
+  testWidgets('Light theme still displays a legacy preview', (tester) async {
+    const url = 'https://demo.invalid/legacy';
+    const key = 'j/1/map-v2-old';
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const Color(0xff18323b), BlendMode.src);
+    final image = recorder.endRecording().toImageSync(100, 60);
+    imageCache.putIfAbsent(
+      const CachedNetworkImageProvider(url, cacheKey: key),
+      () => OneFrameImageStreamCompleter(Future.value(ImageInfo(image: image))),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.light,
+        home: const JourneyImage(imageUrl: url, imageKey: key),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final thumbnail = tester.widget<CachedNetworkImage>(
+      find.byType(CachedNetworkImage),
+    );
+    expect(thumbnail.imageUrl, url);
+    expect(thumbnail.cacheKey, key);
   });
 
   testWidgets('A missing preview never fabricates a route', (tester) async {

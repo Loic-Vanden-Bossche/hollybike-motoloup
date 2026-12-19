@@ -25,6 +25,7 @@ _MinimalJourney _$MinimalJourneyFromJson(Map<String, dynamic> json) =>
       totalElevationGain: (json['totalElevationGain'] as num?)?.toInt(),
       totalElevationLoss: (json['totalElevationLoss'] as num?)?.toInt(),
       previewImage: json['preview_image'] as String?,
+      previewImageLight: json['preview_image_light'] as String?,
       previewImageKey: json['preview_image_key'] as String?,
     );
 
@@ -41,5 +42,6 @@ Map<String, dynamic> _$MinimalJourneyToJson(_MinimalJourney instance) =>
       'totalElevationGain': instance.totalElevationGain,
       'totalElevationLoss': instance.totalElevationLoss,
       'preview_image': instance.previewImage,
+      'preview_image_light': instance.previewImageLight,
       'preview_image_key': instance.previewImageKey,
     };

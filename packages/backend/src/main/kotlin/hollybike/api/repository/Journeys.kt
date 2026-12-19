@@ -5,6 +5,7 @@
 package hollybike.api.repository
 
 import hollybike.api.signatureService
+import hollybike.api.types.journey.JourneyPreviewKeys
 import hollybike.api.utils.search.Mapper
 import org.jetbrains.exposed.v1.dao.IntEntity
 import org.jetbrains.exposed.v1.dao.IntEntityClass
@@ -33,6 +34,7 @@ class Journey(id: EntityID<Int>) : IntEntity(id) {
 	var file by Journeys.file
 	val signedFile by Journeys.file.transform( { it }, { it?.let { signatureService.sign(it) }})
 	var previewImage by Journeys.previewImage
+	val signedPreviewImageLight get() = JourneyPreviewKeys.light(id.value, previewImage)?.let { signatureService.sign(it) }
 	var signedPreviewImage by Journeys.previewImage.transform( { it }, { it?.let { signatureService.sign(it) }})
 	var name by Journeys.name
 	var createdAt by Journeys.createdAt
