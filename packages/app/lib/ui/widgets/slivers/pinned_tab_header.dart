@@ -6,12 +6,14 @@ class PinnedTabHeader extends StatelessWidget {
   final double topInset;
   final Widget child;
   final bool hidden;
+  final bool shieldContent;
 
   const PinnedTabHeader({
     super.key,
     required this.topInset,
     required this.child,
     this.hidden = false,
+    this.shieldContent = false,
   });
 
   @override
@@ -63,10 +65,19 @@ class PinnedTabHeader extends StatelessWidget {
                             end: Alignment.bottomCenter,
                             colors: [
                               base.withValues(alpha: 0),
-                              base.withValues(alpha: .85 * gap / topInset),
+                              base.withValues(
+                                alpha:
+                                    (shieldContent ? .98 : .85) *
+                                    gap /
+                                    topInset,
+                              ),
+                              if (shieldContent)
+                                base.withValues(alpha: .98 * gap / topInset),
                               base.withValues(alpha: 0),
                             ],
-                            stops: const [0, .62, 1],
+                            stops: shieldContent
+                                ? const [0, .52, .9, 1]
+                                : const [0, .62, 1],
                           ),
                         ),
                       ),

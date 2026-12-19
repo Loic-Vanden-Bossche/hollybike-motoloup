@@ -79,7 +79,8 @@ class TimelineStepActionsMenu extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return GlassPopupMenuButton<TimelineStepAction>(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.all(10),
+      tooltip: "Actions de l’étape",
       onSelected: (action) => _onAction(context, action),
       itemBuilder: (_) => [
         glassPopupMenuItem(

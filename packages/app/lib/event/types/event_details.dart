@@ -56,6 +56,10 @@ sealed class EventDetails with _$EventDetails {
 
   bool get isParticipating => callerParticipation != null;
 
+  bool get canFinishRecording =>
+      callerParticipation?.journey == null &&
+      callerParticipation?.hasRecordedPositions == true;
+
   bool get canJoin =>
       !isParticipating && (event.status == EventStatusState.scheduled ||
       event.status == EventStatusState.now);

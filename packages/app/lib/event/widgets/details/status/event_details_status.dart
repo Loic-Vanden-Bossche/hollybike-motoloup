@@ -66,11 +66,48 @@ class EventDetailsStatusBadge extends StatelessWidget {
             child: Stack(
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(RideSpacing.inset),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: RideSpacing.inset,
+                    vertical: status == EventStatusState.scheduled
+                        ? 8
+                        : RideSpacing.inset,
+                  ),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final label = _buildStatus(context, statusColor);
                       if (onAction == null || actionText == null) return label;
+                      if (status == EventStatusState.scheduled) {
+                        // Joining is the primary action, adding a reminder is optional.
+                        final reminder = TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.secondary,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                          icon: const Icon(
+                            Icons.calendar_month_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            actionText!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          onPressed: isLoading ? null : onAction,
+                        );
+                        if (constraints.maxWidth <
+                            MediaQuery.textScalerOf(context).scale(285)) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [label, reminder],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(flex: 2, child: label),
+                            Flexible(flex: 3, child: reminder),
+                          ],
+                        );
+                      }
                       final button = FilledButton(
                         onPressed: isLoading ? null : onAction,
                         child: Text(actionText!, textAlign: TextAlign.center),

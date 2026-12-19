@@ -1,17 +1,32 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:hollybike/theme/holly_theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/shared/utils/dates.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../services/event/event_repository.dart';
 import '../../types/event_details.dart';
 import '../../types/event_status_state.dart';
 import '../../types/event_summary.dart';
+import 'route_figures.dart';
+import 'event_expansion.dart';
+import 'event_participations_preview.dart';
 
 class EventSummaryCard extends StatefulWidget {
   final EventDetails details;
+  final VoidCallback? onParticipants;
+  final VoidCallback? onSteps;
+  final VoidCallback? onPhotos;
+  final VoidCallback? onExpenses;
 
-  const EventSummaryCard({super.key, required this.details});
+  const EventSummaryCard({
+    super.key,
+    required this.details,
+    this.onParticipants,
+    this.onSteps,
+    this.onPhotos,
+    this.onExpenses,
+  });
 
   @override
   State<EventSummaryCard> createState() => _EventSummaryCardState();
@@ -19,6 +34,8 @@ class EventSummaryCard extends StatefulWidget {
 
 class _EventSummaryCardState extends State<EventSummaryCard> {
   late Future<EventSummary> summary;
+  bool _groupOpen = false;
+  bool _budgetOpen = false;
 
   void load() {
     summary = context.read<EventRepository>().eventApi.getSummary(
@@ -35,254 +52,405 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
   @override
   void didUpdateWidget(EventSummaryCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.details, oldWidget.details)) load();
+    if (!identical(widget.details, oldWidget.details)) {
+      _groupOpen = _budgetOpen = false;
+      load();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final finished = widget.details.event.status == EventStatusState.finished;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              scheme.secondary.withValues(alpha: .09),
-              scheme.primaryContainer,
-            ),
-            scheme.primaryContainer,
-          ],
-        ),
-        border: Border.all(color: scheme.secondary.withValues(alpha: .22)),
+    final event = widget.details.event;
+    final finished = event.status == EventStatusState.finished;
+    final end = event.endDate ?? event.startDate.add(const Duration(hours: 4));
+    return Material(
+      color: scheme.primaryContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: scheme.secondary.withValues(alpha: .23)),
       ),
-      child: FutureBuilder<EventSummary>(
-        future: summary,
-        builder: (context, snapshot) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              scheme.secondary.withValues(alpha: .10),
+              scheme.secondary.withValues(alpha: 0),
+            ],
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+        child: FutureBuilder<EventSummary>(
+          // Discard the previous snapshot when the underlying details change.
+          key: ObjectKey(widget.details),
+          future: summary,
+          builder: (context, snapshot) {
+            final loading = snapshot.connectionState != ConnectionState.done;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    finished ? 'Bilan de la sortie' : 'Suivi de la sortie',
-                    style: TextStyle(
-                      color: scheme.onPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Actualiser',
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () => setState(load),
-                ),
-              ],
-            ),
-            if (snapshot.connectionState != ConnectionState.done)
-              const LinearProgressIndicator()
-            else if (snapshot.hasError)
-              Row(
-                spacing: RideSpacing.small,
-                children: [
-                  Icon(Icons.cloud_off_outlined, color: scheme.tertiary),
-                  Expanded(
-                    child: Text(
-                      'Données indisponibles. Vérifiez la connexion puis actualisez.',
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            else
-              _SummaryContent(data: snapshot.requireData),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryContent extends StatelessWidget {
-  final EventSummary data;
-  const _SummaryContent({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final accent = scheme.secondary;
-    final metrics = [
-      (Icons.people_outline, data.registrations, accent),
-      (
-        Icons.route_outlined,
-        data.route,
-        HollyTheme.scheduled(scheme.brightness),
-      ),
-      (
-        Icons.photo_library_outlined,
-        data.gallery,
-        HollyTheme.gallery(scheme.brightness),
-      ),
-    ];
-    final spent = data.spent;
-    final budget = data.budget;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: reduced ? 1 : 0, end: 1),
-      duration: reduced ? Duration.zero : const Duration(milliseconds: 540),
-      curve: Curves.easeOutCubic,
-      child: _RideStats(data: data),
-      builder: (context, value, child) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact =
-                  constraints.maxWidth <
-                  MediaQuery.textScalerOf(context).scale(270);
-              return Flex(
-                direction: compact ? Axis.vertical : Axis.horizontal,
-                crossAxisAlignment: compact
-                    ? CrossAxisAlignment.stretch
-                    : CrossAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  for (final (index, (icon, label, tone)) in metrics.indexed)
-                    Flexible(
-                      fit: compact ? FlexFit.loose : FlexFit.tight,
-                      child: Transform.translate(
-                        offset: Offset(0, (1 - value) * (8 + index * 6)),
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            vertical: RideSpacing.gap,
-                            horizontal: compact ? RideSpacing.gap : 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: tone.withValues(alpha: .075),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: tone.withValues(alpha: .17),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 3,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              finished
+                                  ? 'Bilan de la sortie'
+                                  : 'Suivi de la sortie',
+                              style: TextStyle(
+                                color: scheme.onPrimary,
+                                fontSize: 19,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                          child: Flex(
-                            direction: compact
-                                ? Axis.horizontal
-                                : Axis.vertical,
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 6,
-                            children: [
-                              Icon(icon, size: 22, color: tone),
-                              Flexible(
-                                child: Text(
-                                  label,
-                                  textAlign: compact
-                                      ? TextAlign.start
-                                      : TextAlign.center,
-                                  style: TextStyle(
-                                    color: scheme.onPrimary,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
+                          if (finished && !widget.details.canFinishRecording)
+                            Row(
+                              spacing: 5,
+                              children: [
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  color: scheme.secondary,
+                                  size: 15,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    'Terminée ${formatPastTime(end)}${widget.details.isParticipating ? ' · Inscrit' : ''}',
+                                    style: TextStyle(
+                                      color: scheme.secondary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
+                              ],
+                            ),
+                        ],
                       ),
                     ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: RideSpacing.gap),
-          child!,
-          if (spent != null && budget != null && budget > 0) ...[
-            const SizedBox(height: RideSpacing.gap),
-            LinearProgressIndicator(
-              value: value * (spent / budget).clamp(0, 1),
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(6),
-              backgroundColor: scheme.onPrimary.withValues(alpha: .12),
-              color: spent > budget ? scheme.error : accent,
-              semanticsLabel: 'Part du budget dépensée',
-            ),
-          ],
-        ],
+                    IconButton(
+                      tooltip: 'Actualiser',
+                      icon: loading
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, size: 21),
+                      onPressed: loading ? null : () => setState(load),
+                    ),
+                  ],
+                ),
+                if (snapshot.hasError) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Icon(Icons.cloud_off_outlined, color: scheme.tertiary),
+                        Expanded(
+                          child: Text(
+                            'Données indisponibles. Vérifiez la connexion puis actualisez.',
+                            style: TextStyle(
+                              color: scheme.onPrimaryContainer,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (finished && widget.onParticipants != null)
+                    TextButton.icon(
+                      onPressed: widget.onParticipants,
+                      icon: const Icon(Icons.people_outline),
+                      label: const Text('Voir les participants'),
+                    ),
+                  if (widget.onExpenses != null) _expensesButton,
+                ] else if (snapshot.data case final data?)
+                  ..._content(context, data),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
-}
 
-class _RideStats extends StatelessWidget {
-  const _RideStats({required this.data});
-  final EventSummary data;
+  Widget get _expensesButton => TextButton.icon(
+    onPressed: widget.onExpenses,
+    icon: const Icon(Icons.receipt_long_outlined, size: 18),
+    label: const Text('Gérer les dépenses', textAlign: TextAlign.center),
+  );
 
-  @override
-  Widget build(BuildContext context) {
+  List<Widget> _content(BuildContext context, EventSummary data) {
     final scheme = Theme.of(context).colorScheme;
+    final divider = Divider(
+      height: 1,
+      color: scheme.onPrimary.withValues(alpha: .11),
+    );
     final balance = data.balance;
-    final overBudget = balance != null && balance < 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: RideSpacing.gap,
-      children: [
-        _StatRow(
-          Icons.flag_outlined,
-          'Trajets terminés',
-          '${data.completedRiders}',
-          badge: scheme.secondary,
+    final hasTotals =
+        data.recordedMeters != null || data.recordedSeconds != null;
+    final overspent = balance != null && balance < 0;
+    return [
+      if (data.plannedDistance != null || data.elevationGainMeters != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 18),
+          child: RouteFigures(
+            distance: data.plannedDistance,
+            gain: data.elevationGainMeters,
+            planned: true,
+          ),
         ),
-        if (data.openRecordings > 0)
-          _StatRow(
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: _Shortcuts(
+          avatars:
+              widget.details.event.status == EventStatusState.finished &&
+                  widget.details.previewParticipants.any(
+                    (p) => p.user.profilePicture?.isNotEmpty == true,
+                  )
+              ? EventParticipantAvatars(
+                  participants: widget.details.previewParticipants,
+                  faces: 4,
+                  size: 21,
+                )
+              : null,
+          items: [
+            (
+              Icons.people_alt_outlined,
+              data.registrations,
+              widget.onParticipants,
+            ),
+            (Icons.route_outlined, data.route, widget.onSteps),
+            (Icons.photo_library_outlined, data.gallery, widget.onPhotos),
+          ],
+        ),
+      ),
+      divider,
+      if (data.openRecordings > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: _StatRow(
             Icons.sensors_rounded,
             'Enregistrements ouverts',
             '${data.openRecordings}',
             badge: HollyTheme.scheduled(scheme.brightness),
           ),
-        if (data.plannedDistance case final distance?)
-          _StatRow(Icons.route_outlined, 'Distance prévue', distance),
-        if (data.elevationGainMeters case final elevation?)
-          _StatRow(
-            Icons.landscape_outlined,
-            'Dénivelé positif',
-            '${elevation.round()} m',
-          ),
-        if (data.recordedDistance case final distance?)
-          _StatRow(Icons.speed_rounded, 'Distance cumulée', distance),
-        if (data.recordedDuration case final duration?)
-          _StatRow(Icons.timer_outlined, 'Durée cumulée', duration),
-        if (data.spent case final spent?) ...[
-          Divider(height: 1, color: scheme.onPrimary.withValues(alpha: .12)),
-          _StatRow(
-            Icons.account_balance_wallet_outlined,
-            'Dépenses',
-            formatEventMoney(spent),
-            valueColor: overBudget ? scheme.error : scheme.onPrimary,
-          ),
-          if (data.budget case final budget?)
-            _StatRow(
-              Icons.savings_outlined,
-              'Budget',
-              formatEventMoney(budget),
+        ),
+      _Disclosure(
+        expanded: _groupOpen,
+        onToggle: hasTotals
+            ? () => setState(() => _groupOpen = !_groupOpen)
+            : null,
+        title: _StatRow(
+          Icons.flag_outlined,
+          'Participants avec un trajet',
+          data.participants == 0
+              ? '0'
+              : '${data.completedRiders} sur ${data.participants}',
+          badge: scheme.secondary,
+        ),
+        children: [
+          Text(
+            'Total du groupe',
+            style: TextStyle(
+              color: scheme.secondary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
             ),
-          if (balance != null)
-            _StatRow(
-              Icons.balance_outlined,
-              'Solde',
-              formatEventMoney(balance),
-              valueColor: overBudget ? scheme.error : scheme.secondary,
-            ),
+          ),
+          if (data.recordedDistance case final distance?)
+            _StatRow(Icons.speed_rounded, 'Distance cumulée', distance),
+          if (data.recordedDuration case final duration?)
+            _StatRow(Icons.timer_outlined, 'Durée cumulée', duration),
         ],
+      ),
+      if (data.spent case final spent?) ...[
+        divider,
+        _Disclosure(
+          expanded: _budgetOpen,
+          onToggle: balance == null && widget.onExpenses == null
+              ? null
+              : () => setState(() => _budgetOpen = !_budgetOpen),
+          title: _StatRow(
+            Icons.account_balance_wallet_outlined,
+            balance == null
+                ? 'Dépenses'
+                : overspent
+                ? 'Budget dépassé de'
+                : 'Budget restant',
+            formatEventMoney(balance?.abs() ?? spent),
+            valueColor: overspent ? scheme.error : scheme.onPrimary,
+          ),
+          children: [
+            if (data.budget case final budget?)
+              _StatRow(
+                Icons.savings_outlined,
+                'Budget',
+                formatEventMoney(budget),
+              ),
+            if (balance != null)
+              _StatRow(
+                Icons.receipt_long_outlined,
+                'Dépenses',
+                formatEventMoney(spent),
+              ),
+            if (balance != null)
+              _StatRow(
+                Icons.balance_outlined,
+                'Solde',
+                formatEventMoney(balance),
+                valueColor: overspent ? scheme.error : scheme.secondary,
+              ),
+            if (widget.onExpenses != null) _expensesButton,
+          ],
+        ),
+      ] else if (widget.onExpenses != null)
+        _expensesButton,
+    ];
+  }
+}
+
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({required this.items, this.avatars});
+  final Widget? avatars;
+  final List<(IconData, String, VoidCallback?)> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, size) {
+        final stack =
+            size.maxWidth < MediaQuery.textScalerOf(context).scale(252);
+        return Flex(
+          direction: stack ? Axis.vertical : Axis.horizontal,
+          crossAxisAlignment: stack
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
+          spacing: 8,
+          children: items.map((item) {
+            final (icon, label, action) = item;
+            final child = Material(
+              color: scheme.secondary.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(13),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: action,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: EdgeInsets.symmetric(
+                    vertical: 9,
+                    horizontal: stack ? 12 : 4,
+                  ),
+                  child: Flex(
+                    mainAxisSize: MainAxisSize.min,
+                    direction: stack ? Axis.horizontal : Axis.vertical,
+                    spacing: 5,
+                    children: [
+                      if (icon == Icons.people_alt_outlined && avatars != null)
+                        avatars!
+                      else
+                        Icon(icon, size: 21, color: scheme.secondary),
+                      Flexible(
+                        child: Text(
+                          label,
+                          textAlign: stack ? TextAlign.start : TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (stack && action != null)
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: scheme.secondary,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            return stack ? child : Expanded(child: child);
+          }).toList(),
+        );
+      },
+    );
+  }
+}
+
+class _Disclosure extends StatelessWidget {
+  const _Disclosure({
+    required this.expanded,
+    required this.onToggle,
+    required this.title,
+    required this.children,
+  });
+  final bool expanded;
+  final VoidCallback? onToggle;
+  final Widget title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          expanded: onToggle == null ? null : expanded,
+          button: onToggle != null,
+          child: InkWell(
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                spacing: 6,
+                children: [
+                  Expanded(child: title),
+                  if (onToggle != null)
+                    AnimatedRotation(
+                      turns: expanded ? .5 : 0,
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 19,
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        EventExpansion(
+          open: onToggle != null && expanded,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: children,
+            ),
+          ),
+        ),
       ],
     );
   }

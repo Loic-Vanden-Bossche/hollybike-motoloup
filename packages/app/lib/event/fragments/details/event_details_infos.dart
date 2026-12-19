@@ -26,20 +26,72 @@ import '../../widgets/details/event_join_button.dart';
 import '../../widgets/details/event_participations_preview.dart';
 import '../../widgets/details/status/event_status_feed.dart';
 
-class EventDetailsInfos extends StatelessWidget {
+class EventDetailsInfos extends StatefulWidget {
   final EventDetails eventDetails;
+  final VoidCallback onPhotos;
   final void Function(int stepId) onViewOnMap;
 
   const EventDetailsInfos({
     super.key,
     required this.eventDetails,
     required this.onViewOnMap,
+    required this.onPhotos,
   });
+
+  @override
+  State<EventDetailsInfos> createState() => _EventDetailsInfosState();
+}
+
+class _EventDetailsInfosState extends State<EventDetailsInfos> {
+  final _content = GlobalKey();
+  final _itinerary = GlobalKey();
+  EventDetails get eventDetails => widget.eventDetails;
+
+  void _showItinerary() {
+    final target = _itinerary.currentContext;
+    if (target == null) return;
+    // Only drive the inner position. Asking both nested scrollables to reveal
+    // the same widget makes the outer animation cancel the inner one.
+    final position = Scrollable.of(target).position;
+    final box = target.findRenderObject() as RenderBox;
+    final offset = box
+        .localToGlobal(
+          Offset.zero,
+          ancestor: _content.currentContext!.findRenderObject(),
+        )
+        .dy;
+    final to = offset.clamp(0.0, position.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(to);
+    } else {
+      position.animateTo(
+        to,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final event = eventDetails.event;
-    final bottom = eventDetails.isOrganizer
+    final finished = event.status == EventStatusState.finished;
+    final hasSummary = finished || event.status == EventStatusState.now;
+    final hasExpenses =
+        eventDetails.expenses != null && eventDetails.totalExpense != null;
+    final about = [
+      if (event.description?.trim().isNotEmpty ?? false) ...[
+        const SizedBox(height: RideSpacing.section),
+        _sectionLabel(context, 'À PROPOS'),
+        const SizedBox(height: RideSpacing.gap),
+        EventDetailsDescription(description: event.description),
+      ],
+    ];
+    // Give the itinerary shortcut room to clear the last summary row
+    // under the pinned tabs, even without the organizer's floating button.
+    final bottom =
+        eventDetails.isOrganizer ||
+            (hasSummary && eventDetails.journeySteps.isNotEmpty)
         ? RideSpacing.fabClearance
         : RideSpacing.section;
     return EventDetailsTabScrollWrapper(
@@ -52,23 +104,32 @@ class EventDetailsInfos extends StatelessWidget {
           bottom + MediaQuery.viewPaddingOf(context).bottom,
         ),
         child: Column(
+          key: _content,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             EventStatusFeed(eventDetails: eventDetails),
-            const SizedBox(height: RideSpacing.inset),
-
-            if (event.status == EventStatusState.finished ||
-                event.status == EventStatusState.now)
-              EventSummaryCard(details: eventDetails),
-
-            // ── PARTICIPANTS ─────────────────────────────────────
-            _sectionLabel(context, 'PARTICIPANTS'),
-            const SizedBox(height: RideSpacing.gap),
-            _participants(context),
-            if (event.description?.trim().isNotEmpty ?? false) ...[
-              const SizedBox(height: RideSpacing.gap),
-              EventDetailsDescription(description: event.description),
+            if (hasSummary) ...[
+              if (!finished || eventDetails.canFinishRecording)
+                const SizedBox(height: RideSpacing.gap),
+              EventSummaryCard(
+                details: eventDetails,
+                onParticipants: _showParticipants,
+                onSteps: eventDetails.journeySteps.isEmpty
+                    ? null
+                    : _showItinerary,
+                onPhotos: widget.onPhotos,
+                onExpenses: hasExpenses
+                    ? () => ExpensesPreviewCard.open(context, event.id)
+                    : null,
+              ),
             ],
+            if (!finished) ...[
+              const SizedBox(height: RideSpacing.section),
+              _sectionLabel(context, 'PARTICIPANTS'),
+              const SizedBox(height: RideSpacing.gap),
+              _participants(context),
+            ],
+            if (!finished) ...about,
 
             // ── ITINÉRAIRE ───────────────────────────────────────
             if (eventDetails.journeySteps.isNotEmpty ||
@@ -84,14 +145,19 @@ class EventDetailsInfos extends StatelessWidget {
                   ),
                 ),
                 child: JourneyTimeline(
+                  key: _itinerary,
                   eventDetails: eventDetails,
-                  onViewOnMap: onViewOnMap,
+                  onViewOnMap: widget.onViewOnMap,
                 ),
               ),
             ],
 
+            if (finished) ...about,
+
             // ── MÉTÉO ────────────────────────────────────────────
-            if (eventDetails.journey?.destination != null) ...[
+            if (!finished &&
+                event.status != EventStatusState.canceled &&
+                eventDetails.journey?.destination != null) ...[
               const SizedBox(height: RideSpacing.section),
               _sectionLabel(context, 'MÉTÉO'),
               const SizedBox(height: RideSpacing.gap),
@@ -99,8 +165,7 @@ class EventDetailsInfos extends StatelessWidget {
             ],
 
             // ── DÉPENSES ─────────────────────────────────────────
-            if (eventDetails.expenses != null ||
-                eventDetails.totalExpense != null) ...[
+            if (!hasSummary && hasExpenses) ...[
               const SizedBox(height: RideSpacing.section),
               _sectionLabel(context, 'DÉPENSES'),
               const SizedBox(height: RideSpacing.gap),
@@ -112,18 +177,20 @@ class EventDetailsInfos extends StatelessWidget {
     );
   }
 
+  void _showParticipants() => context.router.push(
+    EventParticipationsRoute(
+      eventDetails: eventDetails,
+      participationPreview: eventDetails.previewParticipants,
+      eventDetailsBloc: context.read<EventDetailsBloc>(),
+    ),
+  );
+
   Widget _participants(BuildContext context) {
     final preview = EventParticipationsPreview(
       event: eventDetails.event,
       previewParticipants: eventDetails.previewParticipants,
       previewParticipantsCount: eventDetails.previewParticipantsCount,
-      onTap: () => context.router.push(
-        EventParticipationsRoute(
-          eventDetails: eventDetails,
-          participationPreview: eventDetails.previewParticipants,
-          eventDetailsBloc: context.read<EventDetailsBloc>(),
-        ),
-      ),
+      onTap: _showParticipants,
     );
     if (!eventDetails.isParticipating && !eventDetails.canJoin) return preview;
     final action = EventJoinButton(
@@ -161,27 +228,32 @@ class EventDetailsInfos extends StatelessWidget {
   Widget _sectionLabel(BuildContext context, String label) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Row(
-      children: [
-        Container(
-          width: 3,
-          height: 14,
-          decoration: BoxDecoration(
-            color: scheme.secondary,
-            borderRadius: BorderRadius.circular(2),
+    return Semantics(
+      header: true,
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(
+              color: scheme.secondary,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            color: scheme.secondary.withValues(alpha: 0.8),
-            fontSize: 10,
-            fontVariations: const [FontVariation.weight(700)],
-            letterSpacing: 1.5,
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: scheme.secondary,
+                fontSize: 11,
+                fontVariations: const [FontVariation.weight(700)],
+                letterSpacing: 1.5,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

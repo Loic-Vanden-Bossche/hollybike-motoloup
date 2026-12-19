@@ -16,7 +16,6 @@ class EventParticipationsPreview extends StatelessWidget {
   final void Function() onTap;
 
   final _avatarSize = 36.0;
-  final _borderSize = 3.0;
 
   const EventParticipationsPreview({
     super.key,
@@ -63,7 +62,11 @@ class EventParticipationsPreview extends StatelessWidget {
                 final faces = (available / (_avatarSize / 2)).floor() - 1;
                 return Row(
                   children: [
-                    _buildAvatarStack(scheme, faces.clamp(1, 4)),
+                    EventParticipantAvatars(
+                      participants: previewParticipants,
+                      faces: faces.clamp(1, 4),
+                      size: _avatarSize,
+                    ),
                     const SizedBox(width: RideSpacing.small),
                     Expanded(child: _buildCountText(scheme)),
                     const SizedBox(width: 4),
@@ -91,59 +94,6 @@ class EventParticipationsPreview extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatarStack(ColorScheme scheme, int faces) {
-    if (previewParticipants.isEmpty) {
-      return Icon(
-        Icons.people_alt_rounded,
-        color: scheme.onPrimary.withValues(alpha: 0.40),
-        size: 22,
-      );
-    }
-
-    final shown = previewParticipants.take(faces).toList();
-    final avatarRadius = _avatarSize / 2;
-
-    return SizedBox(
-      height: _avatarSize,
-      width: (shown.length * avatarRadius) + avatarRadius,
-      child: Stack(
-        alignment: Alignment.topLeft,
-        children: shown.asMap().entries.map((entry) {
-          final participation = entry.value;
-          final index = entry.key;
-
-          final avatar = Hero(
-            tag: "user-${participation.user.id}-profile-picture",
-            child: Container(
-              width: _avatarSize,
-              height: _avatarSize,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: scheme.primaryContainer,
-                  width: _borderSize,
-                ),
-              ),
-              child: UserProfilePicture(
-                url: participation.user.profilePicture,
-                profilePictureKey: participation.user.profilePictureKey,
-                radius: avatarRadius,
-              ),
-            ),
-          );
-
-          if (index == 0) return avatar;
-
-          return Positioned(
-            top: 0,
-            left: avatarRadius * index.toDouble(),
-            child: avatar,
-          );
-        }).toList(),
-      ),
-    );
-  }
-
   Widget _buildCountText(ColorScheme scheme) {
     final style = TextStyle(
       color: scheme.onPrimary.withValues(alpha: 0.88),
@@ -166,5 +116,72 @@ class EventParticipationsPreview extends StatelessWidget {
     }
 
     return Text('$previewParticipantsCount participants', style: style);
+  }
+}
+
+class EventParticipantAvatars extends StatelessWidget {
+  const EventParticipantAvatars({
+    super.key,
+    required this.participants,
+    required this.faces,
+    required this.size,
+  });
+  final List<EventParticipation> participants;
+  final int faces;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    if (participants.isEmpty) {
+      return Icon(
+        Icons.people_alt_rounded,
+        color: scheme.onPrimary.withValues(alpha: 0.40),
+        size: 22,
+      );
+    }
+
+    final shown = participants.take(faces).toList();
+    final avatarRadius = size / 2;
+
+    return SizedBox(
+      height: size,
+      width: (shown.length * avatarRadius) + avatarRadius,
+      child: Stack(
+        alignment: Alignment.topLeft,
+        children: shown.asMap().entries.map((entry) {
+          final participation = entry.value;
+          final index = entry.key;
+
+          final avatar = Hero(
+            tag: "user-${participation.user.id}-profile-picture",
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: scheme.primaryContainer,
+                  width: size / 12,
+                ),
+              ),
+              child: UserProfilePicture(
+                url: participation.user.profilePicture,
+                profilePictureKey: participation.user.profilePictureKey,
+                radius: avatarRadius,
+              ),
+            ),
+          );
+
+          if (index == 0) return avatar;
+
+          return Positioned(
+            top: 0,
+            left: avatarRadius * index.toDouble(),
+            child: avatar,
+          );
+        }).toList(),
+      ),
+    );
   }
 }

@@ -21,7 +21,7 @@ class ExpensesPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (eventDetails.expenses == null && eventDetails.totalExpense == null) {
+    if (eventDetails.expenses == null || eventDetails.totalExpense == null) {
       return const SizedBox.shrink();
     }
 
@@ -44,18 +44,18 @@ class ExpensesPreviewCard extends StatelessWidget {
     int totalExpenses,
   ) {
     if (expenses.isEmpty && budget == null) {
-      return EmptyPreviewExpensesCard(onTap: () => _onTap(context));
+      return EmptyPreviewExpensesCard(onTap: () => open(context, eventDetails.event.id));
     }
 
     return ExpensesPreviewCardContent(
       expenses: expenses,
       budget: budget,
       totalExpenses: totalExpenses,
-      onTap: () => _onTap(context),
+      onTap: () => open(context, eventDetails.event.id),
     );
   }
 
-  void _onTap(BuildContext context) {
+  static void open(BuildContext context, int eventId) {
     showModalBottomSheet(
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -69,7 +69,7 @@ class ExpensesPreviewCard extends StatelessWidget {
             BlocProvider(
               create:
                   (context) => EventExpensesBloc(
-                    eventId: eventDetails.event.id,
+                    eventId: eventId,
                     eventRepository: RepositoryProvider.of<EventRepository>(
                       context,
                     ),

@@ -109,22 +109,27 @@ void main() {
         ),
       );
       expect(find.text('Bilan de la sortie'), findsOneWidget);
+      expect(find.text('54 h 50 min'), findsNothing);
+      expect(find.text(formatEventMoney(spent)), findsNothing);
+      await tester.ensureVisible(find.text('Participants avec un trajet'));
+      await tester.tap(find.text('Participants avec un trajet'));
+      await tester.pumpAndSettle();
       expect(find.text('54 h 50 min'), findsOneWidget);
+      final budget = find.text(
+        spent > 42000 ? 'Budget dépassé de' : 'Budget restant',
+      );
+      await tester.ensureVisible(budget);
+      await tester.tap(budget);
+      await tester.pumpAndSettle();
       expect(find.text(formatEventMoney(spent)), findsOneWidget);
-      expect(find.text(formatEventMoney(42000 - spent)), findsOneWidget);
-      if (spent > 42000) {
-        expect(
-          tester
-              .widget<LinearProgressIndicator>(
-                find.byType(LinearProgressIndicator),
-              )
-              .value,
-          1,
-        );
-        await tester.ensureVisible(find.text('Solde'));
-        await tester.pumpAndSettle();
-        await capture(tester, key, 'budget-$width-$mode');
-      }
+      expect(
+        find.text(formatEventMoney(42000 - spent)),
+        findsNWidgets(spent > 42000 ? 1 : 2),
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.ensureVisible(find.text('Solde'));
+      await tester.pumpAndSettle();
+      await capture(tester, key, 'budget-$width-$mode');
       await render(
         'creation',
         EventFormModal(

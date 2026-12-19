@@ -4,6 +4,7 @@
 */
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:hollybike/shared/types/position.dart';
+import 'package:intl/intl.dart';
 
 import '../../shared/types/json_map.dart';
 
@@ -43,7 +44,7 @@ sealed class MinimalJourney with _$MinimalJourney {
     if (totalDistanceInMeters < 1000) {
       return '$totalDistanceInMeters m';
     } else {
-      return '${totalDistanceInMeters ~/ 1000} km';
+      return "${NumberFormat('#,##0.#', 'fr_FR').format(totalDistanceInMeters / 1000)} km";
     }
   }
 

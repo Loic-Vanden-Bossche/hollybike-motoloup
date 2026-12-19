@@ -1,66 +1,42 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:dotted_border/dotted_border.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:lottie/lottie.dart';
 
 class WeatherForecastEmptyCard extends StatelessWidget {
   final String message;
+  final VoidCallback? onRetry;
 
-  const WeatherForecastEmptyCard({super.key, required this.message});
+  const WeatherForecastEmptyCard({
+    super.key,
+    required this.message,
+    this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
-    return DottedBorder(
-      options: RoundedRectDottedBorderOptions(
-        strokeWidth: 1.5,
-        color: scheme.onPrimary.withValues(alpha: 0.22),
-        radius: const Radius.circular(22),
-        dashPattern: const [6, 5],
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: scheme.onPrimary.withValues(alpha: .10)),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(21),
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(21),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                scheme.primary.withValues(alpha: 0.48),
-                scheme.primary.withValues(alpha: 0.32),
-              ],
+      child: Row(
+        spacing: 12,
+        children: [
+          Icon(Icons.cloud_outlined, color: scheme.secondary),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: scheme.onPrimaryContainer, fontSize: 13),
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 60,
-                child: Lottie.asset('assets/lottie/lottie_earth.json'),
-              ),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  message,
-                  style: TextStyle(
-                    color: scheme.onPrimary.withValues(alpha: 0.65),
-                    fontSize: 11,
-                    fontVariations: const [FontVariation.weight(500)],
-                  ),
-                  softWrap: true,
-                ),
-              ),
-            ],
-          ),
-        ),
+          if (onRetry != null)
+            IconButton(
+              onPressed: onRetry,
+              tooltip: 'Réessayer la météo',
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+        ],
       ),
     );
   }

@@ -26,10 +26,6 @@ class EventNowStatus extends StatelessWidget {
     this.isCurrentEvent = false,
   });
 
-  bool get canTerminateJourney =>
-      eventDetails.callerParticipation?.journey == null &&
-      eventDetails.callerParticipation?.hasRecordedPositions == true;
-
   int? get currentStepId => eventDetails.currentStepId;
 
   @override
@@ -44,11 +40,11 @@ class EventNowStatus extends StatelessWidget {
   }
 
   String? _getActionText() {
-    return canTerminateJourney ? 'Terminer le parcours' : null;
+    return eventDetails.canFinishRecording ? 'Terminer le parcours' : null;
   }
 
   Function()? _getOnAction(BuildContext context) {
-    if (!canTerminateJourney) {
+    if (!eventDetails.canFinishRecording) {
       return null;
     }
 

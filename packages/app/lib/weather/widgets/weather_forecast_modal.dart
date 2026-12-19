@@ -263,7 +263,7 @@ class WeatherForecastModal extends StatelessWidget {
           ),
           TextSpan(
             text:
-                '— ${dailyWeather.maxTemperature}° / ${dailyWeather.minTemperature}°',
+                '— ${dailyWeather.maxTemperature} / ${dailyWeather.minTemperature}',
             style: TextStyle(
               color: scheme.onPrimary.withValues(alpha: 0.55),
               fontSize: 13,

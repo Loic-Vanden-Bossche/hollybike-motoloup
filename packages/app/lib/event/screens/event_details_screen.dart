@@ -176,6 +176,32 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     super.dispose();
   }
 
+  // Exchange the cover title and the toolbar title before the last line
+  // passes behind the controls. Both layers follow the scroll in either direction.
+  Widget _headerLayer(
+    double topInset, {
+    required bool collapsed,
+    required Widget child,
+  }) {
+    return ListenableBuilder(
+      listenable: _scrollController,
+      child: child,
+      builder: (context, child) {
+        var progress = 0.0;
+        if (_scrollController.hasClients &&
+            _scrollController.position.hasContentDimensions &&
+            _scrollController.offset > 0) {
+          final remaining = _scrollController.position.extentAfter;
+          progress = ((topInset + 60 - remaining) / 40).clamp(0.0, 1.0);
+        }
+        return Opacity(
+          opacity: collapsed ? progress : 1 - progress,
+          child: child,
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
@@ -281,7 +307,16 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                     onPressed: _handleBackNavigation,
                     icon: Icons.arrow_back,
                   ),
-                  title: TopBarTitle(""),
+                  title: _headerLayer(
+                    pinnedTopOffset,
+                    collapsed: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: TopBarTitle(
+                        state.eventDetails?.event.name ?? widget.event.name,
+                      ),
+                    ),
+                  ),
                   useTitleContainer: false,
                   suffix: _renderActions(state),
                 ),
@@ -291,21 +326,27 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                   headerSliverBuilder: (BuildContext context, bool _) {
                     return <Widget>[
                       SliverToBoxAdapter(
-                        child: EventDetailsHeader(
-                          statusBarInset: statusBarInset,
-                          event:
-                              state.eventDetails?.event.toMinimalEvent() ??
-                              widget.event,
-                          animate: _animate,
-                          uniqueKey: widget.uniqueKey,
+                        child: _headerLayer(
+                          pinnedTopOffset,
+                          collapsed: false,
+                          child: EventDetailsHeader(
+                            statusBarInset: statusBarInset,
+                            event:
+                                state.eventDetails?.event.toMinimalEvent() ??
+                                widget.event,
+                            animate: _animate,
+                            uniqueKey: widget.uniqueKey,
+                          ),
                         ),
                       ),
                       PinnedTabHeader(
                         topInset: pinnedTopOffset,
+                        shieldContent: currentTab != EventDetailsTab.map,
                         hidden:
                             _mapFullscreen && currentTab == EventDetailsTab.map,
                         child: GlassTabBar(
                           controller: _tabController,
+                          showCompactLabels: true,
                           compactIndex:
                               MediaQuery.sizeOf(context).width < 560 ||
                                   MediaQuery.textScalerOf(context).scale(14) >
@@ -421,6 +462,12 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         onRefresh: _refreshEventDetails,
         child: EventDetailsInfos(
           eventDetails: eventDetails,
+          onPhotos: () => _tabController.animateTo(
+            EventDetailsTab.photos.index,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : null,
+          ),
           onViewOnMap: (stepId) {
             if (!mounted) return;
             setState(() {

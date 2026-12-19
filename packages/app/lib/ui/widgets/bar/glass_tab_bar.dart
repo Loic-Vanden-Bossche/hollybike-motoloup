@@ -23,6 +23,7 @@ class GlassTabBar extends StatelessWidget {
   final TabController? controller;
   final List<GlassTabItem> items;
   final int? compactIndex;
+  final bool showCompactLabels;
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry tabBarPadding;
 
@@ -30,6 +31,7 @@ class GlassTabBar extends StatelessWidget {
     super.key,
     this.controller,
     this.compactIndex,
+    this.showCompactLabels = false,
     required this.items,
     this.margin = const EdgeInsets.symmetric(
       horizontal: RideSpacing.inset,
@@ -68,6 +70,28 @@ class GlassTabBar extends StatelessWidget {
                     constraints.maxWidth -
                     tabBarPadding.resolve(direction).horizontal;
                 final compact = compactIndex != null;
+                final stackedStyle = TextStyle(
+                  fontFamily: style.fontFamily,
+                  fontSize: 11,
+                  height: 1.15,
+                  fontVariations: const [FontVariation.weight(660)],
+                );
+                final scaler = MediaQuery.textScalerOf(context);
+                final stacked =
+                    compact &&
+                    showCompactLabels &&
+                    scaler.scale(11) <= 14 &&
+                    items.every((item) {
+                      final painter = TextPainter(
+                        text: TextSpan(text: item.label, style: stackedStyle),
+                        textDirection: direction,
+                        textScaler: scaler,
+                        maxLines: 1,
+                      )..layout();
+                      final fits = painter.width + 2 <= width / items.length;
+                      painter.dispose();
+                      return fits;
+                    });
                 final base = compact ? 48.0 : 46.0;
                 final room = (width - base * items.length).clamp(0.0, width);
                 final labels = items.map((item) {
@@ -97,7 +121,9 @@ class GlassTabBar extends StatelessWidget {
                     ];
                     final widths = [
                       for (final i in indices)
-                        base + labels[i] * (compact ? amounts[i] : 1),
+                        stacked
+                            ? width / items.length
+                            : base + labels[i] * (compact ? amounts[i] : 1),
                     ];
                     // Share the gaps between neighbouring hit targets. Keep the
                     // outer edges fixed even when swiping between unequal labels.
@@ -139,24 +165,38 @@ class GlassTabBar extends StatelessWidget {
                                   excludeSemantics: true,
                                   child: Container(
                                     width: widths[i],
-                                    height: 36,
+                                    height: stacked ? 40 : 36,
                                     decoration: _indicator(scheme, amounts[i]),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          item.icon,
-                                          size: compact ? 20 : 16,
-                                        ),
-                                        if (!compact || amounts[i] > 0)
-                                          _label(
-                                            item,
-                                            labels[i],
-                                            compact ? amounts[i] : 1,
+                                    child: stacked
+                                        ? Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            spacing: 2,
+                                            children: [
+                                              Icon(item.icon, size: 18),
+                                              Text(
+                                                item.label,
+                                                style: stackedStyle,
+                                                maxLines: 1,
+                                              ),
+                                            ],
+                                          )
+                                        : Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Icon(
+                                                item.icon,
+                                                size: compact ? 20 : 16,
+                                              ),
+                                              if (!compact || amounts[i] > 0)
+                                                _label(
+                                                  item,
+                                                  labels[i],
+                                                  compact ? amounts[i] : 1,
+                                                ),
+                                            ],
                                           ),
-                                      ],
-                                    ),
                                   ),
                                 ),
                               ),

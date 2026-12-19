@@ -38,6 +38,9 @@ import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:hollybike/shared/types/position.dart';
+import 'package:hollybike/event/widgets/journey/journey_modal.dart';
+
 import 'visual_helpers.dart';
 
 class _Journeys extends Fake implements JourneyRepository {}
@@ -109,6 +112,7 @@ void main() {
     description: 'Rendez-vous à Chambéry avec le plein fait. Sortie courte en direction du lac puis goûter collectif à Aix-les-Bains. Confirmation météo le matin même.',
   );
   exerciseDetails(event);
+  exerciseFinishedDetails();
 
   for (final (width, scale, mode, recorded, failed) in [
     (411.0, 1.0, ThemeMode.dark, true, false),
@@ -365,13 +369,15 @@ void exerciseDetails(
       if (event.image == null) {
         await tester.pumpWidget(const MaterialApp(home: SizedBox()));
         final context = tester.element(find.byType(SizedBox).first);
-        await tester.runAsync(() => Future.wait([
-          precacheImage(event.imageProvider, context),
-          precacheImage(
-            const AssetImage('assets/images/placeholder_profile_picture.jpg'),
-            context,
-          ),
-        ]));
+        await tester.runAsync(
+          () => Future.wait([
+            precacheImage(event.imageProvider, context),
+            precacheImage(
+              const AssetImage('assets/images/placeholder_profile_picture.jpg'),
+              context,
+            ),
+          ]),
+        );
       }
       final people = List.generate(
         4,
@@ -414,42 +420,14 @@ void exerciseDetails(
             ? people.first.toEventCallerParticipation()
             : null,
       );
-      final key = GlobalKey();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: HollyTheme.light,
-          darkTheme: HollyTheme.dark,
-          themeMode: mode,
-          home: MultiBlocProvider(
-            providers: [
-              RepositoryProvider<JourneyRepository>.value(value: _Journeys()),
-              RepositoryProvider<ImageRepository>.value(value: _Images()),
-              RepositoryProvider<EventRepository>.value(value: _Events()),
-              BlocProvider<EventDetailsBloc>.value(value: _Details(details)),
-              BlocProvider<MyPositionBloc>.value(value: _Position()),
-            ],
-            child: MediaQuery(
-              data: MediaQueryData(
-                size: Size(width, 920),
-                viewPadding: const EdgeInsets.only(top: 42, bottom: 24),
-                padding: const EdgeInsets.only(top: 42, bottom: 24),
-                textScaler: TextScaler.linear(scale),
-              ),
-              child: RepaintBoundary(
-                key: key,
-                child: EventDetailsScreen(
-                  event: event.toMinimalEvent(),
-                  animate: false,
-                ),
-              ),
-            ),
-          ),
-        ),
+      final key = await _renderDetails(
+        tester,
+        details,
+        _Events(),
+        mode,
+        width,
+        scale,
       );
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.takeException(), isNull);
       final action = tester.getRect(find.byType(EventJoinButton));
       final preview = tester.getRect(find.byType(EventParticipationsPreview));
       final card = tester.getRect(find.byType(EventDetailsStatusBadge));
@@ -515,7 +493,6 @@ void exerciseDetails(
       expect(tester.getTopLeft(addPhotos).dy, greaterThan(pinned.bottom));
       expect(addPhotos.hitTestable(), findsOneWidget);
       expect(find.text('Ajouter'), findsNothing);
-      // The active journey marker keeps pulsing after the transition.
       await tester.tap(find.byIcon(Icons.info_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 320));
@@ -537,6 +514,226 @@ void exerciseDetails(
         'infos-scrolled-${mode.name}-${width.round()}',
       );
       expect(tester.takeException(), isNull);
+    });
+  }
+}
+
+Future<GlobalKey> _renderDetails(
+  WidgetTester tester,
+  EventDetails details,
+  EventRepository repository,
+  ThemeMode mode,
+  double width,
+  double scale,
+) async {
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: HollyTheme.light,
+      darkTheme: HollyTheme.dark,
+      themeMode: mode,
+      home: MultiBlocProvider(
+        providers: [
+          RepositoryProvider<JourneyRepository>.value(value: _Journeys()),
+          RepositoryProvider<ImageRepository>.value(value: _Images()),
+          RepositoryProvider<EventRepository>.value(value: repository),
+          BlocProvider<EventDetailsBloc>.value(value: _Details(details)),
+          BlocProvider<MyPositionBloc>.value(value: _Position()),
+        ],
+        child: MediaQuery(
+          data: MediaQueryData(
+            size: Size(width, 920),
+            viewPadding: const EdgeInsets.only(top: 42, bottom: 24),
+            padding: const EdgeInsets.only(top: 42, bottom: 24),
+            textScaler: TextScaler.linear(scale),
+          ),
+          child: RepaintBoundary(
+            key: key,
+            child: EventDetailsScreen(
+              event: details.event.toMinimalEvent(),
+              animate: false,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 300));
+  expect(tester.takeException(), isNull);
+  return key;
+}
+
+class _FinishedApi extends Fake implements EventApi {
+  @override
+  Future<EventSummary> getSummary(int eventId) async => EventSummary.fromJson({
+    'participants': 12,
+    'completedRiders': 11,
+    'steps': 2,
+    'photos': 8,
+    'openRecordings': 0,
+    'plannedMeters': 64200,
+    'elevationGainMeters': 1473,
+    'recordedMeters': 697700,
+    'recordedSeconds': 75304,
+    'finances': {'spent': 26520, 'budget': 276},
+  });
+}
+
+void exerciseFinishedDetails({
+  Future<void> Function(WidgetTester)? prepare,
+  String? previewImage,
+}) {
+  for (final (width, scale, mode) in [
+    (411.0, 1.0, ThemeMode.dark),
+    (411.0, 1.0, ThemeMode.light),
+    (320.0, 2.0, ThemeMode.light),
+  ]) {
+    testWidgets('Bilan et étapes ${mode.name} ${width}px texte ×$scale', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 920);
+      addTearDown(tester.view.reset);
+      final event = Event.empty().copyWith(
+        id: 33,
+        status: EventStatusState.finished,
+        name: 'Lac du Bourget • Les balcons de Savoie',
+        startDate: DateTime(2026, 10, 10, 9),
+        description: 'Départ du port d’Aix-les-Bains. Tour du lac par le col du Chat, puis montée au belvédère de la Chambotte.',
+      );
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      final context = tester.element(find.byType(SizedBox).first);
+      await tester.runAsync(
+        () => Future.wait([
+          precacheImage(event.imageProvider, context),
+          precacheImage(
+            const AssetImage('assets/images/placeholder_profile_picture.jpg'),
+            context,
+          ),
+        ]),
+      );
+      await prepare?.call(tester);
+      const destination = Position(
+        latitude: 45.7,
+        longitude: 5.9,
+        altitude: 230,
+        placeName: null,
+        placeType: 'unknown',
+        cityName: 'Aix-les-Bains',
+        countryName: 'France',
+        countyName: 'Savoie',
+        stateName: null,
+      );
+      final lake = MinimalJourney(
+        id: 17,
+        file: null,
+        start: destination,
+        end: destination,
+        destination: destination,
+        totalDistance: 58586,
+        minElevation: 230,
+        maxElevation: 603,
+        totalElevationGain: 1080,
+        totalElevationLoss: 1080,
+        previewImage: previewImage,
+        previewImageLight: previewImage == null ? null : '$previewImage-light',
+      );
+      final details = EventDetails.empty().copyWith(
+        event: event,
+        currentStepId: 32,
+        currentJourney: lake,
+        journeySteps: [
+          EventJourneyStep(
+            id: 32,
+            journeyId: 18,
+            name: 'Belvédère de la Chambotte',
+            position: 2,
+            isCurrent: true,
+            journey: lake.copyWith(
+              id: 18,
+              totalDistance: 5614,
+              totalElevationGain: 393,
+              totalElevationLoss: null,
+              previewImage: null,
+              previewImageLight: null,
+            ),
+          ),
+          EventJourneyStep(
+            id: 31,
+            journeyId: 17,
+            name: 'Tour du lac du Bourget',
+            position: 1,
+            isCurrent: false,
+            journey: lake,
+          ),
+        ],
+        previewParticipants: List.generate(
+          4,
+          (i) => EventParticipation(
+            user: MinimalUser.empty().copyWith(id: i + 1),
+            isImagesPublic: false,
+            role: EventRole.member,
+            joinedDateTime: event.startDate,
+            journey: null,
+          ),
+        ),
+        previewParticipantsCount: 12,
+      );
+      final key = await _renderDetails(
+        tester,
+        details,
+        EventRepository(eventApi: _FinishedApi()),
+        mode,
+        width,
+        scale,
+      );
+      final name = '${mode.name}-${width.round()}';
+      expect(find.byType(EventDetailsStatusBadge), findsNothing);
+      expect(find.text('MÉTÉO'), findsNothing);
+      expect(find.text('Actuelle'), findsNothing);
+      expect(find.text('64,2 km'), findsOneWidget);
+      expect(find.text('Budget dépassé de'), findsOneWidget);
+      await capture(tester, key, 'recap-$name');
+      if (scale > 1) return;
+      expect(find.text('Mes photos'), findsOneWidget);
+      final stages = find.text('2 étapes');
+      await tester.tap(stages);
+      await tester.pumpAndSettle();
+      final top = tester.getBottomLeft(find.byType(GlassTabBar)).dy;
+      final heading = tester.getTopLeft(find.text('ITINÉRAIRE')).dy;
+      await capture(tester, key, 'route-$name');
+      expect(heading, greaterThanOrEqualTo(top));
+      expect(heading, lessThan(620));
+      expect(find.text('Voir sur la carte').hitTestable(), findsOneWidget);
+      expect(find.text('Descente'), findsOneWidget);
+      final second = find.text('Belvédère de la Chambotte');
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      expect(find.text('Voir sur la carte'), findsNWidgets(2));
+      expect(find.text('Descente'), findsOneWidget);
+      await tester.tap(find.text('Tour du lac du Bourget'));
+      await tester.pumpAndSettle();
+      expect(find.text('Descente'), findsNothing);
+      expect(find.text('393 m'), findsOneWidget);
+      await tester.tap(find.text('Détails'));
+      await tester.pumpAndSettle();
+      expect(find.byType(JourneyModal), findsOneWidget);
+      Navigator.of(tester.element(find.byType(JourneyModal))).pop();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bilan de la sortie'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Participants avec un trajet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Budget dépassé de'));
+      await tester.pumpAndSettle();
+      await capture(tester, key, 'breakdown-$name');
+      expect(find.text('697,7 km'), findsOneWidget);
+      expect(find.text(formatEventMoney(-26244)), findsOneWidget);
+      await tester.tap(find.text('8 photos'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 photos').hitTestable(), findsOneWidget);
     });
   }
 }

@@ -59,8 +59,8 @@ void main() {
       await tester.tap(find.byTooltip('Actualiser'));
       await tester.pumpAndSettle();
       expect(find.text('Bilan de la sortie'), findsOneWidget);
-      expect(find.text('Trajets terminés'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
+      expect(find.text('Participants avec un trajet'), findsOneWidget);
+      expect(find.text('2 sur 3'), findsOneWidget);
       expect(find.text('Enregistrements ouverts'), findsNothing);
       expect(find.textContaining('Dépenses'), findsNothing);
       expect(api.calls, 2);

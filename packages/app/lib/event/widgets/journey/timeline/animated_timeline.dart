@@ -6,12 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation_step_journey.dart';
-import 'package:hollybike/event/widgets/journey/timeline/timeline_current_step_body_card.dart';
-import 'package:hollybike/event/widgets/journey/timeline/timeline_current_step_title_card.dart';
-import 'package:hollybike/event/widgets/journey/timeline/timeline_future_step_card.dart';
-import 'package:hollybike/event/widgets/journey/timeline/timeline_past_step_card.dart';
-import 'package:hollybike/event/widgets/journey/timeline/timeline_row.dart';
-import 'package:hollybike/event/widgets/journey/timeline/timeline_step_state.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/theme/spacing.dart';
+
+import 'timeline_step_card.dart';
 
 class AnimatedTimeline extends StatefulWidget {
   final List<EventJourneyStep> steps;
@@ -55,7 +53,9 @@ class _AnimatedTimelineState extends State<AnimatedTimeline> {
         _listKey.currentState?.removeItem(
           i,
           (ctx, anim) => _buildAnimatedItem(ctx, removed, i, anim),
-          duration: const Duration(milliseconds: 350),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 240),
         );
       }
     }
@@ -65,57 +65,14 @@ class _AnimatedTimelineState extends State<AnimatedTimeline> {
         _steps.insert(i, newSteps[i]);
         _listKey.currentState?.insertItem(
           i,
-          duration: const Duration(milliseconds: 480),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
         );
       }
     }
-    // State updates (e.g. set current)
-    setState(() {
-      for (int i = 0; i < _steps.length; i++) {
-        final updated = newSteps.firstWhere(
-          (s) => s.id == _steps[i].id,
-          orElse: () => _steps[i],
-        );
-        if (updated != _steps[i]) _steps[i] = updated;
-      }
-    });
-  }
-
-  TimelineStepState _resolveState(EventJourneyStep step) {
-    if (step.isCurrent) return TimelineStepState.current;
-    final stepById = {for (final s in widget.steps) s.id: s};
-    final currentStep = widget.eventDetails.currentStepId == null
-        ? null
-        : stepById[widget.eventDetails.currentStepId];
-    if (currentStep == null) return TimelineStepState.future;
-    return step.position < currentStep.position
-        ? TimelineStepState.past
-        : TimelineStepState.future;
-  }
-
-  Widget _buildTitle(
-    EventJourneyStep step,
-    TimelineStepState state,
-    EventCallerParticipationStepJourney? stepJourney,
-  ) {
-    switch (state) {
-      case TimelineStepState.current:
-        return TimelineCurrentStepTitleCard(
-            step: step, eventDetails: widget.eventDetails);
-      case TimelineStepState.past:
-        return TimelinePastStepCard(
-          step: step,
-          stepJourney: stepJourney,
-          eventDetails: widget.eventDetails,
-          onViewOnMap: widget.onViewOnMap,
-        );
-      case TimelineStepState.future:
-        return TimelineFutureStepCard(
-          step: step,
-          eventDetails: widget.eventDetails,
-          onViewOnMap: widget.onViewOnMap,
-        );
-    }
+    // Keep the server's order when a refresh reorders existing stages.
+    _steps = List.of(newSteps);
   }
 
   Widget _buildAnimatedItem(
@@ -124,72 +81,31 @@ class _AnimatedTimelineState extends State<AnimatedTimeline> {
     int index,
     Animation<double> animation,
   ) {
-    final isFirst = index == 0;
-    final isLast = index == _steps.length - 1;
-    final state = _resolveState(step);
-    final stepJourney = widget.stepJourneyById[step.id];
-
-    // Title card animates when step state changes (past ↔ current ↔ future)
-    final titleChild = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 380),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.12),
-            end: Offset.zero,
-          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-          child: child,
-        ),
-      ),
-      child: KeyedSubtree(
-        key: ValueKey('${step.id}_$state'),
-        child: _buildTitle(step, state, stepJourney),
+    final details = widget.eventDetails;
+    final ongoing = details.event.status == EventStatusState.now;
+    final current =
+        details.currentStepId ??
+        widget.steps.where((s) => s.isCurrent).firstOrNull?.id;
+    final followCurrent =
+        (ongoing || details.canEditJourney) &&
+        widget.steps.any((s) => s.id == current);
+    final card = Padding(
+      padding: EdgeInsets.only(top: index == 0 ? 0 : RideSpacing.gap),
+      child: TimelineStepCard(
+        key: ValueKey(step.id),
+        step: step,
+        number: index + 1,
+        initialFocus: followCurrent ? step.id == current : index == 0,
+        isLive: ongoing && step.id == current,
+        eventDetails: details,
+        stepJourney: widget.stepJourneyById[step.id],
+        onViewOnMap: widget.onViewOnMap,
       ),
     );
-
-    final bodyChild = state == TimelineStepState.current
-        ? TimelineCurrentStepBodyCard(
-            step: step,
-            stepJourney: stepJourney,
-            eventDetails: widget.eventDetails,
-            onViewOnMap: widget.onViewOnMap,
-          )
-        : null;
-
-    final row = TimelineRow(
-      stepState: state,
-      isFirst: isFirst,
-      isLast: isLast,
-      titleChild: titleChild,
-      bodyChild: bodyChild,
-    );
-
-    // Add / remove animations: slide from right + fade + height expand.
-    // Use AnimatedBuilder + Align(heightFactor) instead of SizeTransition so
-    // there is no internal ClipRect that would cut off the pulsing dot glow.
-    final heightCurve =
-        CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-    return AnimatedBuilder(
-      animation: heightCurve,
-      builder: (context, child) => Align(
-        alignment: Alignment.topCenter,
-        heightFactor: heightCurve.value,
-        child: child,
-      ),
-      child: FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.18, 0),
-            end: Offset.zero,
-          ).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-          child: row,
-        ),
-      ),
+    if (MediaQuery.disableAnimationsOf(context)) return card;
+    return SizeTransition(
+      sizeFactor: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+      child: FadeTransition(opacity: animation, child: card),
     );
   }
 
@@ -199,6 +115,7 @@ class _AnimatedTimelineState extends State<AnimatedTimeline> {
       key: _listKey,
       initialItemCount: _steps.length,
       shrinkWrap: true,
+      primary: false,
       padding: EdgeInsets.zero,
       clipBehavior: Clip.none,
       physics: const NeverScrollableScrollPhysics(),

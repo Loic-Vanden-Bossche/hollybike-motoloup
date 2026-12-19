@@ -19,10 +19,6 @@ class EventFinishedStatus extends StatelessWidget {
   final bool isLoading;
   final bool isCurrentEvent;
 
-  bool get canTerminateJourney =>
-      eventDetails.callerParticipation?.journey == null &&
-      eventDetails.callerParticipation?.hasRecordedPositions == true;
-
   int? get currentStepId => eventDetails.currentStepId;
 
   const EventFinishedStatus({
@@ -34,25 +30,19 @@ class EventFinishedStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The summary already shows the end time when there is no action.
+    if (!eventDetails.canFinishRecording) return const SizedBox.shrink();
     return EventDetailsStatusBadge(
       status: EventStatusState.finished,
       message:
           'Terminé ${formatPastTime(eventDetails.event.endDate ?? eventDetails.event.startDate.add(const Duration(hours: 4)))}',
       loading: isLoading,
-      actionText: _getActionText(),
+      actionText: 'Terminer le parcours',
       onAction: _getOnAction(context),
     );
   }
 
-  String? _getActionText() {
-    return canTerminateJourney ? 'Terminer le parcours' : null;
-  }
-
-  Function()? _getOnAction(BuildContext context) {
-    if (!canTerminateJourney) {
-      return null;
-    }
-
+  VoidCallback _getOnAction(BuildContext context) {
     return () async {
       final confirmed = await showGlassConfirmationDialog(
         context: context,

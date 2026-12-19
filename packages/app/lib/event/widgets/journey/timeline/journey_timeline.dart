@@ -39,7 +39,8 @@ class JourneyTimeline extends StatelessWidget {
       },
       child: BlocBuilder<EventJourneyBloc, EventJourneyState>(
         builder: (context, state) {
-          final loading = state is EventJourneyOperationInProgress ||
+          final loading =
+              state is EventJourneyOperationInProgress ||
               state is EventJourneyUploadInProgress ||
               state is EventJourneyCreationInProgress ||
               state is EventJourneyGetPositionsInProgress;
@@ -78,8 +79,11 @@ class JourneyTimeline extends StatelessWidget {
               borderRadius: BorderRadius.circular(22),
               child: UploadJourneyMenu(
                 event: eventDetails.event,
-                onSelection: (type) =>
-                    journeyImportModalFromType(context, type, eventDetails.event),
+                onSelection: (type) => journeyImportModalFromType(
+                  context,
+                  type,
+                  eventDetails.event,
+                ),
                 child: EmptyJourneyPreviewCard(event: eventDetails.event),
               ),
             ),
@@ -113,56 +117,32 @@ class JourneyTimeline extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(
-          'ITINÉRAIRE',
-          style: TextStyle(
-            color: scheme.secondary.withValues(alpha: 0.8),
-            fontSize: 10,
-            fontVariations: const [FontVariation.weight(700)],
-            letterSpacing: 1.5,
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              'ITINÉRAIRE',
+              style: TextStyle(
+                color: scheme.secondary,
+                fontSize: 11,
+                fontVariations: const [FontVariation.weight(700)],
+                letterSpacing: 1.5,
+              ),
+            ),
           ),
         ),
-        const Spacer(),
         if (eventDetails.canEditJourney)
-          loading
-              ? Row(
-                  children: [
-                    SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.5,
-                        color: scheme.secondary.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Ajouter',
-                      style: TextStyle(
-                        color: scheme.secondary.withValues(alpha: 0.35),
-                        fontSize: 12,
-                        fontVariations: const [FontVariation.weight(650)],
-                      ),
-                    ),
-                  ],
-                )
-              : GestureDetector(
-                  onTap: () => _onAddStep(context),
-                  child: Row(
-                    children: [
-                      Icon(Icons.add_rounded, size: 15, color: scheme.secondary),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Ajouter',
-                        style: TextStyle(
-                          color: scheme.secondary,
-                          fontSize: 12,
-                          fontVariations: const [FontVariation.weight(650)],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: scheme.secondary),
+            onPressed: loading ? null : () => _onAddStep(context),
+            icon: loading
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Ajouter'),
+          ),
       ],
     );
   }
