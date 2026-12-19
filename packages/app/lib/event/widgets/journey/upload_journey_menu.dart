@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import '../../types/event.dart';
 
-enum NewJourneyType { library, file, userJourney, external }
+enum NewJourneyType { roadbook, library, file, userJourney, external }
 
 Future<NewJourneyType?> showUploadJourneyMenu(
   BuildContext context, {
@@ -17,6 +17,10 @@ Future<NewJourneyType?> showUploadJourneyMenu(
     context: context,
     position: position,
     items: [
+      glassPopupMenuItem(
+        value: NewJourneyType.roadbook,
+        label: 'Créer un roadbook',
+      ),
       if (includeLibrary)
         glassPopupMenuItem(
           value: NewJourneyType.library,

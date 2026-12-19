@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ https://data.geopf.fr blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>HollyBike · Roadbook</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <link rel="stylesheet" href="roadbook.css" />
+    <script src="maplibre-gl.js"></script>
+    <script src="cartography.js"></script>
+    <script src="fuel_plan.js"></script>
+    <script src="roadbook_plan.js"></script>
+  </head>
+  <body>
+    <main id="book">
+      <section id="scene" aria-label="Carte du roadbook">
+        <div id="map"></div>
+        <div id="noMap" hidden>
+          Fond de carte indisponible. La recherche et les étapes restent accessibles.
+        </div>
+        <header>
+          <button id="back" class="round" data-icon="back" aria-label="Retour"></button>
+          <button id="title"><small>ROADBOOK</small><span></span></button>
+          <button id="search" class="round edit" data-icon="search" aria-label="Chercher un lieu"></button>
+        </header>
+        <div id="tools">
+          <button id="fit" class="round" data-icon="fit" aria-label="Tout le tracé"></button>
+          <button id="undo" class="round edit" data-icon="undo" aria-label="Annuler la modification"></button>
+          <button id="redo" class="round edit" data-icon="redo" aria-label="Rétablir"></button>
+        </div>
+        <button id="fly" class="pill" data-icon="play" disabled>Survol</button>
+        <button id="expand" class="round" data-icon="expand" aria-label="Agrandir la carte"></button>
+        <div id="credits">
+          <a href="https://cartes.gouv.fr/">IGN</a> · <a href="https://openfreemap.org/">OpenFreeMap</a> ·
+          <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
+          <a href="https://www.openstreetmap.org/copyright">© OSM</a> · Mapzen
+        </div>
+        <div id="cinema" hidden>
+          <div><small>SURVOL DU PARCOURS</small><strong id="flyingTo"></strong></div>
+          <button id="stopFly" class="round" data-icon="close" aria-label="Quitter le survol"></button>
+          <progress id="flight" value="0" max="1"></progress>
+        </div>
+      </section>
+      <section id="panel" aria-label="Itinéraire et horaires">
+        <div id="summary">
+          <div><small>Distance</small><strong id="kms">—</strong></div>
+          <div><small>Avec pauses</small><strong id="duration">—</strong></div>
+          <div><small>Fin prévue</small><strong id="arrival">—</strong></div>
+        </div>
+        <div id="bar">
+          <b id="count"></b>
+          <button id="loop" class="edit" data-icon="loop">Boucle</button>
+          <button id="options" class="edit" data-icon="settings"><span></span></button>
+        </div>
+        <button id="message" aria-live="polite" hidden></button>
+        <div id="steps"></div>
+        <div id="actions">
+          <button id="export" data-icon="download" disabled>GPX</button>
+          <button id="save" class="copper edit" data-icon="check" disabled>Ajouter à la sortie</button>
+        </div>
+      </section>
+    </main>
+    <dialog id="sheet">
+      <div class="heading">
+        <h2 id="heading"></h2>
+        <button class="round" id="dismiss" data-icon="close" aria-label="Fermer"></button>
+      </div>
+      <form id="form" autocomplete="off"></form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script src="roadbook.js"></script>
+  </body>
+</html>

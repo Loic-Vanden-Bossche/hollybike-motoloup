@@ -17,6 +17,7 @@ import 'package:hollybike/user_journey/services/user_journey_repository.dart';
 import 'package:hollybike/user_journey/widgets/user_journey_list_modal.dart';
 
 import '../../../journey/bloc/journeys_library_bloc/journeys_library_bloc.dart';
+import '../../../journey/roadbook/roadbook_screen.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../../journey/utils/get_journey_file_and_upload_to_event.dart';
 import '../../../journey/widgets/journey_library_modal.dart';
@@ -74,6 +75,13 @@ void journeyImportModalFromType(
   }
 
   switch (type) {
+    case NewJourneyType.roadbook:
+      final added = await RoadbookScreen.edit(context, event);
+      if (added == true && context.mounted) {
+        Toast.showSuccessToast(context, 'Roadbook ajouté à la sortie');
+        selected?.call();
+      }
+      break;
     case NewJourneyType.library:
       showModalBottomSheet<void>(
         context: context,

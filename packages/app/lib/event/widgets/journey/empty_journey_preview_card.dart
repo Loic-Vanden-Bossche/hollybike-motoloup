@@ -66,7 +66,7 @@ class EmptyJourneyPreviewCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Appuyez pour importer un tracé GPX',
+                      'Créez un roadbook ou importez un tracé GPX',
                       style: TextStyle(
                         color: scheme.onPrimary.withValues(alpha: 0.48),
                         fontSize: 11,

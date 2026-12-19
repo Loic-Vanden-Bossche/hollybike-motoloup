@@ -9,6 +9,7 @@ import 'package:hollybike/journey/widgets/journey_image.dart';
 import 'package:hollybike/journey/widgets/journey_location.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 
+import '../../../journey/roadbook/roadbook_screen.dart';
 import '../../../journey/type/minimal_journey.dart';
 import 'journey_stats.dart';
 
@@ -61,6 +62,8 @@ class JourneyModal extends StatelessWidget {
             const SizedBox(height: RideSpacing.inset),
 
             JourneyStats(journey: journey),
+            if (journey.file case final url?)
+              PublishedRoadbook(key: ValueKey(url), url: url),
             const SizedBox(height: 4),
           ],
         ),
