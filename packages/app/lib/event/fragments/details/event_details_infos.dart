@@ -17,6 +17,7 @@ import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
 import '../../bloc/event_journey_bloc/event_journey_bloc.dart';
+import '../../group/ride_group_screen.dart';
 import '../../services/event/event_repository.dart';
 import '../../types/event_details.dart';
 import '../../types/event_status_state.dart';
@@ -128,6 +129,15 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               _sectionLabel(context, 'PARTICIPANTS'),
               const SizedBox(height: RideSpacing.gap),
               _participants(context),
+              if (event.status != EventStatusState.canceled &&
+                  eventDetails.callerParticipation != null) ...[
+                const SizedBox(height: RideSpacing.gap),
+                RideGroupLink(
+                  eventId: event.id,
+                  self: eventDetails.callerParticipation!.userId,
+                  live: event.status == EventStatusState.now,
+                ),
+              ],
             ],
             if (!finished) ...about,
 

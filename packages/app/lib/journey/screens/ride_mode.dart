@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
+import 'package:hollybike/event/group/ride_group_screen.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
@@ -17,10 +18,16 @@ import 'package:material_ui/material_ui.dart';
 /// The dashboard observes a foreground GPS stream. It never starts or stops
 /// the recording service, and does not send the rider's fixes to the group.
 class RideMode extends StatefulWidget {
+  final int eventId;
   final RideStage stage;
   final UserPositionsBloc people;
 
-  const RideMode({super.key, required this.stage, required this.people});
+  const RideMode({
+    super.key,
+    required this.eventId,
+    required this.stage,
+    required this.people,
+  });
 
   static Future<void> open(BuildContext context) {
     final details = context.read<EventDetailsBloc>();
@@ -44,6 +51,7 @@ class RideMode extends StatefulWidget {
             }
             return RideMode(
               key: ValueKey((stage.stepId, stage.journeyId, stage.riderId)),
+              eventId: event!.event.id,
               stage: stage,
               people: people,
             );
@@ -262,6 +270,13 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         Navigator.of(context).maybePop();
       case 'retry':
         unawaited(_locate(ask: true));
+      case 'group':
+        RideGroupScreen.open(
+          context,
+          widget.eventId,
+          widget.stage.riderId,
+          widget.people,
+        );
       case 'fuel':
         FuelButton.open(
           context,

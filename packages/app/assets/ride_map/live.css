@@ -40,6 +40,7 @@ header button { width: 48px; height: 48px }
 #stage { letter-spacing: .5px }
 h1 { margin: 4px 0 0; font-size: clamp(15px,4.6vw,22px); font-weight: 760; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.5px }
 #tools { top: calc(var(--gap) + 60px); align-items: flex-start }
+#board { position: absolute; top: 52px; left: 0; min-height: 44px; padding: 0 14px; color: var(--mint); font-weight: 700 }
 #crew { height: 44px; padding: 0 15px; font-weight: 740 }
 #tank, #gps { display: flex; align-items: center; gap: 5px; color: var(--mint); padding: 8px 12px; font-size: 11px; font-weight: 760 }
 #tank i svg, #gps i svg { width: 16px; height: 16px; stroke-width: 3 }
