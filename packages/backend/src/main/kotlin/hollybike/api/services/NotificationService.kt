@@ -27,6 +27,7 @@ import hollybike.api.types.websocket.DeleteEventNotification
 import hollybike.api.types.websocket.EventStatusUpdateNotification
 import hollybike.api.types.websocket.NewEventNotification
 import hollybike.api.types.websocket.NotificationBody
+import hollybike.api.types.websocket.WaitlistNotification
 import hollybike.api.types.websocket.RemovedFromEventNotification
 import hollybike.api.types.websocket.UpdateEventNotification
 import hollybike.api.utils.search.SearchParam
@@ -321,11 +322,21 @@ class NotificationService(
 		}
 	}
 
+	internal fun pushWaitlist(user: Int, id: Int, notification: WaitlistNotification) =
+		sendPushToUser(user, id, mapNotification(notification))
+
 	private fun mapNotification(notification: NotificationBody): PushPayload = when (notification) {
 		is EventStatusUpdateNotification -> PushPayload(
 			type = "EventStatusUpdateNotification",
 			title = notification.name,
 			body = "Le statut de l evenement ${notification.name} a ete mis a jour",
+			eventId = notification.id,
+			target = "event_details",
+		)
+		is WaitlistNotification -> PushPayload(
+			type = "WaitlistNotification",
+			title = notification.name,
+			body = notification.message,
 			eventId = notification.id,
 			target = "event_details",
 		)

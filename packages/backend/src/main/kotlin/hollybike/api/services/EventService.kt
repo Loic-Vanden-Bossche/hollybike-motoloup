@@ -240,6 +240,10 @@ class EventService(
 
 	suspend fun handleEventExceptions(exception: Throwable, call: ApplicationCall) {
 		when (exception) {
+			is hollybike.api.services.waitlist.WaitConflict -> call.respond(
+				HttpStatusCode.Conflict,
+				exception.message ?: "Place indisponible"
+			)
 			is EventNotFoundException -> call.respond(
 				HttpStatusCode.NotFound,
 				exception.message ?: "Évènement inconnu"
@@ -905,6 +909,10 @@ class EventService(
 
 		event.updateDateTime = Clock.System.now()
 		event.status = status
+		if (status != EEventStatus.Scheduled) {
+			event.flush()
+			hollybike.api.services.waitlist.Registration.close(connection.connection as java.sql.Connection, eventId)
+		}
 
 		if(status != EEventStatus.Pending && oldStatus != EEventStatus.Pending) {
 			notificationService.send(event.participants.filter { it.isJoined }.map { it.user }, EventStatusUpdateNotification(event, oldStatus), caller)

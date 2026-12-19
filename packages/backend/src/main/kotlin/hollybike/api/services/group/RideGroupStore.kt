@@ -1,5 +1,6 @@
 package hollybike.api.services.group
 
+import hollybike.api.services.waitlist.Registration
 import hollybike.api.types.event.EEventStatus
 import hollybike.api.types.event.participation.EEventRole
 import hollybike.api.types.user.EUserStatus
@@ -105,6 +106,7 @@ internal class RideGroupStore(private val db: Database) {
             }
             stmt.executeBatch()
         }
+        if (change.action == "assign" && Registration.lock(sql, event)?.checkGroup() != true) throw GroupConflict()
         updated
     }
 }

@@ -160,7 +160,10 @@ class EventParticipationController(
 
 	private fun Route.participateEvent() {
 		post<Events.Id.Participations> { data ->
-			eventParticipationService.participateEvent(call.user, data.eventId.id).onSuccess {
+			val query = call.request.queryParameters
+			val pilot = query["pilot"]?.let { it.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest) }
+			val offer = query["offer"]?.let { it.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest) }
+			eventParticipationService.participateEvent(call.user, data.eventId.id, pilot, offer).onSuccess {
 				call.respond(
 					HttpStatusCode.Created,
 					TEventParticipation(

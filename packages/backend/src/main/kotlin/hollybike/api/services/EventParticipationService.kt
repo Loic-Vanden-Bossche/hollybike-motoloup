@@ -11,6 +11,9 @@ import hollybike.api.exceptions.EventNotFoundException
 import hollybike.api.exceptions.NotParticipatingToEventException
 import hollybike.api.repository.*
 import hollybike.api.services.group.RideSeats
+import hollybike.api.services.waitlist.Registration
+import hollybike.api.services.waitlist.WaitConflict
+import java.sql.Connection
 import hollybike.api.types.event.EEventStatus
 import hollybike.api.types.user.EUserStatus
 import hollybike.api.types.event.participation.EEventRole
@@ -139,36 +142,45 @@ class EventParticipationService(
 			)
 		}
 
-	fun participateEvent(caller: User, eventId: Int): Result<EventParticipation> = transaction(db) {
+	fun participateEvent(caller: User, eventId: Int, pilot: Int? = null, offer: Int? = null): Result<EventParticipation> = transaction(db) {
+		val seats = Registration.lock(connection.connection as Connection, eventId)
+			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 		val event = findEvent(caller, eventId)
 			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
-		val eventParticipation = EventParticipation.find {
+		val previous = EventParticipation.find {
 			(EventParticipations.user eq caller.id) and (EventParticipations.event eq eventId)
 		}.with(EventParticipation::user, EventParticipation::journey).firstOrNull()
-
-		return@transaction if (eventParticipation != null && eventParticipation.isJoined) {
-			Result.failure(AlreadyParticipatingToEventException("Vous participez déjà à cet événement"))
-		} else if (EEventStatus.fromEvent(event) !in listOf(EEventStatus.Scheduled, EEventStatus.Now)) {
-			Result.failure(EventActionDeniedException("Les inscriptions sont fermées"))
-		} else if (eventParticipation != null) {
-			eventParticipation.isJoined = true
-			eventParticipation.leftDateTime = null
-			eventParticipation.joinedDateTime = Clock.System.now()
-
-			Result.success(eventParticipation)
-		} else {
-			Result.success(
-				EventParticipation.new {
-					user = caller
-					this.event = Event[eventId]
-					role = EEventRole.Member
-				}.load(EventParticipation::user, EventParticipation::journey)
-			)
+		if (previous?.isJoined == true) {
+			return@transaction Result.failure(AlreadyParticipatingToEventException("Vous participez déjà à cet événement"))
 		}
+		if (EEventStatus.fromEvent(event) !in listOf(EEventStatus.Scheduled, EEventStatus.Now)) {
+			return@transaction Result.failure(EventActionDeniedException("Les inscriptions sont fermées"))
+		}
+		val driver = try {
+			seats.admit(caller.id.value, pilot, offer)
+		} catch (e: WaitConflict) {
+			return@transaction Result.failure(e)
+		}
+		val joined = previous?.apply {
+			isJoined = true
+			leftDateTime = null
+			joinedDateTime = Clock.System.now()
+		} ?: EventParticipation.new {
+			user = caller
+			this.event = event
+			role = EEventRole.Member
+		}.load(EventParticipation::user, EventParticipation::journey)
+		if (driver != null) {
+			joined.flush()
+			seats.pair(joined.id.value, driver)
+		}
+		Result.success(joined)
 	}
 
 	suspend fun removeUserFromEvent(caller: User, eventId: Int, userId: Int): Result<Unit> = suspendTransaction(db = db) {
+		val seats = Registration.lock(connection.connection as Connection, eventId)
+			?: return@suspendTransaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 		val event = findEvent(caller, eventId)
 			?: return@suspendTransaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
@@ -208,6 +220,7 @@ class EventParticipationService(
 		userParticipation.leftDateTime = Clock.System.now()
 		userParticipation.flush()
 		RideSeats.forget(userParticipation.id.value)
+		seats.reconcile()
 
 		notificationService.send(user, RemovedFromEventNotification(event.id.value, event.name))
 
@@ -219,6 +232,8 @@ class EventParticipationService(
 		eventId: Int,
 		userIds: List<Int>
 	): Result<List<EventParticipation>> = suspendTransaction(db = db) {
+		val seats = Registration.lock(connection.connection as Connection, eventId)
+			?: return@suspendTransaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 		val event = findEvent(caller, eventId)
 			?: return@suspendTransaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
@@ -247,6 +262,9 @@ class EventParticipationService(
 		if (EventParticipation.count((EventParticipations.event eq eventId) and
 				(EventParticipations.user inList userIds) and (EventParticipations.isJoined eq true)) > 0) {
 			return@suspendTransaction Result.failure(AlreadyParticipatingToEventException("Un membre est déjà inscrit"))
+		}
+		if (!seats.mayAdd(users.map { it.id.value })) {
+			return@suspendTransaction Result.failure(WaitConflict("Capacité insuffisante ou membre déjà en attente. Gérez la liste d’attente."))
 		}
 		if (event.status != EEventStatus.Pending) {
 			notificationService.send(users, AddedToEventNotification(event.id.value, event.name), caller)
@@ -300,6 +318,8 @@ class EventParticipationService(
 	}
 
 	fun leaveEvent(caller: User, eventId: Int): Result<Unit> = transaction(db) {
+		val seats = Registration.lock(connection.connection as Connection, eventId)
+			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 		val event = findEvent(caller, eventId)
 			?: return@transaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
 
@@ -320,6 +340,7 @@ class EventParticipationService(
 		participation.leftDateTime = Clock.System.now()
 		participation.flush()
 		RideSeats.forget(participation.id.value)
+		seats.reconcile()
 
 		Result.success(Unit)
 	}

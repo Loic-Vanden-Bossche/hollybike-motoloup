@@ -85,6 +85,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	roadbookController()
 	clubPlaceController(db)
 	tripController(db)
+	waitlistController(db, notificationService, !isTestEnv)
 	JourneyController(this, journeyService, positionService, storageService)
 	UserJourneyController(this, userEventPositionService, storageService)
 	ProfileController(this, profileService)
