@@ -93,7 +93,7 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
     throw Error('Missing local email: ' + subject)
   }
   await request('POST', '/invitation/' + invitation.id + '/send-mail', admin, {dest: memberEmail})
-  const link = await emailLink('inscription')
+  const link = await emailLink('Invitation')
   assert.equal(link.href, new URL(invitation.link).href)
   const {association, role, verify, host} = Object.fromEntries(link.searchParams)
   assert.equal(host, origin)
