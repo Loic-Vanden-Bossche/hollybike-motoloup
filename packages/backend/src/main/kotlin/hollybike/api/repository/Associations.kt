@@ -15,6 +15,7 @@ import org.jetbrains.exposed.v1.core.dao.id.IntIdTable
 object Associations : IntIdTable("associations", "id_association") {
 	val name = varchar("name", 1_000)
 	val status = integer("status").default(1)
+	val branding = text("branding").default("{}")
 	val picture = varchar("picture", 2_048).nullable().default(null)
 	val updateDefaultUser = bool("update_default_user").default(false)
 	val updateAssociation = bool("update_association").default(false)
@@ -26,6 +27,7 @@ class Association(id: EntityID<Int>) : IntEntity(id) {
 
 	var name by Associations.name
 	var status by Associations.status.transform({ it.value }, { EAssociationsStatus[it] })
+	var branding by Associations.branding
 	var picture by Associations.picture
 	val signedPicture by Associations.picture.transform({ it }, { it?.let { signatureService.sign(it) } })
 	var updateDefaultUser by Associations.updateDefaultUser

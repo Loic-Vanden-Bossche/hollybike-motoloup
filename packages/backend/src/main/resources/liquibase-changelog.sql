@@ -876,3 +876,6 @@ CREATE UNIQUE INDEX club_primary_location ON club_places(association) WHERE is_p
 ALTER TABLE club_place_posts ADD COLUMN is_cover BOOLEAN NOT NULL DEFAULT FALSE
     CHECK (NOT is_cover OR photo IS NOT NULL);
 CREATE UNIQUE INDEX club_location_cover ON club_place_posts(place) WHERE is_cover;
+
+--changeset hollybike:club-branding
+ALTER TABLE associations ADD COLUMN branding TEXT NOT NULL DEFAULT '{}';

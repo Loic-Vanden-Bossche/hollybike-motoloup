@@ -7,6 +7,7 @@ package hollybike.api.services
 import hollybike.api.exceptions.*
 import hollybike.api.repository.*
 import hollybike.api.services.storage.StorageService
+import hollybike.api.types.association.brandFiles
 import hollybike.api.types.association.EAssociationsStatus
 import hollybike.api.types.association.TAssociationInsights
 import hollybike.api.types.association.TEventMonthStatus
@@ -85,11 +86,7 @@ class AssociationService(
 		image: ByteArray,
 		contentType: ContentType
 	): Association {
-		val path = "a/${association.id}/p"
-		storageService.store(image, path, contentType.contentType)
-		transaction(db) { association.picture = path }
-
-		return association
+		return ClubBranding(db, storageService).legacyLogo(association.id.value, image, contentType.toString())
 	}
 
 	fun getAll(caller: User, searchParam: SearchParam): Result<List<Association>> = transaction(db) {
@@ -171,16 +168,10 @@ class AssociationService(
 	}
 
 	suspend fun updateAssociationPicture(id: Int, image: ByteArray, contentType: ContentType): Result<Association> {
-		val path = "a/$id/p"
-		storageService.store(image, path, contentType.contentType)
-
-		return transaction {
-			val association = Association.findById(id) ?: run {
-				return@transaction Result.failure(AssociationNotFound("Association $id inconnue"))
-			}
-			association.picture = path
-
-			Result.success(association)
+		return try {
+			Result.success(ClubBranding(db, storageService).legacyLogo(id, image, contentType.toString()))
+		} catch (_: BrandMissing) {
+			Result.failure(AssociationNotFound("Association $id inconnue"))
 		}
 	}
 
@@ -197,9 +188,8 @@ class AssociationService(
 			association.delete()
 		}
 
-		association.picture?.let {
-			storageService.delete(it)
-		}
+		val files = association.brandFiles().images.values.toList()
+		if (files.isNotEmpty()) storageService.batchDelete(files)
 
 		return Result.success(Unit)
 	}

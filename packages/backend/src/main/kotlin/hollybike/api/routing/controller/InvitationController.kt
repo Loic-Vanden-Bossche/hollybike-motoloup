@@ -19,7 +19,10 @@ import hollybike.api.types.invitation.TInvitation
 import hollybike.api.types.invitation.TInvitationCreation
 import hollybike.api.types.lists.TLists
 import hollybike.api.types.user.EUserScope
+import hollybike.api.services.storage.StorageService
+import hollybike.api.types.association.brandFiles
 import hollybike.api.utils.MailSender
+import kotlinx.coroutines.CancellationException
 import hollybike.api.utils.get
 import hollybike.api.utils.patch
 import hollybike.api.utils.post
@@ -36,7 +39,8 @@ class InvitationController(
 	application: Application,
 	private val authService: AuthService,
 	private val invitationService: InvitationService,
-	private val mailSender: MailSender?
+	private val mailSender: MailSender?,
+	private val storage: StorageService
 ) {
 	init {
 		application.routing {
@@ -118,9 +122,23 @@ class InvitationController(
 			val dest = call.receive<TMailDest>()
 
 			invitationService.getValidInvitation(it.id.id)?.let { invitation ->
+				val club = invitation.association
+				if (call.user.scope != EUserScope.Root && call.user.association.id != club.id) {
+					return@post call.respond(HttpStatusCode.Forbidden)
+				}
 				val link = authService.generateLink(host, invitation)
 				try {
-					mailSender?.linkMail(link, dest.dest, invitation.association.name, invitation.creator.username)?.join()
+					val brand = club.brandFiles()
+					val logo = (brand.images["darkLogo"] ?: club.picture)?.let { path ->
+						try {
+							storage.retrieve(path)?.takeIf { it.size in 32..175000 }
+						} catch (e: CancellationException) {
+							throw e
+						} catch (_: Exception) {
+							null // An unavailable logo should not block an invitation.
+						}
+					}
+					mailSender?.linkMail(link, dest.dest, club.name, invitation.creator.username, brand, logo)?.join()
 					call.respond("Mail envoyé")
 				} catch (e: Exception) {
 					call.respond(HttpStatusCode.InternalServerError, e.message ?: "Erreur inconnue")

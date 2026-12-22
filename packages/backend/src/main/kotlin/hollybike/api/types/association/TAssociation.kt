@@ -12,13 +12,15 @@ data class TAssociation(
 	val id: Int,
 	val name: String,
 	val status: EAssociationsStatus,
-	val picture: String? = null
+	val picture: String? = null,
+	val brand: ClubBrand? = null
 ) {
 	constructor(entity: Association) : this(
 		entity.id.value,
 		entity.name,
 		entity.status,
-		entity.signedPicture
+		entity.signedPicture,
+		entity.signedBrand()
 	)
 }
 
