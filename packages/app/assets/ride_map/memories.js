@@ -10,7 +10,7 @@ const memories = (() => {
   const ask = (key) => {
     if (!media.has(key)) {
       media.set(key, undefined);
-      console.info('ride-media:' + key);
+      window.rideMemory ? window.rideMemory(key) : console.info('ride-media:' + key);
     }
   };
 
@@ -67,7 +67,7 @@ const memories = (() => {
     if (!enabled) return;
     if (active && !requested) {
       requested = true;
-      console.info('ride-immersion');
+      window.rideMemory ? window.rideMemory() : console.info('ride-immersion');
     }
     $('companions').hidden = $('stops').hidden = !active;
     $('memories').hidden = !active || (!people.size && !album.length && $('preparing').hidden);
@@ -200,7 +200,7 @@ const memories = (() => {
         row.onclick = () => {
           if (p.deferred) {
             p.loading = true;
-            console.info('ride-media:t' + p.id);
+            window.rideMemory ? window.rideMemory('t' + p.id) : console.info('ride-media:t' + p.id);
           } else {
             toggle(p);
           }

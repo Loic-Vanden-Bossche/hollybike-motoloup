@@ -1,3 +1,4 @@
+import { RouteActions } from "../club/RouteActions";
 import {
 	useNavigate, useParams,
 } from "react-router-dom";
@@ -26,6 +27,7 @@ export function JourneyView() {
 				<Button tone={"secondary"} onClick={() => navigate(-1)}><ArrowLeft size={16}/>Retour</Button>
 				<h2 className={"text-xl break-words min-w-0"}>{ journey.data?.name }</h2>
 			</div>
+			{ journey.data?.file && <RouteActions query={`journey=${journey.data.id}`}/> }
 			<TrackMap file={journey.data?.file} loading={journey.status === 0}/>
 		</div>
 	);

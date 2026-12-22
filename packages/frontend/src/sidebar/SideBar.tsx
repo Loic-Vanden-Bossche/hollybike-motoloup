@@ -123,6 +123,15 @@ export function SideBar() {
 							</p>
 						</div> }
 					{ content }
+					{ (user?.scope === EUserScope.Root || user?.scope === EUserScope.Admin) &&
+						<>
+							<p className="text-[10px] uppercase tracking-widest font-bold text-subtext-1 px-2 mt-4">Mon club · { user.association?.name }</p>
+							<SideBarMenu disabled={onboardingMode} to="/polls">Sondages</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/places">Bonnes adresses</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/roadbook">Roadbook</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/fuel">Carburant</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/garage">Mon espace moto</SideBarMenu>
+						</> }
 				</div>
 				<div className={"mt-3 pt-3 border-t border-surface-2/30 px-2"}>
 					<Link

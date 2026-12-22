@@ -1,3 +1,4 @@
+import { ClubAgenda } from "../club/ClubAgenda";
 /*
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
@@ -468,6 +469,7 @@ export function Home() {
 					<h2>{ user.user.association.name }</h2>
 					<Button onClick={() => navigate("/events/new")}><Plus size={18}/>Créer un événement</Button>
 				</section> }
+			{ complete && <ClubAgenda/> }
 			{ onboardingData && showOnboardingSummary &&
 				<Card>
 					<h2 className={"text-xl font-bold tracking-tight mb-2"}>Premiers pas</h2>

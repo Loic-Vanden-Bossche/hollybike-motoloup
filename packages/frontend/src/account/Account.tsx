@@ -1,3 +1,4 @@
+import { MyProfile } from "./MyProfile";
 /*
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
@@ -23,12 +24,7 @@ export function Account() {
 						</p>
 					</div>
 
-					<div className={"rounded-xl border border-surface-2 bg-surface-0/40 p-4 space-y-1"}>
-						<p className={"text-sm text-subtext-1"}>Nom d'utilisateur</p>
-						<p className={"font-semibold"}>{ user?.username ?? "-" }</p>
-						<p className={"text-sm text-subtext-1 pt-3"}>Adresse e-mail</p>
-						<p className={"font-semibold"}>{ user?.email ?? "-" }</p>
-					</div>
+					<MyProfile/>
 				</div>
 			</Card>
 

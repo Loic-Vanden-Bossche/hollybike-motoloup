@@ -1,3 +1,7 @@
+import { Link } from "react-router-dom";
+import {
+	RouteActions, DownloadStages,
+} from "../club/RouteActions";
 import { useEventDecision } from "./EventDecision.tsx";
 import { useState } from "preact/hooks";
 import { toast } from "react-toastify";
@@ -175,6 +179,7 @@ export function EventJourney({
 		<Card className={"space-y-4"}>
 			{ dialog }
 			<h2 className={"text-xl font-bold"}>Itinéraire{ steps.length > 0 && ` · ${steps.length} étape${steps.length > 1 ? "s" : ""}` }</h2>
+			<DownloadStages detail={detail}/>
 			{ steps.length === 0 && <p>Aucune étape prévue.</p> }
 			{ steps.map(step =>
 				<section key={step.id} className={"space-y-2 border-b border-surface-2 pb-4"}>
@@ -182,6 +187,7 @@ export function EventJourney({
 						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
 					</h3>
 					<JourneyThumbnail journey={step.journey}/>
+					{ step.journey.file && <RouteActions query={`event=${event.id}&step=${step.id}`}/> }
 					<p className={"flex flex-wrap items-baseline gap-x-2 gap-y-1"}>
 						<span className={"break-words min-w-0"}>{ step.journey.name }</span>
 						<span className={"whitespace-nowrap font-semibold text-teal"}>
@@ -201,6 +207,14 @@ export function EventJourney({
 				</section>) }
 			{ editable &&
 				<fieldset disabled={busy} className={"grid gap-3 min-w-0"}>
+					<div className="hb-row text-sm font-semibold text-teal">
+						<Link className="ui-trigger p-3" to={`/roadbook?event=${event.id}`}>
+							Tracer une étape
+						</Link>
+						<Link className="ui-trigger p-3" to={`/roadbook?generate=1&event=${event.id}`}>
+							Générer une boucle
+						</Link>
+					</div>
 					<label>Bibliothèque
 						<select className={"ui-control p-2 w-full"} value={selected} disabled={!!file} onChange={e => setSelected(e.currentTarget.value)}>
 							<option value={""}>Choisir un trajet</option>

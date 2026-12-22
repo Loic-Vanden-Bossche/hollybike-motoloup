@@ -4,6 +4,7 @@
 */
 @import "tailwindcss";
 @import "./polish.css";
+@import "./club/workspace.css";
 @config "../tailwind.config.js";
 
 :root {

@@ -1,3 +1,8 @@
+import {
+	lazy, Suspense,
+} from "preact/compat";
+import { Polls } from "./club/Polls";
+import { Inbox } from "./club/Inbox";
 import "@fontsource-variable/inter";
 /*
   Hollybike Back-office web application
@@ -46,6 +51,8 @@ import { Account } from "./account/Account.tsx";
 import { useUser } from "./user/useUser.tsx";
 import { EUserScope } from "./types/EUserScope.ts";
 
+const RideTools = lazy(() => import("./club/RideTools"));
+const Garage = lazy(() => import("./club/Garage"));
 function WorkspaceGate() {
 	const auth = useAuth();
 	const { user } = useUser();
@@ -77,6 +84,29 @@ function WorkspaceGate() {
 export function App() {
 	const theme = useTheme();
 	const protectedRoute = useMemo(() => [
+		{
+			path: "polls/:id?",
+			element: <Polls/>,
+		},
+		{
+			path: "notifications",
+			element: <Inbox/>,
+		},
+		{
+			path: "garage",
+			element: <Suspense fallback={<p>Ouverture du garage…</p>}><Garage/></Suspense>,
+		},
+		...[
+			"places",
+			"roadbook",
+			"fuel",
+			"weather",
+			"conditions",
+			"replay",
+		].map(path => ({
+			path,
+			element: <Suspense fallback={<p>Ouverture de la carte…</p>}><RideTools key={path}/></Suspense>,
+		})),
 		{
 			path: "/",
 			element: <Home/>,

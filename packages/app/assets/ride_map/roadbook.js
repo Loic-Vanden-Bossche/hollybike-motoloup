@@ -879,17 +879,22 @@ function openRoadbook(options) {
   $('title').onclick = viewer ? fit : settings;
   $('search').onclick = search;
   $('export').onclick = () => publish('export');
+  if (options.library) $('save').textContent = 'Enregistrer';
   $('save').onclick = () => {
-    const confirm = sheet('Ajouter à la sortie ?');
+    const confirm = sheet(options.library ? 'Enregistrer dans la bibliothèque ?' : 'Ajouter à la sortie ?');
     confirm.append(
       el('p', 'note', doc.name + ' · ' + km(plan.meters) + ' · ' + doc.stops.length + ' points'),
       el(
         'p',
         'note',
-        'Le tracé et les horaires seront visibles dans une nouvelle étape. Le brouillon restera disponible sur ce téléphone.',
+        options.library
+          ? 'Les membres de votre club pourront réutiliser ce parcours.'
+          : options.library === false
+            ? 'Le tracé et les horaires seront visibles dans une nouvelle étape.'
+            : 'Le tracé et les horaires seront visibles dans une nouvelle étape. Le brouillon restera disponible sur ce téléphone.',
       ),
     );
-    submit('Ajouter cette étape', () => {
+    submit(options.library ? 'Enregistrer' : 'Ajouter cette étape', () => {
       $('sheet').close();
       publish('save');
     });

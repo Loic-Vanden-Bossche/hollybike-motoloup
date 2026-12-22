@@ -1,0 +1,217 @@
+.hb-stack,
+.hb-field,
+.hb-list,
+.hb-grid,
+.hb-split {
+	display: grid;
+	align-content: start;
+	min-width: 0;
+	gap: 1rem;
+}
+.hb-stack {
+	grid-template-columns: minmax(0, 1fr);
+	font-size: 0.9rem;
+	overflow-wrap: anywhere;
+	line-height: 1.55;
+}
+.hb-grid {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+	align-items: start;
+}
+.hb-split {
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 1.25rem;
+}
+@media (min-width: 68rem) {
+	.hb-split {
+		grid-template-columns: minmax(16rem, 0.85fr) minmax(0, 1.8fr);
+	}
+}
+.hb-list {
+	gap: 0.65rem;
+	grid-template-columns: minmax(0, 1fr);
+}
+.hb-item {
+	display: grid;
+	gap: 0.5rem;
+	min-width: 0;
+	align-content: start;
+	text-align: left;
+	border: 1px solid rgba(var(--color-surface-2), 0.36);
+	background: rgba(var(--color-base), 0.6);
+	padding: 1rem;
+	border-radius: 1rem;
+	transition:
+		background 0.2s,
+		border-color 0.2s;
+}
+.hb-stack h2,
+.hb-stack h3 {
+	font-size: 1.1rem;
+	letter-spacing: -0.02em;
+	font-weight: 750;
+	line-height: 1.35;
+}
+.hb-stack h3 {
+	font-size: 0.98rem;
+}
+.hb-stack small,
+.hb-sub {
+	color: rgb(var(--color-subtext-0));
+	font-size: 0.82rem;
+}
+.hb-stack button:not(:disabled),
+.hb-stack select,
+.hb-stack input[type="checkbox"] {
+	cursor: pointer;
+}
+.hb-stack button:disabled {
+	opacity: 0.6;
+}
+.hb-stack :focus-visible {
+	outline: 2px solid rgb(var(--color-teal));
+	outline-offset: 3px;
+}
+.hb-stack button.hb-item:hover,
+.hb-item[aria-pressed="true"],
+.hb-item[data-active="true"] {
+	border-color: rgba(var(--color-teal), 0.65);
+	background: rgba(var(--color-teal), 0.08);
+}
+.hb-row,
+.hb-between,
+.hb-tabs {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+.hb-between {
+	justify-content: space-between;
+}
+.hb-row > *,
+.hb-between > * {
+	max-width: 100%;
+	min-width: 0;
+}
+.hb-tabs {
+	gap: 4px;
+	padding: 4px;
+	border-radius: 1rem;
+	background: rgba(var(--color-surface-0), 0.48);
+	width: fit-content;
+}
+.hb-tabs button {
+	font-weight: 620;
+	padding: 0.6rem 0.9rem;
+	border-radius: 0.78rem;
+	color: rgb(var(--color-subtext-0));
+	transition: all 0.2s;
+}
+.hb-tabs button[aria-pressed="true"] {
+	color: rgb(var(--color-teal));
+	background: rgb(var(--color-mantle));
+	box-shadow: 0 2px 6px #06151814;
+}
+.hb-field {
+	gap: 0.35rem;
+	font-size: 0.81rem;
+	font-weight: 580;
+	grid-template-columns: minmax(0, 1fr);
+}
+.hb-field :is(input, textarea, select) {
+	min-width: 0;
+	width: 100%;
+	max-width: 100%;
+	padding: 0.68rem 0.8rem;
+	border: 1px solid rgba(var(--color-surface-2), 0.55);
+	background: rgb(var(--color-base));
+	border-radius: 12px;
+	font-size: 0.92rem;
+	font-weight: 450;
+	color: rgb(var(--color-text));
+}
+.hb-stack input[type="checkbox"] {
+	accent-color: rgb(var(--color-teal));
+	width: 1.1rem;
+	height: 1.1rem;
+	vertical-align: middle;
+	margin-right: 0.45rem;
+}
+.hb-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	width: fit-content;
+	font-weight: 650;
+	font-size: 0.76rem;
+	line-height: 1.5;
+	padding: 0.32rem 0.68rem;
+	border-radius: 1rem;
+	color: rgb(var(--color-teal));
+	background: rgba(var(--color-teal), 0.105);
+}
+.hb-chip svg {
+	width: 1rem;
+	height: 1rem;
+}
+.hb-stack summary {
+	font-weight: 680;
+	cursor: pointer;
+	padding: 0.35rem 0;
+}
+.hb-stack details[open] > summary {
+	margin-bottom: 0.75rem;
+}
+.hb-stack progress {
+	border: 0;
+	display: block;
+	width: 100%;
+	height: 0.42rem;
+	border-radius: 20px;
+	overflow: hidden;
+	background: rgba(var(--color-surface-2), 0.3);
+	accent-color: rgb(var(--color-teal));
+}
+.hb-stack progress::-webkit-progress-bar {
+	background: transparent;
+}
+.hb-stack progress::-webkit-progress-value {
+	background: rgb(var(--color-teal));
+	border-radius: 20px;
+}
+.hb-metric {
+	font-variant-numeric: tabular-nums;
+	font-weight: 760;
+	font-size: 1.4rem;
+	letter-spacing: -0.03em;
+}
+.hb-maps {
+	display: block;
+	width: 100%;
+	height: clamp(35rem, calc(100dvh - 11rem), 60rem);
+	border-radius: 1.3rem;
+	background: rgb(var(--color-crust));
+	border: 1px solid rgba(var(--color-surface-2), 0.36);
+}
+.hb-stack a:not(.ui-button) {
+	font-weight: 650;
+	color: rgb(var(--color-teal));
+}
+@media (prefers-reduced-motion: no-preference) {
+	.hb-enter {
+		animation: hb-arrive 0.22s ease-out both;
+	}
+	@keyframes hb-arrive {
+		from {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+}
