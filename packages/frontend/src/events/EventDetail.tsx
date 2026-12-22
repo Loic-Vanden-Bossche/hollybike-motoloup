@@ -54,6 +54,7 @@ function EventPage({ id }: { id: string }) {
 	const base = `/events/${id}`;
 	const [data, setData] = useState<TEvent>();
 	const [detail, setDetail] = useState<TEventDetail>();
+	const [participantRefresh, setParticipantRefresh] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const [missing, setMissing] = useState(false);
 	const summary = useApi<TEventSummary>(`${base}/summary`, [reload]);
@@ -67,6 +68,8 @@ function EventPage({ id }: { id: string }) {
 			} else if (event.data && details.data) {
 				setData(event.data);
 				setDetail(details.data);
+				// Group access depends on the new status and the caller's participation.
+				setParticipantRefresh(previous => !previous);
 				setFailed(false);
 			} else {
 				setFailed(true);
@@ -155,7 +158,7 @@ function EventPage({ id }: { id: string }) {
 			<div className={"grid gap-6 xl:grid-cols-2 items-start"}>
 				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps} participants={stats?.participants ?? detail.previewParticipantsCount} doReload={doReload} onSaved={setData}/>
 				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
-				<EventParticipant sameClub={user?.association.id === data.association.id} joined={!!detail.callerParticipation} refresh={reload} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
+				<EventParticipant sameClub={user?.association.id === data.association.id} joined={!!detail.callerParticipation} refresh={participantRefresh} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
 				<EventGallery participation={detail.callerParticipation} key={data.id} eventId={data.id} onChange={doReload}/>
 				{ (detail.expenses || detail.callerParticipation) &&
 					<EventExpense key={data.id} expenses={detail.expenses ?? undefined} eventId={data.id} doReload={doReload} reload={reload}/> }
