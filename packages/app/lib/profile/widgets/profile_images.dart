@@ -31,7 +31,7 @@ class ProfileImages extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileImagesBloc, ImageListState>(
       builder: (context, state) {
-        final bottomPadding = 126 + MediaQuery.paddingOf(context).bottom;
+        final bottomPadding = RideSpacing.inset + MediaQuery.paddingOf(context).bottom;
 
         return ThemedRefreshIndicator(
           onRefresh: () => _refreshImages(context),

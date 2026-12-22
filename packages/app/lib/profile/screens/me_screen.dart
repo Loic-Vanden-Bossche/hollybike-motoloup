@@ -39,7 +39,7 @@ class MeScreen extends StatelessWidget {
               profile: currentProfile.profile.toMinimalUser(),
               association: currentProfile.profile.association,
               isMe: true,
-              onSettings: () => _openSettings(context),
+              onSettings: () => ProfileModal.show(context),
             );
           }
 
@@ -50,15 +50,6 @@ class MeScreen extends StatelessWidget {
           );
         },
       ),
-    );
-  }
-
-  void _openSettings(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const ProfileModal(),
     );
   }
 }

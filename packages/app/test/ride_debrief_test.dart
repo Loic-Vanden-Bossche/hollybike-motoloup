@@ -211,6 +211,8 @@ void main() {
       await t.pumpAndSettle();
       expect(calls, 0);
       if (mode == 'day') {
+        expect(find.text('Mon carnet'), findsOneWidget);
+        await capture(t, key, 'bilan-actions');
         await t.tap(find.text('Mon bilan moto · 164,8 km'));
         await t.pumpAndSettle();
         await capture(t, key, 'choisir-etape');

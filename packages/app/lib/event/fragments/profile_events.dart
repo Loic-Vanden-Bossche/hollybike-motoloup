@@ -9,7 +9,10 @@ import 'package:hollybike/event/bloc/events_bloc/user_events_bloc.dart';
 import 'package:hollybike/event/widgets/events_list/events_list_placeholder.dart';
 import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
-import 'package:lottie/lottie.dart';
+import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
+import 'package:hollybike/theme/spacing.dart';
 
 import '../bloc/events_bloc/events_event.dart';
 import '../bloc/events_bloc/events_state.dart';
@@ -74,46 +77,28 @@ class _ProfileEventsState extends State<ProfileEvents> {
         return const Center(child: CircularProgressIndicator());
       case EventStatus.error:
         return ScrollablePlaceholder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: MediaQuery.of(context).size.width * 0.1,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Lottie.asset(
-                fit: BoxFit.cover,
-                'assets/lottie/lottie_calendar_error_animation.json',
-                repeat: false,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Une erreur est survenue lors du chargement des évènements',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ],
+          padding: RideSpacing.inset,
+          child: EmptyStatePlaceholder(
+            icon: Icons.cloud_off_rounded,
+            title: 'Sorties indisponibles',
+            onAction: _refreshEvents,
+            actionLabel: 'Réessayer',
+            actionIcon: Icons.refresh_rounded,
           ),
         );
       case EventStatus.success:
         return ScrollablePlaceholder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: MediaQuery.of(context).size.width * 0.2,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Lottie.asset(
-                fit: BoxFit.cover,
-                'assets/lottie/lottie_calendar_placeholder.json',
-                repeat: false,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                widget.isMe
-                    ? 'Vous ne participez à aucun évènement'
-                    : '${widget.username} ne participe à aucun évènement',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ],
+          padding: RideSpacing.inset,
+          child: EmptyStatePlaceholder(
+            icon: Icons.calendar_month_rounded,
+            title: widget.isMe
+                ? 'Vous ne participez à aucune sortie'
+                : '${widget.username} ne participe à aucune sortie',
+            actionLabel: widget.isMe ? 'Voir les sorties' : null,
+            actionIcon: Icons.explore_outlined,
+            onAction: widget.isMe
+                ? () => context.router.navigate(const EventsRoute())
+                : null,
           ),
         );
       default:

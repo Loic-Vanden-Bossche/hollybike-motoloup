@@ -4,6 +4,7 @@ import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bloc/events_bloc/events_event.dart';
@@ -16,6 +17,59 @@ import 'ride_poll.dart';
 
 class PollEntry extends StatelessWidget {
   const PollEntry({super.key});
+
+  static Future<void> open(BuildContext context) async {
+    final origin = ModalRoute.of(context);
+    final nav = Navigator.of(context);
+    final auth = context.read<AuthBloc>();
+    final session = auth.state.authSession?.key;
+    if (session == null) return;
+    final service = PollApi(context.read<DioClient>(), session);
+    final repository = context.read<EventRepository>();
+    final router = context.router;
+    final future = context.read<FutureEventsBloc?>();
+    final mine = context.read<UserEventsBloc?>();
+    try {
+      await nav.push<void>(
+        MaterialPageRoute(
+          builder: (_) => BlocListener<AuthBloc, AuthState>(
+            bloc: auth,
+            listenWhen: (_, s) => s.authSession?.key != session,
+            listener: (_, _) {
+              if (origin?.isActive == true) nav.popUntil((r) => r == origin);
+            },
+            child: PollPage(
+              load: service.list,
+              create: service.create,
+              request: service.poll,
+              openDraft: (id) async {
+                final details = await repository.fetchEventDetails(id);
+                if (!nav.mounted ||
+                    auth.state.authSession?.key != session ||
+                    origin?.isActive != true) {
+                  return;
+                }
+                nav.popUntil((r) => r == origin);
+                if (future != null && !future.isClosed) {
+                  future.add(RefreshEvents());
+                }
+                if (mine != null && !mine.isClosed) mine.add(RefreshEvents());
+                router.push(
+                  EventDetailsRoute(
+                    event: details.event.toMinimalEvent(),
+                    animate: false,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    } finally {
+      service.close();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final client = context.read<DioClient?>();
@@ -56,55 +110,6 @@ class _ClubEntryState extends State<_ClubEntry> {
     super.dispose();
   }
 
-  Future<void> _open() async {
-    final origin = ModalRoute.of(context);
-    final nav = Navigator.of(context);
-    final auth = context.read<AuthBloc>();
-    final session = widget.session;
-    final service = PollApi(widget.client, session);
-    final repository = context.read<EventRepository>();
-    final router = context.router;
-    final future = context.read<FutureEventsBloc>();
-    final mine = context.read<UserEventsBloc>();
-    try {
-      await nav.push<void>(
-        MaterialPageRoute(
-          builder: (_) => BlocListener<AuthBloc, AuthState>(
-            bloc: auth,
-            listenWhen: (_, s) => s.authSession?.key != session,
-            listener: (_, _) {
-              if (origin?.isActive == true) nav.popUntil((r) => r == origin);
-            },
-            child: PollPage(
-              load: service.list,
-              create: service.create,
-              request: service.poll,
-              openDraft: (id) async {
-                final details = await repository.fetchEventDetails(id);
-                if (!nav.mounted ||
-                    auth.state.authSession?.key != session ||
-                    origin?.isActive != true) {
-                  return;
-                }
-                nav.popUntil((r) => r == origin);
-                if (!future.isClosed) future.add(RefreshEvents());
-                if (!mine.isClosed) mine.add(RefreshEvents());
-                router.push(
-                  EventDetailsRoute(
-                    event: details.event.toMinimalEvent(),
-                    animate: false,
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      );
-    } finally {
-      service.close();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -116,28 +121,16 @@ class _ClubEntryState extends State<_ClubEntry> {
                 ?.where((p) => p['open'] == true && p['answered'] != true)
                 .length ??
             0;
-        return Material(
-          color: c.secondary.withValues(alpha: .08),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: c.secondary.withValues(alpha: .25)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(
-            onTap: _open,
-            leading: Icon(Icons.how_to_vote_outlined, color: c.secondary),
-            title: const Text(
-              'Sondages du club',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: pending > 0
-                ? Text(
-                    '$pending en attente de réponse',
-                    style: TextStyle(color: c.secondary),
-                  )
-                : null,
-            trailing: const Icon(Icons.chevron_right_rounded),
-          ),
+        return RideAction(
+          onTap: () => PollEntry.open(context),
+          icon: Icons.how_to_vote_outlined,
+          label: 'Sondages du club',
+          detail: pending > 0
+              ? Text(
+                  '$pending en attente de réponse',
+                  style: TextStyle(color: c.secondary),
+                )
+              : null,
         );
       },
     );

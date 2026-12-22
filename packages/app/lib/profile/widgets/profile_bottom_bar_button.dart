@@ -29,12 +29,7 @@ class ProfileBottomBarButton extends StatelessWidget {
 
   void _handleLongPress(BuildContext context) {
     HapticFeedback.heavyImpact();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const ProfileModal(),
-    );
+    ProfileModal.show(context);
   }
 
   Widget _renderProfilePicture(BuildContext context) {

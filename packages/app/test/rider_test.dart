@@ -65,6 +65,7 @@ RiderJson _data({String? cover}) => {
 class _Fake implements RiderSource {
   final RiderJson data;
   bool offline = false, closed = false;
+  int traces = 0;
   final changes = <RiderJson>[];
   _Fake(this.data);
   @override
@@ -82,7 +83,11 @@ class _Fake implements RiderSource {
   @override
   void close() => closed = true;
   @override
-  Future<List<RiderJson>> outlines(List<int> ids) async => [];
+  Future<List<RiderJson>> outlines(List<int> ids) async {
+    traces++;
+    return [];
+  }
+
   @override
   Future<Logbook> load([RiderJson? edit]) async {
     if (offline) throw StateError('offline');
@@ -208,6 +213,9 @@ void main() {
   Future<GlobalKey> render(
     WidgetTester tester,
     _Fake source, {
+    RiderTab initialTab = RiderTab.journal,
+    int? fromEvent,
+    int? journeyId,
     double width = 390,
     bool day = false,
     double scale = 1,
@@ -229,13 +237,99 @@ void main() {
             ),
             child: child!,
           ),
-          home: RiderScreen(source: source, buildAtlas: (_, _) async => atlas),
+          home: RiderScreen(
+            source: source,
+            initialTab: initialTab,
+            fromEvent: fromEvent,
+            journeyId: journeyId,
+            buildAtlas: (_, _) async => atlas,
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     return key;
   }
+
+  testWidgets('Accès direct au garage sans charger les tracés', (tester) async {
+    final source = _Fake(_data());
+    await render(tester, source, initialTab: RiderTab.garage);
+    expect(find.text('Honda CB500F').hitTestable(), findsOneWidget);
+    expect(source.traces, 0);
+    await tester.tap(find.byType(Tab).first);
+    await tester.pumpAndSettle();
+    expect(source.traces, 1);
+    expect(find.text('3 balades'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Carnet depuis une sortie → étapes de la sortie → tous les trajets',
+    (tester) async {
+      final source = _Fake(_data());
+      final key = await render(tester, source, fromEvent: 14);
+      expect(find.text('Traversée des Bauges'), findsOneWidget);
+      expect(find.text('Retour par le Semnoz'), findsOneWidget);
+      expect(find.text('Le Granier par la Chartreuse'), findsNothing);
+      await capture(tester, key, 'carnet-sortie');
+      await tester.tap(find.text('Retour par le Semnoz'));
+      await tester.pumpAndSettle();
+      expect(find.text('Revenir à la sortie'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Revenir à la sortie'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Voir tout le carnet'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 balades'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Depuis le bilan, seul le trajet sélectionné est ouvert', (
+    tester,
+  ) async {
+    await render(tester, _Fake(_data()), journeyId: 2);
+    expect(find.text('Traversée des Bauges'), findsOneWidget);
+    expect(find.text('Retour par le Semnoz'), findsNothing);
+    expect(find.text('58,4 km'), findsOneWidget);
+    await tester.tap(find.text('Traversée des Bauges'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ouvrir la sortie du club'), findsOneWidget);
+  });
+
+  testWidgets('Le filtre privé isole les balades locales du club', (
+    tester,
+  ) async {
+    final data = _data();
+    (data['records'] as List).insert(0, {
+      'id': -15,
+      'title': 'Lac en solo',
+      'meters': 12000,
+      'date': DateTime(2026, 9, 20).millisecondsSinceEpoch,
+    });
+    final source = _Fake(data);
+    final key = await render(tester, source);
+    expect(find.text('4 balades'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Privés'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Privés'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lac en solo'), findsOneWidget);
+    expect(find.text('12 km'), findsOneWidget);
+    expect(find.text('14 compagnons'), findsNothing);
+    expect(find.text('Retour par le Semnoz'), findsNothing);
+    await capture(tester, key, 'carnet-prive');
+    await tester.tap(find.text('Club'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lac en solo'), findsNothing);
+    expect(find.text('Le Granier par la Chartreuse'), findsOneWidget);
+  });
 
   for (final (name, width, scale, day) in [
     ('night', 390.0, 1.0, false),

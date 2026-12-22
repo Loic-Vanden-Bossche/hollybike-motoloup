@@ -9,8 +9,15 @@ import 'logbook.dart';
 import 'rider_atlas.dart';
 import 'rider_map.dart';
 
+enum JournalScope { all, club, solo, selection }
+
 class RiderJournal extends StatelessWidget {
   final Logbook book;
+  final int? fromEvent;
+  final int? journeyId;
+  final ValueChanged<int> openEvent;
+  final JournalScope scope;
+  final ValueChanged<JournalScope> setScope;
   final RiderAtlas? atlas;
   final int loaded;
   final SaveRide save;
@@ -20,6 +27,11 @@ class RiderJournal extends StatelessWidget {
   const RiderJournal({
     super.key,
     required this.book,
+    required this.fromEvent,
+    required this.journeyId,
+    required this.openEvent,
+    required this.scope,
+    required this.setScope,
     required this.atlas,
     required this.loaded,
     required this.save,
@@ -27,14 +39,20 @@ class RiderJournal extends StatelessWidget {
     required this.refresh,
   });
 
-  void _map(BuildContext context, [Recording? record]) {
-    if (atlas == null || atlas!.traces.isEmpty) return;
+  void _map(
+    BuildContext context, {
+    Recording? record,
+    RiderAtlas? routes,
+    String? title,
+  }) {
+    final track = routes ?? atlas;
+    if (track == null || track.traces.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RiderMap(
-          atlas: atlas!,
+          atlas: track,
           recording: record?.id,
-          title: record?.title ?? 'Toutes mes routes',
+          title: record?.title ?? title ?? 'Toutes mes routes',
         ),
       ),
     );
@@ -64,6 +82,16 @@ class RiderJournal extends StatelessWidget {
                   leading: const Icon(Icons.lock_outline),
                   title: const Text('Ouvrir la balade personnelle'),
                   onTap: () => Navigator.pop(sheet, -3),
+                ),
+              if (record.id > 0 && record.event != null)
+                ListTile(
+                  leading: const Icon(Icons.event_outlined),
+                  title: Text(
+                    record.event == fromEvent
+                        ? 'Revenir à la sortie'
+                        : 'Ouvrir la sortie du club',
+                  ),
+                  onTap: () => Navigator.pop(sheet, -4),
                 ),
               if (atlas?.traces.containsKey(record.id) == true)
                 ListTile(
@@ -108,6 +136,10 @@ class RiderJournal extends StatelessWidget {
       ),
     );
     if (!context.mounted || choice == null) return;
+    if (choice == -4) {
+      openEvent(record.event!);
+      return;
+    }
     if (choice == -3) {
       final ride = context
           .read<OfflineLibrary?>()
@@ -123,7 +155,7 @@ class RiderJournal extends StatelessWidget {
       return;
     }
     if (choice == -1) {
-      _map(context, record);
+      _map(context, record: record);
       return;
     }
     if (choice != record.bike) {
@@ -173,10 +205,29 @@ class RiderJournal extends StatelessWidget {
     );
   }
 
-  Widget _overview(BuildContext context) {
+  Widget _overview(BuildContext context, List<Recording> records) {
     final c = Theme.of(context).colorScheme;
-    final total = book.records.length;
-    final track = atlas;
+    final total = records.length;
+    final all = scope == JournalScope.all;
+    final caption = all
+        ? 'Mes routes'
+        : switch (scope) {
+            JournalScope.solo => 'Mes balades privées',
+            JournalScope.selection =>
+              journeyId != null ? 'Mon trajet' : 'Cette sortie',
+            _ => 'Avec le club',
+          };
+    var track = atlas;
+    if (!all && track != null) {
+      final ids = records.map((r) => r.id).toSet();
+      final paths = Map.of(track.traces)
+        ..removeWhere((id, _) => !ids.contains(id));
+      track = RiderAtlas(
+        traces: paths,
+        borders: track.borders,
+        uncharted: total - paths.length,
+      );
+    }
     return Material(
       color: c.primaryContainer,
       clipBehavior: Clip.antiAlias,
@@ -191,15 +242,15 @@ class RiderJournal extends StatelessWidget {
             if (track != null && track.traces.isNotEmpty)
               Semantics(
                 button: true,
-                label: 'Afficher toutes mes routes sur la carte',
+                label: 'Afficher sur la carte · $caption',
                 child: GestureDetector(
-                  onTap: () => _map(context),
+                  onTap: () => _map(context, routes: track, title: caption),
                   child: SizedBox(
                     height: 202,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        AtlasSketch(atlas: track),
+                        AtlasSketch(key: ValueKey(scope), atlas: track),
                         Positioned(
                           top: 12,
                           left: 12,
@@ -221,7 +272,7 @@ class RiderJournal extends StatelessWidget {
                                       vertical: 7,
                                     ),
                                     child: Text(
-                                      'Mes routes',
+                                      caption,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                         color: c.onPrimary,
@@ -254,9 +305,13 @@ class RiderJournal extends StatelessWidget {
                 child: Column(
                   spacing: 12,
                   children: [
-                    Text('Préparation des tracés · $loaded / $total'),
+                    Text(
+                      'Préparation des tracés · $loaded / ${book.records.length}',
+                    ),
                     LinearProgressIndicator(
-                      value: loaded == total ? null : loaded / total,
+                      value: loaded == book.records.length
+                          ? null
+                          : loaded / book.records.length,
                     ),
                   ],
                 ),
@@ -271,7 +326,9 @@ class RiderJournal extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    kilometers(book.distance()),
+                    kilometers(
+                      records.fold<int>(0, (m, r) => m + (r.meters ?? 0)),
+                    ),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 32,
@@ -287,12 +344,15 @@ class RiderJournal extends StatelessWidget {
                     for (final (icon, label) in [
                       (
                         Icons.route_rounded,
-                        '${book.outings} balade${book.outings > 1 ? 's' : ''}',
+                        all
+                            ? '${book.outings} balade${book.outings > 1 ? 's' : ''}'
+                            : '$total trajet${total > 1 ? 's' : ''}',
                       ),
-                      (
-                        Icons.groups_rounded,
-                        '${book.companions} compagnon${book.companions > 1 ? 's' : ''}',
-                      ),
+                      if (all)
+                        (
+                          Icons.groups_rounded,
+                          '${book.companions} compagnon${book.companions > 1 ? 's' : ''}',
+                        ),
                     ])
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -316,7 +376,7 @@ class RiderJournal extends StatelessWidget {
                   const Text(
                     'Terminez votre premier trajet avec le suivi GPS pour dessiner vos routes.',
                   ),
-                if (book.records.any((r) => r.meters == null))
+                if (records.any((r) => r.meters == null))
                   const Text('Les distances manquantes sont exclues du total.'),
                 if ((track?.uncharted ?? 0) > 0)
                   TextButton.icon(
@@ -393,6 +453,24 @@ class RiderJournal extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final bike = book.active;
+    final focused = scope == JournalScope.selection;
+    final mixed =
+        book.records.any((r) => r.id < 0) && book.records.any((r) => r.id > 0);
+    final records = switch (scope) {
+      JournalScope.selection =>
+        book.records
+            .where(
+              (r) =>
+                  r.id > 0 &&
+                  (journeyId != null
+                      ? r.id == journeyId
+                      : r.event == fromEvent),
+            )
+            .toList(),
+      JournalScope.club => book.records.where((r) => r.id > 0).toList(),
+      JournalScope.solo => book.records.where((r) => r.id < 0).toList(),
+      _ => book.records,
+    };
     Widget title(String text) => Padding(
       padding: const EdgeInsets.only(top: 22, bottom: 12),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
@@ -407,57 +485,98 @@ class RiderJournal extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             sliver: SliverList.list(
               children: [
-                _overview(context),
-                const SizedBox(height: 12),
-                Material(
-                  color: c.secondaryContainer,
-                  borderRadius: BorderRadius.circular(18),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: 3,
+                if (focused)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.auto_stories_outlined),
+                      onPressed: () => setScope(JournalScope.all),
+                      label: const Text('Voir tout le carnet'),
                     ),
-                    leading: Icon(
-                      Icons.two_wheeler_rounded,
-                      color: c.secondary,
-                    ),
-                    title: Text(
-                      bike?.title ??
-                          (book.bikes.isEmpty
-                              ? 'Ajouter ma moto'
-                              : 'Choisir ma moto'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      bike == null
-                          ? 'Mon garage'
-                          : 'Moto active · ${kilometers(book.distance(bike.id))}',
-                    ),
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: c.secondary,
-                    ),
-                    onTap: garage,
-                  ),
-                ),
-                if (book.records.isNotEmpty) ...[
-                  title('Mes découvertes'),
-                  _discoveries(context),
-                  title('Trajets enregistrés'),
+                  )
+                else if (mixed)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'Touchez un trajet pour lui associer une moto ou voir son tracé.',
-                      style: TextStyle(
-                        color: c.onPrimaryContainer,
-                        fontSize: 13,
-                      ),
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (filter, name) in const [
+                          (JournalScope.all, 'Tous'),
+                          (JournalScope.club, 'Club'),
+                          (JournalScope.solo, 'Privés'),
+                        ])
+                          ChoiceChip(
+                            label: Text(name),
+                            selected: scope == filter,
+                            onSelected: (_) => setScope(filter),
+                          ),
+                      ],
                     ),
                   ),
+                if (focused && records.isEmpty)
+                  const Text('Aucun trajet correspondant dans le carnet.')
+                else
+                  _overview(context, records),
+                if (focused && records.isNotEmpty)
+                  title(
+                    journeyId != null
+                        ? 'Moto utilisée'
+                        : 'Trajets de cette sortie',
+                  ),
+                if (!focused) ...[
+                  const SizedBox(height: 12),
+                  Material(
+                    color: c.secondaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 3,
+                      ),
+                      leading: Icon(
+                        Icons.two_wheeler_rounded,
+                        color: c.secondary,
+                      ),
+                      title: Text(
+                        bike?.title ??
+                            (book.bikes.isEmpty
+                                ? 'Ajouter ma moto'
+                                : 'Choisir ma moto'),
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        bike == null
+                            ? 'Mon garage'
+                            : 'Moto active · ${kilometers(book.distance(bike.id))}',
+                      ),
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: c.secondary,
+                      ),
+                      onTap: garage,
+                    ),
+                  ),
+                  if (book.records.isNotEmpty) ...[
+                    if (scope == JournalScope.all) ...[
+                      title('Mes découvertes'),
+                      _discoveries(context),
+                    ],
+                    title('Trajets enregistrés'),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Touchez un trajet pour revoir la sortie, le tracé ou changer de moto.',
+                        style: TextStyle(
+                          color: c.onPrimaryContainer,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -465,9 +584,9 @@ class RiderJournal extends StatelessWidget {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
             sliver: SliverList.builder(
-              itemCount: book.records.length,
+              itemCount: records.length,
               itemBuilder: (_, index) {
-                final r = book.records[index];
+                final r = records[index];
                 final vehicle = book.bike(r.bike);
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),

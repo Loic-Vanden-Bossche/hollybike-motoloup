@@ -24,8 +24,8 @@ class ScrollablePlaceholder extends StatelessWidget {
       builder: (context, constraints) {
         return SingleChildScrollView(
           physics: physics,
-          child: SizedBox(
-            height: constraints.biggest.height,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: padding),
               child: Center(child: child),

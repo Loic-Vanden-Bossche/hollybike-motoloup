@@ -11,6 +11,7 @@ import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/services/participation/event_participation_repository.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
+import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/shared/widgets/app_toast.dart';
 import 'package:hollybike/shared/widgets/bloc_provided_builder.dart';
 import 'package:hollybike/user_journey/debrief/ride_debrief.dart';
@@ -27,7 +28,12 @@ import 'package:intl/intl.dart';
 
 import '../../event/bloc/event_details_bloc/event_details_bloc.dart';
 
-enum JourneyModalAction { resetJourney, deleteJourney, downloadJourney }
+enum JourneyModalAction {
+  journal,
+  resetJourney,
+  deleteJourney,
+  downloadJourney,
+}
 
 class UserJourneyModal extends StatefulWidget {
   final UserJourney journey;
@@ -256,6 +262,16 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
 
   void _handleModalAction(BuildContext context, JourneyModalAction action) {
     switch (action) {
+      case JourneyModalAction.journal:
+        final me = context.read<ProfileBloc>().currentProfile;
+        if (me is ProfileLoadSuccessEvent && widget.user?.id == me.profile.id) {
+          RiderEntry.open(
+            context,
+            owner: me.profile.id,
+            journeyId: widget.journey.id,
+          );
+        }
+        break;
       case JourneyModalAction.resetJourney:
         _onResetJourney(context);
         break;
@@ -330,12 +346,18 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
     }
 
     return [
-      ...actions,
+      if (!widget.isCurrentEvent && widget.user != null)
+        glassPopupMenuItem(
+          value: JourneyModalAction.journal,
+          icon: Icons.auto_stories_outlined,
+          label: 'Ouvrir dans mon carnet',
+        ),
       glassPopupMenuItem(
         value: JourneyModalAction.downloadJourney,
         icon: Icons.download_rounded,
         label: 'Télécharger le parcours',
       ),
+      ...actions,
     ];
   }
 }

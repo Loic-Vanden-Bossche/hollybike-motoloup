@@ -21,8 +21,8 @@ class SearchProfileCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return SizedBox(
-      width: 90,
-      height: 120,
+      width: 60 + MediaQuery.textScalerOf(context).scale(42),
+
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: BackdropFilter(
@@ -103,9 +103,7 @@ class SearchProfileCard extends StatelessWidget {
   }
 
   void _handleCardTap(BuildContext context) {
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (!context.mounted) return;
-      context.router.push(ProfileRoute(urlId: '${profile.id}'));
-    });
+    FocusManager.instance.primaryFocus?.unfocus();
+    context.router.push(ProfileRoute(urlId: '${profile.id}'));
   }
 }

@@ -6,7 +6,10 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
-import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
+
+import '../rider_screen.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../logbook.dart';
@@ -79,6 +82,11 @@ class _ActiveBikeState extends State<_ActiveBike> {
 
   void _reload() => setState(() => request = rider.maintenance());
 
+  Future<void> _garage() async {
+    await RiderEntry.open(context, owner: widget.owner, tab: RiderTab.garage);
+    if (mounted) _reload();
+  }
+
   Future<void> _open(int bike) async {
     final origin = ModalRoute.of(context);
     final session = widget.session;
@@ -102,18 +110,39 @@ class _ActiveBikeState extends State<_ActiveBike> {
     future: request,
     builder: (_, state) {
       if (state.hasError) {
-        return TextButton.icon(
-          onPressed: _reload,
-          icon: const Icon(Icons.refresh),
-          label: const Text('Réessayer la vérification d’entretien'),
+        return RideAction(
+          icon: Icons.refresh_rounded,
+          onTap: _reload,
+          label: 'Réessayer la vérification d’entretien',
         );
       }
       final book = state.data;
-      if (book == null || book.entries.isEmpty) return const SizedBox.shrink();
+      if (state.connectionState == ConnectionState.waiting && book == null) {
+        return RideAction(
+          icon: Icons.two_wheeler_rounded,
+          label: 'Mon garage',
+          detail: const LinearProgressIndicator(),
+          onTap: _garage,
+        );
+      }
+      if (book == null) {
+        return RideAction(
+          icon: Icons.two_wheeler_rounded,
+          label: 'Choisir ma moto',
+          detail: const Text('Garage, autonomie et entretien'),
+          onTap: _garage,
+        );
+      }
       return MaintenanceAlert(
         book: book,
         details: widget.details,
         onTap: () => _open(book.bike),
+        fallback: RideAction(
+          icon: Icons.two_wheeler_rounded,
+          label: book.name,
+          detail: const Text('Moto active · Ouvrir le garage'),
+          onTap: _garage,
+        ),
       );
     },
   );
@@ -123,11 +152,13 @@ class MaintenanceAlert extends StatelessWidget {
   final MaintenanceBook book;
   final EventDetails details;
   final VoidCallback onTap;
+  final Widget fallback;
   const MaintenanceAlert({
     super.key,
     required this.book,
     required this.details,
     required this.onTap,
+    this.fallback = const SizedBox.shrink(),
   });
 
   @override
@@ -136,11 +167,11 @@ class MaintenanceAlert extends StatelessWidget {
     final mileage = book.entries.any((e) => !e.done && e.km != null);
     final unknown = mileage && (check.partial || book.reading == null);
     if (!unknown && check.before.isEmpty && check.during.isEmpty) {
-      return const SizedBox.shrink();
+      return fallback;
     }
     final theme = Theme.of(context), c = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(top: RideSpacing.gap),
+      padding: const EdgeInsets.all(6),
       child: Material(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),

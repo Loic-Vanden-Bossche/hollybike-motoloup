@@ -18,7 +18,7 @@ import 'package:hollybike/event/widgets/map/journey_map.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
-import 'package:lottie/lottie.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 
 class EventDetailsMap extends StatefulWidget {
   final TabController tabController;
@@ -133,7 +133,7 @@ class _EventDetailsMapState extends State<EventDetailsMap>
             onRefresh: () => _refreshEventDetails(context),
             child: ScrollablePlaceholder(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: MediaQuery.of(context).size.width * 0.1,
+              padding: RideSpacing.inset,
               child: _buildPlaceholder(),
             ),
           );
@@ -260,29 +260,13 @@ class _EventDetailsMapState extends State<EventDetailsMap>
   }
 
   Widget _buildPlaceholder() {
-    return Column(
-      mainAxisSize: MainAxisSize.max,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        SizedBox(
-          height: 100,
-          child: Lottie.asset(
-            fit: BoxFit.cover,
-            'assets/lottie/lottie_journey.json',
-            repeat: false,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          'Aucun trajet lié à cet évènement ou aucun utilisateur ne partage sa position.',
-          style: Theme.of(context).textTheme.bodyMedium,
-          textAlign: TextAlign.center,
-        ),
-        if (RideMap.supported) ...[
-          const SizedBox(height: 16),
-          const FuelButton(),
-        ],
-      ],
+    return EmptyStatePlaceholder(
+      icon: Icons.map_outlined,
+      title: 'Aucun tracé pour le moment',
+      subtitle: 'Le parcours, les positions partagées et les photos géolocalisées apparaîtront ici.',
+      actionLabel: RideMap.supported ? 'Stations à proximité' : null,
+      actionIcon: Icons.local_gas_station_rounded,
+      onAction: RideMap.supported ? () => FuelButton.open(context) : null,
     );
   }
 

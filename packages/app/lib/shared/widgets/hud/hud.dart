@@ -40,7 +40,7 @@ class Hud extends StatelessWidget {
     final topScrimHeight =
         mediaQuery.padding.top + (appBar != null ? appBarHeight : 0);
     final bottomScrimHeight =
-        mediaQuery.padding.bottom + (displayNavBar ? 28 : 16);
+        mediaQuery.padding.bottom + (displayNavBar ? 100 : 16);
 
     return Scaffold(
       backgroundColor: scheme.primary,
@@ -82,8 +82,10 @@ class Hud extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     colors: [
                       scheme.primary.withValues(alpha: 0),
-                      scheme.primary.withValues(alpha: .9),
+                      if (displayNavBar) scheme.primary.withValues(alpha: .84),
+                      scheme.primary.withValues(alpha: displayNavBar ? 1 : .9),
                     ],
+                    stops: displayNavBar ? const [0, .38, 1] : null,
                   ),
                 ),
               ),

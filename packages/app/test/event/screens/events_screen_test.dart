@@ -1,5 +1,12 @@
 import '../visual_helpers.dart';
 
+import 'package:hollybike/profile/types/profile.dart';
+import 'package:hollybike/profile/services/profile_repository.dart';
+import 'package:hollybike/user/types/minimal_user.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:provider/provider.dart' show ListenableProvider;
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'package:hollybike/notification/bloc/notification_bloc.dart'
     show NotificationBloc, NotificationState, NotificationInitial;
 
@@ -53,7 +60,7 @@ class _EventsApi extends Fake implements EventApi {
 
   List<MinimalEvent> future = [];
   List<MinimalEvent> archived = [];
-  final participations = Completer<List<MinimalEvent>>();
+  var participations = Completer<List<MinimalEvent>>();
 
   @override
   Future<PaginatedList<MinimalEvent>> getEvents(
@@ -101,9 +108,24 @@ class _Search extends Fake implements SearchBloc {
   Stream<SearchState> get stream => const Stream.empty();
 }
 
-class _Profile extends Fake implements ProfileBloc {
+class _Unavailable extends Fake implements ProfileRepository {
   @override
-  ProfileState get state => InitialProfileState();
+  Future<PaginatedList<MinimalUser>> searchProfiles(
+    int? page,
+    int size,
+    String query,
+  ) async => throw StateError('offline');
+}
+
+class _Me extends Fake implements Profile {
+  @override
+  int get id => 17;
+}
+
+class _Profile extends Fake implements ProfileBloc {
+  _Profile(ProfileState? profile) : state = profile ?? InitialProfileState();
+  @override
+  final ProfileState state;
   @override
   Stream<ProfileState> get stream => const Stream.empty();
   @override
@@ -124,6 +146,9 @@ Future<TabController> _open(
   ThemeData? theme,
   DioClient? client,
   bool alerts = false,
+  SearchBloc? search,
+  ProfileState? profile,
+  OfflineLibrary? library,
   AuthState session = const AuthInitial(),
 }) async {
   final router = RootStackRouter.build(
@@ -147,7 +172,7 @@ Future<TabController> _open(
         name: 'SearchRoute',
         path: '/search',
         builder: (_, _) => BlocProvider<SearchBloc>.value(
-          value: _Search(),
+          value: search ?? _Search(),
           child: const SearchScreen(),
         ),
       ),
@@ -163,7 +188,9 @@ Future<TabController> _open(
           if (client != null)
             RepositoryProvider<DioClient>.value(value: client),
           BlocProvider<AuthBloc>.value(value: _Auth(session)),
-          BlocProvider<ProfileBloc>.value(value: _Profile()),
+          BlocProvider<ProfileBloc>.value(value: _Profile(profile)),
+          if (library != null)
+            ListenableProvider<OfflineLibrary?>.value(value: library),
           BlocProvider<MyPositionBloc>.value(value: _Position()),
         ],
         child: RepaintBoundary(
@@ -312,6 +339,129 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+    testWidgets('Recherche en panne → garage → carnet → sortie du club', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final account = PollAccount();
+      final session = account.user!;
+      final client = DioClient(authPersistence: account);
+      addTearDown(client.dio.close);
+      final calls = <String>[];
+      client.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            calls.add(request.path);
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                statusCode: 200,
+                data: request.path == '/rider'
+                    ? {
+                        'owner': 17,
+                        'companions': 9,
+                        'bikes': <Map<String, dynamic>>[],
+                        'records': [
+                          {
+                            'id': 42,
+                            'event': 51,
+                            'meters': 85220,
+                            'title': 'Le col du Granier',
+                            'date': DateTime(
+                              2026,
+                              6,
+                              18,
+                            ).millisecondsSinceEpoch,
+                          },
+                        ],
+                      }
+                    : <dynamic>[],
+              ),
+            );
+          },
+        ),
+      );
+      final base = EventDetails.empty();
+      final api = _EventsApi()
+        ..details = base.copyWith(event: base.event.copyWith(id: 51));
+      final search = SearchBloc(
+        eventRepository: EventRepository(eventApi: api),
+        profileRepository: _Unavailable(),
+      );
+      addTearDown(search.close);
+      final library = OfflineLibrary(
+        api: (_, [payload]) => throw UnimplementedError(),
+        directory: () => throw UnimplementedError(),
+        live: () async => false,
+        session: session.key,
+      );
+      addTearDown(library.dispose);
+      final profile = ProfileLoadSuccessEvent(session: session, profile: _Me());
+      final key = GlobalKey();
+      await _open(
+        tester,
+        api,
+        boundary: key,
+        theme: HollyTheme.dark,
+        search: search,
+        client: client,
+        library: library,
+        session: AuthConnected(authSession: session),
+        profile: ProfileState(
+          profilesLoad: [profile],
+          usersLoad: const [],
+          currentSession: session,
+        ),
+      );
+      api.participations.complete([]);
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(find.text('Partir rouler'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Recherche'));
+      await _finishTransition(tester);
+      await capture(tester, key, 'recherche-complete');
+      final input = find.byType(TextFormField);
+      await tester.enterText(input, 'RÉVISION moto');
+      await _finishTransition(tester);
+      expect(find.text('Club indisponible · Réessayer'), findsOneWidget);
+      expect(find.text('Garage et entretien'), findsOneWidget);
+      expect(find.text('Carnet de route'), findsNothing);
+      expect(find.text('Aucun résultat'), findsNothing);
+      await capture(tester, key, 'recherche-locale');
+      await tester.tap(find.text('Garage et entretien'));
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(find.text('Votre première moto'), findsOneWidget);
+      expect(calls, isNot(contains('/rider/outlines')));
+      await tester.tap(find.byType(Tab).first);
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(calls, contains('/rider/outlines'));
+      await tester.scrollUntilVisible(
+        find.text('Le col du Granier'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await _finishTransition(tester);
+      await tester.tap(find.text('Le col du Granier'));
+      await _finishTransition(tester);
+      await tester.tap(find.text('Ouvrir la sortie du club'));
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(find.text('51 · info'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await _finishTransition(tester);
+      expect(find.text('Le col du Granier'), findsOneWidget);
+    });
+
     final demo = MinimalEvent.empty().copyWith(
       id: 16,
       name: 'Café d’hiver à Montmélian',
@@ -642,7 +792,17 @@ void main() {
     api.participations.completeError(Exception('offline'));
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.user.index);
-    expect(find.textContaining('Une erreur est survenue'), findsOneWidget);
+    expect(find.text('Sorties indisponibles'), findsOneWidget);
+    api.participations = Completer<List<MinimalEvent>>();
+    await tester.tap(find.text('Réessayer'));
+    await tester.pump();
+    api.participations.complete([
+      MinimalEvent.empty().copyWith(name: 'Tour du lac'),
+    ]);
+    await _finishTransition(tester);
+    await _finishTransition(tester);
+    expect(find.text('Tour du lac'), findsOneWidget);
+    expect(tabs.index, EventListTab.user.index);
   });
 
   testWidgets('a late empty response respects manual navigation', (
@@ -690,7 +850,13 @@ void exerciseGlobalTabs(
       await _finishTransition(tester);
       expect(tabs.index, EventListTab.future.index);
       expect(find.text(future.first.name), findsOneWidget);
-      if (scale == 2) expect(find.text('Sorties'), findsOneWidget);
+      if (scale == 2) {
+        expect(
+          find.descendant(of: find.byType(Tab), matching: find.text('Sorties')),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Sorties'), findsWidgets);
+      }
       await capture(tester, key, 'accueil-$width');
       final source = find.byType(Tab).at(1);
       final destination = find.byType(Tab).last;

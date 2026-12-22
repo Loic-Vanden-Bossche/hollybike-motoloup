@@ -14,6 +14,7 @@ import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'solo_detail.dart';
@@ -75,15 +76,14 @@ Future<void> openPersonal(
 }
 
 class SoloEntry extends StatelessWidget {
-  final bool compact;
-  const SoloEntry({super.key, this.compact = false});
+  const SoloEntry({super.key});
 
   @override
   Widget build(BuildContext context) {
     final library = context.watch<OfflineLibrary?>();
     if (library?.session == null) return const SizedBox.shrink();
     final current = library!.personal;
-    if (!compact && current != null) return const SizedBox.shrink();
+
     final c = Theme.of(context).colorScheme;
     final active = current != null && library.active == current.journal;
     final title = current == null
@@ -94,66 +94,18 @@ class SoloEntry extends StatelessWidget {
     final subtitle = current == null
         ? 'Balade personnelle'
         : '${kilometers(current.meters)} · ${active ? 'GPS actif' : 'En pause'}';
-    return Material(
-      color: c.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(compact ? 24 : 20),
-        side: BorderSide(color: c.secondary.withValues(alpha: .28)),
-      ),
-      child: InkWell(
-        onTap: () => openPersonal(context),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: compact ? 10 : 12,
-          ),
-          child: Row(
-            spacing: 12,
-            children: [
-              CircleAvatar(
-                radius: compact ? 16 : 21,
-                backgroundColor: c.secondary.withValues(alpha: .14),
-                foregroundColor: c.secondary,
-                child: Icon(
-                  active ? Icons.gps_fixed_rounded : Icons.two_wheeler_rounded,
-                  size: compact ? 19 : 24,
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: compact ? 14 : 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (!compact)
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: c.onPrimary.withValues(alpha: .76),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (library.soloRides.any((r) => r.saved))
-                IconButton(
-                  tooltip: 'Mes balades privées',
-                  icon: Icon(Icons.history_rounded, color: c.secondary),
-                  onPressed: () => openPersonal(context, history: true),
-                )
-              else
-                Icon(Icons.chevron_right_rounded, color: c.secondary),
-            ],
-          ),
-        ),
-      ),
+    return RideAction(
+      label: title,
+      detail: Text(subtitle),
+      icon: active ? Icons.gps_fixed_rounded : Icons.two_wheeler_rounded,
+      onTap: () => openPersonal(context),
+      trailing: library.soloRides.any((r) => r.saved)
+          ? IconButton(
+              tooltip: 'Mes balades privées',
+              icon: Icon(Icons.history_rounded, color: c.secondary),
+              onPressed: () => openPersonal(context, history: true),
+            )
+          : null,
     );
   }
 }

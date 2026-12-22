@@ -3,6 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/profile/rider/rider_screen.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/widgets/events_list/events_list_placeholder.dart';
 import 'package:hollybike/profile/bloc/profile_journeys_bloc/profile_journeys_bloc.dart';
@@ -68,7 +70,8 @@ class _ProfileJourneysState extends State<ProfileJourneys> {
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileJourneysBloc, ProfileJourneysState>(
       builder: (context, state) {
-        final bottomPadding = 126 + MediaQuery.paddingOf(context).bottom;
+        final bottomPadding =
+            RideSpacing.inset + MediaQuery.paddingOf(context).bottom;
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -113,26 +116,33 @@ class _ProfileJourneysState extends State<ProfileJourneys> {
       case ProfileJourneysStatus.error:
         return ScrollablePlaceholder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: MediaQuery.of(context).size.width * 0.1,
-          child: const Center(
-            child: Text(
-              'Une erreur est survenue lors du chargement des trajets, veuillez réessayer.',
-              textAlign: TextAlign.center,
-            ),
+          padding: RideSpacing.inset,
+          child: EmptyStatePlaceholder(
+            icon: Icons.cloud_off_rounded,
+            title: 'Trajets indisponibles',
+            actionLabel: 'Réessayer',
+            actionIcon: Icons.refresh_rounded,
+            onAction: _onRefresh,
           ),
         );
       case ProfileJourneysStatus.success:
-        final message =
-            widget.isMe
-                ? "Vous n'avez terminé aucun trajet"
-                : "${widget.user.username} n'a pas encore terminé de trajets";
-
+        final own = widget.isMe && widget.onJourneySelected == null;
         return ScrollablePlaceholder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: MediaQuery.of(context).size.width * 0.2,
+          padding: RideSpacing.inset,
           child: EmptyStatePlaceholder(
             icon: Icons.route_rounded,
-            title: message,
+            title: widget.isMe
+                ? 'Aucun trajet de club enregistré'
+                : "${widget.user.username} n'a pas encore terminé de trajets",
+            subtitle: own
+                ? 'Retrouvez aussi vos balades personnelles dans le carnet.'
+                : null,
+            actionLabel: own ? 'Ouvrir mon carnet' : null,
+            actionIcon: Icons.auto_stories_outlined,
+            onAction: own
+                ? () => RiderEntry.open(context, owner: widget.user.id)
+                : null,
           ),
         );
       default:

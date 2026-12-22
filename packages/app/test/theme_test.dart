@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
-import 'package:hollybike/search/widgets/search_placeholder/initial_search_placeholder.dart';
+import 'package:hollybike/search/widgets/search_directory.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -302,8 +302,12 @@ void main() {
                       onSearchRequested: requests.add,
                     ),
                     Expanded(
-                      child: InitialSearchPlaceholder(
-                        onButtonTap: focus.requestFocus,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: SearchDirectory(
+                          items: SearchDestination.values,
+                          onSelected: (_) {},
+                        ),
                       ),
                     ),
                   ],
@@ -316,7 +320,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Bonnes adresses du club'), findsOneWidget);
       await capture(tester, key, 'search-$name');
-      await tester.tap(find.byType(FilledButton));
+      await tester.tap(find.byType(TextFormField));
       await tester.pumpAndSettle();
       expect(focus.hasFocus, isTrue);
       await tester.enterText(find.byType(TextFormField), 'Annecy');

@@ -21,6 +21,15 @@ import 'package:auto_route/auto_route.dart';
 class ProfileModal extends StatefulWidget {
   const ProfileModal({super.key});
 
+  static void show(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const ProfileModal(),
+    );
+  }
+
   @override
   State<ProfileModal> createState() => _ProfileModalState();
 }
@@ -66,7 +75,7 @@ class _ProfileModalState extends State<ProfileModal> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Comptes & Sessions',
+                'Réglages et comptes',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: scheme.onPrimary,
                   fontVariations: const [FontVariation.weight(800)],
@@ -151,9 +160,11 @@ class _PreferredFuelState extends State<_PreferredFuel> {
             color: Theme.of(context).colorScheme.secondary,
           ),
           const SizedBox(width: 10),
-          const Expanded(child: Text('Carburant préféré')),
+          const Expanded(child: Text('Filtre des stations')),
           DropdownButton<String>(
-            value: data['fuel'] ?? 'SP98',
+            value: fuelTypes.contains(data['fuel'])
+                ? data['fuel']
+                : fuelTypes.first,
             items: [
               for (final fuel in fuelTypes)
                 DropdownMenuItem(value: fuel, child: Text(fuel)),

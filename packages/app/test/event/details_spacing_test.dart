@@ -1,3 +1,11 @@
+import 'package:dio/dio.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
+
+import 'poll_fixture.dart';
+import '../waitlist_test.dart' show fixture;
+
 import 'package:hollybike/event/services/event/event_api.dart';
 import 'package:hollybike/event/widgets/details/status/event_scheduled_status.dart';
 import 'package:hollybike/offline/library.dart';
@@ -48,6 +56,15 @@ import 'package:hollybike/shared/types/position.dart';
 import 'package:hollybike/event/widgets/journey/journey_modal.dart';
 
 import 'visual_helpers.dart';
+
+class _Account extends Fake implements AuthBloc {
+  _Account(PollAccount account)
+    : state = AuthConnected(authSession: account.user!);
+  @override
+  final AuthState state;
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
 
 class _Journeys extends Fake implements JourneyRepository {}
 
@@ -123,6 +140,111 @@ void main() {
   );
   exerciseDetails(event);
   exerciseFinishedDetails();
+
+  for (final (width, scale, mode) in [
+    (390.0, 1.0, ThemeMode.dark),
+    (320.0, 1.8, ThemeMode.light),
+  ]) {
+    testWidgets('Préparation groupée d’un voyage · $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 920);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final account = PollAccount();
+      final client = DioClient(authPersistence: account);
+      addTearDown(client.dio.close);
+      final library = OfflineLibrary(
+        api: (_, [payload]) => throw UnimplementedError(),
+        directory: () => throw UnimplementedError(),
+        live: () async => false,
+        session: account.user!.key,
+      );
+      addTearDown(library.dispose);
+      client.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                statusCode: 200,
+                data: request.path == '/rider/maintenance'
+                    ? {
+                        'owner': 7,
+                        'book': {
+                          'bike': 1,
+                          'name': 'Honda CB500F',
+                          'revision': 1,
+                          'meters': 12000,
+                          'rows': [],
+                        },
+                      }
+                    : {
+                        ...fixture(),
+                        'joined': true,
+                        'people': null,
+                        'bikes': null,
+                        'waiting': 0,
+                      },
+              ),
+            );
+          },
+        ),
+      );
+      final member = EventParticipation(
+        user: MinimalUser.empty().copyWith(id: 7),
+        isImagesPublic: false,
+        role: EventRole.member,
+        joinedDateTime: DateTime.now(),
+        journey: null,
+      );
+      final details = EventDetails.empty().copyWith(
+        event: event.copyWith(
+          endDate: event.startDate.add(const Duration(days: 2)),
+        ),
+        callerParticipation: member.toEventCallerParticipation(),
+        previewParticipants: [member],
+        previewParticipantsCount: 6,
+        currentJourney: const MinimalJourney(
+          id: 17,
+          file: 'https://test.invalid/journey',
+          start: null,
+          end: null,
+          destination: null,
+          totalDistance: 170000,
+          minElevation: 230,
+          maxElevation: 603,
+          totalElevationGain: 450,
+          totalElevationLoss: 450,
+        ),
+      );
+      final key = await _renderDetails(
+        tester,
+        details,
+        _Events(),
+        mode,
+        width,
+        scale,
+        client: client,
+        auth: _Account(account),
+        library: library,
+      );
+      final group = find.byType(RideActions);
+      expect(group, findsOneWidget);
+      for (final label in [
+        'Honda CB500F',
+        'Prévoir le plein',
+        'Voyage de 3 jours',
+        'Télécharger la balade',
+      ]) {
+        expect(
+          find.descendant(of: group, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      await capture(tester, key, 'preparation-${mode.name}');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('Départ décalé après ouverture du calendrier · choix explicite', (
     tester,
@@ -632,6 +754,9 @@ Future<GlobalKey> _renderDetails(
   double width,
   double scale, {
   EventLanding landing = EventLanding.info,
+  DioClient? client,
+  AuthBloc? auth,
+  OfflineLibrary? library,
 }) async {
   final key = GlobalKey();
   await tester.pumpWidget(
@@ -641,6 +766,11 @@ Future<GlobalKey> _renderDetails(
       themeMode: mode,
       home: MultiBlocProvider(
         providers: [
+          if (client != null)
+            RepositoryProvider<DioClient>.value(value: client),
+          if (auth != null) BlocProvider<AuthBloc>.value(value: auth),
+          if (library != null)
+            ListenableProvider<OfflineLibrary?>.value(value: library),
           RepositoryProvider<JourneyRepository>.value(value: _Journeys()),
           RepositoryProvider<ImageRepository>.value(value: _Images()),
           RepositoryProvider<EventRepository>.value(value: repository),

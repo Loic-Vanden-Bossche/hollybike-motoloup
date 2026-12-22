@@ -45,31 +45,31 @@ class UserJourneyList extends StatelessWidget {
               final journey = userJourneys[index];
               final scheme = Theme.of(context).colorScheme;
 
-              return TweenAnimationBuilder(
-                tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                builder: (context, double value, child) {
-                  return Transform.translate(
-                    offset: Offset(30 * (1 - value), 0),
-                    child: Opacity(
-                      opacity: value,
-                      child: UserJourneyCard(
-                        showDate: true,
-                        journey: journey,
-                        color: scheme.secondary.withValues(alpha: 0.18),
-                        user: user,
-                        displayContext: UserJourneyCardDisplayContext.profile,
-                        onJourneySelected: onJourneySelected,
-                        onDeleted: () {
-                          context.read<ProfileJourneysBloc>().add(
-                            RefreshProfileJourneys(),
-                          );
-                        },
-                      ),
-                    ),
+              final card = UserJourneyCard(
+                showDate: true,
+                journey: journey,
+                color: scheme.secondary.withValues(alpha: 0.18),
+                user: user,
+                displayContext: UserJourneyCardDisplayContext.profile,
+                onJourneySelected: onJourneySelected,
+                onDeleted: () {
+                  context.read<ProfileJourneysBloc>().add(
+                    RefreshProfileJourneys(),
                   );
                 },
+              );
+              if (index >= 4 || MediaQuery.disableAnimationsOf(context)) {
+                return card;
+              }
+              return TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: card,
+                builder: (context, value, child) => Transform.translate(
+                  offset: Offset(0, 10 * (1 - value)),
+                  child: Opacity(opacity: .45 + .55 * value, child: child),
+                ),
               );
             },
             separatorBuilder: (context, index) => const SizedBox(height: 16),

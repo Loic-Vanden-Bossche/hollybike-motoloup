@@ -1,3 +1,4 @@
+import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/association/types/association.dart';
@@ -322,21 +323,29 @@ void exerciseLayouts(
       await render(
         'profil',
         SingleChildScrollView(
-          child: ProfileBanner(
-            profile: MinimalUser.empty().copyWith(
-              username: 'Anne-Charlotte du Beaufortain',
-              role: 'Coordinatrice des sorties en montagne',
-            ),
-            association: const Association(
-              id: 1,
-              name: 'HollyBike',
-              status: 'Enabled',
-            ),
-            email: 'anne-charlotte.du-beaufortain@example.org',
-            canEdit: true,
+          child: Column(
+            children: [
+              ProfileBanner(
+                profile: MinimalUser.empty().copyWith(
+                  username: 'Anne-Charlotte du Beaufortain',
+                  role: 'Coordinatrice des sorties en montagne',
+                ),
+                association: const Association(
+                  id: 1,
+                  name: 'HollyBike',
+                  status: 'Enabled',
+                ),
+                email: 'anne-charlotte.du-beaufortain@example.org',
+                canEdit: true,
+              ),
+              const RiderEntry(owner: 1),
+            ],
           ),
         ),
       );
+      for (final tab in RiderTab.values) {
+        expect(find.text(tab.label), findsOneWidget);
+      }
     });
   }
 }

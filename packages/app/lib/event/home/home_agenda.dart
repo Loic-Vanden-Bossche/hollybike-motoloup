@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/offline/library.dart';
@@ -28,6 +30,22 @@ import '../types/minimal_event.dart';
 import 'departure_weather.dart';
 import 'home_card.dart';
 import 'home_plan.dart';
+
+/// Keep the same actions when the agenda is empty or the network is down.
+/// An active solo ride already has its own persistent resume bar.
+Widget? agendaActions(BuildContext context, {required bool club}) {
+  final session = context.select(
+    (AuthBloc auth) => auth.state.authSession?.key,
+  );
+  final solo = context.select<OfflineLibrary?, bool>(
+    (l) => session != null && l?.session == session && l!.personal == null,
+  );
+  final polls = club && session != null && context.read<DioClient?>() != null;
+  if (!polls && !solo) return null;
+  return RideActions(
+    children: [if (polls) const PollEntry(), if (solo) const SoloEntry()],
+  );
+}
 
 class HomeAgenda extends StatefulWidget {
   final List<MinimalEvent> events;
@@ -139,15 +157,9 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
         : personal.phase == HomePhase.explore
         ? HomePlan.discover(widget.events, _now)
         : null;
-    final canRide = context.select<OfflineLibrary?, bool>(
-      (l) => l?.session != null && l!.personal == null,
-    );
+    final actions = agendaActions(context, club: !widget.personal);
     Widget? shortcuts([Widget? spotlight]) {
-      final entries = [
-        ?spotlight,
-        if (!widget.personal) const PollEntry(),
-        if (canRide) const SoloEntry(),
-      ];
+      final entries = [?spotlight, ?actions];
       if (entries.length <= 1) return entries.firstOrNull;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,6 +167,7 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
         children: entries,
       );
     }
+
     if (plan == null) {
       return widget.builder(shortcuts(), widget.events);
     }

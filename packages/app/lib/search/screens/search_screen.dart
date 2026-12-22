@@ -11,8 +11,18 @@ import 'package:hollybike/event/widgets/event_preview_card/event_preview_card.da
 import 'package:hollybike/event/widgets/event_preview_card/placeholder_event_preview_card.dart';
 import 'package:hollybike/search/bloc/search_event.dart';
 import 'package:hollybike/search/widgets/search_placeholder/empty_search_placeholder.dart';
-import 'package:hollybike/search/widgets/search_placeholder/initial_search_placeholder.dart';
-import 'package:hollybike/search/widgets/search_placeholder/loading_search_placeholder.dart';
+import 'package:hollybike/search/widgets/search_directory.dart';
+import 'package:hollybike/event/polls/poll_page.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/journey/roadbook/roadbook_screen.dart';
+import 'package:hollybike/notification/inbox_bell.dart';
+import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
+import 'package:hollybike/profile/rider/rider_screen.dart';
+import 'package:hollybike/profile/widgets/profile_modal/profile_modal.dart';
+import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/search/widgets/search_profile_card/placeholder_search_profile_card.dart';
 import 'package:hollybike/search/widgets/search_profile_card/search_profile_card.dart';
 import 'package:hollybike/shared/utils/add_separators.dart';
@@ -29,8 +39,6 @@ import '../../event/types/minimal_event.dart';
 import '../bloc/search_bloc.dart';
 import '../bloc/search_state.dart';
 
-const _kTopBarContentHeight = 5.0;
-const _kRefreshTopInsetHeight = 46.0;
 const _kSectionHeaderHeight = 52.0;
 
 @RoutePage()
@@ -55,12 +63,54 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final session = context.select(
+      (AuthBloc bloc) => bloc.state.authSession?.key,
+    );
+    final owner = context.select(
+      (ProfileBloc bloc) => bloc.state.profilesLoad
+          .whereType<ProfileLoadSuccessEvent>()
+          .where((load) => load.session.key == session)
+          .firstOrNull
+          ?.profile
+          .id,
+    );
+    final (offline, resume, saved) = context.select((OfflineLibrary? library) {
+      if (library == null ||
+          library.closed ||
+          library.session != session ||
+          session == null) {
+        return (false, false, false);
+      }
+      return (
+        true,
+        library.personal != null,
+        library.soloRides.any((r) => r.saved),
+      );
+    });
+    final actions = [
+      for (final item in SearchDestination.values)
+        if (switch (item) {
+          SearchDestination.stations => RideMap.supported,
+          SearchDestination.solo || SearchDestination.downloads => offline,
+          SearchDestination.history => saved,
+          SearchDestination.journal ||
+          SearchDestination.garage ||
+          SearchDestination.badges => owner != null,
+          _ => true,
+        })
+          if (_isSearchReset || item.matches(_lastSearch!)) item,
+    ];
     final refreshTopInset =
-        MediaQuery.of(context).padding.top + _kRefreshTopInsetHeight;
+        MediaQuery.paddingOf(context).top + Hud.appBarHeight;
 
     return Hud(
       appBar: TopBar(
         title: TopBarSearchInput(
+          hint:
+              MediaQuery.textScalerOf(context).scale(175) >
+                  MediaQuery.sizeOf(context).width - 100
+              ? 'Rechercher'
+              : 'Sortie, membre, outil…',
           defaultValue: _lastSearch,
           focusNode: focusNode,
           onSearchRequested: _handleSearchRequest,
@@ -71,9 +121,8 @@ class _SearchScreenState extends State<SearchScreen> {
       body: MultiBlocListener(
         listeners: [
           BlocListener<AuthBloc, AuthState>(
-            listener: (context, state) {
-              _refreshSearch(context, _lastSearch ?? '');
-            },
+            listenWhen: (a, b) => a.authSession?.key != b.authSession?.key,
+            listener: (context, state) => _handleSearchRequest(''),
           ),
           BlocListener<SearchBloc, SearchState>(
             listener: (context, state) {
@@ -89,41 +138,17 @@ class _SearchScreenState extends State<SearchScreen> {
         child: ThemedRefreshIndicator(
           onRefresh: _refreshCurrentSearch,
           edgeOffset: refreshTopInset,
-          displacement: refreshTopInset + 28,
+          displacement: 28,
           child: BlocBuilder<SearchBloc, SearchState>(
             builder: (context, state) {
-              if (_isSearchReset || state.status == SearchStatus.initial) {
-                return InitialSearchPlaceholder(
-                  onButtonTap: () {
-                    focusNode.requestFocus();
-                  },
-                );
-              }
-
-              if (state.status == SearchStatus.fullLoading) {
-                return const LoadingSearchPlaceholder();
-              }
-
-              if (state.events.isEmpty && state.profiles.isEmpty) {
-                return SingleChildScrollView(
-                  padding: EdgeInsets.only(top: refreshTopInset + 24, bottom: 96),
-                  child: state.status == SearchStatus.error
-                      ? Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: EmptyStatePlaceholder(
-                            icon: Icons.cloud_off_rounded,
-                            title: 'Recherche indisponible',
-                            subtitle: 'Vérifiez votre connexion et relancez la recherche.',
-                            onAction: _refreshCurrentSearch,
-                            actionLabel: 'Réessayer',
-                            actionIcon: Icons.refresh_rounded,
-                          ),
-                        )
-                      : EmptySearchPlaceholder(lastSearch: _lastSearch ?? ''),
-                );
-              }
-
+              final loading =
+                  !_isSearchReset &&
+                  (state.lastSearchQuery != _lastSearch ||
+                      state.status == SearchStatus.fullLoading);
+              final ready = !_isSearchReset && !loading;
+              final empty = state.events.isEmpty && state.profiles.isEmpty;
               return CustomScrollView(
+                key: ValueKey(_lastSearch),
                 controller: _verticalScrollController,
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -134,66 +159,109 @@ class _SearchScreenState extends State<SearchScreen> {
                   SliverPersistentHeader(
                     pinned: true,
                     delegate: PinnedSpacerHeaderDelegate(
-                      height:
-                          MediaQuery.of(context).padding.top +
-                          _kTopBarContentHeight,
+                      height: refreshTopInset + RideSpacing.small,
                     ),
                   ),
-                  if (state.status == SearchStatus.error)
-                    SliverToBoxAdapter(child: TextButton.icon(
-                      onPressed: _refreshCurrentSearch,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Résultats incomplets · Réessayer'),
-                    )),
-                  ..._renderProfilesList(state.profiles, state),
-                  if (state.profiles.isNotEmpty)
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                  SliverMainAxisGroup(
-                    slivers: [
-                      SliverPersistentHeader(
-                        pinned: true,
-                        delegate: GlassSectionHeaderDelegate(
-                          title: 'Évènements',
-                          badgeText: '${state.events.length}',
-                          colorScheme: Theme.of(context).colorScheme,
-                          height: _kSectionHeaderHeight,
-                          baseHorizontalMargin: 16,
+                  if (actions.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: SearchDirectory(
+                        items: actions,
+                        filtered: !_isSearchReset,
+                        resume: resume,
+                        onSelected: (item) => _open(item, owner),
+                      ),
+                    ),
+                  if (loading)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(RideSpacing.inset),
+                        child: LinearProgressIndicator(
+                          semanticsLabel: 'Recherche en cours',
                         ),
                       ),
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: _horizontalInset,
+                    ),
+                  if (ready && state.status == SearchStatus.error)
+                    SliverToBoxAdapter(
+                      child: empty && actions.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.all(RideSpacing.inset),
+                              child: EmptyStatePlaceholder(
+                                icon: Icons.cloud_off_rounded,
+                                title: 'Recherche indisponible',
+                                subtitle: 'Vérifiez votre connexion et relancez la recherche.',
+                                onAction: _refreshCurrentSearch,
+                                actionLabel: 'Réessayer',
+                                actionIcon: Icons.refresh_rounded,
+                              ),
+                            )
+                          : TextButton.icon(
+                              onPressed: _refreshCurrentSearch,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: Text(
+                                empty
+                                    ? 'Club indisponible · Réessayer'
+                                    : 'Résultats incomplets · Réessayer',
+                              ),
+                            ),
+                    )
+                  else if (ready && empty && actions.isEmpty)
+                    SliverToBoxAdapter(
+                      child: EmptySearchPlaceholder(lastSearch: _lastSearch),
+                    ),
+                  if (ready) ..._renderProfilesList(state.profiles, state),
+                  if (ready && state.profiles.isNotEmpty)
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: RideSpacing.gap),
+                    ),
+                  if (ready && state.events.isNotEmpty)
+                    SliverMainAxisGroup(
+                      slivers: [
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: GlassSectionHeaderDelegate(
+                            title: 'Sorties du club',
+                            badgeText: '${state.events.length}',
+                            colorScheme: Theme.of(context).colorScheme,
+                            height: _kSectionHeaderHeight,
+                            baseHorizontalMargin: 16,
+                          ),
                         ),
-                        sliver: SliverList.list(
-                          children:
-                              state.events
-                                  .map<Widget>(
-                                    (event) => EventPreviewCard(
-                                      event: event,
-                                      onTap: (uniqueKey) {
-                                        _navigateToEventDetails(
-                                          context,
-                                          event,
-                                          uniqueKey,
-                                        );
-                                      },
-                                    ),
-                                  )
-                                  .toList() +
-                              (state.status == SearchStatus.loadingEvents
-                                  ? [
-                                    const PlaceholderEventPreviewCard(),
-                                    const PlaceholderEventPreviewCard(),
-                                    const PlaceholderEventPreviewCard(),
-                                  ]
-                                  : []),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _horizontalInset,
+                          ),
+                          sliver: SliverList.list(
+                            children:
+                                state.events
+                                    .map<Widget>(
+                                      (event) => EventPreviewCard(
+                                        event: event,
+                                        onTap: (uniqueKey) {
+                                          _navigateToEventDetails(
+                                            context,
+                                            event,
+                                            uniqueKey,
+                                          );
+                                        },
+                                      ),
+                                    )
+                                    .toList() +
+                                (state.status == SearchStatus.loadingEvents
+                                    ? [
+                                        const PlaceholderEventPreviewCard(),
+                                        const PlaceholderEventPreviewCard(),
+                                        const PlaceholderEventPreviewCard(),
+                                      ]
+                                    : []),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: MediaQuery.of(context).padding.bottom,
+                      height:
+                          MediaQuery.paddingOf(context).bottom +
+                          RideSpacing.inset,
                     ),
                   ),
                 ],
@@ -212,7 +280,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _lastSearch = BlocProvider.of<SearchBloc>(context).state.lastSearchQuery;
     focusNode = FocusNode();
 
-    _verticalScrollController = ScrollController();
+    _verticalScrollController = ScrollController(keepScrollOffset: false);
     _verticalScrollController.addListener(() {
       if (!_verticalScrollController.hasClients || _isRequestingMoreEvents) {
         return;
@@ -220,14 +288,16 @@ class _SearchScreenState extends State<SearchScreen> {
 
       if (_isNearEnd(_verticalScrollController)) {
         final state = BlocProvider.of<SearchBloc>(context).state;
-        if (state.hasMoreEvents && state.lastSearchQuery != null) {
+        if (state.events.isNotEmpty &&
+            state.hasMoreEvents &&
+            state.lastSearchQuery == _lastSearch) {
           _isRequestingMoreEvents = true;
           BlocProvider.of<SearchBloc>(context).add(LoadEventsSearchNextPage());
         }
       }
     });
 
-    _horizontalScrollController = ScrollController();
+    _horizontalScrollController = ScrollController(keepScrollOffset: false);
     _horizontalScrollController.addListener(() {
       if (!_horizontalScrollController.hasClients ||
           _isRequestingMoreProfiles) {
@@ -236,11 +306,12 @@ class _SearchScreenState extends State<SearchScreen> {
 
       if (_isNearEnd(_horizontalScrollController)) {
         final state = BlocProvider.of<SearchBloc>(context).state;
-        if (state.hasMoreProfiles && state.lastSearchQuery != null) {
+        if (state.hasMoreProfiles &&
+            state.lastSearchQuery == _lastSearch &&
+            !_isSearchReset) {
           _isRequestingMoreProfiles = true;
-          BlocProvider.of<SearchBloc>(
-            context,
-          ).add(LoadProfilesSearchNextPage());
+          BlocProvider.of<SearchBloc>(context)
+              .add(LoadProfilesSearchNextPage());
         }
       }
     });
@@ -275,7 +346,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           SliverToBoxAdapter(
             child: SizedBox(
-              height: 130,
+              height: 96 + MediaQuery.textScalerOf(context).scale(36),
               child: ListView(
                 controller: _horizontalScrollController,
                 scrollDirection: Axis.horizontal,
@@ -297,10 +368,10 @@ class _SearchScreenState extends State<SearchScreen> {
                               .toList() +
                           (state.status == SearchStatus.loadingProfiles
                               ? [
-                                const PlaceholderSearchProfileCard(),
-                                const PlaceholderSearchProfileCard(),
-                                const PlaceholderSearchProfileCard(),
-                              ]
+                                  const PlaceholderSearchProfileCard(),
+                                  const PlaceholderSearchProfileCard(),
+                                  const PlaceholderSearchProfileCard(),
+                                ]
                               : []),
                       const SizedBox.square(dimension: 8),
                     ) +
@@ -313,6 +384,41 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
       ),
     ];
+  }
+
+  void _open(SearchDestination item, int? owner) {
+    focusNode.unfocus();
+    switch (item) {
+      case SearchDestination.places:
+        RoadbookScreen.clubMap(context);
+      case SearchDestination.polls:
+        PollEntry.open(context);
+      case SearchDestination.inbox:
+        showInbox(context);
+      case SearchDestination.solo:
+      case SearchDestination.history:
+        openPersonal(context, history: item == SearchDestination.history);
+      case SearchDestination.stations:
+        FuelButton.open(context);
+      case SearchDestination.downloads:
+        final library = context.read<OfflineLibrary?>();
+        if (library != null && !library.closed) openOffline(context, library);
+      case SearchDestination.account:
+        ProfileModal.show(context);
+      case SearchDestination.journal:
+      case SearchDestination.garage:
+      case SearchDestination.badges:
+        if (owner == null) return;
+        RiderEntry.open(
+          context,
+          owner: owner,
+          tab: switch (item) {
+            SearchDestination.garage => RiderTab.garage,
+            SearchDestination.badges => RiderTab.badges,
+            _ => RiderTab.journal,
+          },
+        );
+    }
   }
 
   void _navigateToEventDetails(
@@ -341,18 +447,21 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _refreshSearch(BuildContext context, String query) {
     if (query.trim().isEmpty) return;
-    BlocProvider.of<SearchBloc>(
-      context,
-    ).add(RefreshSearch(query: query.trim()));
+    BlocProvider.of<SearchBloc>(context)
+        .add(RefreshSearch(query: query.trim()));
   }
 
   Future<void> _refreshCurrentSearch() async {
     final query = _lastSearch?.trim();
     if (query == null || query.isEmpty) return;
     final bloc = context.read<SearchBloc>();
-    final completed = bloc.stream.firstWhere((s) =>
-      s.lastSearchQuery != query || s.status == SearchStatus.success || s.status == SearchStatus.error,
-      orElse: () => bloc.state);
+    final completed = bloc.stream.firstWhere(
+      (s) =>
+          s.lastSearchQuery != query ||
+          s.status == SearchStatus.success ||
+          s.status == SearchStatus.error,
+      orElse: () => bloc.state,
+    );
     _refreshSearch(context, query);
     await completed;
   }

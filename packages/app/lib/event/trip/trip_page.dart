@@ -5,6 +5,7 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import 'package:intl/intl.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../home/departure_weather.dart';
@@ -22,40 +23,26 @@ class TripLink extends StatelessWidget {
   const TripLink({super.key, required this.details, required this.onMap});
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Material(
-      color: c.secondary.withValues(alpha: .09),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: c.secondary.withValues(alpha: .24)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: Icon(Icons.calendar_month_rounded, color: c.secondary),
-        title: Text(
-          'Voyage de ${dayCount(details.event)} jours',
-          style: TextStyle(color: c.secondary, fontWeight: FontWeight.bold),
-        ),
-        subtitle: const Text('Programme, réservations et budget'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          final lib = context.read<OfflineLibrary?>();
-          if (lib == null) return;
-          final nav = Navigator.of(context), origin = ModalRoute.of(context);
-          final step = await nav.push<int>(
-            MaterialPageRoute(
-              builder: (_) => BlocListener<AuthBloc, AuthState>(
-                listenWhen: (a, b) => a.authSession?.key != b.authSession?.key,
-                listener: (_, state) =>
-                    nav.popUntil((r) => r == origin || r.isFirst),
-                child: TripPage(details: details, library: lib),
-              ),
+    return RideAction(
+      icon: Icons.calendar_month_rounded,
+      label: 'Voyage de ${dayCount(details.event)} jours',
+      detail: const Text('Programme, réservations et budget'),
+      onTap: () async {
+        final lib = context.read<OfflineLibrary?>();
+        if (lib == null) return;
+        final nav = Navigator.of(context), origin = ModalRoute.of(context);
+        final step = await nav.push<int>(
+          MaterialPageRoute(
+            builder: (_) => BlocListener<AuthBloc, AuthState>(
+              listenWhen: (a, b) => a.authSession?.key != b.authSession?.key,
+              listener: (_, state) =>
+                  nav.popUntil((r) => r == origin || r.isFirst),
+              child: TripPage(details: details, library: lib),
             ),
-          );
-          if (context.mounted && step != null && !lib.closed) onMap(step);
-        },
-      ),
+          ),
+        );
+        if (context.mounted && step != null && !lib.closed) onMap(step);
+      },
     );
   }
 }

@@ -77,7 +77,10 @@ class Logbook {
 
   // Multiple recorded steps count as a single ride. Standalone recordings
   // have no shared event and keep their own identity.
-  int get outings => records.map((r) => r.event ?? -r.id).toSet().length;
+  int get outings => records
+      .map((r) => (r.event, r.event == null ? r.id : null))
+      .toSet()
+      .length;
 
   int years(DateTime now) {
     if (records.isEmpty) return 0;

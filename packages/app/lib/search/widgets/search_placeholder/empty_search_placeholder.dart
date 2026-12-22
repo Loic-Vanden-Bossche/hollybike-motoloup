@@ -22,7 +22,7 @@ class EmptySearchPlaceholder extends StatelessWidget {
           title: query.isEmpty
               ? 'Aucun résultat'
               : 'Aucun résultat pour « $query »',
-          subtitle: 'Essayez un autre nom de sortie ou de membre.',
+          subtitle: 'Essayez un nom de sortie, de membre ou un outil comme « garage ».',
         ),
       ),
     );

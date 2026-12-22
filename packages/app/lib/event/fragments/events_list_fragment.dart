@@ -8,19 +8,14 @@ import 'package:hollybike/event/bloc/events_bloc/events_bloc.dart';
 import 'package:hollybike/event/widgets/events_list/events_list_placeholder.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 import 'package:hollybike/theme/widgets/holly_mark.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
-import 'package:lottie/lottie.dart';
-import 'package:hollybike/event/polls/poll_page.dart';
-import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:hollybike/solo/solo_page.dart';
-import 'package:hollybike/offline/library.dart';
 
+import '../home/home_agenda.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../bloc/events_bloc/events_state.dart';
 import '../bloc/events_bloc/future_events_bloc.dart';
 import '../widgets/events_list/events_list.dart';
-
-const _kTopBarContentHeight = 46.0;
 
 class EventsListFragment<T extends EventsBloc> extends StatefulWidget {
   final void Function() onNextPageRequested;
@@ -55,7 +50,7 @@ class _EventsListFragmentState<T extends EventsBloc>
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.of(context).padding.top + _kTopBarContentHeight;
+    final topInset = MediaQuery.paddingOf(context).top;
 
     return MultiBlocListener(
       listeners: [
@@ -80,7 +75,7 @@ class _EventsListFragmentState<T extends EventsBloc>
       child: ThemedRefreshIndicator(
         onRefresh: widget.onRefreshRequested,
         edgeOffset: topInset,
-        displacement: topInset + 28,
+        displacement: 28,
         child: BlocBuilder<T, EventsState>(
           builder: (context, state) {
             final isListVisible = state.events.isNotEmpty;
@@ -120,25 +115,23 @@ class _EventsListFragmentState<T extends EventsBloc>
   }
 
   Widget _buildPlaceholder(BuildContext context, EventsState state) {
-    final polls = T == FutureEventsBloc && context.read<DioClient?>() != null;
-    final solo = (widget.prioritizeUpcomingFirst || T == FutureEventsBloc) &&
-        context.read<OfflineLibrary?>()?.session != null;
-    if ((solo || polls) &&
+    final actions = widget.prioritizeUpcomingFirst || T == FutureEventsBloc
+        ? agendaActions(context, club: T == FutureEventsBloc)
+        : null;
+    if (actions != null &&
         (state.status == EventStatus.error ||
             state.status == EventStatus.success)) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           16,
-          MediaQuery.paddingOf(context).top + _kTopBarContentHeight + 8,
+          MediaQuery.paddingOf(context).top + 8,
           16,
-          128,
+          MediaQuery.paddingOf(context).bottom + RideSpacing.fabClearance,
         ),
         children: [
-          if (polls) const PollEntry(),
-          if (polls && solo) const SizedBox(height: 10),
-          if (solo) const SoloEntry(),
-          const SizedBox(height: 32),
+          actions,
+          const SizedBox(height: 16),
           EmptyStatePlaceholder(
             icon: state.status == EventStatus.error
                 ? Icons.cloud_off_rounded
@@ -183,22 +176,13 @@ class _EventsListFragmentState<T extends EventsBloc>
         );
       case EventStatus.error:
         return ScrollablePlaceholder(
-          padding: MediaQuery.of(context).size.width * 0.1,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Lottie.asset(
-                fit: BoxFit.cover,
-                'assets/lottie/lottie_calendar_error_animation.json',
-                repeat: false,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Une erreur est survenue lors du chargement des évènements',
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ],
+          padding: RideSpacing.inset,
+          child: EmptyStatePlaceholder(
+            icon: Icons.cloud_off_rounded,
+            title: 'Sorties indisponibles',
+            actionLabel: 'Réessayer',
+            onAction: widget.onRefreshRequested,
+            actionIcon: Icons.refresh_rounded,
           ),
         );
       case EventStatus.success:

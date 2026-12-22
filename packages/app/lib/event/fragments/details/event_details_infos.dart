@@ -7,6 +7,11 @@ import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/widgets/details/event_details_description.dart';
 import 'package:hollybike/event/widgets/expenses/expenses_preview_card.dart';
@@ -93,6 +98,43 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
     final hasSummary = finished || event.status == EventStatusState.now;
     final hasExpenses =
         eventDetails.expenses != null && eventDetails.totalExpense != null;
+    final scheduled = event.status == EventStatusState.scheduled;
+    final session = context.select((AuthBloc? b) => b?.state.authSession?.key);
+    final library = context.select<OfflineLibrary?, bool>(
+      (l) => session != null && l?.session == session && !l!.closed,
+    );
+    final step =
+        eventDetails.journeySteps
+            .where((s) => s.id == eventDetails.currentStepId || s.isCurrent)
+            .firstOrNull ??
+        eventDetails.journeySteps.firstOrNull;
+    final file = step == null
+        ? eventDetails.currentJourney?.file
+        : step.journey.file;
+    final preparation = [
+      if (scheduled && session != null && context.read<DioClient?>() != null)
+        DepartureMaintenance(details: eventDetails),
+      if (scheduled && RideMap.supported && file != null && file.isNotEmpty)
+        RideAction(
+          icon: Icons.local_gas_station_outlined,
+          label: 'Prévoir le plein',
+          detail: Text(
+            step != null && eventDetails.journeySteps.length > 1
+                ? 'Stations · ${step.name ?? 'Étape ${step.position}'}'
+                : 'Stations et détours sur le trajet',
+          ),
+          onTap: () => FuelButton.open(
+            context,
+            along: true,
+            fileUrl: file,
+            title: step?.name ?? event.name,
+          ),
+        ),
+      if (library && multiDay(event))
+        TripLink(details: eventDetails, onMap: widget.onViewOnMap),
+      if (library && (scheduled || event.status == EventStatusState.now))
+        OfflineLink(event: event.id, details: eventDetails),
+    ];
     final about = [
       if (event.description?.trim().isNotEmpty ?? false) ...[
         const SizedBox(height: RideSpacing.section),
@@ -120,12 +162,13 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             EventStatusFeed(eventDetails: eventDetails),
-            if (eventDetails.isParticipating &&
-                event.status == EventStatusState.scheduled)
-              DepartureMaintenance(details: eventDetails),
-            if (eventDetails.isParticipating && multiDay(event)) ...[
+            if (eventDetails.isParticipating && preparation.isNotEmpty) ...[
+              if (scheduled) ...[
+                const SizedBox(height: RideSpacing.section),
+                _sectionLabel(context, 'AVANT LE DÉPART'),
+              ],
               const SizedBox(height: RideSpacing.gap),
-              TripLink(details: eventDetails, onMap: widget.onViewOnMap),
+              RideActions(children: preparation),
               if (finished) const SizedBox(height: RideSpacing.gap),
             ],
             if (finished && eventDetails.isParticipating)
@@ -188,10 +231,6 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               ),
             ],
 
-            if (eventDetails.isParticipating &&
-                (event.status == EventStatusState.now ||
-                    event.status == EventStatusState.scheduled))
-              OfflineLink(event: event.id, details: eventDetails),
             if (finished) ...about,
 
             // ── MÉTÉO ────────────────────────────────────────────

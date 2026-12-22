@@ -63,7 +63,7 @@ class _BottomBarState extends State<BottomBar> {
         final scheme = Theme.of(context).colorScheme;
         final selectedColor = scheme.secondary;
         final unselectedColor = scheme.onPrimaryContainer;
-        const iconSize = 28.0;
+        const iconSize = 24.0;
 
         return SafeArea(
           child: Padding(
@@ -206,12 +206,19 @@ class NavBar extends StatelessWidget {
         : const Duration(milliseconds: 190);
     final iconScale = isSelected ? 1.0 : .92;
 
-    return Container(
-      color: Colors.transparent,
-      height: double.infinity,
+    final c = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: animationDuration,
+      curve: Curves.easeOutCubic,
+      margin: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        color: selectedColor.withValues(alpha: isSelected ? .12 : 0),
+      ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
         children: [
           AnimatedScale(
             scale: iconScale,
@@ -219,24 +226,17 @@ class NavBar extends StatelessWidget {
             curve: Curves.easeOutCubic,
             child: icon,
           ),
-          AnimatedContainer(
-            duration: animationDuration,
-            curve: Curves.easeOutCubic,
-            height: isSelected ? 4 : 0,
-          ),
-          AnimatedContainer(
-            duration: animationDuration,
-            curve: Curves.easeOutCubic,
-            width: isSelected ? 4 : 0,
-            height: isSelected ? 4 : 0,
-            child: AnimatedOpacity(
-              opacity: isSelected ? 1.0 : 0.0,
-              duration: animationDuration,
-              curve: Curves.easeOutCubic,
-              child: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selectedColor,
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                children[index].label,
+                maxLines: 1,
+                style: TextStyle(
+                  height: 1.15,
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? selectedColor : c.onPrimaryContainer,
                 ),
               ),
             ),

@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/user_journey/debrief/ride_summary.dart';
 import 'package:hollybike/user_journey/type/user_journey.dart';
@@ -86,26 +87,27 @@ class PersonalJourney extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (journeys.isNotEmpty) ...[
-            Row(
-              spacing: 8,
+            RideActions(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: open,
-                    icon: const Icon(Icons.two_wheeler_rounded),
-                    label: Text(
-                      meters > 0
-                          ? 'Mon bilan moto · ${rideDistance(meters)}'
-                          : 'Mon bilan moto',
-                      textAlign: TextAlign.center,
-                    ),
+                RideAction(
+                  icon: Icons.two_wheeler_rounded,
+                  label: meters > 0
+                      ? 'Mon bilan moto · ${rideDistance(meters)}'
+                      : 'Mon bilan moto',
+                  detail: const Text(
+                    'Statistiques et comparaison avec le groupe',
                   ),
+                  onTap: open,
                 ),
-                IconButton(
-                  tooltip: 'Mon carnet',
-                  onPressed: () =>
-                      RiderEntry.open(context, owner: caller.userId),
-                  icon: const Icon(Icons.menu_book_rounded),
+                RideAction(
+                  icon: Icons.auto_stories_outlined,
+                  label: 'Mon carnet',
+                  detail: const Text('Revoir le tracé et associer une moto'),
+                  onTap: () => RiderEntry.open(
+                    context,
+                    owner: caller.userId,
+                    fromEvent: details.event.id,
+                  ),
                 ),
               ],
             ),
