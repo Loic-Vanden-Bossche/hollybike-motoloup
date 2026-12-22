@@ -1,3 +1,7 @@
+import { CalendarLink } from "../club/ClubAgenda";
+import { RideSession } from "../club/Live";
+import { Film } from "../club/Film";
+import { Trip } from "../club/Trip";
 import {
 	Camera, Route, Users, Wallet, RefreshCw,
 } from "lucide-preact";
@@ -117,6 +121,7 @@ function EventPage({ id }: { id: string }) {
 						<EventStatus status={data.status}/>
 						<h2 className={"text-2xl font-bold mt-2 break-words"}>{ data.name }</h2>
 					</div>
+					<CalendarLink event={data}/>
 					{ finished && editable && detail.journey_steps.length > 0 &&
 						<Button onClick={reuse} loading={copying}>Réutiliser l’itinéraire</Button> }
 					<Button tone={"secondary"} onClick={doReload}><RefreshCw size={16}/>Actualiser</Button>
@@ -142,11 +147,14 @@ function EventPage({ id }: { id: string }) {
 					</div> :
 					<p>{ summary.status === 0 ? "Chargement…" : "Bilan indisponible. Actualisez pour réessayer." }</p> }
 			</Card>
+			{ detail.callerParticipation && <RideSession detail={detail} onChange={doReload}/> }
+			{ detail.callerParticipation && data.end_date_time && data.start_date_time.toDateString() !== data.end_date_time.toDateString() && <Trip detail={detail}/> }
+			{ finished && detail.callerParticipation && <Film key={`${data.id}-${detail.callerParticipation.isImagesPublic}`} id={data.id}/> }
 			<div className={"grid gap-6 xl:grid-cols-2 items-start"}>
 				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps} participants={stats?.participants ?? detail.previewParticipantsCount} doReload={doReload} onSaved={setData}/>
 				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
-				<EventParticipant refresh={reload} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
-				<EventGallery key={data.id} eventId={data.id} onChange={doReload}/>
+				<EventParticipant sameClub={user?.association.id === data.association.id} joined={!!detail.callerParticipation} refresh={reload} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
+				<EventGallery participation={detail.callerParticipation} key={data.id} eventId={data.id} onChange={doReload}/>
 				{ (detail.expenses || detail.callerParticipation) &&
 					<EventExpense key={data.id} expenses={detail.expenses ?? undefined} eventId={data.id} doReload={doReload} reload={reload}/> }
 			</div>

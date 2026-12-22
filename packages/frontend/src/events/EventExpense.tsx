@@ -1,3 +1,6 @@
+import { download } from "../club/shared";
+import { apiResponseRaw } from "../utils/useApi";
+import { toast } from "react-toastify";
 /*
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
@@ -38,6 +41,15 @@ export function EventExpense(props: EventExpenseProps) {
 		expenses, eventId, doReload,
 	} = props;
 	const statement = useApi<ExpenseStatement>(`/events/${eventId}/expenses/balance`, [props.reload]);
+	const [exporting, wait] = useState(false);
+	async function exportCsv() {
+		wait(true);
+		try {
+			const report = await apiResponseRaw(`/events/${eventId}/expenses/report`);
+			if (!report.ok || !report.headers.get("content-type")?.startsWith("text/csv")) { throw Error(); }
+			download(await report.blob(), `depenses-${eventId}.csv`);
+		} catch { toast.error("Impossible de télécharger le rapport de dépenses."); } finally { wait(false); }
+	}
 	const [display, setDisplay] = useState(false);
 	const [type, setType] = useState<"add" | "edit">("add");
 	const [data, setData] = useState<TExpense>();
@@ -49,8 +61,10 @@ export function EventExpense(props: EventExpenseProps) {
 	}
 	return (
 		<Card className={"grow-[1] overflow-hidden flex flex-col"}>
-			<div className={"flex justify-between items-center mb-4"}>
+			<div className={"flex flex-wrap gap-2 justify-between items-center mb-4"}>
 				<h2 className={"text-xl font-bold tracking-tight"}>Dépenses</h2>
+				{ expenses.length > 0 &&
+					<Button tone="secondary" loading={exporting} onClick={exportCsv}>Exporter CSV</Button> }
 				<Button
 					disabled={!statement.data?.manager}
 					onClick={() => {

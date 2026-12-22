@@ -1,3 +1,4 @@
+import { useUser } from "../user/useUser";
 /*
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
@@ -27,12 +28,17 @@ import { Card } from "../components/Card/Card.tsx";
 
 interface EventParticipantsProps {
 	event: TEvent,
+	joined: boolean,
+	sameClub: boolean,
 	editable: boolean,
 	onChange: () => void,
 	refresh: boolean
 }
 
 export function EventParticipant(props: EventParticipantsProps) {
+	const { user } = useUser();
+	const scheduled = props.event.status === EEventStatus.Scheduled;
+	const manageDraft = props.editable && props.event.status === EEventStatus.Pending;
 	const doReload = () => { props.onChange(); };
 	const [visible, setVisible] = useState(false);
 	const removeParticipant = useCallback((userId: number) => {
@@ -52,8 +58,20 @@ export function EventParticipant(props: EventParticipantsProps) {
 	return (
 		<Card>
 			<h2 className={"text-xl font-bold mb-4"}>Participants</h2>
-			{ props.editable && [EEventStatus.Pending, EEventStatus.Scheduled].includes(props.event.status) && <EventWaitlist key={props.event.id} id={props.event.id} refresh={props.refresh}/> }
-			{ props.editable && <EventGroup id={props.event.id} refresh={props.refresh} onChange={doReload}/> }
+			{ (props.sameClub && scheduled || manageDraft) &&
+				<EventWaitlist
+					owner={user?.id === props.event.owner.id}
+					scheduled={scheduled}
+					onChange={doReload}
+					key={props.event.id}
+					id={props.event.id}
+					refresh={props.refresh}
+				/> }
+			{ props.joined && [
+				EEventStatus.Pending,
+				EEventStatus.Scheduled,
+				EEventStatus.Now,
+			].includes(props.event.status) && <EventGroup id={props.event.id} refresh={props.refresh} onChange={doReload}/> }
 			<List
 				action={props.editable && <Button onClick={() => setVisible(true)}>Ajouter des participants</Button>}
 				if={props.event.id !== -1}

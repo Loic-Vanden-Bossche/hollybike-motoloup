@@ -1,3 +1,4 @@
+import { Debrief } from "../club/Debrief";
 import { useParams } from "react-router-dom";
 import { useApi } from "../utils/useApi.ts";
 import { TUserJourney } from "../types/TUserJourney.ts";
@@ -24,6 +25,7 @@ export function UserJourney() {
 					<div>Vitesse moyenne<strong>{ speed(ride.avg_speed) }</strong><span>Pointe · { speed(ride.max_speed) }</span></div>
 				</div> }
 			<TrackMap file={ride?.file} loading={journey.status === 0}/>
+			{ ride&&<Debrief key={id} id={Number(id)}/> }
 		</div>
 	);
 }
