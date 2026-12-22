@@ -55,6 +55,7 @@ function EventPage({ id }: { id: string }) {
 	const [data, setData] = useState<TEvent>();
 	const [detail, setDetail] = useState<TEventDetail>();
 	const [participantRefresh, setParticipantRefresh] = useState(false);
+	const [closing, setClosing] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const [missing, setMissing] = useState(false);
 	const summary = useApi<TEventSummary>(`${base}/summary`, [reload]);
@@ -68,6 +69,9 @@ function EventPage({ id }: { id: string }) {
 			} else if (event.data && details.data) {
 				setData(event.data);
 				setDetail(details.data);
+				if (event.data.status === EEventStatus.Cancelled || event.data.status === EEventStatus.Finished) {
+					setClosing(false);
+				}
 				// Group access depends on the new status and the caller's participation.
 				setParticipantRefresh(previous => !previous);
 				setFailed(false);
@@ -156,9 +160,9 @@ function EventPage({ id }: { id: string }) {
 			{ detail.callerParticipation && data.end_date_time && data.start_date_time.toDateString() !== data.end_date_time.toDateString() && <Trip detail={detail}/> }
 			{ finished && detail.callerParticipation && <Film key={`${data.id}-${detail.callerParticipation.isImagesPublic}`} id={data.id}/> }
 			<div className={"grid gap-6 xl:grid-cols-2 items-start"}>
-				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps} participants={stats?.participants ?? detail.previewParticipantsCount} doReload={doReload} onSaved={setData}/>
+				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps} participants={stats?.participants ?? detail.previewParticipantsCount} doReload={doReload} onSaved={setData} onClosing={setClosing}/>
 				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
-				<EventParticipant sameClub={user?.association.id === data.association.id} joined={!!detail.callerParticipation} refresh={participantRefresh} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
+				<EventParticipant sameClub={user?.association.id === data.association.id} joined={!closing && !!detail.callerParticipation} refresh={participantRefresh} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
 				<EventGallery participation={detail.callerParticipation} key={data.id} eventId={data.id} onChange={doReload}/>
 				{ (detail.expenses || detail.callerParticipation) &&
 					<EventExpense key={data.id} expenses={detail.expenses ?? undefined} eventId={data.id} doReload={doReload} reload={reload}/> }

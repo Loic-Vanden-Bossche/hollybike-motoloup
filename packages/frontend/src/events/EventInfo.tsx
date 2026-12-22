@@ -27,6 +27,7 @@ interface Props {
 	editable: boolean,
 	organizer: boolean,
 	onSaved: (event: TEvent) => void,
+	onClosing: (closing: boolean) => void,
 	doReload: () => void
 }
 
@@ -41,7 +42,7 @@ function fields(event: TEvent) {
 }
 
 export function EventInfo({
-	event, steps, participants, editable, organizer, onSaved, doReload,
+	event, steps, participants, editable, organizer, onSaved, onClosing, doReload,
 }: Props) {
 	const navigate = useNavigate();
 	const [draft, setDraft] = useState<ReturnType<typeof fields>>();
@@ -159,11 +160,17 @@ export function EventInfo({
 				doReload();
 				return toast.success(publishing ? "Sortie publiée" : "Modifications enregistrées");
 			}
+			// Stop in-flight group reads before the server revokes access.
+			onClosing(true);
 			const res = await api(`${url}/${action}`, { method: "PATCH" });
-			if (res.status !== 200) { return toast.error(res.message ?? "Échec du changement de statut"); }
+			if (res.status !== 200) {
+				onClosing(false);
+				return toast.error(res.message ?? "Échec du changement de statut");
+			}
 			doReload();
 			toast.success(action === "cancel" ? "Sortie annulée" : "Sortie terminée");
 		} catch {
+			onClosing(false);
 			toast.error("Connexion interrompue. Vérifiez le statut de la sortie avant de réessayer.");
 		} finally {
 			setBusy(false);
