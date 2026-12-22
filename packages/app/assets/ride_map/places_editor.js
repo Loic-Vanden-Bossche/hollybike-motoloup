@@ -133,6 +133,9 @@ function createClubPlaces(standalone) {
     const keys = new Set();
     if (loaded && !picking) {
       const scene = $('scene');
+      // Itinerary pins take priority. Nearby suggestions remain in the club list
+      // and become visible on the map when zoomed in far enough.
+      const stops = standalone ? [] : doc.stops.map((stop) => map.project(stop.point));
       for (const group of ClubPlaces.clusters(
         visible,
         (p) => map.project(p),
@@ -140,6 +143,8 @@ function createClubPlaces(standalone) {
         scene.clientHeight,
       )) {
         const { item } = group[0];
+        const point = map.project(item.point);
+        if (stops.some((stop) => point.dist(stop) < 44)) continue;
         const key = group.map((e) => e.item.id).join(',');
         keys.add(key);
         if (markers.has(key) && !changed) continue;

@@ -1,6 +1,7 @@
 // Route proximity stays on the device. Only explicit contributions reach the club.
 const ClubPlaces = (() => {
   const geo = typeof module === 'undefined' ? FuelPlan : require('./fuel_plan.js');
+  const book = typeof module === 'undefined' ? Roadbook : require('./roadbook_plan.js');
   const categories = {
     food: { label: 'Restaurant de groupe', kind: 'food', pause: 60, color: 'orange' },
     parking: { label: 'Parking moto', kind: 'pause', pause: 5, color: 'blue' },
@@ -20,7 +21,7 @@ const ClubPlaces = (() => {
 
   async function load(fetchPage) {
     const pins = [];
-    for (let after = 0; ; ) {
+    for (let after = 0; ;) {
       const page = await fetchPage(after);
       if (!Array.isArray(page)) throw new Error('Liste indisponible.');
       for (const pin of page) {
@@ -57,13 +58,7 @@ const ClubPlaces = (() => {
     if (stops.some((s) => geo.distance(s.point, item.point) < 20)) return null;
     const { kind, pause } = categories[item.category];
     const stop = { name: item.name, point: item.point, kind, pause };
-    let position = stops.length < 2 ? stops.length : stops.length - 1;
-    if (route) {
-      const projection = geo.project(route.track, item.point);
-      const section = route.sections.findIndex((s) => route.track[s.end][2] >= projection?.meters);
-      if (section >= 0) position = section + 1;
-    }
-    return { stop, position };
+    return { stop, position: book.insertion(stops, route, item.point) };
   }
 
   // Group screen neighbours, including pins at the exact same location.

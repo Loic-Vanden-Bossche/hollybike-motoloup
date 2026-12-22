@@ -13,12 +13,12 @@
 }
 :root {
   color-scheme: dark;
-  --base: #09171e;
-  --card: #142832;
+  --base: #0a151c;
+  --card: #13252e;
   --edge: #b9e9ee29;
-  --text: #effaf9;
-  --sub: #adc7ca;
-  --mint: #5ce8c8;
+  --text: #ecf7f6;
+  --sub: #a7bfc3;
+  --mint: #55e1c3;
   --orange: #ffa76e;
   --red: #ff8c9f;
   --blue: #8ebeff;
@@ -28,12 +28,12 @@
 }
 :root.day {
   color-scheme: light;
-  --base: #f3f8f6;
+  --base: #eff5f4;
   --card: #fff;
   --edge: #163e4826;
-  --text: #122f38;
-  --sub: #48636b;
-  --mint: #00755f;
+  --text: #132e36;
+  --sub: #48616a;
+  --mint: #00695f;
   --orange: #a6410a;
   --red: #bb2741;
   --blue: #2468af;
@@ -81,6 +81,7 @@ button:not(.pin, .club-marker):active:enabled {
 }
 button:disabled {
   opacity: 0.42;
+  box-shadow: none;
   cursor: default;
 }
 button:focus-visible,
@@ -109,9 +110,13 @@ small {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-rows: minmax(0, 51fr) minmax(0, 49fr);
+  grid-template-rows: minmax(0, 47fr) minmax(0, 53fr);
 }
 #scene {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 var(--gap) 27px;
   position: relative;
   min-width: 0;
   background: var(--card);
@@ -141,8 +146,6 @@ small {
 }
 header,
 #tools,
-#fly,
-#expand,
 #credits,
 #cinema {
   position: absolute;
@@ -216,15 +219,15 @@ header {
 }
 #fly,
 #expand {
-  bottom: 27px;
-}
-#fly {
-  left: var(--gap);
-  color: var(--mint);
-  padding: 0 17px;
+  position: relative;
+  z-index: 2;
 }
 #expand {
-  right: var(--gap);
+  margin-left: auto;
+}
+#fly {
+  color: var(--mint);
+  padding: 0 17px;
 }
 #credits {
   bottom: 4px;
@@ -250,12 +253,12 @@ header {
 }
 #summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin: 14px 0 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 4px;
   background: linear-gradient(112deg, color-mix(in srgb, var(--mint) 9%, var(--card)), var(--card));
   border: 1px solid var(--edge);
   border-radius: 19px;
-  padding: 13px 0;
+  padding: 11px 0;
   text-align: center;
 }
 #summary > div + div {
@@ -294,13 +297,6 @@ header {
 #bar svg {
   width: 16px;
 }
-#options {
-  background: color-mix(in srgb, var(--mint) 9%, transparent);
-  border: 1px solid var(--edge);
-  min-height: 36px;
-  border-radius: 22px;
-  padding: 0 11px !important;
-}
 #message {
   font-size: 12px;
   color: var(--mint);
@@ -319,7 +315,8 @@ header {
   overscroll-behavior: contain;
   flex: 1;
   min-height: 0;
-  padding: 1px 0 8px;
+  padding: 0 0 12px;
+  scroll-padding: 8px;
   scrollbar-width: thin;
 }
 .step {
@@ -435,26 +432,20 @@ header {
   flex: 1;
 }
 .copper {
-  color: #241508;
-  background: linear-gradient(#ffab72, #ff9452);
+  color: #0a151c;
+  background: linear-gradient(175deg, #ffae79 0%, #ff9456 65%, #f3854c 100%);
+  border-radius: 16px;
+  padding: 9px 14px;
   box-shadow:
-    inset 0 1px 1px #fff8,
-    0 6px 17px #e3763033;
+    inset 0 1px 1px #fff7,
+    inset 0 -2px 3px #80330030,
+    0 5px 16px #f07e3426;
   min-height: 48px;
   font-weight: 740;
 }
 .day .copper {
   color: white;
-  background: linear-gradient(#c35621, #a73c0a);
-}
-.empty {
-  border: 1px dashed var(--edge);
-  width: 100%;
-  min-height: 90px;
-  color: var(--mint);
-  padding: 16px;
-  flex-direction: column;
-  text-align: center;
+  background: linear-gradient(#bd5020, #a23b11);
 }
 dialog {
   background: var(--base);
@@ -463,8 +454,9 @@ dialog {
   width: min(100%, 520px);
   border: 1px solid var(--edge);
   border-radius: 26px 26px 0 0;
+  box-shadow: 0 -12px 42px #04171e33;
   max-height: 93dvh;
-  padding: 18px var(--gap) 22px;
+  padding: 12px var(--gap) 22px;
   overscroll-behavior: contain;
 }
 dialog[open] {
@@ -611,24 +603,7 @@ progress {
     0 0 0 4px #071a22,
     0 0 0 10px #ff985b66;
 }
-@media (min-width: 840px), (orientation: landscape) and (max-height: 570px) {
-  #book {
-    grid-template-columns: 1fr min(43%, 410px);
-    grid-template-rows: 1fr;
-  }
-  #panel {
-    border-left: 1px solid var(--edge);
-    border-top: none;
-  }
-  #bar {
-    gap: 4px;
-  }
-}
 @media (max-height: 700px) {
-  #summary {
-    padding: 7px 0;
-    margin: 6px 0 1px;
-  }
   #summary strong {
     font-size: 15px;
   }
@@ -654,16 +629,6 @@ progress {
   }
 }
 @media (max-width: 365px), (orientation: landscape) and (max-height: 570px) {
-  #bar button {
-    font-size: 11px;
-    padding: 0 3px;
-  }
-  #bar b {
-    font-size: 13px;
-  }
-  #bar svg {
-    display: none;
-  }
   #actions button {
     font-size: 12px;
     padding: 0 9px;
@@ -683,10 +648,6 @@ progress {
   transition: none !important;
 }
 @media (min-height: 701px) and (max-height: 790px) and (orientation: portrait) {
-  #summary {
-    padding: 9px 0;
-    margin: 10px 0 2px;
-  }
   #bar {
     min-height: 44px;
   }
@@ -698,14 +659,13 @@ progress {
     padding: 9px 0;
   }
 }
-@media (max-height: 600px) and (orientation: portrait) {
-  #book:not(.large):not(.flying):not(.picking) {
-    grid-template-rows: minmax(0, 42fr) minmax(0, 58fr);
-  }
-}
 #title small {
   white-space: nowrap;
-  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 9.5px;
 }
 #steps {

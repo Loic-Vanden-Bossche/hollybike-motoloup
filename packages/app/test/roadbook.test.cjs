@@ -137,10 +137,100 @@ test('junctions and loops are re-routed from the actual snapped arrival', async 
 });
 
 test('turn vertices survive shared stops, duplicate points and editing', () => {
-  const legs = [[a, a, [5.89, 45.57], b], [b, [5.91, 45.63], c]].map(shape => ({
-    shape, meters: 12000, seconds: 800, junctions: [{ index: shape.length - 2, road: 'D 5' }],
+  const legs = [
+    [a, a, [5.89, 45.57], b],
+    [b, [5.91, 45.63], c],
+  ].map((shape) => ({
+    shape,
+    meters: 12000,
+    seconds: 800,
+    junctions: [{ index: shape.length - 2, road: 'D 5' }],
   }));
   const saved = book.feature(book.assemble(draft(), legs));
-  assert.deepEqual(saved.properties.roadbook.junctions.map(j => j.index), [1, 3]);
+  assert.deepEqual(
+    saved.properties.roadbook.junctions.map((j) => j.index),
+    [1, 3],
+  );
   assert.deepEqual(book.read(saved).junctions, saved.properties.roadbook.junctions);
+});
+
+test('insertion projects onto the routed leg and retains the destination without a route', async () => {
+  const { stops } = draft();
+  const detour = [5.89, 45.66]; // Closer to the destination than to the first two waypoints.
+  const plan = await book
+    .routing((input) => (input.start === a ? { ...leg(input), shape: [a, detour, b] } : leg(input)))
+    .calculate(draft());
+  assert.equal(book.insertion([], null, a), 0);
+  assert.equal(book.insertion(stops.slice(0, 1), null, b), 1);
+  assert.equal(book.insertion(stops, plan, detour), 1);
+  assert.equal(book.insertion(stops, plan, c), 2);
+  assert.equal(book.insertion(stops, null, a), 2);
+});
+
+test('moving an endpoint or a pause leaves the previous order intact for undo', () => {
+  const { stops } = draft();
+  const moved = book.move(stops, 0, 2);
+  assert.deepEqual(
+    moved.map((s) => s.point),
+    [b, c, a],
+  );
+  assert.deepEqual(
+    stops.map((s) => s.point),
+    [a, b, c],
+  );
+  assert.deepEqual(book.move(moved, 2, 0), stops);
+  assert.equal(book.move(stops, 1, 0)[0].pause, 50);
+});
+
+test('the preview updates all times without replacing a selected route, including overnight', async () => {
+  const original = await book.routing(leg).calculate(draft());
+  const changed = draft();
+  changed.name = 'Sortie du soir';
+  changed.start += 120000;
+  changed.stops[0].pause = 10;
+  changed.stops[1].kind = 'fuel';
+  changed.stops[1].pause = 20;
+  const timed = book.retime(original, changed);
+  assert.equal(timed.line, original.line);
+  assert.equal(timed.track, original.track);
+  assert.equal(timed.sections, original.sections);
+  assert.equal(timed.schedule[1].arrival, Date.parse('2026-12-21T00:07:00Z'));
+  assert.equal(timed.finish, Date.parse('2026-12-21T00:57:00Z'));
+  assert.equal(timed.pauses, 2700);
+  assert.equal(original.doc.stops[1].pause, 50);
+  assert.deepEqual(book.read(book.feature(timed)), timed);
+  assert.deepEqual(await book.routing(leg).calculate(changed), timed);
+});
+
+test('routing changes, moved pins and invalid pauses prevent reusing the old journey', async () => {
+  const original = await book.routing(leg).calculate(draft());
+  const doc = draft();
+  for (const delta of [
+    { profile: 'fast' },
+    { avoidHighways: false },
+    { avoidTolls: false },
+    { stops: doc.stops.slice(1) },
+    { stops: book.move(doc.stops, 1, 2) },
+  ])
+    assert.equal(book.retime(original, { ...doc, ...delta }), null);
+  doc.stops[0].point = [5.899, 45.55];
+  assert.equal(book.retime(original, doc), null);
+  doc.stops[0].point = a;
+  doc.stops[1].pause = 361;
+  assert.equal(book.retime(original, doc), null);
+  assert.equal(book.retime(null, draft()), null);
+});
+
+test('a failed leg is identified for editing and retry uses its successful neighbor', async () => {
+  const calls = [];
+  let fail = true;
+  const engine = book.routing((input) => {
+    calls.push(input.start);
+    if (fail && input.end === c) throw new Error('Indisponible');
+    return leg(input);
+  });
+  await assert.rejects(engine.calculate(draft()), { leg: 1, message: /Tronçon 2/ });
+  fail = false;
+  assert.ok(await engine.calculate(draft()));
+  assert.deepEqual(calls, [a, b, b]);
 });

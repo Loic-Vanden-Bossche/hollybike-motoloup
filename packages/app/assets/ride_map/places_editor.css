@@ -17,12 +17,9 @@
 .picking #clubHint {
   display: none;
 }
-#clubTools,
-#cancelPick {
-  position: absolute;
+#clubTools {
+  position: relative;
   z-index: 2;
-  bottom: 27px;
-  left: calc(var(--gap) + 115px);
   display: flex;
   gap: 10px;
 }
@@ -38,10 +35,9 @@
 #addresses.filtered {
   border-color: var(--mint);
 }
-.places-only #clubTools,
-#cancelPick {
-  inset: auto var(--gap) 27px;
-  margin: auto;
+.places-only #clubTools {
+  width: 100%;
+  margin-inline: auto;
   max-width: 460px;
 }
 .places-only #addresses {
@@ -52,6 +48,11 @@
   border-radius: 24px;
 }
 #cancelPick {
+  position: absolute;
+  z-index: 2;
+  inset: auto var(--gap) 27px;
+  margin: auto;
+  max-width: 460px;
   color: var(--mint);
 }
 .places-only #expand,
@@ -228,15 +229,7 @@ button.club-marker {
     display: none;
   }
 }
-@media (max-height: 600px) and (orientation: portrait) {
-  #book.with-club:not(.large):not(.flying):not(.picking) {
-    grid-template-rows: minmax(0, 49fr) minmax(0, 51fr);
-  }
-}
 @media (max-width: 365px) {
-  #clubTools {
-    left: calc(var(--gap) + 100px);
-  }
   #fly {
     padding: 0 10px;
   }

@@ -1,6 +1,15 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const paths = {
+  route:
+    'M6 9a3 3 0 1 1 0-6 3 3 0 1 1 0 6ZM6 9v7a3 3 0 1 0 6 0V8a3 3 0 1 1 6 0v7m0 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z',
+  sort: 'M3 8l4-4 4 4M7 4v16m6-4 4 4 4-4M17 20V4',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20Zm0-16v6l4 2',
+  map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15',
+  up: 'M5 15l7-7 7 7',
+  down: 'M5 9l7 7 7-7',
+  handle: 'M6 6h12M6 12h12M6 18h12',
+  edit: 'M4 20l5-1L21 7l-4-4L5 15ZM14 6l4 4',
   back: 'M20 12H4 M11 5l-7 7 7 7',
   close: 'M6 6l12 12M6 18 18 6',
   search: 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6',
@@ -76,7 +85,9 @@ let doc,
   version = 0,
   toastTimer,
   working = false;
-let club = null;
+let club = null,
+  draftState = 'idle',
+  exiting = false;
 let flight = null,
   saveQueue = Promise.resolve(),
   previousFit = true;
@@ -94,18 +105,33 @@ function message(text, error = false) {
   $('message').textContent = text || '';
   $('message').disabled = !error;
   $('message').classList.toggle('error', error);
+  $('book').classList.toggle('unroutable', error);
+}
+function draftStatus(state) {
+  draftState = state;
+  $('title').dataset.draft = state;
+  const label = {
+    saving: 'Enregistrement…',
+    saved: 'Brouillon enregistré',
+    failed: 'Brouillon non enregistré',
+  }[state];
+  if (label) $('title').title = label;
 }
 function persist() {
-  const data = clone(doc);
-  saveQueue = saveQueue
-    .then(() => action('draft', data))
+  const snapshot = clone(doc);
+  draftStatus('saving');
+  const write = saveQueue
+    .then(() => action('draft', snapshot))
+    .catch(() => false)
     .then((ok) => {
+      if (saveQueue !== write) return;
+      draftStatus(ok ? 'saved' : 'failed');
       if (!ok) toast('Brouillon non enregistré sur cet appareil.');
-    })
-    .catch(() => toast('Brouillon non enregistré sur cet appareil.'));
+    });
+  saveQueue = write;
 }
 function apply(next, remember = true, fitRoute = true, selected = null) {
-  if (viewer || working || flight || !Roadbook.valid(next)) return;
+  if (viewer || working || flight || exiting || !Roadbook.valid(next)) return;
   if (remember) {
     undoStack.push(doc);
     if (undoStack.length > 40) undoStack.shift();
@@ -119,6 +145,14 @@ function calculate(fitRoute = true, selected = null) {
   const id = ++version;
   clearTimeout(delay);
   engine.invalidate();
+  const timed = !selected && Roadbook.retime(plan, doc);
+  if (timed) {
+    plan = timed;
+    message(null);
+    render();
+    if (loaded) markers();
+    return;
+  }
   if (selected && selected.doc === doc) {
     // Use the exact route that was compared, even if the router is now offline.
     plan = selected;
@@ -148,15 +182,24 @@ function calculate(fitRoute = true, selected = null) {
       paint(true);
       if (previousFit) fit();
     } catch (error) {
-      if (id === version) message(error.message + ' · Réessayer', true);
+      if (id !== version) return;
+      message(error.message + ' · Réessayer', true);
+      if (Number.isInteger(error.leg)) {
+        const row = $('steps').children[error.leg + 1];
+        row?.classList.add('invalid');
+        row?.scrollIntoView({ block: 'nearest' });
+      }
     }
   }, 220);
 }
 function buttons() {
   $('undo').disabled = working || !undoStack.length;
   $('redo').disabled = working || !redoStack.length;
-  $('loop').hidden =
-    doc.stops.length < 2 || FuelPlan.distance(doc.stops[0].point, doc.stops.at(-1).point) < 20;
+  $('order').disabled = working;
+  $('add').disabled = working || doc.stops.length >= Roadbook.limits.stops;
+  $('options').disabled = working;
+  $('search').disabled = $('add').disabled;
+  $('actions').setAttribute('aria-busy', String(working));
   $('fly').disabled = !plan || !loaded || working;
   $('export').disabled = !plan || working;
   $('save').disabled = !plan || working;
@@ -172,61 +215,43 @@ function arrival(t, startTime = doc.start) {
 }
 function render() {
   buttons();
-  $('title').firstElementChild.textContent =
-    'ROADBOOK · ' +
-    new Date(doc.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }).toUpperCase();
+  const first = doc.stops.length < 2;
+  $('book').classList.toggle('starting', first);
+  if (first) setListMode(false);
+  $('title').firstElementChild.textContent = [
+    new Date(doc.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
+    time(doc.start),
+    Roadbook.profiles[doc.profile],
+  ].join(' · ');
   $('title').lastElementChild.textContent = doc.name;
   $('kms').textContent = plan ? km(plan.meters) : '—';
   $('duration').textContent = plan ? duration(plan.driving + plan.pauses) : '—';
   $('arrival').textContent = plan ? arrival(plan.finish) : '—';
   $('count').textContent = doc.stops.length + ' point' + (doc.stops.length === 1 ? '' : 's');
-  $('options').lastElementChild.textContent = Roadbook.profiles[doc.profile];
   const list = $('steps');
+  const top = list.scrollTop;
   list.replaceChildren();
-  if (doc.stops.length === 1 && !viewer)
-    list.append(el('p', 'note', 'Touchez la carte ou recherchez votre arrivée.'));
-  if (!doc.stops.length) {
-    const add = el('button', 'empty', 'Choisir le départ');
-    add.prepend(icon('via'));
-    add.append(el('small', '', 'Touchez la carte ou recherchez une adresse'));
-    add.onclick = search;
-    if (!viewer) list.append(loopButton());
-    list.append(add);
+  if (first) {
+    welcome(list);
+    return;
   }
   doc.stops.forEach((s, i) => {
-    const row = el('button', 'step');
-    row.style.setProperty('--accent', accent(s, i));
-    const badge = el('span', 'badge'),
-      last = i && i === doc.stops.length - 1;
-    badge.append(icon(s.kind === 'via' && (last || !i) ? 'flag' : s.kind));
-    const label = el('span', 'name');
-    const info = [!i ? 'Départ' : last ? 'Arrivée' : Roadbook.kinds[s.kind]];
-    if ((!i || last) && s.kind !== 'via') info.push(Roadbook.kinds[s.kind]);
-    if (i && plan) info.push(km(plan.schedule[i].meters));
-    if (s.pause) info.push('+' + s.pause + ' min');
-    label.append(el('b', '', s.name), el('small', '', info.join(' · ')));
-    row.append(
-      badge,
-      label,
-      el('time', '', !i ? time(doc.start) : plan ? arrival(plan.schedule[i].arrival) : '—'),
-      icon('next'),
-    );
+    const row = stepRow(s, i);
     row.onclick = () => select(i);
     list.append(row);
   });
-  if (doc.stops.length && !viewer) {
-    const add = el('button', 'soft', 'Ajouter un point');
-    add.prepend(icon('plus'));
-    add.style.width = '100%';
-    add.style.marginTop = '16px';
-    add.onclick = search;
-    list.append(add);
+  if (!viewer && !isLoop() && doc.stops.length < Roadbook.limits.stops) {
+    const loop = button('Retour au départ', closeLoop, 'link');
+    loop.prepend(icon('loop'));
+    list.append(loop);
   }
   if (plan) {
     const note = el(
       'p',
       'note',
-      duration(plan.driving) + ' de route · ' + Math.round(plan.pauses / 60) + ' min de pause',
+      duration(plan.driving) +
+        ' de route' +
+        (plan.pauses ? ' · ' + duration(plan.pauses) + ' de pause' : ' · Sans pause'),
     );
     note.style.marginTop = '10px';
     list.append(note);
@@ -245,6 +270,25 @@ function render() {
         ),
       );
   }
+  list.scrollTop = top;
+}
+function stepRow(s, i) {
+  const row = el('button', 'step');
+  row.style.setProperty('--accent', accent(s, i));
+  const badge = el('span', 'badge'),
+    last = i && i === doc.stops.length - 1;
+  badge.append(icon(s.kind === 'via' && (last || !i) ? 'flag' : s.kind));
+  const label = el('span', 'name');
+  const info = [!i ? 'Départ' : last ? 'Arrivée' : Roadbook.kinds[s.kind]];
+  if ((!i || last) && s.kind !== 'via') info.push(Roadbook.kinds[s.kind]);
+  if (i && plan) info.push(km(plan.schedule[i].meters));
+  if (s.pause) info.push(duration(s.pause * 60).replaceAll(' ', ' '));
+  label.append(el('b', '', s.name), el('small', '', info.join(' · ')));
+  const clock = el('time', '', !i ? time(doc.start) : plan ? arrival(plan.schedule[i].arrival) : '—');
+  if (s.pause && plan)
+    clock.append(el('small', '', (last ? 'Fin ' : 'Reprise ') + arrival(plan.schedule[i].departure)));
+  row.append(badge, label, clock, icon('next'));
+  return row;
 }
 function markerButton(s, i) {
   const pin = el('button', 'pin');
@@ -255,6 +299,7 @@ function markerButton(s, i) {
   else if (i && i === doc.stops.length - 1) disc.append(icon('flag'));
   else disc.textContent = i + 1;
   pin.append(disc);
+  pin.type = 'button';
   return pin;
 }
 function markers() {
@@ -270,7 +315,7 @@ function markers() {
     });
     pin.on('dragend', () => {
       dragged = performance.now();
-      if (working) {
+      if (working || flight || $('sheet').open) {
         pin.setLngLat(s.point);
         return;
       }
@@ -284,10 +329,80 @@ function markers() {
     });
     element.onclick = (e) => {
       e.stopPropagation();
-      if (performance.now() - dragged > 300) select(i);
+      if (performance.now() - dragged > 300) openPin(i);
     };
     return pin;
   });
+  groupPins();
+}
+// Group by distance on the screen, including the two ends of a loop.
+// Do this only when the camera settles, never on every animation frame.
+let pinGroups = [];
+function groupPins() {
+  if (!loaded || flight || !pins.length || pins.length !== doc.stops.length) return;
+  pinGroups = [];
+  const centers = [];
+  pins.forEach((pin, i) => {
+    const pixel = map.project(pin.getLngLat());
+    const near = centers.find((c) => pixel.dist(c.pixel) < 44);
+    if (near) {
+      pinGroups[near.index].push(i);
+      return;
+    }
+    centers.push({ pixel, index: i });
+    pinGroups[i] = [i];
+  });
+  pins.forEach((pin, i) => {
+    const group = pinGroups[i];
+    const node = pin.getElement();
+    node.hidden = !group;
+    if (!group) return;
+    const many = group.length > 1;
+    if (node.classList.contains('grouped') === many && (!many || node.dataset.size === String(group.length)))
+      return;
+    node.classList.toggle('grouped', many);
+    pin.setDraggable(!many && !viewer);
+    if (many) {
+      node.dataset.size = group.length;
+      node.setAttribute('aria-label', group.length + ' points proches');
+      const badge = el('span');
+      badge.append(icon('via'), String(group.length));
+      node.replaceChildren(badge);
+    } else {
+      const single = markerButton(doc.stops[i], i);
+      node.setAttribute('aria-label', single.getAttribute('aria-label'));
+      node.replaceChildren(single.firstElementChild);
+    }
+  });
+}
+function openPin(i) {
+  if (working || flight) return;
+  const group = pinGroups[i];
+  if (!group || group.length === 1) return select(i);
+  const form = sheet('Points proches');
+  form.className = 'near-points';
+  for (const index of group) {
+    const row = stepRow(doc.stops[index], index);
+    row.type = 'button';
+    row.onclick = () => {
+      if (viewer) $('sheet').close();
+      select(index);
+    };
+    form.append(row);
+  }
+  if (group.some((index) => FuelPlan.distance(doc.stops[i].point, doc.stops[index].point) >= 20)) {
+    form.append(
+      routeButton('Voir de plus près', 'expand', () => {
+        $('sheet').close();
+        const bounds = group.reduce((b, j) => b.extend(doc.stops[j].point), new maplibregl.LngLatBounds());
+        map.fitBounds(bounds, {
+          padding: Math.min(90, $('scene').clientHeight / 3),
+          maxZoom: 17,
+          duration: animate(520),
+        });
+      }),
+    );
+  }
 }
 function fit() {
   if (!loaded || !doc.stops.length || flight) return;
@@ -298,11 +413,12 @@ function fit() {
   const points = plan ? plan.line : doc.stops.map((s) => s.point);
   const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds());
   const h = $('scene').clientHeight;
-  const compact = club && matchMedia('(max-height: 700px)').matches;
+  if (h < 100) return;
+  const compact = matchMedia('(max-height: 700px)').matches;
   map.fitBounds(bounds, {
     padding: {
-      top: compact ? Math.min(134, h * 0.45) : Math.min(96, h * 0.28),
-      bottom: club ? Math.min(94, h * 0.32) : Math.min(69, h * 0.2),
+      top: compact ? Math.min(134, h * 0.44) : Math.min(100, h * 0.3),
+      bottom: Math.min(100, h * 0.36),
       left: 36,
       right: compact ? 36 : 72,
     },
@@ -349,13 +465,15 @@ function createMap() {
   };
   try {
     const style = rideStyle(day, []);
+    // Keep landmarks visible at the initial country-wide zoom.
+    style.layers.find((layer) => layer.id === 'cities').minzoom = 3;
     style.sources.route.lineMetrics = true;
     style.layers.find((l) => l.id === 'path').paint['line-color'] = day ? '#008168' : '#5cf5cd';
     map = new maplibregl.Map({
       container: 'map',
       style,
       center: doc.stops[0]?.point || [2.45, 46.6],
-      zoom: doc.stops.length ? 10 : 4.7,
+      zoom: doc.stops.length ? 10 : 4.48,
       dragRotate: false,
       attributionControl: false,
       pixelRatio: Math.min(devicePixelRatio, 2),
@@ -371,11 +489,18 @@ function createMap() {
       fit();
       club?.ready();
     });
-    map.on('moveend', () => club?.render());
+    map.on('moveend', () => {
+      groupPins();
+      club?.render();
+    });
     map.on('click', (e) => {
       if (!loaded || viewer || working || flight || $('sheet').open) return;
       if (e.originalEvent.target.closest('.pin, .club-marker')) return;
-      const point = e.lngLat.wrap().toArray().map((v) => +v.toFixed(6));
+      const point = e.lngLat
+        .wrap()
+        .toArray()
+        .map((v) => +v.toFixed(6));
+      if (pickForEditor(point)) return;
       if (!club?.pick(point)) pointEditor({ point });
     });
     map.on('webglcontextlost', () => {
@@ -390,7 +515,7 @@ function createMap() {
     });
     new ResizeObserver(() => {
       map.resize();
-      if (!flight) fit();
+      if (!flight && !pickingStop && !isListMode()) fit();
     }).observe($('scene'));
     setTimeout(() => {
       if (!loaded) fallback();
@@ -401,6 +526,8 @@ function createMap() {
 }
 
 function sheet(title) {
+  cancelLookup();
+  $('form').className = '';
   $('heading').textContent = title;
   $('form').replaceChildren();
   $('form').onsubmit = (e) => e.preventDefault();
@@ -457,14 +584,22 @@ function choices(parent, options, initial, choose) {
   parent.append(box);
 }
 function accept(next, fitRoute = true) {
-  if (!Roadbook.valid(next)) return;
+  if (!Roadbook.valid(next)) {
+    $('form').querySelector('.validation')?.remove();
+    const issue = el('p', 'issue validation', 'Vérifiez les noms, la date et la durée des pauses.');
+    issue.setAttribute('role', 'alert');
+    $('form').append(issue);
+    issue.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   $('sheet').close();
   apply(next, true, fitRoute);
 }
 function select(i) {
   if (working || flight) return;
   const s = doc.stops[i];
-  if (loaded) map.easeTo({ center: s.point, zoom: Math.max(map.getZoom(), 12), duration: animate(520) });
+  if (viewer && loaded && !isListMode())
+    map.easeTo({ center: s.point, zoom: Math.max(map.getZoom(), 12), duration: animate(520) });
   if (viewer) {
     toast(
       s.name +
@@ -474,89 +609,10 @@ function select(i) {
     );
   } else pointEditor(s, i);
 }
-function pointEditor(stop, index = -1, insertAt = null) {
-  const adding = index < 0;
-  if (adding && doc.stops.length >= Roadbook.limits.stops) {
-    toast('24 points maximum par étape');
-    return;
-  }
-  const next = clone(doc);
-  const form = sheet(adding ? 'Nouveau point' : 'Point ' + (index + 1));
-  const suggested = !doc.stops.length ? 'Départ' : 'Passage ' + (doc.stops.length + 1);
-  const label = input(form, 'Nom du lieu', stop.name || suggested);
-  let kind = stop.kind || 'via';
-  const minutes = { via: 0, pause: 15, food: 60, view: 10, fuel: 10 };
-  let point = stop.point;
-  const station = button('Choisir une station sur la carte', async () => {
-    station.disabled = true;
-    try {
-      // Only a confirmed selection changes this draft. The route and detour
-      // are recalculated by the normal editor when the point is accepted.
-      const path = plan?.track || [[...point, 0]];
-      const result = await action('station', path);
-      if (!result || !station.isConnected || !$('sheet').open) return;
-      point = result.point;
-      label.value = result.name;
-      station.textContent = 'Changer de station';
-    } finally {
-      station.disabled = false;
-    }
-  });
-  station.hidden = kind !== 'fuel';
-  choices(form, Roadbook.kinds, kind, (k) => {
-    station.hidden = k !== 'fuel';
-    if (label.value === suggested || label.value === Roadbook.kinds[kind]) label.value = Roadbook.kinds[k];
-    if (+pause.value === minutes[kind]) pause.value = minutes[k];
-    kind = k;
-  });
-  form.append(station);
-  const row = el('div', 'row');
-  form.append(row);
-  const pause = input(row, 'Pause en minutes', stop.pause ?? 0, 'number');
-  pause.min = 0;
-  pause.max = 360;
-  pause.step = 1;
-  const wrap = el('label', '', 'Position');
-  const place = el('select');
-  const count = next.stops.length + Number(adding);
-  for (let i = 0; i < count; i++)
-    place.add(new Option(i === 0 ? '1 · Départ' : i === count - 1 ? i + 1 + ' · Arrivée' : String(i + 1), i));
-  place.value = adding ? (insertAt ?? count - 1) : index;
-  wrap.append(place);
-  row.append(wrap);
-  form.append(el('p', 'note', 'Pour déplacer le repère, faites-le glisser sur la carte.'));
-  submit(adding ? 'Ajouter le point' : 'Enregistrer', () => {
-    if (!label.value.trim()) {
-      label.focus();
-      return;
-    }
-    if (!adding) next.stops.splice(index, 1);
-    next.stops.splice(+place.value, 0, {
-      name: label.value.trim(),
-      point,
-      kind,
-      pause: +pause.value,
-    });
-    accept(next);
-    if (adding && +place.value === count - 1) $('steps').scrollTop = $('steps').scrollHeight;
-  });
-  if (!adding)
-    form.append(
-      button(
-        'Supprimer ce point',
-        () => {
-          next.stops.splice(index, 1);
-          accept(next);
-        },
-        'danger',
-      ),
-    );
-}
 function settings() {
   if (working || viewer) return;
   const next = clone(doc);
   const form = sheet('Mon roadbook');
-  form.append(loopButton());
   const name = input(form, 'Nom du parcours', doc.name);
   const dt = new Date(doc.start);
   const start = input(
@@ -567,6 +623,7 @@ function settings() {
   );
   start.min = '1970-01-02T00:00';
   start.max = '2099-12-30T23:59';
+  form.append(el('b', 'caption', 'Type de route'));
   const note = el('p', 'note');
   const explain = (p) => {
     next.profile = p;
@@ -601,7 +658,8 @@ function settings() {
       avoidTolls: tolls.checked,
     });
   });
-  if (doc.stops.length)
+  if (doc.stops.length) {
+    form.append(loopButton());
     form.append(
       button(
         'Nouveau parcours',
@@ -619,58 +677,7 @@ function settings() {
         'danger',
       ),
     );
-}
-function search(onPick) {
-  if (viewer || working) return;
-  const form = sheet('Trouver un lieu');
-  const query = input(form, 'Ville, adresse ou lieu-dit', '', 'search');
-  query.placeholder = 'Ex. Col du Granier';
-  query.minLength = 3;
-  const results = el('div');
-  results.id = 'results';
-  let request = 0;
-  submit('Rechercher', async () => {
-    const id = ++request;
-    results.textContent = 'Recherche en cours…';
-    try {
-      const url = new URL('https://data.geopf.fr/geocodage/search');
-      url.search = new URLSearchParams({ q: query.value.trim(), index: 'address,poi', limit: 6 });
-      const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(9000) });
-      if (!response.ok) throw new Error();
-      const data = await response.json();
-      if (id !== request) return;
-      results.replaceChildren();
-      for (const f of data.features) {
-        const p = f.properties;
-        const name = String(p.label || p.toponym || p.name || '')
-          .trim()
-          .slice(0, 80);
-        if (!name || f.geometry?.type !== 'Point') continue;
-        const point = f.geometry.coordinates.slice(0, 2);
-        const info = [name, p.label ? null : p.postcode].filter(Boolean).join(' · ');
-        const pick = button(
-          info,
-          () => {
-            if (loaded) map.easeTo({ center: point, zoom: 13, duration: animate(500) });
-            if (typeof onPick === 'function') onPick({ name, point });
-            else pointEditor({ name, point });
-          },
-          '',
-        );
-        pick.prepend(icon('via'));
-        results.append(pick);
-      }
-      if (!results.children.length) results.textContent = 'Aucun résultat. Précisez la commune.';
-    } catch {
-      if (id === request)
-        results.textContent = 'Recherche indisponible. Touchez la carte pour placer le point.';
-    }
-  });
-  form.append(
-    results,
-    el('p', 'note', 'Recherche Géoplateforme IGN · Vous pouvez aussi toucher directement la carte.'),
-  );
-  query.focus();
+  }
 }
 function economy() {
   if (reduced || navigator.deviceMemory < 4 || navigator.hardwareConcurrency <= 4) return true;
@@ -785,13 +792,46 @@ function backInRoadbook() {
     stopFlight();
     return true;
   }
-  if (club?.cancel()) return true;
+  if (pickForEditor(null) || club?.cancel()) return true;
+  if (isListMode()) {
+    setListMode(false);
+    return true;
+  }
   if (club?.standalone) return false;
   if ($('book').classList.contains('large')) {
     $('expand').click();
     return true;
   }
-  return working;
+  if (working || exiting) return true;
+  if (draftState === 'saving' || draftState === 'failed') {
+    exitEditor();
+    return true;
+  }
+  return false;
+}
+async function exitEditor() {
+  if (exiting) return;
+  exiting = true;
+  await saveQueue;
+  exiting = false;
+  if (draftState === 'failed') {
+    const warning = sheet('Brouillon non enregistré');
+    warning.append(
+      el('p', 'note', 'Les dernières modifications risquent d’être perdues si vous quittez maintenant.'),
+      button(
+        'Réessayer',
+        () => {
+          $('sheet').close();
+          persist();
+        },
+        'copper',
+      ),
+      button('Continuer à modifier', () => $('sheet').close()),
+      button('Quitter sans enregistrer', () => action('back'), 'danger'),
+    );
+    return;
+  }
+  action('back');
 }
 async function publish(type) {
   if (!plan || working || flight) return;
@@ -839,12 +879,10 @@ function openRoadbook(options) {
   document.documentElement.classList.toggle('reduced', reduced);
   $('book').classList.toggle('viewer', viewer);
   $('dismiss').onclick = () => $('sheet').close();
-  $('back').onclick = async () => {
-    if (!backInRoadbook()) {
-      await saveQueue;
-      action('back');
-    }
+  $('back').onclick = () => {
+    if (!backInRoadbook()) exitEditor();
   };
+  initEditor(options);
   $('fit').onclick = fit;
   $('fly').onclick = fly;
   $('stopFly').onclick = stopFlight;
@@ -861,44 +899,12 @@ function openRoadbook(options) {
     undoStack.push(doc);
     apply(redoStack.pop(), false);
   };
-  $('loop').onclick = () => {
-    if (doc.stops.length >= Roadbook.limits.stops) {
-      toast('24 points maximum par étape');
-      return;
-    }
-    const next = clone(doc);
-    next.stops.push({
-      name: 'Retour · ' + doc.stops[0].name.slice(0, 68),
-      kind: 'via',
-      pause: 0,
-      point: doc.stops[0].point,
-    });
-    accept(next);
-  };
   $('options').onclick = settings;
   $('title').onclick = viewer ? fit : settings;
-  $('search').onclick = search;
+  $('search').onclick = () => search();
   $('export').onclick = () => publish('export');
-  if (options.library) $('save').textContent = 'Enregistrer';
-  $('save').onclick = () => {
-    const confirm = sheet(options.library ? 'Enregistrer dans la bibliothèque ?' : 'Ajouter à la sortie ?');
-    confirm.append(
-      el('p', 'note', doc.name + ' · ' + km(plan.meters) + ' · ' + doc.stops.length + ' points'),
-      el(
-        'p',
-        'note',
-        options.library
-          ? 'Les membres de votre club pourront réutiliser ce parcours.'
-          : options.library === false
-            ? 'Le tracé et les horaires seront visibles dans une nouvelle étape.'
-            : 'Le tracé et les horaires seront visibles dans une nouvelle étape. Le brouillon restera disponible sur ce téléphone.',
-      ),
-    );
-    submit(options.library ? 'Enregistrer' : 'Ajouter cette étape', () => {
-      $('sheet').close();
-      publish('save');
-    });
-  };
+  if (options.library) $('save').replaceChildren(icon('check'), 'Enregistrer');
+  $('save').onclick = () => review(options.library);
   $('message').onclick = () => calculate();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopFlight();

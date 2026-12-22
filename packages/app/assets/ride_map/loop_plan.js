@@ -33,7 +33,7 @@ const LoopPlan = (() => {
     const found = [];
     for (const f of result.features || []) {
       const p = f.properties;
-      const name = clean(p?.label || p?.toponym),
+      const name = clean(p?.label || p?.toponym || p?.name),
         point = position(f);
       if (!name || !point || found.some((s) => s.name === name && geo.distance(s.point, point) < 700))
         continue;

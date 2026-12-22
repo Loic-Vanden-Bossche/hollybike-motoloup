@@ -14,12 +14,13 @@
     <script src="maplibre-gl.js"></script>
     <script src="cartography.js"></script>
     <script src="fuel_plan.js"></script>
-    <script src="club_places.js"></script>
     <script src="roadbook_plan.js"></script>
+    <script src="club_places.js"></script>
     <script src="weather_plan.js"></script>
     <script src="loop_plan.js"></script>
     <link rel="stylesheet" href="loop_editor.css" />
     <link rel="stylesheet" href="places_editor.css" />
+    <link rel="stylesheet" href="roadbook_editor.css" />
   </head>
   <body>
     <main id="book">
@@ -31,6 +32,12 @@
         <header>
           <button id="back" class="round" data-icon="back" aria-label="Retour"></button>
           <button id="title"><small>ROADBOOK</small><span></span></button>
+          <button
+            id="options"
+            class="round edit"
+            data-icon="settings"
+            aria-label="Réglages du parcours"
+          ></button>
           <button id="search" class="round edit" data-icon="search" aria-label="Chercher un lieu"></button>
         </header>
         <div id="tools">
@@ -44,6 +51,7 @@
           <button id="addresses" class="pill" aria-label="Bonnes adresses du club"></button>
           <button id="newPlace" class="copper" data-icon="plus" hidden>Ajouter</button>
         </div>
+        <button id="pickStop" class="pill" hidden>Touchez la carte · Annuler</button>
         <button id="cancelPick" class="pill" hidden>Touchez la carte · Annuler</button>
         <button id="expand" class="round" data-icon="expand" aria-label="Agrandir la carte"></button>
         <div id="credits">
@@ -58,17 +66,42 @@
         </div>
       </section>
       <section id="panel" aria-label="Itinéraire et horaires">
+        <button
+          id="itineraryToggle"
+          aria-label="Agrandir l’itinéraire"
+          aria-expanded="false"
+          aria-controls="steps"
+          data-icon="up"
+        >
+          <span>Afficher la carte</span>
+        </button>
         <div id="summary">
-          <div><small>Distance</small><strong id="kms">—</strong></div>
-          <div><small>Avec pauses</small><strong id="duration">—</strong></div>
-          <div><small>Fin prévue</small><strong id="arrival">—</strong></div>
+          <div><small data-icon="route">Distance</small><strong id="kms">—</strong></div>
+          <div><small data-icon="clock">Avec pauses</small><strong id="duration">—</strong></div>
+          <div><small data-icon="flag">Fin prévue</small><strong id="arrival">—</strong></div>
         </div>
         <div id="bar">
           <b id="count"></b>
-          <button id="loop" class="edit" data-icon="loop">Boucle</button>
-          <button id="options" class="edit" data-icon="settings"><span></span></button>
+          <button id="order" class="edit" data-icon="sort">Organiser</button>
+          <button id="add" class="edit" data-icon="plus">Ajouter</button>
         </div>
         <button id="message" aria-live="polite" hidden></button>
+        <template id="landscape">
+          <svg class="hills" viewBox="0 0 160 102" aria-hidden="true">
+            <circle cx="105" cy="33" r="20" fill="var(--orange)" opacity=".95" />
+            <path d="M0 74L40 40L68 62L91 42L107 52L140 19L160 32V102H0Z" fill="currentColor" opacity=".3" />
+            <path d="M17 81L64 32L81 53L96 44L141 83H17Z" fill="currentColor" opacity=".48" />
+            <path d="M43 54L64 32L78 49L65 42L60 49L57 45Z" fill="var(--text)" opacity=".83" />
+            <path d="M0 61Q60 89 106 60Q143 38 160 54V102H0Z" fill="var(--card)" />
+            <path d="M0 80Q50 68 108 77L160 58V102H0Z" fill="currentColor" opacity=".22" />
+            <path
+              class="road"
+              pathLength="1"
+              d="M24 101C57 77 134 99 112 83C98 73 43 82 66 71C78 66 127 66 128 53"
+            />
+            <circle cx="128" cy="53" r="4" fill="var(--orange)" />
+          </svg>
+        </template>
         <div id="steps"></div>
         <div id="actions">
           <button id="export" data-icon="download" disabled>GPX</button>
@@ -76,7 +109,7 @@
         </div>
       </section>
     </main>
-    <dialog id="sheet">
+    <dialog id="sheet" aria-labelledby="heading">
       <div class="heading">
         <h2 id="heading"></h2>
         <button class="round" id="dismiss" data-icon="close" aria-label="Fermer"></button>
@@ -85,6 +118,7 @@
     </dialog>
     <div id="toast" role="status" hidden></div>
     <script src="roadbook.js"></script>
+    <script src="roadbook_editor.js"></script>
     <script src="loop_editor.js"></script>
     <script src="places_editor.js"></script>
   </body>

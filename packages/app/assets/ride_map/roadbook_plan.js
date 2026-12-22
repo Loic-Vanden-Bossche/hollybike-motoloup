@@ -31,6 +31,65 @@ const Roadbook = (() => {
         s.pause >= 0 &&
         s.pause <= 360,
     );
+  // Keep the intended destination when adding a stop, even while a leg
+  // is recalculating. The editor always lets the rider override the position.
+  function insertion(stops, plan, point) {
+    if (stops.length < 2) return stops.length;
+    if (plan && point) {
+      const match = geo.project(plan.track, point);
+      const index = plan.sections.findIndex((s) => plan.track[s.end][2] >= match?.meters);
+      if (index >= 0) return index + 1;
+    }
+    return stops.length - 1;
+  }
+
+  function move(stops, from, to) {
+    const next = stops.slice();
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next;
+  }
+
+  function legProblem(a, b) {
+    const length = geo.distance(a, b);
+    if (length < 20) return 'Écartez les points de 20 m au minimum';
+    if (length > 150000) return 'Ajoutez un passage intermédiaire tous les 150 km';
+    return null;
+  }
+
+  // A rename or a change of schedule must not discard an already selected
+  // geometry (including snapped junctions and generated alternatives).
+  function retime(plan, doc) {
+    if (!plan || !valid(doc)) return null;
+    const before = plan.doc;
+    if (
+      before.profile !== doc.profile ||
+      before.avoidHighways !== doc.avoidHighways ||
+      before.avoidTolls !== doc.avoidTolls ||
+      before.stops.length !== doc.stops.length ||
+      before.stops.some((s, i) => s.point.some((v, j) => v !== doc.stops[i].point[j]))
+    )
+      return null;
+    return { ...plan, doc, ...timing(doc, plan.sections) };
+  }
+  function timing(doc, sections) {
+    let finish = doc.start,
+      pauses = 0,
+      meters = 0,
+      driving = 0;
+    const schedule = doc.stops.map((stop, i) => {
+      const row = { arrival: finish, departure: finish + stop.pause * 60000, meters };
+      pauses += stop.pause * 60;
+      const section = sections[i];
+      finish = row.departure;
+      if (section) {
+        finish += section.seconds * 1000;
+        driving += section.seconds;
+        meters += section.meters;
+      }
+      return row;
+    });
+    return { schedule, finish, pauses, meters, driving };
+  }
   function payload(doc, i) {
     return {
       start: doc.stops[i].point,
@@ -95,14 +154,13 @@ const Roadbook = (() => {
             const i = cursor++,
               input = payload(d, i);
             try {
-              const length = geo.distance(input.start, input.end);
-              if (length < 20) throw new Error('Écartez les points de 20 m au minimum');
-              if (length > 150000) throw new Error('Ajoutez un passage intermédiaire tous les 150 km');
+              const reason = legProblem(input.start, input.end);
+              if (reason) throw new Error(reason);
               legs[i] = await leg(input);
             } catch (error) {
               if (id !== version) return;
               failed = true;
-              throw new Error('Tronçon ' + (i + 1) + ' · ' + error.message);
+              throw Object.assign(new Error('Tronçon ' + (i + 1) + ' · ' + error.message), { leg: i });
             }
             if (id === version && !failed) progress(++done, legs.length);
           }
@@ -123,7 +181,9 @@ const Roadbook = (() => {
               legs[i] = await leg({ ...payload(d, i), start, end });
             } catch (error) {
               if (id !== version) return null;
-              throw new Error('Raccord au point ' + (i + 1) + ' · ' + error.message);
+              throw Object.assign(new Error('Raccord au point ' + (i + 1) + ' · ' + error.message), {
+                leg: i,
+              });
             }
           }
         }
@@ -134,27 +194,16 @@ const Roadbook = (() => {
   function assemble(doc, legs) {
     if (!valid(doc) || !legs.length || legs.length !== doc.stops.length - 1)
       throw new Error('Parcours incomplet');
-    let meters = 0,
-      driving = 0,
-      pauses = 0,
-      time = doc.start,
-      length = 0;
-    const schedule = [],
-      line = [],
+    let length = 0;
+    const line = [],
       track = [],
       sections = [],
       junctions = [];
-    for (let i = 0; i < doc.stops.length; i++) {
-      const stop = doc.stops[i];
-      const pause = stop.pause * 60;
-      schedule.push({ arrival: time, departure: time + pause * 1000, meters });
-      pauses += pause;
-      time += pause * 1000;
-      if (i === legs.length) break;
+    for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
       if (!check(leg, payload(doc, i))) throw new Error('Tronçon invalide');
       if (line.length && geo.distance(line.at(-1), leg.shape[0]) > 5)
-        throw new Error('Tronçons disjoints · Déplacez le point ' + (i + 1));
+        throw Object.assign(new Error('Tronçons disjoints · Déplacez le point ' + (i + 1)), { leg: i - 1 });
       const first = line.length;
       const offsets = [];
       for (const p of leg.shape) {
@@ -175,9 +224,6 @@ const Roadbook = (() => {
       if (line.length > limits.total) throw new Error('Tracé trop long · Divisez la sortie en étapes');
       if (line.length <= first || line.length < 2) throw new Error('Tracé vide');
       sections.push({ end: line.length - 1, meters: leg.meters, seconds: leg.seconds });
-      meters += leg.meters;
-      driving += leg.seconds;
-      time += leg.seconds * 1000;
     }
     if (
       geo.distance(doc.stops[0].point, doc.stops.at(-1).point) < 1 &&
@@ -186,11 +232,7 @@ const Roadbook = (() => {
       throw new Error('Boucle incomplète · Déplacez le départ');
     return {
       doc,
-      schedule,
-      meters,
-      driving,
-      pauses,
-      finish: time,
+      ...timing(doc, sections),
       line,
       track,
       length,
@@ -236,7 +278,9 @@ const Roadbook = (() => {
       if (!Number.isInteger(end) || end <= start || end >= coords.length) throw new Error('Étape illisible');
       const shape = coords.slice(start, end + 1);
       const junctions = Array.isArray(data.junctions)
-        ? data.junctions.filter(j => j?.index > start && j.index < end).map(j => ({ ...j, index: j.index - start }))
+        ? data.junctions
+            .filter((j) => j?.index > start && j.index < end)
+            .map((j) => ({ ...j, index: j.index - start }))
         : [];
       start = end;
       return {
@@ -287,6 +331,6 @@ const Roadbook = (() => {
     out.push('</trkseg></trk></gpx>');
     return out.join('\n');
   }
-  return { valid, profiles, kinds, limits, routing, assemble, read, feature, gpx };
+  return { valid, profiles, kinds, limits, routing, assemble, read, feature, gpx, insertion, move, retime };
 })();
 if (typeof module !== 'undefined') module.exports = Roadbook;

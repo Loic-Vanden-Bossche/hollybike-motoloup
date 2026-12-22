@@ -3,7 +3,7 @@
 // a route it owns neither the editor state nor the saved draft.
 let loopConsumption;
 function loopButton() {
-  const b = button('Générer une balade', openGenerator, 'inspire');
+  const b = button('Générer une boucle', openGenerator, 'inspire');
   b.prepend(icon('stars'));
   return b;
 }
@@ -73,12 +73,11 @@ function openGenerator() {
     return n;
   }
   function formPage() {
-    const [form, signal] = page('Générer une balade');
+    const [form] = page('Générer une boucle');
     const startBox = el('div', 'from-place'),
       actions = el('div', 'row');
     const query = input(actions, 'Départ et retour', state.origin?.name || '', 'search');
     query.placeholder = 'Ville, adresse ou lieu-dit';
-    query.minLength = 3;
     const searchButton = button('', lookup);
     searchButton.setAttribute('aria-label', 'Rechercher un départ');
     searchButton.append(icon('search'));
@@ -87,52 +86,28 @@ function openGenerator() {
     matches.setAttribute('aria-live', 'polite');
     startBox.append(actions, matches);
     form.append(startBox);
-    let searchTask;
-    const clear = () => {
-      searchTask?.abort();
-      state.origin = null;
+    function choose(place) {
+      state.origin = place;
+      query.value = place.name;
+      startBox.classList.add('located');
       matches.replaceChildren();
+    }
+    if (state.origin) choose(state.origin);
+    query.addEventListener('input', () => {
+      state.origin = null;
       startBox.classList.remove('located');
-    };
-    signal.addEventListener('abort', () => searchTask?.abort(), { once: true });
-    query.addEventListener('input', clear);
+    });
+    const runLookup = addressLookup(query, matches, choose);
+    function lookup() {
+      if (!state.origin) runLookup();
+      else query.select();
+    }
     query.onkeydown = (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         lookup();
       }
     };
-    function choose(place) {
-      clear();
-      state.origin = place;
-      query.value = place.name;
-      startBox.classList.add('located');
-      query.blur();
-    }
-    if (state.origin) choose(state.origin);
-    async function lookup() {
-      if (query.value.trim().length < 3) {
-        matches.textContent = 'Saisissez au moins trois caractères.';
-        return;
-      }
-      clear();
-      searchTask = new AbortController();
-      const current = searchTask.signal;
-      matches.textContent = 'Recherche en cours…';
-      try {
-        const results = await LoopPlan.search(query.value.trim(), requests(current));
-        if (current.aborted) return;
-        matches.replaceChildren();
-        for (const place of results) {
-          const pick = button([place.name, place.area].filter(Boolean).join(' · '), () => choose(place), '');
-          pick.prepend(icon('via'));
-          matches.append(pick);
-        }
-        if (!results.length) matches.textContent = 'Aucun lieu trouvé. Précisez la commune.';
-      } catch {
-        if (!current.aborted) matches.textContent = 'Recherche indisponible. Réessayez.';
-      }
-    }
     const dt = new Date(state.start);
     const date = input(
       form,
@@ -177,8 +152,11 @@ function openGenerator() {
     const avoids = el('div', 'exclusions');
     const highways = input(avoids, 'Sans autoroute', state.avoidHighways, 'checkbox');
     const tolls = input(avoids, 'Sans péage', state.avoidTolls, 'checkbox');
-    form.append(avoids);
-    const consumption = number(form, 'Consommation (L/100 km)', state.consumption, 1, 30, 0.1);
+    const advanced = el('details', 'advanced');
+    advanced.append(el('summary', '', 'Préférences et carburant'), avoids);
+    form.append(advanced);
+    const consumption = number(advanced, 'Consommation (L/100 km)', state.consumption, 1, 30, 0.1);
+    consumption.oninvalid = () => (advanced.open = true);
     const error = el('div', 'bad');
     error.setAttribute('role', 'alert');
     form.append(error);
@@ -276,7 +254,7 @@ function openGenerator() {
     tabs.setAttribute('aria-label', 'Propositions de balade');
     let selected;
     const open = button(
-      doc.stops.length ? 'Remplacer le tracé' : 'Ouvrir dans le roadbook',
+      doc.stops.length > 1 ? 'Remplacer le tracé' : 'Ouvrir dans le roadbook',
       () => {
         if (!selected || !dialog.open) return;
         dialog.close();
@@ -288,7 +266,7 @@ function openGenerator() {
     const body = el('div', 'loop-body');
     body.append(details);
     form.append(tabs, body, open);
-    if (doc.stops.length)
+    if (doc.stops.length > 1)
       body.append(
         el(
           'p',
@@ -391,7 +369,7 @@ function drawLoop(plan) {
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
     return n;
   };
-  const drawing = node('svg', { viewBox: '0 0 170 130', 'aria-label': 'Tracé de la boucle', role: 'img' });
+  const drawing = node('svg', { viewBox: '0 0 170 130', 'aria-label': 'Tracé du parcours', role: 'img' });
   const scale = Math.cos((plan.line[0][1] * Math.PI) / 180);
   const pts = Array.from({ length: 260 }, (_, i) => FuelPlan.at(plan.track, (plan.length * i) / 259));
   const x = pts.map((p) => p[0] * scale),
@@ -414,9 +392,19 @@ function drawLoop(plan) {
       pathLength: 1,
     }),
   );
-  for (let i = 0; i < plan.sections.length; i++) {
+  const loop = FuelPlan.distance(plan.line[0], plan.line.at(-1)) < 20;
+  for (let i = 0; i <= plan.sections.length; i++) {
+    const last = i === plan.sections.length;
+    if (loop && last) break;
     const [cx, cy] = project(plan.line[i ? plan.sections[i - 1].end : 0]);
-    drawing.append(node('circle', { cx, cy, r: i ? 3.4 : 5, fill: i ? 'var(--mint)' : 'var(--orange)' }));
+    drawing.append(
+      node('circle', {
+        cx,
+        cy,
+        r: !i || last ? 5 : 3.4,
+        fill: last || (loop && !i) ? 'var(--orange)' : 'var(--mint)',
+      }),
+    );
   }
   return drawing;
 }

@@ -225,12 +225,13 @@ test('invalid inputs never trigger a request and homonymous towns can be disting
       pointFeature([5.91, 45.58], { toponym: 'Chambéry', postcode: ['73000'] }),
       pointFeature([5.911, 45.581], { label: 'Chambéry', postcode: '73000' }),
       pointFeature([-0.58, 44.76], { toponym: 'Chambéry', postcode: ['33140'], city: ['Villenave-d’Ornon'] }),
+      pointFeature([6.12,45.55], { name: 'Col', city:'Savoie' }),
       pointFeature([NaN, 0], { label: 'Bad' }),
     ],
   }));
   assert.deepEqual(
     hits.map((h) => h.area),
-    ['73000', '33140 Villenave-d’Ornon'],
+    ['73000', '33140 Villenave-d’Ornon', 'Savoie'],
   );
 });
 

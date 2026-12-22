@@ -4,6 +4,10 @@ tasks:
 
   build:
     command: "bun run build"
+    # rideAssets.ts bundles the same maps and roadbook editor as the app.
+    inputs:
+      - "**/*"
+      - "/packages/app/assets/ride_map/**/*"
     deps:
       - "lint"
 
