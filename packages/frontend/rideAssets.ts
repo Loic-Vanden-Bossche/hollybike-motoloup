@@ -7,7 +7,7 @@ export function rideAssets(): Plugin {
 	const root = fileURLToPath(new URL("../app/assets/ride_map/", import.meta.url));
 	const files = new Map<string, string>();
 	const add = (name: string) => files.set("/ride-tools/" + name, root + name);
-	for (const name of ["index", "roadbook", "fuel", "rider", "weather"]) {
+	for (const name of ["index", "roadbook", "fuel", "rider", "weather", "club_brand"]) {
 		add(name + ".html");
 		for (const [, asset] of readFileSync(root + name + ".html", "utf8").matchAll(
 			/(?:href|src)="([a-z0-9_-]+\.(?:css|js))"/g,
@@ -15,6 +15,7 @@ export function rideAssets(): Plugin {
 			add(asset);
 	}
 	add("maplibre-license.txt");
+	files.set("/fonts/Inter-Variable.ttf", fileURLToPath(new URL("../app/fonts/Inter-Variable.ttf", import.meta.url)));
 	for (const name of readdirSync(root + "fuel_brands")) {
 		if (/^[a-z0-9_-]+\.(svg|png)$/i.test(name)) add("fuel_brands/" + name);
 	}
@@ -25,6 +26,7 @@ export function rideAssets(): Plugin {
 		png: "image/png",
 		svg: "image/svg+xml",
 		txt: "text/plain",
+		ttf: "font/ttf",
 	};
 	return {
 		name: "hollybike-ride-tools",

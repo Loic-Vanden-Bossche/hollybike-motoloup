@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/association/club_studio.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -389,6 +390,8 @@ class _SearchScreenState extends State<SearchScreen> {
   void _open(SearchDestination item, int? owner) {
     focusNode.unfocus();
     switch (item) {
+      case SearchDestination.identity:
+        ClubStudio.open(context);
       case SearchDestination.places:
         RoadbookScreen.clubMap(context);
       case SearchDestination.polls:

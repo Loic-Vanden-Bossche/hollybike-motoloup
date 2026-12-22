@@ -79,6 +79,20 @@ function makeTheme(palette: typeof day) {
 	};
 }
 
+export function clubTheme(dark: boolean, colors?: {
+	accent?: string,
+	action?: string
+}) {
+	if (!colors?.accent && !colors?.action) { return dark ? themes.night : themes.day; }
+	const base = dark ? night : day;
+	const safe = (value: string | undefined, fallback: string) => value && /^#[a-f0-9]{6}$/i.test(value) ? value : fallback;
+	return makeTheme({
+		...base,
+		teal: safe(colors.accent, base.teal),
+		copper: safe(colors.action, base.copper),
+	});
+}
+
 export const themes = {
 	day: makeTheme(day),
 	night: makeTheme(night),

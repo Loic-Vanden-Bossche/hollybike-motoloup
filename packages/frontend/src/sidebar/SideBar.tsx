@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { ClubLogo } from "../associations/ClubIdentity";
 import { Brand } from "../theme/Brand.tsx";
 import { SideBarMenu } from "./SideBarMenu.tsx";
 import { useUser } from "../user/useUser.tsx";
@@ -93,7 +94,7 @@ export function SideBar() {
 			>
 				{ /* Logo */ }
 				<Link className={"self-stretch py-3 text-center mr-9 md:mr-0"} onClick={() => setVisible(false)} to={"/"}>
-					<Brand/>
+					{ user?.association ? <ClubLogo club={user.association} fallback={<Brand/>}/> : <Brand/> }
 				</Link>
 
 				{ /* Close button (mobile) */ }

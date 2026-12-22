@@ -82,6 +82,30 @@ export function ListInvitations() {
 
 	const [qrCode, setQrCode] = useState("");
 	const [modalQrCode, setModalQrCode] = useState(false);
+	const [qrClub, setQrClub] = useState<TAssociation>();
+	const [qrLogo, setQrLogo] = useState<string>();
+	useEffect(() => {
+		const url = qrClub?.picture || qrClub?.brand?.images?.darkLogo;
+		if (!modalQrCode || !url) { return; }
+		// A signed image on a different host must not taint the downloadable QR canvas.
+		const request = new AbortController();
+		let objectUrl: string | undefined;
+		fetch(url, {
+			credentials: "omit",
+			signal: request.signal,
+		}).then(async (response) => {
+			if (!response.ok) { return; }
+			const file = await response.blob();
+			if (!request.signal.aborted) {
+				objectUrl = URL.createObjectURL(file);
+				setQrLogo(objectUrl);
+			}
+		}).catch(() => undefined);
+		return () => {
+			request.abort();
+			if (objectUrl) { URL.revokeObjectURL(objectUrl); }
+		};
+	}, [qrClub, modalQrCode]);
 	const [modalMail, setModalMail] = useState(false);
 	const [mail, setMail] = useState("");
 	const [invitation, setInvitation] = useState(-1);
@@ -146,6 +170,8 @@ export function ListInvitations() {
 										type={"button"} className={"icon-control"} aria-label={"Afficher le QR code"} onClick={() => {
 											setModalQrCode(true);
 											setQrCode(i.link!);
+											setQrLogo(undefined);
+											setQrClub(i.association);
 										}}
 									><QRCodeScanner/>
 									</button>
@@ -214,6 +240,7 @@ export function ListInvitations() {
 
 			<Modal title={"QR-Code d'invitation"} visible={modalQrCode} setVisible={setModalQrCode} width={"w-auto"}>
 				<div className={"flex flex-col items-center justify-center m-4 relative"} ref={canvasRef}>
+					<p className="font-bold mb-3 break-words">{ qrClub?.name }</p>
 					<div className={"bg-white p-4 rounded-xl"}>
 						<QRCodeSVG
 							bgColor={"#ffffff"}
@@ -223,7 +250,7 @@ export function ListInvitations() {
 							height={"min(54vw, 36dvh)"}
 							width={"min(54vw, 36dvh)"}
 							imageSettings={{
-								src: "/logo.png?v=virage",
+								src: qrLogo ?? "/logo.png?v=virage",
 								height: 25,
 								width: 25,
 								excavate: true,
@@ -256,7 +283,7 @@ export function ListInvitations() {
 						size={500}
 						includeMargin={true}
 						imageSettings={{
-							src: "/logo.png?v=virage",
+							src: qrLogo ?? "/logo.png?v=virage",
 							height: 100,
 							width: 100,
 							excavate: true,

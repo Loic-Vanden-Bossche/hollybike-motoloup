@@ -184,7 +184,9 @@ export async function apiRaw<T>(url: string, type?: string, options?: ApiRawOpti
 	try {
 		return {
 			status: response.status,
-			data: JSON.parse(responseText, (_, value) => {
+			data: JSON.parse(responseText, (key, value) => {
+				// Free-form identity text can itself be a calendar date.
+				if (key === "tagline" || key === "about" || key === "name") { return value; }
 				if (typeof value === "string") {
 					if (isISODateTime(value)) {
 						return new Date(value);

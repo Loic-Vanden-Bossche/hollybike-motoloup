@@ -1,4 +1,6 @@
 import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/association/club_scope.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 // Finish fading the page before the shared photo reveals the title.
@@ -34,17 +36,24 @@ class EventCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fallback = event.image == null
+        ? ClubScope.of(context)?.eventCover
+        : null;
     final photo = Image(
-      image: event.imageProvider,
+      image: fallback == null
+          ? event.imageProvider
+          : CachedNetworkImageProvider(fallback),
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      errorBuilder: (_, _, _) => const ColoredBox(
-        color: Color(0xff183139),
-        child: Center(
-          child: Icon(Icons.landscape_outlined, color: Colors.white70),
-        ),
-      ),
+      errorBuilder: (_, _, _) => fallback != null
+          ? Image(image: event.imageProvider, fit: BoxFit.cover)
+          : const ColoredBox(
+              color: Color(0xff183139),
+              child: Center(
+                child: Icon(Icons.landscape_outlined, color: Colors.white70),
+              ),
+            ),
     );
     final overlay = foreground;
     final content = overlay == null

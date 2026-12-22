@@ -6,7 +6,7 @@ import {
 	useNavigate, useParams,
 } from "react-router-dom";
 import {
-	api, apiRaw, useApi,
+	api, useApi,
 } from "../utils/useApi.ts";
 import {
 	dummyAssociation, TAssociation,
@@ -21,7 +21,7 @@ import { Select } from "../components/Select/Select.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { useUser } from "../user/useUser.tsx";
 import { toast } from "react-toastify";
-import { FileInput } from "../components/Input/FileInput.tsx";
+import { ClubIdentity } from "./ClubIdentity";
 import { useReload } from "../utils/useReload.ts";
 import { AssociationData } from "./AssociationData.tsx";
 import { Report } from "./Report.tsx";
@@ -34,7 +34,9 @@ import {
 import { completeOnboardingStep } from "../home/onboardingActions.ts";
 
 export function Association() {
-	const { user } = useUser();
+	const {
+		user, fetchUser,
+	} = useUser();
 
 	const { id } = useParams();
 	const isAssociationIdValid = useMemo(() => id !== undefined && /^[0-9]+$/.test(id), [id]);
@@ -49,7 +51,6 @@ export function Association() {
 
 	const { setAssociation } = useSideBar();
 
-	const [file, setFile] = useState<File|null>(null);
 
 	const [visible, setVisible] = useState(false);
 
@@ -80,6 +81,7 @@ export function Association() {
 
 	return (
 		<div className={"w-full grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6"}>
+			{ association.data && <ClubIdentity key={association.data.id} club={association.data} reload={doReload}/> }
 			<Card>
 				<form className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"} onSubmit={e => e.preventDefault()}>
 					<p className={"text-sm font-medium text-subtext-1"}>Nom de l'association</p>
@@ -103,12 +105,6 @@ export function Association() {
 							status: v as EAssociationStatus,
 						}))}
 					/>
-					<p className={"text-sm font-medium text-subtext-1"}>Nouvelle image</p>
-					<FileInput value={file} setValue={setFile} placeholder={"Nouvelle image"}/>
-					<p className={"text-sm font-medium text-subtext-1"}>Image</p>
-					{ associationData.picture ?
-						<img className={"max-h-40 rounded-xl"} alt={"Logo de l'association"} src={association.data?.picture}/> :
-						"Aucune image" }
 					<Button
 						type={"submit"}
 						className={"justify-self-center col-span-1 sm:col-span-2 w-full sm:w-auto"}
@@ -116,31 +112,19 @@ export function Association() {
 							const url = user?.scope !== EUserScope.Root ? "/associations/me" : `/associations/${associationData.id}`;
 							api<TAssociation>(url, {
 								method: "PATCH",
-								body: associationData,
+								body: {
+									name: associationData.name,
+									status: associationData.status,
+								},
 							}).then((res) => {
 								if (res.status === 200 && res.data) {
 									setAssociationData(res.data);
 									if (associationData.id === user?.association?.id) {
 										completeOnboardingStep("update_association");
+										void fetchUser();
 									}
-									if (file !== null) {
-										const fd = new FormData();
-										fd.append("file", file);
-										apiRaw("/associations/me/picture", undefined, {
-											method: "PATCH",
-											body: fd,
-										}).then((res) => {
-											if (res.status === 200) {
-												toast("Association mise à jour", { type: "success" });
-												doReload();
-											} else {
-												toast(`Erreur à la mise à jour de l'image, ${res.message}`, { type: "warning" });
-												doReload();
-											}
-										});
-									} else {
-										toast("Association mise à jour", { type: "success" });
-									}
+									toast("Association mise à jour", { type: "success" });
+									doReload();
 								} else if (res.status === 409) {
 									toast("Ce nom d'association est déjà utilisé", { type: "warning" });
 								} else {

@@ -1,3 +1,4 @@
+import { ClubIdentity } from "../associations/ClubIdentity";
 import { MyProfile } from "./MyProfile";
 /*
   Hollybike Back-office web application
@@ -28,6 +29,7 @@ export function Account() {
 				</div>
 			</Card>
 
+			{ user?.association && <ClubIdentity key={user.association.id} club={user.association}/> }
 			<Card className={"border-red/30"}>
 				<div className={"space-y-3"}>
 					<p className={"text-xs uppercase tracking-[0.16em] text-red font-bold"}>Suppression du compte</p>

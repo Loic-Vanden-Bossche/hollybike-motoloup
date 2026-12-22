@@ -1,12 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Reserve copper for the next primary action. Selection and links stay teal.
+/// Secondary is the selection color. Its fixed pair is reserved for primary actions.
 extension RideColors on ColorScheme {
-  Color get copper => brightness == Brightness.dark
-      ? const Color(0xffff9456)
-      : const Color(0xffb04416);
-  Color get onCopper =>
-      brightness == Brightness.dark ? const Color(0xff0a151c) : Colors.white;
+  Color get copper => secondaryFixed;
+  Color get onCopper => onSecondaryFixed;
 }
 
 /// A narrow highlight along the top edge and a shaded lower lip.
@@ -57,14 +54,34 @@ abstract final class HollyTheme {
   static final light = _build(Brightness.light);
   static final dark = _build(Brightness.dark);
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData club(Brightness brightness, Map<String, String>? colors) {
+    Color? read(String key) {
+      final hex = colors?[key];
+      if (hex == null || !RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(hex)) {
+        return null;
+      }
+      return Color(0xff000000 | int.parse(hex.substring(1), radix: 16));
+    }
+
+    final accent = read('accent'), action = read('action');
+    if (accent == null && action == null) {
+      return brightness == Brightness.light ? light : dark;
+    }
+    return _build(brightness, accent: accent, button: action);
+  }
+
+  static ThemeData _build(
+    Brightness brightness, {
+    Color? accent,
+    Color? button,
+  }) {
     final night = brightness == Brightness.dark;
     Color tone(int day, int dark) => Color(night ? dark : day);
     final base = tone(0xffeff5f4, 0xff0a151c);
     final card = tone(0xffffffff, 0xff13252e);
     final ink = tone(0xff132e36, 0xffecf7f6);
     final muted = tone(0xff48616a, 0xffa7bfc3);
-    final action = tone(0xff00695f, 0xff55e1c3);
+    final action = accent ?? tone(0xff00695f, 0xff55e1c3);
     final onAction = night ? base : Colors.white;
     final scheme =
         ColorScheme.fromSeed(
@@ -76,6 +93,8 @@ abstract final class HollyTheme {
           primaryContainer: card,
           onPrimaryContainer: muted,
           secondary: action,
+          secondaryFixed: button ?? tone(0xffb04416, 0xffff9456),
+          onSecondaryFixed: onAction,
           onSecondary: onAction,
           secondaryContainer: Color.alphaBlend(
             action.withValues(alpha: .12),

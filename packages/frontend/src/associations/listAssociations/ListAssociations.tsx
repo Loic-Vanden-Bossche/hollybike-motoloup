@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { ClubLogo } from "../ClubIdentity";
 import { useUser } from "../../user/useUser.tsx";
 import { useEffect } from "preact/hooks";
 import { useNavigate } from "react-router-dom";
@@ -55,9 +56,7 @@ export function ListAssociations() {
 					<Cell><Link className={"record-link"} to={`/associations/${d.id}`}>{ d.name }</Link></Cell>,
 					<Cell>{ EAssociationStatusToString(d.status) }</Cell>,
 					<Cell>
-						{ d.picture !== undefined ?
-							<img className={"max-h-10 rounded-lg"} src={d.picture} alt={`Image de l'association ${d.name}`}/> :
-							<p>Aucune image</p> }
+						<ClubLogo club={d} fallback={<p>Aucune image</p>}/>
 					</Cell>,
 				]}
 			/>

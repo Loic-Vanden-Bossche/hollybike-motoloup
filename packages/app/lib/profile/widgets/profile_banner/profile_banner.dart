@@ -4,6 +4,9 @@
 */
 import 'dart:ui';
 
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/club_studio.dart';
+
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/shared/widgets/report_action.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
@@ -59,6 +62,18 @@ class ProfileBanner extends StatelessWidget {
               ),
             ),
           ),
+
+          if (association?.cover case final url?)
+            Positioned.fill(
+              child: Opacity(
+                opacity: .23,
+                child: Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
 
           // Teal blob — top-left
           Positioned(
@@ -200,27 +215,37 @@ class ProfileBanner extends StatelessWidget {
                   // ── Association + role chip ───────────────────────────────
                   if (association != null) ...[
                     const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(50),
-                        border: Border.all(
-                          color: scheme.onPrimary.withValues(alpha: 0.12),
-                          width: 1,
+                    TextButton(
+                      onPressed: () => ClubStudio.open(context),
+                      style: TextButton.styleFrom(
+                        backgroundColor: scheme.primaryContainer.withValues(
+                          alpha: .85,
                         ),
+                        shape: const StadiumBorder(),
                       ),
-                      child: Text(
-                        '${association!.name}  ·  ${profile.role ?? "Membre"}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.75),
-                          fontSize: 11,
-                          fontVariations: const [FontVariation.weight(600)],
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ClubLogo(association!, size: 26),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${association!.name}  ·  ${profile.role ?? "Membre"}',
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: scheme.onPrimary,
+                                fontSize: 13,
+                                fontVariations: const [
+                                  FontVariation.weight(600),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right_rounded, size: 18),
+                        ],
                       ),
                     ),
                   ],

@@ -7,11 +7,14 @@ import {
 } from "preact";
 import {
 	useCallback,
-	useContext, useState,
+	useContext, useState, useMemo,
 } from "preact/hooks";
 
 import { useSystemDarkMode } from "../utils/systemDarkMode.ts";
-import { themes } from "./palette.ts";
+import { useUser } from "../user/useUser";
+import {
+	themes, clubTheme,
+} from "./palette.ts";
 
 export type Theme = "os" | "light" | "dark";
 
@@ -43,6 +46,8 @@ export function ThemeContextProvider(props: ThemeProps) {
 	const systemDark = useSystemDarkMode();
 	const dark = theme === "os" ? systemDark : theme === "dark";
 
+	const brand = useUser().user?.association?.brand;
+	const palette = useMemo(() => clubTheme(dark, dark ? brand?.night : brand?.day), [dark, brand]);
 	const set = useCallback((theme: Theme) => {
 		setTheme(theme);
 		localStorage.setItem("theme", theme);
@@ -53,7 +58,7 @@ export function ThemeContextProvider(props: ThemeProps) {
 			value={{
 				theme,
 				dark,
-				palette: dark ? themes.night : themes.day,
+				palette,
 				set,
 			}}
 		>

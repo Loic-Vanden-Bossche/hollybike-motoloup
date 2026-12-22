@@ -1,4 +1,6 @@
 import 'package:hollybike/shared/utils/strings.dart';
+import 'package:hollybike/association/club_scope.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/theme/spacing.dart';
@@ -6,6 +8,11 @@ import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum SearchDestination {
+  identity(
+    'Identité du club',
+    Icons.shield_outlined,
+    'mon association logo identité présentation contact site couleurs personnaliser bannière branding',
+  ),
   places(
     'Lieux et bonnes adresses du club',
     Icons.map_outlined,
@@ -136,6 +143,7 @@ class SearchDirectory extends StatelessWidget {
               SearchDestination.downloads,
             ]),
             ...section('Mon club', const [
+              SearchDestination.identity,
               SearchDestination.polls,
               SearchDestination.inbox,
             ]),
@@ -159,6 +167,7 @@ class _ClubMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final club = ClubScope.of(context);
     return Material(
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
@@ -175,6 +184,14 @@ class _ClubMap extends StatelessWidget {
               ),
             ),
           ),
+          if (club?.cover case final url?)
+            Positioned.fill(
+              child: Image(
+                image: CachedNetworkImageProvider(url),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
           const Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -205,10 +222,13 @@ class _ClubMap extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 10,
                         children: [
-                          const Icon(
-                            Icons.map_outlined,
-                            color: Color(0xff55e1c3),
-                          ),
+                          if (club != null && club.logo(true) != null)
+                            ClubLogo(club)
+                          else
+                            const Icon(
+                              Icons.map_outlined,
+                              color: Color(0xff55e1c3),
+                            ),
                           Text(
                             SearchDestination.places.label,
                             style: Theme.of(context).textTheme.titleMedium

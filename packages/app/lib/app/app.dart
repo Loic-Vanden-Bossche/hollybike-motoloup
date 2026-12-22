@@ -4,6 +4,10 @@
 */
 import 'dart:async';
 
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/types/association.dart';
+import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/offline/library.dart';
@@ -42,6 +46,9 @@ class App extends StatefulWidget {
 
 class _AppState extends State<App> with WidgetsBindingObserver {
   late final AppRouter appRouter;
+  late final _routerConfig = appRouter.config(
+    reevaluateListenable: authChangeNotifier,
+  );
   late final AuthStream authChangeNotifier;
   late final EventRepository _eventRepository;
   StreamSubscription<int>? _navSubscription;
@@ -255,32 +262,43 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   }
 
   Widget _router() => BlocBuilder<ThemeBloc, ThemeMode>(
-    builder: (context, mode) => MaterialApp.router(
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: const [Locale('fr', 'FR')],
-      title: 'HollyBike',
-      theme: HollyTheme.light,
-      darkTheme: HollyTheme.dark,
-      themeMode: mode,
-      themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 220),
-      routerConfig: appRouter.config(reevaluateListenable: authChangeNotifier),
-      builder: (context, child) {
-        final icons = Theme.of(context).brightness == Brightness.dark
-            ? Brightness.light
-            : Brightness.dark;
-        return AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle(
-            systemNavigationBarContrastEnforced: false,
-            systemStatusBarContrastEnforced: false,
-            systemNavigationBarIconBrightness: icons,
-            statusBarIconBrightness: icons,
-          ),
-          child: OfflineScope(child: child!),
-        );
-      },
-    ),
+    builder: (context, mode) {
+      final key = context.select<AuthBloc, SessionKey?>(
+        (bloc) => bloc.state.authSession?.key,
+      );
+      final club = context.select<ProfileBloc, Association?>(
+        (bloc) => clubForSession(bloc.state, key),
+      );
+      return MaterialApp.router(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('fr', 'FR')],
+        title: 'HollyBike',
+        theme: HollyTheme.club(Brightness.light, club?.day),
+        darkTheme: HollyTheme.club(Brightness.dark, club?.night),
+        themeMode: mode,
+        themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        routerConfig: _routerConfig,
+        builder: (context, child) {
+          final icons = Theme.of(context).brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle(
+              systemNavigationBarContrastEnforced: false,
+              systemStatusBarContrastEnforced: false,
+              systemNavigationBarIconBrightness: icons,
+              statusBarIconBrightness: icons,
+            ),
+            child: ClubScope(
+              club: club,
+              child: OfflineScope(child: child!),
+            ),
+          );
+        },
+      );
+    },
   );
 
   Future<void> _navigateFromNotification(int? eventId) async {

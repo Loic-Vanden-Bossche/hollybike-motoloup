@@ -8,6 +8,7 @@ tasks:
     inputs:
       - "**/*"
       - "/packages/app/assets/ride_map/**/*"
+      - "/packages/app/fonts/Inter-Variable.ttf"
     deps:
       - "lint"
 

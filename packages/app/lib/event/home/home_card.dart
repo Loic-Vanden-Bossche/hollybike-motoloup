@@ -1,3 +1,5 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
@@ -45,6 +47,7 @@ class HomeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final club = ClubScope.of(context);
     final event = plan.event;
     final phase = plan.phase;
     final memories = phase == HomePhase.memories;
@@ -68,7 +71,11 @@ class HomeCard extends StatelessWidget {
         event.startDate.difference(now) < const Duration(days: 14);
     final canRide =
         supportsMap && details != null && RideStage.current(details!) != null;
-    final title = event?.name ?? 'Envie de rouler ?';
+    final title =
+        event?.name ??
+        (club?.tagline?.isNotEmpty == true
+            ? club!.tagline!
+            : 'Envie de rouler ?');
     final tag = switch (phase) {
       HomePhase.discover => 'À découvrir',
       HomePhase.explore => 'À vous de choisir',
@@ -169,6 +176,14 @@ class HomeCard extends StatelessWidget {
                 Stack(
                   children: [
                     HomeLandscape(now: now, sky: forecast?.sky ?? Sky.clear),
+                    if (club?.cover case final url?)
+                      Positioned.fill(
+                        child: Image(
+                          image: CachedNetworkImageProvider(url),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
                     Positioned(
                       top: 12,
                       left: 12,
@@ -189,6 +204,13 @@ class HomeCard extends StatelessWidget {
                               tag,
                             ),
                           ),
+                          if (club?.logo(
+                                colors.brightness == Brightness.dark,
+                              ) !=
+                              null) ...[
+                            const Spacer(),
+                            ClubLogo(club!),
+                          ],
                         ],
                       ),
                     ),

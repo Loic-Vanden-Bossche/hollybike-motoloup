@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Identité du club</title>
+    <link rel="stylesheet" href="club_brand.css" />
+    <script defer src="club_brand.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="back" class="icon" aria-label="Fermer"></button>
+      <h1>Mon club</h1>
+      <button class="icon" id="theme" aria-label="Changer le thème de l’aperçu"></button>
+    </header>
+    <p id="status" role="status">Ouverture du club…</p>
+    <button id="reload" hidden>Recharger</button>
+    <main hidden>
+      <section id="preview">
+        <div class="card">
+          <div id="banner"><span id="badge">Aperçu</span></div>
+          <div class="profile">
+            <div id="mark"></div>
+            <div>
+              <h2></h2>
+              <p id="motto"></p>
+            </div>
+          </div>
+          <div id="details">
+            <p id="bio"></p>
+            <div id="links"></div>
+          </div>
+        </div>
+        <button id="places" class="primary" hidden>Voir les lieux du club</button>
+        <button id="edit" hidden>Personnaliser le club</button>
+      </section>
+      <section id="studio" hidden>
+        <nav aria-label="Personnalisation">
+          <button>Images</button><button>Couleurs</button><button>Présentation</button>
+        </nav>
+        <section id="images"></section>
+        <section id="colors" hidden>
+          <h3>Palettes</h3>
+          <div id="presets"></div>
+          <h3>Couleurs sur mesure</h3>
+          <div id="inks"></div>
+          <p class="hint">
+            Les nuances s’adaptent au thème clair ou sombre pour préserver la lisibilité. Les alertes gardent
+            leurs couleurs.
+          </p>
+          <div id="sample"><span>● &nbsp;Mon club</span><strong>Rejoindre</strong></div>
+        </section>
+        <section id="copy" hidden>
+          <label
+            >Devise<input id="tagline" maxlength="80" placeholder="Une phrase qui vous rassemble"
+          /></label>
+          <label
+            >Présentation<textarea
+              id="about"
+              rows="4"
+              maxlength="600"
+              placeholder="Votre histoire, vos sorties, vos valeurs…"
+            ></textarea>
+          </label>
+          <label
+            >Site du club<input id="website" type="url" maxlength="240" placeholder="https://monclub.fr"
+          /></label>
+          <label
+            >Adresse de contact<input
+              id="email"
+              type="email"
+              maxlength="160"
+              placeholder="bonjour@monclub.fr"
+          /></label>
+          <p class="hint">
+            Utilisez uniquement des informations et des images du club destinées à être partagées.
+          </p>
+        </section>
+      </section>
+    </main>
+    <footer hidden>
+      <button id="reset">Réinitialiser</button><button id="save" class="primary" disabled>Enregistrer</button>
+    </footer>
+    <dialog id="confirm">
+      <h2></h2>
+      <p></p>
+      <div class="row"><button id="cancel">Annuler</button><button id="accept" class="primary"></button></div>
+    </dialog>
+    <dialog id="crop">
+      <h2>Recadrer</h2>
+      <canvas></canvas><label>Zoom<input id="zoom" type="range" min="1" max="4" step=".01" /></label
+      ><label>Horizontal<input id="x" type="range" min="0" max="1" step=".01" /></label
+      ><label>Vertical<input id="y" type="range" min="0" max="1" step=".01" /></label>
+      <div class="row">
+        <button id="discard">Annuler</button><button id="apply" class="primary">Appliquer</button>
+      </div>
+    </dialog>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden />
+  </body>
+</html>

@@ -110,10 +110,12 @@ function EventPage({ id }: { id: string }) {
 			navigate(`/events/${res.data.id}`);
 		} catch { toast.error("Connexion interrompue. Vérifiez les brouillons avant de réessayer."); } finally { setCopying(false); }
 	}
+	const cover = data.image || user?.association.id === data.association.id && user.association.brand?.images?.eventCover;
 	return (
 		<div className={"grid gap-6 w-full min-w-0"}>
 			{ dialog }
 			<Card>
+				{ cover && <img className="w-full h-44 object-cover rounded-xl mb-4" src={cover} alt=""/> }
 				{ failed && <p role={"alert"}>Actualisation impossible. Les informations affichées peuvent être anciennes.</p> }
 				<div className={"flex flex-wrap gap-3 justify-between items-center mb-3"}>
 					<div className={"min-w-0"}>
