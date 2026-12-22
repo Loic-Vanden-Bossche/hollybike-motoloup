@@ -1,6 +1,6 @@
 # HollyBike · Périmètre du back-office
 
-Le menu **Mon club** concerne l’association de rattachement du compte connecté. Un compte Root qui ouvre une sortie d’une autre association conserve ce contexte pour les actions sur cette sortie. Le garage, les notifications, les consentements et les enregistrements personnels restent ceux du compte connecté. Un simple membre accède uniquement à son compte depuis le web.
+Le menu **Mon club** concerne l’association de rattachement du compte connecté. Un compte Root qui ouvre une sortie d’une autre association conserve ce contexte pour les actions sur cette sortie. Le garage, les notifications et les enregistrements personnels restent ceux du compte connecté. Un simple membre accède uniquement à son compte depuis le web.
 
 ## Parcours à essayer
 
@@ -15,7 +15,7 @@ Le menu **Mon club** concerne l’association de rattachement du compte connect�
 | Sortie → Participants | S’inscrire comme pilote ou passager, proposer une selle, prendre ou libérer une place réservée, gérer les capacités, les groupes, les rôles et les présences. |
 | Sortie en cours | Ouvrir le suivi des positions partagées, consulter les statuts, déclarer un retard ou un besoin à l’arrêt. Fermer le suivi coupe l’abonnement. Les positions anciennes sont retirées. |
 | Sortie → Galerie et dépenses | Filtrer ses photos, modifier leur visibilité, retirer ses images, consulter les remboursements et exporter les dépenses autorisées en CSV. |
-| Sortie terminée | Consulter les débriefs et comparer les trajets par étape. Ouvrir le studio, gérer son accord et exporter un montage vertical WebM avec un navigateur compatible. |
+| Sortie terminée | Consulter les débriefs et comparer les trajets par étape. Ouvrir le studio et exporter un montage vertical WebM avec un navigateur compatible. |
 | Mon espace moto | Gérer les motos et les photos, affecter les trajets, consulter le carnet, la carte et les badges, saisir les révisions, factures et échéances. |
 | Cloche et compte | Lire les alertes, suivre les liens vers les sorties, régler les catégories et les heures silencieuses, modifier son profil, sa photo et son mot de passe. |
 
@@ -24,7 +24,7 @@ Le menu **Mon club** concerne l’association de rattachement du compte connect�
 - Le suivi est en lecture seule. La diffusion de sa position, le tableau de bord Ride en conduite, le guidage vocal, les données solo conservées sur le téléphone, les packs hors connexion et la synchronisation des enregistrements GPS restent dans l’application. Les exports GPX et calendrier sont des copies ponctuelles.
 - Les brouillons de parcours et les préférences carburant sont propres au navigateur et au profil. Le transfert des caractéristiques de la moto active se fait sur demande. L’autonomie restante est à renseigner avant le calcul des arrêts.
 - Les avis DIR sont partiels. La météo demande un accès à Open-Meteo avec des coordonnées arrondies. Une variante est une proposition à vérifier et conserve les arrêts du roadbook.
-- Le film web utilise la liste des médias autorisés par le serveur. Il revalide sa révision avant le téléchargement. Un retrait ne supprime pas les copies déjà exportées. Le rendu WebM requiert un onglet visible et les API de capture du navigateur.
+- Le film est réservé aux inscrits d’une sortie terminée. Il inclut automatiquement les pseudos et avatars de tous les inscrits actifs, les enregistrements terminés rattachés à la sortie et jusqu’à dix photos de sa galerie. Les photos limitées aux inscrits sont incluses. Le carnet solo et les positions en direct sont exclus. Le studio vérifie la version du montage avant le téléchargement. Supprimer une photo ne modifie pas les fichiers déjà exportés. Le rendu WebM requiert un onglet visible et les API de capture du navigateur.
 
 ## Vérification locale
 

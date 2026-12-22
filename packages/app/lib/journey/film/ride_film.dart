@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'film_path.dart';
 import 'film_terrain.dart';
 
-typedef FilmShot = ({Image image, double? stop});
+typedef FilmShot = ({Image image, double? stop, int? owner});
 typedef FilmMoment = ({double progress, int? shot, double phase});
 
 class RideFilm {
@@ -12,6 +12,10 @@ class RideFilm {
   final String title;
   final String date;
   final List<String> credits;
+  final Image? cover;
+  final List<Image?> avatars;
+  final List<String> stages;
+  final List<int?> trackOwners;
   final int participants;
   final FilmPath path;
   final FilmTerrain? terrain;
@@ -23,6 +27,10 @@ class RideFilm {
     required this.title,
     required this.date,
     required this.credits,
+    this.cover,
+    this.avatars = const [],
+    this.stages = const [],
+    this.trackOwners = const [],
     required this.participants,
     required this.path,
     required this.terrain,
@@ -33,7 +41,7 @@ class RideFilm {
   static const opening = 5;
   static const figures = 5;
   static const fps = 24;
-  static const maxPhotos = 8;
+  static const maxPhotos = 10;
   late final int roll = (6 + credits.length ~/ 4).clamp(6, 14);
   late final int flight = path.empty ? 0 : 16;
   late final int seconds =
@@ -65,6 +73,10 @@ class RideFilm {
   }
 
   void dispose() {
+    cover?.dispose();
+    for (final avatar in avatars) {
+      avatar?.dispose();
+    }
     for (final shot in shots) {
       shot.image.dispose();
     }

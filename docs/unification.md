@@ -20,7 +20,7 @@ Terminer le trajet avec deux points GPS ou plus. Changer de moto avant l’envoi
 
 ## Revoir et réutiliser
 
-Comparer la distance personnelle du carnet, la distance prévue et le cumul du groupe. Dans **Souvenirs**, filtrer les photos personnelles, puis ouvrir en immersion la deuxième photo d’un même arrêt. Revenir à la galerie. Retirer ensuite le partage de sa position ou de la photo et vérifier que le passage retiré ne réapparaît pas. Les autorisations du film se règlent séparément.
+Comparer la distance personnelle du carnet, la distance prévue et le cumul du groupe. Dans **Souvenirs**, filtrer les photos personnelles, puis ouvrir en immersion la deuxième photo d’un même arrêt. Revenir à la galerie. Retirer ensuite le partage de sa position ou de la photo et vérifier que le passage retiré ne réapparaît pas. Ouvrir le film sans réglage supplémentaire et vérifier les avatars et le générique complet.
 
 Sur le web, reprendre le parcours d’une sortie terminée. Le nouveau brouillon doit retrouver ses étapes et ses pauses, sans reprendre les autres inscrits, leurs positions, leurs photos ni les comptes de la sortie précédente.
 

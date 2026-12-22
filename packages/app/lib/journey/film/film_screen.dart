@@ -6,7 +6,6 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'film_consent.dart';
 import 'film_export.dart';
 import 'film_painter.dart';
 import 'film_service.dart';
@@ -94,7 +93,6 @@ class _FilmScreenState extends State<FilmScreen>
   late final _clock = AnimationController(vsync: this);
   StreamSubscription? _session;
   RideFilm? _film;
-  Manifest? _manifest;
   String? _error;
   FilmExport? _export;
   double _progress = 0;
@@ -148,7 +146,7 @@ class _FilmScreenState extends State<FilmScreen>
     super.dispose();
   }
 
-  Future<void> _load({Map<String, bool>? consent, bool check = false}) async {
+  Future<void> _load({bool check = false}) async {
     if (_closed || _busy) return;
     _clock.stop();
     setState(() {
@@ -156,10 +154,9 @@ class _FilmScreenState extends State<FilmScreen>
       _error = null;
     });
     try {
-      final data = await widget.service.manifest(consent);
+      final data = await widget.service.manifest();
       if (_closed) return;
       if (check && data['revision'] == _film?.revision) return;
-      _manifest = data;
       _film?.dispose();
       _film = null;
       final film = await widget.service.prepare(data);
@@ -180,33 +177,17 @@ class _FilmScreenState extends State<FilmScreen>
     } catch (e) {
       _film?.dispose();
       _film = null;
-      _manifest = null;
       _error = e is DioException && e.response?.statusCode == 403
           ? 'Le film est réservé aux inscrits d’une sortie terminée.'
-          : 'Impossible de vérifier les autorisations. Vérifiez votre connexion et réessayez.';
+          : 'Impossible de préparer le film. Vérifiez votre connexion et réessayez.';
     } finally {
       if (!_closed) setState(() => _loading = false);
     }
   }
 
   bool get _hasScenes =>
-      _film != null && (!_film!.path.empty || _film!.shots.isNotEmpty);
-
-  Future<void> _consent() async {
-    final data = _manifest!;
-    _clock.stop();
-    final choices = await showModalBottomSheet<Map<String, bool>>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (_) => FilmConsentSheet(
-        consent: Map<String, bool>.from(data['consent']),
-        publicPhotos: data['publicPhotos'],
-      ),
-    );
-    if (choices != null && mounted) await _load(consent: choices);
-  }
+      _film != null &&
+      (!_film!.path.empty || _film!.shots.isNotEmpty || _film!.cover != null);
 
   void _message(String text) {
     ScaffoldMessenger.of(context)
@@ -216,26 +197,7 @@ class _FilmScreenState extends State<FilmScreen>
 
   Future<void> _save() async {
     _clock.stop();
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Exporter le film ?'),
-        content: const Text(
-          'Le titre, la date et le parcours seront visibles. Avant de publier, vérifiez l’accord des personnes reconnaissables.\n\nLa vidéo sera créée sur ce téléphone. Gardez cet écran ouvert.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Créer le MP4'),
-          ),
-        ],
-      ),
-    );
-    if (approved != true || _closed || _busy || !_hasScenes) return;
+    if (_closed || _busy || !_hasScenes) return;
     final job = FilmExport();
     final film = _film!;
     setState(() {
@@ -341,18 +303,17 @@ class _FilmScreenState extends State<FilmScreen>
                   ] else ...[
                     if (ready) ...[
                       _controls(film!),
+                      Text(
+                        '${film.participants} participant${film.participants > 1 ? 's' : ''}   ·   ${film.shots.length} photo${film.shots.length > 1 ? 's' : ''}   ·   9:16',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
                       FilledButton.icon(
                         onPressed: _save,
                         icon: const Icon(Icons.file_download_outlined),
                         label: const Text('Exporter en MP4'),
                       ),
                     ],
-                    if (_manifest != null && !_loading)
-                      TextButton.icon(
-                        icon: const Icon(Icons.tune_rounded),
-                        label: const Text('Mes autorisations'),
-                        onPressed: _consent,
-                      ),
                   ],
                 ],
               ),
@@ -405,7 +366,7 @@ class _FilmScreenState extends State<FilmScreen>
                 : _error ??
                       (_film?.incomplete == true
                           ? 'Les médias sont indisponibles. Actualisez le montage.'
-                          : 'Aucun tracé ni photo autorisée pour le moment. Choisissez vos contributions ou revenez après celles du groupe.'),
+                          : 'Aucun tracé ni photo pour cette sortie. Ajoutez un souvenir dans la galerie.'),
             textAlign: TextAlign.center,
           ),
           if (!_loading && _error != null)

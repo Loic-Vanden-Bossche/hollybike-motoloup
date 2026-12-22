@@ -31,16 +31,12 @@ class FilmService {
     }
   }
 
-  Future<Manifest> manifest([Map<String, bool>? consent]) async {
+  Future<Manifest> manifest() async {
     await checkAccount();
-    final result = await client.dio.request<Manifest>(
+    final result = await client.dio.get<Manifest>(
       '/events/$event/film',
-      data: consent,
       cancelToken: _cancel,
-      options: Options(
-        method: consent == null ? 'GET' : 'PUT',
-        extra: {AuthInterceptor.sessionKey: session},
-      ),
+      options: Options(extra: {AuthInterceptor.sessionKey: session}),
     );
     await checkAccount();
     return result.data!;
@@ -95,62 +91,106 @@ class FilmService {
     }
   }
 
-  Future<RideFilm> prepare(Manifest data) async {
-    var incomplete = false;
-    final legs = <List<Sample>>[];
-    final riders = <List<Sample>>[];
-    final photos = <FilmShot>[];
-    Future<void> lines(List urls, bool recorded) async {
-      for (final url in urls) {
-        if (_cancel.isCancelled) break;
+  Future<ui.Image> _image(String url, {bool portrait = false}) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(await _download(url));
+    final codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (w, h) => w >= h
+          ? ui.TargetImageSize(width: w.clamp(1, portrait ? 112 : 1280))
+          : ui.TargetImageSize(height: h.clamp(1, portrait ? 112 : 1440)),
+    );
+    try {
+      return (await codec.getNextFrame()).image;
+    } finally {
+      codec.dispose();
+    }
+  }
+
+  // Bounded loading preserves roster order even when media are missing.
+  Future<List<T?>> _load<T, S extends Object>(
+    List<S?> items,
+    Future<T> Function(S) read,
+  ) async {
+    var next = 0;
+    final result = List<T?>.filled(items.length, null);
+    Future<void> worker() async {
+      while (next < items.length && !_cancel.isCancelled) {
+        final i = next++;
+        final item = items[i];
+        if (item == null) continue;
         try {
-          final raw = utf8.decode(await _download(url));
-          final line = await compute(filmLine, (raw, recorded));
-          if (line.isEmpty) throw const FormatException();
-          (recorded ? riders : legs).add(line);
+          result[i] = await read(item);
         } catch (_) {
-          incomplete = true;
+          // A broken avatar gets initials. A broken recording gets no pin.
         }
       }
     }
 
-    await Future.wait([
-      lines(data['routes'], false),
-      lines(data['tracks'], true),
-    ]);
+    await Future.wait(List.generate(3, (_) => worker()));
+    return result;
+  }
+
+  Future<RideFilm> prepare(Manifest data) async {
+    var incomplete = false;
+    final legs = <List<Sample>>[];
+    final stages = <String>[];
+    final riders = <List<Sample>>[];
+    final owners = <int?>[];
+    final photos = <FilmShot>[];
+    final names = List<String>.from(data['credits']);
+    final routes = data['routes'] as List;
+    final tracks = data['tracks'] as List;
+    final lines = await _load<List<Sample>, (int, String)>(
+      <String>[...routes, ...tracks].indexed.toList(),
+      (entry) async {
+        final raw = utf8.decode(await _download(entry.$2));
+        final line = await compute(filmLine, (raw, entry.$1 >= routes.length));
+        if (line.isEmpty) throw const FormatException();
+        return line;
+      },
+    );
     await checkAccount();
+    for (final (i, line) in lines.indexed) {
+      if (line == null) {
+        incomplete = true;
+      } else if (i < routes.length) {
+        legs.add(line);
+        stages.add(data['stages']?[i] ?? 'Étape ${i + 1}');
+      } else {
+        riders.add(line);
+        owners.add(data['trackOwners']?[i - routes.length]);
+      }
+    }
     final path = FilmPath(legs, riders);
     final terrain = _terrain(path);
     final album = data['photos'] as List;
-    // Sample the whole day rather than taking only the first camera burst.
+    final selected = album.length <= RideFilm.maxPhotos
+        ? album
+        : List.generate(
+            RideFilm.maxPhotos,
+            (i) =>
+                album[(i * (album.length - 1) / (RideFilm.maxPhotos - 1))
+                    .round()],
+          );
+    final images = await _load<ui.Image, String>([
+      data['cover'],
+      for (final p in selected) p['url'],
+    ], (url) => _image(url));
+    final avatars = await _load<ui.Image, String>(
+      List<String?>.from(data['avatars'] ?? []),
+      (url) => _image(url, portrait: true),
+    );
     try {
-      for (var i = 0; i < album.length && i < RideFilm.maxPhotos; i++) {
-        if (_cancel.isCancelled) break;
-        final p =
-            album[album.length <= RideFilm.maxPhotos
-                ? i
-                : (i * (album.length - 1) / (RideFilm.maxPhotos - 1)).round()];
-        try {
-          final stop = p['lon'] == null || p['lat'] == null
-              ? null
-              : path.photoAt(world(p['lon'], p['lat']));
-          final buffer = await ui.ImmutableBuffer.fromUint8List(
-            await _download(p['url']),
-          );
-          final codec = await ui.instantiateImageCodecWithSize(
-            buffer,
-            getTargetSize: (w, h) => w >= h
-                ? ui.TargetImageSize(width: w.clamp(1, 1080))
-                : ui.TargetImageSize(height: h.clamp(1, 1280)),
-          );
-          try {
-            photos.add((image: (await codec.getNextFrame()).image, stop: stop));
-          } finally {
-            codec.dispose();
-          }
-        } catch (_) {
+      for (final (i, p) in selected.indexed) {
+        final image = images[i + 1];
+        if (image == null) {
           incomplete = true;
+          continue;
         }
+        final stop = p['lon'] == null || p['lat'] == null
+            ? null
+            : path.photoAt(world(p['lon'], p['lat']));
+        photos.add((image: image, stop: stop, owner: p['owner'] as int?));
       }
       photos.sort((a, b) => (a.stop ?? 2.0).compareTo(b.stop ?? 2.0));
       final relief = await terrain;
@@ -162,7 +202,11 @@ class FilmService {
           'd MMMM y',
           'fr_FR',
         ).format(DateTime.fromMillisecondsSinceEpoch(data['start'])),
-        credits: List<String>.from(data['credits']),
+        credits: names,
+        cover: images.first,
+        avatars: avatars,
+        stages: stages,
+        trackOwners: owners,
         participants: data['participants'],
         path: path,
         terrain: relief,
@@ -170,8 +214,8 @@ class FilmService {
         incomplete: incomplete,
       );
     } catch (_) {
-      for (final p in photos) {
-        p.image.dispose();
+      for (final image in [...images, ...avatars]) {
+        image?.dispose();
       }
       rethrow;
     }

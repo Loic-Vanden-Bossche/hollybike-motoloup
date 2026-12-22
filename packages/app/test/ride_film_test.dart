@@ -2,7 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hollybike/journey/film/film_consent.dart';
+import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/journey/film/film_export.dart';
 import 'package:hollybike/journey/film/film_painter.dart';
 import 'package:hollybike/journey/film/film_path.dart';
@@ -10,7 +11,10 @@ import 'package:hollybike/journey/film/film_screen.dart';
 import 'package:hollybike/journey/film/film_service.dart';
 import 'package:hollybike/journey/film/film_terrain.dart';
 import 'package:hollybike/journey/film/ride_film.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
@@ -34,12 +38,19 @@ RideFilm cut({
   shots: shots,
 );
 
+class _Account extends Fake implements AuthPersistence {
+  AuthSession? user = AuthSession(
+    token: '',
+    refreshToken: '',
+    host: 'https://demo.invalid',
+    deviceId: 'film',
+    email: 'rider@example.invalid',
+  );
+  @override
+  Future<AuthSession?> get currentSession async => user;
+}
+
 class FakeFilm implements FilmService {
-  Map<String, bool> consent = {
-    'photos': false,
-    'track': false,
-    'credit': false,
-  };
   bool fail = false;
   int checks = 0;
   @override
@@ -50,10 +61,9 @@ class FakeFilm implements FilmService {
 
   bool empty = false;
   @override
-  Future<Manifest> manifest([Map<String, bool>? change]) async {
+  Future<Manifest> manifest() async {
     if (fail) throw const FormatException();
-    if (change != null) consent = change;
-    return {'revision': '123456789', 'consent': consent, 'publicPhotos': true};
+    return {'revision': '123456789'};
   }
 
   @override
@@ -66,6 +76,73 @@ class FakeFilm implements FilmService {
 
 void main() {
   loadVisualFonts();
+
+  testWidgets(
+    'a missing asset never shifts the cast, camera or photo credits',
+    (tester) async {
+      final auth = _Account();
+      final client = DioClient(authPersistence: auth);
+      addTearDown(client.dio.close);
+      final image = await tester.runAsync(
+        () => rootBundle.load('assets/images/placeholder_profile_picture.jpg'),
+      );
+      final media = MockClient((req) async {
+        switch (req.url.path) {
+          case '/portrait':
+            return http.Response.bytes(image!.buffer.asUint8List(), 200);
+          case '/route':
+            return http.Response(_line, 200);
+          case '/track':
+            return http.Response(
+              '''{"type":"Feature","geometry":$_line,
+          "properties":{"coordTimes":["2026-01-01T10:00:00Z","2026-01-01T10:01:00Z","2026-01-01T10:02:00Z"]}}''',
+              200,
+            );
+          default:
+            return http.Response('', 404);
+        }
+      });
+      final service = http.runWithClient(
+        () => FilmService(client, auth.user!.key, 1),
+        () => media,
+      );
+      addTearDown(service.close);
+      const base = 'https://demo.invalid';
+      final film = await tester.runAsync(
+        () => service.prepare({
+          'revision': 'v1',
+          'title': 'Lac',
+          'start': 100,
+          'participants': 12,
+          'credits': List.generate(12, (i) => 'Pilote $i'),
+          'avatars': [null, '$base/portrait', ...List.filled(10, null)],
+          'cover': '$base/portrait',
+          'routes': ['$base/broken', '$base/route'],
+          'stages': ['A', 'B'],
+          'tracks': ['$base/broken', ...List.filled(10, '$base/track')],
+          'trackOwners': List.generate(11, (i) => i),
+          'photos': [
+            {'url': '$base/broken', 'owner': 3},
+            {'url': '$base/portrait', 'owner': 7, 'lon': 5.01, 'lat': 45},
+          ],
+        }),
+      );
+      expect(film, isNotNull);
+      addTearDown(film!.dispose);
+      expect(film.incomplete, isTrue);
+      expect(film.stages, ['B']);
+      expect(film.credits.length, 12);
+      expect(film.avatars[0], isNull);
+      expect(film.avatars[1], isNotNull);
+      expect(film.cover, isNotNull);
+      expect(film.trackOwners, List.generate(10, (i) => i + 1));
+      expect(film.path.riders.length, 10);
+      expect(film.shots.single.owner, 7);
+      expect(film.shots.single.stop, closeTo(.5, .001));
+      auth.user = null;
+      await expectLater(service.current(film), throwsStateError);
+    },
+  );
 
   test(
     'geotagged photos use the closest segment, never an inter-stage jump',
@@ -108,7 +185,10 @@ void main() {
       picture.dispose();
       addTearDown(image.dispose);
       final film = cut(
-        shots: [(image: image, stop: .5), (image: image, stop: null)],
+        shots: [
+          (image: image, owner: 0, stop: .5),
+          (image: image, owner: 0, stop: null),
+        ],
       );
       expect(film.moment(5).progress, 0);
       expect(film.moment(14).shot, 0);
@@ -117,11 +197,14 @@ void main() {
       expect(film.moment(25).progress, 1);
       expect(film.moment(film.recap + .2).shot, isNull);
       expect(cut().seconds, 32);
-      expect(cut(empty: true, shots: [(image: image, stop: null)]).seconds, 30);
+      expect(
+        cut(empty: true, shots: [(image: image, owner: 0, stop: null)]).seconds,
+        30,
+      );
       expect(
         cut(
           count: 100,
-          shots: List.filled(8, (image: image, stop: .3)),
+          shots: List.filled(8, (image: image, owner: 0, stop: .3)),
         ).seconds,
         60,
       );
@@ -136,7 +219,7 @@ void main() {
   );
 
   testWidgets(
-    'a revoked grant aborts before starting the encoder, cancel removes temporary frames',
+    'a changed montage aborts before starting the encoder, cancel removes temporary frames',
     (tester) async {
       const channel = MethodChannel('com.hollybike/film');
       final messenger =
@@ -165,33 +248,13 @@ void main() {
     },
   );
 
-  testWidgets('private album cannot be enabled in the film sheet', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: FilmConsentSheet(
-            consent: {'photos': false, 'track': false, 'credit': false},
-            publicPhotos: false,
-          ),
-        ),
-      ),
-    );
-    final switches = tester
-        .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-        .toList();
-    expect(switches.first.onChanged, isNull);
-    expect(switches.every((s) => !s.value), isTrue);
-  });
-
   for (final (width, height, scale) in [
     (360.0, 740.0, 1.0),
     (320.0, 580.0, 1.65),
     (720.0, 360.0, 1.0),
   ]) {
     testWidgets(
-      'film player, permission edit, error and empty state at $width x $height',
+      'film player, direct export, error and empty state at $width x $height',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, height);
@@ -220,20 +283,9 @@ void main() {
         expect(find.text('Exporter en MP4'), findsOneWidget);
         await capture(tester, key, 'film-player-${width.toInt()}');
         expect(tester.takeException(), isNull);
-        await tester.ensureVisible(find.text('Mes autorisations'));
-        await tester.tap(find.text('Mes autorisations'));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Mon pseudo'));
-        await tester.tap(find.text('Mon pseudo'));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Enregistrer mes choix'));
-        await tester.tap(find.text('Enregistrer mes choix'));
-        await tester.pumpAndSettle();
-        expect(api.consent, {'photos': false, 'track': false, 'credit': true});
+        expect(find.text('Mes autorisations'), findsNothing);
         if (width == 360) {
           await tester.tap(find.text('Exporter en MP4'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Créer le MP4'));
           await tester.pumpAndSettle();
           expect(api.checks, 1);
           expect(find.textContaining('Le contenu a changé.'), findsOneWidget);
@@ -250,7 +302,7 @@ void main() {
         await tester.tap(find.text('Réessayer'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Aucun tracé'), findsOneWidget);
-        expect(find.text('Mes autorisations'), findsOneWidget);
+        expect(find.text('Mes autorisations'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

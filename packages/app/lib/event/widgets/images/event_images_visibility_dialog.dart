@@ -65,7 +65,7 @@ class _EventImagesVisibilityDialogState
             child: SwitchWithText(
               value: isPublic,
               onChange: _onChanged,
-              text: 'Rendre mes images publiques',
+              text: 'Partager avec toute l’association',
             ),
           ),
           const SizedBox(height: 15),
@@ -79,13 +79,11 @@ class _EventImagesVisibilityDialogState
   }
 
   Widget _buildVisibilityHint() {
-    return isPublic
-        ? const Text(
-          'Vos images sont visibles par tous les membres de l\'assocation',
-        )
-        : const Text(
-          'Seuls les participants de l\'événement peuvent voir vos images',
-        );
+    return Text(
+      isPublic
+          ? 'Toute l’association voit ces photos. Les inscrits peuvent les retrouver dans leur film souvenir.'
+          : 'Seuls les inscrits voient ces photos. Elles restent incluses dans leur film souvenir.',
+    );
   }
 
   void _onChanged() {
