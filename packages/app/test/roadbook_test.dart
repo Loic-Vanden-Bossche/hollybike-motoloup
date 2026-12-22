@@ -58,6 +58,15 @@ void main() {
     expect(await places.perform({'op': 'list', 'after': 23}), isEmpty);
     expect(requests.single.uri.path, '/api/places');
     expect(requests.single.uri.queryParameters['after'], '23');
+    expect(await places.perform({'op': 'locations'}), isEmpty);
+    expect(requests.last.uri.path, '/api/places/locations');
+    expect(
+      await places.perform({
+        'op': 'directions',
+        'point': [5, 96],
+      }),
+      isNull,
+    );
     expect(await places.perform({'op': 'photo', 'id': 42, 'post': 3}), 'AQID');
     expect(requests.last.uri.path, '/api/places/42/photos/3');
     final remove = {'action': 'delete', 'id': 21, 'revision': 1};
@@ -69,7 +78,8 @@ void main() {
     // An account switch during a request must also suppress the response.
     expect(await places.perform({'op': 'read', 'id': 42}), contains('error'));
     expect(await places.perform({'op': 'list', 'after': 0}), contains('error'));
-    expect(requests.length, 4);
+    expect(await places.perform({'op': 'locations'}), contains('error'));
+    expect(requests.length, 5);
   });
 
   test('draft recovery is isolated per event and user, and an account change blocks calls', () async {

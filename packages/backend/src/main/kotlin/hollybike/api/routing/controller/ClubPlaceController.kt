@@ -27,6 +27,9 @@ internal fun Application.clubPlaceController(db: Database) {
                         store.list(user, after)
                     }
                 }
+                get("locations") {
+                    call.clubResult { store.locations(it) }
+                }
                 get("{place}") {
                     call.clubResult { store.read(it, call.parameters["place"]!!.toInt()) }
                 }

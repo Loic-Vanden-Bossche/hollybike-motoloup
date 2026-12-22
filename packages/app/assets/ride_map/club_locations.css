@@ -1,0 +1,231 @@
+.site-home {
+  position: absolute;
+  z-index: 2;
+  bottom: 85px;
+  inset-inline: var(--gap);
+  max-width: 460px;
+  margin: auto;
+}
+.site-home:empty,
+.picking .site-home,
+.placing .site-home,
+.site-shortcut:empty {
+  display: none;
+}
+.site-home > button {
+  width: 100%;
+  min-height: 54px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+}
+.site-tile {
+  display: flex;
+  gap: 14px;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 12px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 20px;
+}
+.site-tile:has(.site-label) {
+  border-color: color-mix(in srgb, var(--mint) 42%, transparent);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--mint) 9%, var(--glass)), var(--glass));
+}
+.site-tile > svg,
+.site-shortcut svg,
+.site-info svg {
+  color: var(--mint);
+}
+.site-name,
+.site-shortcut span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.site-name b,
+.site-title {
+  font-weight: 750;
+  letter-spacing: -0.3px;
+  font-size: 16px;
+}
+.site-label,
+.site-shortcut small {
+  text-transform: uppercase;
+  color: var(--mint);
+  font-weight: 800;
+  font-size: 10px;
+  letter-spacing: 1.15px;
+}
+.site-home .site-name :is(b, small) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.site-thumb,
+.site-cover,
+.site-image {
+  background: radial-gradient(
+    circle at 30% 10%,
+    color-mix(in srgb, var(--mint) 24%, var(--base)),
+    var(--card)
+  );
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  color: var(--mint);
+  overflow: hidden;
+}
+.site-thumb {
+  width: 74px;
+  height: 74px;
+  flex: none;
+  border-radius: 14px;
+}
+.site-thumb svg,
+.site-cover > svg,
+.site-image > svg {
+  width: 28px;
+  height: 28px;
+}
+.site-cover {
+  padding: 0;
+  width: 100%;
+  aspect-ratio: 1.96;
+  max-height: 34dvh;
+}
+.site-cover span {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  color: #fff;
+  background: #06191ed9;
+}
+.site-cover span svg {
+  width: 16px;
+}
+.site-image {
+  width: 100%;
+  aspect-ratio: var(--ratio, 3/2);
+  min-height: 145px;
+  max-height: min(53dvh, 430px);
+  touch-action: pan-y;
+}
+.site-preview {
+  border-radius: 16px;
+  object-fit: contain;
+  max-height: 200px;
+  background: var(--card);
+}
+:is(.site-thumb, .site-cover, .site-image) img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+.site-image img {
+  object-fit: contain;
+  background: var(--base);
+}
+.has-photo img {
+  opacity: 1;
+}
+.site-title {
+  font-size: 22px;
+  letter-spacing: -0.7px;
+  overflow-wrap: anywhere;
+}
+.site-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.site-info svg {
+  width: 18px;
+}
+.site-callout {
+  padding: 13px 15px;
+  border-radius: 16px;
+  background: var(--card);
+  line-height: 1.55;
+  margin: 0;
+}
+.site-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--edge);
+  padding: 4px;
+  background: var(--card);
+  border-radius: 20px;
+}
+.site-tabs .chip {
+  border-color: transparent;
+  padding: 4px;
+  color: var(--sub);
+}
+.site-tabs .chip[aria-pressed='true'] {
+  color: var(--mint);
+}
+.site-pick button {
+  min-height: 48px;
+  flex: 1 1 0;
+  padding: 8px;
+  font-size: 13px;
+}
+.site-shortcut button {
+  width: 100%;
+  padding: 12px 14px;
+  gap: 12px;
+  text-align: left;
+  color: var(--text);
+}
+.club-marker.main-site .place-badge {
+  background: var(--mint);
+  color: var(--base);
+  border: 2px solid var(--base);
+  box-shadow:
+    0 0 0 2px var(--mint),
+    0 0 0 8px color-mix(in srgb, var(--mint) 16%, transparent),
+    var(--shadow);
+}
+@media (max-width: 365px) {
+  .site-tile {
+    padding: 9px;
+    gap: 10px;
+  }
+  .site-thumb {
+    width: 62px;
+    height: 62px;
+  }
+  .site-name b {
+    font-size: 14px;
+  }
+  .site-pick button {
+    font-size: 12px;
+  }
+  .site-tabs .chip {
+    font-size: 12px;
+  }
+}
+@media (max-height: 450px) {
+  .site-home {
+    display: none;
+  }
+}

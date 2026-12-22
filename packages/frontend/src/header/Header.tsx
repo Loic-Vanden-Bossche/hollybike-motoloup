@@ -51,7 +51,7 @@ export function Header() {
 			},
 			{
 				pattern: "/places",
-				title: "Bonnes adresses",
+				title: "Lieux du club",
 				subtitle: "Les lieux partagés dans votre club",
 			},
 			{

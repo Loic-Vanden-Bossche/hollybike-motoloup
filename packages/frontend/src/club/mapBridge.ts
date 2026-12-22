@@ -61,6 +61,7 @@ function pickPhoto(camera: boolean) {
 
 export async function places(data: {
 	op: string;
+	point?: Point;
 	after: number;
 	id: number;
 	post: number;
@@ -69,6 +70,18 @@ export async function places(data: {
 }) {
 	const url = "/places";
 	try {
+		if (data.op === "directions") {
+			const [lon, lat] = data.point ?? [];
+			if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 85) {
+				return null;
+			}
+			window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`, "_blank", "noopener,noreferrer");
+			return true;
+		}
+		if (data.op === "locations") {
+			const result = await api(`${url}/locations`);
+			return result.data ?? { error: problem(result.status) };
+		}
 		if (data.op === "pick") {
 			const file = await pickPhoto(data.camera);
 			return file ? { photo: await picture(file) } : { cancelled: true };

@@ -515,7 +515,9 @@ function createMap() {
     });
     new ResizeObserver(() => {
       map.resize();
-      if (!flight && !pickingStop && !isListMode()) fit();
+      if (flight || pickingStop || isListMode()) return;
+      if (club?.standalone) club.ready();
+      else fit();
     }).observe($('scene'));
     setTimeout(() => {
       if (!loaded) fallback();
@@ -856,7 +858,7 @@ async function publish(type) {
 }
 function openRoadbook(options) {
   if (doc) return false;
-  if (options.placesOnly) options = { ...options, name: 'Bonnes adresses', start: Date.now() };
+  if (options.placesOnly) options = { ...options, name: 'Lieux du club', start: Date.now(), draft: null };
   day = options.day;
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   viewer = !!options.file;

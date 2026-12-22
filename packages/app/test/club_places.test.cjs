@@ -45,7 +45,7 @@ test('club visits prefill a pause and the right leg without modifying the draft 
   assert.equal(places.visit(food, stops.slice(0, 1), null).position, 1);
   assert.equal(places.visit(food, stops, null).position, 2);
   assert.equal(places.visit(food, [{ point: [5.15, 45.1101] }], null), null);
-  assert.equal(Object.keys(places.categories).length, 8);
+  assert.equal(Object.keys(places.categories).length, 9);
   for (const category of Object.keys(places.categories)) {
     const { stop } = places.visit({ ...food, category }, [], null);
     assert.ok(
@@ -87,4 +87,33 @@ test('loads successive pages by last id, refuses loops and propagates outages', 
   );
   await assert.rejects(places.load(() => ({ error: 'offline' })));
   assert.deepEqual(await places.load(() => []), []);
+});
+
+test('primary locations lead the directory and remain distinct from community places', () => {
+  const local = {
+    ...view,
+    id: 8,
+    name: 'Zéphyr',
+    category: 'club',
+    primary: true,
+    address: 'Chambéry',
+    cover: 24,
+  };
+  const branch = { ...food, id: 9, category: 'club', primary: false, name: 'Atelier' };
+  const before = [food, local, branch];
+  assert.equal(places.filter(places.along(before, null), '', '', false)[0].item, local);
+  assert.equal(places.filter(places.along(before, null), 'club', 'chambery', false)[0].item, local);
+  const updated = places.replace(before, branch.id, { ...branch, primary: true });
+  assert.deepEqual(
+    updated.filter((s) => s.primary).map((s) => s.id),
+    [9],
+  );
+  assert.equal(local.primary, true);
+  assert.equal(places.replace(updated, 8, null).length, 2);
+  assert.deepEqual(places.visit(local, [], null).stop, {
+    name: local.name,
+    kind: 'via',
+    point: view.point,
+    pause: 0,
+  });
 });

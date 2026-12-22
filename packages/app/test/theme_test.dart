@@ -318,7 +318,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Bonnes adresses du club'), findsOneWidget);
+      expect(find.text('Lieux et bonnes adresses du club'), findsOneWidget);
       await capture(tester, key, 'search-$name');
       await tester.tap(find.byType(TextFormField));
       await tester.pumpAndSettle();

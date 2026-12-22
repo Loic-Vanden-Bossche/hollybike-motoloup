@@ -93,6 +93,14 @@ function openGenerator() {
       matches.replaceChildren();
     }
     if (state.origin) choose(state.origin);
+    if (!state.origin && club) {
+      const shortcut = el('div', 'site-shortcut');
+      startBox.append(shortcut);
+      club.shortcut(shortcut, (place) => {
+        choose(place);
+        shortcut.remove();
+      });
+    }
     query.addEventListener('input', () => {
       state.origin = null;
       startBox.classList.remove('located');

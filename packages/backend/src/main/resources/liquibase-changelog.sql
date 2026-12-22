@@ -862,3 +862,17 @@ WITH duplicates AS (
 UPDATE notification_device_tokens SET active=false
 WHERE id_notification_device_token IN (SELECT id_notification_device_token FROM duplicates WHERE position>1);
 CREATE UNIQUE INDEX notification_active_token ON notification_device_tokens(token) WHERE active;
+
+--changeset hollybike:club-locations
+ALTER TABLE club_places DROP CONSTRAINT club_places_category_check;
+ALTER TABLE club_places
+    ADD CONSTRAINT club_places_category_check CHECK (category IN ('food','parking','view','picnic','stay','workshop','fuel','road','club')),
+    ADD COLUMN address VARCHAR(240) NOT NULL DEFAULT '',
+    ADD COLUMN hours VARCHAR(240) NOT NULL DEFAULT '',
+    ADD COLUMN is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD CONSTRAINT official_place_fields CHECK (category='club' OR (NOT is_primary AND address='' AND hours=''));
+CREATE UNIQUE INDEX club_primary_location ON club_places(association) WHERE is_primary;
+
+ALTER TABLE club_place_posts ADD COLUMN is_cover BOOLEAN NOT NULL DEFAULT FALSE
+    CHECK (NOT is_cover OR photo IS NOT NULL);
+CREATE UNIQUE INDEX club_location_cover ON club_place_posts(place) WHERE is_cover;

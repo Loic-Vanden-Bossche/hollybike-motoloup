@@ -7,9 +7,9 @@ import 'package:material_ui/material_ui.dart';
 
 enum SearchDestination {
   places(
-    'Bonnes adresses du club',
+    'Lieux et bonnes adresses du club',
     Icons.map_outlined,
-    'carte lieux spots points interet restaurants pauses panoramas',
+    'carte lieux spots points interet restaurants pauses panoramas local siège principal localisation rendez-vous parking garage',
   ),
   polls(
     'Sondages du club',

@@ -29,17 +29,32 @@ function createClubPlaces(standalone) {
     observer,
     pending;
   const isHere = (node) => $('sheet').open && node.isConnected;
+  const locations = createClubLocations({
+    standalone,
+    request,
+    alertIn,
+    read,
+    write,
+    locate,
+    area,
+    focus,
+    list,
+    confirmAction,
+    isHere,
+    sites: () => items.filter((item) => item.category === 'club'),
+    refresh: () => (pending = refresh()),
+  });
   const addressButton = $('addresses');
   $('book').classList.add('with-club');
   $('clubTools').hidden = false;
   addressButton.onclick = () => list();
   $('newPlace').hidden = !standalone;
-  $('newPlace').onclick = () => locate();
+  $('newPlace').onclick = () => locations.add(() => locate());
   $('cancelPick').onclick = cancel;
   if (standalone) {
     $('book').classList.add('places-only', 'large');
     $('title').querySelector('small').textContent = 'MON CLUB';
-    $('title').querySelector('span').textContent = 'Bonnes adresses';
+    $('title').querySelector('span').textContent = 'Lieux et adresses';
     $('title').onclick = fitPlaces;
     $('title').setAttribute('aria-label', 'Recentrer sur les bonnes adresses');
     $('search').onclick = () => list(true);
@@ -62,26 +77,44 @@ function createClubPlaces(standalone) {
     loading = true;
     failure = '';
     try {
-      const data = await ClubPlaces.load((after) => request('list', { after }));
+      const [spots, sites] = await Promise.allSettled([
+        ClubPlaces.load((after) => request('list', { after })),
+        request('locations'),
+      ]);
       if (version !== listVersion) return;
-      items = data;
+      if (spots.status === 'rejected') failure = spots.reason.message;
+      const directory =
+        sites.status === 'fulfilled' && Array.isArray(sites.value.locations) ? sites.value : null;
+      items = [...(directory?.locations || []), ...(spots.status === 'fulfilled' ? spots.value : [])];
+      locations.update(directory);
       if (standalone && !picking && !$('sheet').open) {
         fitPlaces();
       }
     } catch (error) {
       failure = error.message;
     } finally {
-      loading = false;
-      render(true);
+      if (version === listVersion) {
+        loading = false;
+        render(true);
+      }
     }
   }
 
   function fitPlaces() {
-    if (!loaded || !items.length) return;
+    if (!loaded || !items.length || picking) return;
     const margin = Math.min(100, $('scene').clientHeight * 0.32);
     map.fitBounds(
       items.reduce((bounds, item) => bounds.extend(item.point), new maplibregl.LngLatBounds()),
-      { padding: { left: 42, right: 42, top: margin, bottom: margin }, maxZoom: 14, duration: animate(520) },
+      {
+        padding: {
+          left: 42,
+          right: 42,
+          top: margin,
+          bottom: locations.primary() ? Math.min(210, $('scene').clientHeight * 0.42) : margin,
+        },
+        maxZoom: 14,
+        duration: animate(520),
+      },
     );
   }
   function focus(point) {
@@ -97,6 +130,12 @@ function createClubPlaces(standalone) {
     const row = button('', () => read(item.id), 'place-result');
     const text = el('span');
     text.append(el('b', '', item.name), el('small', '', categories[item.category].label));
+    if (item.category === 'club') {
+      text.lastElementChild.textContent = item.primary ? 'Lieu principal' : 'Lieu du club';
+      if (item.address) text.append(el('small', '', item.address));
+      row.append(badge(item.category), text, icon('next'));
+      return row;
+    }
     const extra = el('small', item.verified ? 'confirmed' : '', checked(item));
     if (match) extra.append(' · ' + km(match.d) + ' du tracé');
     text.append(extra);
@@ -119,7 +158,7 @@ function createClubPlaces(standalone) {
     if (changed || force) {
       visible = ClubPlaces.filter(entries, category, query, plan && nearby);
       const hint = $('clubHint');
-      hint.hidden = !standalone || loading || visible.length > 0;
+      hint.hidden = !standalone || loading || visible.length > 0 || locations.hasCard();
       hint.textContent =
         failure ||
         (!items.length
@@ -160,6 +199,7 @@ function createClubPlaces(standalone) {
           },
           'club-marker',
         );
+        if (group.some((entry) => entry.item.primary)) node.classList.add('main-site');
         node.setAttribute('aria-label', group.length > 1 ? group.length + ' adresses' : item.name);
         node.append(group.length > 1 ? el('span', 'place-badge', group.length) : badge(item.category));
         markers.set(key, new maplibregl.Marker({ element: node }).setLngLat(item.point).addTo(map));
@@ -176,7 +216,8 @@ function createClubPlaces(standalone) {
     const select = el('select');
     select.setAttribute('aria-label', 'Catégorie');
     if (all) select.add(new Option('Toutes les catégories', ''));
-    for (const [key, info] of Object.entries(categories)) select.add(new Option(info.label, key));
+    for (const [key, info] of Object.entries(categories))
+      if (key !== 'club' || all) select.add(new Option(info.label, key));
     select.value = initial;
     return select;
   }
@@ -184,15 +225,16 @@ function createClubPlaces(standalone) {
   function list(focusSearch = false) {
     if (working) return;
     observer?.disconnect();
-    const form = sheet('Bonnes adresses');
+    const form = sheet('Adresses du club');
+    locations.tabs(form, false);
     const tools = el('div', 'place-tools');
     const searchBox = el('input');
     searchBox.type = 'search';
-    searchBox.placeholder = 'Rechercher par nom';
+    searchBox.placeholder = 'Nom ou adresse';
     searchBox.setAttribute('aria-label', searchBox.placeholder);
     searchBox.value = query;
     const select = selectCategory(category, true);
-    const add = button('Ajouter', () => locate(), 'copper');
+    const add = button('Ajouter', () => locations.add(() => locate()), 'copper');
     add.prepend(icon('plus'));
     tools.append(searchBox, add);
     form.append(tools, select);
@@ -289,7 +331,7 @@ function createClubPlaces(standalone) {
     const callback = picking;
     cancel();
     if (callback) callback({ point });
-    else editor({ point });
+    else locations.add(() => editor({ point }), { point });
     return true;
   }
   function locate(onPick = editor) {
@@ -389,8 +431,10 @@ function createClubPlaces(standalone) {
     try {
       const updated = await request('write', { change });
       ++listVersion;
-      items = items.filter((item) => item.id !== change.id);
-      if (!updated.deleted) items.push(updated.item);
+      loading = false;
+      items = ClubPlaces.replace(items, change.id, updated.deleted ? null : updated.item);
+      const site = (detail?.item || updated.item)?.category === 'club';
+      if (site) locations.card();
       if (change.action === 'create' || change.action === 'update') {
         category = query = '';
         if (plan && !ClubPlaces.along([updated.item], plan)[0].match) nearby = false;
@@ -398,8 +442,10 @@ function createClubPlaces(standalone) {
       }
       render(true);
       if (!isHere(status)) return;
-      if (updated.deleted) list();
-      else show(updated);
+      if (updated.deleted) {
+        if (site) locations.directory();
+        else list();
+      } else show(updated);
     } catch (error) {
       if (isHere(status)) alertIn(form, error.message);
     } finally {
@@ -411,8 +457,17 @@ function createClubPlaces(standalone) {
   function confirmAction(detail, type, post) {
     observer?.disconnect();
     const verify = type === 'verify';
+    const site = detail.item.category === 'club';
     const form = sheet(
-      verify ? 'Adresse vérifiée ?' : post ? 'Retirer cette contribution ?' : 'Supprimer cette adresse ?',
+      site
+        ? post
+          ? 'Retirer la photo ?'
+          : 'Supprimer le lieu ?'
+        : verify
+          ? 'Adresse vérifiée ?'
+          : post
+            ? 'Retirer cette contribution ?'
+            : 'Supprimer cette adresse ?',
     );
     form.append(
       el('strong', 'place-text', detail.item.name),
@@ -422,7 +477,9 @@ function createClubPlaces(standalone) {
         verify
           ? 'Confirmez après votre passage. Votre nom et la date seront visibles sur la fiche.'
           : post
-            ? 'Le commentaire et sa photo seront retirés.'
+            ? site
+              ? 'Cette photo et sa légende seront supprimées pour le club.'
+              : 'Le commentaire et sa photo seront retirés.'
             : 'Les commentaires et les photos seront aussi supprimés.',
       ),
     );
@@ -454,54 +511,21 @@ function createClubPlaces(standalone) {
     form.append(el('strong', 'place-text', detail.item.name));
     const text = area(form, 'Commentaire');
     text.placeholder = 'Votre conseil après le passage…';
-    const preview = el('img', 'place-photo');
-    preview.alt = 'Photo à partager';
-    preview.hidden = true;
-    const tools = el('div', 'row');
-    const gallery = button('Galerie', () => choose(false));
-    const camera = button('Appareil photo', () => choose(true));
-    camera.prepend(icon('photo'));
-    const remove = button('Retirer la photo', () => {
-      preview.removeAttribute('src');
-      remove.hidden = preview.hidden = true;
-      photo = null;
-    });
-    let photo = null;
-    remove.hidden = true;
-    tools.append(gallery, camera);
-    form.append(
-      preview,
-      remove,
-      tools,
-      el('p', 'note', 'Votre avis et votre photo seront visibles par le club.'),
-    );
+    const photo = locations.picker(form, 'Photo (facultatif)');
+    form.append(el('p', 'note', 'Votre avis et votre photo seront visibles par le club.'));
     submit('Publier', () => {
-      if (!photo && !text.value.trim()) {
+      if (!photo() && !text.value.trim()) {
         alertIn(form, 'Ajoutez un commentaire ou une photo.');
         text.focus();
         return;
       }
-      write(detail, { action: 'post', comment: text.value.trim(), photo });
+      write(detail, { action: 'post', comment: text.value.trim(), photo: photo() });
     });
     form.append(button('Retour à la fiche', () => show(detail)));
-    async function choose(cameraMode) {
-      const publish = form.querySelector('[type=submit]');
-      camera.disabled = gallery.disabled = publish.disabled = true;
-      try {
-        const result = await request('pick', { camera: cameraMode });
-        if (!isHere(preview) || result.cancelled) return;
-        photo = result.photo;
-        preview.src = 'data:image/jpeg;base64,' + photo;
-        remove.hidden = preview.hidden = false;
-      } catch (error) {
-        if (isHere(preview)) alertIn(form, error.message);
-      } finally {
-        camera.disabled = gallery.disabled = publish.disabled = false;
-      }
-    }
   }
 
   function show(detail) {
+    if (detail.item.category === 'club') return locations.show(detail);
     const { item, posts } = detail;
     const form = sheet(categories[item.category].label);
     const hero = el('div', 'place-hero');
@@ -605,6 +629,10 @@ function createClubPlaces(standalone) {
   pending = refresh();
   return {
     standalone,
+    shortcut: (host, choose) =>
+      pending.then(() => {
+        if (isHere(host)) locations.shortcut(host, choose);
+      }),
     render,
     cancel,
     pick,

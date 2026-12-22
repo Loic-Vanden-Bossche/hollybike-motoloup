@@ -6,6 +6,7 @@ import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// The local map never receives a credential or a URL to a private image.
 class ClubPlacesService {
@@ -31,6 +32,26 @@ class ClubPlacesService {
       );
       Object? data;
       switch (input['op']) {
+        case 'locations':
+          data = (await client.dio.get(
+            '/places/locations',
+            options: options,
+            cancelToken: _cancel,
+          )).data;
+        case 'directions':
+          final point = input['point'];
+          if (point is! List ||
+              point.length != 2 ||
+              !point.every((v) => v is num && v.isFinite) ||
+              (point[0] as num).abs() > 180 ||
+              (point[1] as num).abs() > 85) {
+            return null;
+          }
+          final url = Uri.https('www.google.com', '/maps/dir/', {
+            'api': '1',
+            'destination': '${point[1]},${point[0]}',
+          });
+          return await launchUrl(url, mode: LaunchMode.externalApplication);
         case 'list':
           final cursor = input['after'];
           if (cursor is! int || cursor < 0) return null;

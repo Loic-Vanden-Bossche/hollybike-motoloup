@@ -94,7 +94,7 @@ function showStop(i) {
 
 let cancelLookup = () => {};
 // Use the same cancellable IGN search for departure, stops and loop origins.
-function addressLookup(field, results, choose) {
+function addressLookup(field, results, choose, suggest = true) {
   let timer, pending;
   function cancel() {
     clearTimeout(timer);
@@ -150,7 +150,7 @@ function addressLookup(field, results, choose) {
   field.addEventListener('input', () => {
     cancelLookup();
     results.replaceChildren();
-    if (field.value.trim().length >= 3) timer = setTimeout(lookup, 360);
+    if (suggest && field.value.trim().length >= 3) timer = setTimeout(lookup, 360);
   });
   return lookup;
 }
@@ -199,8 +199,8 @@ function search(onPick) {
   field.append(query, go);
   const results = el('div', 'locations');
   results.setAttribute('aria-live', 'polite');
-  const run = addressLookup(query, results, ({ name, point }) => {
-    if (custom) return onPick({ name, point });
+  const choose = ({ name, point, area }) => {
+    if (custom) return onPick({ name, point, address: [name, area].filter(Boolean).join(' ') });
     if (count < 2) {
       // A selected address already gives us everything needed for an endpoint.
       if (count && FuelPlan.distance(doc.stops[0].point, point) < 20) {
@@ -212,13 +212,19 @@ function search(onPick) {
       return;
     }
     pointEditor({ name, point });
-  });
+  };
+  const run = addressLookup(query, results, choose);
   form.onsubmit = (e) => {
     e.preventDefault();
     run();
   };
   form.append(field, results);
   if (!custom) {
+    if (!count && club) {
+      const shortcut = el('div', 'site-shortcut');
+      form.append(shortcut);
+      club.shortcut(shortcut, choose);
+    }
     const methods = el('div', 'methods');
     if (loaded)
       methods.append(

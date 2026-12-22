@@ -3,6 +3,7 @@ const ClubPlaces = (() => {
   const geo = typeof module === 'undefined' ? FuelPlan : require('./fuel_plan.js');
   const book = typeof module === 'undefined' ? Roadbook : require('./roadbook_plan.js');
   const categories = {
+    club: { label: 'Lieu du club', kind: 'via', pause: 0, color: 'mint' },
     food: { label: 'Restaurant de groupe', kind: 'food', pause: 60, color: 'orange' },
     parking: { label: 'Parking moto', kind: 'pause', pause: 5, color: 'blue' },
     view: { label: 'Point de vue', kind: 'view', pause: 10, color: 'mint' },
@@ -46,14 +47,25 @@ const ClubPlaces = (() => {
         ({ item, match }) =>
           (!category || category === item.category) &&
           (!nearby || match) &&
-          normalize(item.name).includes(key),
+          normalize(item.name + ' ' + (item.address || '')).includes(key),
       )
       .sort(
         (a, b) =>
+          Number(!!b.item.primary) - Number(!!a.item.primary) ||
           (a.match?.meters ?? Infinity) - (b.match?.meters ?? Infinity) ||
           a.item.name.localeCompare(b.item.name, 'fr'),
       );
   }
+  // A promotion also demotes the previous main location in the same transaction.
+  function replace(items, id, updated) {
+    const next = items.filter((item) => item.id !== id && item.id !== updated?.id);
+    if (!updated) return next;
+    return [
+      updated,
+      ...next.map((item) => (updated.primary && item.primary ? { ...item, primary: false } : item)),
+    ];
+  }
+
   function visit(item, stops, route) {
     if (stops.some((s) => geo.distance(s.point, item.point) < 20)) return null;
     const { kind, pause } = categories[item.category];
@@ -73,6 +85,6 @@ const ClubPlaces = (() => {
     }
     return groups.values();
   }
-  return { categories, load, along, filter, visit, clusters };
+  return { categories, load, along, filter, visit, clusters, replace };
 })();
 if (typeof module !== 'undefined') module.exports = ClubPlaces;

@@ -127,7 +127,7 @@ export function SideBar() {
 						<>
 							<p className="text-[10px] uppercase tracking-widest font-bold text-subtext-1 px-2 mt-4">Mon club · { user.association?.name }</p>
 							<SideBarMenu disabled={onboardingMode} to="/polls">Sondages</SideBarMenu>
-							<SideBarMenu disabled={onboardingMode} to="/places">Bonnes adresses</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/places">Lieux du club</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/roadbook">Roadbook</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/fuel">Carburant</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/garage">Mon espace moto</SideBarMenu>
