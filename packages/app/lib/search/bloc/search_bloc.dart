@@ -48,12 +48,12 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
           return state.copyWith(events: events);
         }
 
-        return SearchLoadSuccess(
-          state.copyWith(
-            events: events,
-            hasMoreEvents: isRefreshed == RefreshedType.refreshedAndHasMore,
-            eventsNextPage: 1,
-          ),
+        // A delayed events notification cannot confirm that profiles loaded.
+        // Only the request that joined the two responses knows that.
+        return state.copyWith(
+          events: events,
+          hasMoreEvents: isRefreshed == RefreshedType.refreshedAndHasMore,
+          eventsNextPage: 1,
         );
       },
     );
@@ -155,36 +155,44 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       ),
     );
 
-    try {
-      final (events, profiles) = await (
-        eventRepository.refreshEvents(null, query: event.query),
-        profileRepository.searchProfiles(
+    // A failing club endpoint must not hide matches from the other one.
+    final (events, profiles) = await (
+      _firstPage(() => eventRepository.refreshEvents(null, query: event.query)),
+      _firstPage(
+        () => profileRepository.searchProfiles(
           null,
           eventRepository.numberOfEventsPerRequest,
           event.query,
         ),
-      ).wait;
-      if (revision != _revision) return;
+      ),
+    ).wait;
+    if (revision != _revision) return;
 
-      emit(
-        SearchLoadSuccess(
-          SearchState(
-            lastSearchQuery: event.query,
-            events: events.items,
-            hasMoreEvents:
-                events.refreshedType == RefreshedType.refreshedAndHasMore,
-            eventsNextPage: 1,
-            profiles: profiles.items,
-            hasMoreProfiles:
-                profiles.refreshedType == RefreshedType.refreshedAndHasMore,
-            profilesNextPage: 1,
-          ),
-        ),
-      );
+    final results = SearchState(
+      lastSearchQuery: event.query,
+      events: events?.items ?? const [],
+      hasMoreEvents: events?.refreshedType == RefreshedType.refreshedAndHasMore,
+      eventsNextPage: 1,
+      profiles: profiles?.items ?? const [],
+      hasMoreProfiles:
+          profiles?.refreshedType == RefreshedType.refreshedAndHasMore,
+      profilesNextPage: 1,
+    );
+    emit(
+      events == null || profiles == null
+          ? SearchLoadFailure(results, errorMessage: 'Recherche incomplète.')
+          : SearchLoadSuccess(results),
+    );
+  }
+
+  Future<PaginatedList<T>?> _firstPage<T>(
+    Future<PaginatedList<T>> Function() load,
+  ) async {
+    try {
+      return await load();
     } catch (e) {
-      if (revision == _revision) {
-        emit(handleError(e, 'Error while refreshing search'));
-      }
+      log('Error while searching for $T', error: e);
+      return null;
     }
   }
 

@@ -54,6 +54,7 @@ class _Profiles extends Fake implements ProfileRepository {
     String query,
   ) async {
     calls.add((query, page, size));
+    if (query == 'panne profils') throw Exception('offline');
     return PaginatedList(
       page: page ?? 0,
       perPage: size,
@@ -118,12 +119,19 @@ void main() {
   );
 
   test(
-    'Une panne conserve la requête et autorise une nouvelle recherche',
+    'Une panne garde les résultats de l’autre service et permet de relancer',
     () async {
       bloc.add(RefreshSearch(query: 'panne'));
       await pumpEventQueue();
       expect(bloc.state.status, SearchStatus.error);
       expect(bloc.state.lastSearchQuery, 'panne');
+      expect(bloc.state.profiles.single.username, 'panne');
+      expect(bloc.state.hasMoreEvents, isFalse);
+      bloc.add(RefreshSearch(query: 'panne profils'));
+      await pumpEventQueue();
+      expect(bloc.state.status, SearchStatus.error);
+      expect(bloc.state.events.single.name, 'panne profils');
+      expect(bloc.state.hasMoreProfiles, isFalse);
       bloc.add(RefreshSearch(query: 'Bauges'));
       await pumpEventQueue();
       expect(bloc.state.status, SearchStatus.success);
