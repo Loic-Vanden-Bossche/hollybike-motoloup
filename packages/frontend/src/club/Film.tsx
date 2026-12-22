@@ -1,5 +1,5 @@
 import {
-	useEffect, useRef, useState,
+	useEffect, useLayoutEffect, useRef, useState,
 } from "preact/hooks";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
@@ -7,10 +7,10 @@ import {
 	api, useApi,
 } from "../utils/useApi";
 import {
-	download, Feedback, useAction,
+	download, Feedback,
 } from "./shared";
 import {
-	makeFilm, Reel, Consent,
+	makeFilm, Reel,
 } from "./filmRender";
 
 export function Film({ id }: { id: number }) {
@@ -21,7 +21,7 @@ export function Film({ id }: { id: number }) {
 			<div className="hb-between">
 				<div>
 					<h2>Film souvenir</h2>
-					<small>Revivre la sortie et gérer mes autorisations de partage</small>
+					<small>Le parcours, les photos de la sortie et tout le groupe au générique.</small>
 				</div>
 				<Button tone="secondary" onClick={() => toggle(!open)}>
 					{ open ? "Fermer le studio" : "Ouvrir le studio" }
@@ -40,69 +40,12 @@ function Studio({
 	const {
 		data, status,
 	} = useApi<Reel>(path);
-	const {
-		run, busy,
-	} = useAction();
-	const [start, prepare] = useState(false);
-	const [change, set] = useState<Consent>();
 	if (!data) {
 		return <Feedback status={status} retry={retry} />;
 	}
-	const current = change ?? data.consent;
-	const labels = {
-		track: "Mon tracé GPS",
-		credit: "Mon nom au générique",
-		photos: "Mes photos partagées",
-	};
 	return (
-		<div className="hb-grid">
-			<div className="hb-stack">
-				<strong>Mon accord pour cette sortie</strong>
-				<p>
-					Les participants pourront exporter et partager le film. Un retrait concerne les prochains exports. Les
-					vidéos déjà téléchargées restent disponibles.
-				</p>
-				{ (Object.keys(labels) as (keyof Consent)[]).map(k =>
-					<label key={k} className="hb-row">
-						<input
-							type="checkbox"
-							checked={current[k]}
-							disabled={busy || k === "photos" && !data.publicPhotos}
-							onChange={(e) => {
-								prepare(false);
-								set({
-									...current,
-									[k]: e.currentTarget.checked,
-								});
-							}}
-						/>
-						{ labels[k] }
-					</label>) }
-				{ !data.publicPhotos && <small>Partagez vos photos dans la galerie pour pouvoir les inclure.</small> }
-				<div>
-					<Button disabled={!change || busy} onClick={() => run<Reel>(path, current, retry, "PUT")}>
-						Enregistrer mon choix
-					</Button>
-				</div>
-			</div>
-			<div className="hb-stack">
-				<strong>
-					{ count(data.photos.length, "photo") } · { count(data.tracks.length, "tracé partagé", "tracés partagés") }
-				</strong>
-				{ start ?
-					<Player path={path} reel={data} retry={retry} /> :
-					<>
-						<p>
-							Montage vertical à partir des étapes et d’une sélection de dix photos et huit tracés au maximum. Les
-							déplacements sont illustratifs.
-						</p>
-						<div>
-							<Button disabled={busy || !!change} onClick={() => prepare(true)}>
-								Préparer le film
-							</Button>
-						</div>
-					</> }
-			</div>
+		<div className="hb-stack mx-auto w-full max-w-md">
+			<Player path={path} reel={data} retry={retry} />
 		</div>
 	);
 }
@@ -119,6 +62,7 @@ function Player({
 	const [state, set] = useState<"pause" | "play" | "record">("pause");
 	const [time, seek] = useState(0);
 	const start = useRef(0);
+	const frame = useRef(0);
 	const recording = state === "record";
 	const supported =
 		typeof MediaRecorder !== "undefined" &&
@@ -130,7 +74,7 @@ function Player({
 			return false;
 		}
 		if (!reel.revision || response.data?.revision !== reel.revision) {
-			fail("Impossible de confirmer les autorisations actuelles. Rechargez le studio.");
+			fail("Le contenu de la sortie a changé ou est indisponible. Rechargez le studio.");
 			return false;
 		}
 		return true;
@@ -150,6 +94,9 @@ function Player({
 				const video = await makeFilm(reel, signal);
 				if (!signal.aborted && await valid(signal)) {
 					load(video);
+					if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+						set("play");
+					}
 				}
 			} catch (e) {
 				if (!signal.aborted) {
@@ -164,7 +111,7 @@ function Player({
 			ctl.abort();
 		};
 	}, [reel]);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const ctx = canvas.current?.getContext("2d");
 		if (!ctx || !movie || error) {
 			return;
@@ -175,12 +122,11 @@ function Player({
 		}
 		const ctl = new AbortController();
 		const { signal } = ctl;
-		let frame = 0,
-			stream: MediaStream | undefined,
+		let stream: MediaStream | undefined,
 			recorder: MediaRecorder | undefined;
 		function stop() {
 			ctl.abort();
-			cancelAnimationFrame(frame);
+			cancelAnimationFrame(frame.current);
 			if (recorder?.state === "recording") {
 				recorder.stop();
 			}
@@ -200,10 +146,11 @@ function Player({
 					if (!await valid(signal)) {
 						return;
 					}
+					video.draw(ctx, 0);
 					stream = ctx.canvas.captureStream(30);
 					recorder = new MediaRecorder(stream, {
 						mimeType: "video/webm",
-						videoBitsPerSecond: 4000000,
+						videoBitsPerSecond: 6000000,
 					});
 					const chunks: Blob[] = [];
 					recorder.ondataavailable = (e) => {
@@ -234,14 +181,14 @@ function Player({
 					video.draw(ctx, t);
 					seek(t);
 					if (t < video.seconds) {
-						frame = requestAnimationFrame(draw);
+						frame.current = requestAnimationFrame(draw);
 					} else if (recorder) {
 						recorder.stop();
 					} else {
 						set("pause");
 					}
 				};
-				frame = requestAnimationFrame(draw);
+				frame.current = requestAnimationFrame(draw);
 			} catch {
 				stop();
 				fail("Ce navigateur ne permet pas cet export.");
@@ -267,6 +214,7 @@ function Player({
 		return <p role="status">Préparation du montage…</p>;
 	}
 	function begin(s: "play" | "record") {
+		cancelAnimationFrame(frame.current);
 		if (s === "record" || time >= movie!.seconds) {
 			start.current = 0;
 		}
@@ -278,7 +226,7 @@ function Player({
 				width={720}
 				height={1280}
 				ref={canvas}
-				className="rounded-2xl max-w-full w-64 mx-auto"
+				className="rounded-2xl max-w-full w-80 mx-auto"
 				aria-label="Film souvenir de la sortie"
 			/>
 			<input
@@ -290,6 +238,7 @@ function Player({
 				value={time}
 				disabled={recording}
 				onInput={(e) => {
+					cancelAnimationFrame(frame.current);
 					const t = Number(e.currentTarget.value);
 					start.current = t;
 					seek(t);
@@ -310,7 +259,7 @@ function Player({
 					</Button> }
 			</div>
 			<small>
-				{ count(movie.images, "photo") } · { count(movie.tracks, "tracé") }
+				{ count(reel.participants, "participant") } · { count(movie.images, "photo") } · { count(movie.tracks, "tracé") }
 				{ movie.skipped > 0 && ` · ${ count(movie.skipped, "média indisponible", "médias indisponibles")}` }
 			</small>
 			{ recording && <p role="status">Laissez cet onglet visible pendant l’export.</p> }

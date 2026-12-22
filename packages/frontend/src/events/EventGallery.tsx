@@ -147,11 +147,11 @@ export function EventGallery(props: EventGalleryProps) {
 						onClick={async () => {
 							if (
 								await ask({
-									title: shared ? "Rendre mes photos privées ?" : "Partager mes photos ?",
+									title: shared ? "Limiter aux inscrits ?" : "Partager avec l’association ?",
 									description: shared ?
-										"Cela désactive aussi leur participation au film souvenir." :
-										"Vos photos de cette sortie seront visibles dans la galerie commune.",
-									action: shared ? "Rendre privées" : "Partager",
+										"Seuls les inscrits verront vos photos. Elles resteront disponibles dans leur film souvenir." :
+										"Toute l’association verra vos photos. Les inscrits pourront les retrouver dans leur film souvenir.",
+									action: shared ? "Limiter aux inscrits" : "Partager",
 								})
 							) {
 								void privacy.run(
@@ -166,7 +166,7 @@ export function EventGallery(props: EventGalleryProps) {
 							}
 						}}
 					>
-						{ shared ? "Rendre mes photos privées" : "Partager mes photos" }
+						{ shared ? "Limiter aux inscrits" : "Partager avec l’association" }
 					</Button> }
 			</div>
 			<div className={"overflow-y-auto grow flex flex-col gap-3"}>

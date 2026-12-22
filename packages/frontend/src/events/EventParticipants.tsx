@@ -113,7 +113,7 @@ export function EventParticipant(props: EventParticipantsProps) {
 						<Cell>{ p.user.username }</Cell>,
 						<Cell>{ props.editable ? <EventRole role={p.role} eventId={props.event.id} userId={p.user.id} doReload={doReload}/> : p.role === EEventRole.Member ? "Membre" : "Organisateur" }</Cell>,
 						<Cell>{ dateTimeToFrenchString(p.joinedDateTime, false) }</Cell>,
-						<Cell>{ p.isImagesPublic ? "Publiques" : "Privées" }</Cell>,
+						<Cell>{ p.isImagesPublic ? "Association" : "Inscrits" }</Cell>,
 						<Cell>
 							{ p.stepJourneys?.some(s => s.hasRecordedPositions) && <p>Enregistrement ouvert</p> }
 							{ p.stepJourneys?.some(s => s.journey) ?
