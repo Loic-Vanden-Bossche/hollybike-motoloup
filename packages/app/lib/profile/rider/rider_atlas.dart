@@ -10,22 +10,50 @@ import 'logbook.dart';
 typedef RoadPoint = (double, double);
 typedef RoadLine = List<RoadPoint>;
 
+enum PlaceKind { department, country, pass }
+
+typedef AtlasPlace = ({PlaceKind kind, String name, RoadPoint? point});
+
 class RiderAtlas {
   final Map<int, List<RoadLine>> traces;
-  final List<String> countries, departments, passes;
-  final List<RoadLine> borders;
+  final Map<String, List<RoadLine>> regions;
+  // A pass can occur on several rides. Keep its actual coordinates and the
+  // recording IDs together, even for personal rides that never leave the phone.
+  final Map<AtlasPlace, Set<int>> visits;
   final int uncharted;
 
   const RiderAtlas({
     this.traces = const {},
-    this.countries = const [],
-    this.departments = const [],
-    this.passes = const [],
-    this.borders = const [],
+    this.visits = const {},
+    this.regions = const {},
     this.uncharted = 0,
   });
 
   Iterable<RoadLine> get lines => traces.values.expand((e) => e);
+
+  List<AtlasPlace> places(PlaceKind kind) =>
+      visits.keys.where((p) => p.kind == kind).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+  List<String> get countries =>
+      places(PlaceKind.country).map((p) => p.name).toList();
+  List<String> get departments =>
+      places(PlaceKind.department).map((p) => p.name).toList();
+  List<String> get passes => places(PlaceKind.pass).map((p) => p.name).toList();
+
+  RiderAtlas only(Iterable<int> recordings) {
+    final ids = recordings.toSet();
+    final selected = {for (final id in ids) id: ?traces[id]};
+    return RiderAtlas(
+      traces: selected,
+      regions: regions,
+      visits: {
+        for (final entry in visits.entries)
+          if (entry.value.any(selected.containsKey))
+            entry.key: entry.value.intersection(ids),
+      },
+      uncharted: ids.length - selected.length,
+    );
+  }
 
   static Future<RiderAtlas> build(List<RiderJson> records, int total) async {
     if (records.isEmpty) return RiderAtlas(uncharted: total);
@@ -125,20 +153,31 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
   for (final row in input.$2) {
     final lines = <RoadLine>[];
     for (final List line in row['lines']) {
-      if (line.length < 2) continue;
-      final path = <RoadPoint>[];
-      for (final List point in line) {
-        final p = ((point[0] as num).toDouble(), (point[1] as num).toDouble());
-        path.add(p);
-        envelope.include(p);
+      var path = <RoadPoint>[];
+      void finish() {
+        if (path.length >= 2) {
+          path.forEach(envelope.include);
+          lines.add(path);
+        }
+        path = [];
       }
-      lines.add(path);
+
+      for (final point in line) {
+        if (point case [num x, num y, ...]
+            when x.abs() <= 180 && y.abs() <= 90) {
+          path.add((x.toDouble(), y.toDouble()));
+        } else {
+          // A bad GPS sample is a break, never a shortcut between valid legs.
+          finish();
+        }
+      }
+      finish();
     }
     if (lines.isNotEmpty) traces[row['id']] = lines;
   }
-  final borders = <RoadLine>[];
-  final countryNames = <String>{}, departmentNames = <String>{};
-  final passes = <String, String>{};
+  if (traces.isEmpty) return RiderAtlas(uncharted: input.$3);
+  final borders = <String, List<RoadLine>>{};
+  final visits = <AtlasPlace, Set<int>>{};
   final passList = (data['passes'] as List)
       .where((p) => envelope.contains((p[2], p[3]), .03))
       .toList();
@@ -150,58 +189,59 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
   final departments = regions('departments');
   final countries = regions('countries');
   for (final area in [...departments, ...countries]) {
-    if (area.name != 'France') borders.addAll(area.paths);
+    if (area.name != 'France') (borders[area.name] ??= []).addAll(area.paths);
   }
-  for (final line in traces.values.expand((e) => e)) {
-    final box = _Box();
-    line.forEach(box.include);
-    for (final raw in passList) {
-      final p = (raw[2] as double, raw[3] as double);
-      if (!passes.containsKey(raw[0]) &&
-          box.contains(p, .03) &&
-          nearPass(line, p)) {
-        passes[raw[0]] = raw[1];
-      }
+  for (final entry in traces.entries) {
+    void visit(PlaceKind kind, String name, [RoadPoint? point]) {
+      (visits[(kind: kind, name: name, point: point)] ??= {}).add(entry.key);
     }
-    final localDepartments = departments
-        .where((r) => r.box.touches(box))
-        .toList();
-    final foreign = countries
-        .where((r) => r.box.touches(box) && r.name != 'France')
-        .toList();
-    // Require at least two recorded samples in a region. Use the more precise
-    // French departmental boundary where both datasets overlap.
-    final inFrance = List<bool>.filled(line.length, false);
-    for (final area in localDepartments) {
-      var hits = 0;
-      for (var i = 0; i < line.length; i++) {
-        if (area.contains(line[i])) {
-          inFrance[i] = true;
-          hits++;
+
+    for (final line in entry.value) {
+      final box = _Box();
+      line.forEach(box.include);
+      for (final raw in passList) {
+        final p = (raw[2] as double, raw[3] as double);
+        if (box.contains(p, .03) && nearPass(line, p)) {
+          visit(PlaceKind.pass, raw[1], p);
         }
       }
-      if (hits >= 2) {
-        departmentNames.add(area.name);
-        countryNames.add('France');
+      final localDepartments = departments
+          .where((r) => r.box.touches(box))
+          .toList();
+      final foreign = countries
+          .where((r) => r.box.touches(box) && r.name != 'France')
+          .toList();
+      // Require at least two recorded samples in a region. Use the more precise
+      // French departmental boundary where both datasets overlap.
+      final inFrance = List<bool>.filled(line.length, false);
+      for (final area in localDepartments) {
+        var hits = 0;
+        for (var i = 0; i < line.length; i++) {
+          if (area.contains(line[i])) {
+            inFrance[i] = true;
+            hits++;
+          }
+        }
+        if (hits >= 2) {
+          visit(PlaceKind.department, area.name);
+          visit(PlaceKind.country, 'France');
+        }
       }
-    }
-    for (final area in foreign) {
-      if (countryNames.contains(area.name)) continue;
-      var hits = 0;
-      for (var i = 0; i < line.length; i++) {
-        if (!inFrance[i] && area.contains(line[i]) && ++hits >= 2) {
-          countryNames.add(area.name);
-          break;
+      for (final area in foreign) {
+        var hits = 0;
+        for (var i = 0; i < line.length; i++) {
+          if (!inFrance[i] && area.contains(line[i]) && ++hits >= 2) {
+            visit(PlaceKind.country, area.name);
+            break;
+          }
         }
       }
     }
   }
   return RiderAtlas(
     traces: traces,
-    borders: borders,
+    regions: borders,
     uncharted: input.$3 - traces.length,
-    countries: countryNames.toList()..sort(),
-    departments: departmentNames.toList()..sort(),
-    passes: passes.values.toList()..sort(),
+    visits: visits,
   );
 }

@@ -39,23 +39,42 @@ class RiderJournal extends StatelessWidget {
     required this.refresh,
   });
 
-  void _map(
+  Future<void> _map(
     BuildContext context, {
     Recording? record,
     RiderAtlas? routes,
     String? title,
-  }) {
+  }) async {
     final track = routes ?? atlas;
     if (track == null || track.traces.isEmpty) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final chosen = await Navigator.of(context).push(
+      MaterialPageRoute<Recording>(
         builder: (_) => RiderMap(
           atlas: track,
+          book: book,
           recording: record?.id,
-          title: record?.title ?? title ?? 'Toutes mes routes',
+          title: title ?? 'Mes routes',
         ),
       ),
     );
+    if (!context.mounted || chosen == null) return;
+    if (chosen.id < 0) {
+      await _personal(context, chosen);
+    } else if (chosen.event != null) {
+      openEvent(chosen.event!);
+    } else {
+      await _record(context, chosen);
+    }
+  }
+
+  Future<void> _personal(BuildContext context, Recording record) async {
+    final ride = context
+        .read<OfflineLibrary?>()
+        ?.soloRides
+        .where((r) => r.id == -record.id && r.owner == book.owner)
+        .firstOrNull;
+    if (ride != null) await openPersonal(context, ride: ride);
+    if (context.mounted) await refresh();
   }
 
   Future<void> _record(BuildContext context, Recording record) async {
@@ -141,13 +160,7 @@ class RiderJournal extends StatelessWidget {
       return;
     }
     if (choice == -3) {
-      final ride = context
-          .read<OfflineLibrary?>()
-          ?.soloRides
-          .where((r) => r.id == -record.id && r.owner == book.owner)
-          .firstOrNull;
-      if (ride != null) await openPersonal(context, ride: ride);
-      if (context.mounted) await refresh();
+      await _personal(context, record);
       return;
     }
     if (choice == -2) {
@@ -155,7 +168,7 @@ class RiderJournal extends StatelessWidget {
       return;
     }
     if (choice == -1) {
-      _map(context, record: record);
+      await _map(context, record: record, routes: atlas?.only([record.id]));
       return;
     }
     if (choice != record.bike) {
@@ -167,8 +180,13 @@ class RiderJournal extends StatelessWidget {
     }
   }
 
-  void _places(BuildContext context, String title, List<String> places) {
-    showModalBottomSheet<void>(
+  Future<void> _places(
+    BuildContext context,
+    String title,
+    List<AtlasPlace> places,
+  ) async {
+    final track = atlas!;
+    final place = await showModalBottomSheet<AtlasPlace>(
       context: context,
       showDragHandle: true,
       useSafeArea: true,
@@ -191,7 +209,14 @@ class RiderJournal extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
-                children: [for (final name in places) Chip(label: Text(name))],
+                children: [
+                  for (final p in places)
+                    ActionChip(
+                      avatar: const Icon(Icons.map_outlined, size: 18),
+                      label: Text(p.name, overflow: TextOverflow.ellipsis),
+                      onPressed: () => Navigator.pop(sheet, p),
+                    ),
+                ],
               ),
               const Divider(),
               const Text(
@@ -203,6 +228,13 @@ class RiderJournal extends StatelessWidget {
         ),
       ),
     );
+    if (place != null && context.mounted) {
+      await _map(
+        context,
+        routes: track.only(track.visits[place]!),
+        title: place.name,
+      );
+    }
   }
 
   Widget _overview(BuildContext context, List<Recording> records) {
@@ -217,17 +249,7 @@ class RiderJournal extends StatelessWidget {
               journeyId != null ? 'Mon trajet' : 'Cette sortie',
             _ => 'Avec le club',
           };
-    var track = atlas;
-    if (!all && track != null) {
-      final ids = records.map((r) => r.id).toSet();
-      final paths = Map.of(track.traces)
-        ..removeWhere((id, _) => !ids.contains(id));
-      track = RiderAtlas(
-        traces: paths,
-        borders: track.borders,
-        uncharted: total - paths.length,
-      );
-    }
+    final track = all ? atlas : atlas?.only(records.map((r) => r.id));
     return Material(
       color: c.primaryContainer,
       clipBehavior: Clip.antiAlias,
@@ -245,57 +267,10 @@ class RiderJournal extends StatelessWidget {
                 label: 'Afficher sur la carte · $caption',
                 child: GestureDetector(
                   onTap: () => _map(context, routes: track, title: caption),
-                  child: SizedBox(
-                    height: 202,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        AtlasSketch(key: ValueKey(scope), atlas: track),
-                        Positioned(
-                          top: 12,
-                          left: 12,
-                          right: 12,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: c.primaryContainer.withValues(
-                                      alpha: .92,
-                                    ),
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 7,
-                                    ),
-                                    child: Text(
-                                      caption,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: c.onPrimary,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundColor: c.primaryContainer,
-                                foregroundColor: c.secondary,
-                                child: const Icon(
-                                  Icons.open_in_full_rounded,
-                                  size: 19,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: _MapCover(
+                    track: track,
+                    caption: caption,
+                    scope: scope,
                   ),
                 ),
               )
@@ -408,9 +383,17 @@ class RiderJournal extends StatelessWidget {
       child: Column(
         children: [
           for (final (icon, label, list) in [
-            (Icons.map_outlined, 'Départements', atlas?.departments),
-            (Icons.public_rounded, 'Pays', atlas?.countries),
-            (Icons.terrain_rounded, 'Cols repérés', atlas?.passes),
+            (
+              Icons.map_outlined,
+              'Départements',
+              atlas?.places(PlaceKind.department),
+            ),
+            (Icons.public_rounded, 'Pays', atlas?.places(PlaceKind.country)),
+            (
+              Icons.terrain_rounded,
+              'Cols repérés',
+              atlas?.places(PlaceKind.pass),
+            ),
           ])
             ListTile(
               enabled: list != null,
@@ -628,6 +611,90 @@ class RiderJournal extends StatelessWidget {
                   ),
                 );
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MapCover extends StatelessWidget {
+  final RiderAtlas track;
+  final String caption;
+  final JournalScope scope;
+
+  const _MapCover({
+    required this.track,
+    required this.caption,
+    required this.scope,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final large = MediaQuery.textScalerOf(context).scale(13) > 18;
+    Widget badge(List<Widget> children) => Material(
+      color: c.primaryContainer.withValues(alpha: .95),
+      borderRadius: BorderRadius.circular(22),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: children,
+        ),
+      ),
+    );
+    return SizedBox(
+      height: large ? 272 : 230,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AtlasSketch(key: ValueKey(scope), atlas: track, preview: true),
+          Positioned(
+            top: 12,
+            left: 12,
+            right: 12,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              spacing: 8,
+              children: [
+                Flexible(
+                  child: badge([
+                    Icon(Icons.map_outlined, size: 17, color: c.secondary),
+                    Flexible(
+                      child: Text(
+                        caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: c.onPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+                badge([
+                  if (!large)
+                    Text(
+                      'Explorer',
+                      style: TextStyle(
+                        color: c.secondary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  Icon(
+                    Icons.open_in_full_rounded,
+                    size: 17,
+                    color: c.secondary,
+                  ),
+                ]),
+              ],
             ),
           ),
         ],

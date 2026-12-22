@@ -4,6 +4,10 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/user_journey/screens/user_journey_map/journey_sketch.dart';
+import 'package:hollybike/profile/rider/rider_map.dart';
+import 'package:hollybike/profile/rider/rider_atlas.dart';
+import 'package:hollybike/profile/rider/logbook.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _WebPlatform extends InAppWebViewPlatform {
@@ -164,4 +168,82 @@ void main() {
     expect((ready, failures), (1, 1));
     expect(find.byType(JourneySketch), findsNothing);
   });
+  testWidgets(
+    'Mes routes · indices locaux, changement de tracé et reprise après perte WebGL',
+    (t) async {
+      await initializeDateFormatting('fr_FR');
+      final book = Logbook.fromJson({
+        'owner': 1,
+        'bikes': [],
+        'companions': 0,
+        'records': [
+          {'id': 76543, 'title': 'Première étape', 'date': 100},
+          {'id': -91234, 'title': 'Balade privée', 'date': 50},
+        ],
+      });
+      const leg = [(5.9, 45.55), (5.91, 45.57)];
+      await t.pumpWidget(
+        MaterialApp(
+          home: RiderMap(
+            book: book,
+            atlas: const RiderAtlas(
+              traces: {
+                76543: [leg, leg],
+                -91234: [leg],
+              },
+            ),
+          ),
+        ),
+      );
+      PlatformInAppWebViewWidgetCreationParams view() =>
+          t.widget<InAppWebView>(find.byType(InAppWebView)).platform.params;
+      final initial = view();
+      final native = _Controller(40);
+      final web = initial.controllerFromPlatform!(native);
+      initial.onLoadStop!(web, initial.initialUrlRequest!.url);
+      await t.pump();
+      expect(
+        native.scripts.where((s) => s.startsWith('addRide(0,')),
+        hasLength(2),
+      );
+      expect(
+        native.scripts.where((s) => s.startsWith('addRide(1,')),
+        hasLength(1),
+      );
+      expect(native.scripts.join(), isNot(contains('91234')));
+      expect(native.scripts.join(), isNot(contains('Balade privée')));
+      void send(String msg) =>
+          initial.onConsoleMessage!(web, ConsoleMessage(message: msg));
+      send('rider:ready');
+      send('rider:select:999');
+      await t.pumpAndSettle();
+      expect(find.text('Choisir un trajet'), findsOneWidget);
+      send('rider:select:1');
+      await t.pumpAndSettle();
+      expect(find.text('Balade privée'), findsOneWidget);
+      expect(native.scripts.last, 'showRide(1)');
+      send('rider:failed');
+      await t.pumpAndSettle();
+      expect(t.widget<AtlasSketch>(find.byType(AtlasSketch)).recording, -91234);
+      await t.tap(find.text('Recharger le fond de carte'));
+      await t.pump();
+      final retry = view();
+      final next = _Controller(41);
+      final fresh = retry.controllerFromPlatform!(next);
+      retry.onLoadStop!(fresh, retry.initialUrlRequest!.url);
+      await t.pump();
+      send('rider:failed');
+      retry.onConsoleMessage!(fresh, ConsoleMessage(message: 'rider:ready'));
+      await t.pumpAndSettle();
+      expect(find.byType(AtlasSketch), findsNothing);
+      expect(next.scripts.last, 'showRide(1)');
+      await t.tap(find.byTooltip('Trajet précédent'));
+      await t.pumpAndSettle();
+      expect(next.scripts.last, 'showRide(0)');
+      expect(
+        next.scripts.where((e) => e.startsWith('openRides(')),
+        hasLength(1),
+      );
+    },
+  );
 }

@@ -1,3 +1,4 @@
+import 'package:hollybike/shared/utils/strings.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/theme/spacing.dart';
@@ -38,7 +39,7 @@ enum SearchDestination {
   journal(
     'Carnet de route',
     Icons.auto_stories_outlined,
-    'historique statistiques trajets km kilometres cols voyages',
+    'mes routes historique statistiques trajets km kilometres cols voyages',
   ),
   garage(
     'Garage et entretien',
@@ -66,21 +67,10 @@ enum SearchDestination {
   final String keywords;
   const SearchDestination(this.label, this.icon, this.keywords);
 
-  static String _fold(String s) => s
-      .toLowerCase()
-      .replaceAll(RegExp('[éèêë]'), 'e')
-      .replaceAll(RegExp('[àâä]'), 'a')
-      .replaceAll(RegExp('[îï]'), 'i')
-      .replaceAll(RegExp('[ôö]'), 'o')
-      .replaceAll(RegExp('[ùûü]'), 'u')
-      .replaceAll('ç', 'c')
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-      .trim();
-
   bool matches(String query) {
-    final terms = _fold(query);
+    final terms = foldSearch(query);
     if (terms.length < 2) return false;
-    final words = _fold('$label $keywords').split(' ');
+    final words = foldSearch('$label $keywords').split(' ');
     return terms
         .split(' ')
         .every((term) => words.any((word) => word.startsWith(term)));

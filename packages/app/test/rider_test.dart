@@ -8,6 +8,7 @@ import 'package:hollybike/profile/rider/logbook.dart';
 import 'package:hollybike/profile/rider/maintenance/maintenance.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
+import 'package:hollybike/profile/rider/rider_map.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -250,6 +251,139 @@ void main() {
     await tester.pumpAndSettle();
     return key;
   }
+
+  test(
+    'Un col commun retrouve les deux trajets, sans relier les coupures GPS',
+    () async {
+      const crossing = [
+        [5.918, 45.483],
+        [5.9153, 45.4805],
+        [5.913, 45.478],
+      ];
+      final result = await RiderAtlas.build([
+        for (final id in [42, -42])
+          {
+            'id': id,
+            'lines': [crossing],
+          },
+        {
+          'id': 43,
+          'lines': [
+            [
+              [6.1, 45.91],
+              [6.1, 45.89],
+              [181, 0],
+              [6.0, 45.62],
+              [6.0, 45.63],
+            ],
+          ],
+        },
+      ], 4);
+      final pass = result.visits.keys.firstWhere(
+        (p) => p.name == 'Col du Granier',
+      );
+      expect(result.visits[pass], {42, -42});
+      expect(result.traces[43], hasLength(2));
+      expect(result.only([-42, 44]).uncharted, 1);
+      expect(result.only([-42]).visits[pass], {-42});
+      expect(result.only([43]).visits.containsKey(pass), isFalse);
+      expect(result.only([42]).traces.keys, [42]);
+    },
+  );
+
+  final nativeSketch = TargetPlatformVariant.only(TargetPlatform.linux);
+  testWidgets(
+    'Explorer une carte, chercher une moto par lieu puis parcourir les tracés',
+    (t) async {
+      final key = await render(t, _Fake(_data()));
+      await t.tap(find.text('Explorer'));
+      await t.pumpAndSettle();
+      expect(find.text('4 trajets · 249,5 km'), findsOneWidget);
+      await capture(t, key, 'routes-ensemble');
+      await t.tap(find.text('Choisir un trajet'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), 'Honda isere 2025');
+      await t.pumpAndSettle();
+      expect(find.text('Le Granier par la Chartreuse'), findsOneWidget);
+      expect(find.text('Les rives du Bourget'), findsNothing);
+      await capture(t, key, 'routes-recherche');
+      await t.enterText(find.byType(TextField), 'Bordeaux');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Aucun trajet trouvé'), findsOneWidget);
+      await t.tap(find.byTooltip('Effacer'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Le Granier par la Chartreuse'));
+      await t.pumpAndSettle();
+      expect(find.text('1 / 4'), findsOneWidget);
+      expect(find.text('Honda CB500F'), findsOneWidget);
+      await capture(t, key, 'routes-detail');
+      await t.tap(find.byTooltip('Trajet suivant'));
+      await t.pumpAndSettle();
+      expect(find.text('Traversée des Bauges'), findsOneWidget);
+      await t.fling(
+        find.text('Traversée des Bauges'),
+        const Offset(-240, 0),
+        900,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Retour par le Semnoz'), findsOneWidget);
+      await t.tap(find.text('Vue d’ensemble'));
+      await t.pumpAndSettle();
+      expect(find.text('Choisir un trajet'), findsOneWidget);
+      final map = find.byType(AtlasSketch);
+      final center = t.getCenter(map);
+      final size = t.getSize(map);
+      // The test fixture's southern endpoint lies in the lower left of the map.
+      final extent = size.height * .73;
+      await t.tapAt(center + Offset(-extent * .235, extent * .5));
+      await t.pumpAndSettle();
+      expect(find.text('Le Granier par la Chartreuse'), findsOneWidget);
+      await t.tap(find.byTooltip('Recentrer'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    },
+    variant: nativeSketch,
+  );
+
+  testWidgets('Un col ouvre uniquement les trajets qui y passent', (t) async {
+    final key = await render(t, _Fake(_data()), day: true);
+    await t.tap(find.text('Cols repérés'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Col du Granier'));
+    await t.pumpAndSettle();
+    expect(find.text('Le Granier par la Chartreuse'), findsOneWidget);
+    expect(find.text('Traversée des Bauges'), findsNothing);
+    expect(find.text('Vue d’ensemble'), findsNothing);
+    expect(find.text('Voir la sortie'), findsOneWidget);
+    await capture(t, key, 'routes-col');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Mes découvertes'), findsOneWidget);
+  }, variant: nativeSketch);
+
+  testWidgets('Carte de sortie, texte agrandi et rotation', (t) async {
+    final key = await render(
+      t,
+      _Fake(_data()),
+      fromEvent: 14,
+      width: 320,
+      scale: 1.8,
+    );
+    await t.tap(find.byType(AtlasSketch));
+    await t.pumpAndSettle();
+    expect(find.text('2 trajets · 125,6 km'), findsOneWidget);
+    await t.tap(find.byTooltip('Rechercher un trajet'));
+    await t.pumpAndSettle();
+    expect(find.text('Le Granier par la Chartreuse'), findsNothing);
+    await t.tap(find.text('Retour par le Semnoz'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'routes-etroit');
+    t.view.physicalSize = const Size(720, 320);
+    await t.pumpAndSettle();
+    await capture(t, key, 'routes-paysage');
+    expect(find.text('Retour par le Semnoz'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  }, variant: nativeSketch);
 
   testWidgets('Accès direct au garage sans charger les tracés', (tester) async {
     final source = _Fake(_data());
