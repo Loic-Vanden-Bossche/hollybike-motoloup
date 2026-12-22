@@ -215,7 +215,6 @@ class EventParticipationService(
 			return@suspendTransaction Result.failure(NotParticipatingToEventException("L'utilisateur ne participe pas à cet événement"))
 		}
 
-		userParticipation.clearFilmConsent()
 		userParticipation.isJoined = false
 		userParticipation.leftDateTime = Clock.System.now()
 		userParticipation.flush()
@@ -312,7 +311,6 @@ class EventParticipationService(
 		}
 
 		participation.isImagesPublic = isImagesPublic
-		if (!isImagesPublic) participation.filmPhotos = false
 
 		Result.success(participation)
 	}
@@ -335,7 +333,6 @@ class EventParticipationService(
 			return@transaction Result.failure(NotParticipatingToEventException("Vous ne participez pas à cet événement"))
 		}
 
-		participation.clearFilmConsent()
 		participation.isJoined = false
 		participation.leftDateTime = Clock.System.now()
 		participation.flush()

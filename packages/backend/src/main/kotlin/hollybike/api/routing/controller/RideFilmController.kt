@@ -6,7 +6,6 @@ import hollybike.api.signatureService
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.authenticate
-import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
 import kotlinx.coroutines.Dispatchers
@@ -18,19 +17,18 @@ internal fun Application.rideFilmController(db: Database, sign: (String) -> Stri
     routing {
         authenticate {
             route("/api/events/{eventId}/film") {
-                get { call.reel(store, sign, null) }
-                put { call.reel(store, sign, call.receive<FilmConsent>()) }
+                get { call.reel(store, sign) }
             }
         }
     }
 }
 
-private suspend fun ApplicationCall.reel(store: FilmStore, sign: (String) -> String, edit: FilmConsent?) {
+private suspend fun ApplicationCall.reel(store: FilmStore, sign: (String) -> String) {
     val event = parameters["eventId"]?.toIntOrNull() ?: return respond(HttpStatusCode.BadRequest)
     response.headers.append(HttpHeaders.CacheControl, "no-store")
     val caller = user.id.value
     val result = try {
-        withContext(Dispatchers.IO) { store.reel(event, caller, edit).signed(sign) }
+        withContext(Dispatchers.IO) { store.reel(event, caller).signed(sign) }
     } catch (_: FilmDenied) {
         return respond(HttpStatusCode.Forbidden)
     }
