@@ -11,6 +11,7 @@ class GuideDetails extends StatelessWidget {
   final GuideScene scene;
   final GuideSession session;
   final bool day, online, onlineMap;
+  final bool mapUnavailable;
   final VoidCallback onClose, onRefresh;
   final ValueChanged<bool> onMap, onWeather;
   final VoidCallback? onGroup, onFuel;
@@ -22,6 +23,7 @@ class GuideDetails extends StatelessWidget {
     required this.day,
     required this.online,
     required this.onlineMap,
+    this.mapUnavailable = false,
     required this.onClose,
     required this.onRefresh,
     required this.onMap,
@@ -99,7 +101,7 @@ class GuideDetails extends StatelessWidget {
             ),
             title: const FittedBox(child: Text('Mon trajet')),
             actions: [
-              if (online)
+              if (online && !session.arrived)
                 IconButton(
                   tooltip: 'Actualiser les conditions',
                   onPressed: scene.loading ? null : onRefresh,
@@ -146,20 +148,23 @@ class GuideDetails extends StatelessWidget {
                       onChanged: onMap,
                       title: const Text('Carte en relief'),
                       subtitle: Text(
-                        'Charge les fonds de carte de la zone traversée en ligne. Le tracé reste disponible sans réseau.',
+                        mapUnavailable
+                            ? 'Fond de carte indisponible. Le guidage continue sur le tracé local. Désactivez puis réactivez la carte pour réessayer.'
+                            : 'Charge les fonds de carte de la zone traversée en ligne. Le tracé reste disponible sans réseau.',
                         style: info,
                       ),
                     ),
-                    SwitchListTile(
-                      value: scene.weatherEnabled,
-                      onChanged: onWeather,
-                      title: const Text('Météo sur le trajet'),
-                      subtitle: Text(
-                        'Pour ce guidage, Open-Meteo reçoit des points du tracé arrondis à 0,01°. Aucune position du groupe ne lui est envoyée.',
-                        style: info,
+                    if (!session.arrived)
+                      SwitchListTile(
+                        value: scene.weatherEnabled,
+                        onChanged: onWeather,
+                        title: const Text('Météo sur le trajet'),
+                        subtitle: Text(
+                          'Pour ce guidage, Open-Meteo reçoit des points du tracé arrondis à 0,01°. Aucune position du groupe ne lui est envoyée.',
+                          style: info,
+                        ),
                       ),
-                    ),
-                    if (scene.weatherEnabled)
+                    if (scene.weatherEnabled && !session.arrived)
                       line(
                         Icons.cloud_outlined,
                         weather?.summary ??
@@ -209,7 +214,7 @@ class GuideDetails extends StatelessWidget {
                     ))
                       line(a.icon, a.title, a.detail, urgent: true),
                   ]),
-                if (online)
+                if (online && !session.arrived)
                   section('Trafic et risques à venir', [
                     if (scene.loading) const LinearProgressIndicator(),
                     line(
@@ -267,7 +272,9 @@ class GuideDetails extends StatelessWidget {
                           : Icons.local_cafe_rounded,
                       s.label,
                       [
-                        if (!session.off)
+                        if (!session.off &&
+                            !session.checkingDirection &&
+                            here != null)
                           guideDistance(
                             session.remaining - session.original.length + s.at,
                           ),
@@ -277,8 +284,12 @@ class GuideDetails extends StatelessWidget {
                   line(
                     Icons.flag_rounded,
                     'Arrivée',
-                    session.off
+                    session.arrived
+                        ? 'Destination atteinte'
+                        : session.off
                         ? 'Hors du tracé'
+                        : here == null || session.checkingDirection
+                        ? 'Position en attente'
                         : guideDistance(session.remaining),
                   ),
                 ]),

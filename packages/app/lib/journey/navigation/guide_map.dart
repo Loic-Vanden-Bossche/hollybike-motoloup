@@ -18,6 +18,7 @@ class GuideMap extends StatelessWidget {
   final EdgeInsets insets;
   final List<GuidePin> pins;
   final Widget fallback;
+  final ValueChanged<bool>? onMapUnavailable;
 
   const GuideMap({
     super.key,
@@ -27,17 +28,110 @@ class GuideMap extends StatelessWidget {
     required this.pins,
     required this.insets,
     required this.fallback,
+    this.onMapUnavailable,
   });
 
   @override
-  Widget build(BuildContext context) => RideMap.supported
-      ? _Document(
-          // Never reuse a previous ride's document, even while tiles load.
-          key: ValueKey((session, day)),
-          view: this,
-          reduced: MediaQuery.disableAnimationsOf(context),
-        )
-      : fallback;
+  Widget build(BuildContext context) {
+    if (!RideMap.supported) return fallback;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return GuideMapHost(
+      // Never reuse a previous ride's document, even while tiles load.
+      key: ValueKey((session, day)),
+      fallback: fallback,
+      onMapUnavailable: onMapUnavailable,
+      builder: (ready, failed) => _Document(
+        view: this,
+        reduced: reduced,
+        onReady: ready,
+        onFailure: failed,
+      ),
+    );
+  }
+}
+
+/// Keep the interactive route visible through transient mobile network
+/// failures. Each attempt owns a fresh WebView and a full first track frame.
+class GuideMapHost extends StatefulWidget {
+  final Widget fallback;
+  final Widget Function(VoidCallback ready, VoidCallback failed) builder;
+  final ValueChanged<bool>? onMapUnavailable;
+  const GuideMapHost({
+    super.key,
+    required this.fallback,
+    required this.builder,
+    this.onMapUnavailable,
+  });
+
+  @override
+  State<GuideMapHost> createState() => _GuideMapHostState();
+}
+
+class _GuideMapHostState extends State<GuideMapHost> {
+  static const _delays = [10, 30, 120];
+  late Timer _timer;
+  int _attempt = 0, _retries = 0;
+  bool _ready = false, _waiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  void _start() {
+    _waiting = false;
+    final attempt = ++_attempt;
+    _timer = Timer(const Duration(seconds: 12), () => _fail(attempt));
+  }
+
+  void _fail(int attempt) {
+    if (!mounted || attempt != _attempt || _waiting) return;
+    _timer.cancel();
+    final notify = _ready || _retries == 0;
+    setState(() {
+      _ready = false;
+      _waiting = true;
+    });
+    if (_retries < _delays.length) {
+      final delay = Duration(seconds: _delays[_retries++]);
+      _timer = Timer(delay, () => setState(_start));
+    }
+    if (notify) widget.onMapUnavailable?.call(true);
+  }
+
+  void _show(int attempt) {
+    if (!mounted || attempt != _attempt || _waiting || _ready) return;
+    _timer.cancel();
+    setState(() => _ready = true);
+    // A flapping connection must not keep restarting a heavy renderer.
+    if (_retries > 0) {
+      _timer = Timer(const Duration(minutes: 1), () => _retries = 0);
+    }
+    widget.onMapUnavailable?.call(false);
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final attempt = _attempt;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!_waiting)
+          KeyedSubtree(
+            key: ValueKey(attempt),
+            child: widget.builder(() => _show(attempt), () => _fail(attempt)),
+          ),
+        if (!_ready) widget.fallback,
+      ],
+    );
+  }
 }
 
 /// State of one map document. Rotation changes the viewport without
@@ -45,6 +139,7 @@ class GuideMap extends StatelessWidget {
 class GuideMapFrames {
   GuideRoute? _route;
   double _anchor = 0, _start = 0, _end = 0;
+  String? _lastFrame;
 
   // A GPX can contain 90,000 points. Rebuild only the local window at
   // kilometre intervals and send just the progress fraction on other fixes.
@@ -73,11 +168,12 @@ class GuideMapFrames {
       _end = math.min(route.length, at + 4000);
     }
     final fix = session.fix;
+    final valid = view.valid && fix != null;
     final padding = view.insets;
     return {
       'insets': [padding.left, padding.top, padding.right, padding.bottom],
       'day': view.day,
-      'valid': view.valid && fix != null,
+      'valid': valid,
       'reduced': reduced,
       'center': (fix?.point ?? route.path.first).coordinates,
       'heading': fix == null
@@ -97,26 +193,43 @@ class GuideMapFrames {
                 session.returnAt,
                 math.min(session.original.length, session.returnAt + 4000),
               ),
-      if (view.valid && !session.off && !session.arrived) ...{
+      if (valid && !session.off && !session.arrived) ...{
         'turn': route.point(session.next.at).coordinates,
         'direction': session.next.direction.name,
       },
       // Never pass account IDs, full names, session keys or photo URLs.
       'pins': [
-        for (final pin in view.pins.take(32))
-          [pin.point.coordinates, pin.kind, pin.mapLabel],
+        if (valid)
+          for (final pin in view.pins.take(32))
+            [pin.point.coordinates, pin.kind, pin.mapLabel],
       ],
     };
+  }
+
+  // Compare transient state independently of the one-shot GPX payload. A
+  // stationary fix or an ETA tick must not cross the bridge a second time.
+  String? script(GuideMap view, {required bool reduced}) {
+    final data = next(view, reduced: reduced);
+    final route = data.remove('route'), resume = data.remove('resume');
+    final current = jsonEncode(data);
+    if (route == null && current == _lastFrame) return null;
+    _lastFrame = current;
+    final json = route == null
+        ? current
+        : jsonEncode({...data, 'route': route, 'resume': resume});
+    return 'guideUpdate($json)';
   }
 }
 
 class _Document extends StatefulWidget {
   final GuideMap view;
   final bool reduced;
+  final VoidCallback onReady, onFailure;
   const _Document({
-    required super.key,
     required this.view,
     required this.reduced,
+    required this.onReady,
+    required this.onFailure,
   });
 
   @override
@@ -133,58 +246,37 @@ class _DocumentState extends State<_Document> {
     'https://www.mapzen.com/',
   };
   InAppWebViewController? _web;
-  late final Timer _timeout;
-  bool _ready = false, _failed = false;
+  bool _failed = false;
   bool _sending = false, _dirty = false;
   final _frames = GuideMapFrames();
-  String? _lastFrame;
-
-  @override
-  void initState() {
-    super.initState();
-    _timeout = Timer(const Duration(seconds: 12), _fail);
-  }
-
-  @override
-  void dispose() {
-    _timeout.cancel();
-    super.dispose();
-  }
 
   void _fail() {
     if (!mounted || _failed) return;
-    _timeout.cancel();
-    setState(() {
-      _failed = true;
-      _web = null;
-    });
+    _failed = true;
+    _web = null;
+    widget.onFailure();
   }
 
   @override
   void didUpdateWidget(_Document oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Session is mutable. Reading oldWidget.session would see the new fix.
-    _sync();
+    scheduleMicrotask(_sync);
   }
 
   Future<void> _sync() async {
     final web = _web;
-    if (web == null || _failed) return;
+    if (!mounted || web == null || _failed) return;
     _dirty = true;
     if (_sending) return;
     _sending = true;
     try {
       while (mounted && !_failed && _dirty) {
         _dirty = false;
-        final json = jsonEncode(
-          _frames.next(widget.view, reduced: widget.reduced),
-        );
-        // Crew expiry, the ETA and GPS callbacks can coincide. A timer tick
-        // alone need not cause WebView work or redraw an unchanged overlay.
-        if (json == _lastFrame) continue;
-        _lastFrame = json;
+        final script = _frames.script(widget.view, reduced: widget.reduced);
+        if (script == null) continue;
         final ok = await web
-            .evaluateJavascript(source: 'guideUpdate($json)')
+            .evaluateJavascript(source: script)
             .timeout(const Duration(seconds: 4));
         if (ok != true) _fail();
       }
@@ -196,65 +288,45 @@ class _DocumentState extends State<_Document> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_failed) return widget.view.fallback;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        InAppWebView(
-          initialUrlRequest: URLRequest(url: WebUri(_url)),
-          initialSettings: InAppWebViewSettings(
-            webViewAssetLoader: WebViewAssetLoader(
-              pathHandlers: [AssetsPathHandler(path: '/assets/')],
-            ),
-            javaScriptBridgeEnabled: false,
-            allowFileAccess: false,
-            allowContentAccess: false,
-            useShouldOverrideUrlLoading: true,
-            supportZoom: false,
-            disableContextMenu: true,
-          ),
-          shouldOverrideUrlLoading: (_, action) async {
-            final url = action.request.url.toString();
-            if (url == _url) return NavigationActionPolicy.ALLOW;
-            if (mounted &&
-                action.hasGesture == true &&
-                _credits.contains(url)) {
-              await launchUrl(
-                Uri.parse(url),
-                mode: LaunchMode.externalApplication,
-              );
-            }
-            return NavigationActionPolicy.CANCEL;
-          },
-          onLoadStop: (web, url) async {
-            if (!mounted || _failed || _web != null || url.toString() != _url) {
-              return;
-            }
-            _web = web;
-            await _sync();
-          },
-          onReceivedError: (_, request, error) {
-            if (request.isForMainFrame == true) _fail();
-          },
-          onConsoleMessage: (_, message) {
-            if (!mounted || _failed) return;
-            if (message.message == 'guide:failed') {
-              _fail();
-            } else if (message.message == 'guide:ready' && !_ready) {
-              _timeout.cancel();
-              setState(() => _ready = true);
-            }
-          },
-        ),
-        if (!_ready)
-          ColoredBox(
-            color: widget.view.day
-                ? const Color(0xfff8fbf8)
-                : const Color(0xff061117),
-            child: widget.view.fallback,
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => InAppWebView(
+    initialUrlRequest: URLRequest(url: WebUri(_url)),
+    initialSettings: InAppWebViewSettings(
+      webViewAssetLoader: WebViewAssetLoader(
+        pathHandlers: [AssetsPathHandler(path: '/assets/')],
+      ),
+      javaScriptBridgeEnabled: false,
+      allowFileAccess: false,
+      allowContentAccess: false,
+      useShouldOverrideUrlLoading: true,
+      supportZoom: false,
+      disableContextMenu: true,
+    ),
+    shouldOverrideUrlLoading: (_, action) async {
+      final url = action.request.url.toString();
+      if (url == _url) return NavigationActionPolicy.ALLOW;
+      if (mounted && action.hasGesture == true && _credits.contains(url)) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      }
+      return NavigationActionPolicy.CANCEL;
+    },
+    onLoadStop: (web, url) async {
+      if (!mounted || _failed || _web != null || url.toString() != _url) {
+        return;
+      }
+      _web = web;
+      await _sync();
+    },
+    onReceivedError: (_, request, error) {
+      if (request.isForMainFrame == true) _fail();
+    },
+    onRenderProcessGone: (_, _) => _fail(),
+    onConsoleMessage: (_, message) {
+      if (!mounted || _failed) return;
+      if (message.message == 'guide:failed') {
+        _fail();
+      } else if (message.message == 'guide:ready') {
+        widget.onReady();
+      }
+    },
+  );
 }

@@ -71,6 +71,8 @@ test('Guidance waits for a real street tile and keeps fixes arriving before the 
   events.sourcedata({sourceId: 'shading', tile: {state: 'loaded'}});
   assert.deepEqual(messages, []);
   events.sourcedata({sourceId: 'land', tile: {state: 'loaded'}});
+  assert.deepEqual(messages, []);
+  events.sourcedata({sourceId: 'route', sourceDataType: 'content'});
   assert.deepEqual(messages, ['guide:ready']);
   assert.equal(sources.route.lineMetrics, true);
   assert.deepEqual(sources.route.data.coordinates, route);
@@ -103,6 +105,9 @@ test('Camera eases fresh fixes only and stale GPS removes the arrow', () => {
   assert.ok(moves.at(-1).duration > 0);
   update({heading: 8, center: [5.0001, 45], progress: .3});
   assert.equal(moves.length, 2);
+  update({heading: 8, center: [5.0001, 45], progress: .3, reduced: true});
+  assert.equal(moves.length, 3);
+  assert.equal(moves.at(-1).duration, 0);
   update({heading: 14, reduced: true});
   assert.equal(moves.at(-1).duration, 0);
   update({valid: false});
@@ -153,6 +158,44 @@ test('WebGL loss, offline and street failures each fall back once', () => {
     assert.equal(update({}), false);
     assert.deepEqual(messages, ['guide:failed']);
   }
+});
+
+test('A lost marker canvas during camera motion or rotation cannot freeze the previous fix', () => {
+  for (const event of ['move', 'resize']) {
+    const {events, messages, canvas, update} = map();
+    events['style.load']();
+    canvas.getContext = () => null;
+    events[event]();
+    assert.deepEqual(messages, ['guide:failed']);
+    assert.equal(update({}), false);
+  }
+});
+
+test('A missed street tile is tolerated but a sustained outage returns to the local trace', () => {
+  const {events, messages, update} = map();
+  events['style.load']();
+  const miss = () => events.error({sourceId: 'land', tile: {state: 'errored'}});
+  events.sourcedata({sourceId: 'route', isSourceLoaded: true});
+  miss();
+  miss();
+  events.sourcedata({sourceId: 'land', tile: {state: 'loaded'}});
+  miss();
+  assert.deepEqual(messages, ['guide:ready']);
+  assert.equal(update({progress: .1}), true);
+  miss();
+  miss();
+  assert.deepEqual(messages, ['guide:ready', 'guide:failed']);
+  assert.equal(update({progress: .2}), false);
+});
+
+test('Two adjacent riders can share the space on either side of the GPS arrow', () => {
+  const {events, labels, update, circles} = map();
+  events['style.load']();
+  update({pins: [[[5.0001, 45], 'lead', 'AA'], [[5.0003, 45], 'sweep', 'BB']]});
+  assert.deepEqual(labels, ['AA', 'BB']);
+  const me = circles.find(p => p.radius === 30);
+  const badges = circles.filter(p => p.radius === 12.5);
+  assert.ok(badges[0].x > me.x && badges[1].x < me.x);
 });
 
 test('Camera, credits and riders share the clear part of the full-screen map', () => {

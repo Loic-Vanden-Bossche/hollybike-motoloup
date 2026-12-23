@@ -13,6 +13,8 @@ class GuidePanel extends StatelessWidget {
   final Widget? banner;
   final GuideScene scene;
   final bool onlineMap, online;
+  final bool mapUnavailable;
+  final ValueChanged<bool>? onMapUnavailable;
   final VoidCallback? onDetails;
   final GuideSession session;
   final int now;
@@ -26,6 +28,8 @@ class GuidePanel extends StatelessWidget {
     this.banner,
     this.scene = const GuideScene(),
     this.onlineMap = false,
+    this.mapUnavailable = false,
+    this.onMapUnavailable,
     this.online = false,
     this.onDetails,
     required this.session,
@@ -63,8 +67,10 @@ class GuidePanel extends StatelessWidget {
         : done
         ? Icons.flag_rounded
         : guideIcon(next.direction);
-    final main = !valid
+    final main = !fresh
         ? 'GPS'
+        : session.checkingDirection || session.wrongWay
+        ? 'Cap'
         : session.off
         ? guideDistance(session.gap)
         : done
@@ -90,6 +96,8 @@ class GuidePanel extends StatelessWidget {
               ? 'Liaison indisponible'
               : session.pending != null
               ? 'Vers le parcours initial'
+              : session.wrongWay
+              ? 'Vérifiez le sens du parcours'
               : 'Distance au tracé')
         : done
         ? title
@@ -126,7 +134,7 @@ class GuidePanel extends StatelessWidget {
       ),
     );
     final speed = session.fix?.speed;
-    final speedText = valid && speed != null && speed >= 0 && speed <= 100
+    final speedText = fresh && speed != null && speed >= 0 && speed <= 100
         ? '${(speed * 3.6).round()}'
         : '–';
     final turnColor = lost || back
@@ -150,6 +158,8 @@ class GuidePanel extends StatelessWidget {
         ? 'LIAISON'
         : !online && onRecalculate == null
         ? 'HORS CONNEXION'
+        : online && (mapUnavailable || !onlineMap)
+        ? 'TRACÉ LOCAL'
         : null;
     final statusOnSign =
         status != null && (banner != null || scene.alerts.isNotEmpty);
@@ -452,7 +462,7 @@ class GuidePanel extends StatelessWidget {
                   ),
                   if (issue != null)
                     button(Icons.refresh, 'Réessayer', retry, false)
-                  else if (onRecalculate != null)
+                  else if (onRecalculate != null && !done)
                     button(
                       Icons.alt_route_rounded,
                       recalculate ? 'Liaison auto' : 'Recalcul',
@@ -571,6 +581,7 @@ class GuidePanel extends StatelessWidget {
                   insets: insets,
                   pins: scene.pins,
                   fallback: fallback,
+                  onMapUnavailable: onMapUnavailable,
                 )
               else
                 fallback,

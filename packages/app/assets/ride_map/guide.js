@@ -1,7 +1,8 @@
 'use strict';
 
 let guideMap, frame, routeWindow, lastCamera, lastProgress, lastLink, viewport;
-let styled = false, streets = false, ready = false, failed = false;
+let styled = false, streets = false, trackReady = false, ready = false, failed = false;
+let streetErrors = 0;
 const empty = {type: 'FeatureCollection', features: []};
 const line = points => points.length ? {type: 'LineString', coordinates: points} : empty;
 const priority = {traffic: 0, weather: 0, help: 0, stop: 1, lead: 2, sweep: 2, rider: 2};
@@ -30,7 +31,8 @@ function guideFail() {
 }
 
 function guideReady() {
-  if (styled && streets && !ready && !failed) {
+  // Cached street tiles may finish before the worker has parsed the GPX.
+  if (styled && streets && trackReady && !ready && !failed) {
     ready = true;
     console.info('guide:ready');
   }
@@ -70,6 +72,7 @@ function cameraPosition(f) {
 
 function updateGuide(first = false) {
   if (routeWindow) {
+    if (!ready) trackReady = false;
     guideMap.getSource('route').setData(line(routeWindow.route));
     guideMap.getSource('resume').setData(line(routeWindow.resume));
     routeWindow = null;
@@ -91,6 +94,7 @@ function updateGuide(first = false) {
   const [x, y] = frame.center;
   // A pin refresh must not restart an in-progress camera animation.
   if (first || layoutChanged || !prev || prev.valid !== frame.valid || prev.range !== frame.range ||
+      frame.reduced && !prev.reduced ||
       prev.heading !== frame.heading || x !== prev.center[0] || y !== prev.center[1]) {
     const ease = !first && !layoutChanged && !frame.reduced && frame.valid && prev?.valid &&
       Math.abs(prev.center[0] - x) + Math.abs(prev.center[1] - y) < .004;
@@ -103,9 +107,21 @@ function updateGuide(first = false) {
   drawGuide();
 }
 
+// Animation and rotation callbacks run after guideUpdate has returned. A
+// failed canvas must never leave the old position frozen over moving streets.
+function redrawGuide(resize) {
+  if (!styled || failed) return;
+  try {
+    if (resize) updateGuide(true);
+    else drawGuide();
+  } catch { guideFail(); }
+}
+
 function guideUpdate(data) {
   if (failed) return false;
   try {
+    // A renderer restart invalidates the track window cached in this document.
+    if (!guideMap && !data.route?.length) throw new Error('Missing track');
     if (data.route) routeWindow = data;
     data.pins.sort((a, b) => priority[a[1]] - priority[b[1]]);
     frame = data;
@@ -133,15 +149,22 @@ function guideUpdate(data) {
     });
     guideMap.on('sourcedata', e => {
       if (e.sourceId === 'land' && e.tile?.state === 'loaded') {
+        streetErrors = 0;
         streets = true;
+        guideReady();
+      } else if (e.sourceId === 'route' && (e.sourceDataType === 'content' || e.isSourceLoaded)) {
+        trackReady = true;
         guideReady();
       }
     });
-    guideMap.on('move', drawGuide);
-    guideMap.on('resize', () => { if (styled && !failed) updateGuide(true); });
+    guideMap.on('move', () => redrawGuide(false));
+    guideMap.on('resize', () => redrawGuide(true));
     guideMap.on('webglcontextlost', guideFail);
     guideMap.on('error', e => {
-      if (e.sourceId === 'land' || e.sourceId === 'route') guideFail();
+      // One unavailable peripheral tile should not take down a healthy map.
+      // Fail immediately for a broken source or an unreadable route.
+      if (e.sourceId === 'land' && e.tile && ++streetErrors < 3) return;
+      if (e.sourceId === 'land' || e.sourceId === 'route' || e.sourceId === 'resume') guideFail();
     });
     window.addEventListener('offline', guideFail);
     return true;
@@ -235,6 +258,7 @@ function drawGuide() {
     y >= top + pad && y <= bottom - pad;
   // Keep the precise route point. Only displace a badge if a control, the
   // arrow or the manoeuvre would cover it. A leader identifies its anchor.
+  const taken = [], outside = [];
   function place(point, turn) {
     const x = Math.max(left + 22, Math.min(point.x, right - 22));
     const y = Math.max(top + 22, Math.min(point.y, bottom - 22));
@@ -244,7 +268,8 @@ function drawGuide() {
     if (!other) return {x, y};
     const shift = x < other.x ? -48 : 48;
     for (const next of [other.x + shift, other.x - shift]) {
-      if (inside(next, y, 22) && !collision(next)) return {x: next, y};
+      if (inside(next, y, 22) && !collision(next) &&
+          !taken.some(p => Math.hypot(p.x - next, p.y - y) < 32)) return {x: next, y};
     }
     return null;
   }
@@ -260,7 +285,6 @@ function drawGuide() {
   }
   const junction = frame.turn ? guideMap.project(frame.turn) : null;
   const turn = junction && inside(junction.x, junction.y) ? place(junction) : null;
-  const taken = [], outside = [];
   let caption;
   for (const [location, kind, label] of frame.pins) {
     const point = guideMap.project(location);
