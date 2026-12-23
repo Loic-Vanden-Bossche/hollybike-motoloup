@@ -8,6 +8,7 @@ import hollybike.api.types.notification.TNotificationDeviceTokenUpsert
 import org.slf4j.LoggerFactory
 import hollybike.api.stores.UserStore
 import hollybike.api.types.websocket.AddedToEventNotification
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -71,7 +72,21 @@ class NotificationCenterTest : IntegrationSpec({
             }
             val b = transaction { User[3] }
             val phone = TNotificationDeviceTokenUpsert("one", "android", "shared")
+            fun presentation() = transaction {
+                exec("SELECT presentation_id FROM notification_device_tokens WHERE active AND device_id='one'") {
+                    check(it.next())
+                    it.getString(1)
+                }
+            }
+            val optIn = phone.copy(presentationId = "0123456789abcdef".repeat(2))
+            for (invalid in listOf("", "a".repeat(31), "G".repeat(32), "a".repeat(33))) {
+                shouldThrow<IllegalArgumentException> { service.bindDevice(a, phone.copy(presentationId = invalid)) }
+            }
+            shouldThrow<IllegalArgumentException> { service.bindDevice(a, optIn.copy(platform = "other")) }
+            service.bindDevice(a, optIn)
+            presentation() shouldBe optIn.presentationId
             service.bindDevice(a, phone)
+            presentation() shouldBe null
             val worker = service.delivery
             insert()
             service.bindDevice(b, phone.copy(deviceId = "two"))

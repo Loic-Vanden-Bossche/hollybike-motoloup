@@ -14,6 +14,8 @@ data class TNotificationDeviceTokenUpsert(
 	val platform: String,
 	val token: String,
 	val host: String? = null,
+	@SerialName("presentation_id")
+	val presentationId: String? = null,
 )
 
 @Serializable

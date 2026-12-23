@@ -8,17 +8,11 @@ import hollybike.api.types.websocket.RideReminderNotification
 import hollybike.api.types.websocket.WaitlistNotification
 import hollybike.api.types.websocket.NewEventNotification
 import hollybike.api.types.websocket.UpdateEventNotification
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.sql.Connection
 import java.time.*
 
-internal data class PushPayload(
-    val type: String, val category: String, val title: String, val body: String,
-    val receipt: String, val ttl: Long, val eventId: Int?,
-)
 internal enum class PushSendResult { Success, InvalidToken, Failure }
 
 private val schedules = mapOf("day" to 1440L, "hour" to 60L, "recap" to 0L)
@@ -67,7 +61,7 @@ internal class Delivery(private val db: Database) {
                 UPDATE notification_outbox o SET ready_at=?, attempts=attempts+1
                 FROM candidate c WHERE o.notice=c.notice AND o.device=c.device RETURNING o.*
             )
-            SELECT j.*,d.token,n.data,n.receipt,n.creation,n."user",p.settings,
+            SELECT j.*,d.token,d.presentation_id,n.data,n.receipt,n.creation,n."user",p.settings,
                 (NOT n.seen AND d.active AND d."user"=n."user" AND u.status=1
                  AND EXISTS(SELECT 1 FROM tokens WHERE "user"=n."user" AND device=d.device_id)) AS eligible
             FROM job j JOIN notifications n ON j.notice=n.id_notification
@@ -84,7 +78,7 @@ internal class Delivery(private val db: Database) {
                     sql.preparePush(
                         now, r.getObject("creation", LocalDateTime::class.java).toInstant(ZoneOffset.UTC),
                         r.getInt("user"), json.decodeFromString<NotificationBody>(r.getString("data")),
-                        r.getString("settings").settings(), r.getString("receipt")
+                        r.getString("settings").settings(), r.getString("receipt"), r.getString("presentation_id")
                     )
                 } catch (_: IllegalArgumentException) { null }
                 Job(r.getInt("notice"), r.getInt("device"), attempt, r.getString("token"), payload)
@@ -93,7 +87,8 @@ internal class Delivery(private val db: Database) {
     }
 
     private fun Connection.preparePush(
-        now: Instant, created: Instant, member: Int, body: NotificationBody, settings: AlertSettings, receipt: String,
+        now: Instant, created: Instant, member: Int, body: NotificationBody, settings: AlertSettings,
+        receipt: String, presentationId: String?,
     ): PushPayload? {
         val notice = body.describe()
         if (!settings.allows(notice.category, created) || !settings.allows(notice.category, now)) return null
@@ -102,7 +97,11 @@ internal class Delivery(private val db: Database) {
             "registration" -> 3600L
             else -> 86400L
         }
-        val expires = minOf(created.plusSeconds(lifetime).toEpochMilli(), notice.due ?: Long.MAX_VALUE)
+        val expires = minOf(
+            created.plusSeconds(lifetime).toEpochMilli(),
+            notice.due ?: Long.MAX_VALUE,
+            notice.departure ?: Long.MAX_VALUE,
+        )
         val ttl = expires - now.toEpochMilli()
         if (ttl <= 0) return null
         if (notice.event != null) {
@@ -137,12 +136,7 @@ internal class Delivery(private val db: Database) {
                 }
             }
         }
-        return PushPayload(
-            json.encodeToJsonElement(NotificationBody.serializer(), body).jsonObject.getValue("type").jsonPrimitive.content,
-            notice.category, if (settings.discreet) "HollyBike" else notice.title.take(120),
-            if (settings.discreet) "Vous avez une nouvelle notification." else notice.body.take(240),
-            receipt, ttl, notice.event.takeUnless { settings.discreet }
-        )
+        return PushPayload(body, receipt, ttl, now, presentationId, settings.discreet, notice)
     }
 
     fun deliver(
@@ -157,7 +151,7 @@ internal class Delivery(private val db: Database) {
             val sql = connection.connection as Connection
             if (result == PushSendResult.InvalidToken) {
                 sql.prepareStatement("""
-                    UPDATE notification_device_tokens SET active=false,updated_at=now()
+                    UPDATE notification_device_tokens SET active=false,presentation_id=NULL,updated_at=now()
                     WHERE id_notification_device_token=? AND token=?
                 """).use {
                     it.setInt(1, job.device)

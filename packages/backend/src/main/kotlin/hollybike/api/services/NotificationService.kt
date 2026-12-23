@@ -9,11 +9,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingException
-import com.google.firebase.messaging.Message
 import com.google.firebase.messaging.MessagingErrorCode
-import com.google.firebase.messaging.Notification as FirebaseNotification
-import com.google.firebase.messaging.AndroidConfig
-import com.google.firebase.messaging.AndroidNotification
 import hollybike.api.services.notifications.*
 import java.sql.Connection
 import hollybike.api.repository.Notification
@@ -199,14 +195,16 @@ class NotificationService(
 			}
 			NotificationDeviceTokens.update({ NotificationDeviceTokens.token eq token }) {
 				it[active] = false
+				it[presentationId] = null
 			}
-			if (!updateDeviceTokenRow(user, deviceId, platform, host, token, now)) {
+			if (!updateDeviceTokenRow(user, deviceId, platform, host, token, payload.presentationId, now)) {
 				NotificationDeviceToken.new {
 					this.user = user
 					this.deviceId = deviceId
 					this.platform = platform
 					this.token = token
 					this.host = host
+					this.presentationId = payload.presentationId
 					this.active = true
 					this.createdAt = now
 					this.updatedAt = now
@@ -237,12 +235,16 @@ class NotificationService(
 				}
 				.forEach {
 					it.active = false
+					it.presentationId = null
 					it.updatedAt = now
 				}
 		}
 	}
 
 	private fun validateTokenPayload(payload: TNotificationDeviceTokenUpsert) {
+		payload.presentationId?.let {
+			require(payload.platform.trim().equals("android", ignoreCase = true) && presentationPattern.matches(it))
+		}
 		require(payload.deviceId.length <= 40 && payload.platform.length <= 32)
 		require(payload.token.length <= 512 && (payload.host?.length ?: 0) <= 512)
 		if (payload.deviceId.isBlank() || payload.platform.isBlank() || payload.token.isBlank()) {
@@ -256,6 +258,7 @@ class NotificationService(
 		platform: String,
 		host: String?,
 		token: String,
+		presentationId: String?,
 		now: kotlin.time.Instant,
 	): Boolean {
 		val hostCondition = host?.let { NotificationDeviceTokens.host eq it } ?: NotificationDeviceTokens.host.isNull()
@@ -267,6 +270,7 @@ class NotificationService(
 				hostCondition
 		}) {
 			it[NotificationDeviceTokens.token] = token
+			it[NotificationDeviceTokens.presentationId] = presentationId
 			it[NotificationDeviceTokens.active] = true
 			it[NotificationDeviceTokens.updatedAt] = now
 		}
@@ -292,34 +296,7 @@ class NotificationService(
 
 		override fun send(token: String, notificationId: Int, payload: PushPayload): PushSendResult {
 			return try {
-				val message = Message.builder()
-					.setToken(token)
-					.putData("type", payload.type)
-					.putData("notification_id", notificationId.toString())
-					.putData("title", payload.title)
-					.putData("body", payload.body)
-					.putData("target", if (payload.eventId == null) "notifications_inbox" else "event_details")
-					.putData("receipt", payload.receipt)
-					.putData("category", payload.category)
-					.setAndroidConfig(
-						AndroidConfig.builder().setTtl(payload.ttl)
-							.setNotification(AndroidNotification.builder()
-								.setChannelId("rides_${payload.category}")
-								.setTag("ride_$notificationId")
-								.build())
-							.build()
-					)
-					.apply {
-						payload.eventId?.let { putData("event_id", it.toString()) }
-					}
-					.setNotification(
-						FirebaseNotification.builder()
-							.setTitle(payload.title)
-							.setBody(payload.body)
-							.build(),
-					)
-					.build()
-				firebaseMessaging.send(message)
+				firebaseMessaging.send(payload.message(token, notificationId))
 				PushSendResult.Success
 			} catch (e: FirebaseMessagingException) {
 				if (
@@ -340,5 +317,6 @@ class NotificationService(
 	companion object {
 		private const val firebaseAppName = "hollybike-notifications"
 		private val firebaseLock = Any()
+		private val presentationPattern = Regex("[0-9a-f]{32}")
 	}
 }

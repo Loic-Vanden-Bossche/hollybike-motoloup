@@ -879,3 +879,8 @@ CREATE UNIQUE INDEX club_location_cover ON club_place_posts(place) WHERE is_cove
 
 --changeset hollybike:club-branding
 ALTER TABLE associations ADD COLUMN branding TEXT NOT NULL DEFAULT '{}';
+
+--changeset hollybike:android-notification-presentation
+ALTER TABLE notification_device_tokens
+    ADD COLUMN presentation_id VARCHAR(32)
+        CHECK (presentation_id IS NULL OR (platform='android' AND presentation_id ~ '^[0-9a-f]{32}$'));

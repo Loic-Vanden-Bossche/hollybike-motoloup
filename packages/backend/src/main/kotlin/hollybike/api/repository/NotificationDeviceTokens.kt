@@ -17,6 +17,7 @@ object NotificationDeviceTokens : IntIdTable("notification_device_tokens", "id_n
 	val platform = varchar("platform", 32)
 	val token = varchar("token", 512)
 	val host = varchar("host", 512).nullable().default(null)
+	val presentationId = varchar("presentation_id", 32).nullable().default(null)
 	val active = bool("active").default(true)
 	val createdAt = timestamp("created_at").defaultExpression(now())
 	val updatedAt = timestamp("updated_at").defaultExpression(now())
@@ -28,6 +29,7 @@ class NotificationDeviceToken(id: EntityID<Int>) : IntEntity(id) {
 	var platform by NotificationDeviceTokens.platform
 	var token by NotificationDeviceTokens.token
 	var host by NotificationDeviceTokens.host
+	var presentationId by NotificationDeviceTokens.presentationId
 	var active by NotificationDeviceTokens.active
 	var createdAt by NotificationDeviceTokens.createdAt
 	var updatedAt by NotificationDeviceTokens.updatedAt
