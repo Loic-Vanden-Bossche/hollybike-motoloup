@@ -1,0 +1,147 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/group/group_board.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'event/visual_helpers.dart';
+import 'ride_group_test.dart' show display, fixture;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  loadVisualFonts();
+
+  testWidgets('my pace narrows the status counts without changing attendance', (
+    tester,
+  ) async {
+    await display(tester, fixture());
+    await tester.tap(find.text('Mon rythme'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 sur 8 membres'), findsOneWidget);
+    expect(find.text('6 / 8'), findsOneWidget);
+    expect(find.text('RÉGULIER'), findsNothing);
+    await tester.tap(find.text('À aider'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 sur 8 membres'), findsOneWidget);
+    expect(find.text('Alexis'), findsOneWidget);
+    expect(find.text('Marine'), findsNothing);
+    await tester.tap(find.text('En retard'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 sur 8 membres'), findsOneWidget);
+    await tester.tap(find.textContaining('Afficher tout le groupe'));
+    await tester.pumpAndSettle();
+    expect(find.text('8 membres'), findsOneWidget);
+    expect(
+      tester.widget<FilterChip>(find.byType(FilterChip)).selected,
+      isFalse,
+    );
+  });
+
+  testWidgets(
+    'the embedded board puts my crew and active notices before the roster',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final group = fixture(self: 3);
+      var refreshed = false;
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: HollyTheme.light,
+            home: Scaffold(
+              body: NestedScrollView(
+                headerSliverBuilder: (context, _) => [
+                  SliverOverlapAbsorber(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                      context,
+                    ),
+                    sliver: const SliverToBoxAdapter(child: SizedBox()),
+                  ),
+                ],
+                body: GroupBoard(
+                  group: group,
+                  now: group.now,
+                  positions: const {},
+                  roster: const Text('Participants'),
+                  crew: const Text('Point de regroupement'),
+                  onRefresh: () async {
+                    refreshed = true;
+                  },
+                  onAssign: (_) {},
+                  onAttendance: (_) {},
+                  onSignal: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.text('Le groupe'), findsNothing);
+      expect(find.text('Tranquille'), findsOneWidget);
+      final partner = tester.getCenter(find.text('Passager avec Alexis')).dy;
+      final meeting = tester.getCenter(find.text('Point de regroupement')).dy;
+      expect(meeting, greaterThan(partner));
+      expect(
+        tester.getCenter(find.text('Participants')).dy,
+        greaterThan(meeting),
+      );
+      await tester.tap(find.byTooltip('Actualiser le groupe'));
+      expect(refreshed, isTrue);
+      await tester.pumpAndSettle();
+      await capture(tester, key, 'groupe-equipage');
+    },
+  );
+
+  testWidgets(
+    'old signals disappear from the personal action and help filter',
+    (tester) async {
+      final group = fixture(self: 2);
+      group.members.removeWhere((m) => m.pace != 'easy');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: Scaffold(
+            body: GroupBoard(
+              group: group,
+              now: group.now + const Duration(minutes: 16).inMilliseconds,
+              positions: const {},
+              onRefresh: () async {},
+              onAssign: (_) {},
+              onAttendance: (_) {},
+              onSignal: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.text('Mon rythme'), findsNothing);
+      expect(find.text('Pilote avec Léna'), findsOneWidget);
+      expect(find.text('Envoyer un statut'), findsOneWidget);
+      expect(find.textContaining('Problème mécanique'), findsNothing);
+      await tester.tap(find.text('À aider'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Afficher tout le groupe'), findsOneWidget);
+    },
+  );
+
+  testWidgets('long crew names and a narrow draft keep the role readable', (
+    tester,
+  ) async {
+    final group = fixture(self: 3, phase: 'Pending', longName: true);
+    await display(tester, group, width: 320, scale: 2);
+    expect(find.textContaining('Passager avec Alexandre'), findsOneWidget);
+    expect(find.text('Signaler ma présence'), findsNothing);
+    await tester.ensureVisible(find.text('Mon rythme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mon rythme'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 sur 8 membres'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

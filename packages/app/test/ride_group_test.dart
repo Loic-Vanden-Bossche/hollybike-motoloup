@@ -169,6 +169,7 @@ void main() {
   testWidgets(
     'a live signal requires a stop, sends no coordinates and refreshes the group',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final old = GeolocatorPlatform.instance;
       final gps = _Gps();
       GeolocatorPlatform.instance = gps;

@@ -13,6 +13,7 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 
+import '../widgets/details/event_details_scroll_wrapper.dart';
 import 'crew_tracker.dart';
 import 'crew_watch.dart';
 import 'crew_route.dart';
@@ -91,12 +92,16 @@ class RideGroupLink extends StatelessWidget {
 
 class RideGroupScreen extends StatefulWidget {
   final Widget? roster;
+  final bool active;
+  final Future<void> Function()? onRefreshEvent;
   final RideGroupApi api;
   final int self;
   final StateStreamable<UserPositionsState> people;
   const RideGroupScreen({
     super.key,
     this.roster,
+    this.active = true,
+    this.onRefreshEvent,
     required this.api,
     required this.self,
     required this.people,
@@ -131,29 +136,62 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   RoadbookService? _directions;
   final _elapsed = Stopwatch();
   Map<int, int> _positions = {};
-  late final StreamSubscription<UserPositionsState> _subscription;
-  late final Timer _timer;
+  StreamSubscription<UserPositionsState>? _subscription;
+  Timer? _timer;
   String? _error;
-  bool _saving = false, _reading = false, _foreground = true, _denied = false;
+  bool _saving = false, _reading = false, _denied = false;
+  bool _foreground = false, _current = false;
+  bool get _visible => mounted && widget.active && _foreground && _current;
   int _request = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _current = ModalRoute.isCurrentOf(context) ?? true;
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(RideGroupScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _sync();
+  }
+
+  // Only the visible roster polls. Ride and guidance maintain their own
+  // shared CrewWatch while they cover this route.
+  void _sync({bool refresh = true}) {
+    if (!_visible || _denied) {
+      _timer?.cancel();
+      _timer = null;
+      _subscription?.cancel();
+      _subscription = null;
+      // Ignore a late read, but let a submitted change finish.
+      if (_reading && !_visible) {
+        _request++;
+        _reading = false;
+      }
+      return;
+    }
+    if (_timer != null) return;
     _onPositions(widget.people.state);
     _subscription = widget.people.stream.listen(_onPositions);
-    _refresh();
     _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (!_foreground || _denied) return;
-      if (_group?.live == true) _crew?.tick();
-      if (_group != null) setState(() {});
-      if (timer.tick % (_group?.live == true ? 2 : 6) == 0 &&
-          !_reading &&
-          !_saving) {
-        _refresh();
+      final live = _group?.live == true;
+      if (live) {
+        _crew?.tick();
+        setState(() {});
       }
+      if (timer.tick % (live ? 2 : 6) == 0) _refresh();
     });
+    if (refresh) _refresh();
   }
 
   // This screen only needs the freshness of already shared positions. Never
@@ -172,33 +210,52 @@ class _RideGroupScreenState extends State<RideGroupScreen>
       _directions?.close();
       // Regrouping guidance can be opened without a Ride dashboard underneath.
       if (_crew?.guiding != true) _crew?.invalidate();
-    } else if (!_saving && !_denied) {
-      _refresh();
     }
+    _sync();
   }
 
   Future<void> _refresh() => _load();
 
   Future<void> _load([Map<String, dynamic>? change]) async {
-    if (!mounted || _saving || !_foreground) return;
-    final id = ++_request;
+    if (!mounted || _saving || !_foreground || !widget.active) return;
     final writing = change != null;
+    // A sheet may return its result just before didChangeDependencies
+    // reports the underlying route as current again.
+    if (writing ? _denied : !_current || _reading) return;
+    final id = ++_request;
     setState(() {
       _saving = writing;
       _reading = !writing;
     });
     String? error;
     bool conflict = false;
+    bool phaseChanged = false;
     try {
+      if (_denied) {
+        await widget.onRefreshEvent?.call();
+        // A new membership or event phase replaces this tab.
+        await WidgetsBinding.instance.endOfFrame;
+        if (!_visible || id != _request) return;
+      }
       final group = await _api.request(change);
       if (!mounted || id != _request) return;
-      if (group.self != widget.self || group.byId(widget.self) == null) {
+      final previous = _group;
+      if (!const {'Pending', 'Scheduled', 'Now'}.contains(group.phase)) {
+        phaseChanged =
+            !_denied &&
+            (group.phase == 'Finished' || group.phase == 'Cancelled');
+        _denied = true;
+        _group = null;
+        error = 'Le suivi du groupe est terminé. Actualisez la sortie.';
+      } else if (group.self != widget.self || group.byId(widget.self) == null) {
         _denied = true;
         _group = null;
         error = 'Ce groupe n’est plus accessible.';
       } else {
+        phaseChanged = previous != null && previous.phase != group.phase;
+        _denied = false;
         _group = group;
-        if (_foreground) _crew?.update(group);
+        if (_visible) _crew?.update(group);
         _elapsed
           ..reset()
           ..start();
@@ -215,7 +272,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         _group = null;
         _denied = true;
         error = 'Accès indisponible. Vérifiez votre inscription et l’état de la sortie.';
-      } else if (status == 409) {
+      } else if (status == 409 && writing) {
         conflict = true;
       } else if (status == 400) {
         error = 'Cette modification est impossible. Vérifiez la composition du groupe.';
@@ -234,7 +291,14 @@ class _RideGroupScreenState extends State<RideGroupScreen>
       _reading = false;
       _saving = false;
     });
-    if (conflict) {
+    _sync(refresh: false);
+    if (phaseChanged && _visible) {
+      // Refresh the parent once so it can switch from preparation to Ride,
+      // or replace the live board with the recap when the event ends.
+      await widget.onRefreshEvent?.call();
+      return;
+    }
+    if (conflict && _visible) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -249,7 +313,9 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   Future<void> _join(Meeting meeting) async {
     final session = _api.session;
     final watch = _crew;
-    if (_directions != null ||
+    if (!_visible ||
+        _denied ||
+        _directions != null ||
         session == null ||
         watch == null ||
         !watch.stillCurrent(meeting)) {
@@ -264,6 +330,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     bool valid() =>
         mounted &&
         !_denied &&
+        widget.active &&
         _foreground &&
         auth.state.authSession?.key == session &&
         ModalRoute.of(context)?.isCurrent == true &&
@@ -312,7 +379,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   }
 
   Future<void> _edit(Widget sheet) async {
-    if (_saving || _denied) return;
+    if (!_visible || _saving || _denied) return;
     final change = await groupSheet(context, sheet);
     if (change != null && mounted && !_denied) await _load(change);
   }
@@ -320,43 +387,87 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _timer.cancel();
-    _subscription.cancel();
+    _timer?.cancel();
+    _subscription?.cancel();
     _directions?.close();
     _api.close();
     super.dispose();
+  }
+
+  Widget _placeholder(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final error = _error;
+    final panel = Material(
+      color: colors.primaryContainer,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Row(
+              spacing: 12,
+              children: [
+                Icon(
+                  _denied
+                      ? Icons.lock_outline_rounded
+                      : error == null
+                      ? Icons.groups_rounded
+                      : Icons.cloud_off_rounded,
+                  color: colors.secondary,
+                ),
+                Expanded(child: Text(error ?? 'Chargement du groupe…')),
+              ],
+            ),
+            if (_reading)
+              const LinearProgressIndicator(minHeight: 3)
+            else if (error != null &&
+                (!_denied || widget.onRefreshEvent != null))
+              OutlinedButton.icon(
+                onPressed: _refresh,
+                icon: const Icon(Icons.refresh),
+                label: Text(_denied ? 'Actualiser la sortie' : 'Réessayer'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (widget.roster == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const BackButton(),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: panel,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return EventDetailsTabScrollWrapper(
+      scrollViewKey: 'event_group',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [if (!_denied) widget.roster!, panel],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final group = _group;
     final content = group == null
-        ? Stack(
-            children: [
-              if (widget.roster == null)
-                const Positioned(top: 8, left: 8, child: BackButton()),
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: _error == null
-                      ? const CircularProgressIndicator()
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 16,
-                          children: [
-                            Text(_error!, textAlign: TextAlign.center),
-                            if (!_denied)
-                              FilledButton.icon(
-                                onPressed: _reading ? null : _refresh,
-                                icon: const Icon(Icons.refresh),
-                                label: const Text('Réessayer'),
-                              ),
-                          ],
-                        ),
-                ),
-              ),
-            ],
-          )
+        ? _placeholder(context)
         : GroupBoard(
             roster: widget.roster,
             crew: _crew == null
@@ -384,7 +495,17 @@ class _RideGroupScreenState extends State<RideGroupScreen>
             error: _error,
             onAttendance: (member) =>
                 _edit(AttendanceSheet(group: group, member: member)),
-            onSignal: () => _edit(SignalSheet(current: group.me.signal)),
+            onSignal: () => _edit(
+              SignalSheet(
+                current:
+                    currentSignal(
+                      group.me,
+                      group.now + _elapsed.elapsedMilliseconds,
+                    )
+                    ? group.me.signal
+                    : null,
+              ),
+            ),
             onAssign: (member) =>
                 _edit(AssignmentSheet(group: group, member: member)),
           );

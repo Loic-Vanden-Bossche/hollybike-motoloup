@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/details/event_details_scroll_wrapper.dart';
+import 'crew_tracker.dart' show currentSignal;
 import 'ride_group.dart';
 
 String groupClock(int time) =>
@@ -65,59 +66,55 @@ class GroupBoard extends StatefulWidget {
 
 class _GroupBoardState extends State<GroupBoard> {
   String? _filter;
+  bool _myPace = false;
   RideGroup get group => widget.group;
   ColorScheme get c => Theme.of(context).colorScheme;
   Duration get duration => MediaQuery.disableAnimationsOf(context)
       ? Duration.zero
       : const Duration(milliseconds: 260);
 
-  List<RideMember> _matches(String? filter) => group.members
-      .where(
-        (m) => switch (filter) {
-          'here' => m.checkedIn,
-          'late' => m.late,
-          'pending' => m.attendance == 'pending',
-          'help' => m.needsHelp,
-          _ => true,
-        },
-      )
-      .toList();
+  @override
+  void didUpdateWidget(GroupBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (group.self != oldWidget.group.self ||
+        group.phase != oldWidget.group.phase) {
+      _filter = null;
+      _myPace = false;
+    } else if (_myPace && group.members.every((m) => m.pace == group.me.pace)) {
+      _myPace = false;
+    }
+  }
+
+  Iterable<RideMember> _matches(String? filter) => group.members.where((m) {
+    if (_myPace && m.pace != group.me.pace) return false;
+    return switch (filter) {
+      'here' => m.checkedIn,
+      'late' => m.late,
+      'pending' => m.attendance == 'pending',
+      'help' => m.needsHelp && currentSignal(m, widget.now),
+      _ => true,
+    };
+  });
+
+  Widget _refresh() => IconButton(
+    tooltip: 'Actualiser le groupe',
+    onPressed: widget.saving ? null : widget.onRefresh,
+    icon: Icon(Icons.refresh_rounded, color: c.secondary),
+  );
 
   @override
   Widget build(BuildContext context) {
     final all = group.members;
     final visible = _matches(_filter).toSet();
-    final attending = all.where((m) => m.checkedIn).length;
     final paces = ridePaces.keys
         .where((key) => all.any((m) => m.pace == key))
         .toList();
     final me = group.me;
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
-      child: Row(
-        children: [
-          if (widget.roster == null) const BackButton(),
-          Expanded(
-            child: Text(
-              'Le groupe',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Actualiser le groupe',
-            onPressed: widget.saving ? null : widget.onRefresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-    );
     final list = AbsorbPointer(
       absorbing: widget.saving,
       child: RefreshIndicator(
         onRefresh: widget.onRefresh,
         child: _list([
-          if (widget.roster != null) ...[widget.roster!, header],
           if (widget.saving)
             LinearProgressIndicator(color: c.secondary, minHeight: 2),
           if (widget.error != null)
@@ -125,119 +122,42 @@ class _GroupBoardState extends State<GroupBoard> {
               padding: const EdgeInsets.all(12),
               child: Text(widget.error!, style: TextStyle(color: c.error)),
             ),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.alphaBlend(
-                    c.secondary.withValues(alpha: .115),
-                    c.primaryContainer,
-                  ),
-                  c.primaryContainer,
-                ],
-              ),
-              border: Border.all(color: c.secondary.withValues(alpha: .26)),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
+          _overview(me),
+          if (group.live) ?widget.crew,
+          if (widget.roster != null) ...[
+            const SizedBox(height: 12),
+            widget.roster!,
+          ],
+          if (paces.length > 1) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 5,
-                        children: [
-                          Text(
-                            group.live
-                                ? 'EN ROUTE'
-                                : group.draft
-                                ? 'PRÉPARATION'
-                                : 'RENDEZ-VOUS',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: c.secondary,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1,
-                            ),
-                          ),
-                          AnimatedSwitcher(
-                            duration: duration,
-                            child: Text(
-                              group.draft
-                                  ? '${all.length} inscrit${all.length > 1 ? 's' : ''}'
-                                  : '$attending / ${all.length}',
-                              key: ValueKey(attending),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 29,
-                                height: 1.04,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            group.draft
-                                ? 'Départ à ${groupClock(group.start)}'
-                                : 'Présences confirmées',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: c.onPrimaryContainer,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Expanded(
-                      flex: 4,
-                      child: AspectRatio(aspectRatio: 2.5, child: RideTrail()),
-                    ),
-                  ],
+                Text(
+                  _myPace || _filter != null
+                      ? '${visible.length} sur ${all.length} membres'
+                      : '${all.length} membres',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-                if (!group.draft) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: attending / all.length),
-                      duration: duration,
-                      builder: (context, value, _) => LinearProgressIndicator(
-                        value: value,
-                        minHeight: 5,
-                        color: c.secondary,
-                        backgroundColor: c.onPrimary.withValues(alpha: .09),
-                      ),
-                    ),
-                  ),
-                  if (group.live)
-                    FilledButton.icon(
-                      onPressed: widget.onSignal,
-                      icon: Icon(signalIcon(me.signal)),
-                      label: Text(
-                        me.signal == null
-                            ? 'Envoyer un statut'
-                            : 'Modifier mon statut',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  if (!group.live || !me.checkedIn || me.late)
-                    _attendanceAction(me)
-                  else
-                    _personal(me),
-                ] else
-                  Text(
-                    'Répartissez les équipages avant de publier la sortie.',
-                    style: TextStyle(color: c.onPrimaryContainer),
-                  ),
+                FilterChip(
+                  label: const Text('Mon rythme'),
+                  selected: _myPace,
+                  onSelected: (value) => setState(() => _myPace = value),
+                  avatar: _myPace
+                      ? null
+                      : Icon(
+                          Icons.groups_outlined,
+                          size: 18,
+                          color: c.secondary,
+                        ),
+                ),
               ],
             ),
-          ),
-          if (group.live) ?widget.crew,
-          if (!group.draft) ...[const SizedBox(height: 14), _filters()],
+          ] else if (!group.draft)
+            const SizedBox(height: 14),
+          if (!group.draft) _filters(),
           if (me.organizer && !group.live)
             Padding(
               padding: const EdgeInsets.only(top: 16),
@@ -250,7 +170,10 @@ class _GroupBoardState extends State<GroupBoard> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: TextButton(
-                onPressed: () => setState(() => _filter = null),
+                onPressed: () => setState(() {
+                  _myPace = false;
+                  _filter = null;
+                }),
                 child: const Text('Aucun résultat · Afficher tout le groupe'),
               ),
             ),
@@ -273,11 +196,198 @@ class _GroupBoardState extends State<GroupBoard> {
     if (widget.roster != null) return list;
     return Column(
       children: [
-        header,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+          child: Row(
+            children: [
+              const BackButton(),
+              Expanded(
+                child: Text(
+                  'Le groupe',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              _refresh(),
+            ],
+          ),
+        ),
         Expanded(child: list),
       ],
     );
   }
+
+  Widget _overview(RideMember me) {
+    final embedded = widget.roster != null;
+    final partner = group.byId(me.pilot) ?? group.passenger(me.id);
+    // The attendance tally always describes the ride, even when the member
+    // list below is filtered down to one pace or status.
+    final total = group.members.length;
+    final here = group.members.where((m) => m.checkedIn).length;
+    final signal = currentSignal(me, widget.now) ? me.signal : null;
+    final muted = TextStyle(fontSize: 13, color: c.onPrimaryContainer);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.secondaryContainer, c.primaryContainer],
+        ),
+        border: Border.all(color: c.secondary.withValues(alpha: .26)),
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Reserve room for the longest pace and the refresh action
+              // before fitting the decorative mountain road.
+              final spare =
+                  constraints.maxWidth -
+                  MediaQuery.textScalerOf(context).scale(208) -
+                  (embedded ? 48 : 0);
+              return Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          group.live
+                              ? 'EN ROUTE'
+                              : group.draft
+                              ? 'PRÉPARATION'
+                              : 'RENDEZ-VOUS',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: c.secondary,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            ridePaces[me.pace] ?? 'Mon équipage',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 23,
+                              letterSpacing: -.5,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (spare >= 68)
+                    SizedBox(
+                      width: spare > 144 ? 144 : spare,
+                      child: const AspectRatio(
+                        aspectRatio: 2.5,
+                        child: RideTrail(),
+                      ),
+                    ),
+                  if (embedded) _refresh(),
+                ],
+              );
+            },
+          ),
+          Row(
+            spacing: 8,
+            children: [
+              Icon(_roleIcon(me), color: c.secondary, size: 20),
+              Expanded(
+                child: Text(
+                  partner == null ? me.role : '${me.role} avec ${partner.name}',
+                  style: TextStyle(
+                    color: c.secondary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    group.draft
+                        ? 'Départ à ${groupClock(group.start)}'
+                        : 'Présences confirmées',
+                    style: muted,
+                  ),
+                  AnimatedSwitcher(
+                    duration: duration,
+                    child: Text(
+                      group.draft
+                          ? '$total inscrit${total > 1 ? 's' : ''}'
+                          : '$here / $total',
+                      key: ValueKey((here, total)),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+              if (!group.draft)
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: here / total),
+                  duration: duration,
+                  builder: (context, value, _) => LinearProgressIndicator(
+                    value: value,
+                    minHeight: 5,
+                    borderRadius: BorderRadius.circular(8),
+                    color: c.secondary,
+                    backgroundColor: c.onPrimary.withValues(alpha: .09),
+                  ),
+                ),
+            ],
+          ),
+          if (group.draft)
+            Text(
+              me.organizer
+                  ? 'Répartissez les équipages avant de publier la sortie.'
+                  : 'L’organisation prépare les équipages.',
+              style: muted,
+            )
+          else ...[
+            if (group.live)
+              FilledButton.icon(
+                onPressed: widget.onSignal,
+                icon: Icon(signalIcon(signal)),
+                label: Text(
+                  signal == null ? 'Envoyer un statut' : 'Modifier mon statut',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            if (!group.live || !me.checkedIn || me.late)
+              _attendanceAction(me)
+            else
+              _personal(me),
+          ],
+        ],
+      ),
+    );
+  }
+
+  IconData _roleIcon(RideMember rider) => rider.pilot != null
+      ? Icons.airline_seat_recline_normal_rounded
+      : switch (rider.duty) {
+          'lead' => Icons.flag_rounded,
+          'sweep' => Icons.shield_outlined,
+          _ => Icons.two_wheeler_rounded,
+        };
 
   Widget _list(List<Widget> children) {
     const padding = EdgeInsets.fromLTRB(16, 0, 16, 24);
@@ -550,7 +660,7 @@ class _GroupBoardState extends State<GroupBoard> {
         : m.duty == 'sweep'
         ? HollyTheme.gallery(c.brightness)
         : HollyTheme.scheduled(c.brightness);
-    final selected = group.live && m.signal != null;
+    final selected = group.live && currentSignal(m, widget.now);
     final tap = organizer
         ? () => widget.onAssign(m)
         : own && !group.draft
@@ -577,17 +687,7 @@ class _GroupBoardState extends State<GroupBoard> {
                 shape: BoxShape.circle,
                 border: Border.all(color: roleColor.withValues(alpha: .25)),
               ),
-              child: Icon(
-                pilot != null
-                    ? Icons.airline_seat_recline_normal_rounded
-                    : m.duty == 'lead'
-                    ? Icons.flag_rounded
-                    : m.duty == 'sweep'
-                    ? Icons.shield_outlined
-                    : Icons.two_wheeler_rounded,
-                size: 21,
-                color: roleColor,
-              ),
+              child: Icon(_roleIcon(m), size: 21, color: roleColor),
             ),
             Expanded(
               child: Column(
