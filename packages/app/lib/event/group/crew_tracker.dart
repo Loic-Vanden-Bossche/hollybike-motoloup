@@ -9,6 +9,16 @@ import 'ride_group.dart';
 
 enum Concern { offRoute, stopped, separated, stale, pause }
 
+typedef CrewPosition = ({RideMember member, Location point, int time});
+
+bool currentSignal(RideMember member, int now) {
+  final reported = member.reported;
+  return reported != null &&
+      reported <= now &&
+      now - reported <= 900000 &&
+      rideSignals.containsKey(member.signal);
+}
+
 class CrewNotice {
   final RideMember member;
   final Concern concern;
@@ -155,6 +165,21 @@ class CrewTracker {
   void forget(int id) => _pilots.remove(id);
   void clear() => _pilots.clear();
 
+  /// Older fixes can still establish a marshal's stale-position notice, but
+  /// must never be shown as live riders on the navigation map.
+  List<CrewPosition> positions(RideGroup group, int now) {
+    final me = group.byId(group.self);
+    if (!group.live || me == null) return const [];
+    final pace = (group.byId(me.pilot) ?? me).pace;
+    return List<CrewPosition>.unmodifiable([
+      for (final entry in _pilots.entries)
+        if (entry.key != me.id && entry.value.fresh(now))
+          if (group.byId(entry.key) case final rider?)
+            if (rider.pilot == null && rider.pace == pace)
+              (member: rider, point: entry.value.point, time: entry.value.time),
+    ]);
+  }
+
   void accept(WebsocketReceivePosition p, int now) {
     final time = p.time.millisecondsSinceEpoch;
     final last = _pilots[p.userId];
@@ -227,9 +252,7 @@ class CrewTracker {
       if (p.outside != null && p.time - p.outside! >= 15000) {
         notices.add(CrewNotice(rider, Concern.offRoute, p.match!.gap));
       } else if (rider.signal == 'pause' &&
-          rider.reported != null &&
-          rider.reported! <= now &&
-          now - rider.reported! <= 900000 &&
+          currentSignal(rider, now) &&
           p.still != null &&
           p.still! <= rider.reported! + 20000) {
         notices.add(
@@ -247,6 +270,10 @@ class CrewTracker {
       final priority = a.concern.index.compareTo(b.concern.index);
       return priority != 0 ? priority : a.member.id.compareTo(b.member.id);
     });
-    return (notices: notices, meeting: stage?.next(progress), marshal: marshal);
+    return (
+      notices: List<CrewNotice>.unmodifiable(notices),
+      meeting: stage?.next(progress),
+      marshal: marshal,
+    );
   }
 }

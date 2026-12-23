@@ -481,6 +481,7 @@ class _SavedState extends State<_Saved> {
       track: Future.value(
         jsonEncode({
           'points': lines[line],
+          if (lines.length == 1) 'schedule': ?step['schedule'],
           'navigation': ?(step['navigation'] as List?)?.elementAtOrNull(line),
         }),
       ),

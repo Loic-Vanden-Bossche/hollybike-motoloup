@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
 import 'package:hollybike/event/group/crew_panel.dart';
@@ -81,6 +83,7 @@ class RideMode extends StatefulWidget {
 class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   static const _display = MethodChannel('com.hollybike/ride_display');
   final _map = GlobalKey<RideMapState>();
+  late final SessionKey? _session;
   late final FuelRepository _fuel;
   late final FuelPreferences? _preferences;
   StreamSubscription<Position>? _gps;
@@ -101,6 +104,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _session = context.read<AuthBloc>().state.authSession?.key;
     widget.people?.crew?.startRide();
     _fuel = FuelRepository(context.read<DioClient>());
     _preferences = FuelPreferences.current(context);
@@ -293,6 +297,49 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     if (data != null) await display(data);
   }
 
+  // Guidance covers this route while the dashboard GPS is suspended.
+  bool get _canOpen =>
+      mounted &&
+      _foreground &&
+      ModalRoute.of(context)?.isActive == true &&
+      _session != null &&
+      context.read<AuthBloc>().state.authSession?.key == _session;
+
+  Future<void> _openGroup() async {
+    if (!_canOpen) return;
+    final people = widget.people;
+    if (people == null ||
+        people.isClosed ||
+        !people.canSeeUserPositions ||
+        people.crew?.self != widget.stage.riderId ||
+        people.crew?.api.eventId != widget.eventId) {
+      return;
+    }
+    await RideGroupScreen.open(
+      context,
+      widget.eventId,
+      widget.stage.riderId,
+      people,
+    );
+  }
+
+  void _guide(Future<String?> track) {
+    if (!_canOpen || !_current || widget.people?.isClosed == true) return;
+    unawaited(
+      openGuidance(
+        context,
+        title: widget.stage.title,
+        track: track,
+        positions: widget.privateGps,
+        crew: widget.people?.crew,
+        stepId: widget.stage.stepId,
+        pauses: widget.stage.pauses,
+        onlineMap: !_failed,
+        onGroup: widget.people == null ? null : _openGroup,
+      ),
+    );
+  }
+
   void _action(String action) {
     if (!_active) return;
     switch (action) {
@@ -302,25 +349,9 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         unawaited(_locate(ask: true));
       case 'guide':
         final track = _map.currentState?.preparedTrack;
-        if (track != null) {
-          unawaited(
-            openGuidance(
-              context,
-              title: widget.stage.title,
-              track: track,
-              positions: widget.privateGps,
-              banner: _banner,
-            ),
-          );
-        }
+        if (track != null) _guide(track);
       case 'group':
-        if (widget.people == null) return;
-        RideGroupScreen.open(
-          context,
-          widget.eventId,
-          widget.stage.riderId,
-          widget.people!,
-        );
+        unawaited(_openGroup());
       case 'fuel':
         FuelButton.open(
           context,
@@ -351,6 +382,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final fallbackTrack = _failed ? _map.currentState?.preparedTrack : null;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -398,6 +430,21 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
                     ),
                   if (!_ready && !_failed)
                     const Center(child: CircularProgressIndicator()),
+                  if (fallbackTrack != null)
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: FutureBuilder<String?>(
+                        future: fallbackTrack,
+                        builder: (context, snapshot) => snapshot.hasData
+                            ? FilledButton.icon(
+                                onPressed: () => _guide(fallbackTrack),
+                                icon: const Icon(Icons.navigation_rounded),
+                                label: const Text('Guidage'),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
                 ],
               ),
             ),

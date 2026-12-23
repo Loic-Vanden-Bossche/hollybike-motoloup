@@ -168,8 +168,13 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (!_foreground) _directions?.close();
-    if (_foreground && !_saving && !_denied) _refresh();
+    if (!_foreground) {
+      _directions?.close();
+      // Regrouping guidance can be opened without a Ride dashboard underneath.
+      _crew?.invalidate();
+    } else if (!_saving && !_denied) {
+      _refresh();
+    }
   }
 
   Future<void> _refresh() => _load();
@@ -193,7 +198,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         error = 'Ce groupe n’est plus accessible.';
       } else {
         _group = group;
-        _crew?.update(group);
+        if (_foreground) _crew?.update(group);
         _elapsed
           ..reset()
           ..start();
@@ -206,7 +211,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     } on DioException catch (e) {
       if (!mounted || id != _request) return;
       final status = e.response?.statusCode;
-      if (status == 403 || status == 401) {
+      if (status == 403 || status == 401 || status == 404) {
         _group = null;
         _denied = true;
         error = 'Accès indisponible. Vérifiez votre inscription et l’état de la sortie.';
@@ -294,7 +299,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         context,
         title: meeting.name,
         track: Future.value(track),
-        banner: CrewBanner(watch: watch),
+        crew: watch,
       );
     } on FormatException catch (e) {
       message(e.message);

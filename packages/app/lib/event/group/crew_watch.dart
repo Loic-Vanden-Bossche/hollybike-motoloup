@@ -32,7 +32,8 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
   int _retry = 0;
   int _stageVersion = 0;
   (int?, int, String)? _stage;
-  CrewReport? report;
+  CrewReport? _report;
+  CrewReport? get report => available ? _report : null;
   int get _now => (_group?.now ?? 0) + _elapsed.elapsedMilliseconds;
   bool get available =>
       !_closed &&
@@ -40,6 +41,30 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
       _group != null &&
       _elapsed.elapsedMilliseconds <= 35000;
   bool get loading => _loading;
+
+  List<CrewPosition> get positions =>
+      available && connected ? _tracker.positions(_group!, _now) : const [];
+
+  /// Declared statuses come from the roster, independently of GPS sharing.
+  List<RideMember> get signals {
+    if (!available) return const [];
+    final group = _group!;
+    final now = _now;
+    final active =
+        group.members
+            .where(
+              (m) =>
+                  m.id != self &&
+                  m.pace == group.me.pace &&
+                  currentSignal(m, now),
+            )
+            .toList()
+          ..sort((a, b) {
+            if (a.needsHelp != b.needsHelp) return a.needsHelp ? -1 : 1;
+            return b.reported!.compareTo(a.reported!);
+          });
+    return List<RideMember>.unmodifiable(active);
+  }
 
   void startRide() {
     if (_closed || _timer != null) return;
@@ -97,7 +122,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (_group != null && group.now < _group!.now) return;
-    if (_group?.me.pace != group.me.pace) _tracker.clear();
+    if (!available || _group?.me.pace != group.me.pace) _tracker.clear();
     _revision++;
     _group = group;
     _elapsed
@@ -111,7 +136,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
     _revision++;
     _group = null;
     _tracker.clear();
-    report = null;
+    _report = null;
     _clearStage();
     notifyListeners();
   }
@@ -177,7 +202,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _syncStage();
-    report = _tracker.report(_group!, _now);
+    _report = _tracker.report(_group!, _now);
     notifyListeners();
   }
 
@@ -224,7 +249,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
     _revision++;
     _tracker.clear();
     _group = null;
-    report = null;
+    _report = null;
     _clearStage();
     api.close();
     _client.close();

@@ -32,6 +32,7 @@ RideGroup group(
   bool pause = false,
   bool live = true,
   bool left = false,
+  Map<int, (String, int)> signals = const {},
 }) {
   Map<String, dynamic> member(
     int id,
@@ -48,6 +49,10 @@ RideGroup group(
     'organizer': id == 3,
     'attendance': 'here',
     if (pause && id == 3) ...{'signal': 'pause', 'reported': time(10)},
+    if (signals[id] case final status?) ...{
+      'signal': status.$1,
+      'reported': time(status.$2),
+    },
   };
   return RideGroup.fromJson({
     'self': self,
@@ -147,6 +152,71 @@ CrewWatch watch() {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
+  test('navigation only exposes fresh, shared pilots of the current pace', () {
+    final w = watch()
+      ..connection(true)
+      ..update(group(10));
+    for (final id in [1, 3, 4, 5, 9]) {
+      w.receive(fix(id, 10));
+    }
+    final p = w.positions.single;
+    expect(p.member.id, 3);
+    expect(p.time, time(10));
+    expect(p.point.x, fix(3, 10).longitude);
+    expect(w.positions.clear, throwsUnsupportedError);
+    w.update(group(31));
+    expect(w.positions, isEmpty);
+    w.receive(fix(3, 31));
+    expect(w.positions.single.member.id, 3);
+    w.withdraw(3);
+    expect(w.positions, isEmpty);
+    w.receive(fix(3, 32));
+    w.update(group(33, left: true));
+    w.update(group(34));
+    expect(w.positions, isEmpty);
+    w.receive(fix(3, 34));
+    w.connection(false);
+    w.connection(true);
+    expect(w.positions, isEmpty);
+    w.receive(fix(3, 35));
+    w.update(group(35, live: false));
+    expect(w.positions, isEmpty);
+    expect(w.report, isNull);
+  });
+  test(
+    'navigation status priority, freshness and lifecycle follow the roster',
+    () {
+      const signals = {
+        1: ('fuel', 50),
+        2: ('mechanical', 25),
+        3: ('pause', 45),
+        4: ('meet', 30),
+        5: ('fuel', 40),
+        6: ('unknown', 40),
+        7: ('ok', 70),
+      };
+      final w = watch()..update(group(55, signals: signals));
+      expect(w.signals.map((m) => m.id), [2, 3, 4]);
+      expect(w.signals.clear, throwsUnsupportedError);
+      w.update(group(56, left: true, signals: signals));
+      expect(w.signals.map((m) => m.id), [2, 4]);
+      w.update(group(57));
+      expect(w.signals, isEmpty);
+      w.update(group(980, signals: signals));
+      expect(w.signals, isEmpty);
+      w.connection(true);
+      w.update(group(981, signals: const {3: ('fuel', 980)}));
+      w.receive(fix(3, 981));
+      expect(w.signals.single.id, 3);
+      expect(w.positions.single.member.id, 3);
+      w.didChangeAppLifecycleState(AppLifecycleState.paused);
+      w.update(group(982, signals: const {3: ('fuel', 980)}));
+      w.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(w.signals, isEmpty);
+      expect(w.positions, isEmpty);
+      expect(w.report, isNull);
+    },
+  );
   test('stationary evidence expires, a declared pause is distinct and never inferred from silence', () {
     final c = CrewTracker();
     for (var t = 0; t <= 120; t += 5) {

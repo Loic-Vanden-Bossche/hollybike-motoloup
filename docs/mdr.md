@@ -29,6 +29,10 @@ Guider le pilote virage par virage, avec la distance avant la prochaine intersec
 
 **Implémenté dans l’application Flutter, à valider sur téléphone et intercom.** Le guidage s’ouvre depuis Ride, une balade personnelle planifiée ou une étape téléchargée. Il utilise les indications routières disponibles et estime les virages sur les simples tracés GPS. La voix française nécessite une voix locale Android. La liaison de retour utilise le réseau après activation explicite.
 
+Dans « Mode Ride », toucher « Guider » pour suivre le parcours sur le fond de carte en relief. Le tracé local reste utilisable si les tuiles ne chargent pas. Le guidage affiche la manœuvre suivante, une seconde flèche si les virages se suivent, la vitesse, la distance restante et l’heure d’arrivée estimée. Le calcul inclut les pauses du roadbook et compte 50 km/h sur les sections sans horaire. Il ne tient pas compte des bouchons.
+
+À l’arrêt, « Trajet » donne accès aux étapes, au groupe de la sortie et aux stations. Si une autonomie a été saisie dans l’assistant carburant pour le même parcours depuis moins de 24 h, le guidage signale l’approche de la réserve dans les 10 derniers kilomètres avant celle-ci. Cette estimation personnelle dépend de la saisie et de la progression sur le tracé. Elle est suspendue pendant une liaison. Le panneau se referme dès que le déplacement reprend.
+
 ### 11. Ne plus perdre un membre du groupe
 
 **Impact 5/5 · Complexité élevée**
@@ -36,6 +40,8 @@ Guider le pilote virage par virage, avec la distance avant la prochaine intersec
 À partir des positions partagées volontairement, repérer un éloignement, une immobilisation prolongée ou une sortie du parcours. Distinguer une perte de signal GPS d’un arrêt confirmé. Prévenir l’ouvreur et le serre-file, suggérer un point de regroupement et permettre au participant de demander un itinéraire pour rejoindre les autres.
 
 **Implémenté dans l’application Flutter, à valider en sortie.** Durant la balade, l’ouvreur et le serre-file voient les alertes de leur groupe de rythme dans Ride, le guidage et la fiche du groupe. Seules les positions partagées sont analysées, sur le téléphone. La coupure du suivi suspend ces alertes. Pas de notification en arrière-plan.
+
+La carte de guidage identifie par leurs initiales les pilotes du même groupe de rythme dont la position partagée date de 20 secondes au plus. Les demandes d’essence et les pannes déclarées dans la fiche du groupe restent visibles pendant 15 minutes au maximum, même sans position associée. Ouvrir le guidage n’active aucun partage.
 
 La détection attend 15 secondes à plus de 120 m du tracé, 20 secondes à plus de 1,5 km du pilote le plus proche ou deux minutes de positions stationnaires. Après plus d’une minute sans relevé, la position est ancienne et l’arrêt reste inconnu. Une pause confirmée nécessite une déclaration du pilote. Le point proposé est la prochaine pause du roadbook ou l’arrivée de l’étape. Chaque participant peut demander un guidage vers ce point à l’arrêt, avec une connexion.
 
@@ -51,7 +57,11 @@ L’API mutualise le [bulletin routier de Bison Futé](https://transport.data.go
 
 [Open-Meteo](https://open-meteo.com/en/docs) reçoit des points du parcours arrondis au millième de degré. HollyBike signale notamment un risque de gel dès 2 °C ou moins, des rafales à partir de 60 km/h, une pluie forte dès 5 mm en une heure, ainsi que les phénomènes indiqués par les codes météo. Ces seuils sont des repères choisis pour l’application. Une source indisponible est signalée séparément.
 
-« Chercher une variante » compare les routes IGN autour d’une fermeture, de travaux ou d’un obstacle. Un itinéraire est proposé uniquement s’il passe à plus de 200 m des points concernés, respecte les arrêts du roadbook et les exclusions et ne rencontre aucune autre coupure détectée après recalcul. Le pilote peut comparer les tracés et lancer un guidage temporaire sur l’étape. La sortie commune reste inchangée. Une connexion est nécessaire pour l’analyse et le calcul des variantes.
+Pendant le guidage en ligne, le téléphone vérifie les événements des 30 prochains kilomètres à partir du bulletin commun. Les signalements distinguent notamment les gravillons, les hydrocarbures, les animaux, les ralentissements et les bouchons. Le compteur « Trafic » indique le nombre d’avis détectés sur le trajet. Un compteur à zéro ne garantit pas une circulation fluide.
+
+L’option « Trajet » → « Météo sur le trajet » vaut pour le guidage en cours. Elle transmet à Open-Meteo jusqu’à sept points du tracé arrondis au centième de degré. Les conditions sont actualisées après 5 km ou 5 minutes. Les consignes vocales de direction ont priorité sur les alertes. Le guidage d’une étape téléchargée reste entièrement hors connexion.
+
+Avant le départ, « Chercher une variante » compare les routes IGN autour d’une fermeture, de travaux, d’un obstacle, d’un accident, d’un ralentissement ou d’un danger signalé comme les gravillons et les hydrocarbures. Un itinéraire est proposé uniquement s’il passe à plus de 200 m des points concernés, respecte les arrêts du roadbook et les exclusions et ne rencontre aucune autre coupure détectée après recalcul. Le pilote peut comparer les tracés et lancer un guidage temporaire sur l’étape. La sortie commune reste inchangée. Une connexion est nécessaire pour l’analyse et le calcul des variantes.
 
 ### 13. Incidents et assistance
 

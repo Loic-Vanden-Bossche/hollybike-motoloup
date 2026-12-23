@@ -1,0 +1,369 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart' as gps;
+import 'package:hollybike/journey/navigation/guidance.dart';
+import 'package:hollybike/journey/navigation/guide_conditions.dart';
+import 'package:hollybike/journey/navigation/guide_details.dart';
+import 'package:hollybike/journey/navigation/guide_fuel.dart';
+import 'package:hollybike/journey/navigation/guide_panel.dart';
+import 'package:hollybike/journey/navigation/guide_route.dart';
+import 'package:hollybike/journey/navigation/guide_scene.dart';
+import 'package:hollybike/journey/navigation/guide_session.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'crew_watch_test.dart' as club;
+import 'event/visual_helpers.dart';
+import 'guide_conditions_test.dart' as feed;
+
+Location point(num north, [num east = 0]) =>
+    Location(6 + east / 78627, 45 + north / 111195);
+
+final route = GuideRoute.read({
+  'points': [
+    [...point(0).coordinates, 0],
+    [...point(300).coordinates, 300],
+    [...point(300, 140).coordinates, 440],
+    [...point(370, 140).coordinates, 510],
+    [...point(480, 250).coordinates, 666],
+    [...point(19000, 250).coordinates, 19186],
+  ],
+  'navigation': {
+    'marks': [
+      {'at': 300, 'road': 'D 912'},
+      {'at': 440, 'road': 'Route du col'},
+    ],
+  },
+  'schedule': [
+    {'meters': 5000, 'pause': 15, 'kind': 'fuel', 'name': 'Station du lac'},
+    {'meters': 19186, 'kind': 'pause', 'name': 'Arrivée'},
+  ],
+});
+
+GuideSession approach(num north) =>
+    GuideSession(route)
+      ..accept(GuideFix(point(north), feed.now, 3, 14, 0), feed.now);
+
+class Pending implements GuideConditionsSource {
+  final response = Completer<GuideConditions>();
+  bool closed = false, weatherRequested = false;
+  @override
+  Future<GuideConditions> load(
+    GuideSession session,
+    int now, {
+    required bool weather,
+  }) {
+    weatherRequested = weather;
+    return response.future;
+  }
+
+  @override
+  void close() => closed = true;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  loadVisualFonts();
+  late GuideConditions conditions;
+  setUpAll(() async {
+    final service = GuideConditionsService(
+      feed.TestBulletin([
+        for (final (kind, at) in [('gravel', 215), ('closed', 6400)])
+          {
+            ...feed.notice(kind, at),
+            'place': 'Route du Granier',
+            'points': [route.point(at.toDouble()).coordinates],
+          },
+      ]),
+      client: MockClient((r) async => feed.weatherResponse(r)),
+    );
+    conditions = await service.load(approach(60), feed.now, weather: true);
+    service.close();
+  });
+
+  GuideScene scene(GuideSession session) => GuideScene.read(
+    session,
+    feed.now,
+    crew: club.watch()
+      ..connection(true)
+      ..update(club.group(10, signals: const {3: ('mechanical', 9)}))
+      ..receive(club.fix(3, 10, north: 140))
+      ..receive(club.fix(2, 10, north: -20))
+      ..receive(club.fix(6, 10, north: 300, east: 100)),
+    conditions: conditions,
+    weatherEnabled: true,
+  );
+
+  test('nearby road hazards, crew help, weather and stops share one route', () {
+    final session = approach(60);
+    final frame = scene(session);
+    expect(frame.alerts.first.title, 'Gravillons');
+    expect(frame.alerts[1].title, 'Problème mécanique');
+    expect(frame.riders, hasLength(3));
+    expect(frame.pins.where((p) => p.kind == 'help').single.label, 'CD');
+    expect(frame.stop?.label, 'Station du lac');
+    expect(session.upcomingStops, hasLength(1));
+    expect(frame.weather?.temperature, 13.7);
+    expect(frame.eta, feed.now + (1377 + 900) * 1000);
+    final lost = GuideScene.read(
+      session,
+      feed.now + 11000,
+      conditions: conditions,
+    );
+    expect(lost.pins, isEmpty);
+    expect(lost.trafficAvailable, isFalse);
+    expect(lost.eta, isNull);
+    final disabled = GuideScene.read(session, feed.now, conditions: conditions);
+    expect(disabled.weather, isNull);
+    expect(disabled.hazards.any((h) => h.weather), isFalse);
+    expect(disabled.trafficAvailable, isTrue);
+  });
+
+  test(
+    'turns override alerts and voice never repeats a warning on each fix',
+    () {
+      final session = approach(60);
+      final frame = scene(session);
+      final voice = GuideAnnouncements();
+      expect(voice.next(session, frame, feed.now), contains('Gravillons'));
+      expect(voice.next(session, frame, feed.now + 500), isNull);
+      expect(
+        voice.next(session, frame, feed.now + 8500),
+        contains('mécanique'),
+      );
+      expect(voice.next(session, frame, feed.now + 11000), isNull);
+      final next = feed.now + 12000;
+      session.accept(GuideFix(point(160), next, 3, 14, 0), next);
+      expect(voice.next(session, frame, next), contains('D 912'));
+      expect(voice.next(session, frame, next + 1000), isNull);
+      expect(voice.next(session, frame, next + 8000), isNull);
+      final close = approach(270);
+      final turns = GuideAnnouncements();
+      expect(turns.next(close, frame, feed.now), contains('D 912'));
+      expect(turns.next(close, frame, feed.now + 8000), isNull);
+    },
+  );
+
+  test(
+    'low fuel uses the current stage and never overrides a nearby hazard',
+    () {
+      final session = approach(60);
+      final reading = GuideFuel.read(
+        {
+          'bike': {'tank': 18, 'reserve': 20},
+          'reading': {'key': 'step:5', 'time': feed.now, 'limit': 26060},
+          'consumption': 5,
+        },
+        'step:5',
+        feed.now,
+      );
+      final frame = GuideScene.read(session, feed.now, fuel: reading);
+      expect(frame.range, closeTo(26000, 1));
+      expect(frame.beforeReserve, closeTo(6000, 1));
+      expect(frame.alerts.first.title, 'Réserve en approche');
+      expect(
+        GuideScene.read(
+          session,
+          feed.now,
+          conditions: conditions,
+          fuel: reading,
+        ).alerts.first.title,
+        'Gravillons',
+      );
+      session.off = true;
+      expect(GuideScene.read(session, feed.now, fuel: reading).range, isNull);
+    },
+  );
+
+  testWidgets(
+    'weather requires consent, pending requests close and movement locks details',
+    (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final stream = StreamController<gps.Position>.broadcast();
+      final requests = <Pending>[];
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          home: GuidancePage(
+            title: 'Tour du massif',
+            route: route,
+            positions: stream.stream,
+            conditions: () {
+              final source = Pending();
+              requests.add(source);
+              return source;
+            },
+            onFuel: () {},
+            onGroup: () {},
+          ),
+        ),
+      );
+      await t.pump();
+      expect(requests.single.weatherRequested, isFalse);
+      stream.add(club.myFix(age: 2));
+      await t.pump();
+      await t.tap(find.text('Trajet'));
+      await t.pump();
+      expect(find.text('Stations'), findsOneWidget);
+      expect(find.text('Mon groupe'), findsOneWidget);
+      await t.tap(find.text('Météo sur le trajet'));
+      await t.pump();
+      expect(requests.first.closed, isTrue);
+      expect(requests.last.weatherRequested, isTrue);
+      requests.first.response.complete(conditions);
+      await t.pump();
+      expect(find.text('Prévisions en cours…'), findsOneWidget);
+      stream.add(club.myFix(speed: 12, age: 1));
+      await t.pump();
+      expect(find.byType(GuideDetails), findsNothing);
+      await t.tap(find.text('Trajet'));
+      await t.pump();
+      expect(find.byType(GuideDetails), findsNothing);
+      // A stream error does not imply the bike has stopped.
+      stream.addError(StateError('GPS unavailable'));
+      await t.pump();
+      expect(find.text('GPS indisponible'), findsOneWidget);
+      await t.tap(find.text('Trajet'));
+      await t.pump();
+      expect(find.byType(GuideDetails), findsNothing);
+      stream.add(club.myFix());
+      await t.pump();
+      expect(find.text('Tournez à droite'), findsOneWidget);
+      await t.tap(find.text('Trajet'));
+      await t.pump();
+      expect(find.byType(GuideDetails), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      expect(requests.last.closed, isTrue);
+      requests.last.response.complete(conditions);
+      await t.pump();
+      await stream.close();
+    },
+  );
+
+  testWidgets(
+    'resuming a cancelled weather opt-in does not reuse traffic alone',
+    (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final service = GuideConditionsService(
+        feed.TestBulletin([
+          feed.notice('gravel', 5000),
+        ], age: (feed.now - now) ~/ 1000),
+      );
+      final report = await t.runAsync(
+        () => service.load(GuideSession(route), now, weather: false),
+      );
+      service.close();
+      expect(report!.refreshDue(GuideSession(route), now), isFalse);
+      final requests = <Pending>[];
+      final stream = StreamController<gps.Position>.broadcast();
+      await t.pumpWidget(
+        MaterialApp(
+          home: GuidancePage(
+            title: 'Tour du massif',
+            route: route,
+            positions: stream.stream,
+            conditions: () {
+              final source = Pending();
+              requests.add(source);
+              return source;
+            },
+          ),
+        ),
+      );
+      await t.pump();
+      requests.single.response.complete(report);
+      await t.pump();
+      await t.tap(find.text('Trajet'));
+      await t.pump();
+      await t.tap(find.text('Météo sur le trajet'));
+      await t.pump();
+      expect(requests, hasLength(2));
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await t.pump();
+      expect(requests.last.closed, isTrue);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      expect(requests, hasLength(3));
+      expect(requests.last.weatherRequested, isTrue);
+      await t.pumpWidget(const SizedBox());
+      await stream.close();
+    },
+  );
+
+  for (final (name, width, height, scale) in [
+    ('jour', 390.0, 815.0, 1.0),
+    ('nuit', 390.0, 815.0, 1.0),
+    ('compact', 320.0, 590.0, 1.6),
+    ('paysage', 740.0, 320.0, 1.0),
+  ]) {
+    testWidgets('group guidance with traffic and weather · $name', (t) async {
+      final size = Size(width, height);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = size;
+      addTearDown(t.view.reset);
+      final key = GlobalKey();
+      final session = approach(60), day = name != 'nuit';
+      final frame = scene(session);
+      Future<void> render(Widget page) async {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: day ? HollyTheme.light : HollyTheme.dark,
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                disableAnimations: true,
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: RepaintBoundary(key: key, child: page),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+      }
+
+      await render(
+        GuidePanel(
+          title: 'Traversée de la Chartreuse',
+          scene: frame,
+          online: true,
+          session: session,
+          day: day,
+          voice: true,
+          recalculate: false,
+          preparing: false,
+          now: feed.now,
+          onVoice: () {},
+          onSun: () {},
+          onRecalculate: () {},
+          onDetails: () {},
+          retry: () {},
+        ),
+      );
+      expect(find.text('PUIS'), findsOneWidget);
+      expect(find.text('Gravillons'), findsOneWidget);
+      expect(find.text('3 pilotes'), findsOneWidget);
+      expect(find.text('14 °C'), findsOneWidget);
+      expect(find.text('Trafic · 2'), findsOneWidget);
+      await capture(t, key, 'navigation-$name');
+      await render(
+        GuideDetails(
+          scene: frame,
+          session: session,
+          day: day,
+          online: true,
+          onlineMap: true,
+          onClose: () {},
+          onRefresh: () {},
+          onWeather: (_) {},
+          onMap: (_) {},
+          onFuel: () {},
+          onGroup: () {},
+        ),
+      );
+      await capture(t, key, 'trajet-$name');
+    });
+  }
+}

@@ -62,7 +62,7 @@ class GuideSession {
   bool fresh(int now) => fix?.valid(now) == true;
   bool get moving => (fix?.speed ?? 0) > 1.5 || _displaced;
   bool _displaced = false;
-  Maneuver get next {
+  int get _nextIndex {
     final cues = current.cues;
     var lo = 0, hi = cues.length - 1;
     while (lo < hi) {
@@ -73,8 +73,18 @@ class GuideSession {
         hi = i;
       }
     }
-    return cues[lo];
+    return lo;
   }
+
+  Maneuver get next => current.cues[_nextIndex];
+  Maneuver? get following => current.cues.elementAtOrNull(_nextIndex + 1);
+
+  Iterable<GuideStop> get upcomingStops => original.checkpoints.where(
+    (s) =>
+        s.at > (connector == null ? at : returnAt) + 12 &&
+        (s.kind == 'fuel' ||
+            s.at < original.length - 1 && (s.pause > 0 || s.kind != 'via')),
+  );
 
   double get until => math.max(0, next.at - at);
   bool get deviated => off && _misses >= 3 && fix!.time - _since! >= 4000;

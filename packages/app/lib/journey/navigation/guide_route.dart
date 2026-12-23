@@ -74,11 +74,33 @@ class Maneuver {
 
 typedef Match = ({double at, double gap, double heading});
 
+class GuideStop {
+  final double at;
+  final String name, kind;
+  final int pause;
+  final int? seconds;
+
+  const GuideStop(this.at, this.name, this.kind, this.pause, this.seconds);
+
+  String get label => name.isNotEmpty
+      ? name
+      : switch (kind) {
+          'fuel' => 'Station-service',
+          'food' => 'Repas',
+          'view' => 'Point de vue',
+          _ => 'Pause du roadbook',
+        };
+}
+
 class GuideRoute {
   final List<Location> path;
   final List<double> distances;
   final bool avoidTolls, avoidHighways;
-  final List<double> stops;
+  final List<GuideStop> checkpoints;
+  late final List<double> stops = [
+    for (final stop in checkpoints)
+      if (stop.pause > 0) stop.at,
+  ];
   final List<Maneuver> cues = [];
   double get length => distances.last;
   GuideRoute._(
@@ -86,7 +108,7 @@ class GuideRoute {
     this.distances,
     this.avoidTolls,
     this.avoidHighways,
-    this.stops,
+    this.checkpoints,
   );
 
   factory GuideRoute.read(Map track, {bool connector = false}) {
@@ -107,11 +129,26 @@ class GuideRoute {
       path.add(point);
     }
     final nav = track['navigation'] as Map?;
-    final stops = <double>[
-      for (final stop in (track['schedule'] as List? ?? const []))
-        if (stop is Map && stop['meters'] is num && (stop['pause'] ?? 0) > 0)
-          (stop['meters'] as num).toDouble(),
-    ];
+    final stops = <GuideStop>[];
+    for (final stop in (track['schedule'] as List? ?? const [])) {
+      if (stop is! Map || stop['meters'] is! num) continue;
+      final at = (stop['meters'] as num).toDouble();
+      if (!at.isFinite ||
+          at < 0 ||
+          at > distances.last + 1 ||
+          stops.isNotEmpty && at <= stops.last.at) {
+        continue;
+      }
+      stops.add(
+        GuideStop(
+          at,
+          (stop['name'] as String? ?? '').trim(),
+          stop['kind'] as String? ?? 'via',
+          (stop['pause'] as int? ?? 0).clamp(0, 360),
+          stop['arrival'] as int?,
+        ),
+      );
+    }
     final route = GuideRoute._(
       path,
       distances,

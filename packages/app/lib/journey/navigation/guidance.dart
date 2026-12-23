@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/event/group/crew_watch.dart';
+import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/library.dart';
@@ -13,11 +16,20 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'guide_conditions.dart';
+import 'guide_details.dart';
+import 'guide_fuel.dart';
 import 'guide_route.dart';
+import 'guide_scene.dart';
 import 'guide_session.dart';
 import 'guide_panel.dart';
 
-GuideRoute _read(String raw) => GuideRoute.read(jsonDecode(raw));
+(GuideRoute, String) _read((String, List<int>?, int?) input) {
+  final track = jsonDecode(input.$1) as Map;
+  track['schedule'] = stageSchedule(track['schedule'], input.$2);
+  final route = GuideRoute.read(track);
+  return (route, GuideFuel.scope(route, input.$3));
+}
 
 GuideRoute _readLink(Map<String, dynamic> response) {
   final raw = jsonEncode({
@@ -34,7 +46,11 @@ Future<void> openGuidance(
   required Future<String?> track,
   Stream<Position>? positions,
   bool offline = false,
-  Widget? banner,
+  CrewWatch? crew,
+  List<int>? pauses,
+  int? stepId,
+  bool onlineMap = false,
+  VoidCallback? onGroup,
 }) async {
   final auth = context.read<AuthBloc>();
   final session = auth.state.authSession?.key;
@@ -42,10 +58,11 @@ Future<void> openGuidance(
   final nav = Navigator.of(context);
   if (session == null) return;
   late final GuideRoute route;
+  late final String fuelKey;
   try {
     final raw = await track;
     if (raw == null) throw const FormatException();
-    route = await compute(_read, raw);
+    (route, fuelKey) = await compute(_read, (raw, pauses, stepId));
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -63,9 +80,10 @@ Future<void> openGuidance(
   final stream =
       positions ?? (library?.active == null ? null : library!.localPositions);
   final client = context.read<DioClient>();
+  final preferences = offline ? null : FuelPreferences.current(context);
   await nav.push<void>(
     MaterialPageRoute(
-      builder: (_) => BlocListener<AuthBloc, AuthState>(
+      builder: (page) => BlocListener<AuthBloc, AuthState>(
         bloc: auth,
         listenWhen: (_, state) => state.authSession?.key != session,
         listener: (_, _) {
@@ -73,7 +91,31 @@ Future<void> openGuidance(
         },
         child: GuidancePage(
           title: title,
-          banner: banner,
+          crew: offline ? null : crew,
+          onGroup: offline ? null : onGroup,
+          onlineMap: !offline && onlineMap,
+          conditions: offline
+              ? null
+              : () => GuideConditionsService(
+                  RoadbookService(client, session, 0, null),
+                ),
+          readFuel: preferences == null
+              ? null
+              : () async => GuideFuel.read(
+                  await preferences.read(),
+                  fuelKey,
+                  DateTime.now().millisecondsSinceEpoch,
+                ),
+          onFuel: offline
+              ? null
+              : () => FuelButton.open(
+                  page,
+                  track: track,
+                  title: title,
+                  along: true,
+                  stepId: stepId,
+                  privateGps: positions,
+                ),
           route: route,
           positions: stream,
           router: offline
@@ -87,7 +129,11 @@ Future<void> openGuidance(
 
 class GuidancePage extends StatefulWidget {
   final String title;
-  final Widget? banner;
+  final CrewWatch? crew;
+  final GuideConditionsSource Function()? conditions;
+  final VoidCallback? onGroup, onFuel;
+  final Future<GuideFuel?> Function()? readFuel;
+  final bool onlineMap;
   final GuideRoute route;
   final Stream<Position>? positions;
   final RoadbookService Function()? router;
@@ -96,7 +142,12 @@ class GuidancePage extends StatefulWidget {
     required this.title,
     required this.route,
     this.positions,
-    this.banner,
+    this.crew,
+    this.conditions,
+    this.onGroup,
+    this.onFuel,
+    this.readFuel,
+    this.onlineMap = false,
     this.router,
   });
   @override
@@ -109,6 +160,96 @@ class _GuidancePageState extends State<GuidancePage>
   static const _display = MethodChannel('com.hollybike/ride_display');
   late final GuideSession _session = GuideSession(widget.route);
   RoadbookService? _router;
+  final _announcements = GuideAnnouncements();
+  late bool _map = widget.onlineMap;
+  bool _details = false, _weather = false;
+  GuideConditions? _report;
+  GuideFuel? _fuel;
+  GuideConditionsSource? _request;
+  GuideRoute? _requestedRoute;
+  int _nextAttempt = 0;
+  bool get _locked => _session.moving;
+
+  GuideScene get _scene => GuideScene.read(
+    _session,
+    now,
+    gpsLost: _issue != null || !_active,
+    crew: _active ? widget.crew : null,
+    conditions: _report,
+    fuel: _fuel,
+    weatherEnabled: _weather,
+    loading: _request != null,
+  );
+
+  // Returning from the station finder can change the stored tank reading.
+  Future<void> _readFuel(int version) async {
+    final read = widget.readFuel;
+    if (read == null) return;
+    GuideFuel? fuel;
+    try {
+      fuel = await read();
+    } catch (_) {
+      // The preference store is optional for guidance.
+    }
+    if (_valid(version)) setState(() => _fuel = fuel);
+  }
+
+  void _cancelRequest() {
+    _request?.close();
+    _request = null;
+    _requestedRoute = null;
+  }
+
+  Future<void> _conditions({bool force = false}) async {
+    final create = widget.conditions;
+    if (!_active || create == null) return;
+    final route = _session.current;
+    final changed = _requestedRoute != null && _requestedRoute != route;
+    if (!force && !changed) {
+      if (_request != null) return;
+      if (now < _nextAttempt &&
+          (_report == null || _report!.isCurrent(_session, now))) {
+        return;
+      }
+      // An interrupted opt-in request may leave a fresh traffic-only report.
+      if (_report != null &&
+          _report!.weatherEnabled == _weather &&
+          !_report!.refreshDue(_session, now)) {
+        return;
+      }
+    }
+    _cancelRequest();
+    final source = _request = create();
+    _requestedRoute = route;
+    _nextAttempt = now + 60000;
+    try {
+      final result = await source.load(_session, now, weather: _weather);
+      if (mounted &&
+          _active &&
+          source == _request &&
+          route == _session.current) {
+        _report = result;
+      }
+    } catch (_) {
+      // Keep other inputs and any still-current report usable on timeout.
+    } finally {
+      if (mounted && source == _request) {
+        source.close();
+        setState(() => _request = null);
+      }
+    }
+  }
+
+  void _crewChanged() {
+    if (mounted && _active) setState(() {});
+  }
+
+  void _setWeather(bool enabled) {
+    if (_locked || !_active) return;
+    setState(() => _weather = enabled);
+    unawaited(_conditions(force: true));
+  }
+
   StreamSubscription<Position>? _subscription;
   Timer? _timer;
   bool _active = false,
@@ -127,6 +268,7 @@ class _GuidancePageState extends State<GuidancePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.crew?.addListener(_crewChanged);
     _foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   }
@@ -177,16 +319,28 @@ class _GuidancePageState extends State<GuidancePage>
     _session.cancel();
     unawaited(_awake(running));
     if (!running) {
+      _cancelRequest();
+      _nextAttempt = 0;
+      _fuel = null;
       unawaited(_audio('stop'));
+      setState(() => _details = false);
       return;
     }
     unawaited(_locate(_revision));
+    unawaited(_readFuel(_revision));
+    unawaited(_conditions());
+    setState(() {});
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_session.fix == null && _issue == null && timer.tick >= 18) {
         _lost('Signal GPS indisponible');
       }
       if (_session.fix != null && !_session.fresh(now) && _issue == null) {
         _lost('Signal GPS perdu');
+      }
+      if (timer.tick % 5 == 0) unawaited(_conditions());
+      // Position expiry cannot depend on another fix arriving.
+      if (widget.crew != null || timer.tick % 5 == 0 && _report != null) {
+        setState(() {});
       }
     });
   }
@@ -250,8 +404,10 @@ class _GuidancePageState extends State<GuidancePage>
             return;
           }
           _issue = null;
+          if (_session.moving) _details = false;
+          if (_requestedRoute != _session.current) unawaited(_conditions());
           if (_speaking) {
-            final message = _session.announcement();
+            final message = _announcements.next(_session, _scene, now);
             if (message != null) unawaited(_say(message, version));
           }
           final router = _router;
@@ -294,13 +450,14 @@ class _GuidancePageState extends State<GuidancePage>
     }
     final installed = _session.install(request, link, now);
     setState(() {});
+    if (installed) unawaited(_conditions(force: true));
     if (_speaking && installed) {
       await _say(_session.announcement() ?? 'Liaison vers le tracé', version);
     }
   }
 
   Future<void> _toggleRejoin() async {
-    if (_session.moving && _session.fresh(now)) return;
+    if (_locked) return;
     if (_router != null) {
       _router!.close();
       _session.cancel();
@@ -350,7 +507,7 @@ class _GuidancePageState extends State<GuidancePage>
       );
     } else if (_active) {
       final message = _issue == null && _session.fresh(now)
-          ? _session.announcement()
+          ? _announcements.next(_session, _scene, now)
           : null;
       await _say(message ?? 'Guidage vocal activé', _revision);
     }
@@ -359,6 +516,8 @@ class _GuidancePageState extends State<GuidancePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.crew?.removeListener(_crewChanged);
+    _cancelRequest();
     _revision++;
     _timer?.cancel();
     _subscription?.cancel();
@@ -371,9 +530,43 @@ class _GuidancePageState extends State<GuidancePage>
   @override
   Widget build(BuildContext context) {
     final day = _sun ?? (Theme.of(context).brightness == Brightness.light);
-    return GuidePanel(
+    final scene = _scene;
+    Widget? details;
+    if (_details && !_locked) {
+      void close() => setState(() => _details = false);
+      VoidCallback? action(VoidCallback? callback) => callback == null
+          ? null
+          : () {
+              if (!_active || _locked) return;
+              close();
+              callback();
+            };
+      details = GuideDetails(
+        scene: scene,
+        session: _session,
+        day: day,
+        onClose: close,
+        onlineMap: _map,
+        online: widget.conditions != null,
+        onMap: (v) => setState(() => _map = v),
+        onWeather: _setWeather,
+        onRefresh: () {
+          if (_locked || _request != null) return;
+          unawaited(_conditions(force: true));
+          setState(() {});
+        },
+        onFuel: action(widget.onFuel),
+        onGroup: action(widget.onGroup),
+      );
+    }
+    final panel = GuidePanel(
       title: widget.title,
-      banner: widget.banner,
+      scene: scene,
+      online: widget.conditions != null,
+      onlineMap: _active && _map,
+      onDetails: () {
+        if (!_locked && _active) setState(() => _details = true);
+      },
       session: _session,
       day: day,
       issue: _issue,
@@ -385,6 +578,12 @@ class _GuidancePageState extends State<GuidancePage>
       onRecalculate: widget.router == null ? null : _toggleRejoin,
       onSun: () => setState(() => _sun = !day),
       retry: () => _locate(++_revision, ask: true),
+    );
+    // Keep the map and its tiles while consulting the trip at a standstill.
+    return IndexedStack(
+      index: details == null ? 0 : 1,
+      sizing: StackFit.expand,
+      children: [panel, ?details],
     );
   }
 }
