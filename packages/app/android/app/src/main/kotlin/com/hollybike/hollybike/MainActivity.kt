@@ -14,6 +14,7 @@ import androidx.core.view.WindowCompat
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.hollybike.hollybike.tracking.RecordingNotification
 import com.hollybike.hollybike.tracking.TrackingForegroundService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -71,6 +72,18 @@ class MainActivity : FlutterActivity() {
 		if (intent.action == GuideBridge.OPEN) {
 			val id = intent.getStringExtra("id") ?: return
 			if (id == TrackingForegroundService.current?.guideId) guideBridge?.send(id, "map")
+			return
+		}
+		if (intent.action == RecordingNotification.OPEN_LOCAL) {
+			// A local recording belongs to this UI engine. Never replay a tap
+			// on a cold start or apply it to a new journal.
+			val id = intent.getStringExtra("id") ?: return
+			val service = TrackingForegroundService.current ?: return
+			if (service.ownsLocal(id) && service.guideId == null) {
+				navChannel?.invokeMethod("openLocalRecording", mapOf(
+					"id" to id, "change" to intent.getBooleanExtra("change", false),
+				))
+			}
 			return
 		}
 		val eventId = intent

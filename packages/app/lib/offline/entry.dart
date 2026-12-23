@@ -13,6 +13,8 @@ import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/positions/background/tracking_nav_intent.dart';
+import 'package:hollybike/positions/background/ride_service.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:intl/intl.dart';
 
 import 'library.dart';
@@ -129,15 +131,78 @@ Future<bool> finishJournal(
   return true;
 }
 
-void openOffline(
+/// The local card is only valid for a live journal in the current UI session.
+/// A delayed tap or dialog must never pause or finish a replacement ride.
+Future<void> openRecordingNotification(
+  BuildContext context,
+  LocalRecordingTap tap,
+) async {
+  final library = context.read<OfflineLibrary?>();
+  final log = library?.active;
+  if (library == null || log == null) return;
+  bool current() =>
+      RideService.ownsRecording(tap.id) &&
+      !library.closed &&
+      library.active == log &&
+      library.session == context.read<AuthBloc>().state.authSession?.key;
+  if (!current()) return;
+  final solo = log.isPersonal ? library.personal : null;
+  if (log.isPersonal && solo?.journal != log) return;
+  if (!tap.change) {
+    if (solo != null) {
+      await openPersonal(context, ride: solo);
+    } else {
+      await openOffline(context, library, log.event);
+    }
+    return;
+  }
+  bool ready() {
+    final last = log.fixes.lastOrNull;
+    return !library.starting &&
+        (solo != null || log.fixes.length >= 2) &&
+        last != null &&
+        last[4] <= 500 &&
+        last[5] >= 0 &&
+        last[5] * .036 <= 5 &&
+        (DateTime.now().millisecondsSinceEpoch - last[0]).abs() < 20000;
+  }
+
+  if (!ready()) return;
+  final accepted = await showGlassConfirmationDialog(
+    context: context,
+    title: solo != null
+        ? 'Mettre la balade en pause ?'
+        : 'Terminer le trajet ?',
+    message: solo != null
+        ? 'Le GPS s’arrêtera. Vous pourrez reprendre cette balade sur ce téléphone.'
+        : 'HollyBike synchronisera le tracé avec votre compte et cette sortie dès que la connexion sera disponible.',
+    confirmLabel: solo != null ? 'Mettre en pause' : 'Terminer',
+  );
+  if (accepted != true || !context.mounted || !current()) return;
+  if (!ready()) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('Action disponible à l’arrêt avec un signal GPS récent.'),
+      ),
+    );
+    return;
+  }
+  if (solo != null) {
+    await library.pausePersonal(solo);
+  } else {
+    await library.finish(log);
+  }
+}
+
+Future<void> openOffline(
   BuildContext context,
   OfflineLibrary library, [
   int? event,
   String? day,
-]) {
+]) async {
   final nav = Navigator.of(context);
   final origin = ModalRoute.of(context);
-  nav.push(
+  await nav.push(
     MaterialPageRoute<void>(
       builder: (_) => BlocListener<AuthBloc, AuthState>(
         listenWhen: (a, b) => a.authSession?.key != b.authSession?.key,

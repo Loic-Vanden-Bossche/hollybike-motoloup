@@ -37,6 +37,8 @@ class MyPositionServiceRepository {
   String _channel = '';
   bool _shouldRun = false;
   bool get recording => _shouldRun;
+  bool get connected => _client != null;
+  List<List<int>> get recordedFixes => _journal?.fixes ?? const [];
   int _connectionGeneration = 0;
   final ExponentialBackoff _reconnectBackoff = ExponentialBackoff(
     baseDelay: const Duration(seconds: 2),

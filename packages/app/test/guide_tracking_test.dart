@@ -61,6 +61,11 @@ class _Gps extends GeolocatorPlatform {
 
 class _Repository extends Fake implements MyPositionServiceRepository {
   final writes = <Position>[];
+  @override
+  final recordedFixes = <List<int>>[];
+  @override
+  bool connected = true;
+  bool accepted = true;
   Completer<void>? preparing, blocked;
   int starts = 0, stops = 0;
   bool fail = false;
@@ -78,14 +83,26 @@ class _Repository extends Fake implements MyPositionServiceRepository {
   }) async {
     starts++;
     await preparing?.future;
+    recordedFixes.clear();
     recording = true;
   }
 
   @override
   Future<void> callback(Position position) async {
+    final generation = starts;
     writes.add(position);
     await blocked?.future;
     if (fail) recording = false;
+    if (accepted && recording && generation == starts) {
+      recordedFixes.add([
+        position.timestamp.millisecondsSinceEpoch,
+        (position.longitude * 1e5).round(),
+        (position.latitude * 1e5).round(),
+        0,
+        (position.accuracy * 10).round(),
+        (position.speed * 100).round(),
+      ]);
+    }
   }
 
   @override
@@ -190,8 +207,38 @@ void main() {
     expect(sent('updateNotification').last.arguments, {
       'speed': 36.0,
       'distance': .2,
+      'savedAt': 10000,
+      'connected': true,
+      'approximate': false,
+      'canFinish': true,
     });
   });
+
+  test(
+    'a rejected fix cannot advance the card or refresh a stale speed',
+    () async {
+      await start();
+      journal.connected = false;
+      gps.emit(0);
+      await flush();
+      final first = sent('updateNotification').single.arguments;
+      expect(first['connected'], isFalse);
+      expect(first['canFinish'], isFalse);
+      elapsed = 5000;
+      journal.accepted = false;
+      gps.emit(5);
+      await flush();
+      expect(sent('updateNotification'), hasLength(1));
+      elapsed = 10000;
+      journal.accepted = journal.connected = true;
+      gps.emit(10);
+      await flush();
+      final latest = sent('updateNotification').last.arguments;
+      expect(latest['distance'], .1);
+      expect(latest['connected'], isTrue);
+      expect(latest['savedAt'], 10000);
+    },
+  );
 
   test('burst fixes reach guidance before a blocked journal and never flood the group', () async {
     journal.blocked = Completer<void>();

@@ -64,7 +64,7 @@ import '../widgets/images/show_event_images_picker.dart';
 
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
-enum EventLanding { info, map, ride, addPhotos }
+enum EventLanding { info, map, group, photos, ride, addPhotos }
 
 enum EventDetailsTab { info, map, group, photos }
 
@@ -134,7 +134,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   late EventDetailsTab currentTab = switch (widget.landing) {
     EventLanding.map => EventDetailsTab.map,
-    EventLanding.addPhotos => EventDetailsTab.photos,
+    EventLanding.group => EventDetailsTab.group,
+    EventLanding.photos || EventLanding.addPhotos => EventDetailsTab.photos,
     _ => EventDetailsTab.info,
   };
   late bool _mine = widget.landing == EventLanding.addPhotos;
@@ -144,8 +145,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   // is below the event's existing images and live positions providers.
   void _handleLanding(BuildContext inner, EventDetails details) {
     if (_landingHandled ||
-        widget.landing == EventLanding.info ||
-        widget.landing == EventLanding.map) {
+        (widget.landing != EventLanding.ride &&
+            widget.landing != EventLanding.addPhotos)) {
       return;
     }
     _landingHandled = true;

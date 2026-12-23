@@ -3,16 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 
-typedef InboxJson = Map<String, dynamic>;
+import 'background/app_notifications.dart';
 
-const alertCategories = {
-  'registration': 'Inscriptions et liste d’attente',
-  'changes': 'Modifications et annulations',
-  'club': 'Nouvelles sorties',
-  'day': 'La veille du départ',
-  'hour': 'Une heure avant le départ',
-  'recap': 'Bilans et souvenirs',
-};
+export 'background/push_card.dart' show alertCategories;
+
+typedef InboxJson = Map<String, dynamic>;
 
 class InboxEntry {
   final int id;
@@ -77,6 +72,7 @@ class InboxApi {
     bool unread = false,
     bool summary = false,
   }) async {
+    final revision = changed.value;
     final result = await _dio.get<InboxJson>(
       _path,
       queryParameters: {
@@ -86,7 +82,19 @@ class InboxApi {
       },
       options: _options,
     );
-    return InboxPage.fromJson(result.data!);
+    final page = InboxPage.fromJson(result.data!);
+    // The same rider can change preferences on a different phone. A GET
+    // started before a local save must never undo that newer choice.
+    if (before == null &&
+        revision == changed.value &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      await AppNotifications.syncInbox(
+        owner,
+        'snapshot',
+        settings: page.settings,
+      );
+    }
+    return page;
   }
 
   Future<int?> change(
@@ -107,7 +115,18 @@ class InboxApi {
       },
       options: _options,
     );
-    if (action != 'verify') changed.value++;
+    if (action != 'verify') {
+      changed.value++;
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await AppNotifications.syncInbox(
+          owner,
+          action,
+          id: id,
+          through: through,
+          settings: settings,
+        );
+      }
+    }
     return result.data?['event'];
   }
 }

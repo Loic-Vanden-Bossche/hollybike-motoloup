@@ -34,10 +34,10 @@ Future<void> showInbox(BuildContext context) async {
                 service.add(StartNotificationService(session));
               }
             },
-            onEvent: (event) {
+            onEvent: (event, target) {
               if (auth.state.authSession?.key != session.key) return;
               Navigator.of(context).pop();
-              NotificationNavIntent.push(event);
+              NotificationNavIntent.push(event, target: target);
             },
           );
         },
@@ -80,28 +80,40 @@ class _BellState extends State<_Bell> with WidgetsBindingObserver {
   int _count = 0;
   int _request = 0;
   Timer? _timer;
+  bool _current = false;
+  bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     InboxApi.changed.addListener(_refresh);
-    _resume();
   }
 
-  void _resume() {
-    _refresh();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (_current == current) return;
+    _current = current;
+    _sync();
+  }
+
+  void _sync() {
     _timer?.cancel();
+    if (!_current || !_foreground) return;
+    _refresh();
     _timer = Timer.periodic(const Duration(minutes: 2), (_) => _refresh());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _timer?.cancel();
-    if (state == AppLifecycleState.resumed) _resume();
+    _foreground = state == AppLifecycleState.resumed;
+    _sync();
   }
 
   Future<void> _refresh() async {
+    if (!_current || !_foreground) return;
     final request = ++_request;
     try {
       final result = await widget.api.page(summary: true);

@@ -37,6 +37,8 @@ Le guidage affiche aussi une seconde flèche si les virages se suivent, la vites
 
 Sur Android, autoriser les notifications et la localisation pour garder les indications écran verrouillé. La notification affiche la prochaine manœuvre et l’alerte prioritaire. Toucher la notification ramène à la carte. « Fin du guidage » laisse l’enregistrement de la balade actif. La notification de guidage disparaît douze secondes après l’arrivée. En cas de refus des notifications, le guidage reste disponible à l’écran. Un arrêt forcé de l’application interrompt le guidage.
 
+Quand un enregistrement est en cours, la même notification affiche le temps écoulé, la distance enregistrée et l’état du GPS dès que le guidage lui laisse la place. Toucher la notification rouvre le trajet. Pour une balade personnelle ou hors connexion, la commande de pause ou de fin demande confirmation à l’arrêt. Une position trop ancienne ou imprécise masque la vitesse et la commande.
+
 La voix se commande depuis la carte ou la notification à chaque départ. Elle utilise la sortie audio multimédia sélectionnée sur Android, y compris un intercom déjà connecté. « Répéter » relit la consigne actuelle si la position est fiable, même en mode silencieux. À l’arrêt, « Trajet » → « Voix et intercom » permet de choisir les annonces à entendre. Activer une catégorie vocale ne modifie ni le partage de position ni le consentement à la météo.
 
 Dans « Trajet » → « Écran et notification », le guidage écran éteint et la notification discrète sont activés par défaut. Cette dernière masque les noms de voie et le nombre de pilotes. Pour laisser le téléphone se verrouiller automatiquement, désactiver « Garder l’écran allumé ». En veille, la carte se met en pause et la notification espace ses mises à jour loin des virages. Le suivi de groupe et le guidage utilisent le même flux GPS. Le guidage peut lire une position par seconde, les envois au groupe restent espacés d’au moins cinq secondes.
@@ -150,6 +152,8 @@ Gérer séparément les limites de personnes et de motos, en tenant compte des p
 La liste suit l’ordre d’arrivée des demandes compatibles. Quand une place se libère, elle est réservée pendant 2 h par défaut (5 à 1 440 minutes au choix), au plus tard jusqu’au départ. La fiche de la sortie permet de confirmer ou de décliner. L’API envoie une notification puis un rappel au dernier quart du délai, au plus tôt 30 minutes avant expiration. Les notifications sur téléphone dépendent de la configuration Firebase et des autorisations. Une proposition refusée ou expirée passe à la demande suivante.
 
 L’organisateur peut donner la priorité à une demande, prolonger une proposition jusqu’au départ ou retirer une demande. Ces actions respectent les places déjà réservées. Une annulation efface la liste. Les sorties sans quota conservent leur inscription habituelle.
+
+Dans « Notifications », la prochaine échéance est mise en avant parmi les messages chargés. Les alertes de départ donnent accès à la carte et au groupe, le bilan aux souvenirs. Une place libérée se confirme sur la fiche de la sortie. Dans « Mes alertes », régler les catégories, les heures silencieuses et le mode discret. Ce dernier masque les détails, les raccourcis et les comptes à rebours dans les alertes Android. Le centre reste consultable même si Android bloque les notifications.
 
 ### 19. Messagerie dédiée à chaque sortie
 

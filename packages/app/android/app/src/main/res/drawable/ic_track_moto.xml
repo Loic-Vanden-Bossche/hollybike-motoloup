@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <!-- The HollyBike ridge and sunset behind the rider. -->
+    <path android:fillColor="#103138" android:pathData="M32,0a32,32 0,1 0,0 64a32,32 0,1 0,0 -64" />
+    <path android:fillColor="#FF9256" android:pathData="M44,9a6,6 0,1 0,0 12a6,6 0,1 0,0 -12" />
+    <path android:fillColor="#187765" android:pathData="M1,31L19,11L32,24L38,18L63,35L56,37L5,37Z" />
+    <path android:fillColor="#61F4D0" android:pathData="M3,31L19,11L32,24L20,17L15,23L14,21Z" />
+    <path android:fillColor="#103138" android:strokeColor="#F4FFFD" android:strokeWidth="3.5"
+        android:pathData="M16,37a7,7 0,1 0,0 14a7,7 0,1 0,0 -14 M48,37a7,7 0,1 0,0 14a7,7 0,1 0,0 -14" />
+    <path android:strokeColor="#61F4D0" android:strokeWidth="3.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M16,44L24,34L32,44H16M32,44L42,32L48,44M41,32L38,26H33M24,34L16,32" />
+    <path android:fillColor="#61F4D0" android:pathData="M22,36Q34,24 41,32L33,40Z" />
+    <path android:fillColor="#FF9256" android:pathData="M43,28L49,27L50,33L44,32Z" />
+</vector>

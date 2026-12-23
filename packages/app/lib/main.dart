@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:hollybike/notification/background/app_notifications.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:hollybike/app/app.dart';
@@ -40,6 +42,7 @@ import 'event/services/participation/event_participation_repository.dart';
 import 'image/services/image_api.dart';
 import 'journey/service/journey_api.dart';
 import 'journey/service/journey_repository.dart';
+
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 
 import 'positions/background/background_location_facade.dart';
@@ -60,6 +63,7 @@ void main() async {
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
   await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(showBackgroundPush);
 
   FlutterNativeSplash.remove();
 

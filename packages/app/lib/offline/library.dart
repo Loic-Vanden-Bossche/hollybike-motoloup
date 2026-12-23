@@ -7,6 +7,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/positions/background/background_location_facade.dart';
+import 'package:hollybike/positions/background/recording_progress.dart';
+import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
@@ -616,6 +618,7 @@ class OfflineLibrary extends ChangeNotifier {
       if (closed) return;
       if (!solo && resume == null) recordings.add(log);
       active = log;
+      final progress = RecordingProgress();
       _localGps = StreamController<Position>.broadcast();
       _stream = stream.listen(
         (position) {
@@ -642,6 +645,15 @@ class OfflineLibrary extends ChangeNotifier {
                 }
                 if (await log.append(position)) {
                   if (solo) personal?.update();
+                  if (!closed && active == log && Platform.isAndroid) {
+                    final metrics = progress.take(
+                      log.fixes,
+                      personalMeters: solo ? personal?.meters : null,
+                    );
+                    if (metrics != null) {
+                      unawaited(RideService.updateRecording(metrics));
+                    }
+                  }
                   _update();
                 }
                 if (log.fixes.length >= 16000) {

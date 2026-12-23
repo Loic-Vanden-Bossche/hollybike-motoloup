@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'alert_settings.dart';
+import 'background/notification_nav_intent.dart';
 import 'inbox.dart';
 import 'notice_card.dart';
 
@@ -16,7 +17,7 @@ class InboxScreen extends StatefulWidget {
     required this.onPermissionGranted,
   });
   final InboxApi api;
-  final ValueChanged<int> onEvent;
+  final void Function(int, NoticeTarget) onEvent;
   final VoidCallback onPermissionGranted;
 
   @override
@@ -36,6 +37,8 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   bool _settings = false;
   bool _pending = false;
   bool _permissionMissing = false;
+  bool _current = false;
+  bool _foreground = true;
   int _request = 0;
   Timer? _timer;
 
@@ -44,7 +47,15 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     InboxApi.changed.addListener(_incoming);
-    _resume();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (_current == current) return;
+    _current = current;
+    _sync();
   }
 
   Future<void> _checkPermission() async {
@@ -56,10 +67,11 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _resume() {
+  void _sync() {
+    _timer?.cancel();
+    if (!_current || !_foreground || _settings) return;
     _checkPermission();
     _incoming();
-    _timer?.cancel();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted || _settings) return;
       setState(() {});
@@ -73,12 +85,12 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _timer?.cancel();
-    if (state == AppLifecycleState.resumed) _resume();
+    _foreground = state == AppLifecycleState.resumed;
+    _sync();
   }
 
   void _incoming() {
-    if (_saving || _settings) return;
+    if (_saving || _settings || !_current || !_foreground) return;
     if (_scroll.hasClients && _scroll.offset > 60) {
       setState(() => _pending = true);
     } else {
@@ -138,9 +150,9 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     _load();
   }
 
-  Future<void> _mark({InboxEntry? item, bool open = false}) async {
+  Future<void> _mark({InboxEntry? item, NoticeTarget? target}) async {
     if (_saving) return;
-    final seen = open || item == null || !item.seen;
+    final seen = target != null || item == null || !item.seen;
     final all = item == null;
     // Ignore any older GET that was in flight at the time of this action.
     _request++;
@@ -182,8 +194,8 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-    if (open && item?.event != null) {
-      widget.onEvent(item!.event!);
+    if (target != null && item?.event != null && _current) {
+      widget.onEvent(item!.event!, target);
     } else if (reload) {
       await _load();
     }
@@ -198,10 +210,9 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     return DateFormat('d MMMM y', 'fr_FR').format(time);
   }
 
-  void _closeSettings() {
-    setState(() => _settings = false);
-    _checkPermission();
-    _load();
+  void _settingsVisible(bool show) {
+    setState(() => _settings = show);
+    _sync();
   }
 
   @override
@@ -211,17 +222,33 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (popped, _) {
-          if (!popped) _closeSettings();
+          if (!popped) _settingsVisible(false);
         },
         child: AlertSettingsScreen(
           api: widget.api,
           initial: _page!,
           onPermissionGranted: widget.onPermissionGranted,
-          onClose: _closeSettings,
+          onClose: () => _settingsVisible(false),
         ),
       );
     }
     final empty = _items.isEmpty;
+    final now = DateTime.now();
+    final latest = <int, int>{
+      for (final item in _items.reversed)
+        if (item.event != null) item.event!: item.id,
+    };
+    final first = nextRideAlert(
+      _items.where((item) => latest[item.event] == item.id),
+      now,
+    );
+    final ordered = first == null
+        ? _items
+        : [
+            first,
+            for (final item in _items)
+              if (item != first) item,
+          ];
     return Scaffold(
       backgroundColor: c.primary,
       appBar: AppBar(
@@ -231,7 +258,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
             tooltip: 'Réglages des alertes',
             onPressed: _page == null || _saving
                 ? null
-                : () => setState(() => _settings = true),
+                : () => _settingsVisible(true),
             icon: const Icon(Icons.tune_rounded),
           ),
           const SizedBox(width: 8),
@@ -274,7 +301,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                                         ),
                                         curve: Curves.easeOutCubic,
                                         constraints: const BoxConstraints(
-                                          minHeight: 40,
+                                          minHeight: 48,
                                         ),
                                         alignment: Alignment.center,
                                         decoration: BoxDecoration(
@@ -323,9 +350,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                     _page?.settings['enabled'] != false &&
                     _permissionMissing)
                   TextButton.icon(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _settings = true),
+                    onPressed: _saving ? null : () => _settingsVisible(true),
                     icon: const Icon(Icons.notifications_off_outlined),
                     label: const Text('Activer les alertes Android'),
                   ),
@@ -371,14 +396,18 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                             label: const Text('Voir les précédentes'),
                           );
                         }
-                        final item = _items[index];
+                        final item = ordered[index];
+                        final featured = item == first;
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (index == 0 ||
+                            if (featured)
+                              const SizedBox(height: 8)
+                            else if (index == 0 ||
+                                ordered[index - 1] == first ||
                                 !DateUtils.isSameDay(
                                   item.created,
-                                  _items[index - 1].created,
+                                  ordered[index - 1].created,
                                 ))
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
@@ -400,8 +429,14 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                             NoticeCard(
                               key: ValueKey(item.id),
                               item: item,
+                              now: now,
+                              featured: featured,
+                              superseded:
+                                  item.event != null &&
+                                  latest[item.event] != item.id,
                               onToggle: () => _mark(item: item),
-                              onOpen: () => _mark(item: item, open: true),
+                              onOpen: (target) =>
+                                  _mark(item: item, target: target),
                             ),
                           ],
                         );

@@ -52,7 +52,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   late final AuthStream authChangeNotifier;
   late final EventRepository _eventRepository;
   StreamSubscription<int>? _navSubscription;
-  StreamSubscription<int?>? _notificationNavSubscription;
+  StreamSubscription<LocalRecordingTap>? _recordingSubscription;
+  final _recordingTaps = <LocalRecordingTap>{};
+  StreamSubscription<NoticeDestination>? _notificationNavSubscription;
+  int _notificationRequest = 0;
   AuthSession? _lastAuthSession;
 
   @override
@@ -79,6 +82,16 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     _navSubscription = TrackingNavIntent.stream.listen(
       _navigateToTrackingEvent,
     );
+    _recordingSubscription = TrackingNavIntent.local.listen((tap) async {
+      final nav = appRouter.navigatorKey.currentState?.overlay?.context;
+      if (nav == null || !nav.mounted || !_recordingTaps.add(tap)) return;
+      _notificationRequest++;
+      try {
+        await openRecordingNotification(nav, tap);
+      } finally {
+        _recordingTaps.remove(tap);
+      }
+    });
     _notificationNavSubscription = NotificationNavIntent.stream.listen(
       _navigateFromNotification,
     );
@@ -100,6 +113,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     authChangeNotifier.dispose();
     _navSubscription?.cancel();
+    _recordingSubscription?.cancel();
     _notificationNavSubscription?.cancel();
     super.dispose();
   }
@@ -107,7 +121,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   Future<void> _navigateToTrackingEvent(
     int eventId, {
     bool tracking = true,
+    EventLanding landing = EventLanding.info,
   }) async {
+    final request = ++_notificationRequest;
     final nav = appRouter.navigatorKey.currentState?.overlay?.context;
     if (nav == null || !nav.mounted) return;
     final library = nav.read<OfflineLibrary?>();
@@ -116,6 +132,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     bool valid() =>
         mounted &&
         nav.mounted &&
+        (tracking || request == _notificationRequest) &&
         session == _lastAuthSession?.key &&
         library?.closed != true;
     final finish = tracking && TrackingNavIntent.wantsToFinish(eventId);
@@ -143,12 +160,17 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           .fetchEventDetails(eventId)
           .timeout(const Duration(seconds: 4));
       if (!valid() || !nav.mounted) return;
-      appRouter.navigate(
-        EventDetailsRoute(
-          event: details.event.toMinimalEvent(),
-          landing: tracking && !finish ? EventLanding.ride : EventLanding.info,
-        ),
+      final route = EventDetailsRoute(
+        event: details.event.toMinimalEvent(),
+        landing: tracking && !finish ? EventLanding.ride : landing,
       );
+      if (tracking) {
+        appRouter.navigate(route);
+      } else {
+        // A previous instance of this route may be on a different event or
+        // tab. Preserve it for Back and apply the requested landing once.
+        appRouter.push(route);
+      }
     } catch (_) {
       if (!valid() || !nav.mounted) return;
       if (finish) TrackingNavIntent.consumePendingTerminate(eventId);
@@ -163,8 +185,11 @@ class _AppState extends State<App> with WidgetsBindingObserver {
             content: const Text('Sortie indisponible. Vérifiez la connexion.'),
             action: SnackBarAction(
               label: 'Réessayer',
-              onPressed: () =>
-                  _navigateToTrackingEvent(eventId, tracking: tracking),
+              onPressed: () => _navigateToTrackingEvent(
+                eventId,
+                tracking: tracking,
+                landing: landing,
+              ),
             ),
           ),
         );
@@ -301,13 +326,24 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     },
   );
 
-  Future<void> _navigateFromNotification(int? eventId) async {
+  Future<void> _navigateFromNotification(NoticeDestination destination) async {
+    final eventId = destination.event;
     if (eventId == null) {
+      _notificationRequest++;
       final nav = appRouter.navigatorKey.currentState?.overlay?.context;
       if (nav != null && nav.mounted) await showInbox(nav);
       return;
     }
-    await _navigateToTrackingEvent(eventId, tracking: false);
+    await _navigateToTrackingEvent(
+      eventId,
+      tracking: false,
+      landing: switch (destination.target) {
+        NoticeTarget.info => EventLanding.info,
+        NoticeTarget.map => EventLanding.map,
+        NoticeTarget.group => EventLanding.group,
+        NoticeTarget.photos => EventLanding.photos,
+      },
+    );
   }
 
   void _stopAllBackgroundServices(BuildContext context) {

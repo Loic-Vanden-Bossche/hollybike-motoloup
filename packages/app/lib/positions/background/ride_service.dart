@@ -11,6 +11,23 @@ class RideService {
   static String _id() =>
       '${DateTime.now().microsecondsSinceEpoch}-${++_counter}';
   static RideService? _owner;
+  static String? _recording;
+
+  static bool ownsRecording(String id) => _recording == id;
+
+  /// Push journal totals on the existing write cadence, never the independent
+  /// high-frequency guidance stream.
+  static Future<void> updateRecording(Map<String, Object> metrics) async {
+    final id = _recording;
+    if (id == null) return;
+    try {
+      await _channel.invokeMethod<bool>('localUpdate', {'id': id, ...metrics});
+    } on PlatformException {
+      // Notification failure must not stop writing the private journal.
+    } on MissingPluginException {
+      // Host detached.
+    }
+  }
 
   final void Function(String) action;
   final _positions = StreamController<Position>.broadcast();
@@ -37,8 +54,10 @@ class RideService {
           })
           .timeout(const Duration(seconds: 6));
       if (result != 'active') throw StateError('Service GPS indisponible');
+      _recording = id;
       yield* stream();
     } finally {
+      if (_recording == id) _recording = null;
       await _release(id, 'localStop');
     }
   }

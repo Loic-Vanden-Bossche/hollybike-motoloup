@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+typedef LocalRecordingTap = ({String id, bool change});
+
 /// Bridges Android notification taps to Flutter navigation.
 ///
-/// Two notification interactions are handled:
+/// Shared recording interactions:
 ///   • Body tap → navigate to the event details page.
 ///   • "Terminer mon trajet" action button → navigate to event details AND
 ///     auto-trigger the terminate-journey confirmation dialog.
@@ -17,9 +19,14 @@ import 'package:flutter/services.dart';
 ///
 ///   Cold start: MainActivity stores the pending intent data.  [checkPendingNavIntent]
 ///   pulls it after the first frame so the router is ready to navigate.
+///
+/// Personal and offline recordings only deliver taps to their live UI owner.
+/// These controls have no club event ID and cannot be replayed after restart.
 class TrackingNavIntent {
   static const _channel = MethodChannel('com.hollybike/nav_intent');
   static final _controller = StreamController<int>.broadcast();
+  static final _local = StreamController<LocalRecordingTap>.broadcast();
+  static Stream<LocalRecordingTap> get local => _local.stream;
 
   // Stash for the terminate action: set before navigation so that
   // EventDetailsScreen can read it in initState via consumePendingTerminate().
@@ -28,8 +35,16 @@ class TrackingNavIntent {
   /// Must be called once from main() after WidgetsFlutterBinding.ensureInitialized().
   static void initialize() {
     _channel.setMethodCallHandler((call) async {
-      final eventId = call.arguments as int?;
-      if (eventId == null) return null;
+      final args = call.arguments;
+      if (call.method == 'openLocalRecording' && args is Map) {
+        final id = args['id'];
+        if (id is String && id.isNotEmpty) {
+          _local.add((id: id, change: args['change'] == true));
+        }
+        return null;
+      }
+      if (args is! int || args <= 0) return null;
+      final eventId = args;
 
       if (call.method == 'terminateTrackingJourney') {
         _pendingTerminateEventId = eventId;

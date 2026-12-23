@@ -47,7 +47,9 @@ internal class GuideNotification(private val context: Context) {
         val distance = text("chip")?.takeIf { it.length <= 7 }
         val progress = (frame["progress"] as? Number)?.toInt()?.coerceIn(0, MAX_PROGRESS)
         val turn = turnIcon(direction)
-        val status = if (frame["recording"] == true) "Enregistrement actif" else "Guidage"
+        val linking = frame["link"] == true
+        val mode = if (linking) "Liaison" else "Guidage moto"
+        val status = if (frame["recording"] == true) "$mode · Tracé actif" else mode
         val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val color = when {
@@ -70,8 +72,7 @@ internal class GuideNotification(private val context: Context) {
             .addAction(action("Répéter", repeat))
             .addAction(action("Fin du guidage", end))
 
-        val immediate = listOfNotNull(alert, detail).joinToString(" · ").ifEmpty { null }
-        val lines = listOfNotNull(immediate, text("audioIssue"), summary)
+        val lines = listOfNotNull(alert, text("audioIssue"), detail, summary)
         val body = lines.joinToString("\n")
         card.setContentText(lines.joinToString(" · "))
         if (Build.VERSION.SDK_INT >= 36) {
@@ -85,13 +86,21 @@ internal class GuideNotification(private val context: Context) {
         }
         if (Build.VERSION.SDK_INT >= 36 && progress != null) {
             card.setContentText(body)
-            card.setStyle(
-                Notification.ProgressStyle()
-                    .addProgressSegment(Notification.ProgressStyle.Segment(MAX_PROGRESS).setColor(color))
-                    .setProgress(progress)
-                    .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_stat_hollybike))
-                    .setProgressEndIcon(Icon.createWithResource(context, R.drawable.ic_guide_finish))
-            )
+            val endIcon = if (linking) R.drawable.ic_guide_merge else R.drawable.ic_guide_finish
+            val style = Notification.ProgressStyle()
+                .addProgressSegment(Notification.ProgressStyle.Segment(MAX_PROGRESS).setColor(color))
+                .setProgress(progress)
+                .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_stat_hollybike))
+                .setProgressEndIcon(Icon.createWithResource(context, endIcon))
+            if (!linking && frame["private"] == false) {
+                (frame["stops"] as? List<*>)?.take(5)?.forEach {
+                    val at = (it as? Number)?.toInt() ?: return@forEach
+                    if (at in (progress + 1) until MAX_PROGRESS) {
+                        style.addProgressPoint(Notification.ProgressStyle.Point(at).setColor(color))
+                    }
+                }
+            }
+            card.setStyle(style)
         } else {
             if (progress != null) card.setProgress(MAX_PROGRESS, progress, false)
             if (body.isNotEmpty()) card.setStyle(Notification.BigTextStyle().bigText(body))
@@ -143,6 +152,9 @@ internal class GuideNotification(private val context: Context) {
         "circle" -> R.drawable.ic_guide_circle
         "finish" -> R.drawable.ic_guide_finish
         "merge" -> R.drawable.ic_guide_merge
+        "gps" -> R.drawable.ic_guide_gps
+        "off" -> R.drawable.ic_guide_off
+        "wrong" -> R.drawable.ic_guide_wrong
         else -> R.drawable.ic_stat_hollybike
     }
 

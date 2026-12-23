@@ -6,6 +6,7 @@ Depuis `packages/app`, les commandes suivantes utilisent des positions, des grou
 
 ```sh
 flutter test --no-pub --concurrency=1 test/navigation_test.dart test/guide*_test.dart test/crew_watch_test.dart
+flutter test --no-pub test/push_card_test.dart test/notification_center_test.dart test/recording_notification_test.dart
 node --test test/guide_map.test.cjs
 ```
 
@@ -26,6 +27,8 @@ node --test test/guide_map.test.cjs
 | Intercom occupé, voix locale absente, choix des alertes | Après un refus temporaire de priorité audio, la prochaine consigne est recalculée. La notification indique une voix absente. Les catégories vocales restent indépendantes de la carte. | `guide_service_test.dart`, `guide_audio_test.dart` |
 | Alerte de groupe, confidentialité et cadence | Un danger ne masque pas la direction. La notification discrète exclut les noms et les coordonnées. Les changements de manœuvre sont immédiats, les mises à jour répétitives sont regroupées. | `guide_notification_test.dart` |
 | Arrêt du guidage, fin de l’enregistrement, nouvelle balade | Les commandes concernent uniquement la session courante. Une seule source de positions alimente le suivi partagé et le guidage. La fréquence des envois au groupe reste plafonnée. | `guide_tracking_test.dart`, `guide_service_test.dart` |
+| Trajet local, position périmée ou reprise du mouvement | La distance vient du journal. Un changement de compte, de trajet ou de vitesse pendant la confirmation empêche l’arrêt. | `recording_notification_test.dart` |
+| Départ, place libérée, bilan et mode discret | Les raccourcis ouvrent le bon onglet. Une échéance passée disparaît et la lecture d’un message conserve la notification GPS. | `push_card_test.dart`, `notification_center_test.dart` |
 | Étape très courte, dernière intersection, route parallèle, dépassement de l’arrivée | L’arrivée requiert la proximité physique de la destination et la fin du tracé. Elle est annoncée une seule fois et arrête le recalcul. | `guide_session_scenarios_test.dart` |
 
 ## Essais complémentaires sur Android
@@ -40,3 +43,6 @@ Utiliser des comptes de test et préparer les changements de réglages à l’ar
 6. Sur Android 16 ou plus récent, autoriser puis désactiver les notifications en direct. Comparer à une version antérieure. Vérifier la lisibilité en mode sombre, les actions, le contenu masqué sur l’écran verrouillé et le retour à la bonne carte.
 7. Pendant un enregistrement personnel puis partagé, verrouiller le téléphone, répéter une consigne, couper la voix et terminer le guidage. Vérifier qu’une seule notification reste visible et que le journal continue. Refaire le trajet en terminant d’abord le suivi partagé.
 8. Rejouer le même trajet de 30 minutes à niveau de charge, réseau et température comparables, écran allumé puis verrouillé. Comparer les relevés de batterie, l’activité de la WebView, les réveils CPU et la fréquence GPS. Vérifier la libération du service après le dernier arrêt.
+9. Avec Firebase de test, recevoir une offre puis un rappel au premier plan, en arrière-plan et après fermeture de l’app. Vérifier une seule carte par message, l’échéance en heure locale et les raccourcis vers la fiche, la carte, le groupe et les souvenirs. Essayer aussi une installation antérieure à la mise à jour.
+10. Activer le mode discret puis couper une catégorie et tester les heures silencieuses. Changer de compte pendant la livraison, lire les messages puis refuser les notifications Android. Vérifier la confidentialité des alertes, la disponibilité du centre et la continuité du journal.
+11. Couper le GPS en enregistrement local. Vérifier la disparition de la vitesse et de la commande après vingt secondes. Rétablir le GPS à l’arrêt, annuler une demande de fin puis la confirmer sur le même trajet.

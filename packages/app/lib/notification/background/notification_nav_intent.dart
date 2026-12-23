@@ -1,12 +1,14 @@
 import 'dart:async';
 
+enum NoticeTarget { info, group, map, photos }
+
+typedef NoticeDestination = ({int? event, NoticeTarget target});
+
 class NotificationNavIntent {
-  static final StreamController<int?> _controller =
-      StreamController<int?>.broadcast();
+  static final _controller = StreamController<NoticeDestination>.broadcast();
+  static Stream<NoticeDestination> get stream => _controller.stream;
 
-  static Stream<int?> get stream => _controller.stream;
-
-  static void push(int? eventId) {
-    _controller.add(eventId);
+  static void push(int? eventId, {NoticeTarget target = NoticeTarget.info}) {
+    _controller.add((event: eventId, target: target));
   }
 }

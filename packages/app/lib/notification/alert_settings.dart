@@ -36,6 +36,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
   };
   late final _muted = Set<String>.from(_values['muted'] ?? const []);
   bool _saving = false;
+  bool _requesting = false;
   bool? _granted;
   String? _zone;
   String? _error;
@@ -59,17 +60,21 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
   }
 
   Future<void> _check({bool request = false}) async {
+    if (_requesting) return;
     try {
+      if (request) setState(() => _requesting = true);
       final status = request
           ? await Permission.notification.request()
           : await Permission.notification.status;
       if (!mounted) return;
-      if (request && status.isPermanentlyDenied) await openAppSettings();
+      if (request && status.isPermanentlyDenied) await _android();
       if (!mounted) return;
       if (_granted != true && status.isGranted) widget.onPermissionGranted();
       setState(() => _granted = status.isGranted);
     } catch (_) {
       if (mounted) setState(() => _granted = false);
+    } finally {
+      if (mounted && request) setState(() => _requesting = false);
     }
     try {
       final zone = await const MethodChannel('com.hollybike/system')
@@ -82,6 +87,31 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
       }
     } catch (_) {
       // Retain the named account zone shown to the user.
+    }
+  }
+
+  Future<void> _android([String? channel]) async {
+    try {
+      final opened = await const MethodChannel('com.hollybike/system')
+          .invokeMethod<bool>('notificationSettings', channel);
+      if (opened == true) return;
+    } on PlatformException {
+      // Some vendors do not expose per-channel controls.
+    } on MissingPluginException {
+      // Older versions offer the app-level shortcut only.
+    }
+    if (!mounted) return;
+    try {
+      if (await openAppSettings()) return;
+    } catch (_) {
+      // The settings activity may be unavailable.
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Impossible d’ouvrir les réglages Android.'),
+        ),
+      );
     }
   }
 
@@ -145,7 +175,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
           title: Text(title),
           subtitle: hint == null ? null : Text(hint),
           value: _values[key],
-          onChanged: (v) => setState(() => _values[key] = v),
+          onChanged: (v) => setState(() {
+            _values[key] = v;
+            _error = null;
+          }),
         );
     Widget panel(List<Widget> children) => Container(
       clipBehavior: Clip.antiAlias,
@@ -178,22 +211,17 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                     child: ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
-                        Text(
-                          push
-                              ? 'Ces réglages s’appliquent à tous vos appareils. Tous les messages restent disponibles dans l’application.'
-                              : 'Ce serveur propose les notifications dans l’application uniquement. Les alertes Android sont indisponibles.',
-                          style: TextStyle(
-                            color: c.onSurfaceVariant,
-                            height: 1.45,
+                        if (!push)
+                          const Text(
+                            'Ce serveur propose les notifications dans l’application uniquement. Les alertes de sortie Android sont indisponibles.',
                           ),
-                        ),
                         if (push) ...[
-                          const SizedBox(height: 16),
                           panel([
                             toggle(
                               Icons.notifications_active_outlined,
                               'Alertes sur le téléphone',
                               'enabled',
+                              hint: 'Ce réglage vaut pour tous vos appareils. Vos messages restent dans HollyBike.',
                             ),
                             if (enabled && _granted == false)
                               Padding(
@@ -203,8 +231,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                                   16,
                                   12,
                                 ),
-                                child: TextButton.icon(
-                                  onPressed: () => _check(request: true),
+                                child: OutlinedButton.icon(
+                                  onPressed: _requesting
+                                      ? null
+                                      : () => _check(request: true),
                                   icon: const Icon(Icons.settings_outlined),
                                   label: const Text(
                                     'Autoriser sur cet appareil',
@@ -213,13 +243,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                               ),
                           ]),
                           if (enabled) ...[
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 24, 0, 10),
-                              child: Text(
-                                'Mes sorties',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
+                            _heading(context, 'Mes sorties'),
                             panel([
                               for (final entry in alertCategories.entries)
                                 SwitchListTile(
@@ -229,7 +253,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                                           alertIcon(entry.key),
                                           color: _muted.contains(entry.key)
                                               ? c.outline
-                                              : c.secondary,
+                                              : alertAccent(c, entry.key),
                                         ),
                                   title: Text(entry.value),
                                   value: !_muted.contains(entry.key),
@@ -242,25 +266,23 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                                   }),
                                 ),
                             ]),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 24, 0, 10),
-                              child: Text(
-                                'Tranquillité',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
+                            _heading(context, 'Discrétion'),
                             panel([
                               toggle(
                                 Icons.visibility_off_outlined,
                                 'Masquer le contenu',
                                 'discreet',
-                                hint: 'Seul le nom HollyBike apparaît dans les alertes.',
+                                hint: 'Cachez les détails des sorties dans les notifications Android.',
                               ),
+                              _Preview(discreet: _values['discreet']),
+                            ]),
+                            _heading(context, 'Tranquillité'),
+                            panel([
                               toggle(
                                 Icons.bedtime_outlined,
                                 'Horaires silencieux',
                                 'quiet',
-                                hint: 'Aucun envoi pendant cette période.',
+                                hint: 'Aucune alerte de sortie envoyée pendant cette période.',
                               ),
                               if (_values['quiet']) ...[
                                 Wrap(
@@ -295,6 +317,43 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                             ]),
                           ],
                         ],
+                        _heading(context, 'Sur cet appareil'),
+                        panel([
+                          for (final (label, icon, key) in [
+                            ('Réglages Android', Icons.tune_rounded, null),
+                            (
+                              'Guidage moto',
+                              Icons.navigation_outlined,
+                              'ride_guidance',
+                            ),
+                            (
+                              'Suivi GPS',
+                              Icons.route_rounded,
+                              'tracking_channel',
+                            ),
+                          ])
+                            ListTile(
+                              onTap: () => _android(key),
+                              leading: compact
+                                  ? null
+                                  : Icon(icon, color: c.secondary),
+                              title: Text(label),
+                              trailing: const Icon(
+                                Icons.open_in_new_rounded,
+                                size: 18,
+                              ),
+                            ),
+                        ]),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                          child: Text(
+                            'Le guidage et l’enregistrement restent indépendants des alertes de sortie. Réglez la discrétion du guidage dans « Trajet ».',
+                            style: TextStyle(
+                              color: c.onPrimaryContainer,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -318,6 +377,71 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _heading(BuildContext context, String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 24, 0, 10),
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    ),
+  );
+}
+
+/// A local example, never the rider's last notification or a test push.
+class _Preview extends StatelessWidget {
+  const _Preview({required this.discreet});
+
+  final bool discreet;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: c.primary,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Row(
+            spacing: 6,
+            children: [
+              NoticeMark(
+                icon: discreet
+                    ? Icons.lock_outline_rounded
+                    : Icons.event_seat_outlined,
+                urgent: !discreet,
+              ),
+              Expanded(
+                child: Text(
+                  'Aperçu',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: c.secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            discreet ? 'HollyBike' : 'Les balcons du Vercors',
+            style: theme.textTheme.titleSmall,
+          ),
+          Text(
+            discreet
+                ? 'Vous avez une nouvelle notification.'
+                : 'Une place s’est libérée. Consultez la sortie pour répondre.',
+            style: TextStyle(color: c.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }

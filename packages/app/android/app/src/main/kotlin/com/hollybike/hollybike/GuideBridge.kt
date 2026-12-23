@@ -56,6 +56,7 @@ internal class GuideBridge(
                     }
                 }
                 "update" -> result.success(service?.updateGuide(id, args) == true)
+                "localUpdate" -> result.success(service?.updateLocal(id, args) == true)
                 "stop", "localStop" -> {
                     pending.remove(id)?.result?.success("cancelled")
                     service?.release(id)

@@ -69,7 +69,9 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
   Future<void> close() async {
     await super.close();
     try {
-      await notifications.disconnect();
+      // Disposing the UI engine must leave background pushes enabled.
+      // Logout and account changes explicitly detach the phone above.
+      await notifications.disconnect(signOut: false);
     } catch (_) {}
   }
 }

@@ -300,6 +300,30 @@ void main() {
     expect(find.text('Départ modifié'), findsOneWidget);
   });
 
+  testWidgets('Un bilan ouvre les souvenirs sans demander de photos', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 920);
+    addTearDown(tester.view.reset);
+    await _renderDetails(
+      tester,
+      EventDetails.empty().copyWith(
+        event: event.copyWith(status: EventStatusState.finished),
+      ),
+      EventRepository(eventApi: _FinishedApi()),
+      ThemeMode.light,
+      390,
+      1,
+      landing: EventLanding.photos,
+    );
+    expect(find.byType(EventImagePickerModal), findsNothing);
+    expect(
+      tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index,
+      EventDetailsTab.photos.index,
+    );
+  });
+
   testWidgets(
     'Accueil → ajout de photos une seule fois, sans partage de position par défaut',
     (tester) async {
@@ -1066,15 +1090,20 @@ void exerciseGroupTab() {
         mode,
         width,
         scale,
+        landing: mode == ThemeMode.dark
+            ? EventLanding.group
+            : EventLanding.info,
       );
       expect(api.reads, 1);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(GlassTabBar),
-          matching: find.byIcon(Icons.groups_rounded),
-        ),
-      );
-      await tester.pumpAndSettle();
+      if (mode != ThemeMode.dark) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(GlassTabBar),
+            matching: find.byIcon(Icons.groups_rounded),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
       expect(tester.takeException(), isNull);
       expect(find.byType(GroupOverview), findsOneWidget);
       expect(

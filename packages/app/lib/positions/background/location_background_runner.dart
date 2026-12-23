@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
@@ -8,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/notification/background/app_notifications.dart';
 
 import '../service/my_position_repository.dart';
+import 'recording_progress.dart';
 
 class LocationBackgroundRunner {
   static const _locChannelName = 'com.hollybike/location_service';
@@ -40,8 +40,7 @@ class LocationBackgroundRunner {
   bool _running = false, _guiding = false, _fast = false, _writing = false;
   static const _recordInterval = Duration(seconds: 5);
   int? _lastWrite;
-  double _totalDistanceMeters = 0.0;
-  Position? _lastPosition;
+  RecordingProgress _progress = RecordingProgress();
 
   Future<void> initialize() async {
     WidgetsFlutterBinding.ensureInitialized();
@@ -173,22 +172,13 @@ class LocationBackgroundRunner {
         return;
       }
 
-      final prev = _lastPosition;
-      _lastPosition = position;
-      if (prev != null) {
-        _totalDistanceMeters += Geolocator.distanceBetween(
-          prev.latitude,
-          prev.longitude,
-          position.latitude,
-          position.longitude,
-        );
-      }
-      unawaited(
-        _post(_methodUpdateNotification, {
-          'speed': max(0.0, position.speed) * 3.6,
-          'distance': _totalDistanceMeters / 1000.0,
-        }),
+      final metrics = _progress.take(
+        _positionRepository.recordedFixes,
+        connected: _positionRepository.connected,
       );
+      if (metrics != null) {
+        unawaited(_post(_methodUpdateNotification, metrics));
+      }
       unawaited(
         _post(_methodPosition, {
           'lat': position.latitude,
@@ -229,9 +219,8 @@ class LocationBackgroundRunner {
   Future<void> _stopStream() async {
     final old = _positionSubscription;
     _positionSubscription = null;
-    _totalDistanceMeters = 0.0;
+    _progress = RecordingProgress();
     _lastWrite = null;
-    _lastPosition = null;
     _writing = false;
     try {
       await old?.cancel();

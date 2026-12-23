@@ -2,28 +2,22 @@ package com.hollybike.hollybike.tracking
 
 import android.annotation.SuppressLint
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.core.app.NotificationCompat
 import com.hollybike.hollybike.GuideActions
 import com.hollybike.hollybike.GuideBridge
 import com.hollybike.hollybike.GuideNotification
 import com.hollybike.hollybike.MainActivity
 import com.hollybike.hollybike.SessionStoreLock
-import com.hollybike.hollybike.R
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
-import java.util.Locale
 import java.util.UUID
 
 @SuppressLint("InlinedApi")
@@ -53,10 +47,7 @@ class TrackingForegroundService : Service() {
 			current?.endTracking()
 		}
 
-		private const val CHANNEL_ID = "tracking_channel"
 		private const val NOTIF_ID = 444
-		private const val NOTIF_REQ_OPEN = 444
-		private const val NOTIF_REQ_TERMINATE = 445
 
 		const val EXTRA_TOKEN = "token"
 		const val EXTRA_REFRESH_TOKEN = "refreshToken"
@@ -82,7 +73,7 @@ class TrackingForegroundService : Service() {
 	private var lastStartId = 0
 	private var engine: FlutterEngine? = null
 	private var localId: String? = null
-	private var personal = false
+	private var recording: RecordingNotification? = null
 	private var controls: GuideControls? = null
 	val guideId: String? get() = controls?.id
 	private var frame: Map<*, *> = emptyMap<String, Any>()
@@ -97,28 +88,14 @@ class TrackingForegroundService : Service() {
 
 	private var fromServiceChannel: MethodChannel? = null
 
-	// Stored so updateNotification() can mutate and re-post without rebuilding from scratch.
 	private lateinit var notificationManager: NotificationManager
-	private lateinit var notificationBuilder: NotificationCompat.Builder
+	private val expireFix = Runnable { publishRecording() }
 
 	override fun onCreate() {
 		super.onCreate()
 		current = this
-		ensureChannel()
-
-		// Use the string-key overload (API 1+) instead of the typed overload (API 23+).
 		notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-
-		notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
-			.setSmallIcon(R.drawable.ic_stat_hollybike)
-			.setContentTitle("HollyBike")
-			.setContentText("Localisation en arrière-plan active")
-			// setOngoing(true) prevents the user from swiping the notification away.
-			// Note: on Android 14+ the OS may still allow a temporary dismiss via
-			// long-press — this is system policy and cannot be overridden by apps.
-			.setOngoing(true)
-			.setPriority(NotificationCompat.PRIORITY_LOW)
-
+		RecordingNotification.ensureChannel(notificationManager)
 	}
 
 	private fun startEngine() {
@@ -159,10 +136,7 @@ class TrackingForegroundService : Service() {
 					endTracking()
 				}
 				"updateNotification" -> {
-					val args = call.arguments as? Map<*, *>
-					val speed = (args?.get("speed") as? Double) ?: 0.0
-					val distance = (args?.get("distance") as? Double) ?: 0.0
-					updateNotification(speed, distance)
+					if (running) (call.arguments as? Map<*, *>)?.let { record(it) }
 					result.success(null)
 				}
 				else -> result.notImplemented()
@@ -190,34 +164,7 @@ class TrackingForegroundService : Service() {
 			return START_NOT_STICKY
 		}
 
-		// Tap on notification body → open event details.
-		// Use addFlags() instead of assigning the flags property to avoid
-		// shadowing the 'flags: Int' parameter of onStartCommand.
-		val openIntent = Intent(this, MainActivity::class.java)
-			.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-			.putExtra(EXTRA_TRACKING_EVENT_ID, eventId)
-
-		val openPendingIntent = PendingIntent.getActivity(
-			this, NOTIF_REQ_OPEN, openIntent,
-			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-		)
-
-		// "Terminer" action button → open event details and trigger the
-		// terminate-journey confirmation dialog.
-		val terminateIntent = Intent(this, MainActivity::class.java)
-			.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-			.putExtra(EXTRA_TRACKING_EVENT_ID, eventId)
-			.putExtra(EXTRA_AUTO_TERMINATE, true)
-
-		val terminatePendingIntent = PendingIntent.getActivity(
-			this, NOTIF_REQ_TERMINATE, terminateIntent,
-			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-		)
-
-		notificationBuilder
-			.setContentIntent(openPendingIntent)
-			.clearActions()
-			.addAction(0, "Terminer mon trajet", terminatePendingIntent)
+		recording = RecordingNotification(this, eventId = eventId)
 		running = true
 		refreshOwners()
 		if (engine == null) startEngine()
@@ -251,7 +198,7 @@ class TrackingForegroundService : Service() {
 			if (running || localId != null) return "unavailable"
 			pendingRequest = null
 			localId = id
-			personal = args["personal"] == true
+			recording = RecordingNotification(this, localId = id, personal = args["personal"] == true)
 		} else {
 			if (guideId != null && id != guideId) return "unavailable"
 			if (controls == null) controls = GuideControls(this, id)
@@ -296,24 +243,44 @@ class TrackingForegroundService : Service() {
 		}
 	}
 
-	private fun localRecording(): Notification {
-		val open = Intent(this, MainActivity::class.java)
-			.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-		return NotificationCompat.Builder(this, CHANNEL_ID)
-			.setSmallIcon(R.drawable.ic_stat_hollybike)
-			.setContentTitle(if (personal) "HollyBike · Balade personnelle" else "HollyBike · GPS hors connexion")
-			.setContentText("Enregistrement sur cet appareil. Ouvrez la balade pour terminer.")
-			.setContentIntent(PendingIntent.getActivity(this, 446, open, PendingIntent.FLAG_IMMUTABLE))
-			.setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
-			.setPriority(NotificationCompat.PRIORITY_LOW)
-			.build()
+	internal fun ownsLocal(id: String): Boolean = id == localId
+
+	internal fun updateLocal(id: String, args: Map<*, *>): Boolean {
+		if (!ownsLocal(id)) return false
+		record(args)
+		return true
+	}
+
+	private fun record(args: Map<*, *>) {
+		recording?.record(args)
+		if (guideId == null) publishRecording()
+	}
+
+	private fun publishRecording() {
+		val card = recording ?: return
+		if (guideId != null) return
+		try {
+			card.build()?.let { notificationManager.notify(NOTIF_ID, it) }
+		} catch (_: SecurityException) {
+			// A notification permission change must not interrupt the journal.
+		}
+		armExpiry()
+	}
+
+	// One delayed callback only when the visible card can become stale. No
+	// periodic timer, network request, wake lock or second location provider.
+	private fun armExpiry() {
+		main.removeCallbacks(expireFix)
+		if (guideId != null) return
+		val remaining = recording?.freshFor ?: return
+		if (remaining > 0) main.postDelayed(expireFix, remaining)
 	}
 
 	private fun refreshOwners() {
+		armExpiry()
 		val notification = when {
 			guideId != null -> guidance()
-			running -> notificationBuilder.build()
-			localId != null -> localRecording()
+			recording != null -> checkNotNull(recording?.build(force = true))
 			else -> {
 				// A later start can already be queued for another owner.
 				if (lastStartId != 0) stopSelfResult(lastStartId)
@@ -331,7 +298,10 @@ class TrackingForegroundService : Service() {
 				main.removeCallbacks(expireGuide)
 				fromServiceChannel?.invokeMethod("guidance", false)
 			}
-			localId -> localId = null
+			localId -> {
+				localId = null
+				recording = null
+			}
 			else -> return
 		}
 		refreshOwners()
@@ -351,6 +321,7 @@ class TrackingForegroundService : Service() {
 
 	private fun stopEngine() {
 		running = false
+		if (localId == null) recording = null
 		val old = engine ?: return
 		val source = fromServiceChannel
 		engine = null
@@ -364,28 +335,11 @@ class TrackingForegroundService : Service() {
 	override fun onDestroy() {
 		if (current === this) current = null
 		main.removeCallbacks(expireGuide)
+		main.removeCallbacks(expireFix)
 		guideId?.let { GuideBridge.current?.send(it, "expired") }
 		stopEngine()
 		super.onDestroy()
 	}
 
 	override fun onBind(intent: Intent?): IBinder? = null
-
-	private fun updateNotification(speed: Double, distance: Double) {
-		val speedStr = "${speed.toInt()} km/h"
-		val distanceStr = "${String.format(Locale.ROOT, "%.1f", distance).replace('.', ',')} km"
-		notificationBuilder.setContentText("$speedStr  •  $distanceStr")
-		if (guideId == null) notificationManager.notify(NOTIF_ID, notificationBuilder.build())
-	}
-
-	private fun ensureChannel() {
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-			val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-			if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-				nm.createNotificationChannel(
-					NotificationChannel(CHANNEL_ID, "Location tracking", NotificationManager.IMPORTANCE_LOW)
-				)
-			}
-		}
-	}
 }

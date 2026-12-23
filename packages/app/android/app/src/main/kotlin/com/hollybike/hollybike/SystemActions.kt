@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.CalendarContract
+import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -17,7 +18,11 @@ internal class SystemActions(private val activity: Activity) {
         MethodChannel(messenger, "com.hollybike/system").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "timeZone" -> result.success(java.util.TimeZone.getDefault().id)
+                    "timeZone" -> return@setMethodCallHandler result.success(java.util.TimeZone.getDefault().id)
+                    "notificationSettings" -> {
+                        notificationSettings(call.arguments as? String)
+                        return@setMethodCallHandler result.success(true)
+                    }
                     "calendar" -> calendar(call)
                     "download" -> download(call)
                     else -> return@setMethodCallHandler result.notImplemented()
@@ -27,6 +32,19 @@ internal class SystemActions(private val activity: Activity) {
                 result.error("unavailable", "Android could not start this action", null)
             }
         }
+    }
+
+    private fun notificationSettings(channel: String?) {
+        val intent = when {
+            Build.VERSION.SDK_INT < 26 ->
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+            channel == null -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+            else -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, channel)
+        }
+        activity.startActivity(intent)
     }
 
     private fun calendar(call: MethodCall) {
@@ -50,6 +68,7 @@ internal class SystemActions(private val activity: Activity) {
                 addRequestHeader(key, value)
             }
             setTitle(name)
+            setDescription("Téléchargement HollyBike")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)

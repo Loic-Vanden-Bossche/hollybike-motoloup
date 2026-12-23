@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'guide_audio.dart';
 import 'guide_route.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
@@ -25,7 +26,20 @@ class GuideNotificationFrames {
     final guiding =
         fresh && !session.checkingDirection && !session.off && !done;
     final cue = guiding ? session.next : null;
-    final alert = guiding ? scene.alerts.firstOrNull : null;
+    // A rider's explicit distress signal does not depend on our GPS. Only
+    // retain anonymous group signals without a distance when the fix fails.
+    final alert = done
+        ? null
+        : guiding
+        ? scene.alerts.firstOrNull
+        : scene.alerts
+              .where(
+                (a) =>
+                    a.urgent &&
+                    a.sound == GuideSound.group &&
+                    a.distance == null,
+              )
+              .firstOrNull;
     final urgent = alert?.urgent == true;
     final event = (
       session,
@@ -119,14 +133,44 @@ class GuideNotificationFrames {
       'alert': notice,
       'direction': direction,
       'chip': chip,
-      'progress': done
-          ? 1000
-          : (session.at / session.current.length * 1000).round().clamp(0, 999),
+      if (guiding || done)
+        'progress': done
+            ? 1000
+            : (session.at / session.current.length * 1000).round().clamp(
+                0,
+                999,
+              ),
+      if (guiding && session.connector != null) 'link': true,
+      if (guiding && !discreet && session.connector == null)
+        'stops': _milestones(session),
       'voice': voice,
       'audioIssue': ?audioIssue,
-      'urgent': urgent || fresh && session.wrongWay,
+      'urgent':
+          urgent ||
+          !done &&
+              (fresh && session.wrongWay ||
+                  issue != null ||
+                  !fresh && !session.awaitingFix),
       'private': discreet,
     };
+  }
+
+  // Only percentages cross the platform bridge. Keep nearby roadbook
+  // entries from turning into an unreadable cluster on a short progress bar.
+  List<int> _milestones(GuideSession session) {
+    final marks = <int>[];
+    final length = session.current.length;
+    for (final stop in session.upcomingStops) {
+      final position = (stop.at / length * 1000).round();
+      if (position >= 990 ||
+          position <= 0 ||
+          marks.isNotEmpty && position - marks.last < 36) {
+        continue;
+      }
+      marks.add(position);
+      if (marks.length == 5) break;
+    }
+    return marks;
   }
 
   // Only this line may carry a street name. The lock-screen title and chip
@@ -145,7 +189,7 @@ class GuideNotificationFrames {
       if (session.until < 500 &&
           following != null &&
           following.at - cue.at < 180)
-        'puis ${following.label.toLowerCase()}',
+        'puis ${following.label.toLowerCase()} après ${guideDistance(following.at - cue.at)}',
     ].join(' · ');
   }
 

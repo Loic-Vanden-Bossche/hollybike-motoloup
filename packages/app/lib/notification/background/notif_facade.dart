@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -11,6 +10,7 @@ import '../../shared/http/dio_client.dart';
 import '../../shared/http/auth_interceptor.dart';
 import '../inbox.dart';
 import 'app_notifications.dart';
+import 'push_card.dart';
 import 'notification_nav_intent.dart';
 
 class RealtimeNotificationsFacade {
@@ -23,29 +23,36 @@ class RealtimeNotificationsFacade {
   AuthSession? _activeSession;
   Timer? _retry;
   String? _lastTap;
+  int _tapSequence = 0;
+  String? _presentationId;
   int _revision = 0;
   Future<void> _registration = Future.value();
 
   Future<bool> connectNotifications(AuthSession session) async {
     if (_activeSession != null) await disconnect();
-    if (await _isOnPremiseBackend(session)) return false;
+    if (await _isOnPremiseBackend(session)) {
+      await AppNotifications.detach();
+      return false;
+    }
     _activeSession = session;
-    await AppNotifications.init(onTapPayload: _onLocalNotificationTapped);
-    final local = await AppNotifications.launchPayload();
-    if (local != null) await _onLocalNotificationTapped(local);
+    await AppNotifications.init(onTap: _handleTap);
+    final local = await AppNotifications.launchTap();
+    if (local != null) await _handleTap(local);
     _onMessageSubscription = FirebaseMessaging.onMessage.listen(
       (message) => _receive(message.data),
     );
     _onMessageOpenedAppSubscription = FirebaseMessaging.onMessageOpenedApp
-        .listen((message) => _handleTap(message.data));
+        .listen((message) => _handleTap(PushTap.parse(message.data)));
     final initial = await _messaging.getInitialMessage();
-    if (initial != null) await _handleTap(initial.data);
+    if (initial != null) await _handleTap(PushTap.parse(initial.data));
 
     // Permission is requested from the alerts screen only after an explicit tap.
     if (!await Permission.notification.isGranted) {
+      await AppNotifications.detach();
       await _unregisterToken(session);
       return false;
     }
+    _presentationId = await AppNotifications.activate(session.key);
     _onRegisteredSubscription = _messaging.onRegistered.listen((token) {
       final current = _activeSession;
       if (current == null) return;
@@ -58,26 +65,17 @@ class RealtimeNotificationsFacade {
 
   Future<void> _receive(InboxJson data) async {
     final session = _activeSession;
-    final id = int.tryParse(data['notification_id'].toString());
-    final receipt = data['receipt'];
-    final category = data['category'];
-    InboxApi.changed.value++;
+    final tap = PushTap.parse(data);
     if (session == null ||
-        id == null ||
-        receipt is! String ||
-        !alertCategories.containsKey(category)) {
+        tap == null ||
+        !alertCategories.containsKey(data['category'])) {
       return;
     }
     try {
-      await _inbox(session).change('verify', id: id, receipt: receipt);
+      await _inbox(session).change('verify', id: tap.id, receipt: tap.receipt);
       if (!await _current(session)) return;
-      await AppNotifications.showOneShot(
-        id: id,
-        category: category,
-        title: data['title'] ?? 'HollyBike',
-        body: data['body'] ?? 'Nouvelle notification',
-        payload: jsonEncode({'notification_id': id, 'receipt': receipt}),
-      );
+      InboxApi.changed.value++;
+      await AppNotifications.show(data, verified: session.key);
     } catch (_) {
       // The inbox stays available when local notifications are disabled.
     }
@@ -90,40 +88,34 @@ class RealtimeNotificationsFacade {
   InboxApi _inbox(AuthSession session) =>
       InboxApi(DioClient(authPersistence: _authPersistence).dio, session.key);
 
-  Future<void> _handleTap(InboxJson data) async {
+  Future<void> _handleTap(PushTap? tap) async {
     final session = _activeSession;
-    final id = int.tryParse(data['notification_id'].toString());
-    final receipt = data['receipt'];
     if (session == null) return;
-    if (id == null || receipt is! String) {
+    if (tap != null && _lastTap == tap.receipt) return;
+    final sequence = ++_tapSequence;
+    if (tap == null) {
       NotificationNavIntent.push(null);
       return;
     }
-    if (_lastTap == receipt) return;
-    _lastTap = receipt;
+    _lastTap = tap.receipt;
     int? event;
     try {
-      event = await _inbox(session).change('open', id: id, receipt: receipt);
+      event = await _inbox(session)
+          .change('open', id: tap.id, receipt: tap.receipt);
     } catch (_) {
-      _lastTap = null;
+      if (_lastTap == tap.receipt) _lastTap = null;
     }
-    if (await _current(session)) NotificationNavIntent.push(event);
-  }
-
-  Future<void> _onLocalNotificationTapped(String? raw) async {
-    if (raw == null || !raw.startsWith('{')) return;
-    try {
-      final payload = jsonDecode(raw);
-      if (payload is InboxJson) await _handleTap(payload);
-    } on FormatException {
-      return;
+    if (await _current(session) && sequence == _tapSequence) {
+      NotificationNavIntent.push(event, target: tap.target);
     }
   }
 
-  Future<void> disconnect() async {
+  Future<void> disconnect({bool signOut = true}) async {
     final activeSession = _activeSession;
     _activeSession = null;
+    _tapSequence++;
     _lastTap = null;
+    _presentationId = null;
     _revision++;
     _retry?.cancel();
 
@@ -134,8 +126,9 @@ class RealtimeNotificationsFacade {
     await _onRegisteredSubscription?.cancel();
     _onRegisteredSubscription = null;
 
+    await AppNotifications.detach(signOut: signOut);
     await _registration;
-    if (activeSession != null) {
+    if (signOut && activeSession != null) {
       await _unregisterToken(activeSession);
     }
   }
@@ -193,6 +186,7 @@ class RealtimeNotificationsFacade {
         'device_id': session.deviceId,
         'platform': 'android',
         'token': token,
+        'presentation_id': ?_presentationId,
         'host': session.host,
       },
     );

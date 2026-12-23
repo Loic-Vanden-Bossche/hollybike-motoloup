@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/journey/navigation/guide_audio.dart';
 import 'package:hollybike/journey/navigation/guide_conditions.dart';
 import 'package:hollybike/journey/navigation/guide_notification.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
@@ -49,6 +50,8 @@ void main() {
     expect(stale['title'], 'Signal GPS perdu');
     expect(stale['direction'], 'gps');
     expect(stale['summary'], isEmpty);
+    expect(stale.containsKey('progress'), isFalse);
+    expect(stale['urgent'], isTrue);
     expect(stale.toString(), isNot(contains('D 912')));
     session.suspend();
     expect(
@@ -58,6 +61,67 @@ void main() {
     session.accept(fix(0, 90, 10400), 10400);
     expect(update(session, 10400)!['chip'], '210 m');
   });
+
+  test(
+    'roadbook milestones are spaced, bounded and removed in discreet mode',
+    () {
+      final route = GuideRoute.read({
+        ...track(),
+        'schedule': [
+          for (final m in [120, 121, 260, 440, 640, 800, 900])
+            {'meters': m, 'kind': 'fuel', 'name': 'Station privée'},
+        ],
+      });
+      final session = GuideSession(route)..accept(fix(0, 60, 100), 100);
+      final frame = update(session, 100)!;
+      final marks = frame['stops'] as List<int>;
+      expect(marks, hasLength(5));
+      for (var i = 1; i < marks.length; ++i) {
+        expect(marks[i] - marks[i - 1], greaterThanOrEqualTo(36));
+      }
+      expect(frame.toString(), isNot(contains('Station privée')));
+      expect(
+        update(session, 101, discreet: true)!.containsKey('stops'),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'fresh group distress survives loss of our fix without stale directions',
+    () {
+      final session = journey()..accept(fix(0, 60, 100), 100);
+      final frame = update(
+        session,
+        15000,
+        scene: const GuideScene(
+          alerts: [
+            GuideAlert(
+              'traffic',
+              'Bouchon',
+              '',
+              Icons.warning_rounded,
+              urgent: true,
+              distance: 45,
+            ),
+            GuideAlert(
+              'member',
+              'Besoin d’essence',
+              'Alex',
+              Icons.local_gas_station_rounded,
+              urgent: true,
+              sound: GuideSound.group,
+            ),
+          ],
+        ),
+      )!;
+      expect(frame['direction'], 'gps');
+      expect(frame['alert'], 'Besoin d’essence');
+      expect(frame.toString(), isNot(contains('Alex')));
+      expect(frame.toString(), isNot(contains('Bouchon')));
+      expect(frame['progress'], isNull);
+    },
+  );
 
   test('voice, privacy, new alerts and maneuvers bypass the time window', () {
     final session = journey()..accept(fix(0, 294, 0), 0);
@@ -185,7 +249,10 @@ void main() {
       final request = leave(session);
       expect(update(session, 6000)!['title'], 'Calcul de la liaison');
       expect(session.install(request, link(request), 6100), isTrue);
-      expect(update(session, 6100)!['detail'], contains('Liaison'));
+      final joining = update(session, 6100)!;
+      expect(joining['detail'], contains('Liaison'));
+      expect(joining['link'], isTrue);
+      expect(joining.containsKey('stops'), isFalse);
     },
   );
 
