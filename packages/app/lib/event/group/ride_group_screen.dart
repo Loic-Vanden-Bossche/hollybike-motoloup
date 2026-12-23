@@ -171,7 +171,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     if (!_foreground) {
       _directions?.close();
       // Regrouping guidance can be opened without a Ride dashboard underneath.
-      _crew?.invalidate();
+      if (_crew?.guiding != true) _crew?.invalidate();
     } else if (!_saving && !_denied) {
       _refresh();
     }

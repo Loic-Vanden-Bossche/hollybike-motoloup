@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.READ_CALENDAR" tools:node="remove"/>
     <uses-permission android:name="android.permission.WRITE_CALENDAR" tools:node="remove"/>
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
@@ -52,6 +53,8 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <receiver android:name=".GuideActions" android:exported="false" />
 
         <service
                 android:name=".tracking.TrackingForegroundService"

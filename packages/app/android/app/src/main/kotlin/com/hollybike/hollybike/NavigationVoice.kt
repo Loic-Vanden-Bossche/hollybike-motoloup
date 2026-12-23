@@ -90,7 +90,7 @@ internal class NavigationVoice(context: Context, messenger: BinaryMessenger) {
     }
 
     @Suppress("DEPRECATION")
-    private fun speak(text: String?): Boolean {
+    private fun speak(text: String?): Any {
         if (!ready || text.isNullOrBlank() || text.length > 240) return false
         stop()
         val granted = if (Build.VERSION.SDK_INT >= 26) {
@@ -98,7 +98,9 @@ internal class NavigationVoice(context: Context, messenger: BinaryMessenger) {
         } else {
             audio.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
         }
-        if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        // A call can temporarily hold focus. Keep guidance enabled and let
+        // Dart resolve a new instruction from a fresh fix after the call.
+        if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return "busy"
         val id = (++serial).toString()
         playing = id
         main.postDelayed({ finish(id) }, 12000)

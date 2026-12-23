@@ -1,0 +1,277 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/positions/background/location_background_runner.dart';
+import 'package:hollybike/positions/service/my_position_repository.dart';
+
+class _Gps extends GeolocatorPlatform {
+  final intervals = <Duration>[];
+  final streams = <StreamController<Position>>[];
+  Completer<void>? cancelling;
+  int active = 0, peak = 0;
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
+    intervals.add((locationSettings as AndroidSettings).intervalDuration!);
+    final stream = StreamController<Position>(
+      sync: true,
+      onListen: () {
+        active++;
+        if (peak < active) peak = active;
+      },
+      onCancel: () async {
+        await cancelling?.future;
+        active--;
+      },
+    );
+    streams.add(stream);
+    return stream.stream;
+  }
+
+  @override
+  double distanceBetween(
+    double startLatitude,
+    double startLongitude,
+    double endLatitude,
+    double endLongitude,
+  ) => 100;
+
+  void emit(int second) {
+    streams.last.add(
+      Position(
+        latitude: 45 + second / 111195,
+        longitude: 6,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(
+          second * 1000,
+          isUtc: true,
+        ),
+        accuracy: 3,
+        altitude: 0,
+        altitudeAccuracy: 1,
+        heading: 120,
+        headingAccuracy: 1,
+        speed: 10,
+        speedAccuracy: 1,
+      ),
+    );
+  }
+}
+
+class _Repository extends Fake implements MyPositionServiceRepository {
+  final writes = <Position>[];
+  Completer<void>? preparing, blocked;
+  int starts = 0, stops = 0;
+  bool fail = false;
+
+  @override
+  bool recording = false;
+
+  @override
+  Future<void> init(
+    String token,
+    String host,
+    String eventId, {
+    String refreshToken = '',
+    String deviceId = '',
+  }) async {
+    starts++;
+    await preparing?.future;
+    recording = true;
+  }
+
+  @override
+  Future<void> callback(Position position) async {
+    writes.add(position);
+    await blocked?.future;
+    if (fail) recording = false;
+  }
+
+  @override
+  Future<void> dispose() async {
+    recording = false;
+    stops++;
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const channel = MethodChannel('com.hollybike/location_service');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const stop = MethodCall('stop');
+  const attach = MethodCall('guidance', true);
+  const detach = MethodCall('guidance', false);
+  final calls = <MethodCall>[];
+  late _Gps gps;
+  late _Repository journal;
+  late LocationBackgroundRunner runner;
+  var elapsed = 0;
+
+  Future<void> start({bool guiding = false}) => runner.handle(
+    MethodCall('start', {
+      'token': 'test',
+      'host': 'example.invalid',
+      'eventId': 7,
+      if (guiding) 'guiding': true,
+    }),
+  );
+  Future<void> flush() => Future<void>.delayed(Duration.zero);
+  Iterable<MethodCall> sent(String method) =>
+      calls.where((c) => c.method == method);
+
+  setUp(() {
+    final original = GeolocatorPlatform.instance;
+    gps = _Gps();
+    GeolocatorPlatform.instance = gps;
+    journal = _Repository();
+    elapsed = 0;
+    calls.clear();
+    runner = LocationBackgroundRunner(
+      repository: journal,
+      prepare: () async {},
+      elapsed: () => elapsed,
+    );
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() async {
+      for (final waiter in [
+        gps.cancelling,
+        journal.preparing,
+        journal.blocked,
+      ]) {
+        if (waiter != null && !waiter.isCompleted) waiter.complete();
+      }
+      await runner.handle(stop);
+      for (final stream in gps.streams) {
+        await stream.close();
+      }
+      GeolocatorPlatform.instance = original;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+  });
+
+  test('guidance changes one GPS provider without resetting the shared trip or its cadence', () async {
+    await start();
+    gps.emit(0);
+    await flush();
+    await runner.handle(attach);
+    await runner.handle(attach);
+    for (var second = 1; second <= 6; second++) {
+      elapsed = second * 1000;
+      gps.emit(second);
+      await flush();
+    }
+    await runner.handle(detach);
+    gps.emit(7);
+    elapsed = 10000;
+    gps.emit(10);
+    await flush();
+    expect(gps.intervals.map((d) => d.inSeconds), [5, 1, 5]);
+    expect(gps.peak, 1);
+    expect(journal.starts, 1);
+    expect(journal.stops, 0);
+    expect(journal.writes.map((p) => p.timestamp.second), [0, 5, 10]);
+    expect(sent('guideFix'), hasLength(6));
+    expect(sent('guideFix').first.arguments, {
+      'lat': 45 + 1 / 111195,
+      'lng': 6.0,
+      'ts': 1000,
+      'accuracy': 3.0,
+      'speed': 10.0,
+      'heading': 120.0,
+    });
+    expect(sent('position'), hasLength(3));
+    expect(sent('position').last.arguments['ts'], '1970-01-01T00:00:10.000Z');
+    expect(sent('updateNotification'), hasLength(3));
+    expect(sent('updateNotification').last.arguments, {
+      'speed': 36.0,
+      'distance': .2,
+    });
+  });
+
+  test('burst fixes reach guidance before a blocked journal and never flood the group', () async {
+    journal.blocked = Completer<void>();
+    await start(guiding: true);
+    expect(gps.intervals.single.inSeconds, 1);
+    gps.emit(0);
+    gps.streams.last.addError(StateError('Provider temporarily unavailable'));
+    gps.emit(5);
+    gps.emit(10);
+    elapsed = 6000;
+    gps.emit(11);
+    await flush();
+    expect(sent('guideFix'), hasLength(4));
+    expect(sent('position'), isEmpty);
+    expect(journal.writes, hasLength(1));
+    journal.blocked!.complete();
+    await flush();
+    gps.emit(12);
+    await flush();
+    gps.emit(20);
+    await flush();
+    expect(sent('guideFix'), hasLength(6));
+    expect(sent('position'), hasLength(2));
+    expect(journal.writes.map((p) => p.timestamp.second), [0, 12]);
+  });
+
+  test(
+    'stop supersedes an unfinished start and a pending cadence switch',
+    () async {
+      journal.preparing = Completer<void>();
+      final initial = start(guiding: true);
+      await flush();
+      final cancel = runner.handle(stop);
+      journal.preparing!.complete();
+      await Future.wait([initial, cancel]);
+      expect(journal.stops, 1);
+      expect(gps.streams, isEmpty);
+      await start();
+      gps.cancelling = Completer<void>();
+      final change = runner.handle(attach);
+      await flush();
+      final end = runner.handle(stop);
+      gps.cancelling!.complete();
+      await Future.wait([change, end]);
+      expect(gps.streams, hasLength(1));
+      expect(gps.active, 0);
+      expect(journal.stops, 2);
+      await runner.handle(attach);
+      expect(gps.streams, hasLength(1));
+    },
+  );
+
+  test(
+    'a journal failure stops tracking exactly once, even with live guidance',
+    () async {
+      await start(guiding: true);
+      journal.fail = true;
+      gps.emit(0);
+      await flush();
+      expect(sent('guideFix'), hasLength(1));
+      expect(sent('recordingFailed'), hasLength(1));
+      expect(sent('position'), isEmpty);
+      expect(gps.active, 0);
+      await runner.handle(stop);
+      expect(journal.stops, 1);
+    },
+  );
+
+  test('late journal completions cannot update a replacement trip', () async {
+    journal.blocked = Completer<void>();
+    await start();
+    gps.emit(0);
+    await runner.handle(stop);
+    await start(guiding: true);
+    journal.blocked!.complete();
+    await flush();
+    expect(sent('position'), isEmpty);
+    gps.emit(2);
+    await flush();
+    expect(sent('position'), hasLength(1));
+    expect(sent('updateNotification').single.arguments['distance'], 0);
+  });
+}

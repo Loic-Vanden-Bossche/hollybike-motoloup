@@ -236,7 +236,7 @@ class _Document extends StatefulWidget {
   State<_Document> createState() => _DocumentState();
 }
 
-class _DocumentState extends State<_Document> {
+class _DocumentState extends State<_Document> with WidgetsBindingObserver {
   static const _url =
       'https://appassets.androidplatform.net/assets/flutter_assets/assets/ride_map/guide.html';
   static const _credits = {
@@ -248,7 +248,47 @@ class _DocumentState extends State<_Document> {
   InAppWebViewController? _web;
   bool _failed = false;
   bool _sending = false, _dirty = false;
+  bool _paused = false;
   final _frames = GuideMapFrames();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _paused =
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final pause = state != AppLifecycleState.resumed;
+    if (_paused == pause) return;
+    _paused = pause;
+    unawaited(_visibility());
+  }
+
+  // Keep the loaded document and its tiles. The navigation service does not
+  // need a running WebView while the screen is locked.
+  Future<void> _visibility() async {
+    final web = _web;
+    if (web == null) return;
+    try {
+      if (_paused) {
+        await web.pause();
+      } else {
+        await web.resume();
+        await _sync();
+      }
+    } catch (_) {
+      // The platform view may already be detached.
+    }
+  }
 
   void _fail() {
     if (!mounted || _failed) return;
@@ -266,22 +306,22 @@ class _DocumentState extends State<_Document> {
 
   Future<void> _sync() async {
     final web = _web;
-    if (!mounted || web == null || _failed) return;
+    if (!mounted || web == null || _failed || _paused) return;
     _dirty = true;
     if (_sending) return;
     _sending = true;
     try {
-      while (mounted && !_failed && _dirty) {
+      while (mounted && !_failed && !_paused && _dirty) {
         _dirty = false;
         final script = _frames.script(widget.view, reduced: widget.reduced);
         if (script == null) continue;
         final ok = await web
             .evaluateJavascript(source: script)
             .timeout(const Duration(seconds: 4));
-        if (ok != true) _fail();
+        if (ok != true && !_paused) _fail();
       }
     } catch (_) {
-      _fail();
+      if (!_paused) _fail();
     } finally {
       _sending = false;
     }
@@ -314,7 +354,11 @@ class _DocumentState extends State<_Document> {
         return;
       }
       _web = web;
-      await _sync();
+      if (_paused) {
+        await _visibility();
+      } else {
+        await _sync();
+      }
     },
     onReceivedError: (_, request, error) {
       if (request.isForMainFrame == true) _fail();

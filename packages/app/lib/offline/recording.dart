@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -242,25 +243,15 @@ Future<Stream<Position>> startLocalGps({bool personal = false}) async {
       'Activez le GPS et autorisez la localisation et les notifications.',
     );
   }
-  return Geolocator.getPositionStream(
+  Stream<Position> fixes() => Geolocator.getPositionStream(
     locationSettings: AndroidSettings(
       forceLocationManager: true,
       accuracy: LocationAccuracy.best,
       distanceFilter: 0,
       intervalDuration: const Duration(seconds: 1),
-      foregroundNotificationConfig: ForegroundNotificationConfig(
-        notificationTitle: personal
-            ? 'HollyBike · Balade personnelle'
-            : 'HollyBike · GPS hors connexion',
-        notificationText:
-            'Enregistrement sur cet appareil. Ouvrez la balade pour terminer.',
-        notificationIcon: const AndroidResource(
-          name: 'ic_stat_hollybike',
-          defType: 'drawable',
-        ),
-        enableWakeLock: true,
-        setOngoing: true,
-      ),
     ),
   );
+  return Platform.isAndroid
+      ? RideService.recording(fixes, personal: personal)
+      : fixes();
 }

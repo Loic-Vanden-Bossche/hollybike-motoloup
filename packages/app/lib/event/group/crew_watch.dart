@@ -66,16 +66,47 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
     return List<RideMember>.unmodifiable(active);
   }
 
+  bool _dashboard = false, _guiding = false;
+  bool get guiding => _guiding;
+
+  // The guidance notification may outlive the visible dashboard, including
+  // a direct route to a regrouping point. Keep exactly one roster timer.
+  void guidance(bool value) {
+    if (_closed || value == _guiding) return;
+    _guiding = value;
+    if (value) {
+      _foreground = true;
+      _watch();
+    } else {
+      if (!_dashboard) _stop();
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        if (_dashboard) _foreground = false;
+        invalidate();
+      }
+    }
+  }
+
   void startRide() {
+    _dashboard = true;
+    _watch();
+  }
+
+  void _watch() {
     if (_closed || _timer != null) return;
     WidgetsBinding.instance.addObserver(this);
     _foreground =
+        _guiding ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => tick());
     unawaited(_refresh());
   }
 
   void endRide() {
+    _dashboard = false;
+    if (!_guiding) _stop();
+  }
+
+  void _stop() {
     if (_timer == null) return;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
@@ -86,6 +117,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_guiding) return;
     _foreground = state == AppLifecycleState.resumed;
     if (_foreground) {
       unawaited(_refresh());
@@ -244,7 +276,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    endRide();
+    _stop();
     _closed = true;
     _revision++;
     _tracker.clear();

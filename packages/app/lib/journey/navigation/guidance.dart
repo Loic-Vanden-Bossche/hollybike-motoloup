@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -12,17 +13,22 @@ import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'guide_audio.dart';
 import 'guide_conditions.dart';
 import 'guide_details.dart';
 import 'guide_fuel.dart';
+import 'guide_notification.dart';
+import 'guide_panel.dart';
 import 'guide_route.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
-import 'guide_panel.dart';
 
 (GuideRoute, String) _read((String, List<int>?, int?) input) {
   final track = jsonDecode(input.$1) as Map;
@@ -38,6 +44,23 @@ GuideRoute _readLink(Map<String, dynamic> response) {
     'properties': {'junctions': response['junctions']},
   });
   return GuideRoute.read(jsonDecode(prepareReplay(raw)), connector: true);
+}
+
+const _optionsKey = 'guidance.options.v1';
+
+Future<GuideOptions> _preferences() async {
+  try {
+    final raw = (await SharedPreferences.getInstance()).getString(_optionsKey);
+    if (raw != null) return GuideOptions.read(jsonDecode(raw) as Map);
+  } catch (_) {
+    // Guidance also works without a preference store.
+  }
+  return const GuideOptions();
+}
+
+Future<bool> _authorize(bool ask) async {
+  if (await Permission.notification.isGranted) return true;
+  return ask && (await Permission.notification.request()).isGranted;
 }
 
 Future<void> openGuidance(
@@ -71,6 +94,7 @@ Future<void> openGuidance(
     }
     return;
   }
+  final options = await _preferences();
   if (!context.mounted ||
       auth.state.authSession?.key != session ||
       origin?.isCurrent != true) {
@@ -91,6 +115,8 @@ Future<void> openGuidance(
         },
         child: GuidancePage(
           title: title,
+          options: options,
+          authorize: Platform.isAndroid ? _authorize : null,
           crew: offline ? null : crew,
           onGroup: offline ? null : onGroup,
           onlineMap: !offline && onlineMap,
@@ -134,6 +160,9 @@ class GuidancePage extends StatefulWidget {
   final VoidCallback? onGroup, onFuel;
   final Future<GuideFuel?> Function()? readFuel;
   final bool onlineMap;
+  final GuideOptions options;
+  final Future<bool> Function(bool ask)? authorize;
+  final DateTime Function() clock;
   final GuideRoute route;
   final Stream<Position>? positions;
   final RoadbookService Function()? router;
@@ -148,6 +177,9 @@ class GuidancePage extends StatefulWidget {
     this.onFuel,
     this.readFuel,
     this.onlineMap = false,
+    this.options = const GuideOptions(),
+    this.authorize,
+    this.clock = DateTime.now,
     this.router,
   });
   @override
@@ -162,6 +194,15 @@ class _GuidancePageState extends State<GuidancePage>
   bool _autoReturn = false, _mapUnavailable = false;
   RoadbookService? _router;
   final _announcements = GuideAnnouncements();
+  late GuideOptions _options = widget.options;
+  late final _service = RideService(_action);
+  final _frames = GuideNotificationFrames();
+  bool _ended = false, _askedNotifications = false, _localEnded = false;
+  Future<bool>? _authorizing;
+  String? _backgroundIssue, _audioIssue;
+  Timer? _finish;
+  bool get _visible => _current && _foreground;
+
   late bool _map = widget.onlineMap;
   bool _details = false, _weather = false;
   GuideConditions? _report;
@@ -172,9 +213,10 @@ class _GuidancePageState extends State<GuidancePage>
   int _nextAttempt = 0;
   bool get _locked => _session.moving;
 
-  GuideScene get _scene => GuideScene.read(
+  GuideScene _scene({bool pins = false}) => GuideScene.read(
     _session,
     now,
+    includePins: pins,
     gpsLost: _issue != null || !_active,
     crew: _active ? widget.crew : null,
     conditions: _report,
@@ -182,6 +224,118 @@ class _GuidancePageState extends State<GuidancePage>
     weatherEnabled: _weather,
     loading: _request != null,
   );
+
+  Map<String, Object?>? _frame({bool force = false, GuideScene? scene}) =>
+      _frames.next(
+        _session,
+        scene ?? _scene(),
+        now,
+        issue: _issue,
+        audioIssue: _audioIssue,
+        voice: _speaking,
+        discreet: _options.discreet,
+        force: force,
+      );
+
+  void _refresh({GuideScene? scene}) {
+    if (!mounted || !_active) return;
+    if (_visible) setState(() {});
+    if (_service.active) {
+      final data = _frame(scene: scene);
+      if (data != null) unawaited(_service.update(data));
+    }
+  }
+
+  void _action(String action) {
+    if (!_active || !mounted || _ended) return;
+    switch (action) {
+      case 'voice':
+        unawaited(_toggleVoice());
+      case 'repeat':
+        unawaited(_repeat());
+      case 'map':
+        setState(() => _details = false);
+      case 'end':
+        _ended = true;
+        _sync();
+        if (_current) Navigator.of(context).pop();
+      case 'expired':
+        final shared = _service.shared;
+        _detach();
+        _backgroundUnavailable();
+        _sync();
+        if (_active && shared) _restartLocation();
+      case 'standalone':
+      case 'shared':
+        if (widget.positions == null || _localEnded) {
+          _restartLocation();
+        }
+    }
+  }
+
+  void _detach() {
+    _service.stop();
+    widget.crew?.guidance(false);
+  }
+
+  void _backgroundUnavailable() {
+    if (_backgroundIssue != null) return;
+    _backgroundIssue = 'Guidage limité à l’écran ouvert. Vérifiez les notifications et la localisation dans les réglages Android.';
+    if (_visible) _feedback(_backgroundIssue!);
+    _refresh();
+  }
+
+  Future<void> _attach(int version) async {
+    final authorize = widget.authorize;
+    if (authorize == null ||
+        !_options.background ||
+        _service.active ||
+        !_visible ||
+        !_valid(version) ||
+        _session.arrived) {
+      return;
+    }
+    bool granted;
+    try {
+      final allow = _authorizing ??= authorize(!_askedNotifications);
+      _askedNotifications = true;
+      granted = await allow;
+    } catch (_) {
+      granted = false;
+    } finally {
+      _authorizing = null;
+    }
+    if (!_valid(version) || !_visible) return;
+    final attached = granted && await _service.start(_frame(force: true)!);
+    if (!_valid(version)) return;
+    if (!attached) {
+      _backgroundUnavailable();
+      return;
+    }
+    _backgroundIssue = null;
+    widget.crew?.guidance(true);
+    _refresh();
+  }
+
+  Future<void> _setOptions(GuideOptions options) async {
+    if (!_active || !_visible || _locked) return;
+    final changed = _options.background != options.background;
+    _options = options;
+    if (changed) {
+      _backgroundIssue = null;
+      _askedNotifications = false;
+      if (!options.background) _detach();
+      _restartLocation(attach: true);
+    }
+    _refresh();
+    unawaited(_awake(options.keepAwake));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_optionsKey, jsonEncode(_options.toJson()));
+    } catch (_) {
+      // The new settings still apply for the rest of this ride.
+    }
+  }
 
   // Returning from the station finder can change the stored tank reading.
   Future<void> _readFuel(int version) async {
@@ -193,7 +347,10 @@ class _GuidancePageState extends State<GuidancePage>
     } catch (_) {
       // The preference store is optional for guidance.
     }
-    if (_valid(version)) setState(() => _fuel = fuel);
+    if (_valid(version)) {
+      _fuel = fuel;
+      _refresh();
+    }
   }
 
   void _cancelRequest() {
@@ -238,13 +395,14 @@ class _GuidancePageState extends State<GuidancePage>
     } finally {
       if (mounted && source == _request) {
         source.close();
-        setState(() => _request = null);
+        _request = null;
+        _refresh();
       }
     }
   }
 
   void _crewChanged() {
-    if (mounted && _active) setState(() {});
+    _refresh();
   }
 
   void _setWeather(bool enabled) {
@@ -265,7 +423,8 @@ class _GuidancePageState extends State<GuidancePage>
   bool? _sun;
   String? _issue;
   int _revision = 0;
-  int get now => DateTime.now().millisecondsSinceEpoch;
+  int _audioRetryAt = 0;
+  int get now => widget.clock().millisecondsSinceEpoch;
   bool _valid(int version) => mounted && _active && version == _revision;
 
   @override
@@ -288,13 +447,15 @@ class _GuidancePageState extends State<GuidancePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_foreground == (state == AppLifecycleState.resumed)) return;
     _foreground = state == AppLifecycleState.resumed;
     _sync();
   }
 
-  Future<bool> _audio(String command, [String? text]) async {
+  Future<bool> _audio(String command) async {
+    _audioRetryAt = 0;
     try {
-      return await _voice.invokeMethod<bool>(command, text) ?? false;
+      return await _voice.invokeMethod<bool>(command) ?? false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
@@ -318,8 +479,14 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   void _sync() {
-    final running = _foreground && _current;
-    if (_active == running) return;
+    final running = !_ended && _current && (_foreground || _service.active);
+    if (!running && !_active) return;
+    unawaited(_awake(running && _visible && _options.keepAwake));
+    if (_active == running) {
+      if (!_foreground) _details = false;
+      setState(() {});
+      return;
+    }
     _active = running;
     _revision++;
     _timer?.cancel();
@@ -327,8 +494,8 @@ class _GuidancePageState extends State<GuidancePage>
     _subscription = null;
     _closeRouter();
     _session.suspend();
-    unawaited(_awake(running));
     if (!running) {
+      _detach();
       _mapUnavailable = false;
       _cancelRequest();
       _nextAttempt = 0;
@@ -338,11 +505,16 @@ class _GuidancePageState extends State<GuidancePage>
       return;
     }
     _issue = null;
+    if (_session.arrived) {
+      setState(() {});
+      return;
+    }
     unawaited(_locate(_revision));
     unawaited(_readFuel(_revision));
     unawaited(_conditions());
     setState(() {});
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_session.arrived) return;
       if (_session.awaitingFix && _issue == null && timer.tick >= 18) {
         _lost('Signal GPS indisponible');
       }
@@ -351,8 +523,9 @@ class _GuidancePageState extends State<GuidancePage>
       }
       if (timer.tick % 5 == 0) unawaited(_conditions());
       // Position expiry cannot depend on another fix arriving.
-      if (widget.crew != null || timer.tick % 5 == 0 && _report != null) {
-        setState(() {});
+      if (_visible && widget.crew != null ||
+          timer.tick % 5 == 0 && (_report != null || _service.active)) {
+        _refresh();
       }
     });
   }
@@ -362,14 +535,25 @@ class _GuidancePageState extends State<GuidancePage>
     _closeRouter();
     _session.suspend();
     unawaited(_audio('stop'));
-    setState(() => _issue = reason);
+    _issue = reason;
+    _refresh();
   }
 
-  Future<void> _locate(int version, {bool ask = false}) async {
+  void _restartLocation({bool attach = false, bool ask = false}) {
+    _closeRouter();
+    _session.cancel();
+    unawaited(_locate(++_revision, attach: attach, ask: ask));
+  }
+
+  Future<void> _locate(
+    int version, {
+    bool ask = false,
+    bool attach = true,
+  }) async {
     try {
       await _subscription?.cancel();
       if (!_valid(version)) return;
-      var stream = widget.positions;
+      var stream = _localEnded ? null : widget.positions;
       if (stream == null) {
         if (!await Geolocator.isLocationServiceEnabled()) {
           if (!_valid(version)) return;
@@ -397,16 +581,19 @@ class _GuidancePageState extends State<GuidancePage>
           if (ask && !_locked) await Geolocator.openAppSettings();
           return;
         }
-        stream = Geolocator.getPositionStream(
-          locationSettings: AndroidSettings(
-            forceLocationManager: true,
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 0,
-            intervalDuration: const Duration(seconds: 1),
-          ),
-        );
       }
+      if (attach) await _attach(version);
       if (!_valid(version)) return;
+      stream ??= _service.shared
+          ? _service.positions
+          : Geolocator.getPositionStream(
+              locationSettings: AndroidSettings(
+                forceLocationManager: true,
+                accuracy: LocationAccuracy.high,
+                distanceFilter: 0,
+                intervalDuration: const Duration(seconds: 1),
+              ),
+            );
       _subscription = stream.listen(
         (p) {
           if (!_valid(version)) return;
@@ -425,6 +612,12 @@ class _GuidancePageState extends State<GuidancePage>
           if (_session.moving) _details = false;
           if (_session.arrived) {
             _cancelRequest();
+            // Allow time for the arrival prompt, then release guidance only.
+            _finish ??= Timer(const Duration(seconds: 12), () {
+              if (!mounted) return;
+              _ended = true;
+              _sync();
+            });
           } else if (widget.conditions != null) {
             // The first fix can already be well into a ride. Do not wait
             // for a bulletin centred on the start of the previous section.
@@ -437,8 +630,16 @@ class _GuidancePageState extends State<GuidancePage>
               unawaited(_conditions(force: true));
             }
           }
-          if (_speaking) {
-            final message = _announcements.next(_session, _scene, now);
+          final scene = _speaking || _service.active ? _scene() : null;
+          if (_speaking && now >= _audioRetryAt) {
+            final message = _announcements.next(
+              _session,
+              scene!,
+              now,
+              repeatTurn: _audioRetryAt != 0,
+              options: _options,
+            );
+            _audioRetryAt = 0;
             if (message != null) unawaited(_say(message, version));
           }
           if (_session.pending == null) _closeRouter();
@@ -449,13 +650,19 @@ class _GuidancePageState extends State<GuidancePage>
               unawaited(_rejoin(router, request, version));
             }
           }
-          setState(() {});
+          _refresh(scene: scene);
         },
         onError: (_) {
           if (_valid(version)) _lost('GPS indisponible');
         },
         onDone: () {
-          if (_valid(version)) _lost('Enregistrement interrompu');
+          if (!_valid(version)) return;
+          if (!_localEnded && widget.positions != null && _service.active) {
+            _localEnded = true;
+            _restartLocation();
+          } else {
+            _lost('Enregistrement interrompu');
+          }
         },
       );
     } catch (_) {
@@ -483,11 +690,12 @@ class _GuidancePageState extends State<GuidancePage>
     _closeRouter();
     if (_session.pending != request) return;
     final installed = _session.install(request, link, now);
-    setState(() {});
+    _refresh();
     if (installed) unawaited(_conditions(force: true));
-    if (_speaking && installed) {
+    if (_speaking && installed && !_options.alertsOnly) {
       await _say(
-        _announcements.next(_session, _scene, now) ?? 'Liaison vers le tracé',
+        _announcements.next(_session, _scene(), now, options: _options) ??
+            'Liaison vers le tracé',
         version,
       );
     }
@@ -512,39 +720,89 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   Future<void> _say(String text, int version) async {
-    if (!await _audio('speak', text) && _valid(version) && _speaking) {
-      setState(() => _speaking = false);
-      _feedback('Sortie audio indisponible. Le guidage visuel reste actif.');
+    Object? result;
+    try {
+      result = await _voice.invokeMethod<Object>('speak', text);
+    } on PlatformException {
+      // The visual instructions remain available on a TTS engine failure.
+    } on MissingPluginException {
+      return;
     }
+    if (!_valid(version)) return;
+    if (result == true) {
+      if (_audioIssue != null) {
+        _audioIssue = null;
+        _refresh();
+      }
+      return;
+    }
+    if (result == 'busy') {
+      if (_speaking) _audioRetryAt = now + 5000;
+      return;
+    }
+    _speaking = false;
+    _audioIssue = 'Sortie audio indisponible';
+    _refresh();
+    _feedback('Sortie audio indisponible. Le guidage visuel reste actif.');
   }
 
   void _feedback(String text) {
+    if (!_visible) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<void> _repeat() async {
+    if (_preparing || !_active || _issue != null || _session.arrived) return;
+    final version = _revision;
+    if (!_speaking) {
+      _preparing = true;
+      _refresh();
+      final ready = await _audio('prepare');
+      if (!mounted) return;
+      _preparing = false;
+      _audioIssue = ready ? null : 'Voix française indisponible';
+      _refresh();
+      if (!_valid(version)) return;
+      if (!ready) {
+        _feedback('Voix française indisponible sur cet appareil.');
+        return;
+      }
+    }
+    final message = _announcements.repeat(_session, now);
+    if (message != null) await _say(message, version);
+  }
+
   Future<void> _toggleVoice() async {
     if (_preparing) return;
     if (_speaking) {
-      setState(() => _speaking = false);
+      _speaking = false;
+      _refresh();
       await _audio('stop');
       return;
     }
-    setState(() => _preparing = true);
+    _preparing = true;
+    _refresh();
     final enabled = await _audio('prepare');
     if (!mounted) return;
-    setState(() {
-      _speaking = enabled;
-      _preparing = false;
-    });
+    _speaking = enabled;
+    _preparing = false;
+    _audioIssue = enabled ? null : 'Voix française indisponible';
+    _refresh();
     if (!enabled) {
       _feedback(
         'Voix indisponible. Installez une voix française hors connexion dans les réglages Android.',
       );
     } else if (_active) {
       final message = _issue == null && _session.fresh(now)
-          ? _announcements.next(_session, _scene, now, repeatTurn: true)
+          ? _announcements.next(
+              _session,
+              _scene(),
+              now,
+              repeatTurn: true,
+              options: _options,
+            )
           : null;
       await _say(message ?? 'Guidage vocal activé', _revision);
     }
@@ -554,6 +812,9 @@ class _GuidancePageState extends State<GuidancePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.crew?.removeListener(_crewChanged);
+    _finish?.cancel();
+    _service.dispose();
+    widget.crew?.guidance(false);
     _cancelRequest();
     _revision++;
     _timer?.cancel();
@@ -567,7 +828,7 @@ class _GuidancePageState extends State<GuidancePage>
   @override
   Widget build(BuildContext context) {
     final day = _sun ?? (Theme.of(context).brightness == Brightness.light);
-    final scene = _scene;
+    final scene = _scene(pins: _visible);
     Widget? details;
     if (_details && !_locked) {
       void close() => setState(() => _details = false);
@@ -583,6 +844,11 @@ class _GuidancePageState extends State<GuidancePage>
         session: _session,
         day: day,
         onClose: close,
+        options: _options,
+        onOptions: _setOptions,
+        onRepeat: _preparing ? null : _repeat,
+        backgroundSupported: widget.authorize != null,
+        backgroundIssue: _backgroundIssue,
         onlineMap: _map,
         mapUnavailable: _mapUnavailable,
         online: widget.conditions != null,
@@ -607,7 +873,7 @@ class _GuidancePageState extends State<GuidancePage>
       title: widget.title,
       scene: scene,
       online: widget.conditions != null,
-      onlineMap: _active && _map,
+      onlineMap: _current && _map,
       mapUnavailable: _mapUnavailable,
       onMapUnavailable: (value) {
         if (mounted && _active && _map && value != _mapUnavailable) {
@@ -627,7 +893,7 @@ class _GuidancePageState extends State<GuidancePage>
       recalculate: _autoReturn,
       onRecalculate: widget.router == null ? null : _toggleRejoin,
       onSun: () => setState(() => _sun = !day),
-      retry: () => _locate(++_revision, ask: true),
+      retry: () => _restartLocation(attach: true, ask: true),
     );
     // Keep the map and its tiles while consulting the trip at a standstill.
     return IndexedStack(

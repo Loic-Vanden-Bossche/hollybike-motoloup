@@ -48,12 +48,12 @@ class GuidePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fresh = issue == null && session.fresh(now);
-    final valid = fresh && !session.checkingDirection;
+    final done = session.arrived;
+    final valid = done || fresh && !session.checkingDirection;
     final locked = session.moving;
     final next = session.next;
     final lost = !valid || session.off;
     final back = session.connector != null;
-    final done = valid && session.arrived;
     final bg = day ? const Color(0xffeff5f4) : const Color(0xff061117);
     final ink = day ? const Color(0xff03171e) : Colors.white;
     final panel = day ? Colors.white : const Color(0xff112931);
@@ -67,7 +67,7 @@ class GuidePanel extends StatelessWidget {
         : done
         ? Icons.flag_rounded
         : guideIcon(next.direction);
-    final main = !fresh
+    final main = !fresh && !done
         ? 'GPS'
         : session.checkingDirection || session.wrongWay
         ? 'Cap'
@@ -368,7 +368,7 @@ class GuidePanel extends StatelessWidget {
         : voice
         ? 'Voix active'
         : 'Activer la voix';
-    final compactControls = locked && issue == null;
+    final compactControls = done || locked && issue == null;
     final instruments = floating(
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
@@ -429,7 +429,9 @@ class GuidePanel extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (compactControls)
+                  if (done)
+                    const SizedBox(width: 48)
+                  else if (compactControls)
                     IconButton(
                       tooltip: voice ? 'Désactiver la voix' : voiceLabel,
                       style: IconButton.styleFrom(
@@ -486,7 +488,7 @@ class GuidePanel extends StatelessWidget {
       color: panel,
     );
     final alert = scene.alerts.firstOrNull;
-    final showStrip = online || scene.hasCrew;
+    final showStrip = !done && (online || scene.hasCrew);
     final strip = _RideStrip(
       scene: scene,
       online: online,
@@ -548,7 +550,7 @@ class GuidePanel extends StatelessWidget {
           final fallback = GuideCanvas(
             session: session,
             day: day,
-            valid: valid,
+            valid: valid && fresh,
             insets: insets,
             pins: scene.pins,
           );
@@ -577,7 +579,7 @@ class GuidePanel extends StatelessWidget {
                 GuideMap(
                   session: session,
                   day: day,
-                  valid: valid,
+                  valid: valid && fresh,
                   insets: insets,
                   pins: scene.pins,
                   fallback: fallback,

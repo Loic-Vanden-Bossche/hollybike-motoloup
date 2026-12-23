@@ -26,6 +26,7 @@ private const val NAV_INTENT_CHANNEL = "com.hollybike/nav_intent"
 
 class MainActivity : FlutterActivity() {
 	private val channel = "com.hollybike/fgs_control"
+	private var guideBridge: GuideBridge? = null
 	private var navigationVoice: NavigationVoice? = null
 	private val filmEncoder by lazy { FilmEncoder(cacheDir) }
 	private val mediaPickerChannel = "com.hollybike/media_picker"
@@ -67,6 +68,11 @@ class MainActivity : FlutterActivity() {
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		setIntent(intent)
+		if (intent.action == GuideBridge.OPEN) {
+			val id = intent.getStringExtra("id") ?: return
+			if (id == TrackingForegroundService.current?.guideId) guideBridge?.send(id, "map")
+			return
+		}
 		val eventId = intent
 			.getIntExtra(TrackingForegroundService.EXTRA_TRACKING_EVENT_ID, -1)
 			.takeIf { it != -1 } ?: return
@@ -83,6 +89,9 @@ class MainActivity : FlutterActivity() {
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		guideBridge?.dispose()
+		guideBridge = null
+		if (uiMessenger === flutterEngine.dartExecutor.binaryMessenger) uiMessenger = null
 		navigationVoice?.dispose()
 		navigationVoice = null
 		filmEncoder.dispose()
@@ -96,6 +105,7 @@ class MainActivity : FlutterActivity() {
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
+		guideBridge = GuideBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { isUiResumed }
 
 		// Flutter calls getPendingNavEventId once on startup to handle cold-start
 		// notification taps.  Warm-start taps are pushed via invokeMethod in onNewIntent.
@@ -145,10 +155,11 @@ class MainActivity : FlutterActivity() {
 			.setMethodCallHandler { call, result ->
 				when (call.method) {
 					"startLocation" -> {
+						pendingLocationStart = null
 						val token = call.argument<String>("token") ?: ""
 						val host = call.argument<String>("host") ?: ""
 						val eventId = call.argument<Int>("eventId") ?: 0
-						val intent = Intent(this, TrackingForegroundService::class.java)
+						val intent = TrackingForegroundService.newTrackingIntent(this)
 							.putExtra(TrackingForegroundService.EXTRA_TOKEN, token)
 							.putExtra(TrackingForegroundService.EXTRA_REFRESH_TOKEN, call.argument<String>("refreshToken"))
 							.putExtra(TrackingForegroundService.EXTRA_DEVICE_ID, call.argument<String>("deviceId"))
@@ -164,7 +175,7 @@ class MainActivity : FlutterActivity() {
 					"isTracking" -> result.success(TrackingForegroundService.running)
 					"stopLocation" -> {
 						pendingLocationStart = null
-						stopService(Intent(this, TrackingForegroundService::class.java))
+						TrackingForegroundService.cancelTracking()
 						result.success(null)
 					}
 

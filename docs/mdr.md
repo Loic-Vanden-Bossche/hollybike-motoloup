@@ -35,6 +35,12 @@ Une flèche indique la manœuvre à l’intersection. Les consignes se placent e
 
 Le guidage affiche aussi une seconde flèche si les virages se suivent, la vitesse, la distance restante et l’heure d’arrivée estimée. Le calcul inclut les pauses du roadbook et compte 50 km/h sur les sections sans horaire. Il ne tient pas compte des bouchons.
 
+Sur Android, autoriser les notifications et la localisation pour garder les indications écran verrouillé. La notification affiche la prochaine manœuvre et l’alerte prioritaire. Toucher la notification ramène à la carte. « Fin du guidage » laisse l’enregistrement de la balade actif. La notification de guidage disparaît douze secondes après l’arrivée. En cas de refus des notifications, le guidage reste disponible à l’écran. Un arrêt forcé de l’application interrompt le guidage.
+
+La voix se commande depuis la carte ou la notification à chaque départ. Elle utilise la sortie audio multimédia sélectionnée sur Android, y compris un intercom déjà connecté. « Répéter » relit la consigne actuelle si la position est fiable, même en mode silencieux. À l’arrêt, « Trajet » → « Voix et intercom » permet de choisir les annonces à entendre. Activer une catégorie vocale ne modifie ni le partage de position ni le consentement à la météo.
+
+Dans « Trajet » → « Écran et notification », le guidage écran éteint et la notification discrète sont activés par défaut. Cette dernière masque les noms de voie et le nombre de pilotes. Pour laisser le téléphone se verrouiller automatiquement, désactiver « Garder l’écran allumé ». En veille, la carte se met en pause et la notification espace ses mises à jour loin des virages. Le suivi de groupe et le guidage utilisent le même flux GPS. Le guidage peut lire une position par seconde, les envois au groupe restent espacés d’au moins cinq secondes.
+
 Le guidage attend une nouvelle position après une interruption. Une sortie du tracé demande au moins trois positions sur quatre secondes ou plus. Si une liaison est autorisée, sa cible tient compte de la prochaine pause ou station prévue. Au retour, une consigne de virage imminente a priorité sur le message de reprise. Après l’arrivée, le guidage ne recalcule plus de liaison. Voir les [scénarios de validation du guidage](navigation-tests.md).
 
 À l’arrêt, « Trajet » donne accès aux étapes, au groupe de la sortie et aux stations. Si une autonomie a été saisie dans l’assistant carburant pour le même parcours depuis moins de 24 h, le guidage signale l’approche de la réserve dans les 10 derniers kilomètres avant celle-ci. Cette estimation personnelle dépend de la saisie et de la progression sur le tracé. Elle est suspendue pendant une liaison. Le panneau se referme dès que le déplacement reprend.
@@ -45,7 +51,7 @@ Le guidage attend une nouvelle position après une interruption. Une sortie du t
 
 À partir des positions partagées volontairement, repérer un éloignement, une immobilisation prolongée ou une sortie du parcours. Distinguer une perte de signal GPS d’un arrêt confirmé. Prévenir l’ouvreur et le serre-file, suggérer un point de regroupement et permettre au participant de demander un itinéraire pour rejoindre les autres.
 
-**Implémenté dans l’application Flutter, à valider en sortie.** Durant la balade, l’ouvreur et le serre-file voient les alertes de leur groupe de rythme dans Ride, le guidage et la fiche du groupe. Seules les positions partagées sont analysées, sur le téléphone. La coupure du suivi suspend ces alertes. Pas de notification en arrière-plan.
+**Implémenté dans l’application Flutter, à valider en sortie.** Durant la balade, l’ouvreur et le serre-file voient les alertes de leur groupe de rythme dans Ride, le guidage et la fiche du groupe. Seules les positions partagées sont analysées, sur le téléphone. La coupure du suivi suspend ces alertes. Pendant un guidage écran éteint, la notification peut afficher une alerte de groupe anonymisée.
 
 La carte de guidage identifie par leurs initiales les pilotes du même groupe de rythme dont la position partagée date de 20 secondes au plus. Les demandes d’essence et les pannes déclarées dans la fiche du groupe restent visibles pendant 15 minutes au maximum, même sans position associée. Ouvrir le guidage n’active aucun partage.
 
