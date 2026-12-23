@@ -53,6 +53,10 @@ Le guidage attend une nouvelle position après une interruption. Une sortie du t
 
 **Implémenté dans l’application Flutter, à valider en sortie.** Durant la balade, l’ouvreur et le serre-file voient les alertes de leur groupe de rythme dans Ride, le guidage et la fiche du groupe. Seules les positions partagées sont analysées, sur le téléphone. La coupure du suivi suspend ces alertes. Pendant un guidage écran éteint, la notification peut afficher une alerte de groupe anonymisée.
 
+Avant le départ, l’onglet « Groupe » permet de consulter les inscrits, de gérer les places et de confirmer sa présence. Pendant la sortie, le filtre « Mon rythme » se combine avec les filtres de présence et d’aide. La carte et le mode Ride restent accessibles quand une étape est disponible. Les actualisations automatiques de cet onglet s’arrêtent dès qu’il est masqué.
+
+Après la sortie, le groupe retrouve les participants, les profils et les trajets disponibles. « Afficher la suite » charge les pages à la demande. La recherche apparaît dès que la liste complète compte au moins dix personnes. Le bilan collectif, les photos, le film souvenir, le bilan moto et les frais sont accessibles selon les données et les droits de chacun. Les visiteurs peuvent consulter la liste et accéder aux inscriptions ouvertes sans activer le suivi.
+
 La carte de guidage identifie par leurs initiales les pilotes du même groupe de rythme dont la position partagée date de 20 secondes au plus. Les demandes d’essence et les pannes déclarées dans la fiche du groupe restent visibles pendant 15 minutes au maximum, même sans position associée. Ouvrir le guidage n’active aucun partage.
 
 La détection attend 15 secondes à plus de 120 m du tracé, 20 secondes à plus de 1,5 km du pilote le plus proche ou deux minutes de positions stationnaires. Après plus d’une minute sans relevé, la position est ancienne et l’arrêt reste inconnu. Une pause confirmée nécessite une déclaration du pilote. Le point proposé est la prochaine pause du roadbook ou l’arrivée de l’étape. Chaque participant peut demander un guidage vers ce point à l’arrêt, avec une connexion.

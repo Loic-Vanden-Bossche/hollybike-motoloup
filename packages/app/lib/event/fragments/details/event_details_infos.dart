@@ -22,17 +22,14 @@ import '../../../app/app_router.gr.dart';
 
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/maintenance/departure_maintenance.dart';
-import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 
 import '../../trip/trip.dart';
 import '../../waitlist/registration.dart';
 import '../../trip/trip_page.dart';
-import '../../group/ride_group.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
 import '../../bloc/event_journey_bloc/event_journey_bloc.dart';
-import '../../group/ride_group_screen.dart';
 import '../../services/event/event_repository.dart';
 import '../../types/event_details.dart';
 import '../../types/event_status_state.dart';
@@ -46,6 +43,7 @@ import '../../widgets/details/status/event_status_feed.dart';
 class EventDetailsInfos extends StatefulWidget {
   final EventDetails eventDetails;
   final VoidCallback onPhotos;
+  final EventSummaryRequest? summary;
   final VoidCallback? onGroup;
   final void Function(int stepId) onViewOnMap;
 
@@ -55,6 +53,7 @@ class EventDetailsInfos extends StatefulWidget {
     required this.onViewOnMap,
     required this.onPhotos,
     this.onGroup,
+    this.summary,
   });
 
   @override
@@ -176,6 +175,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
             if (hasSummary) ...[
               if (!finished) const SizedBox(height: RideSpacing.gap),
               EventSummaryCard(
+                request: widget.summary,
                 details: eventDetails,
                 onParticipants: _showParticipants,
                 onSteps: eventDetails.journeySteps.isEmpty
@@ -354,45 +354,5 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
 
   void _onJoin(BuildContext context) {
     context.read<EventDetailsBloc>().add(JoinEvent());
-  }
-}
-
-class EventGroupTab extends StatelessWidget {
-  final EventDetails details;
-  const EventGroupTab({super.key, required this.details});
-
-  @override
-  Widget build(BuildContext context) {
-    final event = details.event;
-    final roster = EventParticipationsPreview(
-      event: event,
-      previewParticipants: details.previewParticipants,
-      previewParticipantsCount: details.previewParticipantsCount,
-      onTap: () => context.router.push(
-        EventParticipationsRoute(
-          eventDetails: details,
-          participationPreview: details.previewParticipants,
-          eventDetailsBloc: context.read<EventDetailsBloc>(),
-        ),
-      ),
-    );
-    final caller = details.callerParticipation;
-    if (caller == null ||
-        event.status == EventStatusState.canceled ||
-        event.status == EventStatusState.finished) {
-      return EventDetailsTabScrollWrapper(
-        scrollViewKey: 'group_${event.id}',
-        child: Padding(
-          padding: const EdgeInsets.all(RideSpacing.inset),
-          child: roster,
-        ),
-      );
-    }
-    return RideGroupScreen(
-      api: RideGroupApi(context.read<DioClient>(), event.id),
-      people: context.read<UserPositionsBloc>(),
-      self: caller.userId,
-      roster: roster,
-    );
   }
 }

@@ -12,7 +12,21 @@ import 'route_figures.dart';
 import 'event_expansion.dart';
 import 'event_participations_preview.dart';
 
+/// Shared by the overview and group tabs for one completed event snapshot.
+/// The first visible consumer loads it. A refresh replaces the shared future.
+class EventSummaryRequest {
+  final Future<EventSummary> Function() _load;
+  EventSummaryRequest(this._load);
+
+  Future<EventSummary>? _result;
+  Future<EventSummary> read({bool refresh = false}) {
+    if (refresh) _result = null;
+    return _result ??= _load();
+  }
+}
+
 class EventSummaryCard extends StatefulWidget {
+  final EventSummaryRequest? request;
   final EventDetails details;
   final VoidCallback? onParticipants;
   final VoidCallback? onSteps;
@@ -22,6 +36,7 @@ class EventSummaryCard extends StatefulWidget {
   const EventSummaryCard({
     super.key,
     required this.details,
+    this.request,
     this.onParticipants,
     this.onSteps,
     this.onPhotos,
@@ -37,10 +52,12 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
   bool _groupOpen = false;
   bool _budgetOpen = false;
 
-  void load() {
-    summary = context.read<EventRepository>().eventApi.getSummary(
-      widget.details.event.id,
-    );
+  void load({bool refresh = false}) {
+    summary =
+        widget.request?.read(refresh: refresh) ??
+        context.read<EventRepository>().eventApi.getSummary(
+          widget.details.event.id,
+        );
   }
 
   @override
@@ -52,7 +69,8 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
   @override
   void didUpdateWidget(EventSummaryCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.details, oldWidget.details)) {
+    if (!identical(widget.details, oldWidget.details) ||
+        widget.request != oldWidget.request) {
       _groupOpen = _budgetOpen = false;
       load();
     }
@@ -144,7 +162,9 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.refresh_rounded, size: 21),
-                      onPressed: loading ? null : () => setState(load),
+                      onPressed: loading
+                          ? null
+                          : () => setState(() => load(refresh: true)),
                     ),
                   ],
                 ),

@@ -26,8 +26,12 @@ import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart'
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
 import 'package:hollybike/event/screens/event_details_screen.dart';
+import 'package:hollybike/event/group/group_directory.dart';
+import 'package:hollybike/event/group/group_overview.dart';
+import 'package:hollybike/event/widgets/participations/event_participation_modal.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation_step_journey.dart';
 import 'package:hollybike/event/types/participation/event_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
@@ -50,6 +54,8 @@ import 'package:hollybike/theme/widgets/ride_trail.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
 import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
+import 'package:hollybike/user_journey/type/user_journey.dart';
+import 'package:hollybike/user_journey/widgets/user_journey_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:hollybike/shared/types/position.dart';
@@ -140,6 +146,7 @@ void main() {
   );
   exerciseDetails(event);
   exerciseFinishedDetails();
+  exerciseGroupTab();
 
   for (final (width, scale, mode) in [
     (390.0, 1.0, ThemeMode.dark),
@@ -804,8 +811,14 @@ Future<GlobalKey> _renderDetails(
 }
 
 class _FinishedApi extends Fake implements EventApi {
+  int reads = 0;
   @override
-  Future<EventSummary> getSummary(int eventId) async => EventSummary.fromJson({
+  Future<EventSummary> getSummary(int eventId) async {
+    reads++;
+    return _load();
+  }
+
+  EventSummary _load() => EventSummary.fromJson({
     'participants': 12,
     'completedRiders': 11,
     'steps': 2,
@@ -972,6 +985,158 @@ void exerciseFinishedDetails({
       await tester.tap(find.text('8 photos'));
       await tester.pumpAndSettle();
       expect(find.text('0 photos').hitTestable(), findsOneWidget);
+    });
+  }
+}
+
+void exerciseGroupTab() {
+  for (final (width, scale, mode, joined) in [
+    (390.0, 1.0, ThemeMode.light, true),
+    (390.0, 1.0, ThemeMode.dark, false),
+    (320.0, 2.0, ThemeMode.light, true),
+  ]) {
+    testWidgets('Groupe après la sortie · ${mode.name} · ${width}px', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 920);
+      addTearDown(tester.view.reset);
+      final event = Event.empty().copyWith(
+        id: 33,
+        status: EventStatusState.finished,
+        name: 'Le brunch des vignobles · Démo',
+        owner: MinimalUser.empty().copyWith(id: 1, username: 'Camille Martin'),
+        startDate: DateTime(2026, 12, 20, 9, 30),
+      );
+      const names = [
+        'Camille Martin',
+        'Alexis Perrin',
+        'Lou Laurent',
+        'Nora Petit',
+      ];
+      final trace = UserJourney.fromJson({
+        'id': 42,
+        'file': 'trace',
+        'created_at': '2026-12-20T09:30:00Z',
+        'total_distance': 56300,
+      });
+      final members = [
+        for (final (index, name) in names.indexed)
+          EventParticipation(
+            user: MinimalUser.empty().copyWith(id: index + 1, username: name),
+            isImagesPublic: false,
+            role: index == 0 ? EventRole.organizer : EventRole.member,
+            joinedDateTime: event.startDate,
+            journey: null,
+            stepJourneys: [
+              if (index == 2)
+                EventCallerParticipationStepJourney(
+                  stepId: 7,
+                  journey: trace,
+                  hasRecordedPositions: false,
+                ),
+            ],
+          ),
+      ];
+      final details = EventDetails.empty().copyWith(
+        event: event,
+        callerParticipation: joined
+            ? members[1].toEventCallerParticipation()
+            : null,
+        previewParticipants: members,
+        previewParticipantsCount: 12,
+      );
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      final context = tester.element(find.byType(SizedBox).first);
+      await tester.runAsync(
+        () => Future.wait([
+          precacheImage(event.imageProvider, context),
+          precacheImage(
+            const AssetImage('assets/images/placeholder_profile_picture.jpg'),
+            context,
+          ),
+        ]),
+      );
+      final api = _FinishedApi();
+      final key = await _renderDetails(
+        tester,
+        details,
+        EventRepository(eventApi: api),
+        mode,
+        width,
+        scale,
+      );
+      expect(api.reads, 1);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(GlassTabBar),
+          matching: find.byIcon(Icons.groups_rounded),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(GroupOverview), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byType(GroupOverview)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.byType(GlassTabBar)).dy),
+      );
+      expect(find.text('12 participants'), findsOneWidget);
+      expect(find.text('697,7 km cumulés'), findsOneWidget);
+      expect(
+        find.text('Film souvenir'),
+        joined ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text(scale > 1 ? 'Mes frais' : 'Mes remboursements'),
+        joined ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Vous'), joined ? findsOneWidget : findsNothing);
+      expect(find.text('Participer à la sortie'), findsNothing);
+      expect(
+        api.reads,
+        1,
+        reason: 'One summary shared by the overview and group',
+      );
+      await capture(
+        tester,
+        key,
+        'group-finished-${mode.name}-${width.round()}',
+      );
+      final directory = find.byType(GroupDirectory);
+      final person = find.descendant(
+        of: directory,
+        matching: find.text(names[2]),
+      );
+      await tester.ensureVisible(person);
+      await tester.pumpAndSettle();
+      expect(person.hitTestable(), findsOneWidget);
+      await capture(tester, key, 'group-riders-${mode.name}-${width.round()}');
+      if (scale > 1) return;
+      await tester.tap(person);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(EventParticipationModal), findsOneWidget);
+      final card = tester.widget<UserJourneyCard>(
+        find.descendant(
+          of: find.byType(EventParticipationModal),
+          matching: find.byType(UserJourneyCard),
+        ),
+      );
+      expect(card.journey, trace);
+      expect(card.eventStepId, 7);
+      Navigator.of(tester.element(find.byType(EventParticipationModal))).pop();
+      await tester.pumpAndSettle();
+      final photos = find.descendant(
+        of: find.byType(GroupShortcuts),
+        matching: find.text('8 photos'),
+      );
+      await tester.ensureVisible(photos);
+      await tester.pumpAndSettle();
+      await tester.tap(photos);
+      await tester.pumpAndSettle();
+      expect(find.text('0 photos'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
 }

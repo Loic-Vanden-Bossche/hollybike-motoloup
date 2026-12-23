@@ -17,9 +17,9 @@ class PersonalJourney extends StatelessWidget {
     required this.onPhotos,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final caller = details.callerParticipation!;
+  static List<UserJourney> _journeys(EventDetails details) {
+    final caller = details.callerParticipation;
+    if (caller == null) return const [];
     final journeys = caller.stepJourneys
         .map((s) => s.journey)
         .nonNulls
@@ -27,57 +27,69 @@ class PersonalJourney extends StatelessWidget {
     if (journeys.isEmpty && caller.journey != null) {
       journeys.add(caller.journey!);
     }
-    final meters = journeys.fold(0, (a, b) => a + (b.totalDistance ?? 0));
-    Future<void> open() async {
-      final ride = journeys.length == 1
-          ? journeys.single
-          : await showModalBottomSheet<UserJourney>(
-              context: context,
-              showDragHandle: true,
-              useSafeArea: true,
-              builder: (context) => SafeArea(
-                top: false,
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        'Choisir une étape',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    for (final (i, trip) in journeys.indexed)
-                      ListTile(
-                        leading: const Icon(Icons.two_wheeler_rounded),
-                        title: Text(
-                          trip.stepName ?? trip.titleLabel ?? 'Étape ${i + 1}',
-                        ),
-                        subtitle: Text(
-                          [
-                            trip.distanceLabel,
-                            trip.totalTimeLabel,
-                          ].where((s) => s.isNotEmpty).join(' · '),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.pop(context, trip),
-                      ),
-                  ],
-                ),
-              ),
-            );
-      if (ride == null || !context.mounted) return;
-      final step = caller.stepJourneys
-          .where((s) => s.journey?.id == ride.id)
-          .firstOrNull;
-      await UserJourneyModal(
-        journey: ride,
-        isCurrentEvent: true,
-        stepId: step?.stepId ?? ride.stepId,
-      ).show(context);
-    }
+    return journeys;
+  }
 
+  static bool available(EventDetails details) => _journeys(details).isNotEmpty;
+
+  static Future<void> open(BuildContext context, EventDetails details) async {
+    final caller = details.callerParticipation;
+    final journeys = _journeys(details);
+    if (caller == null || journeys.isEmpty) return;
+    final ride = journeys.length == 1
+        ? journeys.single
+        : await showModalBottomSheet<UserJourney>(
+            context: context,
+            showDragHandle: true,
+            useSafeArea: true,
+            builder: (context) => SafeArea(
+              top: false,
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      'Choisir une étape',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  for (final (i, trip) in journeys.indexed)
+                    ListTile(
+                      leading: const Icon(Icons.two_wheeler_rounded),
+                      title: Text(
+                        trip.stepName ?? trip.titleLabel ?? 'Étape ${i + 1}',
+                      ),
+                      subtitle: Text(
+                        [
+                          trip.distanceLabel,
+                          trip.totalTimeLabel,
+                        ].where((s) => s.isNotEmpty).join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.pop(context, trip),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (ride == null || !context.mounted) return;
+    final step = caller.stepJourneys
+        .where((s) => s.journey?.id == ride.id)
+        .firstOrNull;
+    await UserJourneyModal(
+      journey: ride,
+      isCurrentEvent: true,
+      stepId: step?.stepId ?? ride.stepId,
+    ).show(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final caller = details.callerParticipation!;
+    final journeys = _journeys(details);
+    final meters = journeys.fold(0, (a, b) => a + (b.totalDistance ?? 0));
     return Padding(
       padding: EdgeInsets.only(
         top: details.canFinishRecording ? RideSpacing.gap : 0,
@@ -97,7 +109,7 @@ class PersonalJourney extends StatelessWidget {
                   detail: const Text(
                     'Statistiques et comparaison avec le groupe',
                   ),
-                  onTap: open,
+                  onTap: () => open(context, details),
                 ),
                 RideAction(
                   icon: Icons.auto_stories_outlined,

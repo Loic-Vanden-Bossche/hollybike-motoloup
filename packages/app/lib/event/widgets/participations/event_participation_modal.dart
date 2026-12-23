@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
+import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/participation/event_participation.dart';
 import 'package:hollybike/event/widgets/journey/step_user_journey_list/step_user_journey_list.dart';
 import 'package:hollybike/shared/utils/dates.dart';
@@ -24,51 +25,29 @@ class EventParticipationModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    EventDetailsBloc? eventDetailsBloc;
-    try {
-      eventDetailsBloc = context.read<EventDetailsBloc>();
-    } catch (_) {
-      eventDetailsBloc = null;
+    final eventDetailsBloc = context.read<EventDetailsBloc?>();
+
+    Widget journeys(EventDetails? details) {
+      final steps = details?.journeySteps ?? const [];
+      final recorded = participation.stepJourneys;
+      if (steps.length <= 1 && recorded.length <= 1) {
+        final step = recorded.singleOrNull;
+        return UserJourneyCard(
+          journey: participation.journey ?? step?.journey,
+          eventStepId: participation.journey?.stepId ?? step?.stepId,
+          user: participation.user,
+          color: scheme.secondary.withValues(alpha: 0.18),
+          isCurrentEvent: true,
+          displayContext: UserJourneyCardDisplayContext.event,
+        );
+      }
+      return StepUserJourneyList(
+        stepJourneys: recorded,
+        journeySteps: steps,
+        currentStepId: details?.currentStepId,
+        user: participation.user,
+      );
     }
-    final stepJourneyCardsWidget =
-        eventDetailsBloc == null
-            ? (participation.stepJourneys.length <= 1
-                ? UserJourneyCard(
-                  journey: participation.journey,
-                  user: participation.user,
-                  color: scheme.secondary.withValues(alpha: 0.18),
-                  isCurrentEvent: true,
-                  displayContext: UserJourneyCardDisplayContext.event,
-                )
-                : StepUserJourneyList(
-                  stepJourneys: participation.stepJourneys,
-                  journeySteps: const [],
-                  currentStepId: null,
-                  user: participation.user,
-                ))
-            : BlocBuilder<EventDetailsBloc, EventDetailsState>(
-              bloc: eventDetailsBloc,
-              builder: (context, state) {
-                final details = state.eventDetails;
-                final eventSteps = details?.journeySteps ?? const [];
-                final currentStepId = details?.currentStepId;
-                if (eventSteps.length <= 1) {
-                  return UserJourneyCard(
-                    journey: participation.journey,
-                    user: participation.user,
-                    color: scheme.secondary.withValues(alpha: 0.18),
-                    isCurrentEvent: true,
-                    displayContext: UserJourneyCardDisplayContext.event,
-                  );
-                }
-                return StepUserJourneyList(
-                  stepJourneys: participation.stepJourneys,
-                  journeySteps: eventSteps,
-                  currentStepId: currentStepId,
-                  user: participation.user,
-                );
-              },
-            );
 
     return GlassBottomModal(
       maxContentHeight: 540,
@@ -99,12 +78,13 @@ class EventParticipationModal extends StatelessWidget {
                         color: Colors.transparent,
                         child: Text(
                           participation.user.username,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.titleMedium?.copyWith(
-                            color: scheme.onPrimary,
-                            fontVariations: const [FontVariation.weight(760)],
-                          ),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: scheme.onPrimary,
+                                fontVariations: const [
+                                  FontVariation.weight(760),
+                                ],
+                              ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -161,7 +141,13 @@ class EventParticipationModal extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          stepJourneyCardsWidget,
+          if (eventDetailsBloc == null)
+            journeys(null)
+          else
+            BlocBuilder<EventDetailsBloc, EventDetailsState>(
+              bloc: eventDetailsBloc,
+              builder: (context, state) => journeys(state.eventDetails),
+            ),
           const SizedBox(height: 8),
         ],
       ),

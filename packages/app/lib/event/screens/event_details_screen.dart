@@ -37,6 +37,7 @@ import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 
 import '../../app/app_router.gr.dart';
+import '../../image/bloc/image_list_state.dart';
 import '../../image/services/image_repository.dart';
 import '../../journey/screens/ride_mode.dart';
 import '../../journey/type/ride_stage.dart';
@@ -54,6 +55,8 @@ import '../bloc/event_images_bloc/event_my_images_bloc.dart';
 import '../bloc/event_map_images/event_map_images_bloc.dart';
 import '../bloc/event_map_images/event_map_images_event.dart';
 import '../fragments/details/event_details_my_images.dart';
+import '../fragments/details/event_group_tab.dart';
+import '../widgets/details/event_summary_card.dart';
 import '../services/event/event_repository.dart';
 import '../types/event_details.dart';
 import '../widgets/details/event_details_actions_menu.dart';
@@ -553,37 +556,45 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     );
   }
 
+  EventDetails? _reportedDetails;
+  EventSummaryRequest? _summary;
+
+  void _viewMap(int stepId) {
+    if (!mounted) return;
+    setState(() {
+      _focusedMapStepId = stepId;
+      _mapFocusRequestVersion++;
+    });
+    _showTab(EventDetailsTab.map);
+  }
+
+  void _showTab(EventDetailsTab tab) {
+    _tabController.animateTo(
+      tab.index,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : null,
+    );
+  }
+
   List<Widget> _getTabs(EventDetails eventDetails) {
+    if (!identical(eventDetails, _reportedDetails)) {
+      _reportedDetails = eventDetails;
+      _summary = eventDetails.event.status == EventStatusState.finished
+          ? EventSummaryRequest(
+              () => context.read<EventRepository>().eventApi.getSummary(
+                eventDetails.event.id,
+              ),
+            )
+          : null;
+    }
     return [
       ThemedRefreshIndicator(
         onRefresh: _refreshEventDetails,
         child: EventDetailsInfos(
           eventDetails: eventDetails,
-          onGroup: () => _tabController.animateTo(
-            EventDetailsTab.group.index,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : null,
-          ),
-          onPhotos: () => _tabController.animateTo(
-            EventDetailsTab.photos.index,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : null,
-          ),
-          onViewOnMap: (stepId) {
-            if (!mounted) return;
-            setState(() {
-              _focusedMapStepId = stepId;
-              _mapFocusRequestVersion++;
-            });
-            _tabController.animateTo(
-              EventDetailsTab.map.index,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : null,
-            );
-          },
+          summary: _summary,
+          onGroup: () => _showTab(EventDetailsTab.group),
+          onPhotos: () => _showTab(EventDetailsTab.photos),
+          onViewOnMap: _viewMap,
         ),
       ),
       TickerMode(
@@ -601,7 +612,17 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
           onRequestFullscreen: _scrollMapToFullscreen,
         ),
       ),
-      EventGroupTab(details: eventDetails),
+      EventGroupTab(
+        details: eventDetails,
+        summary: _summary,
+        active: currentTab == EventDetailsTab.group,
+        onRefreshEvent: _refreshEventDetails,
+        onMap: _viewMap,
+        onPhotos: () {
+          if (_mine) setState(() => _mine = false);
+          _showTab(EventDetailsTab.photos);
+        },
+      ),
       Builder(
         builder: (context) {
           final joined = eventDetails.isParticipating;
@@ -639,13 +660,18 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                   ),
                 );
           if (joined && _mine) {
-            return EventDetailsMyImages(
-              header: header,
-              scrollController: _scrollController,
-              isParticipating: true,
-              selectionNotifier: _myImagesSelectionActive,
-              isImagesPublic: eventDetails.callerParticipation!.isImagesPublic,
-              eventId: eventDetails.event.id,
+            return BlocListener<EventMyImagesBloc, ImageListState>(
+              listenWhen: (_, state) => state is ImageListOperationSuccess,
+              listener: (_, _) => _reportedDetails = null,
+              child: EventDetailsMyImages(
+                header: header,
+                scrollController: _scrollController,
+                isParticipating: true,
+                selectionNotifier: _myImagesSelectionActive,
+                isImagesPublic:
+                    eventDetails.callerParticipation!.isImagesPublic,
+                eventId: eventDetails.event.id,
+              ),
             );
           }
           return EventDetailsImages(
@@ -703,6 +729,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   }
 
   Future<void> _refreshEventDetails() {
+    _reportedDetails = null;
     context.read<EventDetailsBloc>().add(LoadEventDetails());
 
     return context.read<EventDetailsBloc>().firstWhenNotLoading;
