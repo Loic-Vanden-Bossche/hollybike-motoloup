@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { toast } from "react-toastify";
+import defaultProfilePicture from "../../../app/assets/images/placeholder_profile_picture.jpg";
 import { useUser } from "../user/useUser";
 import { Button } from "../components/Button/Button";
 import {
@@ -18,8 +19,11 @@ export function MyProfile() {
 	return (
 		<div className="hb-stack">
 			<div className="hb-item">
-				{ user.profile_picture &&
-					<img src={user.profile_picture} className="rounded-full object-cover size-24" alt="Ma photo de profil" /> }
+				<img
+					src={user.profile_picture || defaultProfilePicture}
+					className="rounded-full object-cover size-24"
+					alt={user.profile_picture ? "Ma photo de profil" : "Photo de profil par défaut"}
+				/>
 				<form
 					className="hb-stack"
 					onSubmit={async (e) => {

@@ -4,9 +4,10 @@ tasks:
 
   build:
     command: "bun run build"
-    # rideAssets.ts bundles the same maps and roadbook editor as the app.
+    # The web app shares the default avatar, maps and roadbook editor with Flutter.
     inputs:
       - "**/*"
+      - "/packages/app/assets/images/placeholder_profile_picture.jpg"
       - "/packages/app/assets/ride_map/**/*"
       - "/packages/app/fonts/Inter-Variable.ttf"
     deps:
