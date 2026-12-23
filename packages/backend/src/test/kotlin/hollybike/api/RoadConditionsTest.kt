@@ -49,6 +49,21 @@ class RoadConditionsTest : FunSpec({
         shouldThrow<Exception> { readBulletin(("<!DOCTYPE data>" + xml).toByteArray()) }
         shouldThrow<Exception> { readBulletin(xml.replace("noRestriction", "restricted").toByteArray()) }
     }
+    test("differentiate public queues, slow traffic, animal and motorcycle surface hazards") {
+        val cases = listOf(
+            record("<abnormalTrafficType>queuingTraffic</abnormalTrafficType>", "AbnormalTraffic"),
+            record("<abnormalTrafficType>slowTraffic</abnormalTrafficType>", "AbnormalTraffic"),
+            record("<abnormalTrafficType>unspecifiedAbnormalTraffic</abnormalTrafficType>", "AbnormalTraffic"),
+            record("<nonWeatherRelatedRoadConditionType>looseChippings</nonWeatherRelatedRoadConditionType>"),
+            record("<nonWeatherRelatedRoadConditionType>dieselOnRoad</nonWeatherRelatedRoadConditionType>"),
+            record("", "AnimalPresenceObstruction"),
+            record("<trafficStatus>freeFlow</trafficStatus>"),
+            record("<trafficStatus>congested</trafficStatus><validityStatus>suspended</validityStatus>"),
+        )
+        val data = xml.replace("</situation>", cases.joinToString("") + "</situation>")
+        readBulletin(data.toByteArray()).notices.drop(3).map { it.kind } shouldBe
+            listOf("congestion", "slow", "gravel", "oil", "animals")
+    }
     test("share concurrent downloads, back off on failure and never serve stale reports") {
         var calls = 0
         val traffic = RoadConditions { if (++calls == 1) xml.toByteArray() else error("offline") }

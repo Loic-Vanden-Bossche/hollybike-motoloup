@@ -329,6 +329,33 @@ void main() {
     expect(checked.alerts.last.details, contains('90 km/h'));
   });
 
+  test(
+    'motorcycle hazards and traffic allow the existing pre-ride diversion',
+    () {
+      for (final kind in [
+        'animals',
+        'gravel',
+        'oil',
+        'slow',
+        'congestion',
+        'accident',
+      ]) {
+        final report = analyzeRoad((
+          journey(),
+          feed([notice(kind: kind)]),
+          now,
+        ));
+        final alert = report.alerts.single;
+        expect(alert.notice!.canDetour, isTrue);
+        expect(
+          Diversion.forAlert(report, alert).request['avoid'],
+          notice()['points'],
+        );
+      }
+      expect(Notice({...notice(), 'points': []}).canDetour, isFalse);
+    },
+  );
+
   testWidgets('traffic checks remain available before the forecast window', (
     tester,
   ) async {

@@ -353,6 +353,7 @@ export async function variant(
 		"closed",
 		"blocked",
 		"obstacle",
+		"animals",
 	].includes(n.kind));
 	if (nearby(points, checks, from, to, 201).length) {
 		return;

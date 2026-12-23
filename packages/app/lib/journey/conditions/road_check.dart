@@ -23,12 +23,32 @@ class Notice {
 
   bool active(int time) => time >= start && (end == null || time <= end!);
   bool get blocking => const {'winter', 'closed', 'blocked'}.contains(kind);
+  bool get canDetour =>
+      points.isNotEmpty &&
+      points.length <= 8 &&
+      (blocking ||
+          const {
+            'works',
+            'obstacle',
+            'accident',
+            'animals',
+            'oil',
+            'gravel',
+            'congestion',
+            'slow',
+          }.contains(kind));
+
   String get label => switch (kind) {
     'winter' => 'Fermeture hivernale',
     'closed' => 'Route barrée',
     'blocked' => 'Route impraticable',
     'works' => 'Travaux',
     'lanes' => 'Circulation réduite',
+    'congestion' => 'Bouchon signalé',
+    'slow' => 'Trafic ralenti',
+    'gravel' => 'Gravillons',
+    'oil' => 'Hydrocarbures sur la chaussée',
+    'animals' => 'Animaux sur la chaussée',
     'ice' => 'Verglas signalé',
     'snow' => 'Neige sur la chaussée',
     'surface' => 'Chaussée dégradée ou glissante',
@@ -147,9 +167,11 @@ bool fresh(int published, int now) =>
 
 Future<RoadReport> inspectRoad(
   Data plan,
-  RouteWeather weather,
-  Future<Data?> Function() bulletin,
-) async {
+  RouteWeather? weather,
+  Future<Data?> Function() bulletin, {
+  int? now,
+  bool moving = false,
+}) async {
   Future<Data?> traffic() async {
     try {
       return await bulletin();
@@ -160,19 +182,23 @@ Future<RoadReport> inspectRoad(
 
   final data = traffic();
   try {
-    await weather.forecast(plan);
+    await weather?.forecast(plan);
   } catch (_) {
     // A distant departure, missing hour or outage must not hide road works.
   }
-  return compute(analyzeRoad, (
+  return compute(_analyzeRoad, (
     plan,
     await data,
-    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    now ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    moving,
   ));
 }
 
-RoadReport analyzeRoad((Data, Data?, int) input) {
-  final (plan, feed, now) = input;
+RoadReport analyzeRoad((Data, Data?, int) input) =>
+    _analyzeRoad((input.$1, input.$2, input.$3, false));
+
+RoadReport _analyzeRoad((Data, Data?, int, bool) input) {
+  final (plan, feed, now, moving) = input;
   final stages = <RoadStage>[];
   final alerts = <RoadAlert>[];
   final stops = (plan['stops'] as List).cast<Data>();
@@ -198,28 +224,31 @@ RoadReport analyzeRoad((Data, Data?, int) input) {
       final matches = [
         for (final point in notice.points)
           for (final at in stage.passes(point))
-            if (notice.active(stage.passage(at))) at,
+            if (moving || notice.active(stage.passage(at))) at,
       ];
       if (matches.isEmpty) continue;
-      final at = matches.reduce(math.min);
-      alerts.add(
-        RoadAlert(
-          index,
-          at,
-          stage.passage(at),
-          notice.label,
-          notice.place,
-          notice.details,
-          notice.updated,
-          notice,
-        ),
-      );
+      // Guidance must recheck each pass against the rider's changing ETA.
+      for (final at in moving ? matches : [matches.reduce(math.min)]) {
+        alerts.add(
+          RoadAlert(
+            index,
+            at,
+            stage.passage(at),
+            notice.label,
+            notice.place,
+            notice.details,
+            notice.updated,
+            notice,
+          ),
+        );
+      }
     }
     RoadAlert? previous;
     for (final stop in stage.stops) {
       final time = stage.start + (stop['seconds'] as int);
-      final (complete, alert) = _weather(stop, time);
-      if (complete) forecasts++;
+      final forecast = roadForecast(stop, time);
+      if (forecast?.complete == true) forecasts++;
+      final alert = forecast?.alert;
       // A stronger gust later on the same road is a separate forecast.
       if (alert != null &&
           (previous == null ||
@@ -231,27 +260,46 @@ RoadReport analyzeRoad((Data, Data?, int) input) {
       previous = alert;
     }
   }
-  alerts.sort((a, b) => a.passage.compareTo(b.passage));
+  alerts.sort(
+    (a, b) => moving ? a.at.compareTo(b.at) : a.passage.compareTo(b.passage),
+  );
   return RoadReport(plan, stages, alerts, published, forecasts);
+}
+
+class RoadForecast {
+  final double? temperature, gust, rain;
+  final int? code;
+  final RoadAlert? alert;
+
+  const RoadForecast(
+    this.temperature,
+    this.gust,
+    this.rain,
+    this.code,
+    this.alert,
+  );
+
+  bool get complete =>
+      temperature != null && gust != null && rain != null && code != null;
 }
 
 // Open-Meteo's gust and precipitation values cover the preceding hour.
 // Match UTC timestamps, never a local array index across a change of time.
-(bool, RoadAlert?) _weather(Data stop, int time) {
+RoadForecast? roadForecast(Data stop, int time) {
   final hours = stop['hours'];
-  if (hours is! Map || hours['time'] is! List) return (false, null);
+  if (hours is! Map || hours['time'] is! List) return null;
   final hour = ((time + 3599) ~/ 3600) * 3600;
   final i = (hours['time'] as List).indexOf(hour);
-  if (i < 0) return (false, null);
-  num? value(String name) {
+  if (i < 0) return null;
+  double? value(String name) {
     final values = hours[name];
     final v = values is List ? values.elementAtOrNull(i) : null;
-    return v is num && v.isFinite ? v : null;
+    return v is num && v.isFinite ? v.toDouble() : null;
   }
 
   final temp = value('temperature_2m'), gust = value('wind_gusts_10m');
   final rain = value('precipitation'), code = value('weather_code')?.toInt();
-  final complete = temp != null && gust != null && rain != null && code != null;
+  if (temp == null && gust == null && rain == null && code == null) return null;
   final risks = [
     if (const {56, 57, 66, 67}.contains(code))
       'Pluie verglaçante'
@@ -267,15 +315,18 @@ RoadReport analyzeRoad((Data, Data?, int) input) {
     else if (code == 45 || code == 48)
       'Brouillard',
   ];
-  if (risks.isEmpty) return (complete, null);
+  if (risks.isEmpty) return RoadForecast(temp, gust, rain, code, null);
   final detail = [
     if (temp != null) '${temp.toStringAsFixed(1).replaceFirst('.', ',')} °C',
     if (gust != null) 'Rafales à ${gust.round()} km/h',
     if (rain != null && rain > 0)
       '${rain.toStringAsFixed(1).replaceFirst('.', ',')} mm en 1 h',
   ].join(' · ');
-  return (
-    complete,
+  return RoadForecast(
+    temp,
+    gust,
+    rain,
+    code,
     RoadAlert(
       stop['stage'],
       (stop['at'] as num).toDouble(),

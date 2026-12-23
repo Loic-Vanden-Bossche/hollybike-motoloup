@@ -127,11 +127,7 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
                           busy: _busy == alert,
                           error: _failed == alert ? _error : null,
                           onDetour:
-                              _busy == null &&
-                                  alert.notice != null &&
-                                  (alert.blocking ||
-                                      alert.notice!.kind == 'works' ||
-                                      alert.notice!.kind == 'obstacle')
+                              _busy == null && alert.notice?.canDetour == true
                               ? () => _calculate(report, alert)
                               : null,
                         ),

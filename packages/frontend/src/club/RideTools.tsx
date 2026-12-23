@@ -47,6 +47,11 @@ const types: Record<string, string> = {
 	ice: "Verglas",
 	snow: "Neige",
 	surface: "Chaussée",
+	gravel: "Gravillons",
+	oil: "Hydrocarbures sur la chaussée",
+	animals: "Animaux sur la chaussée",
+	congestion: "Bouchon signalé",
+	slow: "Trafic ralenti",
 	accident: "Accident",
 	obstacle: "Obstacle",
 };
@@ -208,11 +213,17 @@ function Conditions({
 						Depuis le { dateLabel(n.start * 1000) }
 						{ n.end ? ` · Fin prévue le ${dateLabel(n.end * 1000)}` : "" }
 					</small>
-					{ [
+					{ n.points.length > 0 && n.points.length <= 8 && [
 						"closed",
 						"winter",
 						"works",
 						"obstacle",
+						"animals",
+						"gravel",
+						"oil",
+						"congestion",
+						"slow",
+						"accident",
 						"blocked",
 					].includes(n.kind) &&
 						<Alternative line={line} file={file} notice={n} all={data.notices} from={from} to={to} /> }

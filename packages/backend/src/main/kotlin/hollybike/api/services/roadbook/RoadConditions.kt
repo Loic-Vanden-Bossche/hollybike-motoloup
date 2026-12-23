@@ -109,6 +109,7 @@ private fun Element.toNotice(published: Long): RoadNotice? {
     val management = text("roadOrCarriagewayOrLaneManagementType")
     val type = getAttributeNS(XMLConstants.W3C_XML_SCHEMA_INSTANCE_NS_URI, "type").substringAfter(':')
     val surface = text("weatherRelatedRoadConditionType").ifBlank { text("nonWeatherRelatedRoadConditionType") }
+    val traffic = text("abnormalTrafficType")
     val kind = when {
         management == "closedPermanentlyForTheWinter" -> "winter"
         management in setOf("roadClosed", "carriagewayClosures", "roadBlocked", "bridgeClosed", "tunnelClosed") -> "closed"
@@ -117,9 +118,14 @@ private fun Element.toNotice(published: Long): RoadNotice? {
         management in setOf("laneClosures", "singleAlternateLineTraffic", "contraflow", "narrowLanes") -> "lanes"
         surface in setOf("blackIce", "ice", "iceBuildUp", "icyPatches", "freezingRain") -> "ice"
         surface.contains("snow", true) -> "snow"
+        surface == "looseChippings" -> "gravel"
+        surface == "oilOnRoad" || surface == "dieselOnRoad" -> "oil"
         surface.isNotEmpty() -> "surface"
         type == "Accident" -> "accident"
+        type == "AnimalPresenceObstruction" -> "animals"
         type.endsWith("Obstruction") -> "obstacle"
+        traffic == "stationaryTraffic" || traffic == "queuingTraffic" || text("trafficStatus") == "congested" -> "congestion"
+        traffic == "slowTraffic" || traffic == "heavyTraffic" -> "slow"
         else -> return null
     }
     fun names(key: String) = nodes("name").filter { it.text("tpegOtherPointDescriptorType") == key }
