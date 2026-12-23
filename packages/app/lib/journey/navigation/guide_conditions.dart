@@ -122,7 +122,7 @@ const _spacing = 5000.0;
 
 /// One bounded snapshot, tied to the exact route or temporary return leg.
 /// Public timestamps use the same epoch milliseconds as GuideSession.
-class GuideConditions {
+class _Snapshot {
   final GuideRoute _route;
   final double _from;
   final int loadedAt;
@@ -131,7 +131,7 @@ class GuideConditions {
   final List<Data> _stops;
   final List<RoadAlert> _traffic;
 
-  GuideConditions._(
+  _Snapshot(
     this._route,
     this._from,
     this.loadedAt,
@@ -155,8 +155,6 @@ class GuideConditions {
           report?.published == null ||
           weatherEnabled && report!.forecasts < report.samples;
 
-  bool get trafficAvailable => _published != null;
-
   bool _recent(int now) => now >= loadedAt && now - loadedAt < 600000;
 
   bool trafficAt(int now) =>
@@ -167,12 +165,60 @@ class GuideConditions {
       _recent(now) &&
       session.at >= _from - 150 &&
       session.at <= _from + _horizon;
+}
+
+/// A lost connection to one provider must not clear a still valid warning
+/// from that provider. Keep the original time, route and coverage of each
+/// source. A valid bulletin with no local hazards replaces the previous one.
+class GuideConditions {
+  final _Snapshot _latest, _road, _forecast;
+
+  GuideConditions._(this._latest, {_Snapshot? road, _Snapshot? forecast})
+    : _road = road ?? _latest,
+      _forecast = forecast ?? _latest;
+
+  GuideConditions retaining(
+    GuideConditions? previous,
+    GuideSession session,
+    int now,
+  ) {
+    if (previous == null || !isCurrent(session, now)) return this;
+    final keepRoad = !trafficAvailable && previous.trafficAt(now, session);
+    final keepForecast =
+        weatherEnabled &&
+        !weatherAvailable &&
+        previous.weatherAvailable &&
+        previous._forecast.isCurrent(session, now);
+    if (!keepRoad && !keepForecast) return this;
+    return GuideConditions._(
+      _latest,
+      road: keepRoad ? previous._road : null,
+      forecast: keepForecast ? previous._forecast : null,
+    );
+  }
+
+  int get loadedAt => _latest.loadedAt;
+  int get trafficLoadedAt => _road.loadedAt;
+  bool get partial => _latest.partial;
+  bool get trafficAvailable => _road._published != null;
+  bool get weatherEnabled => _latest.weatherEnabled;
+  bool get weatherAvailable => _forecast.weatherAvailable;
+
+  bool trafficAt(int now, [GuideSession? session]) =>
+      _road.trafficAt(now) &&
+      (session == null || _road.isCurrent(session, now));
+
+  bool isCurrent(GuideSession session, int now) =>
+      _latest.isCurrent(session, now);
+
+  static bool needsNewSection(double from, double at) =>
+      at < from - 150 || at >= from + _spacing;
 
   bool refreshDue(GuideSession session, int now) =>
       !isCurrent(session, now) ||
       now - loadedAt >= (partial ? 60000 : 300000) ||
-      session.at - _from >= _spacing ||
-      trafficAvailable && !trafficAt(now);
+      needsNewSection(_latest._from, session.at) ||
+      trafficAvailable && !trafficAt(now, session);
 
   bool _onRoute(GuideSession session, int now) =>
       isCurrent(session, now) &&
@@ -183,10 +229,12 @@ class GuideConditions {
       (session.fix == null || session.fresh(now));
 
   GuideWeather? weatherAt(GuideSession session, int now) {
-    if (!weatherEnabled || _stops.isEmpty || !_onRoute(session, now)) {
+    if (!weatherAvailable ||
+        !_forecast.isCurrent(session, now) ||
+        !_onRoute(session, now)) {
       return null;
     }
-    final nearest = _stops.reduce(
+    final nearest = _forecast._stops.reduce(
       (a, b) =>
           ((a['at'] as double) - session.at).abs() <=
               ((b['at'] as double) - session.at).abs()
@@ -203,19 +251,20 @@ class GuideConditions {
     bool includeWeather = true,
   }) {
     if (!_onRoute(session, now)) return const [];
+    final route = session.current;
     final from = session.at;
     final alerts = <GuideHazard>[];
     final seen = <String>{};
-    int passage(double at) => now + guideSeconds(_route, from, at) * 1000;
+    int passage(double at) => now + guideSeconds(route, from, at) * 1000;
     void add(String id, RoadAlert alert, double at, int time) {
       if (seen.add(id)) {
-        alerts.add(GuideHazard._(id, alert, _route.point(at), at - from, time));
+        alerts.add(GuideHazard._(id, alert, route.point(at), at - from, time));
       }
     }
 
-    if (trafficAt(now)) {
-      for (final alert in _traffic) {
-        if (alert.at < from || alert.at > _from + _horizon) continue;
+    if (trafficAt(now, session)) {
+      for (final alert in _road._traffic) {
+        if (alert.at < from || alert.at > _road._from + _horizon) continue;
         final notice = alert.notice!;
         final time = passage(alert.at);
         if (!notice.active(time ~/ 1000)) continue;
@@ -229,7 +278,9 @@ class GuideConditions {
       }
     }
 
-    if (weatherEnabled && includeWeather) {
+    if (includeWeather &&
+        weatherAvailable &&
+        _forecast.isCurrent(session, now)) {
       void weather(RoadAlert? alert, double at, int time) {
         if (alert != null) {
           add('weather:${alert.date}:${alert.title}', alert, at, time);
@@ -237,7 +288,7 @@ class GuideConditions {
       }
 
       weather(weatherAt(session, now)?.alert, from, now);
-      for (final stop in _stops) {
+      for (final stop in _forecast._stops) {
         final at = stop['at'] as double;
         if (at <= from) continue;
         final time = passage(at);
@@ -280,11 +331,7 @@ class GuideConditionsService implements GuideConditionsSource {
       }
     }
     return GuideConditions._(
-      route,
-      from,
-      now,
-      weather,
-      _closed ? null : report,
+      _Snapshot(route, from, now, weather, _closed ? null : report),
     );
   }
 

@@ -1,13 +1,18 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/journey/conditions/road_check.dart';
 import 'package:hollybike/journey/navigation/guide_conditions.dart';
+import 'package:hollybike/journey/navigation/guide_fuel.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
+import 'package:hollybike/journey/navigation/guide_scene.dart';
 import 'package:hollybike/journey/navigation/guide_session.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'crew_watch_test.dart' as club;
 
 final hour = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 3600000 * 3600;
 final now = (hour + 1800) * 1000;
@@ -287,5 +292,199 @@ void main() {
       expect(data.ahead(session, now), hasLength(age == 0 ? 1 : 0));
       expect(data.refreshDue(session, now), isFalse);
     }
+  });
+
+  test(
+    'failed refresh keeps each source only within its own original lifetime',
+    () async {
+      final session = GuideSession(route());
+      final first = GuideConditionsService(
+        TestBulletin([notice('oil', 1200)], age: 3500),
+        client: MockClient((r) async => weatherResponse(r)),
+      );
+      final outage = GuideConditionsService(
+        TestBulletin(null),
+        client: MockClient((r) async => http.Response('', 503)),
+      );
+      addTearDown(first.close);
+      addTearDown(outage.close);
+      final original = await first.load(session, now, weather: true);
+      final later = now + 60000;
+      final failed = await outage.load(session, later, weather: true);
+      final kept = failed.retaining(original, session, later);
+      expect(kept.partial, isTrue);
+      expect(kept.trafficLoadedAt, now);
+      expect(kept.refreshDue(session, later), isFalse);
+      expect(kept.ahead(session, later).first.shortTitle, 'Hydrocarbures');
+      final retry = later + 60000;
+      expect(kept.refreshDue(session, retry), isTrue);
+      expect(kept.trafficAt(retry), isFalse);
+      expect(kept.ahead(session, retry).every((a) => a.weather), isTrue);
+      final failedAgain = await outage.load(session, retry, weather: true);
+      final again = failedAgain.retaining(kept, session, retry);
+      expect(again.weatherAt(session, retry)?.temperature, 13.7);
+      expect(again.weatherAt(session, now + 600000), isNull);
+      expect(again.ahead(session, now + 600000), isEmpty);
+      session.connector = route();
+      final changed = await outage.load(session, later, weather: true);
+      final newLeg = changed.retaining(original, session, later);
+      expect(newLeg.weatherAvailable, isFalse);
+      expect(newLeg.trafficAvailable, isFalse);
+    },
+  );
+
+  test('a fresh bulletin clears resolved hazards and weather opt-out removes cached forecasts', () async {
+    final session = GuideSession(route());
+    final bulletin = TestBulletin([notice('gravel', 500)]);
+    var outage = false;
+    final service = GuideConditionsService(
+      bulletin,
+      client: MockClient(
+        (r) async => outage ? http.Response('', 503) : weatherResponse(r),
+      ),
+    );
+    addTearDown(service.close);
+    final original = await service.load(session, now, weather: true);
+    expect(original.ahead(session, now).first.shortTitle, 'Gravillons');
+    bulletin.notices!.first = notice('works', 40000);
+    outage = true;
+    final later = now + 60000;
+    final update = await service.load(session, later, weather: true);
+    final fresh = update.retaining(original, session, later);
+    expect(fresh.trafficLoadedAt, later);
+    expect(fresh.trafficAt(later), isTrue);
+    expect(fresh.weatherAt(session, later)?.temperature, 13.7);
+    expect(fresh.ahead(session, later).where((h) => !h.weather), isEmpty);
+    final disabled = await service.load(session, later, weather: false);
+    final off = disabled.retaining(fresh, session, later);
+    expect(off.weatherAvailable, isFalse);
+    expect(off.weatherAt(session, later), isNull);
+    expect(off.ahead(session, later), isEmpty);
+  });
+
+  test(
+    'warns again on a return pass, not on duplicates or the end of one section',
+    () async {
+      final path = route(loop: true);
+      GuideSession riding(double at, int time, double heading) =>
+          GuideSession(path)
+            ..accept(GuideFix(point(at), time, 3, 15, heading), time);
+      final session = riding(8200, now, 0);
+      final zone = {
+        ...notice('gravel', 9000),
+        'points': [point(9000).coordinates, point(9750).coordinates],
+      };
+      final service = GuideConditionsService(TestBulletin([zone, zone]));
+      addTearDown(service.close);
+      final data = await service.load(session, now, weather: false);
+      final voice = GuideAnnouncements();
+      String? announce(GuideSession session, int time) {
+        final frame = GuideScene.read(session, time, conditions: data);
+        expect(frame.hazards, hasLength(1));
+        return voice.next(session, frame, time);
+      }
+
+      expect(announce(session, now), contains('Gravillons'));
+      expect(announce(riding(8500, now + 20000, 0), now + 20000), isNull);
+      expect(announce(riding(9250, now + 70000, 0), now + 70000), isNull);
+      final returning = now + 150000;
+      expect(
+        announce(riding(9500, returning, 180), returning),
+        contains('Gravillons'),
+      );
+    },
+  );
+
+  test('an approaching station stays visible despite a distant advisory and reserve reminder', () async {
+    final session = GuideSession(
+      route(
+        stops: [
+          {'kind': 'fuel', 'meters': 500, 'name': 'Station du port'},
+        ],
+      ),
+    )..accept(GuideFix(point(0), now, 3, 10, 0), now);
+    final fuel = GuideFuel.read(
+      {
+        'bike': {'tank': 18, 'reserve': 20},
+        'reading': {'key': 'step:5', 'time': now, 'limit': 26000},
+        'consumption': 5,
+      },
+      'step:5',
+      now,
+    );
+    final service = GuideConditionsService(
+      TestBulletin([notice('works', 1800)]),
+    );
+    addTearDown(service.close);
+    final data = await service.load(session, now, weather: false);
+    final frame = GuideScene.read(session, now, conditions: data, fuel: fuel);
+    expect(frame.alerts.map((a) => a.title), [
+      'Station prévue',
+      'Travaux',
+      'Réserve en approche',
+    ]);
+    expect(
+      GuideAnnouncements().next(session, frame, now),
+      contains('Station prévue'),
+    );
+    session.connector = route();
+    final link = GuideScene.read(session, now, conditions: data, fuel: fuel);
+    expect(link.stop, isNull);
+    expect(link.range, isNull);
+    expect(link.alerts, isEmpty);
+  });
+
+  test('a large group keeps help pins, drops withdrawn GPS and clears ended signals', () {
+    final crew = club.watch()
+      ..connection(true)
+      ..update(
+        RideGroup.fromJson({
+          'self': 1,
+          'now': club.time(10),
+          'phase': 'Now',
+          'start': club.start,
+          'members': [
+            for (int id = 1; id <= 28; id++)
+              {
+                'id': id,
+                'name': id == 28 ? 'E\u0301milie Martin' : 'Pilote $id',
+                'pace': 'main',
+                'duty': 'rider',
+                'attendance': 'here',
+                'organizer': false,
+                if (id == 28) ...{
+                  'signal': 'mechanical',
+                  'reported': club.time(9),
+                },
+              },
+          ],
+        }),
+      );
+    for (var id = 2; id <= 28; id++) {
+      crew.receive(club.fix(id, 10, north: id * 20.0));
+    }
+    final session = GuideSession(
+      GuideRoute.read({
+        'points': [
+          [6, 45, 0],
+          [6, 45.2, 22240],
+        ],
+      }),
+    )..accept(GuideFix(const Location(6, 45), now, 3, 14, 0), now);
+    GuideScene frame() => GuideScene.read(session, now, crew: crew);
+    final busy = frame();
+    expect(busy.riders, hasLength(27));
+    expect(busy.pins, hasLength(24));
+    expect(busy.pins.first.kind, 'help');
+    expect(busy.pins.first.mapLabel, 'E\u0301M');
+    crew.withdraw(28);
+    expect(frame().pins.any((p) => p.kind == 'help'), isFalse);
+    expect(frame().alerts.single.title, 'Problème mécanique');
+    crew.connection(false);
+    expect(frame().pins, isEmpty);
+    expect(frame().signals, hasLength(1));
+    crew.update(club.group(11, live: false));
+    expect(frame().signals, isEmpty);
+    expect(frame().alerts, isEmpty);
   });
 }

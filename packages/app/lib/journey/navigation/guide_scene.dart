@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:hollybike/event/group/crew_tracker.dart';
 import 'package:hollybike/event/group/crew_watch.dart';
 import 'package:hollybike/event/group/ride_group.dart';
-import 'package:material_ui/material_ui.dart' show Icons, IconData;
+import 'package:material_ui/material_ui.dart'
+    show Icons, IconData, StringCharacters;
 
 import 'guide_conditions.dart';
 import 'guide_fuel.dart';
@@ -30,6 +31,7 @@ class GuideAlert {
   final bool urgent;
   final double? distance;
   final String? speech;
+  final ({double at, Location point})? roadPass;
   const GuideAlert(
     this.id,
     this.title,
@@ -38,6 +40,7 @@ class GuideAlert {
     this.urgent = false,
     this.distance,
     this.speech,
+    this.roadPass,
   });
 }
 
@@ -46,7 +49,7 @@ String _initials(String name) => name
     .split(RegExp(r'\s+'))
     .where((word) => word.isNotEmpty)
     .take(2)
-    .map((word) => String.fromCharCode(word.runes.first))
+    .map((word) => word.characters.first)
     .join()
     .toUpperCase();
 
@@ -174,6 +177,9 @@ class GuideScene {
           urgent: urgent,
           distance: h.distance,
           speech: h.distance <= (h.blocking ? 3000 : 1200) ? h.title : null,
+          roadPass: h.weather
+              ? null
+              : (at: session.at + h.distance, point: h.point),
         ),
       );
       if (pins.length < 6 && h.distance >= 30) {
@@ -226,14 +232,13 @@ class GuideScene {
     alerts.addAll(road.where((a) => a.distance! <= 1200));
     if (reserve != null && reserve.urgent) alerts.add(reserve);
     alerts.addAll(localWeather);
-    alerts.addAll(road.where((a) => a.distance! > 1200));
-    if (reserve != null && !reserve.urgent) alerts.add(reserve);
 
     final route = session.original;
     final at = session.connector == null ? session.at : session.returnAt;
     final stop = onRoute && session.connector == null
         ? session.upcomingStops.firstOrNull
         : null;
+    GuideAlert? landmark;
     if (stop != null) {
       final distance = stop.at - session.at;
       final station = stop.kind == 'fuel';
@@ -242,18 +247,21 @@ class GuideScene {
           : stop.pause > 0
           ? 'Pause · ${stop.pause} min'
           : 'Étape';
-      alerts.add(
-        GuideAlert(
-          'stop-${stop.at}',
-          label,
-          stop.label,
-          station ? Icons.local_gas_station_rounded : Icons.local_cafe_rounded,
-          distance: distance,
-          speech: distance <= 600 ? label : null,
-        ),
+      landmark = GuideAlert(
+        'stop-${stop.at}',
+        label,
+        stop.label,
+        station ? Icons.local_gas_station_rounded : Icons.local_cafe_rounded,
+        distance: distance,
+        speech: distance <= 600 ? label : null,
       );
       pins.add(GuidePin(point: route.point(stop.at), label: '', kind: 'stop'));
     }
+    // A distant advisory should not mask an imminent planned stop.
+    if (landmark != null && landmark.distance! <= 600) alerts.add(landmark);
+    alerts.addAll(road.where((a) => a.distance! > 1200));
+    if (reserve != null && !reserve.urgent) alerts.add(reserve);
+    if (landmark != null && landmark.distance! > 600) alerts.add(landmark);
     int? eta;
     if (onRoute) {
       final seconds =
@@ -270,9 +278,13 @@ class GuideScene {
 
     if (valid) {
       final here = session.fix!.point;
-      riders.sort(
-        (a, b) => here.distance(a.point).compareTo(here.distance(b.point)),
-      );
+      // Prioritize help before applying the map's bounded pin budget.
+      riders.sort((a, b) {
+        final aHelp = help.contains(a.member.id),
+            bHelp = help.contains(b.member.id);
+        if (aHelp != bHelp) return aHelp ? -1 : 1;
+        return here.distance(a.point).compareTo(here.distance(b.point));
+      });
       for (final rider in riders.take(24)) {
         final m = rider.member;
         pins.add(
@@ -295,8 +307,8 @@ class GuideScene {
       weather: weatherEnabled && onRoute
           ? current?.weatherAt(session, now)
           : null,
-      trafficAvailable: onRoute && current?.trafficAt(now) == true,
-      loadedAt: current?.loadedAt,
+      trafficAvailable: onRoute && current?.trafficAt(now, session) == true,
+      loadedAt: current?.trafficLoadedAt,
       weatherEnabled: weatherEnabled,
       loading: loading,
       stop: stop,
@@ -310,12 +322,18 @@ class GuideScene {
 /// Speech uses QUEUE_FLUSH on Android. Never interrupt a turn with secondary
 /// information, or repeat the same notice at every GPS sample.
 class GuideAnnouncements {
-  final _spoken = <String, int>{};
+  final _spoken =
+      <String, ({int expiry, ({double at, Location point})? pass})>{};
   int _quietUntil = 0;
 
-  String? next(GuideSession session, GuideScene scene, int now) {
+  String? next(
+    GuideSession session,
+    GuideScene scene,
+    int now, {
+    bool repeatTurn = false,
+  }) {
     if (!session.fresh(now)) return null;
-    final maneuver = session.announcement();
+    final maneuver = session.announcement(repeatTurn: repeatTurn);
     if (maneuver != null) {
       _quietUntil = now + 6500;
       return maneuver;
@@ -330,14 +348,23 @@ class GuideAnnouncements {
     if (session.until <= math.max(80, speed.isFinite ? speed * 7 : 0)) {
       return null;
     }
-    _spoken.removeWhere((_, expiry) => expiry <= now);
-    final alert = scene.alerts
-        .where((a) => a.speech != null && !_spoken.containsKey(a.id))
-        .firstOrNull;
+    _spoken.removeWhere((_, notice) => notice.expiry <= now);
+    final alert = scene.alerts.where((a) {
+      if (a.speech == null) return false;
+      final previous = _spoken[a.id];
+      if (previous == null) return true;
+      // As in RoadStage.passes, distinguish a new pass over the same
+      // hazard from GPS jitter and the other end of a long work zone.
+      final last = previous.pass, next = a.roadPass;
+      return last != null &&
+          next != null &&
+          next.at - last.at > 500 &&
+          next.point.distance(last.point) <= 150;
+    }).firstOrNull;
     if (alert == null) {
       return null;
     }
-    _spoken[alert.id] = now + 15 * 60000;
+    _spoken[alert.id] = (expiry: now + 15 * 60000, pass: alert.roadPass);
     _quietUntil = now + 8000;
     final distance = alert.distance;
     if (distance == null || distance < 50) return alert.speech;
