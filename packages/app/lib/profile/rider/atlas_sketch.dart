@@ -335,6 +335,60 @@ class _Land extends CustomPainter {
   final bool day;
   _Land(this.view, this.day);
 
+  void _paintRegions(Canvas canvas, Paint land, Paint highlight, Color ink) {
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+    // Keep relief on the cached cover. Explorer lights the terrain from
+    // the north-west, with a warm highlight by day and a cool one at night.
+    final shades = day
+        ? const [0xffb0d7c6, 0xffbfdcbb, 0xffd5e7cc, 0xffa4d6ce]
+        : const [0xff10403f, 0xff1b4550, 0xff1c344b, 0xff162f40];
+    final sun = day ? const Color(0xfffff9da) : const Color(0xff83c7af);
+    final shadow = day ? const Color(0xff355961) : const Color(0xff020d1b);
+    final tint = Paint();
+    for (final e in view.regions.entries) {
+      final visited = view.visited.contains(e.key);
+      if (!view.preview || visited) {
+        canvas.drawPath(e.value, visited ? highlight : land);
+        continue;
+      }
+      final index = e.key.isEmpty ? 0 : e.key.codeUnitAt(0) % shades.length;
+      final color = Color(shades[index]);
+      tint.shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color.lerp(color, sun, .22)!, Color.lerp(color, shadow, .24)!],
+      ).createShader(e.value.getBounds());
+      canvas.drawPath(e.value, tint);
+    }
+    void strokeBorders() {
+      for (final area in view.regions.values) {
+        canvas.drawPath(area, pen);
+      }
+    }
+
+    if (view.preview) {
+      // Frame the centre line with two one-pixel rims on the cached image.
+      pen.strokeWidth = 0;
+      pen.color = (day ? const Color(0xfffafffb) : shadow).withValues(
+        alpha: .8,
+      );
+      for (final shift in [-.7, .7]) {
+        canvas.save();
+        canvas.translate(shift, shift);
+        strokeBorders();
+        canvas.restore();
+      }
+      pen.color = ink.withValues(alpha: .6);
+    } else {
+      pen
+        ..strokeWidth = .7
+        ..color = ink.withValues(alpha: .25);
+    }
+    strokeBorders();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
@@ -355,11 +409,6 @@ class _Land extends CustomPainter {
       rect,
       view.regions.isEmpty ? land : (Paint()..color = water),
     );
-    final border = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = .7
-      ..color = ink.withValues(alpha: .25);
     final highlight = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
@@ -368,12 +417,7 @@ class _Land extends CustomPainter {
             ? const [Color(0xffc7e4c4), Color(0xff76bfae)]
             : const [Color(0xff234957), Color(0xff12605a)],
       ).createShader(rect);
-    for (final e in view.regions.entries) {
-      canvas.drawPath(e.value, view.visited.contains(e.key) ? highlight : land);
-    }
-    for (final area in view.regions.values) {
-      canvas.drawPath(area, border);
-    }
+    _paintRegions(canvas, land, highlight, ink);
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
