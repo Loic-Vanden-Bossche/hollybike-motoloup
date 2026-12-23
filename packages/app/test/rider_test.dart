@@ -209,6 +209,11 @@ void main() {
     expect(result.uncharted, 1);
     expect(result.countries, containsAll(['Suisse', 'Italie']));
     expect(result.traces[56]!.length, 2);
+    final selected = result.only([56]);
+    expect(selected.regionBounds, same(result.regionBounds));
+    const geneva = Offset(6.141, 46.204);
+    expect(selected.regionBounds['Suisse']!.contains(geneva), isTrue);
+    expect(selected.regionBounds['Isère']!.contains(geneva), isFalse);
   });
 
   Future<GlobalKey> render(
@@ -292,6 +297,80 @@ void main() {
   );
 
   final nativeSketch = TargetPlatformVariant.only(TargetPlatform.linux);
+  testWidgets('Le carnet garde la même carte après un long défilement', (
+    t,
+  ) async {
+    final data = _data();
+    for (var i = 1; i <= 30; i++) {
+      (data['records'] as List).add({
+        'id': -i,
+        'title': 'Balade privée $i',
+        'meters': 12000,
+        'date': DateTime(2025, 6, i).millisecondsSinceEpoch,
+      });
+    }
+    await render(t, _Fake(data));
+    final sketch = find.byType(AtlasSketch);
+    final cover = find.descendant(of: sketch, matching: find.byType(RawImage));
+    final image = t.widget<RawImage>(cover).image!;
+    final position = Scrollable.of(t.element(sketch)).position;
+    position.jumpTo(1600);
+    await t.pumpAndSettle();
+    expect(sketch.hitTestable(), findsNothing);
+    position.jumpTo(0);
+    await t.pumpAndSettle();
+    expect(t.widget<RawImage>(cover).image, same(image));
+    await t.tap(find.text('Club'));
+    await t.pumpAndSettle();
+    expect(t.widget<RawImage>(cover).image, isNot(same(image)));
+    await t.tap(find.text('Explorer'));
+    await t.pumpAndSettle();
+    expect(t.widget<AtlasSketch>(sketch).preview, isFalse);
+    expect(cover, findsNothing);
+  }, variant: nativeSketch);
+
+  testWidgets('La vignette suit la taille, le thème et le tracé actif', (
+    t,
+  ) async {
+    Future<RawImage> cover(
+      double width,
+      bool day,
+      int id, {
+      bool all = false,
+    }) async {
+      await t.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(devicePixelRatio: 3),
+          child: Theme(
+            data: day ? HollyTheme.light : HollyTheme.dark,
+            child: Center(
+              child: SizedBox(
+                width: width,
+                height: 230,
+                child: AtlasSketch(
+                  atlas: all ? atlas : atlas.only([1, 2]),
+                  recording: id,
+                  preview: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return t.widget<RawImage>(find.byType(RawImage));
+    }
+
+    final original = (await cover(320, true, 1)).image!;
+    expect(original.width, 640);
+    expect((await cover(320, true, 1)).image, same(original));
+    expect((await cover(320, true, 1, all: true)).image, isNot(same(original)));
+    final filtered = (await cover(320, true, 1)).image!;
+    final night = (await cover(320, false, 1)).image!;
+    expect(night, isNot(same(filtered)));
+    expect((await cover(320, false, 2)).image, isNot(same(night)));
+    expect((await cover(500, false, 2)).image!.width, 1000);
+  });
+
   testWidgets(
     'Explorer une carte, chercher une moto par lieu puis parcourir les tracés',
     (t) async {

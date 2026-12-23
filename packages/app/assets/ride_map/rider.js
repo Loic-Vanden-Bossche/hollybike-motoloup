@@ -85,18 +85,30 @@ function openRides(day, reduced, selected = null, passes = []) {
     style.sources.route.data = selected === null ? style.sources.network.data : rideFeatures(selected);
     const stroke = style.layers.find(layer => layer.id === 'path');
     stroke.paint['line-color'] = day ? '#007a69' : '#56f4ce';
-    stroke.paint['line-width'] = 3.8;
+    stroke.paint['line-width'] = byZoom(6, 3.2, 10, 3.8);
+    style.layers.find(layer => layer.id === 'outline').paint['line-width'] = byZoom(6, 6.4, 10, 8);
     style.layers.splice(style.layers.findIndex(l => l.id === 'routeShade'), 0, {
       id:'network', source:'network', type:'line',
       layout:{'line-join':'round','line-cap':'round'},
       paint:{'line-width': 3, 'line-opacity':.4, 'line-color':day ? '#056b78' : '#b5e8ff'},
     });
-    style.sources.stops = {type:'geojson', data:rideStops(selected)};
+    // Let MapLibre group overlapping stops at country scale. The full route
+    // geometry stays independent, including for taps on overlapping rides.
+    style.sources.stops = {
+      type:'geojson', data:rideStops(selected),
+      cluster:true, clusterRadius:14, clusterMaxZoom:8,
+      clusterProperties:{ starts:['+', ['case',['==',['get','kind'],'start'],1,0]] },
+    };
+    const start = ['case',['has','point_count'],['>', ['get','starts'],0],['==',['get','kind'],'start']];
     style.layers.push({id:'stops',type:'circle',source:'stops',paint:{
-      'circle-radius':['case',['==',['get','kind'],'start'],6,4],
-      'circle-color':['case',['==',['get','kind'],'start'],'#effff9','#ffa766'],
+      'circle-radius':byZoom(6, ['case',start,4.5,3.4], 10, ['case',start,6,4]),
+      'circle-color':['case',start,'#effff9','#ffa766'],
       'circle-stroke-width':2,'circle-stroke-color':'#0a1e2b',
-    }});
+    }}, {
+      id:'mixed-stops',type:'circle',source:'stops',
+      filter:['all',['has','point_count'],['>', ['get','starts'],0],['<',['get','starts'],['get','point_count']]],
+      paint:{'circle-radius':2.8,'circle-color':'#ffa766'},
+    });
     style.sources.visited = {type:'geojson',data:passFeatures(selected)};
     style.layers.push({
       id:'visited', type:'circle', source:'visited',

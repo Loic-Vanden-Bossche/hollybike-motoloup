@@ -17,6 +17,7 @@ typedef AtlasPlace = ({PlaceKind kind, String name, RoadPoint? point});
 class RiderAtlas {
   final Map<int, List<RoadLine>> traces;
   final Map<String, List<RoadLine>> regions;
+  final Map<String, Rect> regionBounds;
   // A pass can occur on several rides. Keep its actual coordinates and the
   // recording IDs together, even for personal rides that never leave the phone.
   final Map<AtlasPlace, Set<int>> visits;
@@ -26,6 +27,7 @@ class RiderAtlas {
     this.traces = const {},
     this.visits = const {},
     this.regions = const {},
+    this.regionBounds = const {},
     this.uncharted = 0,
   });
 
@@ -46,6 +48,7 @@ class RiderAtlas {
     return RiderAtlas(
       traces: selected,
       regions: regions,
+      regionBounds: regionBounds,
       visits: {
         for (final entry in visits.entries)
           if (entry.value.any(selected.containsKey))
@@ -177,19 +180,33 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
   }
   if (traces.isEmpty) return RiderAtlas(uncharted: input.$3);
   final borders = <String, List<RoadLine>>{};
+  final bounds = <String, Rect>{};
   final visits = <AtlasPlace, Set<int>>{};
   final passList = (data['passes'] as List)
       .where((p) => envelope.contains((p[2], p[3]), .03))
       .toList();
+  // The card is wider than the track envelope, especially for north-south
+  // rides. Include neighbouring land so the map doesn't end at the last ride.
+  final margin = math.max(
+    1.0,
+    math.max(
+      envelope.right - envelope.left,
+      (envelope.high - envelope.low) * 2.5,
+    ),
+  );
   List<_Region> regions(String key) => (data[key] as List)
       .cast<List>()
       .map(_Region.new)
-      .where((r) => envelope.touches(r.box, 1))
+      .where((r) => envelope.touches(r.box, margin))
       .toList();
   final departments = regions('departments');
   final countries = regions('countries');
   for (final area in [...departments, ...countries]) {
-    if (area.name != 'France') (borders[area.name] ??= []).addAll(area.paths);
+    if (area.name == 'France') continue;
+    (borders[area.name] ??= []).addAll(area.paths);
+    final box = area.box;
+    final rect = Rect.fromLTRB(box.left, box.low, box.right, box.high);
+    bounds[area.name] = bounds[area.name]?.expandToInclude(rect) ?? rect;
   }
   for (final entry in traces.entries) {
     void visit(PlaceKind kind, String name, [RoadPoint? point]) {
@@ -241,6 +258,7 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
   return RiderAtlas(
     traces: traces,
     regions: borders,
+    regionBounds: bounds,
     uncharted: input.$3 - traces.length,
     visits: visits,
   );

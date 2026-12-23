@@ -634,8 +634,8 @@ class _MapCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final large = MediaQuery.textScalerOf(context).scale(13) > 18;
-    Widget badge(List<Widget> children) => Material(
-      color: c.primaryContainer.withValues(alpha: .95),
+    Widget badge(List<Widget> children, {bool action = false}) => Material(
+      color: action ? c.secondary : c.primaryContainer.withValues(alpha: .96),
       borderRadius: BorderRadius.circular(22),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -683,7 +683,7 @@ class _MapCover extends StatelessWidget {
                     Text(
                       'Explorer',
                       style: TextStyle(
-                        color: c.secondary,
+                        color: c.onSecondary,
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                       ),
@@ -691,9 +691,9 @@ class _MapCover extends StatelessWidget {
                   Icon(
                     Icons.open_in_full_rounded,
                     size: 17,
-                    color: c.secondary,
+                    color: c.onSecondary,
                   ),
-                ]),
+                ], action: true),
               ],
             ),
           ),

@@ -33,6 +33,21 @@ function atlas(reduced = false) {
   return {ctx,events,sources,messages,moves,hits};
 }
 
+test('Only stops cluster at overview zoom, leaving routes and pass selection intact', () => {
+  const {ctx,sources} = atlas();
+  assert.equal(sources.stops.cluster,true);
+  assert.equal(sources.stops.clusterMaxZoom,8);
+  assert.equal(sources.network.cluster,undefined);
+  assert.equal(sources.route.cluster,undefined);
+  assert.equal(sources.visited.cluster,undefined);
+  ctx.showRide(0);
+  const [start,finish] = sources.stops.data.features;
+  assert.equal(start.properties.kind,'start');
+  assert.equal(finish.properties.kind,'finish');
+  assert.deepEqual(start.geometry.coordinates,[5.9,45.55]);
+  assert.deepEqual(finish.geometry.coordinates,[5.94,45.58]);
+});
+
 test('Focus preserves separate GPS segments, filters passes, and restores the network', () => {
   const {ctx,sources,moves} = atlas();
   assert.equal(sources.visited.data.features.length,2);
