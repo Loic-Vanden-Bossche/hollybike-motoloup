@@ -29,7 +29,11 @@ Guider le pilote virage par virage, avec la distance avant la prochaine intersec
 
 **Implémenté dans l’application Flutter, à valider sur téléphone et intercom.** Le guidage s’ouvre depuis Ride, une balade personnelle planifiée ou une étape téléchargée. Il utilise les indications routières disponibles et estime les virages sur les simples tracés GPS. La voix française nécessite une voix locale Android. La liaison de retour utilise le réseau après activation explicite.
 
-Dans « Mode Ride », toucher « Guider » pour suivre le parcours sur le fond de carte en relief. Le tracé local reste utilisable si les tuiles ne chargent pas. Le guidage affiche la manœuvre suivante, une seconde flèche si les virages se suivent, la vitesse, la distance restante et l’heure d’arrivée estimée. Le calcul inclut les pauses du roadbook et compte 50 km/h sur les sections sans horaire. Il ne tient pas compte des bouchons.
+Dans « Mode Ride », toucher « Guider » pour ouvrir la carte plein écran. Le fond de carte en relief est activé par défaut pour les guidages en ligne, y compris les balades personnelles et les variantes. Pour le désactiver à l’arrêt, ouvrir « Trajet ». Le tracé local reste utilisable si les tuiles ne chargent pas.
+
+Une flèche indique la manœuvre à l’intersection. Les consignes se placent en haut en portrait et à gauche en paysage. La carte se recentre sur la zone dégagée entre les commandes. Le danger le plus proche visible sur la carte porte un libellé si la place le permet. Pendant le déplacement, les commandes de réglage disparaissent et la voix reste accessible.
+
+Le guidage affiche aussi une seconde flèche si les virages se suivent, la vitesse, la distance restante et l’heure d’arrivée estimée. Le calcul inclut les pauses du roadbook et compte 50 km/h sur les sections sans horaire. Il ne tient pas compte des bouchons.
 
 À l’arrêt, « Trajet » donne accès aux étapes, au groupe de la sortie et aux stations. Si une autonomie a été saisie dans l’assistant carburant pour le même parcours depuis moins de 24 h, le guidage signale l’approche de la réserve dans les 10 derniers kilomètres avant celle-ci. Cette estimation personnelle dépend de la saisie et de la progression sur le tracé. Elle est suspendue pendant une liaison. Le panneau se referme dès que le déplacement reprend.
 

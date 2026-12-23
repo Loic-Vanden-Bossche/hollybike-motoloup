@@ -49,7 +49,7 @@ Future<void> openGuidance(
   CrewWatch? crew,
   List<int>? pauses,
   int? stepId,
-  bool onlineMap = false,
+  bool onlineMap = true,
   VoidCallback? onGroup,
 }) async {
   final auth = context.read<AuthBloc>();

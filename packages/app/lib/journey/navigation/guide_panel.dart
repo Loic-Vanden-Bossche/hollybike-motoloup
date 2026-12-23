@@ -1,25 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'guide_canvas.dart';
+import 'guide_icon.dart';
 import 'guide_map.dart';
 import 'guide_scene.dart';
-import 'guide_route.dart';
 import 'guide_session.dart';
 
 export 'guide_scene.dart' show guideDistance;
-
-IconData _icon(Direction direction) => switch (direction) {
-  Direction.straight => Icons.straight_rounded,
-  Direction.left => Icons.turn_left_rounded,
-  Direction.right => Icons.turn_right_rounded,
-  Direction.bearLeft => Icons.turn_slight_left_rounded,
-  Direction.bearRight => Icons.turn_slight_right_rounded,
-  Direction.sharpLeft => Icons.turn_sharp_left_rounded,
-  Direction.sharpRight => Icons.turn_sharp_right_rounded,
-  Direction.circle => Icons.roundabout_right_rounded,
-  Direction.finish => Icons.flag_rounded,
-  Direction.merge => Icons.merge_rounded,
-};
 
 class GuidePanel extends StatelessWidget {
   final String title;
@@ -75,7 +62,7 @@ class GuidePanel extends StatelessWidget {
         ? Icons.wrong_location_rounded
         : done
         ? Icons.flag_rounded
-        : _icon(next.direction);
+        : guideIcon(next.direction);
     final main = !valid
         ? 'GPS'
         : session.off
@@ -138,225 +125,199 @@ class GuidePanel extends StatelessWidget {
         ),
       ),
     );
-    Widget control(
-      IconData icon,
-      String name,
-      VoidCallback? onTap, {
-      bool enabled = false,
-    }) => IconButton(
-      tooltip: name,
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(48),
-        backgroundColor: enabled ? accent : panel,
-        foregroundColor: enabled ? bg : ink,
-        disabledForegroundColor: ink.withValues(alpha: .5),
-      ),
-      onPressed: onTap,
-      icon: Icon(icon),
-    );
-    final header = Row(
-      spacing: 10,
-      children: [
-        control(
-          Icons.arrow_back_rounded,
-          'Quitter le guidage',
-          () => Navigator.of(context).maybePop(),
-        ),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Flexible(
-                child: fit(
-                  back
-                      ? 'LIAISON'
-                      : onRecalculate == null
-                      ? 'HORS CONNEXION'
-                      : 'GUIDAGE GPS',
-                  12,
-                  focus,
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: ink,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-        control(
-          day ? Icons.dark_mode_rounded : Icons.wb_sunny_rounded,
-          day ? 'Mode nuit' : 'Plein soleil',
-          locked ? null : onSun,
-        ),
-      ],
-    );
+    final speed = session.fix?.speed;
+    final speedText = valid && speed != null && speed >= 0 && speed <= 100
+        ? '${(speed * 3.6).round()}'
+        : '–';
     final turnColor = lost || back
-        ? (day ? const Color(0xff843509) : const Color(0xff522b1f))
+        ? (day ? const Color(0xff8e3c0e) : const Color(0xff582819))
         : day
-        ? const Color(0xff005c51)
-        : const Color(0xff113e3d);
+        ? const Color(0xff006857)
+        : const Color(0xff144b47);
     final turnInk = lost || back
         ? const Color(0xffffd4a9)
-        : const Color(0xff99f9df);
+        : const Color(0xffa4ffe2);
     final following = session.following;
     final after =
-        valid &&
-            !session.off &&
+        !lost &&
             !done &&
             session.until < 500 &&
             following != null &&
             following.at - next.at < 180
         ? following
         : null;
-    final turnStyle = BoxDecoration(
-      borderRadius: BorderRadius.circular(22),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          turnColor,
-          Color.alphaBlend(Colors.black.withValues(alpha: .19), turnColor),
-        ],
+    final status = back
+        ? 'LIAISON'
+        : !online && onRecalculate == null
+        ? 'HORS CONNEXION'
+        : null;
+    final statusOnSign =
+        status != null && (banner != null || scene.alerts.isNotEmpty);
+    final roadBadge =
+        !lost &&
+        !done &&
+        next.road.isNotEmpty &&
+        next.road.length <= 8 &&
+        status == null;
+    const shadow = [
+      BoxShadow(color: Color(0x26021c20), blurRadius: 16, offset: Offset(0, 5)),
+      BoxShadow(color: Color(0x16021c20), blurRadius: 3, offset: Offset(0, 1)),
+    ];
+    Widget floating(Widget child, double radius, {Color? color}) =>
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: shadow,
+          ),
+          child: child,
+        );
+
+    // Keep the distance and action in the same place as street names change.
+    final direction = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: shadow,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            turnColor,
+            Color.alphaBlend(const Color(0x43001620), turnColor),
+          ],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            Flexible(
+              flex: 3,
+              fit: FlexFit.tight,
+              child: AnimatedSwitcher(
+                duration: duration,
+                child: FittedBox(
+                  key: ValueKey(glyph),
+                  child: Icon(glyph, size: 78, color: Colors.white),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 8,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 9,
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Flexible(
+                          child: fit(
+                            main,
+                            42,
+                            Colors.white,
+                            weight: FontWeight.w900,
+                          ),
+                        ),
+                        if (roadBadge || statusOnSign)
+                          Container(
+                            constraints: BoxConstraints(
+                              maxWidth: statusOnSign ? 90 : 66,
+                              maxHeight: 28,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 4,
+                              horizontal: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0x24ffffff),
+                              border: Border.all(
+                                color: const Color(0x50ffffff),
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: fit(
+                              statusOnSign ? status : note,
+                              statusOnSign ? 11 : 15,
+                              Colors.white,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(flex: 5, child: fit(action, 21, turnInk)),
+                  if (!roadBadge)
+                    Expanded(
+                      flex: 4,
+                      child: fit(
+                        note,
+                        15,
+                        Colors.white,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (after != null) ...[
+              const SizedBox(width: 8),
+              Container(width: 1, height: 44, color: const Color(0x40ffffff)),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 40,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      fit('PUIS', 11, turnInk),
+                      const SizedBox(height: 4),
+                      Icon(
+                        guideIcon(after.direction),
+                        size: 32,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
-    final direction = Padding(
-      padding: const EdgeInsets.fromLTRB(12, 9, 16, 10),
-      child: Row(
+
+    Widget metric(String caption, String value, Color color) => Expanded(
+      child: Column(
         children: [
           Expanded(
             flex: 3,
-            child: AnimatedSwitcher(
-              duration: duration,
-              child: FittedBox(
-                key: ValueKey(glyph),
-                child: Icon(glyph, size: 88, color: Colors.white),
-              ),
+            child: Center(
+              child: fit(value, 24, color, weight: FontWeight.w900),
             ),
           ),
-          const SizedBox(width: 12),
           Expanded(
-            flex: 7,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: fit(
-                        main,
-                        48,
-                        Colors.white,
-                        weight: FontWeight.w900,
-                      ),
-                    ),
-                    if (after != null) ...[
-                      const SizedBox(width: 4),
-                      Column(
-                        children: [
-                          Text(
-                            'PUIS',
-                            style: TextStyle(
-                              color: turnInk,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 10,
-                            ),
-                          ),
-                          Icon(
-                            _icon(after.direction),
-                            size: 26,
-                            color: Colors.white,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-                fit(action, 22, turnInk),
-                const SizedBox(height: 5),
-                Text(
-                  note,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    height: 1.25,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+            flex: 2,
+            child: Center(child: fit(caption, 11, ink.withValues(alpha: .74))),
           ),
         ],
       ),
     );
-    final speed = session.fix?.speed;
-    Widget metric(String caption, String value, Color color, Alignment align) =>
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: align,
-                child: fit(caption, 11, ink.withValues(alpha: .75)),
-              ),
-              Align(
-                alignment: align,
-                child: fit(value, 25, color, weight: FontWeight.w900),
-              ),
-            ],
+
+    Widget control(IconData icon, String name, VoidCallback? onTap) =>
+        IconButton(
+          tooltip: name,
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(48),
+            foregroundColor: ink,
+            disabledForegroundColor: ink.withValues(alpha: .5),
           ),
+          onPressed: onTap,
+          icon: Icon(icon),
         );
-    final stats = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          spacing: 6,
-          children: [
-            metric(
-              'VITESSE',
-              valid && speed != null && speed >= 0 && speed <= 100
-                  ? '${(speed * 3.6).round()} km/h'
-                  : '– km/h',
-              ink,
-              Alignment.centerLeft,
-            ),
-            metric(
-              'RESTANT',
-              lost ? '– km' : guideDistance(done ? 0 : session.remaining),
-              ink,
-              Alignment.center,
-            ),
-            metric(
-              'ARRIVÉE EST.',
-              scene.eta == null || lost ? '– – : – –' : guideClock(scene.eta!),
-              focus,
-              Alignment.centerRight,
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        LinearProgressIndicator(
-          value: done ? 1 : (session.at / session.current.length).clamp(0, 1),
-          color: focus,
-          backgroundColor: ink.withValues(alpha: .14),
-          minHeight: 5,
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ],
-    );
+
     Widget button(
       IconData icon,
       String label,
@@ -367,75 +328,155 @@ class GuidePanel extends StatelessWidget {
         selected: selected,
         child: TextButton.icon(
           style: TextButton.styleFrom(
-            minimumSize: const Size(0, 50),
-            padding: const EdgeInsets.symmetric(horizontal: 7),
-            backgroundColor: selected ? accent : panel,
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            backgroundColor: selected ? accent : bg,
             foregroundColor: selected ? bg : ink,
-            disabledForegroundColor: ink.withValues(alpha: .62),
-            disabledBackgroundColor: panel,
+            disabledForegroundColor: ink.withValues(alpha: .65),
+            disabledBackgroundColor: bg,
           ),
-          icon: Icon(icon, size: 22),
+          icon: Icon(icon, size: 20),
           onPressed: onPressed,
-          label: FittedBox(
-            child: Text(
-              label,
-              maxLines: 1,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
+          label: fit(
+            label,
+            14,
+            onPressed == null
+                ? ink.withValues(alpha: .65)
+                : selected
+                ? bg
+                : ink,
           ),
         ),
       ),
     );
-    final controls = Row(
-      spacing: 6,
-      children: [
-        button(
-          voice ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-          preparing
-              ? 'Voix…'
-              : voice
-              ? 'Voix active'
-              : 'Activer la voix',
-          preparing ? null : onVoice,
-          voice,
+
+    final voiceIcon = voice
+        ? Icons.volume_up_rounded
+        : Icons.volume_off_rounded;
+    final voiceLabel = preparing
+        ? 'Voix…'
+        : voice
+        ? 'Voix active'
+        : 'Activer la voix';
+    final compactControls = locked && issue == null;
+    final instruments = floating(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
+        child: Column(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  control(
+                    Icons.close_rounded,
+                    'Quitter le guidage',
+                    () => Navigator.of(context).maybePop(),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            spacing: 5,
+                            children: [
+                              metric(
+                                'RESTANT',
+                                lost
+                                    ? '– km'
+                                    : done
+                                    ? '0 km'
+                                    : guideDistance(session.remaining),
+                                ink,
+                              ),
+                              Container(
+                                width: 1,
+                                height: 25,
+                                color: ink.withValues(alpha: .13),
+                              ),
+                              metric(
+                                'ARRIVÉE EST.',
+                                scene.eta == null || lost
+                                    ? '– – : – –'
+                                    : guideClock(scene.eta!),
+                                focus,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        LinearProgressIndicator(
+                          value: done
+                              ? 1
+                              : (session.at / session.current.length).clamp(
+                                  0,
+                                  1,
+                                ),
+                          color: focus,
+                          backgroundColor: ink.withValues(alpha: .14),
+                          minHeight: 4,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (compactControls)
+                    IconButton(
+                      tooltip: voice ? 'Désactiver la voix' : voiceLabel,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(48),
+                        backgroundColor: voice ? accent : bg,
+                        foregroundColor: voice ? bg : ink,
+                      ),
+                      onPressed: preparing ? null : onVoice,
+                      icon: Icon(voiceIcon),
+                    )
+                  else
+                    control(
+                      day ? Icons.dark_mode_rounded : Icons.wb_sunny_rounded,
+                      day ? 'Mode nuit' : 'Plein soleil',
+                      locked ? null : onSun,
+                    ),
+                ],
+              ),
+            ),
+            if (!compactControls) ...[
+              const SizedBox(height: 8),
+              Row(
+                spacing: 6,
+                children: [
+                  button(
+                    voiceIcon,
+                    voiceLabel,
+                    preparing ? null : onVoice,
+                    voice,
+                  ),
+                  if (issue != null)
+                    button(Icons.refresh, 'Réessayer', retry, false)
+                  else if (onRecalculate != null)
+                    button(
+                      Icons.alt_route_rounded,
+                      recalculate ? 'Liaison auto' : 'Recalcul',
+                      locked ? null : onRecalculate,
+                      recalculate,
+                    ),
+                  if (onDetails != null)
+                    button(
+                      Icons.tune_rounded,
+                      'Trajet',
+                      locked ? null : onDetails,
+                      false,
+                    ),
+                ],
+              ),
+            ],
+          ],
         ),
-        if (issue != null)
-          button(Icons.refresh, 'Réessayer', retry, false)
-        else if (onRecalculate != null)
-          button(
-            Icons.alt_route_rounded,
-            recalculate ? 'Liaison auto' : 'Recalcul',
-            locked ? null : onRecalculate,
-            recalculate,
-          ),
-        if (onDetails != null)
-          button(
-            Icons.tune_rounded,
-            'Trajet',
-            locked ? null : onDetails,
-            false,
-          ),
-      ],
-    );
-    final fallback = GuideCanvas(
-      session: session,
-      day: day,
-      valid: valid,
-      pins: scene.pins,
-    );
-    final map = ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: onlineMap
-          ? GuideMap(
-              session: session,
-              day: day,
-              valid: valid,
-              pins: scene.pins,
-              fallback: fallback,
-            )
-          : fallback,
+      ),
+      24,
+      color: panel,
     );
     final alert = scene.alerts.firstOrNull;
+    final showStrip = online || scene.hasCrew;
     final strip = _RideStrip(
       scene: scene,
       online: online,
@@ -444,84 +485,199 @@ class GuidePanel extends StatelessWidget {
       ink: ink,
       onTap: locked ? null : onDetails,
     );
-    final showStrip = online || scene.hasCrew;
-    final warning = alert == null
-        ? null
-        : _Warning(
-            alert: alert,
-            day: day,
-            more: scene.alerts.length - 1,
-            onTap: locked ? null : onDetails,
-          );
+    final warning =
+        banner ??
+        (alert == null
+            ? null
+            : _Warning(
+                alert: alert,
+                day: day,
+                more: scene.alerts.length - 1,
+                onTap: locked ? null : onDetails,
+              ));
 
     return Scaffold(
       backgroundColor: bg,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final wide =
-                box.maxWidth >= 500 && box.maxWidth > box.maxHeight * 1.28;
-            final slim = box.maxHeight < 660;
-            final pad = wide || slim ? 9.0 : 14.0;
-            final gap = SizedBox(height: slim ? 6 : 10);
-            final width = (wide ? box.maxWidth * .5 : box.maxWidth) - pad * 2;
-            Widget sized(Widget child) => FittedBox(
-              fit: BoxFit.scaleDown,
-              child: SizedBox(width: width, child: child),
-            );
-            final instruction = DecoratedBox(
-              decoration: turnStyle,
-              child: SizedBox(width: width, child: sized(direction)),
-            );
-            final drawing = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ?banner,
-                Expanded(child: map),
-                if (warning != null) ...[gap, warning],
-                if (showStrip) ...[gap, strip],
-              ],
-            );
-            final left = Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: pad,
-                vertical: slim ? 5 : 10,
-              ),
-              child: Column(
-                children: [
-                  SizedBox(height: 48, child: header),
-                  gap,
-                  if (wide)
-                    Expanded(child: instruction)
-                  else ...[
-                    SizedBox(
-                      height: (box.maxHeight * .18).clamp(93, 142),
-                      child: instruction,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final safe = MediaQuery.paddingOf(context);
+          final size = constraints.biggest;
+          final room = safe.deflateRect(Offset.zero & size);
+          final wide = room.width >= 500 && room.width > room.height * 1.18;
+          final compact = wide || room.height < 670;
+          final margin = compact ? 8.0 : 14.0;
+          final gap = compact ? 6.0 : 10.0;
+          final width = (wide ? room.width * .46 : room.width - margin * 2)
+              .clamp(0.0, wide ? 374.0 : 490.0);
+          final signHeight = compact ? 86.0 : 102.0;
+          final topHeight = signHeight + (showStrip ? gap + 44 : 0);
+          final speedSize = compact ? 60.0 : 70.0;
+          final dockHeight =
+              (compact ? 120.0 : 124.0) - (compactControls ? 56.0 : 0);
+          final bottomHeight = speedSize + gap + dockHeight;
+          final scale =
+              ((room.height - 2 * margin - (wide ? gap : 118)) /
+                      (topHeight + bottomHeight))
+                  .clamp(0.0, 1.0);
+          final x = wide
+              ? room.left + margin
+              : room.center.dx - width * scale / 2;
+          final insets = wide
+              ? EdgeInsets.fromLTRB(
+                  x + width * scale + gap,
+                  room.top,
+                  safe.right,
+                  safe.bottom,
+                )
+              : EdgeInsets.fromLTRB(
+                  safe.left,
+                  room.top + margin + topHeight * scale + gap,
+                  safe.right,
+                  safe.bottom + margin + bottomHeight * scale + gap,
+                );
+          final fallback = GuideCanvas(
+            session: session,
+            day: day,
+            valid: valid,
+            insets: insets,
+            pins: scene.pins,
+          );
+
+          Widget place({
+            required Widget child,
+            required double height,
+            bool top = false,
+          }) => Positioned(
+            left: x,
+            width: width * scale,
+            height: height * scale,
+            top: top ? room.top + margin : null,
+            bottom: top ? null : safe.bottom + margin,
+            child: FittedBox(
+              child: SizedBox(width: width, height: height, child: child),
+            ),
+          );
+
+          // Only the camera is inset. Keep a single edge-to-edge map alive
+          // when a warning arrives or the device rotates.
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (onlineMap)
+                GuideMap(
+                  session: session,
+                  day: day,
+                  valid: valid,
+                  insets: insets,
+                  pins: scene.pins,
+                  fallback: fallback,
+                )
+              else
+                fallback,
+              RepaintBoundary(
+                key: const ValueKey('guide-overlay'),
+                child: Stack(
+                  children: [
+                    place(
+                      top: true,
+                      height: topHeight,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(height: signHeight, child: direction),
+                          if (showStrip) ...[
+                            SizedBox(height: gap),
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 4 : 12,
+                              ),
+                              child: SizedBox(
+                                height: 44,
+                                child: floating(strip, 16),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    gap,
-                    Expanded(child: drawing),
+                    place(
+                      height: bottomHeight,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: speedSize,
+                            child: Row(
+                              spacing: 10,
+                              children: [
+                                Semantics(
+                                  label: 'Vitesse · $speedText km/h',
+                                  excludeSemantics: true,
+                                  child: Container(
+                                    width: speedSize,
+                                    height: speedSize,
+                                    padding: const EdgeInsets.all(7),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: panel,
+                                      boxShadow: shadow,
+                                      border: Border.all(
+                                        color: accent,
+                                        width: 3,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Expanded(
+                                          flex: 7,
+                                          child: Center(
+                                            child: fit(
+                                              speedText,
+                                              32,
+                                              ink,
+                                              weight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          flex: 3,
+                                          child: Center(
+                                            child: fit('km/h', 12, accent),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (warning != null)
+                                  Expanded(child: floating(warning, 16))
+                                else if (status != null)
+                                  Flexible(
+                                    child: floating(
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 9,
+                                          horizontal: 12,
+                                        ),
+                                        child: fit(status, 12, focus),
+                                      ),
+                                      12,
+                                      color: panel,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: gap),
+                          SizedBox(height: dockHeight, child: instruments),
+                        ],
+                      ),
+                    ),
                   ],
-                  gap,
-                  SizedBox(height: wide && slim ? 46 : 54, child: sized(stats)),
-                  gap,
-                  SizedBox(height: 50, child: controls),
-                ],
-              ),
-            );
-            if (!wide) return left;
-            return Row(
-              children: [
-                Expanded(child: left),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
-                    child: drawing,
-                  ),
                 ),
-              ],
-            );
-          },
-        ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -562,11 +718,11 @@ class _Warning extends StatelessWidget {
           child: SizedBox(
             height: 56,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
-                spacing: 10,
+                spacing: 6,
                 children: [
-                  Icon(alert.icon, size: 25, color: color),
+                  Icon(alert.icon, size: 22, color: color),
                   Expanded(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -597,7 +753,7 @@ class _Warning extends StatelessWidget {
                   ),
                   if (alert.distance != null || more > 0)
                     SizedBox(
-                      width: 74,
+                      width: 62,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
@@ -678,7 +834,7 @@ class _RideStrip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
-          height: 48,
+          height: 44,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(

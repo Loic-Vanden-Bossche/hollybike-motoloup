@@ -1,6 +1,6 @@
 'use strict';
 
-let guideMap, frame, routeWindow, lastCamera, lastProgress, lastLink;
+let guideMap, frame, routeWindow, lastCamera, lastProgress, lastLink, viewport;
 let styled = false, streets = false, ready = false, failed = false;
 const empty = {type: 'FeatureCollection', features: []};
 const line = points => points.length ? {type: 'LineString', coordinates: points} : empty;
@@ -36,13 +36,35 @@ function guideReady() {
   }
 }
 
-function cameraPosition(f, height) {
+// The street tiles extend behind Flutter's controls. Camera padding, markers
+// and attribution all refer to the same clear rectangle in CSS pixels.
+function measureGuide() {
+  const {clientWidth: width, clientHeight: height} = document.getElementById('markers');
+  const key = [width, height, ...(frame.insets || [])].join();
+  if (viewport?.key === key) return false;
+  const [l, t, r, b] = frame.insets || [0, 0, 0, 0];
+  // During rotation the old insets may outlive the old dimensions by a frame.
+  const sx = Math.min(1, Math.max(0, width - 120) / Math.max(1, l + r));
+  const sy = Math.min(1, Math.max(0, height - 90) / Math.max(1, t + b));
+  const left = l * sx, right = width - r * sx, top = t * sy;
+  const footer = document.querySelector('footer');
+  footer.style.bottom = b * sy + 'px';
+  footer.style.right = r * sx + 'px';
+  footer.style.maxWidth = right - left + 'px';
+  const bottom = height - b * sy - footer.offsetHeight;
+  viewport = {key, width, height, left, top, right, bottom};
+  return true;
+}
+
+function cameraPosition(f) {
+  const {width, height, left, top, right, bottom} = viewport;
+  const clear = Math.max(1, bottom - top);
   const meters = 78271.52 * Math.cos(f.center[1] * Math.PI / 180);
-  const zoom = Math.log2(meters * height * .78 / f.range);
+  const zoom = Math.log2(meters * clear * .78 / f.range);
   return {
     center: f.center, bearing: f.heading, pitch: 43,
     zoom: Math.min(17.4, Math.max(10, zoom)),
-    padding: {top: height * .32, bottom: 0, left: 0, right: 0},
+    padding: {top: top + clear * .36, bottom: height - bottom, left, right: width - right},
   };
 }
 
@@ -64,15 +86,16 @@ function updateGuide(first = false) {
     lastLink = frame.link;
   }
 
+  const layoutChanged = measureGuide();
   const prev = lastCamera;
   const [x, y] = frame.center;
   // A pin refresh must not restart an in-progress camera animation.
-  if (first || !prev || prev.valid !== frame.valid || prev.range !== frame.range ||
+  if (first || layoutChanged || !prev || prev.valid !== frame.valid || prev.range !== frame.range ||
       prev.heading !== frame.heading || x !== prev.center[0] || y !== prev.center[1]) {
-    const ease = !first && !frame.reduced && frame.valid && prev?.valid &&
+    const ease = !first && !layoutChanged && !frame.reduced && frame.valid && prev?.valid &&
       Math.abs(prev.center[0] - x) + Math.abs(prev.center[1] - y) < .004;
     guideMap.easeTo({
-      ...cameraPosition(frame, guideMap.getCanvas().clientHeight),
+      ...cameraPosition(frame),
       duration: ease ? 620 : 0,
     });
     lastCamera = frame;
@@ -90,10 +113,11 @@ function guideUpdate(data) {
       if (styled) updateGuide();
       return true;
     }
+    measureGuide();
     const container = document.getElementById('map');
     guideMap = new maplibregl.Map({
       container, style: guideStyle(frame.day),
-      ...cameraPosition(frame, container.clientHeight),
+      ...cameraPosition(frame),
       interactive: false, attributionControl: false, renderWorldCopies: false,
       pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
     });
@@ -129,7 +153,7 @@ function guideUpdate(data) {
 
 // Project a short step in the same direction. Distant riders behind a
 // pitched camera can otherwise project past infinity, in front of us.
-function guideEdge(location, me, w, bottom) {
+function guideEdge(location, me, right, bottom, left = 0, top = 0) {
   const {lng, lat} = guideMap.getCenter();
   const east = (location[0] - lng + 540) % 360 - 180;
   const north = location[1] - lat;
@@ -139,8 +163,8 @@ function guideEdge(location, me, w, bottom) {
   const angle = Math.atan2(p.y - me.y, p.x - me.x);
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const reach = Math.min(
-    (dx < 0 ? me.x - 24 : w - me.x - 24) / Math.abs(dx),
-    (dy < 0 ? me.y - 24 : bottom - me.y - 24) / Math.abs(dy),
+    (dx < 0 ? me.x - left - 24 : right - me.x - 24) / Math.abs(dx),
+    (dy < 0 ? me.y - top - 24 : bottom - me.y - 24) / Math.abs(dy),
   );
   if (reach <= 0) return null;
   const y = me.y + reach * dy;
@@ -151,12 +175,28 @@ function guideEdge(location, me, w, bottom) {
   return {x, y, dx, dy, slide};
 }
 
+// Screen-upright instructions match the turn banner as the terrain rotates.
+// The roundabout describes circulation without assuming an exit number.
+const turnPaths = {
+  straight: 'M0 10V-10M-6 -4L0 -10L6 -4',
+  left: 'M7 9V-3H-9M-3 -9L-9 -3L-3 3',
+  right: 'M-7 9V-3H9M3 -9L9 -3L3 3',
+  bearLeft: 'M6 9V3L-6 -9M2 -9H-6V-1',
+  bearRight: 'M-6 9V3L6 -9M-2 -9H6V-1',
+  sharpLeft: 'M7 9V-9L-8 6M0 6H-8V-2',
+  sharpRight: 'M-7 9V-9L8 6M0 6H8V-2',
+  circle: 'M0 10V7A8 8 0 1 0 -7 3M-10 -2L-7 4L-1 1',
+  finish: 'M-7 10V-9C-1 -13 3 -5 9 -9V1C4 5 -1 -3 -7 1',
+  merge: 'M-8 9L0 1L8 9M0 1V-10M-5 -5L0 -10L5 -5',
+};
+const turnIcons = new Map();
+
 // Only the bundled document sees markers. Initials use system fonts and do
 // not enter the basemap's glyph requests or tile sources.
 function drawGuide() {
   if (failed || !styled) return;
   const canvas = document.getElementById('markers');
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const {width: w, height: h, left, top, right, bottom} = viewport;
   const scale = Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
     canvas.width = Math.round(w * scale);
@@ -165,6 +205,7 @@ function drawGuide() {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  if (!frame.valid) return;
   ctx.lineJoin = ctx.lineCap = 'round';
   const ink = '#09202a', white = '#faffff', copper = '#ffa361';
   const me = guideMap.project(guideMap.getCenter());
@@ -188,43 +229,56 @@ function drawGuide() {
   };
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const turn = frame.valid && frame.turn ? guideMap.project(frame.turn) : null;
-  if (turn) {
-    dot(turn.x, turn.y, 13, '#ffa36166');
-    dot(turn.x, turn.y, 9, ink);
-    dot(turn.x, turn.y, 6, copper);
-  }
 
+  const inside = (x, y, pad = 0) => x >= left + pad && x <= right - pad &&
+    y >= top + pad && y <= bottom - pad;
+  // Keep the precise route point. Only displace a badge if a control, the
+  // arrow or the manoeuvre would cover it. A leader identifies its anchor.
+  function place(point, turn) {
+    const x = Math.max(left + 22, Math.min(point.x, right - 22));
+    const y = Math.max(top + 22, Math.min(point.y, bottom - 22));
+    const collision = at => Math.hypot(me.x - at, me.y - y) < 46 ? me :
+      turn && Math.hypot(turn.x - at, turn.y - y) < 38 ? turn : null;
+    const other = collision(x);
+    if (!other) return {x, y};
+    const shift = x < other.x ? -48 : 48;
+    for (const next of [other.x + shift, other.x - shift]) {
+      if (inside(next, y, 22) && !collision(next)) return {x: next, y};
+    }
+    return null;
+  }
+  function leader(point, x, y, color) {
+    if (point.x === x && point.y === y) return;
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    dot(point.x, point.y, 4, color);
+  }
+  const junction = frame.turn ? guideMap.project(frame.turn) : null;
+  const turn = junction && inside(junction.x, junction.y) ? place(junction) : null;
   const taken = [], outside = [];
-  const bottom = h - document.querySelector('footer').offsetHeight;
-  for (const [location, kind, initials] of frame.pins) {
+  let caption;
+  for (const [location, kind, label] of frame.pins) {
     const point = guideMap.project(location);
-    let {x, y} = point;
-    if (x < 16 || y < 16 || x > w - 16 || y > bottom - 16) {
-      if (['help', 'rider', 'lead', 'sweep'].includes(kind)) outside.push({location, kind, initials});
+    if (!inside(point.x, point.y)) {
+      if (['help', 'rider', 'lead', 'sweep'].includes(kind)) outside.push({location, kind, initials: label});
       continue;
     }
+    const badge = place(point, turn);
+    if (!badge) continue;
+    const {x, y} = badge;
     const alert = kind === 'traffic' || kind === 'weather' || kind === 'help';
-    const close = frame.valid && Math.hypot(me.x - x, me.y - y) < 44;
-    if (close) {
-      // Keep the arrow legible in a tight group. Connect displaced labels
-      // to their true location rather than moving the reported position.
-      x = me.x + (x < me.x ? -45 : 45);
-      y = Math.min(y, bottom - 22);
-    }
     if (taken.some(p => Math.hypot(p.x - x, p.y - y) < 32)) continue;
-    taken.push({x, y});
+    taken.push(badge);
+    if (!caption && (kind === 'traffic' || kind === 'weather') && label && label !== '!') {
+      caption = {anchor: badge, label};
+    }
     const crew = kind === 'lead' || kind === 'sweep';
     const bg = alert ? '#bc3049' : crew || kind === 'stop' ? copper : '#60f2d2';
-    if (close) {
-      ctx.beginPath();
-      ctx.moveTo(point.x, point.y);
-      ctx.lineTo(x, y);
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      dot(point.x, point.y, 4, bg);
-    }
+    leader(point, x, y, bg);
     dot(x, y, 16, ink);
     dot(x, y, 14, white);
     dot(x, y, 12.5, bg);
@@ -240,20 +294,36 @@ function drawGuide() {
       ctx.fillRect(x - 2, y - 7, 4, 14);
     } else {
       if (kind === 'traffic') ctx.font = 'bold 20px sans-serif';
-      ctx.fillText(kind === 'traffic' ? '!' : initials, x, y + 1, 21);
+      ctx.fillText(kind === 'traffic' ? '!' : label, x, y + 1, 21);
       if (crew) chevron(x, y, 0, kind === 'lead' ? -1 : 1, copper);
     }
   }
-  if (!frame.valid) return;
+  if (turn) {
+    const {x, y} = turn;
+    taken.push(turn);
+    leader(junction, x, y, copper);
+    dot(x, y, 20, ink);
+    dot(x, y, 18, white);
+    dot(x, y, 16, copper);
+    const path = turnPaths[frame.direction];
+    if (path) {
+      if (!turnIcons.has(path)) turnIcons.set(path, new Path2D(path));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = ink;
+      ctx.stroke(turnIcons.get(path));
+      ctx.restore();
+    }
+  }
   // Help first, then nearest riders in the order supplied by Flutter.
-  if (turn) taken.push(turn);
   let visible = 0;
   for (const {location, kind, initials} of outside) {
-    const edge = guideEdge(location, me, w, bottom);
+    const edge = guideEdge(location, me, right, bottom, left, top);
     if (!edge) continue;
     const overlaps = p => Math.hypot(p.x - edge.x, p.y - edge.y) < 44;
     if (edge.slide && taken.some(overlaps)) edge.x = 2 * me.x - edge.x;
-    if (taken.some(overlaps)) continue;
+    if (!inside(edge.x, edge.y, 22) || taken.some(overlaps)) continue;
     const {x, y, dx, dy} = edge;
     taken.push(edge);
     const color = kind === 'help' ? '#ff778b' : '#60f2d2';
@@ -264,6 +334,31 @@ function drawGuide() {
     ctx.fillText(initials, x, y + 1, 21);
     chevron(x, y, dx, dy, color);
     if (++visible === 2) break;
+  }
+  // Text is secondary to positions, off-screen bearings and the turn.
+  if (caption) {
+    const {anchor: badgeAnchor, label} = caption;
+    const {x, y} = badgeAnchor;
+    ctx.font = 'bold 12px sans-serif';
+    const width = Math.ceil(ctx.measureText(label).width) + 20;
+    for (const start of [x + 20, x - 20 - width]) {
+      if (!inside(start, y, 1) || !inside(start + width, y, 1)) continue;
+      const overlaps = (p, pad) => Math.abs(p.y - y) < 13 + pad &&
+        p.x > start - pad && p.x < start + width + pad;
+      if (overlaps(me, 32) || taken.some(p => p !== badgeAnchor && overlaps(p, 22))) continue;
+      ctx.beginPath();
+      ctx.moveTo(start + 13, y);
+      ctx.lineTo(start + width - 13, y);
+      ctx.lineWidth = 28;
+      ctx.strokeStyle = '#09202a55';
+      ctx.stroke();
+      ctx.lineWidth = 26;
+      ctx.strokeStyle = frame.day ? white : ink;
+      ctx.stroke();
+      ctx.fillStyle = frame.day ? ink : white;
+      ctx.fillText(label, start + width / 2, y + 1);
+      break;
+    }
   }
   dot(me.x, me.y, 30, '#ff9d5040');
   ctx.beginPath();

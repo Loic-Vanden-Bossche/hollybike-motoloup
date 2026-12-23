@@ -181,7 +181,7 @@ class GuideScene {
           GuidePin(
             point: h.point,
             kind: h.weather ? 'weather' : 'traffic',
-            label: '!',
+            label: h.shortTitle,
           ),
         );
       }

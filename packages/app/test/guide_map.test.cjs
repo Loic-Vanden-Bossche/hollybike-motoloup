@@ -11,11 +11,16 @@ const frame = {
 
 function map() {
   const events = {}, sources = {}, messages = [], moves = [], paints = [], labels = [];
+  const footer = {offsetHeight: 20, style: {}}, circles = [], icons = [];
   let arrow = false;
   const drawing = {
-    setTransform() {}, beginPath() {}, arc() {}, fill() {}, fillRect() {},
-    clearRect() { arrow = false; labels.length = 0; },
-    moveTo() {}, lineTo() {}, stroke() {}, closePath() { arrow = true; },
+    setTransform() {}, beginPath() {}, fill() {}, fillRect() {}, save() {}, restore() {},
+    arc(x, y, radius) { circles.push({x, y, radius}); },
+    clearRect() { arrow = false; labels.length = circles.length = icons.length = 0; },
+    translate(x, y) { this.anchor = {x, y}; },
+    stroke(path) { if (path) icons.push({...this.anchor, path: path.data}); },
+    moveTo() {}, lineTo() {}, closePath() { arrow = true; },
+    measureText(text) { return {width: text.length * 7}; },
     fillText(text) { labels.push(text); },
   };
   const canvas = {clientWidth: 360, clientHeight: 300, getContext: () => drawing};
@@ -33,14 +38,20 @@ function map() {
     }
     project(location) {
       const [x, y] = Array.isArray(location) ? location : [location.lng, location.lat];
-      return {x: 180 + (x - 5) * 10000, y: 198 - (y - 45) * 10000};
+      const {top, left, bottom, right} = moves.at(-1).padding;
+      const {lng, lat} = this.getCenter();
+      return {
+        x: (canvas.clientWidth + left - right) / 2 + (x - lng) * 10000,
+        y: (canvas.clientHeight + top - bottom) / 2 - (y - lat) * 10000,
+      };
     }
   }
   const context = vm.createContext({
     maplibregl: {Map: MapView}, devicePixelRatio: 2, ImageData: class {},
+    Path2D: class { constructor(data) { this.data = data; } },
     console: {info: message => messages.push(message)},
     window: {addEventListener: (event, cb) => { events[event] = cb; }},
-    document: {getElementById: () => canvas, querySelector: () => ({offsetHeight: 20})},
+    document: {getElementById: () => canvas, querySelector: () => footer},
   });
   for (const asset of ['cartography', 'guide']) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
@@ -48,7 +59,8 @@ function map() {
   context.ripples = () => ({});
   const update = changes => context.guideUpdate({...frame, ...changes});
   assert.equal(update({route, resume: []}), true);
-  return {events, sources, messages, moves, paints, labels, update, arrow: () => arrow, edge: context.guideEdge};
+  return {events, sources, messages, moves, paints, labels, update, canvas, footer,
+    circles, icons, arrow: () => arrow, edge: context.guideEdge};
 }
 
 test('Guidance waits for a real street tile and keeps fixes arriving before the style', () => {
@@ -123,7 +135,7 @@ test('Edge chevrons prioritize help then nearby crew, excluding overlaps and non
   assert.deepEqual(labels, ['LM', 'AM']);
   update({pins, valid: false});
   assert.deepEqual(labels, []);
-  const behind = edge([5, 44.9], {x: 180, y: 198}, 360, 280);
+  const behind = edge([5, 44.9], {x: 180, y: 280 * .68}, 360, 280);
   assert.equal(behind.y, 256);
   assert.ok(behind.dy > .99);
   update({pins: [[[5.015, 45], 'rider', 'AC'], [[5.2, 45], 'sweep', 'JB']]});
@@ -141,4 +153,83 @@ test('WebGL loss, offline and street failures each fall back once', () => {
     assert.equal(update({}), false);
     assert.deepEqual(messages, ['guide:failed']);
   }
+});
+
+test('Camera, credits and riders share the clear part of the full-screen map', () => {
+  const {events, moves, canvas, footer, update, labels, circles, paints} = map();
+  events['style.load']();
+  const initialZoom = moves.at(-1).zoom;
+  const insets = [90, 60, 10, 40];
+  footer.offsetHeight = 32; // Credits wrap to two lines.
+  const pins = [
+    [[5, 45.014], 'rider', 'NW'],
+    [[4.982, 45], 'lead', 'ES'],
+    [[5, 44.993], 'traffic', '!'],
+  ];
+  assert.equal(update({insets, pins}), true);
+  assert.equal(moves.length, 2);
+  assert.ok(moves.at(-1).zoom < initialZoom);
+  assert.equal(moves.at(-1).duration, 0);
+  assert.deepEqual(footer.style, {bottom: '40px', right: '10px', maxWidth: '260px'});
+  const me = circles.find(p => p.radius === 30);
+  assert.equal(me.x, 220);
+  assert.ok(Math.abs(me.y - (60 + .68 * 168)) < .001);
+  assert.deepEqual(labels, ['NW', 'ES']);
+  const edges = circles.filter(p => p.radius === 14);
+  assert.ok(Math.abs(edges[0].y - 84) < .001);
+  assert.ok(Math.abs(edges[1].x - 114) < .001);
+  update({insets: [...insets]});
+  assert.equal(moves.length, 2);
+  assert.equal(paints.length, 1);
+  canvas.clientWidth = 780;
+  canvas.clientHeight = 360;
+  events.resize();
+  assert.equal(footer.style.maxWidth, '680px');
+  assert.equal(circles.find(p => p.radius === 30).x, 430);
+  // Compact portrait leaves only 106 pixels between the two panels.
+  canvas.clientWidth = 320;
+  canvas.clientHeight = 440;
+  update({insets: [0, 144, 0, 190]});
+  assert.equal(footer.style.bottom, '190px');
+  assert.equal(moves.at(-1).padding.bottom, 222);
+  const compact = circles.find(p => p.radius === 30);
+  assert.ok(compact.y - 20 >= 144 && compact.y + 20 <= 218);
+});
+
+test('All directions follow the junction and keep its badge clear of riders', () => {
+  const {events, update, icons, circles, labels, arrow} = map();
+  events['style.load']();
+  const turn = [5.004, 45.008], paths = new Set();
+  for (const direction of ['straight', 'left', 'right', 'bearLeft', 'bearRight',
+    'sharpLeft', 'sharpRight', 'circle', 'finish', 'merge']) {
+    assert.equal(update({direction, turn, pins: [[turn, 'rider', 'AB']]}), true);
+    assert.equal(icons.length, 1);
+    const icon = icons[0];
+    paths.add(icon.path);
+    assert.ok(Math.abs(icon.x - 220) < .001);
+    assert.ok(Math.abs(icon.y - (280 * .68 - 80)) < .001);
+    assert.deepEqual(labels, ['AB']);
+    const rider = circles.find(p => p.radius === 12.5);
+    assert.ok(Math.hypot(rider.x - icon.x, rider.y - icon.y) >= 38);
+  }
+  assert.equal(paths.size, 10);
+  update({direction: 'right', turn: [5, 45.001]});
+  const me = circles.find(p => p.radius === 30);
+  assert.ok(Math.abs(icons[0].x - me.x) >= 46);
+  assert.equal(arrow(), true);
+  update({direction: 'right', turn: [5.004, 45.009], insets: [0, 144, 0, 12]});
+  assert.equal(icons.length, 0);
+  update({direction: 'right', turn, valid: false});
+  assert.equal(icons.length, 0);
+  assert.equal(arrow(), false);
+});
+
+test('Only the first visible hazard gets a caption when the space is free', () => {
+  const {events, labels, update} = map();
+  events['style.load']();
+  const danger = [[5, 45.01], 'traffic', 'Gravillons'];
+  update({pins: [danger, [[5.01, 45.005], 'traffic', 'Travaux']]});
+  assert.deepEqual(labels, ['!', '!', 'Gravillons']);
+  update({pins: [danger, [[5.006, 45.01], 'rider', 'AB'], [[4.994, 45.01], 'lead', 'CD']]});
+  assert.deepEqual(labels, ['!', 'AB', 'CD']);
 });

@@ -15,6 +15,7 @@ import 'guide_session.dart';
 class GuideMap extends StatelessWidget {
   final GuideSession session;
   final bool day, valid;
+  final EdgeInsets insets;
   final List<GuidePin> pins;
   final Widget fallback;
 
@@ -24,6 +25,7 @@ class GuideMap extends StatelessWidget {
     required this.day,
     required this.valid,
     required this.pins,
+    required this.insets,
     required this.fallback,
   });
 
@@ -36,6 +38,76 @@ class GuideMap extends StatelessWidget {
           reduced: MediaQuery.disableAnimationsOf(context),
         )
       : fallback;
+}
+
+/// State of one map document. Rotation changes the viewport without
+/// re-sending the track or losing its current progress.
+class GuideMapFrames {
+  GuideRoute? _route;
+  double _anchor = 0, _start = 0, _end = 0;
+
+  // A GPX can contain 90,000 points. Rebuild only the local window at
+  // kilometre intervals and send just the progress fraction on other fixes.
+  List<List<double>> _slice(GuideRoute route, double start, double end) {
+    if (start >= end) return [];
+    final first = route.segment(start) + 1;
+    final last = route.segment(end);
+    final step = math.max(1, ((last - first + 1) / 1500).ceil());
+    return [
+      route.point(start).coordinates,
+      for (var i = first; i <= last && route.distances[i] < end; i += step)
+        route.path[i].coordinates,
+      route.point(end).coordinates,
+    ];
+  }
+
+  Map<String, Object?> next(GuideMap view, {required bool reduced}) {
+    final session = view.session;
+    final route = session.current;
+    final at = session.at;
+    final changed = _route != route || (_anchor - at).abs() >= 1000;
+    if (changed) {
+      _route = route;
+      _anchor = at;
+      _start = math.max(0, at - 3000);
+      _end = math.min(route.length, at + 4000);
+    }
+    final fix = session.fix;
+    final padding = view.insets;
+    return {
+      'insets': [padding.left, padding.top, padding.right, padding.bottom],
+      'day': view.day,
+      'valid': view.valid && fix != null,
+      'reduced': reduced,
+      'center': (fix?.point ?? route.path.first).coordinates,
+      'heading': fix == null
+          ? route.path.first.heading(route.point(25))
+          : session.heading,
+      'range': session.off
+          ? (session.gap + 120).clamp(240, 1100)
+          : session.until.clamp(160, 450),
+      'progress': (at - _start) / (_end - _start),
+      'link': session.connector != null,
+      if (changed) 'route': _slice(route, _start, _end),
+      if (changed)
+        'resume': session.connector == null
+            ? []
+            : _slice(
+                session.original,
+                session.returnAt,
+                math.min(session.original.length, session.returnAt + 4000),
+              ),
+      if (view.valid && !session.off && !session.arrived) ...{
+        'turn': route.point(session.next.at).coordinates,
+        'direction': session.next.direction.name,
+      },
+      // Never pass account IDs, full names, session keys or photo URLs.
+      'pins': [
+        for (final pin in view.pins.take(32))
+          [pin.point.coordinates, pin.kind, pin.mapLabel],
+      ],
+    };
+  }
 }
 
 class _Document extends StatefulWidget {
@@ -64,9 +136,8 @@ class _DocumentState extends State<_Document> {
   late final Timer _timeout;
   bool _ready = false, _failed = false;
   bool _sending = false, _dirty = false;
-  GuideRoute? _route;
+  final _frames = GuideMapFrames();
   String? _lastFrame;
-  double _anchor = 0, _start = 0, _end = 0;
 
   @override
   void initState() {
@@ -89,70 +160,6 @@ class _DocumentState extends State<_Document> {
     });
   }
 
-  // A GPX can contain 90,000 points. Rebuild only the local window at
-  // kilometre intervals and send just the progress fraction on other fixes.
-  List<List<double>> _slice(GuideRoute route, double start, double end) {
-    if (start >= end) return [];
-    final first = route.segment(start) + 1;
-    final last = route.segment(end);
-    final step = math.max(1, ((last - first + 1) / 1500).ceil());
-    return [
-      route.point(start).coordinates,
-      for (var i = first; i <= last && route.distances[i] < end; i += step)
-        route.path[i].coordinates,
-      route.point(end).coordinates,
-    ];
-  }
-
-  Map<String, Object?> _frame() {
-    final view = widget.view;
-    final session = view.session;
-    final route = session.current;
-    final at = session.at;
-    final changed = _route != route || (_anchor - at).abs() >= 1000;
-    if (changed) {
-      _route = route;
-      _anchor = at;
-      _start = math.max(0, at - 3000);
-      _end = math.min(route.length, at + 4000);
-    }
-    final fix = session.fix;
-    return {
-      'day': view.day,
-      'valid': view.valid && fix != null,
-      'reduced': widget.reduced,
-      'center': (fix?.point ?? route.path.first).coordinates,
-      'heading': fix == null
-          ? route.path.first.heading(route.point(25))
-          : session.heading,
-      'range': session.off
-          ? (session.gap + 120).clamp(240, 1100)
-          : session.until.clamp(160, 450),
-      'progress': (at - _start) / (_end - _start),
-      'link': session.connector != null,
-      if (changed) 'route': _slice(route, _start, _end),
-      if (changed)
-        'resume': session.connector == null
-            ? []
-            : _slice(
-                session.original,
-                session.returnAt,
-                math.min(session.original.length, session.returnAt + 4000),
-              ),
-      if (view.valid && !session.off && !session.arrived)
-        'turn': route.point(session.next.at).coordinates,
-      // Never pass account IDs, full names, session keys or photo URLs.
-      'pins': [
-        for (final pin in view.pins.take(32))
-          [
-            pin.point.coordinates,
-            pin.kind,
-            pin.label.characters.take(2).toString(),
-          ],
-      ],
-    };
-  }
-
   @override
   void didUpdateWidget(_Document oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -169,7 +176,9 @@ class _DocumentState extends State<_Document> {
     try {
       while (mounted && !_failed && _dirty) {
         _dirty = false;
-        final json = jsonEncode(_frame());
+        final json = jsonEncode(
+          _frames.next(widget.view, reduced: widget.reduced),
+        );
         // Crew expiry, the ETA and GPS callbacks can coincide. A timer tick
         // alone need not cause WebView work or redraw an unchanged overlay.
         if (json == _lastFrame) continue;

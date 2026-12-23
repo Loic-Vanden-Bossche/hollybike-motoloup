@@ -7,6 +7,8 @@ import 'package:hollybike/journey/navigation/guide_conditions.dart';
 import 'package:hollybike/journey/navigation/guide_details.dart';
 import 'package:hollybike/journey/navigation/guide_fuel.dart';
 import 'package:hollybike/journey/navigation/guide_panel.dart';
+import 'package:hollybike/journey/navigation/guide_canvas.dart';
+import 'package:hollybike/journey/navigation/guide_map.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
 import 'package:hollybike/journey/navigation/guide_scene.dart';
 import 'package:hollybike/journey/navigation/guide_session.dart';
@@ -102,7 +104,11 @@ void main() {
     expect(frame.alerts.first.title, 'Gravillons');
     expect(frame.alerts[1].title, 'Problème mécanique');
     expect(frame.riders, hasLength(3));
-    expect(frame.pins.where((p) => p.kind == 'help').single.label, 'CD');
+    expect(frame.pins.where((p) => p.kind == 'help').single.mapLabel, 'CD');
+    expect(
+      frame.pins.where((p) => p.kind == 'traffic').first.mapLabel,
+      'Gravillons',
+    );
     expect(frame.stop?.label, 'Station du lac');
     expect(session.upcomingStops, hasLength(1));
     expect(frame.weather?.temperature, 13.7);
@@ -218,9 +224,8 @@ void main() {
       stream.add(club.myFix(speed: 12, age: 1));
       await t.pump();
       expect(find.byType(GuideDetails), findsNothing);
-      await t.tap(find.text('Trajet'));
-      await t.pump();
-      expect(find.byType(GuideDetails), findsNothing);
+      expect(find.text('Trajet'), findsNothing);
+      expect(find.byTooltip('Activer la voix'), findsOneWidget);
       // A stream error does not imply the bike has stopped.
       stream.addError(StateError('GPS unavailable'));
       await t.pump();
@@ -298,9 +303,13 @@ void main() {
     ('nuit', 390.0, 815.0, 1.0),
     ('compact', 320.0, 590.0, 1.6),
     ('paysage', 740.0, 320.0, 1.0),
+    ('encoche', 720.0, 336.0, 1.4),
   ]) {
     testWidgets('group guidance with traffic and weather · $name', (t) async {
       final size = Size(width, height);
+      final safe = name == 'encoche'
+          ? const EdgeInsets.fromLTRB(44, 0, 20, 24)
+          : EdgeInsets.zero;
       t.view.devicePixelRatio = 1;
       t.view.physicalSize = size;
       addTearDown(t.view.reset);
@@ -314,6 +323,7 @@ void main() {
             home: MediaQuery(
               data: MediaQueryData(
                 size: size,
+                padding: safe,
                 disableAnimations: true,
                 textScaler: TextScaler.linear(scale),
               ),
@@ -329,6 +339,7 @@ void main() {
           title: 'Traversée de la Chartreuse',
           scene: frame,
           online: true,
+          onlineMap: true,
           session: session,
           day: day,
           voice: true,
@@ -347,6 +358,39 @@ void main() {
       expect(find.text('3 pilotes'), findsOneWidget);
       expect(find.text('14 °C'), findsOneWidget);
       expect(find.text('Trafic · 2'), findsOneWidget);
+      final map = t.widget<GuideMap>(find.byType(GuideMap));
+      final bounds = Offset.zero & size;
+      expect(t.getRect(find.byType(GuideMap)), bounds);
+      expect(t.getRect(find.byType(GuideCanvas)), bounds);
+      final clear = map.insets.deflateRect(bounds);
+      expect(clear.shortestSide, greaterThan(185));
+      expect(clear.intersect(safe.deflateRect(bounds)), clear);
+      for (final text in [
+        'Tournez à droite',
+        'Gravillons',
+        '14 °C',
+        'RESTANT',
+      ]) {
+        final box = t.getRect(find.text(text));
+        expect(safe.deflateRect(bounds).contains(box.center), isTrue);
+        expect(clear.overlaps(box), isFalse);
+      }
+      expect(find.byTooltip('Désactiver la voix'), findsOneWidget);
+      final encoder = GuideMapFrames();
+      final data = encoder.next(map, reduced: true);
+      expect(data['turn'], session.current.point(session.next.at).coordinates);
+      expect(data['direction'], 'right');
+      expect(data['insets'], [
+        map.insets.left,
+        map.insets.top,
+        map.insets.right,
+        map.insets.bottom,
+      ]);
+      expect(data['route'], isNotEmpty);
+      final nextFrame = encoder.next(map, reduced: true);
+      expect(nextFrame.containsKey('route'), isFalse);
+      expect(nextFrame['pins'].toString(), contains('Gravillons'));
+      expect(nextFrame['pins'].toString(), isNot(contains('Camille')));
       await capture(t, key, 'navigation-$name');
       await render(
         GuideDetails(
@@ -364,6 +408,6 @@ void main() {
         ),
       );
       await capture(t, key, 'trajet-$name');
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
   }
 }
