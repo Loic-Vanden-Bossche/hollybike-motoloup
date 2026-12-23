@@ -5,6 +5,9 @@ class Location {
   final double x, y;
   const Location(this.x, this.y);
   factory Location.read(List row) {
+    if (row.length < 2 || row[0] is! num || row[1] is! num) {
+      throw const FormatException('Position invalide');
+    }
     final x = (row[0] as num).toDouble(), y = (row[1] as num).toDouble();
     if (!x.isFinite || !y.isFinite || x.abs() > 180 || y.abs() > 85) {
       throw const FormatException('Position invalide');
@@ -34,6 +37,7 @@ enum Direction {
   bearRight,
   sharpLeft,
   sharpRight,
+  turnBack,
   circle,
   finish,
   merge,
@@ -58,6 +62,7 @@ class Maneuver {
     Direction.bearRight => 'Serrez à droite',
     Direction.sharpLeft => 'Virage serré à gauche',
     Direction.sharpRight => 'Virage serré à droite',
+    Direction.turnBack => 'Demi-tour sur le tracé',
     Direction.circle => 'Au giratoire',
     Direction.finish => 'Arrivée',
     Direction.merge => 'Retour sur le tracé',
@@ -99,7 +104,7 @@ class GuideRoute {
   final List<GuideStop> checkpoints;
   late final List<double> stops = [
     for (final stop in checkpoints)
-      if (stop.pause > 0) stop.at,
+      if (stop.pause > 0 || stop.kind == 'fuel') stop.at,
   ];
   final List<Maneuver> cues = [];
   double get length => distances.last;
@@ -112,16 +117,20 @@ class GuideRoute {
   );
 
   factory GuideRoute.read(Map track, {bool connector = false}) {
-    final points = track['points'] as List;
-    if (points.length < 2 || points.length > 90000) {
+    final points = track['points'];
+    if (points is! List || points.length < 2 || points.length > 90000) {
       throw const FormatException('Tracé incomplet');
     }
     final path = <Location>[];
     final distances = <double>[];
-    for (final List row in points) {
+    for (final row in points) {
+      if (row is! List || row.length < 3 || row[2] is! num) {
+        throw const FormatException('Tracé invalide');
+      }
       final point = Location.read(row);
       final at = (row[2] as num).toDouble();
       if (!at.isFinite ||
+          path.isNotEmpty && path.last.x == point.x && path.last.y == point.y ||
           (distances.isEmpty ? at != 0 : at <= distances.last)) {
         throw const FormatException('Tracé invalide');
       }
@@ -156,7 +165,8 @@ class GuideRoute {
       nav?['avoidHighways'] == true,
       stops,
     );
-    route._build(nav?['marks'] as List? ?? const []);
+    final marks = nav?['marks'];
+    route._build(marks is List ? marks : const []);
     route.cues.add(
       Maneuver(route.length, connector ? Direction.merge : Direction.finish),
     );
@@ -185,39 +195,74 @@ class GuideRoute {
     return path[i].to(path[i + 1], t);
   }
 
-  double _angle(double at) {
+  double _angle(double at, {double before = 24, double after = 24}) {
     final middle = point(at);
     return turnDelta(
-      point(at - 24).heading(middle),
-      middle.heading(point(at + 24)),
+      point(at - before).heading(middle),
+      middle.heading(point(at + after)),
     );
+  }
+
+  Direction _turn(double at, double angle, {required bool estimated}) {
+    // At an out-and-back waypoint the sign of a 180° change is arbitrary.
+    // Check both arms near the vertex to distinguish a real switchback.
+    if (angle.abs() >= 177) {
+      final span = math.min(12.0, math.min(at, length - at));
+      if (point(at - span).distance(point(at + span)) < span * .06) {
+        return Direction.turnBack;
+      }
+    }
+    final left = angle < 0;
+    if (angle.abs() >= (estimated ? 108 : 125)) {
+      return left ? Direction.sharpLeft : Direction.sharpRight;
+    }
+    if (estimated || angle.abs() >= 48) {
+      return left ? Direction.left : Direction.right;
+    }
+    if (angle.abs() >= 22) {
+      return left ? Direction.bearLeft : Direction.bearRight;
+    }
+    return Direction.straight;
   }
 
   void _build(List marks) {
     // At crossings, prefer road changes from the router. A bend in raw GPX
     // geometry alone must never be announced as an instruction to leave a road.
-    for (final mark in marks) {
+    final junctions = <({double at, String road, bool circle})>[];
+    for (final mark in marks.whereType<Map>()) {
+      if (mark['at'] is! num || mark['road'] is! String) continue;
       final at = (mark['at'] as num).toDouble();
-      if (at <= 3 ||
+      if (!at.isFinite ||
+          at <= 3 ||
           at > length - 8 ||
-          cues.isNotEmpty && at - cues.last.at < 10) {
+          junctions.isNotEmpty && at - junctions.last.at < 10) {
         continue;
       }
-      final road = (mark['road'] as String).trim();
-      final angle = _angle(at), left = angle < 0;
-      final direction = switch (angle.abs()) {
-        _ when mark['circle'] == true => Direction.circle,
-        >= 125 => left ? Direction.sharpLeft : Direction.sharpRight,
-        >= 48 => left ? Direction.left : Direction.right,
-        >= 22 => left ? Direction.bearLeft : Direction.bearRight,
-        _ => Direction.straight,
-      };
+      junctions.add((
+        at: at,
+        road: (mark['road'] as String).trim(),
+        circle: mark['circle'] == true,
+      ));
+    }
+    for (final (i, mark) in junctions.indexed) {
+      final (:at, :road, :circle) = mark;
+      // On a staggered crossing the next turn can already be within 24 m.
+      final angle = _angle(
+        at,
+        before: i == 0 ? 24 : math.min(24.0, at - junctions[i - 1].at),
+        after: i + 1 == junctions.length
+            ? 24
+            : math.min(24.0, junctions[i + 1].at - at),
+      );
+      final direction = circle
+          ? Direction.circle
+          : _turn(at, angle, estimated: false);
       if (direction == Direction.straight && road.isEmpty) continue;
       cues.add(Maneuver(at, direction, road: road));
     }
     var cursor = 0;
     final bends = <Maneuver>[];
-    var strength = 0.0;
+    var previous = 0.0;
     for (final at in distances.skip(1)) {
       if (at < 12 || at > length - 18) continue;
       while (cursor < cues.length &&
@@ -226,17 +271,40 @@ class GuideRoute {
         cursor++;
       }
       if (cursor < cues.length && cues[cursor].at <= at + 44) continue;
-      final angle = _angle(at);
-      if (angle.abs() < 42) continue;
-      if (bends.isNotEmpty && at - bends.last.at < 60) {
-        if (angle.abs() <= strength) continue;
-        bends.removeLast();
+      var angle = _angle(at);
+      final local = angle.abs();
+      if (local < 24) continue;
+      // A smoothly sampled hairpin can turn less than 42° locally even
+      // though its two approaches run in opposite directions. Do not
+      // combine two isolated right angles into one sharp turn.
+      if (local < 108 &&
+          (local < 80 ||
+              _angle(at, before: 12, after: 12).abs() < local * .8)) {
+        final wide = _angle(at, before: 96, after: 96);
+        if (wide.sign == angle.sign && wide.abs() >= 108) angle = wide;
       }
-      strength = angle.abs();
-      final left = angle < 0;
-      final direction = strength > 108
-          ? (left ? Direction.sharpLeft : Direction.sharpRight)
-          : (left ? Direction.left : Direction.right);
+      if (angle.abs() < 42) continue;
+      final direction = _turn(at, angle, estimated: true);
+      // Keep the apex of a continuous bend, but retain distinct turns
+      // separated by a straight or a change of side on a chicane.
+      final strength = local * .9 + angle.abs() * .1;
+      if (bends.isNotEmpty) {
+        final last = bends.last;
+        final gap = at - last.at;
+        if (gap < 18 ||
+            gap < 60 &&
+                angle.sign == previous.sign &&
+                (strength < 80 ||
+                    previous.abs() < 80 ||
+                    _angle(at - gap / 2, before: 10, after: 10).abs() >= 10)) {
+          if (last.direction == Direction.turnBack ||
+              direction != Direction.turnBack && strength <= previous.abs()) {
+            continue;
+          }
+          bends.removeLast();
+        }
+      }
+      previous = angle.sign * strength;
       bends.add(Maneuver(at, direction, estimated: true));
     }
     cues.addAll(bends);
@@ -254,19 +322,27 @@ class GuideRoute {
     final east = p.eastScale;
     double best = double.infinity;
     late Match match;
-    final first = near == null ? 0 : segment(near - window);
-    final last = near == null ? path.length - 2 : segment(near + window);
+    final from = near == null ? 0.0 : (near - window).clamp(0.0, length);
+    final to = near == null ? length : (near + window).clamp(0.0, length);
+    final first = near == null ? 0 : segment(from);
+    final last = near == null ? path.length - 2 : segment(to);
     for (var i = first; i <= last; i++) {
       final a = path[i], b = path[i + 1];
       final x = (p.x - a.x) * east, y = (p.y - a.y) * 111195;
       final dx = (b.x - a.x) * east, dy = (b.y - a.y) * 111195;
       final norm = dx * dx + dy * dy;
       if (norm == 0) continue;
-      final t = ((x * dx + y * dy) / norm).clamp(0.0, 1.0);
+      // Long, sparse GPX segments may extend far beyond the search window.
+      // Clip the projection too, not just the indices of candidate segments.
+      final span = distances[i + 1] - distances[i];
+      final t = ((x * dx + y * dy) / norm).clamp(
+        i == first ? (from - distances[i]) / span : 0.0,
+        i == last ? (to - distances[i]) / span : 1.0,
+      );
       final u = x - t * dx, v = y - t * dy;
       final sq = u * u + v * v;
       if (sq >= best * best) continue;
-      final at = distances[i] + t * (distances[i + 1] - distances[i]);
+      final at = distances[i] + t * span;
       final gap = math.sqrt(sq);
       final heading = math.atan2(dx, dy) * 180 / math.pi;
       final bias = course == null ? 0 : turnDelta(course, heading).abs() / 9;

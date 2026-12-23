@@ -201,7 +201,7 @@ test('All directions follow the junction and keep its badge clear of riders', ()
   events['style.load']();
   const turn = [5.004, 45.008], paths = new Set();
   for (const direction of ['straight', 'left', 'right', 'bearLeft', 'bearRight',
-    'sharpLeft', 'sharpRight', 'circle', 'finish', 'merge']) {
+    'sharpLeft', 'sharpRight', 'turnBack', 'circle', 'finish', 'merge']) {
     assert.equal(update({direction, turn, pins: [[turn, 'rider', 'AB']]}), true);
     assert.equal(icons.length, 1);
     const icon = icons[0];
@@ -212,7 +212,7 @@ test('All directions follow the junction and keep its badge clear of riders', ()
     const rider = circles.find(p => p.radius === 12.5);
     assert.ok(Math.hypot(rider.x - icon.x, rider.y - icon.y) >= 38);
   }
-  assert.equal(paths.size, 10);
+  assert.equal(paths.size, 11);
   update({direction: 'right', turn: [5, 45.001]});
   const me = circles.find(p => p.radius === 30);
   assert.ok(Math.abs(icons[0].x - me.x) >= 46);

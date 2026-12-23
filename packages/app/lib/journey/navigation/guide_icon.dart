@@ -10,6 +10,7 @@ IconData guideIcon(Direction direction) => switch (direction) {
   Direction.bearRight => Icons.turn_slight_right_rounded,
   Direction.sharpLeft => Icons.turn_sharp_left_rounded,
   Direction.sharpRight => Icons.turn_sharp_right_rounded,
+  Direction.turnBack => Icons.u_turn_left_rounded,
   Direction.circle => Icons.roundabout_right_rounded,
   Direction.finish => Icons.flag_rounded,
   Direction.merge => Icons.merge_rounded,

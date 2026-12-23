@@ -185,6 +185,7 @@ const turnPaths = {
   bearRight: 'M-6 9V3L6 -9M-2 -9H6V-1',
   sharpLeft: 'M7 9V-9L-8 6M0 6H-8V-2',
   sharpRight: 'M-7 9V-9L8 6M0 6H8V-2',
+  turnBack: 'M7 10V-2A7 7 0 0 0 -7 -2V8M-12 3L-7 8L-2 3',
   circle: 'M0 10V7A8 8 0 1 0 -7 3M-10 -2L-7 4L-1 1',
   finish: 'M-7 10V-9C-1 -13 3 -5 9 -9V1C4 5 -1 -3 -7 1',
   merge: 'M-8 9L0 1L8 9M0 1V-10M-5 -5L0 -10L5 -5',

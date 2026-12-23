@@ -46,12 +46,9 @@ class GuideSession {
   double get remaining =>
       current.length - at + (connector == null ? 0 : original.length - _target);
   bool get checkingDirection => _backwards > 0 && !wrongWay;
-  bool get arrived =>
-      !off &&
-      !checkingDirection &&
-      connector == null &&
-      _progress != null &&
-      remaining < 22;
+  bool _arrived = false, _awaitingFix = true;
+  bool get arrived => _arrived;
+  bool get awaitingFix => _awaitingFix;
   bool off = false, wrongWay = false;
   int? _since;
   int _misses = 0, _backwards = 0;
@@ -59,7 +56,7 @@ class GuideSession {
   int _retryAfter = 0;
   ReturnRequest? pending;
   bool failed = false;
-  bool fresh(int now) => fix?.valid(now) == true;
+  bool fresh(int now) => !_awaitingFix && fix?.valid(now) == true;
   bool get moving => (fix?.speed ?? 0) > 1.5 || _displaced;
   bool _displaced = false;
   int get _nextIndex {
@@ -86,21 +83,32 @@ class GuideSession {
             s.at < original.length - 1 && (s.pause > 0 || s.kind != 'via')),
   );
 
-  double get until => math.max(0, next.at - at);
+  double get until {
+    final cue = next;
+    final distance = math.max(0.0, cue.at - at);
+    if (cue.direction != Direction.finish ||
+        arrived ||
+        fix == null ||
+        distance > 30) {
+      return distance;
+    }
+    return math.max(distance, fix!.point.distance(original.path.last));
+  }
+
   bool get deviated => off && _misses >= 3 && fix!.time - _since! >= 4000;
   final _spoken = <Maneuver, int>{};
   bool _arrivalSpoken = false;
   String? _notice;
-  String? announcement() {
+  String? announcement({bool repeatTurn = false}) {
     final special = _notice;
     _notice = null;
-    if (special != null) return special;
+    if (_awaitingFix) return null;
     if (off ||
         checkingDirection ||
         wrongWay ||
         fix == null ||
         _progress == null && connector == null) {
-      return null;
+      return special;
     }
     if (arrived) {
       if (_arrivalSpoken) return null;
@@ -110,9 +118,9 @@ class GuideSession {
     final cue = next;
     final speed = fix!.speed.isFinite ? fix!.speed.clamp(0, 40) : 0;
     final close = until <= math.max(35, speed * 3.5);
-    if (!close && until > math.max(160, speed * 13)) return null;
+    if (!close && until > math.max(160, speed * 13)) return special;
     final phase = close ? 2 : 1;
-    if ((_spoken[cue] ?? 0) >= phase) return null;
+    if (!repeatTurn && (_spoken[cue] ?? 0) >= phase) return special;
     _spoken[cue] = phase;
     final rounded = until < 100
         ? (until / 10).round() * 10
@@ -122,8 +130,11 @@ class GuideSession {
 
   bool accept(GuideFix p, int now) {
     final prev = fix;
-    if (!p.valid(now) || prev != null && p.time <= prev.time) return false;
-    final elapsed = prev == null
+    if (!p.valid(now)) return false;
+    // Allow a corrected clock to recover from a now impossible future fix.
+    final clockReset = prev != null && prev.time > now + 2000;
+    if (prev != null && p.time <= prev.time && !clockReset) return false;
+    final elapsed = prev == null || clockReset
         ? double.infinity
         : (p.time - prev.time) / 1000;
     final delta = prev == null ? 0.0 : prev.point.distance(p.point);
@@ -140,19 +151,44 @@ class GuideSession {
         : _displaced && prev != null
         ? prev.point.heading(p.point)
         : null;
+    // Evaluate the previous sample BEFORE changing the clock used by
+    // deviated. With one fix per second the fourth-second edge is otherwise lost.
+    final interrupted = _awaitingFix || elapsed > 10;
+    final wasDeviated = !interrupted && deviated;
+    final wasWrongWay = wrongWay;
+    _awaitingFix = false;
     fix = p;
     _notice = null;
-    final tolerance = math.max(35.0, p.accuracy * 1.6);
-    final range = math.max(190.0, delta * 2 + 55);
-    final near = elapsed < 20 ? _progress : null;
+    if (course != null) heading = course;
+    if (_arrived) return true;
+    if (interrupted) {
+      _misses = _backwards = 0;
+      _since = null;
+      pending = null;
+    }
+    // Two thresholds prevent repeated off/on announcements along the edge.
+    final tolerance = wasDeviated && !wasWrongWay
+        ? math.max(25.0, p.accuracy)
+        : math.max(35.0, p.accuracy * 1.6);
+    final range = math.max(60.0, delta * 1.7 + 25);
+    final retain = !interrupted || course == null && delta < 25;
+    final near = retain ? _progress : null;
+    // At a loop's common start and finish a few metres of GPS drift can
+    // put a stationary rider on the final street before the first turn.
+    final starting =
+        _progress == null &&
+        connector == null &&
+        p.point.distance(original.path.first) <
+            math.min(35, original.length / 3);
     var main = original.nearest(
       p.point,
-      near: near,
+      near: starting ? 0 : near,
       course: course,
-      window: range,
+      window: starting ? math.min(60, original.length / 2) : range,
     );
-    if ((main.gap > tolerance && (elapsed > 12 || _misses >= 2)) ||
-        connector != null) {
+    if (near != null &&
+        main.gap > tolerance &&
+        (_misses >= 2 || connector != null)) {
       final global = original.nearest(p.point, course: course);
       if (global.gap + 10 < main.gap) main = global;
     }
@@ -162,7 +198,7 @@ class GuideSession {
       final link = connector!;
       final local = link.nearest(
         p.point,
-        near: _linkAt,
+        near: retain ? _linkAt : null,
         course: course,
         window: range,
       );
@@ -178,34 +214,24 @@ class GuideSession {
       }
     }
     gap = match.gap;
-    if (course != null) {
-      heading = course;
-    } else if (prev == null) {
+    if (course == null && prev == null) {
       heading = match.heading;
     }
-    final reverse =
-        course != null &&
-        turnDelta(match.heading, course).abs() > 135 &&
-        moving;
-    _backwards = reverse && gap < tolerance
-        ? (elapsed > 12 ? 1 : _backwards + 1)
-        : 0;
+    // Standing still does not confirm that a rider has turned around.
+    final reverse = course == null
+        ? !interrupted && wasWrongWay
+        : turnDelta(match.heading, course).abs() > 135;
+    _backwards = reverse && gap < tolerance ? _backwards + 1 : 0;
     if (_backwards == 3) _notice = 'Vous roulez à l’opposé du tracé';
     wrongWay = _backwards >= 3;
     if (gap > tolerance || wrongWay) {
-      if (elapsed > 12) {
-        _since = null;
-        _misses = 0;
-      }
-      final first = !deviated;
       _since ??= p.time;
       _misses++;
       off = true;
-      if (deviated && first && !wrongWay) _notice = 'Vous avez quitté le tracé';
+      if (deviated && !wasDeviated && !wrongWay) {
+        _notice = 'Vous avez quitté le tracé';
+      }
       return true;
-    }
-    if (rejoined || deviated && connector == null) {
-      _notice = 'Retour sur le tracé';
     }
     off = false;
     _misses = 0;
@@ -215,8 +241,18 @@ class GuideSession {
     if (!reverse) {
       if (connector == null) {
         _progress = main.at;
+        if (remaining < math.min(22, original.length / 3) &&
+            next.direction == Direction.finish &&
+            p.point.distance(original.path.last) <= 22) {
+          _arrived = true;
+          _progress = original.length;
+        }
       } else {
         _linkAt = match.at;
+      }
+      if (rejoined || wasDeviated && connector == null) {
+        _notice = 'Retour sur le tracé';
+        _spoken.remove(next);
       }
     }
     return true;
@@ -230,7 +266,7 @@ class GuideSession {
     final here = _progress ?? original.nearest(position).at;
     // Do not skip a planned break just because a parallel road is closer.
     final ahead = math.max(300.0, math.min(1800.0, gap * 1.25));
-    final stop = original.stops.where((s) => s > here + 30).firstOrNull;
+    final stop = original.stops.where((s) => s > here + 12).firstOrNull;
     final target = _progress == null && here < 60
         ? 0.0
         : math.min(here + ahead, stop ?? original.length);
@@ -248,6 +284,14 @@ class GuideSession {
     pending = null;
     _retryAfter = 0;
     _notice = null;
+  }
+
+  /// Keep progress and the movement lock through a tunnel or interruption.
+  /// Directions and return requests need a new, accepted position.
+  void suspend() {
+    if (!_awaitingFix && !arrived && !off) _spoken.remove(next);
+    _awaitingFix = true;
+    cancel();
   }
 
   bool install(ReturnRequest request, GuideRoute? route, int now) {
