@@ -189,6 +189,9 @@ class _Projection {
     return false;
   }
 
+  double routeWidth = 3.8;
+  double get outlineWidth => preview ? routeWidth * 2 : 8;
+  double get shadowWidth => preview ? routeWidth * 2.5 : 10;
   final ends = <(Offset, Offset)>[];
   final passes = <(String, Offset)>[];
   final metrics = <ui.PathMetric>[];
@@ -226,6 +229,9 @@ class _Projection {
           (preview ? .81 : .73) /
           math.max(.0001, top - bottom),
     );
+    // Several kilometres can fit in one pixel on the national overview.
+    // Thin the strokes as the visible area grows, keeping short rides legible.
+    if (preview) routeWidth = (zoom * .04).clamp(1.7, 3.2);
     Offset project(RoadPoint p) => Offset(
       size.width / 2 + (p.$1 - (right + left) / 2) * zoom * k,
       (size.height + gutter) / 2 - (p.$2 - (bottom + top) / 2) * zoom,
@@ -335,58 +341,80 @@ class _Land extends CustomPainter {
   final bool day;
   _Land(this.view, this.day);
 
-  void _paintRegions(Canvas canvas, Paint land, Paint highlight, Color ink) {
+  void _paintRegions(Canvas canvas, Rect rect, Color ink) {
+    LinearGradient slope(Color light, Color dark) => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [light, dark],
+    );
+
+    final terrain = day
+        ? slope(const Color(0xffe8eee6), const Color(0xffc7dfcc))
+        : slope(const Color(0xff132333), const Color(0xff19464b));
+    final land = Paint();
+    if (!view.preview || view.regions.isEmpty) {
+      land.shader = terrain.createShader(rect);
+    }
+    if (view.regions.isEmpty) {
+      // Standalone offline tracks may have no regional basemap at all.
+      canvas.drawRect(rect, land);
+      return;
+    }
+    final sea = Paint()
+      ..color = day ? const Color(0xff62bcca) : const Color(0xff0c3449);
+    if (view.preview) {
+      sea.shader =
+          (day
+                  ? slope(const Color(0xffd0eae0), const Color(0xff8bcbd0))
+                  : slope(const Color(0xff112e42), const Color(0xff0a2439)))
+              .createShader(rect);
+    }
+    canvas.drawRect(rect, sea);
+    final highlight = Paint()
+      ..shader =
+          (day
+                  ? slope(const Color(0xffc7e4c4), const Color(0xff76bfae))
+                  : slope(const Color(0xff234957), const Color(0xff12605a)))
+              .createShader(rect);
+    final relief = day
+        ? slope(const Color(0xffe3f0d9), const Color(0xffb5dccd))
+        : slope(const Color(0xff183043), const Color(0xff173e45));
+    final borders = Path();
+    for (final e in view.regions.entries) {
+      final visited = view.visited.contains(e.key);
+      if (view.preview) {
+        if (!visited) land.shader = relief.createShader(e.value.getBounds());
+        borders.addPath(e.value, Offset.zero);
+      }
+      canvas.drawPath(e.value, visited ? highlight : land);
+    }
+
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
-    // Keep relief on the cached cover. Explorer lights the terrain from
-    // the north-west, with a warm highlight by day and a cool one at night.
-    final shades = day
-        ? const [0xffb0d7c6, 0xffbfdcbb, 0xffd5e7cc, 0xffa4d6ce]
-        : const [0xff10403f, 0xff1b4550, 0xff1c344b, 0xff162f40];
-    final sun = day ? const Color(0xfffff9da) : const Color(0xff83c7af);
-    final shadow = day ? const Color(0xff355961) : const Color(0xff020d1b);
-    final tint = Paint();
-    for (final e in view.regions.entries) {
-      final visited = view.visited.contains(e.key);
-      if (!view.preview || visited) {
-        canvas.drawPath(e.value, visited ? highlight : land);
-        continue;
-      }
-      final index = e.key.isEmpty ? 0 : e.key.codeUnitAt(0) % shades.length;
-      final color = Color(shades[index]);
-      tint.shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color.lerp(color, sun, .22)!, Color.lerp(color, shadow, .24)!],
-      ).createShader(e.value.getBounds());
-      canvas.drawPath(e.value, tint);
-    }
-    void strokeBorders() {
-      for (final area in view.regions.values) {
-        canvas.drawPath(area, pen);
-      }
-    }
-
-    if (view.preview) {
-      // Frame the centre line with two one-pixel rims on the cached image.
-      pen.strokeWidth = 0;
-      pen.color = (day ? const Color(0xfffafffb) : shadow).withValues(
-        alpha: .8,
-      );
-      for (final shift in [-.7, .7]) {
-        canvas.save();
-        canvas.translate(shift, shift);
-        strokeBorders();
-        canvas.restore();
-      }
-      pen.color = ink.withValues(alpha: .6);
-    } else {
+    if (!view.preview) {
       pen
         ..strokeWidth = .7
         ..color = ink.withValues(alpha: .25);
+      for (final area in view.regions.values) {
+        canvas.drawPath(area, pen);
+      }
+      return;
     }
-    strokeBorders();
+    // A single centred shadow and hairline for the entire cached thumbnail.
+    canvas.drawPath(
+      borders,
+      pen
+        ..strokeWidth = 0
+        ..color = day ? const Color(0xc6284f4b) : const Color(0xcf030e1e)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.15),
+    );
+    canvas.drawPath(
+      borders,
+      pen
+        ..maskFilter = null
+        ..color = day ? const Color(0xb0fcfff4) : const Color(0x75b0dbd9),
+    );
   }
 
   @override
@@ -394,30 +422,7 @@ class _Land extends CustomPainter {
     final rect = Offset.zero & size;
     canvas.clipRect(rect);
     final ink = day ? const Color(0xff193e47) : const Color(0xffe1efeb);
-    final base = day ? const Color(0xffe8eee6) : const Color(0xff132333);
-    final water = day ? const Color(0xff62bcca) : const Color(0xff0c3449);
-    final land = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: day
-            ? [base, const Color(0xffc7dfcc)]
-            : [base, const Color(0xff19464b)],
-      ).createShader(rect);
-    // Standalone offline tracks may have no regional basemap at all.
-    canvas.drawRect(
-      rect,
-      view.regions.isEmpty ? land : (Paint()..color = water),
-    );
-    final highlight = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: day
-            ? const [Color(0xffc7e4c4), Color(0xff76bfae)]
-            : const [Color(0xff234957), Color(0xff12605a)],
-      ).createShader(rect);
-    _paintRegions(canvas, land, highlight, ink);
+    _paintRegions(canvas, rect, ink);
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
@@ -448,13 +453,20 @@ class _Land extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
+    final passInk = day ? const Color(0xff883a12) : const Color(0xffffcc98);
+    final passBackground = switch ((view.preview, day)) {
+      (true, true) => const Color(0xf0f6fcf5),
+      (true, false) => const Color(0xf00c2531),
+      (false, true) => const Color(0xfffffdf1),
+      (false, false) => const Color(0xff10232f),
+    };
     int count = 0;
     for (final (name, p) in view.passes) {
       if (count >= (view.preview ? 1 : 4)) break;
       final title = text(
         name,
-        11.5,
-        day ? const Color(0xff883a12) : const Color(0xffffcc98),
+        view.preview ? 11 : 11.5,
+        view.preview ? ink : passInk,
       );
       final towardsCenter = p.dx > size.width / 2 ? -1 : 1;
       for (final distance in [18, -18, 30, -30]) {
@@ -476,8 +488,7 @@ class _Land extends CustomPainter {
         );
         canvas.drawRRect(
           RRect.fromRectAndRadius(label, const Radius.circular(7)),
-          Paint()
-            ..color = day ? const Color(0xfffffdf1) : const Color(0xff10232f),
+          Paint()..color = passBackground,
         );
         title.paint(canvas, label.topLeft + const Offset(6, 6));
         avoid.add(label.inflate(8));
@@ -525,7 +536,7 @@ class _Land extends CustomPainter {
       view.roads,
       pen
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = view.preview ? 8 : 10
+        ..strokeWidth = view.shadowWidth
         ..color = (day ? const Color(0xff094545) : const Color(0xff010915))
             .withValues(alpha: .16),
     );
@@ -560,13 +571,13 @@ class _Ink extends CustomPainter {
       path,
       pen
         ..color = contrast
-        ..strokeWidth = view.preview ? 6.4 : 8,
+        ..strokeWidth = view.outlineWidth,
     );
     canvas.drawPath(
       path,
       pen
         ..color = trace
-        ..strokeWidth = view.preview ? 3.2 : 3.8,
+        ..strokeWidth = view.routeWidth,
     );
     final marker = Paint();
     const outline = Color(0xff0a1e2b);
