@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'guide_audio.dart';
 import 'guide_route.dart';
 
 class GuideFix {
@@ -99,33 +100,44 @@ class GuideSession {
   final _spoken = <Maneuver, int>{};
   bool _arrivalSpoken = false;
   String? _notice;
-  String? announcement({bool repeatTurn = false}) {
+  String? announcement({
+    bool repeatTurn = false,
+    bool alertsOnly = false,
+    bool includeDistant = false,
+  }) {
     final special = _notice;
     _notice = null;
-    if (_awaitingFix) return null;
-    if (off ||
-        checkingDirection ||
-        wrongWay ||
-        fix == null ||
-        _progress == null && connector == null) {
+    if (_awaitingFix || checkingDirection || fix == null) return null;
+    if (off || wrongWay) {
+      if (repeatTurn) {
+        if (wrongWay) return 'Vous roulez à l’opposé du tracé';
+        if (deviated) return 'Vous avez quitté le tracé';
+      }
       return special;
     }
+    if (_progress == null && connector == null) return null;
     if (arrived) {
       if (_arrivalSpoken) return null;
       _arrivalSpoken = true;
       return 'Vous êtes arrivé';
     }
+    if (alertsOnly) return special;
     final cue = next;
+    final distance = until;
     final speed = fix!.speed.isFinite ? fix!.speed.clamp(0, 40) : 0;
-    final close = until <= math.max(35, speed * 3.5);
-    if (!close && until > math.max(160, speed * 13)) return special;
-    final phase = close ? 2 : 1;
-    if (!repeatTurn && (_spoken[cue] ?? 0) >= phase) return special;
-    _spoken[cue] = phase;
-    final rounded = until < 100
-        ? (until / 10).round() * 10
-        : (until / 25).round() * 25;
-    return until < 20 ? cue.spoken : 'Dans $rounded mètres, ${cue.spoken}';
+    // A requested reading far from the junction must not consume the
+    // automatic approach prompt when the rider subsequently gets closer.
+    if (distance > math.max(160, speed * 13)) {
+      if (!includeDistant) return special;
+    } else {
+      final phase = distance <= math.max(35, speed * 3.5) ? 2 : 1;
+      if (!repeatTurn && (_spoken[cue] ?? 0) >= phase) return special;
+      _spoken[cue] = phase;
+    }
+    if (distance < 20) return cue.spoken;
+    final step = distance < 100 ? 10 : 25;
+    final rounded = (distance / step).round() * step;
+    return 'Dans ${spokenDistance(rounded)}, ${cue.spoken}';
   }
 
   bool accept(GuideFix p, int now) {

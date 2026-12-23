@@ -6,6 +6,7 @@ import 'package:hollybike/event/group/ride_group.dart';
 import 'package:material_ui/material_ui.dart'
     show Icons, IconData, StringCharacters;
 
+import 'guide_audio.dart';
 import 'guide_conditions.dart';
 import 'guide_fuel.dart';
 import 'guide_pin.dart';
@@ -31,6 +32,7 @@ class GuideAlert {
   final bool urgent;
   final double? distance;
   final String? speech;
+  final GuideSound sound;
   final ({double at, Location point})? roadPass;
   const GuideAlert(
     this.id,
@@ -40,6 +42,7 @@ class GuideAlert {
     this.urgent = false,
     this.distance,
     this.speech,
+    this.sound = GuideSound.danger,
     this.roadPass,
   });
 }
@@ -96,6 +99,7 @@ class GuideScene {
     bool weatherEnabled = false,
     bool loading = false,
     bool gpsLost = false,
+    bool includePins = true,
   }) {
     final valid = !gpsLost && session.fresh(now) && !session.checkingDirection;
     final onRoute = valid && !session.off && !session.arrived;
@@ -117,6 +121,7 @@ class GuideScene {
           fuel ? Icons.local_gas_station_rounded : Icons.build_rounded,
           urgent: true,
           speech: 'Groupe. $message signalé.',
+          sound: GuideSound.group,
         ),
       );
     }
@@ -138,6 +143,7 @@ class GuideScene {
             Icons.groups_rounded,
             urgent: true,
             speech: 'Groupe. $label.',
+            sound: GuideSound.group,
           ),
         );
       }
@@ -177,12 +183,17 @@ class GuideScene {
           urgent: urgent,
           distance: h.distance,
           speech: h.distance <= (h.blocking ? 3000 : 1200) ? h.title : null,
+          sound: h.weather
+              ? GuideSound.weather
+              : h.serious
+              ? GuideSound.danger
+              : GuideSound.traffic,
           roadPass: h.weather
               ? null
               : (at: session.at + h.distance, point: h.point),
         ),
       );
-      if (pins.length < 6 && h.distance >= 30) {
+      if (includePins && pins.length < 6 && h.distance >= 30) {
         pins.add(
           GuidePin(
             point: h.point,
@@ -226,6 +237,7 @@ class GuideScene {
           distance: low ? null : beforeReserve,
           urgent: low,
           speech: label,
+          sound: GuideSound.fuel,
         );
       }
     }
@@ -254,8 +266,13 @@ class GuideScene {
         station ? Icons.local_gas_station_rounded : Icons.local_cafe_rounded,
         distance: distance,
         speech: distance <= 600 ? label : null,
+        sound: station ? GuideSound.fuel : GuideSound.stop,
       );
-      pins.add(GuidePin(point: route.point(stop.at), label: '', kind: 'stop'));
+      if (includePins) {
+        pins.add(
+          GuidePin(point: route.point(stop.at), label: '', kind: 'stop'),
+        );
+      }
     }
     // A distant advisory should not mask an imminent planned stop.
     if (landmark != null && landmark.distance! <= 600) alerts.add(landmark);
@@ -276,7 +293,7 @@ class GuideScene {
       eta = now + seconds * 1000;
     }
 
-    if (valid) {
+    if (includePins && valid) {
       final here = session.fix!.point;
       // Prioritize help before applying the map's bounded pin budget.
       riders.sort((a, b) {
@@ -326,14 +343,30 @@ class GuideAnnouncements {
       <String, ({int expiry, ({double at, Location point})? pass})>{};
   int _quietUntil = 0;
 
+  /// Always resolve against the active leg and latest fix. Replaying a cached
+  /// phrase could direct the rider back to a turn already behind them.
+  String? repeat(GuideSession session, int now) {
+    if (!session.fresh(now)) return null;
+    final message = session.announcement(
+      repeatTurn: true,
+      includeDistant: true,
+    );
+    if (message != null) _quietUntil = now + 6500;
+    return message;
+  }
+
   String? next(
     GuideSession session,
     GuideScene scene,
     int now, {
     bool repeatTurn = false,
+    GuideOptions options = const GuideOptions(),
   }) {
     if (!session.fresh(now)) return null;
-    final maneuver = session.announcement(repeatTurn: repeatTurn);
+    final maneuver = session.announcement(
+      repeatTurn: repeatTurn,
+      alertsOnly: options.alertsOnly,
+    );
     if (maneuver != null) {
       _quietUntil = now + 6500;
       return maneuver;
@@ -345,12 +378,13 @@ class GuideAnnouncements {
       return null;
     }
     final speed = session.fix!.speed;
-    if (session.until <= math.max(80, speed.isFinite ? speed * 7 : 0)) {
+    if (!options.alertsOnly &&
+        session.until <= math.max(80, speed.isFinite ? speed * 7 : 0)) {
       return null;
     }
     _spoken.removeWhere((_, notice) => notice.expiry <= now);
     final alert = scene.alerts.where((a) {
-      if (a.speech == null) return false;
+      if (a.speech == null || !options.allows(a.sound)) return false;
       final previous = _spoken[a.id];
       if (previous == null) return true;
       // As in RoadStage.passes, distinguish a new pass over the same
@@ -368,6 +402,6 @@ class GuideAnnouncements {
     _quietUntil = now + 8000;
     final distance = alert.distance;
     if (distance == null || distance < 50) return alert.speech;
-    return 'Dans ${(distance / 50).round() * 50} mètres. ${alert.speech}';
+    return 'Dans ${spokenDistance((distance / 50).round() * 50)}. ${alert.speech}';
   }
 }

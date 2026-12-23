@@ -2,6 +2,7 @@ import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'guide_audio.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
 
@@ -15,6 +16,11 @@ class GuideDetails extends StatelessWidget {
   final VoidCallback onClose, onRefresh;
   final ValueChanged<bool> onMap, onWeather;
   final VoidCallback? onGroup, onFuel;
+  final GuideOptions options;
+  final ValueChanged<GuideOptions>? onOptions;
+  final VoidCallback? onRepeat;
+  final bool backgroundSupported;
+  final String? backgroundIssue;
 
   const GuideDetails({
     super.key,
@@ -30,6 +36,11 @@ class GuideDetails extends StatelessWidget {
     required this.onWeather,
     this.onGroup,
     this.onFuel,
+    this.options = const GuideOptions(),
+    this.onOptions,
+    this.onRepeat,
+    this.backgroundSupported = false,
+    this.backgroundIssue,
   });
 
   @override
@@ -113,6 +124,36 @@ class GuideDetails extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
+                if (backgroundIssue != null && !session.arrived)
+                  Semantics(
+                    liveRegion: true,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.errorContainer,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.notifications_off_rounded,
+                            color: c.onErrorContainer,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              backgroundIssue!,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: c.onErrorContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (onGroup != null || onFuel != null)
                   Wrap(
                     spacing: 10,
@@ -173,6 +214,24 @@ class GuideDetails extends StatelessWidget {
                                 : 'Météo indisponible'),
                         status.join(' · '),
                       ),
+                  ]),
+                if (!session.arrived && onOptions != null)
+                  section('Guidage', [
+                    _GuideSettings(
+                      options: options,
+                      onOptions: onOptions!,
+                      onRepeat:
+                          here == null ||
+                              session.checkingDirection ||
+                              session.off &&
+                                  !session.deviated &&
+                                  !session.wrongWay
+                          ? null
+                          : onRepeat,
+                      backgroundSupported: backgroundSupported,
+                      hasIssue: backgroundIssue != null,
+                      info: info,
+                    ),
                   ]),
                 if (scene.hasCrew)
                   section('Mon groupe de rythme', [
@@ -304,6 +363,153 @@ class GuideDetails extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GuideSettings extends StatelessWidget {
+  final GuideOptions options;
+  final ValueChanged<GuideOptions> onOptions;
+  final VoidCallback? onRepeat;
+  final bool backgroundSupported;
+  final bool hasIssue;
+  final TextStyle info;
+
+  const _GuideSettings({
+    required this.options,
+    required this.onOptions,
+    required this.onRepeat,
+    required this.backgroundSupported,
+    required this.hasIssue,
+    required this.info,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(300);
+    const heading = TextStyle(fontWeight: FontWeight.w700);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExpansionTile(
+          key: const PageStorageKey('guide-voice'),
+          leading: compact
+              ? null
+              : Icon(Icons.headset_rounded, color: c.secondary),
+          title: const Text('Voix et intercom', style: heading),
+          subtitle: Text(
+            options.alertsOnly ? 'Alertes uniquement' : 'Virages et alertes',
+            style: info,
+          ),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: FilledButton.tonalIcon(
+                onPressed: onRepeat,
+                icon: const Icon(Icons.replay_rounded),
+                label: const Text('Répéter la consigne'),
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('Alertes uniquement'),
+              subtitle: Text(
+                'Les virages restent sur la carte. La voix signale les écarts et l’arrivée.',
+                style: info,
+              ),
+              value: options.alertsOnly,
+              onChanged: (v) => onOptions(options.copyWith(alertsOnly: v)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Alertes vocales', style: heading),
+                  Text(
+                    'Quand la voix est active, les annonces suivent la sortie audio du téléphone. Ces choix ne modifient pas les alertes sur la carte.',
+                    style: info,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final sound in GuideSound.values)
+                        FilterChip(
+                          label: Text(switch (sound) {
+                            GuideSound.danger => 'Dangers',
+                            GuideSound.traffic => 'Trafic',
+                            GuideSound.weather => 'Météo',
+                            GuideSound.group => 'Groupe',
+                            GuideSound.fuel => 'Carburant',
+                            GuideSound.stop => 'Étapes',
+                          }),
+                          selected: options.allows(sound),
+                          onSelected: (v) =>
+                              onOptions(options.withSound(sound, v)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        Divider(height: 1, color: c.outline.withValues(alpha: .2)),
+        ExpansionTile(
+          key: const PageStorageKey('guide-display'),
+          leading: compact
+              ? null
+              : Icon(Icons.phone_android_rounded, color: c.secondary),
+          title: Text(
+            backgroundSupported ? 'Écran et notification' : 'Écran',
+            style: heading,
+          ),
+          subtitle: Text(
+            hasIssue
+                ? 'Vérifiez les réglages Android'
+                : backgroundSupported && options.background
+                ? 'Guidage actif même écran éteint'
+                : 'Guidage au premier plan',
+            style: hasIssue ? info.copyWith(color: c.error) : info,
+          ),
+          children: [
+            if (backgroundSupported) ...[
+              SwitchListTile(
+                title: const Text('Guidage écran éteint'),
+                subtitle: Text(
+                  'Le GPS reste actif et la notification permet de retrouver la carte.',
+                  style: info,
+                ),
+                value: options.background,
+                onChanged: (v) => onOptions(options.copyWith(background: v)),
+              ),
+              SwitchListTile(
+                title: const Text('Notification discrète'),
+                subtitle: Text(
+                  'Masquer les noms de voie et le nombre de pilotes, même téléphone déverrouillé.',
+                  style: info,
+                ),
+                value: options.discreet,
+                onChanged: (v) => onOptions(options.copyWith(discreet: v)),
+              ),
+            ],
+            SwitchListTile(
+              title: const Text('Garder l’écran allumé'),
+              subtitle: Text(
+                'Désactivez cette option pour laisser l’écran se mettre en veille et économiser la batterie.',
+                style: info,
+              ),
+              value: options.keepAwake,
+              onChanged: (v) => onOptions(options.copyWith(keepAwake: v)),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
