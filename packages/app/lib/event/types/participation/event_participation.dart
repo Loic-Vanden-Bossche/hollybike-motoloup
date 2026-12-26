@@ -45,7 +45,7 @@ sealed class EventParticipation with _$EventParticipation {
   String get roleName {
     switch (role) {
       case EventRole.organizer:
-        return 'Organisateur';
+        return 'Organisateur de la sortie';
       case EventRole.member:
         return 'Participant';
     }

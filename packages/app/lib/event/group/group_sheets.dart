@@ -232,7 +232,14 @@ class _AssignmentSheetState extends State<AssignmentSheet> {
                 ),
             ],
           ),
-          Text('Rôle dans le groupe', style: theme.textTheme.titleSmall),
+          Text('Rôle sur la route', style: theme.textTheme.titleSmall),
+          Text(
+            'L’ouvreur guide le groupe et le serre-file ferme la marche. '
+            'Ces rôles ne changent pas les droits de gestion de la sortie.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: c.onPrimaryContainer,
+            ),
+          ),
           Wrap(
             spacing: 8,
             runSpacing: 8,

@@ -14,9 +14,11 @@ import 'package:hollybike/shared/utils/dates.dart';
 
 import '../../bloc/event_participations_bloc/event_participations_bloc.dart';
 import '../../types/participation/event_participation.dart';
+import '../../types/participation/event_role.dart';
 
 class EventParticipationCard extends StatelessWidget {
   final int eventId;
+  final String eventName;
   final EventParticipation participation;
   final bool isOwner;
   final bool isCurrentUser;
@@ -29,11 +31,13 @@ class EventParticipationCard extends StatelessWidget {
     required this.isCurrentUserOrganizer,
     required this.isOwner,
     required this.eventId,
+    required this.eventName,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final canEdit = isCurrentUserOrganizer && !isOwner && !isCurrentUser;
 
     return Material(
       color: Colors.transparent,
@@ -41,18 +45,19 @@ class EventParticipationCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => _onOpenParticipationModal(context),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: RideSpacing.inset, vertical: RideSpacing.gap),
+          padding: const EdgeInsets.symmetric(
+            horizontal: RideSpacing.inset,
+            vertical: RideSpacing.gap,
+          ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            color:
-                isCurrentUser
-                    ? scheme.secondary.withValues(alpha: 0.12)
-                    : scheme.onPrimary.withValues(alpha: 0.05),
+            color: isCurrentUser
+                ? scheme.secondary.withValues(alpha: 0.12)
+                : scheme.onPrimary.withValues(alpha: 0.05),
             border: Border.all(
-              color:
-                  isCurrentUser
-                      ? scheme.secondary.withValues(alpha: 0.34)
-                      : scheme.onPrimary.withValues(alpha: 0.12),
+              color: isCurrentUser
+                  ? scheme.secondary.withValues(alpha: 0.34)
+                  : scheme.onPrimary.withValues(alpha: 0.12),
               width: 1,
             ),
           ),
@@ -71,33 +76,26 @@ class EventParticipationCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Hero(
-                            tag: "user-${participation.user.id}-username",
-                            child: Material(
-                              color: Colors.transparent,
-                              child: Text(
-                                participation.user.username,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.titleSmall?.copyWith(
-                                  color: scheme.onPrimary,
-                                  fontVariations: const [
-                                    FontVariation.weight(740),
-                                  ],
-                                ),
+                    Hero(
+                      tag: "user-${participation.user.id}-username",
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Text(
+                          participation.user.username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                color: scheme.onPrimary,
+                                fontVariations: const [
+                                  FontVariation.weight(740),
+                                ],
                               ),
-                            ),
-                          ),
                         ),
-                        const SizedBox(width: 8),
-                        _buildRoleBadge(context),
-                      ],
+                      ),
                     ),
+                    const SizedBox(height: 5),
+                    _buildRoleBadge(context),
                     const SizedBox(height: 3),
                     Text(
                       'Inscrit ${formatPastTime(participation.joinedDateTime)}',
@@ -120,8 +118,16 @@ class EventParticipationCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               EventParticipationActionsMenu(
+                // Discard pending actions if a refresh changes this row or its permissions.
+                key: ValueKey((
+                  eventId,
+                  participation.user.id,
+                  participation.role,
+                  canEdit,
+                )),
+                eventName: eventName,
                 participation: participation,
-                canEdit: isCurrentUserOrganizer && (!isOwner && !isCurrentUser),
+                canEdit: canEdit,
                 onPromote: () => _onPromote(context),
                 onDemote: () => _onDemote(context),
                 onRemove: () => _onRemove(context),
@@ -141,7 +147,7 @@ class EventParticipationCard extends StatelessWidget {
 
   Widget _buildRoleBadge(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isOrganizerRole = participation.roleName == 'Organisateur';
+    final isOrganizerRole = participation.role == EventRole.organizer;
     final color = isOrganizerRole ? scheme.secondary : scheme.onPrimary;
 
     return Container(

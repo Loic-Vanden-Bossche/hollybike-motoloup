@@ -732,7 +732,7 @@ class _GroupBoardState extends State<GroupBoard> {
                     [
                       m.role,
                       ?linked,
-                      if (m.organizer) 'Organisation',
+                      if (m.organizer) 'Organisateur de la sortie',
                     ].join(' · '),
                     style: TextStyle(
                       color: c.onPrimaryContainer,

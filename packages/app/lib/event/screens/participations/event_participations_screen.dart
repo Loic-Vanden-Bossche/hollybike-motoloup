@@ -216,6 +216,7 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
                                 state.participants[index ~/ 2];
 
                             return EventParticipationCard(
+                              eventName: widget.eventDetails.event.name,
                               eventId: widget.eventDetails.event.id,
                               participation: participation,
                               isOwner:

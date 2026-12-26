@@ -117,9 +117,9 @@ class EventCandidateCard extends StatelessWidget {
   String _eventRoleName(EventRole role) {
     switch (role) {
       case EventRole.organizer:
-        return "Organisateur";
+        return "organisateur de la sortie";
       case EventRole.member:
-        return "Participant";
+        return "participant";
     }
   }
 }

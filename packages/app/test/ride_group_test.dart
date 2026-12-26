@@ -396,6 +396,8 @@ void main() {
       await tester.tap(find.text('Marine'));
       await tester.pumpAndSettle();
       await capture(tester, key, 'groupe-repartition');
+      expect(find.text('Rôle sur la route'), findsOneWidget);
+      expect(find.textContaining('droits de gestion'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(AssignmentSheet),
@@ -403,6 +405,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Remplacer Camille'));
       await tester.tap(find.text('Remplacer Camille'));
       await tester.pumpAndSettle();
       expect(result, {

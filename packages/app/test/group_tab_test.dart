@@ -205,7 +205,7 @@ void main() {
         );
         await open(t, details);
         expect(find.text('Participer à la sortie'), findsNothing);
-        expect(find.text('Organisateur'), findsOneWidget);
+        expect(find.text('Organisateur de la sortie'), findsOneWidget);
         expect(find.text('Republier la sortie'), findsNothing);
         expect(find.text('Film souvenir'), findsNothing);
         if (phase == EventStatusState.canceled) {
@@ -244,7 +244,7 @@ void main() {
       expect(find.text('Bilan indisponible'), findsOneWidget);
       expect(find.text('Mon bilan moto'), findsNothing);
       expect(find.text('Mes remboursements'), findsNothing);
-      expect(find.text('Organisateur'), findsOneWidget);
+      expect(find.text('Organisateur de la sortie'), findsOneWidget);
       await t.tap(find.text('Souvenirs'));
       expect(visits, 1);
       await t.tap(find.text('Carte'));

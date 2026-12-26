@@ -133,7 +133,7 @@ void main() {
           .copyWith(callerParticipation: host.toEventCallerParticipation());
       await show(t, data);
       expect(find.text('Vous'), findsOneWidget);
-      expect(find.text('Organisateur'), findsOneWidget);
+      expect(find.text('Organisateur de la sortie'), findsOneWidget);
       expect(find.byIcon(Icons.route_rounded), findsNWidgets(2));
       expect(find.text('Afficher la suite'), findsNothing);
       await t.tap(find.text('Pilote 2'));
