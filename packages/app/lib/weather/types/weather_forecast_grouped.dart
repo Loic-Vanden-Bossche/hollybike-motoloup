@@ -1,114 +1,63 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:hollybike/weather/types/weather_condition.dart';
-import 'package:hollybike/weather/types/weather_forecast_response.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/foundation.dart';
 
-part 'weather_forecast_grouped.freezed.dart';
+import 'weather_condition.dart';
 
-@freezed
-sealed class WeatherForecastGrouped with _$WeatherForecastGrouped {
-  const factory WeatherForecastGrouped({
-    required List<DailyWeatherGrouped> dailyWeather,
-  }) = _WeatherForecastGrouped;
+@immutable
+class WeatherForecastGrouped {
+  const WeatherForecastGrouped({required this.dailyWeather, this.updatedAt});
 
-  factory WeatherForecastGrouped.fromResponse(
-    WeatherForecastResponse response,
-  ) {
-    final Map<String, List<HourlyWeather>> groupedHourly = {};
-    for (int i = 0; i < response.hourly.time.length; i++) {
-      final weatherCondition = getWeatherCondition(
-        response.hourly.weatherCode[i] ?? -1,
-      );
-
-      if (response.hourly.temperature2m[i] == null ||
-          weatherCondition == null) {
-        continue;
-      }
-
-      final dateTime = DateTime.parse(response.hourly.time[i]);
-
-      if (dateTime.isBefore(DateTime.now())) {
-        continue;
-      }
-
-      final date = DateFormat('yyyy-MM-dd').format(dateTime);
-      final hour = DateFormat('HH:mm').format(dateTime);
-
-      final hourlyWeather = HourlyWeather(
-        isDay: false,
-        time: hour,
-        rawTime: dateTime,
-        temperature:
-            '${response.hourly.temperature2m[i]?.round()}${response.hourlyUnits.temperature2m}',
-        weatherCondition: weatherCondition,
-      );
-
-      groupedHourly.putIfAbsent(date, () => []).add(hourlyWeather);
-    }
-
-    final List<DailyWeatherGrouped> groupedDaily = [];
-    for (int i = 0; i < response.daily.time.length; i++) {
-      final weatherCondition = getWeatherCondition(
-        response.daily.weatherCode[i] ?? -1,
-      );
-
-      if (response.daily.temperature2mMax[i] == null ||
-          response.daily.temperature2mMin[i] == null ||
-          weatherCondition == null ||
-          response.daily.sunrise[i] == null ||
-          response.daily.sunset[i] == null) {
-        continue;
-      }
-
-      final hourly = groupedHourly[response.daily.time[i]] ?? [];
-
-      final dailyWeatherGrouped = DailyWeatherGrouped(
-        date: response.daily.time[i],
-        maxTemperature:
-            '${response.daily.temperature2mMax[i]?.round()}${response.dailyUnits.temperature2mMax}',
-        minTemperature:
-            '${response.daily.temperature2mMin[i]?.round()}${response.dailyUnits.temperature2mMin}',
-        weatherCondition: weatherCondition,
-        hourlyWeather:
-            hourly.map((e) {
-              final sunrise = DateTime.parse(response.daily.sunrise[i]!);
-              final sunset = DateTime.parse(response.daily.sunset[i]!);
-
-              final isDayTime =
-                  e.rawTime.isAfter(sunrise) && e.rawTime.isBefore(sunset);
-
-              return e.copyWith(isDay: isDayTime);
-            }).toList(),
-      );
-      groupedDaily.add(dailyWeatherGrouped);
-    }
-
-    return WeatherForecastGrouped(dailyWeather: groupedDaily);
-  }
+  final List<DailyWeatherGrouped> dailyWeather;
+  final DateTime? updatedAt;
 }
 
-@freezed
-sealed class DailyWeatherGrouped with _$DailyWeatherGrouped {
-  const factory DailyWeatherGrouped({
-    required String date,
-    required String maxTemperature,
-    required String minTemperature,
-    required WeatherCondition weatherCondition,
-    required List<HourlyWeather> hourlyWeather,
-  }) = _DailyWeatherGrouped;
+@immutable
+class DailyWeatherGrouped {
+  const DailyWeatherGrouped({
+    required this.date,
+    required this.maxTemperature,
+    required this.minTemperature,
+    required this.weatherCondition,
+    required this.hourlyWeather,
+    this.sunrise,
+    this.sunset,
+  });
+
+  final String date;
+  final String maxTemperature;
+  final String minTemperature;
+  final WeatherCondition weatherCondition;
+  final List<HourlyWeather> hourlyWeather;
+  final DateTime? sunrise;
+  final DateTime? sunset;
 }
 
-@freezed
-sealed class HourlyWeather with _$HourlyWeather {
-  const factory HourlyWeather({
-    required String time,
-    required DateTime rawTime,
-    required String temperature,
-    required WeatherCondition weatherCondition,
-    required bool isDay,
-  }) = _HourlyWeather;
+@immutable
+class HourlyWeather {
+  const HourlyWeather({
+    required this.time,
+    required this.rawTime,
+    required this.temperature,
+    required this.weatherCondition,
+    required this.isDay,
+    this.code,
+    this.degrees,
+    this.feelsLike,
+    this.rainMm,
+    this.rainPercent,
+    this.windKmh,
+    this.gustKmh,
+  });
+
+  final String time;
+  final DateTime rawTime;
+  final String temperature;
+  final WeatherCondition weatherCondition;
+  final bool isDay;
+  final int? code;
+  final double? degrees;
+  final double? feelsLike;
+  final double? rainMm;
+  final int? rainPercent;
+  final double? windKmh;
+  final double? gustKmh;
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
+import 'package:hollybike/weather/types/weather_risks.dart';
 
 typedef Data = Map<String, dynamic>;
 
@@ -300,21 +301,7 @@ RoadForecast? roadForecast(Data stop, int time) {
   final temp = value('temperature_2m'), gust = value('wind_gusts_10m');
   final rain = value('precipitation'), code = value('weather_code')?.toInt();
   if (temp == null && gust == null && rain == null && code == null) return null;
-  final risks = [
-    if (const {56, 57, 66, 67}.contains(code))
-      'Pluie verglaçante'
-    else if (temp != null && temp <= 2 || code == 48)
-      'Risque de gel',
-    if (gust != null && gust >= 60) 'Fortes rafales',
-    if (const {95, 96, 99}.contains(code))
-      'Orage'
-    else if (const {71, 73, 75, 77, 85, 86}.contains(code))
-      'Neige'
-    else if (const {65, 82}.contains(code) || rain != null && rain >= 5)
-      'Forte pluie'
-    else if (code == 45 || code == 48)
-      'Brouillard',
-  ];
+  final risks = weatherRisks(code: code, temp: temp, gust: gust, rain: rain);
   if (risks.isEmpty) return RoadForecast(temp, gust, rain, code, null);
   final detail = [
     if (temp != null) '${temp.toStringAsFixed(1).replaceFirst('.', ',')} °C',

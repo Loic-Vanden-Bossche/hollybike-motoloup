@@ -13,6 +13,7 @@ import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/weather/services/weather_forecast_api.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -147,52 +148,81 @@ void main() {
       );
     },
   );
-  test('Météo à l’heure la plus proche même au changement de date UTC, sans compte ni GPS', () async {
-    final when = DateTime.utc(2026, 12, 31, 23, 45);
-    final times = [DateTime.utc(2027).millisecondsSinceEpoch ~/ 1000];
-    final client = MockClient((req) async {
-      final query = req.url.queryParameters;
-      expect(req.url.host, 'api.open-meteo.com');
-      expect(query['start_date'], '2027-01-01');
-      expect(query['end_date'], query['start_date']);
-      expect(query['latitude'], '45.575');
-      expect(query['longitude'], '5.917');
-      expect(req.headers.containsKey('authorization'), isFalse);
-      return http.Response(
-        jsonEncode({
-          'hourly': {
-            'time': times,
-            'weather_code': [71],
-            'temperature_2m': [-1.6],
-          },
-        }),
-        200,
+  test(
+    'Météo du créneau de départ près de minuit UTC, sans compte ni GPS',
+    () async {
+      final when = DateTime.utc(2026, 12, 31, 23, 45);
+      final times = [
+        DateTime.utc(2026, 12, 31, 23).millisecondsSinceEpoch ~/ 1000,
+      ];
+      final client = MockClient((req) async {
+        final query = req.url.queryParameters;
+        expect(req.url.host, 'api.open-meteo.com');
+        final day = when.toLocal();
+        expect(
+          query['start_date'],
+          DateTime(
+            day.year,
+            day.month,
+            day.day,
+          ).toUtc().toIso8601String().substring(0, 10),
+        );
+        expect(query['timeformat'], 'unixtime');
+        expect(query['latitude'], '45.575');
+        expect(query['longitude'], '5.917');
+        expect(req.headers.containsKey('authorization'), isFalse);
+        return http.Response(
+          jsonEncode({
+            'hourly': {
+              'time': times,
+              'weather_code': [71],
+              'temperature_2m': [-1.6],
+            },
+          }),
+          200,
+        );
+      });
+      final result = await DepartureWeather.fetch(
+        WeatherForecastApi(
+          client: client,
+          now: () => when.subtract(const Duration(hours: 2)),
+        ),
+        _details(event).journey!.start!,
+        when,
       );
-    });
-    final result = await DepartureWeather.fetch(
-      client,
-      _details(event).journey!.start!,
-      when,
-    );
-    expect(result?.degrees, -2);
-    expect(result?.sky, Sky.snow);
-    for (final codes in [
-      [],
-      [null],
-      [999],
-    ]) {
-      expect(
-        DepartureWeather.read({
-          'hourly': {
-            'time': times,
-            'weather_code': codes,
-            'temperature_2m': [2],
-          },
-        }, when),
-        isNull,
-      );
-    }
-  });
+      expect(result?.degrees, -2);
+      expect(result?.sky, Sky.snow);
+      for (final codes in [
+        [],
+        [null],
+        [999],
+      ]) {
+        final missing = MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'hourly': {
+                'time': times,
+                'weather_code': codes,
+                'temperature_2m': [2],
+              },
+            }),
+            200,
+          ),
+        );
+        await expectLater(
+          DepartureWeather.fetch(
+            WeatherForecastApi(
+              client: missing,
+              now: () => when.subtract(const Duration(hours: 2)),
+            ),
+            _details(event).journey!.start!,
+            when,
+          ),
+          throwsFormatException,
+        );
+      }
+    },
+  );
 
   group('Accueil de la sortie', () {
     loadVisualFonts();
@@ -275,7 +305,8 @@ void main() {
           expect(weatherOpacity(), 1);
           expect(find.text('8 °C'), findsOneWidget);
           await tester.tap(find.text('Météo'));
-          expect(calls, [HomeAction.weather]);
+          await tester.tap(find.text('8 °C'));
+          expect(calls, [HomeAction.weather, HomeAction.weather]);
           await tester.pump(const Duration(seconds: 10));
           await tester.pumpAndSettle();
           expect(tester.binding.transientCallbackCount, 0);

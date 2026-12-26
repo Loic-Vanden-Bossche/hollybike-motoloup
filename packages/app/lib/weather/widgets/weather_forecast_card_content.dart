@@ -1,90 +1,89 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hollybike/journey/widgets/journey_position.dart';
 import 'package:hollybike/shared/types/position.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
-import 'package:hollybike/weather/types/weather_condition.dart';
-import 'package:hollybike/weather/widgets/weather_forecast_empty_card.dart';
-import 'package:hollybike/weather/widgets/weather_forecast_modal.dart';
-import 'package:lottie/lottie.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../bloc/weather_forecast_bloc.dart';
 import '../bloc/weather_forecast_event.dart';
 import '../bloc/weather_forecast_state.dart';
 import '../services/weather_forecast_api.dart';
 import '../types/weather_forecast_grouped.dart';
+import '../types/weather_trip.dart';
+import 'weather_forecast_empty_card.dart';
+import 'weather_forecast_modal.dart';
+import 'weather_reading.dart';
 
 class WeatherForecastCardContent extends StatelessWidget {
-  final Position destination;
-  final DateTime startDate;
-  final DateTime? endDate;
+  final WeatherTrip trip;
+  final WeatherForecastApi? api;
 
-  const WeatherForecastCardContent({
-    super.key,
-    required this.destination,
-    required this.startDate,
-    this.endDate,
-  });
+  const WeatherForecastCardContent({super.key, required this.trip, this.api});
 
   @override
   Widget build(BuildContext context) {
+    final point = trip.places.first;
     return BlocProvider(
-      create: (context) => WeatherForecastBloc(
-        weatherForecastApi: WeatherForecastApi(),
-        destination: destination,
-        startDate: startDate,
-        endDate: endDate,
+      create: (_) => WeatherForecastBloc(
+        weatherForecastApi: api ?? WeatherForecastApi(),
+        destination: point.position,
+        startDate: trip.start,
+        endDate: trip.end,
       )..add(FetchWeatherForecast()),
       child: BlocBuilder<WeatherForecastBloc, WeatherForecastState>(
         builder: (context, state) {
+          final bloc = context.read<WeatherForecastBloc>();
           final day = state.weatherForecast?.dailyWeather.firstOrNull;
-          // Keep the last reading visible while the forecast sheet refreshes.
-          final loading =
-              day == null &&
-              (state is WeatherForecastLoading ||
-                  state is WeatherForecastInitial);
+          final loading = day == null && state is! WeatherForecastFailure;
           return ContentReveal(
             ready: !loading,
             resize: true,
-            revision: state is WeatherForecastFailure ? null : day,
-            child: loading
-                ? const SizedBox(
-                    height: 110,
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                : state is! WeatherForecastFailure && day != null
+            revision: day,
+            child: day != null
                 ? WeatherForecastPreview(
-                    destination: destination,
+                    destination: point.position,
                     day: day,
-                    onTap: () => _onTap(context),
-                  )
-                : WeatherForecastEmptyCard(
-                    message: 'Prévisions indisponibles.',
-                    onRetry: () => context.read<WeatherForecastBloc>().add(
-                      FetchWeatherForecast(),
+                    label: point.label,
+                    reference: trip.referenceFor(
+                      state.weatherForecast?.updatedAt,
                     ),
+                    until: trip.end,
+                    onWarning: (hour) => showForecast(
+                      context,
+                      trip,
+                      preview: bloc,
+                      initialTime: hour.rawTime,
+                    ),
+                    stale: state is WeatherForecastFailure,
+                    onTap: () => showForecast(context, trip, preview: bloc),
+                  )
+                : Column(
+                    children: [
+                      WeatherForecastEmptyCard(
+                        loading: loading,
+                        message: loading
+                            ? 'Météo à ${weatherPlaceName(point.position)}…'
+                            : 'Météo indisponible à ${weatherPlaceName(point.position)}.',
+                        onRetry: loading
+                            ? null
+                            : () =>
+                                  bloc.add(FetchWeatherForecast(refresh: true)),
+                      ),
+                      if (!loading && trip.places.length > 1)
+                        TextButton.icon(
+                          icon: const Icon(Icons.place_outlined),
+                          label: const Text('Consulter un autre lieu'),
+                          onPressed: () => showForecast(
+                            context,
+                            trip,
+                            preview: bloc,
+                            initialPlace: 1,
+                          ),
+                        ),
+                    ],
                   ),
           );
         },
       ),
-    );
-  }
-
-  void _onTap(BuildContext context) {
-    showModalBottomSheet(
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      context: context,
-      builder: (_) {
-        return BlocProvider.value(
-          value: BlocProvider.of<WeatherForecastBloc>(context),
-          child: const WeatherForecastModal(),
-        );
-      },
     );
   }
 }
@@ -92,6 +91,11 @@ class WeatherForecastCardContent extends StatelessWidget {
 class WeatherForecastPreview extends StatelessWidget {
   final Position destination;
   final DailyWeatherGrouped day;
+  final String? label;
+  final DateTime? reference;
+  final DateTime? until;
+  final ValueChanged<HourlyWeather>? onWarning;
+  final bool stale;
   final VoidCallback onTap;
 
   const WeatherForecastPreview({
@@ -99,77 +103,76 @@ class WeatherForecastPreview extends StatelessWidget {
     required this.destination,
     required this.day,
     required this.onTap,
+    this.label,
+    this.reference,
+    this.until,
+    this.onWarning,
+    this.stale = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: scheme.onPrimary.withValues(alpha: .12)),
-      ),
+    final c = Theme.of(context).colorScheme;
+    final hour = reference == null
+        ? day.hourlyWeather.firstOrNull
+        : weatherAt(day.hourlyWeather, reference!);
+    final warning = hour == null ? null : nextWarning(day, hour, until: until);
+    return Semantics(
+      button: true,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 5,
-                  children: [
-                    JourneyPosition(pos: destination),
-                    Text(
-                      getWeatherConditionLabel(day.weatherCondition),
-                      style: TextStyle(
-                        color: scheme.onPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        for (final text in [
-                          'Max. ${day.maxTemperature}',
-                          'Min. ${day.minTemperature}',
-                        ])
-                          Text(
-                            text,
-                            style: TextStyle(
-                              color: scheme.onPrimaryContainer,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (day.hourlyWeather.isNotEmpty)
-                Lottie.asset(
-                  getWeatherConditionLottiePath(
-                    day.weatherCondition,
-                    day.hourlyWeather.first.isDay,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            WeatherReading(
+              place: weatherPlaceName(destination),
+              label: label,
+              day: day,
+              hour: hour,
+            ),
+            if (hour != null) ...[
+              WeatherMetrics(hour),
+              if (warning != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: WeatherNotice(
+                    warning,
+                    onTap: onWarning == null ? null : () => onWarning!(warning),
                   ),
-                  animate: !MediaQuery.disableAnimationsOf(context),
-                  width: 54,
-                  height: 54,
                 ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: scheme.secondary,
-                size: 18,
-              ),
             ],
-          ),
+            if (stale || hour == null && day.hourlyWeather.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                child: Text(
+                  stale
+                      ? 'Actualisation impossible · Dernières prévisions reçues'
+                      : 'Prévision manquante pour cet horaire.',
+                  style: TextStyle(color: c.tertiary, fontSize: 13),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Icon(Icons.schedule_rounded, size: 19, color: c.secondary),
+                  Expanded(
+                    child: Text(
+                      'Prévisions heure par heure',
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(color: c.secondary),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: c.secondary,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

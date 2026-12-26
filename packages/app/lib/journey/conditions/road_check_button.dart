@@ -8,6 +8,7 @@ import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/solo_plan.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -80,6 +81,14 @@ class RoadCheckButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (details != null) {
+      return RideAction(
+        icon: Icons.alt_route_rounded,
+        label: 'Vérifier le parcours',
+        detail: const Text('Routes barrées, travaux et météo'),
+        onTap: () => _open(context),
+      );
+    }
     final c = Theme.of(context).colorScheme;
     return Material(
       color: c.primaryContainer,
@@ -96,15 +105,10 @@ class RoadCheckButton extends StatelessWidget {
           'Vérifier le parcours',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
-        subtitle:
-            solo == null && MediaQuery.textScalerOf(context).scale(13) > 18
-            ? null
-            : Text(
-                solo == null
-                    ? 'Routes barrées, travaux et météo'
-                    : 'Routes et météo · Points du tracé envoyés à Open-Meteo',
-                style: TextStyle(color: c.onPrimaryContainer, fontSize: 13),
-              ),
+        subtitle: Text(
+          'Routes et météo · Points du tracé envoyés à Open-Meteo',
+          style: TextStyle(color: c.onPrimaryContainer, fontSize: 13),
+        ),
         trailing: Icon(Icons.chevron_right_rounded, color: c.secondary),
       ),
     );

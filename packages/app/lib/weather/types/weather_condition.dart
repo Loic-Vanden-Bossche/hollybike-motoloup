@@ -48,9 +48,9 @@ WeatherCondition? getWeatherCondition(int code) {
     case 48:
       return WeatherCondition.depositingRimeFog;
     case 51:
-      return WeatherCondition.drizzleModerate;
-    case 53:
       return WeatherCondition.drizzleLight;
+    case 53:
+      return WeatherCondition.drizzleModerate;
     case 55:
       return WeatherCondition.drizzleDense;
     case 56:
@@ -93,50 +93,6 @@ WeatherCondition? getWeatherCondition(int code) {
       return WeatherCondition.thunderstormWithHailHeavy;
     default:
       return null;
-  }
-}
-
-String getWeatherConditionLottiePath(WeatherCondition condition, bool isDay) {
-  switch (condition) {
-    case WeatherCondition.clearSky:
-      if (isDay) return 'assets/lottie/lottie_sunny.json';
-
-      return 'assets/lottie/lottie_clear_night.json';
-    case WeatherCondition.mainlyClear:
-    case WeatherCondition.partlyCloudy:
-      if (isDay) return 'assets/lottie/lottie_partially_sunny.json';
-
-      return 'assets/lottie/lottie_partially_clear_night.json';
-    case WeatherCondition.overcast:
-      return 'assets/lottie/lottie_cloudy.json';
-    case WeatherCondition.fog:
-    case WeatherCondition.depositingRimeFog:
-      return 'assets/lottie/lottie_foggy.json';
-    case WeatherCondition.drizzleLight:
-    case WeatherCondition.drizzleModerate:
-    case WeatherCondition.drizzleDense:
-    case WeatherCondition.freezingDrizzleLight:
-    case WeatherCondition.freezingDrizzleDense:
-    case WeatherCondition.rainSlight:
-    case WeatherCondition.rainModerate:
-    case WeatherCondition.rainHeavy:
-    case WeatherCondition.rainShowersSlight:
-    case WeatherCondition.rainShowersModerate:
-    case WeatherCondition.rainShowersViolent:
-    case WeatherCondition.freezingRainLight:
-    case WeatherCondition.freezingRainHeavy:
-      return 'assets/lottie/lottie_rainy.json';
-    case WeatherCondition.snowFallSlight:
-    case WeatherCondition.snowFallModerate:
-    case WeatherCondition.snowFallHeavy:
-    case WeatherCondition.snowGrains:
-    case WeatherCondition.snowShowersSlight:
-    case WeatherCondition.snowShowersHeavy:
-      return 'assets/lottie/lottie_snowy.json';
-    case WeatherCondition.thunderstormSlightOrModerate:
-    case WeatherCondition.thunderstormWithHailSlight:
-    case WeatherCondition.thunderstormWithHailHeavy:
-      return 'assets/lottie/lottie_thunderstorm.json';
   }
 }
 

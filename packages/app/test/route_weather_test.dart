@@ -6,7 +6,6 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
-import 'package:hollybike/weather/widgets/route_weather_screen.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -251,7 +250,7 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(RouteWeatherButton), findsOneWidget);
+      expect(find.text('Météo sur l’itinéraire'), findsOneWidget);
       expect(tester.takeException(), isNull);
       expect(RouteWeather.available(EventDetails.empty()), isFalse);
       expect(

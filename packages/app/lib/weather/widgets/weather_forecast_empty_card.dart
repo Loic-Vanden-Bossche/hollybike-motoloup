@@ -3,31 +3,41 @@ import 'package:material_ui/material_ui.dart';
 class WeatherForecastEmptyCard extends StatelessWidget {
   final String message;
   final VoidCallback? onRetry;
-
+  final bool loading;
   const WeatherForecastEmptyCard({
     super.key,
     required this.message,
     this.onRetry,
+    this.loading = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scheme.onPrimary.withValues(alpha: .10)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
       child: Row(
         spacing: 12,
         children: [
-          Icon(Icons.cloud_outlined, color: scheme.secondary),
+          if (loading)
+            SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: scheme.secondary,
+              ),
+            )
+          else
+            Icon(
+              onRetry == null
+                  ? Icons.calendar_month_outlined
+                  : Icons.cloud_off_outlined,
+              color: scheme.secondary,
+            ),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(color: scheme.onPrimaryContainer, fontSize: 13),
+              style: TextStyle(color: scheme.onPrimaryContainer, fontSize: 14),
             ),
           ),
           if (onRetry != null)

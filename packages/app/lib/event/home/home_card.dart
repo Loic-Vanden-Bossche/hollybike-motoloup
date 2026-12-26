@@ -4,6 +4,7 @@ import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
+import 'package:hollybike/weather/types/weather_trip.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -75,12 +76,12 @@ class HomeCard extends StatelessWidget {
         ? names.join(', ')
         : names.lastOrNull;
     final hasMap = steps.any((s) => s.file?.trim().isNotEmpty == true);
+    final trip = details == null ? null : WeatherTrip(details!, clock: now);
     final hasWeather =
-        supportsMap &&
-        details != null &&
-        RouteWeather.available(details!) &&
-        event != null &&
-        event.startDate.difference(now) < const Duration(days: 14);
+        trip != null &&
+        trip.visible &&
+        !trip.early &&
+        (trip.places.isNotEmpty || trip.route);
     final canRide =
         supportsMap && details != null && RideStage.current(details!) != null;
     final title =
@@ -165,7 +166,7 @@ class HomeCard extends StatelessWidget {
         'Ajouter',
       ),
       HomePhase.today when start != null && hasMap => map,
-      HomePhase.prepare when hasWeather => weather,
+      HomePhase.prepare || HomePhase.today when hasWeather => weather,
       HomePhase.ride when hasMap && canRide => map,
       _ => null,
     };
@@ -259,27 +260,33 @@ class HomeCard extends StatelessWidget {
                                       forecast!.sky,
                                       forecast!.degrees,
                                     ),
-                                    child: Semantics(
-                                      label:
-                                          'Météo au départ, ${forecast!.label}, ${forecast!.degrees} degrés',
-                                      excludeSemantics: true,
-                                      child: Tooltip(
-                                        message:
-                                            '${forecast!.label} au départ · Open-Meteo',
-                                        child: _detail(
-                                          context,
-                                          switch (forecast!.sky) {
-                                            Sky.clear =>
-                                              Icons.wb_sunny_outlined,
-                                            Sky.cloud => Icons.cloud_outlined,
-                                            Sky.mist => Icons.foggy,
-                                            Sky.rain =>
-                                              Icons.water_drop_outlined,
-                                            Sky.snow => Icons.ac_unit,
-                                            Sky.storm =>
-                                              Icons.thunderstorm_outlined,
-                                          },
-                                          '${forecast!.degrees} °C',
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: hasWeather
+                                          ? () => onAction(HomeAction.weather)
+                                          : null,
+                                      child: Semantics(
+                                        label:
+                                            'Météo au départ, ${forecast!.label}, ${forecast!.degrees} degrés',
+                                        excludeSemantics: true,
+                                        child: Tooltip(
+                                          message:
+                                              '${forecast!.label} au départ · Open-Meteo',
+                                          child: _detail(
+                                            context,
+                                            switch (forecast!.sky) {
+                                              Sky.clear =>
+                                                Icons.wb_sunny_outlined,
+                                              Sky.cloud => Icons.cloud_outlined,
+                                              Sky.mist => Icons.foggy,
+                                              Sky.rain =>
+                                                Icons.water_drop_outlined,
+                                              Sky.snow => Icons.ac_unit,
+                                              Sky.storm =>
+                                                Icons.thunderstorm_outlined,
+                                            },
+                                            '${forecast!.degrees} °C',
+                                          ),
                                         ),
                                       ),
                                     ),

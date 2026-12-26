@@ -16,8 +16,9 @@ import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/types/position.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
-import 'package:hollybike/weather/widgets/route_weather_screen.dart';
-import 'package:http/http.dart' as http;
+import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
+import 'package:hollybike/weather/services/weather_forecast_api.dart';
+import 'package:hollybike/weather/types/weather_trip.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -201,7 +202,7 @@ class _Spotlight extends StatefulWidget {
 }
 
 class _SpotlightState extends State<_Spotlight> {
-  final _client = http.Client();
+  final _weather = WeatherForecastApi();
   EventDetails? _details;
   EventSummary? _summary;
   DepartureWeather? _forecast;
@@ -232,7 +233,6 @@ class _SpotlightState extends State<_Spotlight> {
   @override
   void dispose() {
     _version++;
-    _client.close();
     super.dispose();
   }
 
@@ -268,14 +268,14 @@ class _SpotlightState extends State<_Spotlight> {
         _details = details;
       });
       if (phase == HomePhase.ride) return;
-      if (start == null ||
-          event.startDate.difference(widget.now) > const Duration(days: 14)) {
+      if (start == null || WeatherTrip(details, clock: widget.now).early) {
         return;
       }
       final result = await DepartureWeather.fetch(
-        _client,
+        _weather,
         start,
         event.startDate,
+        event.endDate,
       );
       if (mounted && version == _version) setState(() => _forecast = result);
     } catch (_) {
@@ -299,12 +299,7 @@ class _SpotlightState extends State<_Spotlight> {
           final start = RouteWeather.stages(_details!).first.start;
           if (start != null) await _directions(context, start);
         case HomeAction.weather:
-          final details = _details!;
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => RouteWeatherScreen(details: details),
-            ),
-          );
+          await WeatherForecastCard.open(context, _details!);
         default:
           final landing = switch (action) {
             HomeAction.ride => EventLanding.ride,

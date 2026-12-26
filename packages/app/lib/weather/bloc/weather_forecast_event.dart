@@ -1,12 +1,11 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
 import 'package:flutter/foundation.dart';
 
 @immutable
-abstract class WeatherForecastEvent {}
+sealed class WeatherForecastEvent {
+  const WeatherForecastEvent();
+}
 
 class FetchWeatherForecast extends WeatherForecastEvent {
-  FetchWeatherForecast();
+  final bool refresh;
+  const FetchWeatherForecast({this.refresh = false});
 }
