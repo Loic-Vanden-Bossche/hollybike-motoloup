@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -431,6 +432,8 @@ void main() {
       final focus = roadPassage(report, warning);
       final label = 'Voir au ${passageKm(focus.meters)}';
       final key = GlobalKey();
+      final refresh = Completer<RoadReport>();
+      var first = true;
       await tester.pumpWidget(
         RepaintBoundary(
           key: key,
@@ -438,7 +441,11 @@ void main() {
             debugShowCheckedModeBanner: false,
             theme: HollyTheme.dark,
             home: RoadCheckPage(
-              load: () async => fixture(),
+              load: () async {
+                if (!first) return refresh.future;
+                first = false;
+                return report;
+              },
               detour: (_, _) => throw UnimplementedError(),
             ),
           ),
@@ -473,6 +480,12 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Actualiser'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Vérification du tracé…'), findsNothing);
+      expect(find.text(label).first, findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      refresh.complete(fixture());
       await tester.pumpAndSettle();
       expect(find.text(label).first, findsOneWidget);
       await tester.tap(find.byTooltip('Radar des précipitations'));

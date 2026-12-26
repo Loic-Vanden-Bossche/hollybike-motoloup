@@ -111,10 +111,10 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
         appBar: AppBar(
           title: const FittedBox(child: Text('État du parcours')),
           actions: [
-            if (ready && report != null)
+            if (report != null)
               IconButton(
                 tooltip: 'Radar des précipitations',
-                onPressed: _busy != null
+                onPressed: !ready || _busy != null
                     ? null
                     : selected != null
                     ? () => openPassageRadar(
@@ -134,7 +134,12 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
             IconButton(
               tooltip: 'Actualiser',
               onPressed: !ready || _busy != null ? null : _refresh,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: !ready && report != null
+                  ? const SizedBox.square(
+                      dimension: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
@@ -143,7 +148,7 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 280),
-            child: !ready
+            child: !ready && report == null
                 ? const Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -174,29 +179,32 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
                       ),
                     ),
                   )
-                : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-                    children: [
-                      _Overview(
-                        report,
-                        selected: selected,
-                        onOpen: (a) => _open(report, a),
-                      ),
-                      for (final alert in report.alerts)
-                        _AlertCard(
-                          alert,
+                : IgnorePointer(
+                    ignoring: !ready,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      children: [
+                        _Overview(
                           report,
-                          onOpen: () => _open(report, alert),
-                          selected: selected == alert,
-                          busy: _busy == alert,
-                          error: _failed == alert ? _error : null,
-                          onDetour:
-                              _busy == null && alert.notice?.canDetour == true
-                              ? () => _calculate(report, alert)
-                              : null,
+                          selected: selected,
+                          onOpen: (a) => _open(report, a),
                         ),
-                      _Sources(report),
-                    ],
+                        for (final alert in report.alerts)
+                          _AlertCard(
+                            alert,
+                            report,
+                            onOpen: () => _open(report, alert),
+                            selected: selected == alert,
+                            busy: _busy == alert,
+                            error: _failed == alert ? _error : null,
+                            onDetour:
+                                _busy == null && alert.notice?.canDetour == true
+                                ? () => _calculate(report, alert)
+                                : null,
+                          ),
+                        _Sources(report),
+                      ],
+                    ),
                   ),
           ),
         ),

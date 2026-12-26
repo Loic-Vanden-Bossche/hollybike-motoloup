@@ -638,9 +638,19 @@ class GuidePanel extends StatelessWidget {
                   safe.right,
                   safe.bottom + margin + bottomHeight * scale + gap,
                 );
+          // A marker spans about 32 pixels. Scale the grouping radius with
+          // the clear viewport, capped so distant riders stay separate.
+          final height = insets.deflateRect(Offset.zero & size).height;
+          final markers = locked && height > 0
+              ? scene.movingPins(
+                  (32 * session.camera(valid: valid).range / (height * .68))
+                      .clamp(0.0, 60.0),
+                  banner: banner == null ? alert?.title : null,
+                )
+              : scene.pins;
           final pins = saved == null || onlineMap && !mapUnavailable
-              ? scene.pins
-              : [...scene.pins, ...saved!.pins(session, valid: valid && fresh)];
+              ? markers
+              : [...markers, ...saved!.pins(session, valid: valid && fresh)];
           final fallback = GuideCanvas(
             session: session,
             day: day,

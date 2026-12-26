@@ -9,6 +9,7 @@ import 'package:hollybike/journey/navigation/guide_fuel.dart';
 import 'package:hollybike/journey/navigation/guide_panel.dart';
 import 'package:hollybike/journey/navigation/guide_canvas.dart';
 import 'package:hollybike/journey/navigation/guide_map.dart';
+import 'package:hollybike/journey/navigation/guide_pin.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
 import 'package:hollybike/journey/navigation/guide_scene.dart';
 import 'package:hollybike/journey/navigation/guide_session.dart';
@@ -96,6 +97,30 @@ void main() {
       ..receive(club.fix(6, 10, north: 300, east: 100)),
     conditions: conditions,
     weatherEnabled: true,
+  );
+
+  test(
+    'moving groups keep the nearest anchor and protect individual duties',
+    () {
+      final nearest = point(100);
+      final frame = GuideScene(
+        pins: [
+          GuidePin(point: nearest, kind: 'rider', label: 'AB'),
+          GuidePin(point: point(103), kind: 'help', label: 'CD'),
+          GuidePin(point: point(108), kind: 'rider', label: 'EF'),
+          GuidePin(point: point(109), kind: 'lead', label: 'GH'),
+          GuidePin(point: point(115), kind: 'rider', label: 'IJ'),
+          GuidePin(point: point(116), kind: 'sweep', label: 'KL'),
+          GuidePin(point: point(180), kind: 'rider', label: 'MN'),
+          GuidePin(point: point(200), kind: 'weather', label: 'Neige'),
+        ],
+      );
+      final pins = frame.movingPins(20, banner: 'Neige');
+      expect(pins.first.point, same(nearest));
+      expect(pins.map((p) => p.label), ['3', 'CD', 'GH', 'KL', 'MN', '']);
+      expect(pins.last.kind, 'weather');
+      expect(frame.movingPins(5), frame.pins);
+    },
   );
 
   test('nearby road hazards, crew help, weather and stops share one route', () {
@@ -592,7 +617,8 @@ void main() {
       expect(data['route'], isNotEmpty);
       final nextFrame = encoder.next(map, reduced: true);
       expect(nextFrame.containsKey('route'), isFalse);
-      expect(nextFrame['pins'].toString(), contains('Gravillons'));
+      expect(nextFrame['pins'].toString(), isNot(contains('Gravillons')));
+      expect(map.pins.firstWhere((p) => p.kind == 'traffic').label, isEmpty);
       expect(nextFrame['pins'].toString(), isNot(contains('Camille')));
       await capture(t, key, 'navigation-$name');
       await render(

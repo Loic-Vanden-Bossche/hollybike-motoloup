@@ -447,7 +447,9 @@ class _RoadPainter extends CustomPainter {
     // Give the nearest visible warning a caption only after all markers
     // have claimed their positions. Never hide another rider to fit text.
     for (final (pin, at) in placed) {
-      if (pin.kind != 'traffic' && pin.kind != 'weather') continue;
+      if (pin.label.isEmpty || pin.kind != 'traffic' && pin.kind != 'weather') {
+        continue;
+      }
       final width = _label(pin.label, ink).width + 20;
       for (final x in [at.dx + 20, at.dx - 20 - width]) {
         final box = Rect.fromLTWH(x, at.dy - 13, width, 26);

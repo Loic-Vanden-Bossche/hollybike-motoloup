@@ -553,6 +553,7 @@ void main() {
         RepositoryProvider.value(
           value: client,
           child: MaterialApp(
+            theme: HollyTheme.light,
             home: SoloPage(
               library: planner,
               owner: 7,
@@ -572,10 +573,30 @@ void main() {
       expect(start.fixes, 0);
       await choose('Proposer une boucle');
       final first = tester.widget<SoloTrace>(find.byType(SoloTrace));
-      expect(find.text('Démarrer avec guidage'), findsOneWidget);
-      expect(find.text('Enregistrer uniquement'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 640);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(find.text('Destination'), findsNothing);
+      expect(find.text('Autre boucle'), findsNothing);
+      expect(find.text('75 km · 1 h 30 min'), findsOneWidget);
+      expect(find.textContaining('Position non partagée'), findsOneWidget);
+      expect(find.text('Démarrer avec guidage').hitTestable(), findsOneWidget);
+      expect(find.text('Enregistrer uniquement').hitTestable(), findsOneWidget);
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      await tester.pumpAndSettle();
+      await choose('Modifier');
+      await choose('Garder cette boucle');
+      expect(
+        tester.widget<SoloTrace>(find.byType(SoloTrace)).path,
+        same(first.path),
+      );
+      await choose('Modifier');
       await choose('Autre boucle');
+      await choose('Modifier');
       await choose('Autre boucle');
+      await choose('Modifier');
       expect(find.textContaining('75 km · 1 h 30 min'), findsOneWidget);
       expect(find.textContaining('−5 km · Objectif 80 km'), findsOneWidget);
       expect(find.textContaining('+500 m · Objectif 80 km'), findsOneWidget);
@@ -585,7 +606,10 @@ void main() {
       final restored = tester.widget<SoloTrace>(find.byType(SoloTrace));
       expect(restored.path, same(first.path));
       expect((start.fixes, searches, legs, tiles), (3, 3, 9, before));
+      expect(find.text('75 km · 1 h 30 min'), findsOneWidget);
+      await choose('Modifier');
       await choose('Autre boucle');
+      await choose('Modifier');
       expect(find.text('Via Chambéry'), findsNothing);
       expect(find.text('Via Culoz'), findsOneWidget);
       expect(planner.personal, isNull);

@@ -141,6 +141,7 @@ class _SoloPageState extends State<SoloPage> {
   final _scroll = ScrollController();
   List<SoloPlan> _loops = const [];
   bool _restoredLoop = false;
+  bool _editingLoop = false;
   (String, Point)? _destination;
   var _options = const SoloRouteOptions();
   SoloPlan? _plan;
@@ -222,6 +223,7 @@ class _SoloPageState extends State<SoloPage> {
       _plan = plan;
       _km = plan.targetKm!;
       _restoredLoop = true;
+      _editingLoop = false;
       _error = null;
     });
     _showPreview();
@@ -262,6 +264,7 @@ class _SoloPageState extends State<SoloPage> {
     // restores its original target, route and preview without a network call.
     if (next.mode == SoloMode.loop) _loops = [next, ..._loops.take(2)];
     _restoredLoop = false;
+    _editingLoop = false;
     _plan = next;
     _showPreview();
   }
@@ -336,6 +339,43 @@ class _SoloPageState extends State<SoloPage> {
       final plan = _plan;
       final destination = _destination;
       final free = _mode == SoloMode.free;
+      final compact =
+          plan != null && plan.mode == SoloMode.loop && !_editingLoop;
+      final pinActions =
+          compact && !_history && MediaQuery.sizeOf(context).height >= 520;
+      final actions = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          if (compact)
+            const Text(
+              'Tracé enregistré sur ce téléphone. Position non partagée.',
+            ),
+          if (blocked)
+            const Text('Terminez le suivi en cours avant de repartir.'),
+          FilledButton.icon(
+            onPressed: _busy || blocked
+                ? null
+                : () => _execute((id) => _launch(id, withMap: true)),
+            icon: Icon(free ? Icons.explore_rounded : Icons.navigation_rounded),
+            label: Text(
+              free ? 'Rouler en mode Ride' : 'Démarrer avec guidage',
+              textAlign: TextAlign.center,
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy || blocked
+                ? null
+                : () => _execute((id) => _launch(id, withMap: false)),
+            icon: const Icon(Icons.gps_fixed_rounded),
+            label: const Text(
+              'Enregistrer uniquement',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      );
       return Scaffold(
         appBar: AppBar(
           title: Text(_history ? 'Mes balades' : 'Partir rouler'),
@@ -348,6 +388,20 @@ class _SoloPageState extends State<SoloPage> {
               ),
           ],
         ),
+        bottomNavigationBar: pinActions
+            ? SafeArea(
+                top: false,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .45,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: actions,
+                  ),
+                ),
+              )
+            : null,
         body: SafeArea(
           child: _history
               ? RiderScreen.history(
@@ -380,20 +434,43 @@ class _SoloPageState extends State<SoloPage> {
                         recorded: const [],
                         title: plan.title,
                       ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Balade personnelle',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 5),
-                    const Text(
-                      'Tracé et photos enregistrés sur ce téléphone. Personne dans le club ne suivra votre position.',
-                    ),
-                    const SizedBox(height: 18),
-                    AbsorbPointer(
-                      absorbing: _launching,
-                      child: _Modes(value: _mode, select: _reset),
-                    ),
+                    if (compact) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        '${kilometers(plan.meters)} · ${soloDuration(plan.seconds)}',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        children: [
+                          Text('Via ${plan.via}'),
+                          TextButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _editingLoop = true),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Modifier'),
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 20),
+                      Text(
+                        'Balade personnelle',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'Tracé et photos enregistrés sur ce téléphone. Personne dans le club ne suivra votre position.',
+                      ),
+                      const SizedBox(height: 18),
+                      AbsorbPointer(
+                        absorbing: _launching,
+                        child: _Modes(value: _mode, select: _reset),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     ContentReveal(
                       revision: (_mode, plan),
@@ -451,7 +528,7 @@ class _SoloPageState extends State<SoloPage> {
                                 label: const Text('Calculer le trajet'),
                               ),
                           ],
-                          if (_mode == SoloMode.loop) ...[
+                          if (_mode == SoloMode.loop && !compact) ...[
                             if (plan == null) ...[
                               Text(
                                 'Environ $_km km',
@@ -491,13 +568,23 @@ class _SoloPageState extends State<SoloPage> {
                                     : 'Autre boucle',
                               ),
                             ),
-                            if (plan != null)
+                            if (plan != null) ...[
                               TextButton(
                                 onPressed: _busy ? null : () => _reset(_mode),
                                 child: const Text('Changer la distance'),
                               ),
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () {
+                                        setState(() => _editingLoop = false);
+                                        _showPreview();
+                                      },
+                                child: const Text('Garder cette boucle'),
+                              ),
+                            ],
                           ],
-                          if (!free)
+                          if (!free && !compact)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               child: Text(
@@ -527,41 +614,7 @@ class _SoloPageState extends State<SoloPage> {
                               child: const DepartureAudioCheck(),
                             ),
                             const SizedBox(height: 12),
-                            if (blocked)
-                              const Text(
-                                'Terminez le suivi en cours avant de repartir.',
-                              ),
-                            FilledButton.icon(
-                              onPressed: _busy || blocked
-                                  ? null
-                                  : () => _execute(
-                                      (id) => _launch(id, withMap: true),
-                                    ),
-                              icon: Icon(
-                                free
-                                    ? Icons.explore_rounded
-                                    : Icons.navigation_rounded,
-                              ),
-                              label: Text(
-                                free
-                                    ? 'Rouler en mode Ride'
-                                    : 'Démarrer avec guidage',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              onPressed: _busy || blocked
-                                  ? null
-                                  : () => _execute(
-                                      (id) => _launch(id, withMap: false),
-                                    ),
-                              icon: const Icon(Icons.gps_fixed_rounded),
-                              label: const Text(
-                                'Enregistrer uniquement',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
+                            if (!pinActions) actions,
                             const SizedBox(height: 16),
                             AbsorbPointer(
                               absorbing: _busy,

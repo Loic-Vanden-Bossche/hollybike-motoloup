@@ -397,6 +397,14 @@ test('Only the first visible hazard gets a caption when the space is free', () =
   assert.deepEqual(labels, ['!', 'AB', 'CD']);
 });
 
+test('A group count and a warning already named in the banner keep their markers', () => {
+  const {events, labels, update, circles} = map();
+  events['style.load']();
+  update({pins: [[[5, 45.01], 'traffic', ''], [[5.009, 45], 'rider', '3']]});
+  assert.deepEqual(labels, ['!', '3']);
+  assert.equal(circles.filter(p => p.radius === 12.5).length, 2);
+});
+
 test('Downloaded guidance loads only bundled resources and verified tile keys while offline', async () => {
   const html = fs.readFileSync(require.resolve('../assets/ride_map/guide_offline.html'), 'utf8');
   assert.match(html, /connect-src blob:;/);

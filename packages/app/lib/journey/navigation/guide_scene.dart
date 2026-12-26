@@ -90,6 +90,39 @@ class GuideScene {
     this.loading = false,
   });
 
+  /// Both renderers use the nearest rider as the anchor of a group. Keep
+  /// special duties and requests for help individually identifiable.
+  List<GuidePin> movingPins(double radius, {String? banner}) {
+    final result = <GuidePin>[];
+    final counts = <int, int>{};
+    for (final pin in pins) {
+      if (pin.kind == 'rider') {
+        final index = result.indexWhere(
+          (other) =>
+              other.kind == 'rider' && other.point.distance(pin.point) < radius,
+        );
+        if (index >= 0) {
+          counts[index] = (counts[index] ?? 1) + 1;
+          continue;
+        }
+      }
+      final repeated =
+          pin.label == banner &&
+          (pin.kind == 'traffic' || pin.kind == 'weather');
+      result.add(
+        repeated ? GuidePin(point: pin.point, kind: pin.kind, label: '') : pin,
+      );
+    }
+    for (final MapEntry(key: index, value: count) in counts.entries) {
+      result[index] = GuidePin(
+        point: result[index].point,
+        kind: 'rider',
+        label: '$count',
+      );
+    }
+    return result;
+  }
+
   factory GuideScene.read(
     GuideSession session,
     int now, {
