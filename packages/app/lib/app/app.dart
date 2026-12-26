@@ -25,6 +25,7 @@ import 'package:hollybike/notification/background/notification_nav_intent.dart';
 import 'package:hollybike/notification/inbox_bell.dart';
 
 import 'app_router.gr.dart';
+import 'app_links.dart';
 
 import 'package:hollybike/notification/bloc/notification_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
@@ -46,8 +47,10 @@ class App extends StatefulWidget {
 
 class _AppState extends State<App> with WidgetsBindingObserver {
   late final AppRouter appRouter;
+  late final AppLinks _links;
   late final _routerConfig = appRouter.config(
     reevaluateListenable: authChangeNotifier,
+    navigatorObservers: () => [_links],
   );
   late final AuthStream authChangeNotifier;
   late final EventRepository _eventRepository;
@@ -65,6 +68,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         .then((value) => Intl.defaultLocale = "fr_FR");
 
     appRouter = AppRouter(authPersistence: widget.authPersistence);
+    _links = AppLinks(appRouter, context.read<AuthBloc>())..start();
     authChangeNotifier = AuthStream(context.read<AuthBloc>());
     WidgetsBinding.instance.addObserver(this);
 
@@ -109,6 +113,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _links.dispose();
     authChangeNotifier.dispose();
     _navSubscription?.cancel();
     _recordingSubscription?.cancel();
@@ -189,6 +194,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       listener: (context, state) {
         final previousSession = _lastAuthSession;
         final currentSession = state.authSession;
+        _links.sessionChanged(previousSession, currentSession);
 
         final disconnected = currentSession == null;
         final switchedAccount =

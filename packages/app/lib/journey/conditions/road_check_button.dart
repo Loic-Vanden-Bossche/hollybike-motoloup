@@ -32,7 +32,7 @@ class RoadCheckButton extends StatelessWidget {
   const RoadCheckButton.personal(SoloPlan this.solo, {super.key})
     : details = null;
 
-  Future<void> _open(BuildContext context) async {
+  Future<void> open(BuildContext context) async {
     final auth = context.read<AuthBloc>();
     final session = auth.state.authSession?.key;
     if (session == null) return;
@@ -89,6 +89,6 @@ class RoadCheckButton extends StatelessWidget {
           ? 'Routes et météo · Points du tracé envoyés à Open-Meteo'
           : 'Routes barrées, travaux et météo',
     ),
-    onTap: () => _open(context),
+    onTap: () => open(context),
   );
 }

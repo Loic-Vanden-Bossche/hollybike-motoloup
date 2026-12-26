@@ -20,13 +20,17 @@ class AuthGuard extends AutoRouteGuard {
         LoginRoute(
           onAuthSuccess: () {
             // Resolve the original navigation first so the target screen is
-            // rendered, then remove the login route from the back-stack on the
+            // rendered, then remove the login and signup screens on the
             // next frame.  Using canPop()/pop() is not reliable here because
             // on a fresh launch the login screen IS the root entry and
             // canPop() returns false, leaving login underneath the target.
             resolver.next(true);
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              router.removeWhere((route) => route.name == LoginRoute.name);
+              router.removeWhere(
+                (route) =>
+                    route.name == LoginRoute.name ||
+                    route.name == SignupRoute.name,
+              );
             });
           },
         ),

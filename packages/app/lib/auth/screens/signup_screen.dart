@@ -8,6 +8,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/app/holly_link.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
@@ -135,7 +136,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     child: Center(
                       child: Column(
                         children: [
-                          if (popContext == 'connected')
+                          if (popContext.isNotEmpty)
                             Align(
                               alignment: Alignment.centerLeft,
                               child: BackButton(
@@ -178,6 +179,13 @@ class _SignupScreenState extends State<SignupScreen> {
               fontVariations: const [FontVariation.weight(750)],
             ),
           ),
+          if (!HollyLink.hosted(
+            context.routeData.queryParams.getString('host'),
+          ))
+            Text(
+              context.routeData.queryParams.getString('host'),
+              style: TextStyle(color: scheme.onPrimary),
+            ),
           const SizedBox(height: 4),
           Text(
             'Créez votre compte pour rejoindre votre association.',

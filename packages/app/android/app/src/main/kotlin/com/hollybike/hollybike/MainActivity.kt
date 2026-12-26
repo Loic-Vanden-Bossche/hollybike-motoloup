@@ -24,6 +24,16 @@ import java.io.File
 import java.io.FileOutputStream
 
 private const val NAV_INTENT_CHANNEL = "com.hollybike/nav_intent"
+private const val APP_LINK_CHANNEL = "com.hollybike/app_links"
+
+// Explicit intents can bypass the manifest. Match the entire, unmodified URL
+// so that alternate authorities, escaped path separators and fragments fail.
+private val APP_LINK = Regex(
+	"""https?://hollybike\.chbrx\.com/""" +
+		"""(?:invite|events|polls|notifications|garage|places|fuel|weather|conditions|replay|roadbook""" +
+		"""|(?:events|polls|users|journeys/view|user-journey)/[1-9][0-9]{0,9})""" +
+		"""(?:\?[^#\\\p{Cntrl}\s]*)?""",
+)
 
 class MainActivity : FlutterActivity() {
 	private val channel = "com.hollybike/fgs_control"
@@ -44,13 +54,30 @@ class MainActivity : FlutterActivity() {
 	private var navChannel: MethodChannel? = null
 	private var pendingNavEventId: Int? = null
 	private var pendingNavMethod: String = "openTrackingEvent"
+	private var appLinkChannel: MethodChannel? = null
+	private var pendingAppLink: String? = null
 
 	companion object {
 		@JvmStatic
 		var uiMessenger: BinaryMessenger? = null
 	}
 
+	private fun prepareIntent(incoming: Intent, restored: Boolean = false): Intent {
+		if (incoming.action != Intent.ACTION_VIEW) return incoming
+		if (!restored && (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+			val url = incoming.dataString
+			if (url != null && url.length <= 4096 && APP_LINK.matches(url)) {
+				pendingAppLink = url
+				appLinkChannel?.invokeMethod("available", null)
+			}
+		}
+		// Browser extras must never be treated as tracking or notification taps.
+		// Keep invitation tokens out of the intent seen by Flutter and its plugins.
+		return Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+	}
+
 	override fun onCreate(savedInstanceState: Bundle?) {
+		intent?.let { setIntent(prepareIntent(it, restored = savedInstanceState != null)) }
 		super.onCreate(savedInstanceState)
 		WindowCompat.setDecorFitsSystemWindows(window, false)
 		// Cold-start tap: the launch intent may carry the tracking event ID.
@@ -67,8 +94,10 @@ class MainActivity : FlutterActivity() {
 	// Warm-start tap: the activity is already running; Android calls onNewIntent
 	// instead of onCreate because FLAG_ACTIVITY_SINGLE_TOP is set on the PendingIntent.
 	override fun onNewIntent(intent: Intent) {
-		super.onNewIntent(intent)
-		setIntent(intent)
+		val incoming = prepareIntent(intent)
+		super.onNewIntent(incoming)
+		setIntent(incoming)
+		if (intent.action == Intent.ACTION_VIEW) return
 		if (intent.action == GuideBridge.OPEN) {
 			val id = intent.getStringExtra("id") ?: return
 			if (id == TrackingForegroundService.current?.guideId) guideBridge?.send(id, "map")
@@ -102,6 +131,8 @@ class MainActivity : FlutterActivity() {
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		appLinkChannel?.setMethodCallHandler(null)
+		appLinkChannel = null
 		guideBridge?.dispose()
 		guideBridge = null
 		if (uiMessenger === flutterEngine.dartExecutor.binaryMessenger) uiMessenger = null
@@ -119,6 +150,14 @@ class MainActivity : FlutterActivity() {
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
 		guideBridge = GuideBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { isUiResumed }
+
+		appLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_LINK_CHANNEL)
+		appLinkChannel?.setMethodCallHandler { call, result ->
+			when (call.method) {
+				"take" -> result.success(pendingAppLink.also { pendingAppLink = null })
+				else -> result.notImplemented()
+			}
+		}
 
 		// Flutter calls getPendingNavEventId once on startup to handle cold-start
 		// notification taps.  Warm-start taps are pushed via invokeMethod in onNewIntent.

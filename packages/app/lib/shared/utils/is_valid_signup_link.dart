@@ -1,12 +1,4 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-bool isValidSignupLink(String? link) {
-  if (link == null || link.isEmpty) return false;
+import 'package:hollybike/app/holly_link.dart';
 
-  final regex = RegExp(
-    r'^https://hollybike.chbrx.com/invite\?host=.*&role=.*&association=.*&invitation=.*&verify=.*$',
-  );
-  return regex.hasMatch(link);
-}
+bool isValidSignupLink(String? link) =>
+    HollyLink.parse(link)?.target == LinkTarget.invitation;

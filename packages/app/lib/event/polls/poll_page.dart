@@ -22,6 +22,8 @@ class PollEntry extends StatelessWidget {
   static Future<void> open(
     BuildContext context, {
     ({String title, String note})? proposal,
+    int? pollId,
+    bool Function()? stillRequested,
   }) async {
     final origin = ModalRoute.of(context);
     final nav = Navigator.of(context);
@@ -66,6 +68,22 @@ class PollEntry extends StatelessWidget {
     );
 
     try {
+      if (pollId != null) {
+        final poll = await service.poll(pollId);
+        if (active() &&
+            origin?.isCurrent == true &&
+            poll.id == pollId &&
+            (stillRequested?.call() ?? true)) {
+          await push<void>(
+            PollDetail(
+              initial: poll,
+              request: service.poll,
+              openDraft: openDraft,
+            ),
+          );
+        }
+        return;
+      }
       if (proposal == null) {
         await push<void>(
           PollPage(

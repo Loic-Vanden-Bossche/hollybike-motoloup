@@ -51,9 +51,62 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- MainActivity hands links to Dart once, after the session is ready. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:scheme="http"/>
+                <data android:host="hollybike.chbrx.com"/>
+                <data android:path="/invite"/>
+                <data android:path="/events"/>
+                <data android:path="/polls"/>
+                <data android:path="/notifications"/>
+                <data android:path="/garage"/>
+                <data android:path="/places"/>
+                <data android:path="/fuel"/>
+                <data android:path="/weather"/>
+                <data android:path="/conditions"/>
+                <data android:path="/replay"/>
+                <data android:path="/roadbook"/>
+                <data android:pathPrefix="/journeys/view/"/>
+                <data android:pathPrefix="/user-journey/"/>
+                <!-- Before API 31 pathAdvancedPattern is ignored. Require a first
+                     digit to keep /events/new, /polls/new and /users/me on the web.
+                     MainActivity validates the full path, including every digit. -->
+                <data android:pathPrefix="/events/1"/>
+                <data android:pathPrefix="/events/2"/>
+                <data android:pathPrefix="/events/3"/>
+                <data android:pathPrefix="/events/4"/>
+                <data android:pathPrefix="/events/5"/>
+                <data android:pathPrefix="/events/6"/>
+                <data android:pathPrefix="/events/7"/>
+                <data android:pathPrefix="/events/8"/>
+                <data android:pathPrefix="/events/9"/>
+                <data android:pathPrefix="/polls/1"/>
+                <data android:pathPrefix="/polls/2"/>
+                <data android:pathPrefix="/polls/3"/>
+                <data android:pathPrefix="/polls/4"/>
+                <data android:pathPrefix="/polls/5"/>
+                <data android:pathPrefix="/polls/6"/>
+                <data android:pathPrefix="/polls/7"/>
+                <data android:pathPrefix="/polls/8"/>
+                <data android:pathPrefix="/polls/9"/>
+                <data android:pathPrefix="/users/1"/>
+                <data android:pathPrefix="/users/2"/>
+                <data android:pathPrefix="/users/3"/>
+                <data android:pathPrefix="/users/4"/>
+                <data android:pathPrefix="/users/5"/>
+                <data android:pathPrefix="/users/6"/>
+                <data android:pathPrefix="/users/7"/>
+                <data android:pathPrefix="/users/8"/>
+                <data android:pathPrefix="/users/9"/>
             </intent-filter>
         </activity>
 

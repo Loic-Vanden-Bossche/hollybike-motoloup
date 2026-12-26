@@ -3,12 +3,47 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/app/holly_link.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
 
 import '../../shared/utils/is_valid_signup_link.dart';
+
+Future<void> openInvitation(
+  BuildContext context,
+  StackRouter router,
+  HollyLink link, {
+  required bool connected,
+  bool fromDialog = false,
+}) async {
+  final host = link.invitation!['host']!;
+  if (!HollyLink.hosted(host)) {
+    final confirmed = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Serveur de votre club',
+      message:
+          'Cette invitation utilise un serveur indépendant. Vos informations '
+          'd’inscription seront envoyées à $host. Continuez uniquement si vous '
+          'reconnaissez cette adresse.',
+      confirmLabel: 'Continuer',
+    );
+    if (!context.mounted ||
+        confirmed != true ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+  }
+  if (fromDialog) Navigator.pop(context);
+  final path = link.signupPath(connected: connected);
+  if (fromDialog && connected) {
+    router.replacePath(path);
+  } else {
+    router.pushPath(path);
+  }
+}
 
 class SignupLinkDialog extends StatefulWidget {
   final bool canPop;
@@ -107,11 +142,13 @@ class _SignupLinkDialogState extends State<SignupLinkDialog> {
   void _handleSubmit() {
     _linkController.text = _linkController.text.trim();
     if (isValid) {
-      widget.canPop
-          ? context.router.replacePath(
-              "${_linkController.text}&popContext=connected",
-            )
-          : context.router.pushPath("${_linkController.text}&popContext=guard");
+      openInvitation(
+        context,
+        context.router,
+        HollyLink.parse(_linkController.text)!,
+        connected: widget.canPop,
+        fromDialog: true,
+      );
     }
   }
 
