@@ -10,7 +10,7 @@ import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/journey/roadbook/roadbook_screen.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -109,10 +109,8 @@ class _ClubStudioState extends State<ClubStudio> {
           unawaited(refresh(bloc));
           return result.data;
         case 'pick':
-          final file = await ImagePicker().pickImage(
-            source: ImageSource.gallery,
-            requestFullMetadata: false,
-          );
+          if (!mounted || ModalRoute.isCurrentOf(context) != true) return null;
+          final file = await pickPhoto(context, purpose: PhotoPurpose.club);
           if (file == null) return null;
           if (await file.length() > 10485760 || !await active()) {
             return {'error': true};

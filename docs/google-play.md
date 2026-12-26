@@ -2,7 +2,7 @@
 
 ## Contrôles automatisés
 
-Le workflow Android utilise Flutter 3.50.3, Java 21, le SDK Android 37 et le NDK 30.0.16248370. Il lance l’analyse et les tests Flutter. Pour les versions signées, il vérifie aussi le bundle avant de le transmettre au workflow de diffusion.
+Le workflow Android utilise Flutter 3.50.4, Java 21, le SDK Android 37 et le NDK 30.0.16248370. Il lance l’analyse et les tests Flutter. Pour les versions signées, il vérifie aussi le bundle avant de le transmettre au workflow de diffusion.
 
 Depuis `packages/app`, avec le JDK sur le PATH et [bundletool 1.18.3](https://github.com/google/bundletool/releases/tag/1.18.3) installé, on peut répéter le contrôle local.
 
@@ -35,7 +35,7 @@ La Play Console indique une version de production 1.3.6 (136) et une version de 
 
 ## Parcours locaux de bout en bout
 
-Depuis la racine, utiliser Java 21, Bun 1.4.5, Docker, OpenSSL, Node avec npx et Chrome. Installer les dépendances du frontend avec `bun install --frozen-lockfile` depuis `packages/frontend`. Le serveur et ses données sont temporaires. PostgreSQL et Mailpit écoutent uniquement sur la boucle locale. Le serveur SMTP de test accepte STARTTLS avec un certificat éphémère. Aucun message ne sort de la boîte locale.
+Depuis la racine, utiliser Java 21, Bun 1.5.0, Docker, OpenSSL, Node avec npx et Chrome. Installer les dépendances du frontend avec `bun install --frozen-lockfile` depuis `packages/frontend`. Le serveur et ses données sont temporaires. PostgreSQL et Mailpit écoutent uniquement sur la boucle locale. Le serveur SMTP de test accepte STARTTLS avec un certificat éphémère. Aucun message ne sort de la boîte locale.
 
 ```sh
 bun tools/e2e/run.mjs
@@ -64,6 +64,8 @@ Ces essais n’exercent pas les clés Play, les pistes de distribution, la signa
 
 Déployer la migration et l’API avant les clients. Chaque association doit désigner des administrateurs chargés d’examiner régulièrement la rubrique Signalements et d’agir sur les abus. Vérifier les [règles de contenu généré par les utilisateurs](https://support.google.com/googleplay/android-developer/answer/9876937?hl=fr) et les besoins de blocage en cas de messagerie individuelle ou d’ouverture publique. Valider le texte des CGU et les procédures des comptes existants avec l’éditeur.
 
-Les actions de calendrier et de téléchargement passent par Android. Le traitement des photos est réalisé dans Flutter, sans les trois anciennes extensions qui empêchaient la migration vers Kotlin intégré à AGP 9. Les coordonnées et la date EXIF des JPEG nécessitent un choix explicite. Android peut déjà avoir retiré ces données.
+Les actions de calendrier et de téléchargement passent par Android. Le traitement des photos est réalisé dans Flutter, sans les trois anciennes extensions qui empêchaient la migration vers Kotlin intégré à AGP 9.
+
+Dans les souvenirs de sortie, les photos sont visibles par l’association par défaut pour les nouvelles participations. Vérifier qu’un choix existant limité aux inscrits reste inchangé. À chaque ouverture de l’import, le partage du lieu et de la date est précoché. Tester les deux choix avec un JPEG géolocalisé et vérifier que décocher la case retire ces données avant l’envoi sans modifier l’original. Android peut déjà avoir retiré ces données.
 
 `flutter_inappwebview` est épinglé à `6.2.0-beta.3` pour la compatibilité avec AGP 9. Vérifier la prochaine version stable avec un import GPX. La génération AutoRoute dépend de `build` 4. Garder la version résolue de `build_runner` jusqu’à sa compatibilité avec le reste de la chaîne. Vérifier `dart pub outdated`, régénérer les sources et relancer les tests après chaque évolution du SDK.

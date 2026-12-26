@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -49,6 +50,7 @@ class ClubLogo extends StatelessWidget {
           ? placeholder
           : Image(
               image: CachedNetworkImageProvider(url),
+              frameBuilder: fadeImageFrame,
               fit: BoxFit.contain,
               errorBuilder: (_, _, _) => placeholder,
             ),

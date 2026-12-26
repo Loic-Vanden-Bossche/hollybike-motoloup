@@ -4,6 +4,7 @@
 */
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/image/thumbnail.dart';
 import 'package:hollybike/image/type/geolocated_event_image.dart';
 import 'package:intl/intl.dart';
 
@@ -135,17 +136,30 @@ class _CarouselCard extends StatelessWidget {
   Widget _buildImage() {
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
-      child: CachedNetworkImage(
-        imageUrl: image.url,
-        cacheKey: image.key,
-        fit: BoxFit.cover,
-        placeholder: (context, url) => Container(
-          color: Colors.black12,
-          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        ),
-        errorWidget: (context, url, error) => Container(
-          color: Colors.black12,
-          child: const Icon(Icons.broken_image_rounded, color: Colors.white38),
+      child: LayoutBuilder(
+        builder: (context, constraints) => CachedNetworkImage(
+          imageUrl: image.url,
+          cacheKey: image.key,
+          memCacheWidth: thumbnailWidth(
+            width: image.width,
+            height: image.height,
+            box: constraints.biggest,
+            pixelRatio: MediaQuery.devicePixelRatioOf(context),
+          ),
+          fit: BoxFit.cover,
+          placeholder: (context, url) => Container(
+            color: Colors.black12,
+            child: const Center(
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+          errorWidget: (context, url, error) => Container(
+            color: Colors.black12,
+            child: const Icon(
+              Icons.broken_image_rounded,
+              color: Colors.white38,
+            ),
+          ),
         ),
       ),
     );

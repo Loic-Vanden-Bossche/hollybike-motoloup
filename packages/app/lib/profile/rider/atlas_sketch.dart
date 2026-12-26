@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
 
+import 'atlas_paper.dart';
 import 'rider_atlas.dart';
 
 /// Native overview shared with the downloaded ride and the WebGL fallback.
@@ -11,32 +12,27 @@ class AtlasSketch extends StatelessWidget {
   final RiderAtlas atlas;
   final int? recording;
   final bool preview;
+  final bool paintSheet;
   final ValueChanged<int>? onSelect;
   const AtlasSketch({
     super.key,
     required this.atlas,
     this.recording,
     this.preview = false,
+    this.paintSheet = true,
     this.onSelect,
   });
 
   @override
   Widget build(BuildContext context) {
     final day = Theme.of(context).brightness == Brightness.light;
-    if (preview && onSelect == null) {
+    if (preview && paintSheet && onSelect == null) {
       return _AtlasCover(atlas: atlas, recording: recording, day: day);
     }
-    final reduced = MediaQuery.disableAnimationsOf(context);
     return RepaintBoundary(
       child: LayoutBuilder(
         builder: (_, box) {
-          final view = _Projection(
-            atlas,
-            recording,
-            box.biggest,
-            preview,
-            onSelect != null,
-          );
+          final view = _Projection(atlas, recording, box.biggest, preview);
           return GestureDetector(
             onTapUp: onSelect == null
                 ? null
@@ -47,16 +43,9 @@ class AtlasSketch extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                RepaintBoundary(child: CustomPaint(painter: _Land(view, day))),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: 1),
-                  duration: reduced || view.metrics.isEmpty
-                      ? Duration.zero
-                      : const Duration(milliseconds: 940),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, value, _) =>
-                      CustomPaint(painter: _Ink(view, value, day)),
-                ),
+                CustomPaint(painter: _Land(view, day)),
+                CustomPaint(painter: _Ink(view, day)),
+                if (paintSheet) CustomPaint(painter: AtlasSheet(day)),
               ],
             ),
           );
@@ -101,6 +90,7 @@ class _AtlasCoverState extends State<_AtlasCover>
     // underlying GPS lines and borders. Never walk the samples to compare.
     if (!identical(old.regions, current.regions) ||
         !identical(old.regionBounds, current.regionBounds) ||
+        !identical(old.departmentTones, current.departmentTones) ||
         !mapEquals(old.traces, current.traces) ||
         old.visits.length != current.visits.length ||
         old.visits.entries.any(
@@ -127,17 +117,12 @@ class _AtlasCoverState extends State<_AtlasCover>
         final scale = math.min(math.min(density, 2.0), 1200 / size.longestSide);
         final key = (widget.recording, widget.day, size, scale);
         if (key != _key) {
-          final view = _Projection(
-            widget.atlas,
-            widget.recording,
-            size,
-            true,
-            false,
-          );
+          final view = _Projection(widget.atlas, widget.recording, size, true);
           final recorder = ui.PictureRecorder();
           final canvas = Canvas(recorder)..scale(scale);
           _Land(view, widget.day).paint(canvas, size);
-          _Ink(view, 1, widget.day).paint(canvas, size);
+          _Ink(view, widget.day).paint(canvas, size);
+          AtlasSheet(widget.day).paint(canvas, size);
           final picture = recorder.endRecording();
           final image = picture.toImageSync(
             (size.width * scale).ceil(),
@@ -189,26 +174,18 @@ class _Projection {
     return false;
   }
 
+  final Map<String, int> tones;
+  final stitches = Path();
   double routeWidth = 3.8;
-  double get outlineWidth => preview ? routeWidth * 2 : 8;
-  double get shadowWidth => preview ? routeWidth * 2.5 : 10;
+  double get outlineWidth => routeWidth + (preview ? 2 : 2.8);
   final ends = <(Offset, Offset)>[];
   final passes = <(String, Offset)>[];
-  final metrics = <ui.PathMetric>[];
   final bool preview;
   final double gutter;
 
-  _Projection(
-    RiderAtlas atlas,
-    int? recording,
-    Size size,
-    this.preview,
-    bool interactive,
-  ) : gutter = preview
-          ? (size.height > 250 ? 66 : 50)
-          : interactive && size.height < 500
-          ? 58
-          : 0 {
+  _Projection(RiderAtlas atlas, int? recording, Size size, this.preview)
+    : gutter = preview ? (size.height > 250 ? 66 : 50) : 0,
+      tones = atlas.departmentTones {
     final traces = recording == null
         ? atlas.traces
         : {recording: atlas.traces[recording]!};
@@ -222,34 +199,45 @@ class _Projection {
         top = math.max(top, y);
       }
     }
-    final k = math.cos((top + bottom) * math.pi / 360);
-    final zoom = math.min(
-      size.width * .78 / math.max(.0001, (right - left) * k),
-      (size.height - gutter) *
-          (preview ? .81 : .73) /
-          math.max(.0001, top - bottom),
+    // Match MapLibre's Web Mercator camera so the ink stays put when
+    // detailed street tiles arrive, including on tall north-south trips.
+    double north(double lat) =>
+        math.log(
+          math.tan(
+            math.pi / 4 + lat.clamp(-85.051129, 85.051129) * math.pi / 360,
+          ),
+        ) *
+        180 /
+        math.pi;
+    final high = north(top), low = north(bottom);
+    const maxScale = 512 * (1 << 15) / 360;
+    final scale = math.min(
+      maxScale,
+      math.min(
+        size.width * .78 / math.max(.0001, right - left),
+        (size.height - gutter) *
+            (preview ? .81 : .73) /
+            math.max(.0001, high - low),
+      ),
     );
-    // Several kilometres can fit in one pixel on the national overview.
-    // Thin the strokes as the visible area grows, keeping short rides legible.
-    if (preview) routeWidth = (zoom * .04).clamp(1.7, 3.2);
+    final zoom = math.log(scale * 360 / 512) / math.ln2;
+    routeWidth = preview
+        ? (zoom - 2).clamp(2, 3.8)
+        : 3 + (zoom - 6).clamp(0, 4) * .5;
     Offset project(RoadPoint p) => Offset(
-      size.width / 2 + (p.$1 - (right + left) / 2) * zoom * k,
-      (size.height + gutter) / 2 - (p.$2 - (bottom + top) / 2) * zoom,
+      size.width / 2 + (p.$1 - (right + left) / 2) * scale,
+      (size.height + gutter) / 2 - (north(p.$2) - (low + high) / 2) * scale,
     );
     final visible = Offset.zero & size;
-    // Drop subpixel samples only in the non-zoomable thumbnail. The original
-    // legs, pass detection and hit testing keep their GPS precision.
+    // Keep all GPS samples for hit testing, thinning only the cached cover.
     List<Offset> projectLine(RoadLine line, double spacing) {
       if (!preview || line.length < 3) return line.map(project).toList();
-      final threshold = spacing * spacing / (zoom * zoom);
-      var previous = line.first;
-      final points = [project(previous)];
+      final points = [project(line.first)];
       for (var i = 1; i < line.length - 1; i++) {
-        final p = line[i];
-        final dx = (p.$1 - previous.$1) * k, dy = p.$2 - previous.$2;
-        if (dx * dx + dy * dy < threshold) continue;
-        points.add(project(p));
-        previous = p;
+        final point = project(line[i]);
+        if ((point - points.last).distanceSquared >= spacing * spacing) {
+          points.add(point);
+        }
       }
       points.add(project(line.last));
       return points;
@@ -283,14 +271,13 @@ class _Projection {
       }
       final center = project(p);
       if (!visible.contains(center)) continue;
-      if (preview &&
-          (passes.length >= 20 ||
-              passes.any((p) => (p.$2 - center).distanceSquared < 14 * 14))) {
+      if (passes.length >= 20 ||
+          passes.any((p) => (p.$2 - center).distanceSquared < 15 * 15)) {
         continue;
       }
       passes.add((entry.key.name, center));
     }
-    var samples = 0;
+    var stitchBudget = 2200;
     for (final e in traces.entries) {
       final lines = <List<Offset>>[];
       for (final line in e.value) {
@@ -299,15 +286,28 @@ class _Projection {
         roads.addPolygon(points, false);
         lines.add(points);
         if (regions.isNotEmpty || passes.isNotEmpty) _markRoad(points);
-        samples += points.length;
+        // A broken centre line recalls a pen on a paper touring map.
+        // Never join two legs across a gap in the recording.
+        if (routeWidth >= 3.6 && stitchBudget > 0) {
+          var next = 3.0;
+          for (var i = 1; i < points.length && stitchBudget > 0; i++) {
+            final a = points[i - 1], delta = points[i] - a;
+            final length = delta.distance;
+            while (next < length && stitchBudget > 0) {
+              final middle = a + delta * (next / length);
+              final half = delta * (1.7 / length);
+              stitches.moveTo(middle.dx - half.dx, middle.dy - half.dy);
+              stitches.lineTo(middle.dx + half.dx, middle.dy + half.dy);
+              next += 10;
+              stitchBudget--;
+            }
+            next -= length;
+          }
+        }
       }
       if (lines.isEmpty) continue;
       paths[e.key] = lines;
       ends.add((lines.first.first, lines.last.last));
-    }
-    // Avoid allocating an animated path per leg on very large logbooks.
-    if (!preview && samples <= 18000 && paths.length <= 64) {
-      metrics.addAll(roads.computeMetrics());
     }
   }
 
@@ -341,79 +341,63 @@ class _Land extends CustomPainter {
   final bool day;
   _Land(this.view, this.day);
 
-  void _paintRegions(Canvas canvas, Rect rect, Color ink) {
-    LinearGradient slope(Color light, Color dark) => LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [light, dark],
+  void _paintRegions(Canvas canvas, Rect rect, AtlasPaper colors) {
+    final fill = Paint();
+    canvas.drawRect(
+      rect,
+      fill..color = view.regions.isEmpty ? colors.land : colors.water,
     );
-
-    final terrain = day
-        ? slope(const Color(0xffe8eee6), const Color(0xffc7dfcc))
-        : slope(const Color(0xff132333), const Color(0xff19464b));
-    final land = Paint();
-    if (!view.preview || view.regions.isEmpty) {
-      land.shader = terrain.createShader(rect);
-    }
-    if (view.regions.isEmpty) {
-      // Standalone offline tracks may have no regional basemap at all.
-      canvas.drawRect(rect, land);
-      return;
-    }
-    final sea = Paint()
-      ..color = day ? const Color(0xff62bcca) : const Color(0xff0c3449);
-    if (view.preview) {
-      sea.shader =
-          (day
-                  ? slope(const Color(0xffd0eae0), const Color(0xff8bcbd0))
-                  : slope(const Color(0xff112e42), const Color(0xff0a2439)))
-              .createShader(rect);
-    }
-    canvas.drawRect(rect, sea);
-    final highlight = Paint()
-      ..shader =
-          (day
-                  ? slope(const Color(0xffc7e4c4), const Color(0xff76bfae))
-                  : slope(const Color(0xff234957), const Color(0xff12605a)))
-              .createShader(rect);
-    final relief = day
-        ? slope(const Color(0xffe3f0d9), const Color(0xffb5dccd))
-        : slope(const Color(0xff183043), const Color(0xff173e45));
-    final borders = Path();
+    final borders = Path(), explored = Path();
     for (final e in view.regions.entries) {
       final visited = view.visited.contains(e.key);
-      if (view.preview) {
-        if (!visited) land.shader = relief.createShader(e.value.getBounds());
-        borders.addPath(e.value, Offset.zero);
-      }
-      canvas.drawPath(e.value, visited ? highlight : land);
+      final tone = view.tones[e.key];
+      final color = tone == null
+          ? (visited ? colors.tints.first : colors.land)
+          : (visited ? colors.visited : colors.tints)[tone];
+      final path = e.value;
+      fill.shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(color, colors.light, .18)!,
+          color,
+          Color.lerp(color, colors.shade, .10)!,
+        ],
+      ).createShader(path.getBounds());
+      canvas.drawPath(path, fill);
+      borders.addPath(path, Offset.zero);
+      if (visited) explored.addPath(path, Offset.zero);
     }
-
+    // Offset keylines imply shallow relief without blurring every polygon.
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
-    if (!view.preview) {
-      pen
-        ..strokeWidth = .7
-        ..color = ink.withValues(alpha: .25);
-      for (final area in view.regions.values) {
-        canvas.drawPath(area, pen);
-      }
-      return;
-    }
-    // A single centred shadow and hairline for the entire cached thumbnail.
+    canvas.save();
+    canvas.translate(.55, 1);
     canvas.drawPath(
       borders,
       pen
-        ..strokeWidth = 0
-        ..color = day ? const Color(0xc6284f4b) : const Color(0xcf030e1e)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.15),
+        ..strokeWidth = 1.65
+        ..color = colors.shade.withValues(alpha: .23),
+    );
+    canvas.restore();
+    canvas.drawPath(
+      borders,
+      pen
+        ..strokeWidth = 1.8
+        ..color = colors.light.withValues(alpha: .85),
     );
     canvas.drawPath(
       borders,
       pen
-        ..maskFilter = null
-        ..color = day ? const Color(0xb0fcfff4) : const Color(0x75b0dbd9),
+        ..strokeWidth = .65
+        ..color = colors.edge.withValues(alpha: .89),
+    );
+    canvas.drawPath(
+      explored,
+      pen
+        ..strokeWidth = 1.15
+        ..color = colors.trail.withValues(alpha: .78),
     );
   }
 
@@ -421,14 +405,15 @@ class _Land extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     canvas.clipRect(rect);
-    final ink = day ? const Color(0xff193e47) : const Color(0xffe1efeb);
-    _paintRegions(canvas, rect, ink);
+    final colors = AtlasPaper(day);
+    final ink = colors.ink;
+    _paintRegions(canvas, rect, colors);
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
     // Labels stay on their actual polygons, clear of the tracks and the controls.
     final avoid = <Rect>[
-      Rect.fromLTWH(0, 0, size.width, view.preview ? view.gutter + 4 : 64),
+      Rect.fromLTWH(0, 0, size.width, view.preview ? view.gutter + 4 : 12),
     ];
     bool free(Rect r) =>
         rect.deflate(8).contains(r.topLeft) &&
@@ -453,21 +438,10 @@ class _Land extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
-    final passInk = day ? const Color(0xff883a12) : const Color(0xffffcc98);
-    final passBackground = switch ((view.preview, day)) {
-      (true, true) => const Color(0xf0f6fcf5),
-      (true, false) => const Color(0xf00c2531),
-      (false, true) => const Color(0xfffffdf1),
-      (false, false) => const Color(0xff10232f),
-    };
     int count = 0;
     for (final (name, p) in view.passes) {
       if (count >= (view.preview ? 1 : 4)) break;
-      final title = text(
-        name,
-        view.preview ? 11 : 11.5,
-        view.preview ? ink : passInk,
-      );
+      final title = text(name, view.preview ? 11 : 11.5, colors.copper);
       final towardsCenter = p.dx > size.width / 2 ? -1 : 1;
       for (final distance in [18, -18, 30, -30]) {
         final dx = distance * towardsCenter;
@@ -484,11 +458,11 @@ class _Land extends CustomPainter {
           label.center,
           pen
             ..strokeWidth = 1.2
-            ..color = ink,
+            ..color = colors.copper,
         );
         canvas.drawRRect(
-          RRect.fromRectAndRadius(label, const Radius.circular(7)),
-          Paint()..color = passBackground,
+          RRect.fromRectAndRadius(label, const Radius.circular(4)),
+          Paint()..color = colors.paper,
         );
         title.paint(canvas, label.topLeft + const Offset(6, 6));
         avoid.add(label.inflate(8));
@@ -499,7 +473,7 @@ class _Land extends CustomPainter {
     }
     for (final e in view.regions.entries) {
       final area = e.value.getBounds().intersect(rect);
-      if (area.width < 56 || area.height < 30) continue;
+      if (area.width < 42 || area.height < 26) continue;
       final title = text(
         e.key.toUpperCase(),
         10,
@@ -513,6 +487,10 @@ class _Land extends CustomPainter {
         Offset(-area.width * .23, 0),
         Offset(0, area.height * .27),
         Offset(0, -area.height * .27),
+        if (area.height > 100)
+          for (final dx in [-.27, .27])
+            for (final dy in [-.35, .35])
+              Offset(area.width * dx, area.height * dy),
       ]) {
         final r = Rect.fromCenter(
           center: center + offset,
@@ -523,6 +501,8 @@ class _Land extends CustomPainter {
             !e.value.contains(r.center) ||
             !e.value.contains(r.centerLeft) ||
             !e.value.contains(r.centerRight) ||
+            !e.value.contains(r.topCenter) ||
+            !e.value.contains(r.bottomCenter) ||
             view.crossesRoad(r)) {
           continue;
         }
@@ -532,14 +512,6 @@ class _Land extends CustomPainter {
       }
       title.dispose();
     }
-    canvas.drawPath(
-      view.roads,
-      pen
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = view.shadowWidth
-        ..color = (day ? const Color(0xff094545) : const Color(0xff010915))
-            .withValues(alpha: .16),
-    );
   }
 
   @override
@@ -548,78 +520,79 @@ class _Land extends CustomPainter {
 
 class _Ink extends CustomPainter {
   final _Projection view;
-  final double t;
   final bool day;
-  _Ink(this.view, this.t, this.day);
+  _Ink(this.view, this.day);
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    final path = t >= 1 || view.metrics.isEmpty ? view.roads : Path();
-    if (path != view.roads) {
-      for (final metric in view.metrics) {
-        path.addPath(metric.extractPath(0, metric.length * t), Offset.zero);
-      }
-    }
-    final trace = day ? const Color(0xff007a69) : const Color(0xff56f4ce);
-    final contrast = day ? const Color(0xfffafffb) : const Color(0xff031826);
+    final colors = AtlasPaper(day);
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
+    canvas.save();
+    canvas.translate(.45, 1);
     canvas.drawPath(
-      path,
+      view.roads,
       pen
-        ..color = contrast
+        ..color = colors.shade.withValues(alpha: .32)
+        ..strokeWidth = view.outlineWidth + 1,
+    );
+    canvas.restore();
+    canvas.drawPath(
+      view.roads,
+      pen
+        ..color = colors.paper
         ..strokeWidth = view.outlineWidth,
     );
     canvas.drawPath(
-      path,
+      view.roads,
       pen
-        ..color = trace
+        ..color = colors.trail
         ..strokeWidth = view.routeWidth,
     );
+    canvas.drawPath(
+      view.stitches,
+      pen
+        ..color = colors.paper
+        ..strokeWidth = 1.1,
+    );
+
     final marker = Paint();
-    const outline = Color(0xff0a1e2b);
-    void dot(Offset p, Color fill, double radius, [double scale = 1]) {
-      canvas.drawCircle(p, (radius + 1.8) * scale, marker..color = outline);
-      canvas.drawCircle(p, radius * scale, marker..color = fill);
+    void dot(Offset p, Color fill, double radius) {
+      canvas.drawCircle(p, radius + 2.35, marker..color = colors.paper);
+      canvas.drawCircle(p, radius + 1.35, marker..color = colors.ink);
+      canvas.drawCircle(p, radius, marker..color = fill);
     }
 
-    const departure = Color(0xffeffff9);
-    const finish = Color(0xffffa766);
+    // Use the same two-tone pin on the cover, during loading and offline.
+    // Nearby loops and passes should never turn into a wall of pins.
     final rides = view.ends.take(40);
-    if (view.preview) {
-      // Match MapLibre's two-tone marker for nearby starts and finishes.
-      // Keep the marker anchored to a real stop.
-      final pins = [for (final (_, p) in view.passes) p];
-      bool free(Offset p) =>
-          !pins.any((a) => (a - p).distanceSquared < 14 * 14);
-      for (final (start, _) in rides) {
-        if (!free(start)) continue;
-        pins.add(start);
-        dot(start, departure, 4.5);
-        if (rides.any((r) => (r.$2 - start).distanceSquared < 14 * 14)) {
-          canvas.drawCircle(start, 2.8, marker..color = finish);
-        }
-      }
-      for (final (_, end) in rides) {
-        if (!free(end)) continue;
-        pins.add(end);
-        dot(end, finish, 3.4);
-      }
-    } else {
-      for (final (start, end) in rides) {
-        dot(start, departure, 6);
-        if (t > .75) dot(end, finish, 4, (t - .75) * 4);
+    final pins = [for (final (_, p) in view.passes) p];
+    bool free(Offset p) => !pins.any((a) => (a - p).distanceSquared < 15 * 15);
+    for (final (start, _) in rides) {
+      if (!free(start)) continue;
+      pins.add(start);
+      dot(start, colors.paper, view.preview ? 4.1 : 5);
+      if (rides.any((r) => (r.$2 - start).distanceSquared < 15 * 15)) {
+        canvas.drawCircle(
+          start,
+          view.preview ? 2.65 : 3.3,
+          marker..color = colors.pin,
+        );
       }
     }
-    for (final (_, p) in view.passes.take(20)) {
-      dot(p, const Color(0xffffb776), 4.5);
+    for (final (_, end) in rides) {
+      if (!free(end)) continue;
+      pins.add(end);
+      dot(end, colors.pin, view.preview ? 3.1 : 4);
+    }
+    for (final (_, p) in view.passes) {
+      dot(p, colors.pin, view.preview ? 3.4 : 4);
     }
   }
 
   @override
-  bool shouldRepaint(_Ink old) =>
-      view != old.view || t != old.t || day != old.day;
+  bool shouldRepaint(_Ink old) => view != old.view || day != old.day;
 }

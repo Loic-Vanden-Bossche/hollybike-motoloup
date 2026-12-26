@@ -34,7 +34,7 @@ variable "database_storage_class" {
 variable "postgres_image" {
   description = "PostgreSQL container image"
   type        = string
-  default     = "postgres:17.7-alpine"
+  default     = "postgres:17.12-alpine"
 }
 
 

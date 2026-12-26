@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/shared/utils/add_separators.dart';
 import 'package:hollybike/shared/utils/dates.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 import 'package:hollybike/weather/bloc/weather_forecast_bloc.dart';
 import 'package:hollybike/weather/bloc/weather_forecast_event.dart';
@@ -75,10 +76,12 @@ class WeatherForecastModal extends StatelessWidget {
               if (state.weatherForecast == null) {
                 return const SizedBox.shrink();
               }
-              return _buildWeatherForecast(
-                context,
-                scheme,
-                state.weatherForecast!,
+              return Flexible(
+                child: _buildWeatherForecast(
+                  context,
+                  scheme,
+                  state.weatherForecast!,
+                ),
               );
             },
           ),
@@ -92,7 +95,9 @@ class WeatherForecastModal extends StatelessWidget {
     ColorScheme scheme,
     WeatherForecastGrouped weatherForecast,
   ) {
-    return Flexible(
+    return ContentReveal(
+      animateOnMount: true,
+      revision: weatherForecast,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: ThemedRefreshIndicator(
@@ -147,7 +152,10 @@ class WeatherForecastModal extends StatelessWidget {
                                   ),
                                   child: Align(
                                     alignment: Alignment.centerLeft,
-                                    child: _buildDayHeader(scheme, dailyWeather),
+                                    child: _buildDayHeader(
+                                      scheme,
+                                      dailyWeather,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -186,35 +194,13 @@ class WeatherForecastModal extends StatelessWidget {
                                       final hourlyWeather =
                                           dailyWeather.hourlyWeather[index];
 
-                                      return TweenAnimationBuilder(
-                                        tween: Tween<double>(begin: 0, end: 1),
-                                        duration: const Duration(
-                                          milliseconds: 300,
-                                        ),
-                                        curve: Curves.easeInOut,
-                                        builder: (
-                                          context,
-                                          double value,
-                                          child,
-                                        ) {
-                                          return Transform.translate(
-                                            offset: Offset(
-                                              30 * (1 - value),
-                                              0,
-                                            ),
-                                            child: Opacity(
-                                              opacity: value,
-                                              child: _buildHourlyRow(
-                                                scheme,
-                                                hourlyWeather,
-                                              ),
-                                            ),
-                                          );
-                                        },
+                                      return _buildHourlyRow(
+                                        scheme,
+                                        hourlyWeather,
                                       );
                                     },
-                                    separatorBuilder:
-                                        (context, index) => Divider(
+                                    separatorBuilder: (context, index) =>
+                                        Divider(
                                           color: scheme.onPrimary.withValues(
                                             alpha: 0.08,
                                           ),

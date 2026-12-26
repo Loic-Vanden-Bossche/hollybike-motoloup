@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_expenses_bloc/event_expenses_bloc.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/widgets/expenses/proof_view_modal.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 
 import '../../bloc/event_expenses_bloc/event_expenses_event.dart';
@@ -119,18 +120,16 @@ class ExpenseActions extends StatelessWidget {
   }
 
   void _onAddProof(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) {
-        return BlocProvider.value(
-          value: context.read<EventExpensesBloc>(),
-          child: ExpensesImagePickerModal(
-            expenseId: expense.id,
-            isEditingExpense: expense.proof != null,
-          ),
-        );
-      },
+    final bloc = context.read<EventExpensesBloc>();
+    showPhotoSheet<void>(
+      context,
+      builder: (_) => BlocProvider.value(
+        value: bloc,
+        child: ExpensesImagePickerModal(
+          expenseId: expense.id,
+          isEditingExpense: expense.proof != null,
+        ),
+      ),
     );
   }
 

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/widgets/details/event_upload_image_modal.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
 import 'package:hollybike/shared/widgets/report_action.dart';
@@ -245,15 +246,11 @@ class EventDetailsActionsMenu extends StatelessWidget {
   }
 
   void _onUploadImage(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) {
-        return BlocProvider.value(
-          value: context.read<EventDetailsBloc>(),
-          child: const EventUploadImageModal(),
-        );
-      },
+    final bloc = context.read<EventDetailsBloc>();
+    showPhotoSheet<void>(
+      context,
+      builder: (_) =>
+          BlocProvider.value(value: bloc, child: const EventUploadImageModal()),
     );
   }
 }

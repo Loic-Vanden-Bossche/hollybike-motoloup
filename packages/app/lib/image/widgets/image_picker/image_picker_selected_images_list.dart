@@ -1,45 +1,179 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:material_ui/material_ui.dart';
-import 'package:hollybike/image/utils/image_picker/img.dart';
+import 'dart:io';
 
-import 'image_picker_selected_image.dart';
+import 'package:hollybike/theme/widgets/brand.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'photo_source.dart';
+import 'profile_crop.dart';
+
+ImageProvider photoPreviewProvider(File file, PhotoPurpose purpose) {
+  final limit = purpose.multiple ? 360 : 1280;
+  return ResizeImage(
+    FileImage(file),
+    width: limit,
+    height: limit,
+    policy: ResizeImagePolicy.fit,
+  );
+}
 
 class ImagePickerSelectedImagesList extends StatelessWidget {
-  final List<Img> selectedImages;
-
   const ImagePickerSelectedImagesList({
     super.key,
-    required this.selectedImages,
+    required this.files,
+    required this.purpose,
+    required this.onRemove,
+    this.cropKey,
   });
+
+  final List<File> files;
+  final PhotoPurpose purpose;
+  final ValueChanged<File> onRemove;
+  final GlobalKey<ProfileCropState>? cropKey;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (purpose.multiple) {
+      // Leave the next thumbnail peeking into the row on phone screens.
+      final side = files.length > 3 ? 96.0 : 110.0;
+      return SizedBox(
+        height: side,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: files.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (_, index) =>
+              SizedBox.square(dimension: side, child: _preview(context, index)),
+        ),
+      );
+    }
+    final avatar = purpose == PhotoPurpose.profile;
     return Column(
       children: [
         SizedBox(
-          height: 100,
-          child: ListView.separated(
-            separatorBuilder: (BuildContext context, int index) {
-              return const SizedBox(width: 8);
-            },
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            scrollDirection: Axis.horizontal,
-            itemCount: selectedImages.length,
-            itemBuilder: (BuildContext context, int index) {
-              return AspectRatio(
-                aspectRatio: 1,
-                child: ImagePickerSelectedImage(
-                  child: selectedImages[index].image,
-                ),
-              );
-            },
-          ),
+          width: double.infinity,
+          height: purpose.document
+              ? 248
+              : avatar
+              ? 208
+              : 190,
+          child: _preview(context, 0),
         ),
-        const SizedBox(height: 16),
+        if (avatar) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Déplacez ou zoomez pour ajuster le cadrage.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
+          ),
+        ],
       ],
     );
   }
+
+  Widget _preview(BuildContext context, int index) {
+    final file = files[index];
+    final provider = photoPreviewProvider(file, purpose);
+    final avatar = purpose == PhotoPurpose.profile;
+    final scheme = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (avatar) ...[
+            const RideBackdrop(),
+            Center(
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.secondary, width: 2),
+                ),
+                padding: const EdgeInsets.all(2),
+                child: SizedBox.square(
+                  dimension: 180,
+                  child: ProfileCrop(key: cropKey, image: provider),
+                ),
+              ),
+            ),
+          ] else
+            Material(
+              color: scheme.primary,
+              child: InkWell(
+                onTap: () => _inspect(context, file),
+                child: Image(
+                  image: provider,
+                  frameBuilder: fadeImageFrame,
+                  semanticLabel: 'Agrandir la photo ${index + 1}',
+                  fit: purpose.document || purpose == PhotoPurpose.club
+                      ? BoxFit.contain
+                      : BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Center(
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      semanticLabel: 'Photo illisible',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            top: 0,
+            right: 0,
+            child: IconButton(
+              tooltip: purpose.multiple
+                  ? 'Retirer la photo ${index + 1}'
+                  : 'Retirer la photo',
+              onPressed: () => onRemove(file),
+              icon: const CircleAvatar(
+                radius: 15,
+                backgroundColor: Colors.black87,
+                child: Icon(Icons.close_rounded, color: Colors.white, size: 18),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _inspect(BuildContext context, File file) => showDialog<void>(
+    context: context,
+    useSafeArea: false,
+    builder: (context) => Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          InteractiveViewer(
+            maxScale: 5,
+            child: Image(
+              image: ResizeImage(
+                FileImage(file),
+                width: 2048,
+                height: 2048,
+                policy: ResizeImagePolicy.fit,
+              ),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Center(
+                child: Text(
+                  'Photo illisible',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+          const SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: CloseButton(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

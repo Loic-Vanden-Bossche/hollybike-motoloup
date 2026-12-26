@@ -83,6 +83,16 @@ const FuelPlan = (() => {
     return best;
   }
 
+  // On a loop the last street can be a few metres closer to a parked bike
+  // than the outbound street. Use the departure as a tie-breaker only until
+  // the rider has a known position on the route. Station projections must
+  // still consider every upcoming pass, including the return leg.
+  function locate(track, point, previous = null) {
+    if (previous == null && distance(track[0], point) <= 80 &&
+        distance(track[0], track.at(-1)) <= 150) previous = 0;
+    return project(track, point, 0, previous);
+  }
+
   function area(track, here, progress) {
     const centers = [];
     function add(p) {
@@ -96,6 +106,8 @@ const FuelPlan = (() => {
     return centers;
   }
 
+  const nearFinish = (track, progress) => track.length > 1 && track.at(-1)[2] - progress < 100;
+
   function candidate(station, here, track, progress, along, avoidHighway) {
     const air = distance(here, station.point);
     const trip = { stationId: station.id, avoidHighway };
@@ -105,7 +117,7 @@ const FuelPlan = (() => {
     }
     if (track.length < 2) return null;
     const total = track.at(-1)[2];
-    if (total - progress < 100) return null;
+    if (nearFinish(track, progress)) return null;
     const nearest = project(track, station.point, progress, null, 3001);
     if (!nearest || nearest.d > 3000 || nearest.meters < progress) return null;
     // A clamped endpoint on the remaining line must not turn a passed
@@ -134,6 +146,6 @@ const FuelPlan = (() => {
       Math.max(0, r.extraSeconds) / 600
     );
   }
-  return { distance, at, project, area, candidate, score };
+  return { distance, at, project, locate, area, nearFinish, candidate, score };
 })();
 if (typeof module !== 'undefined') module.exports = FuelPlan;

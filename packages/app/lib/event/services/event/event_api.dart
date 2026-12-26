@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:hollybike/image/services/photo_upload_options.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
@@ -245,6 +246,7 @@ class EventApi {
     final response = await client.dio.put(
       '/expenses/$expenseId/proof',
       data: formData,
+      options: photoUploadOptions(),
     );
 
     return EventExpense.fromJson(response.data);
@@ -272,6 +274,7 @@ class EventApi {
     final response = await client.dio.patch(
       '/events/$eventId/image',
       data: formData,
+      options: photoUploadOptions(),
     );
 
     return Event.fromJson(response.data);

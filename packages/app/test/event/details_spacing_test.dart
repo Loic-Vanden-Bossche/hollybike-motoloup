@@ -31,6 +31,7 @@ import 'package:hollybike/event/group/group_overview.dart';
 import 'package:hollybike/event/widgets/participations/event_participation_modal.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation_step_journey.dart';
 import 'package:hollybike/event/types/participation/event_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
@@ -46,6 +47,7 @@ import 'package:hollybike/event/widgets/details/event_participations_preview.dar
 import 'package:hollybike/event/widgets/details/status/event_details_status.dart';
 import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/image/type/event_image.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
@@ -325,7 +327,56 @@ void main() {
   });
 
   testWidgets(
-    'Accueil → ajout de photos une seule fois, sans partage de position par défaut',
+    'Les nouvelles participations partagent les photos avec l’association',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 870);
+      addTearDown(tester.view.reset);
+      final rider = EventParticipation(
+        user: MinimalUser.empty(),
+        role: EventRole.member,
+        joinedDateTime: event.startDate,
+        journey: null,
+      );
+      expect(rider.isImagesPublic, isTrue);
+      final json = rider.toEventCallerParticipation().toJson()
+        ..remove('isImagesPublic');
+      final details = EventDetails.empty().copyWith(
+        event: event.copyWith(status: EventStatusState.scheduled),
+        callerParticipation: EventCallerParticipation.fromJson(json),
+      );
+      final overlay = GlobalKey();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      final context = tester.element(find.byType(SizedBox).first);
+      await tester.runAsync(() => precacheImage(event.imageProvider, context));
+      await _renderDetails(
+        tester,
+        details,
+        _Events(),
+        ThemeMode.dark,
+        390,
+        1,
+        landing: EventLanding.photos,
+        overlayKey: overlay,
+      );
+      await tester.tap(find.text('Les miennes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Public'));
+      await tester.pumpAndSettle();
+      expect(find.text('Partager avec toute l’association'), findsOneWidget);
+      expect(tester.widget<SwitchWithText>(find.byType(SwitchWithText)).value, isTrue);
+      await capture(tester, overlay, 'visibilite-publique');
+      Navigator.of(tester.element(find.text('Visibilité de vos images'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ajouter des photos').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Visibles par toute l’association'), findsOneWidget);
+      await capture(tester, overlay, 'souvenirs-association');
+    },
+  );
+
+  testWidgets(
+    'Accueil et Les miennes ouvrent le nouvel import avec le partage coché',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 920);
@@ -341,6 +392,10 @@ void main() {
         event: event.copyWith(status: EventStatusState.finished),
         callerParticipation: rider.toEventCallerParticipation(),
       );
+      final overlay = GlobalKey();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      final context = tester.element(find.byType(SizedBox).first);
+      await tester.runAsync(() => precacheImage(event.imageProvider, context));
       await _renderDetails(
         tester,
         details,
@@ -349,20 +404,18 @@ void main() {
         390,
         1,
         landing: EventLanding.addPhotos,
+        overlayKey: overlay,
       );
       final modal = find.byType(EventImagePickerModal);
-      expect(modal, findsOneWidget);
-      expect(
-        tester
-            .widget<CheckboxListTile>(
-              find.descendant(
-                of: modal,
-                matching: find.byType(CheckboxListTile),
-              ),
-            )
-            .value,
-        isFalse,
+      final checkbox = find.descendant(
+        of: modal,
+        matching: find.byType(CheckboxListTile),
       );
+      expect(modal, findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
       Navigator.of(tester.element(modal)).pop();
       await tester.pumpAndSettle();
       expect(modal, findsNothing);
@@ -370,6 +423,29 @@ void main() {
         tester.widget<TabBarView>(find.byType(TabBarView)).controller!.index,
         EventDetailsTab.photos.index,
       );
+      await tester.tap(find.text('Toutes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Les miennes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Privé'), findsOneWidget);
+      await tester.tap(find.text('Ajouter des photos').hitTestable());
+      await tester.pumpAndSettle();
+      final picker = tester.widget<ImagePickerModal>(find.byType(ImagePickerModal));
+      expect(picker.purpose, PhotoPurpose.memories);
+      expect(find.text('Photos de la sortie'), findsOneWidget);
+      expect(find.text('Visibles uniquement par les inscrits'), findsOneWidget);
+      expect(find.text('Galerie').hitTestable(), findsOneWidget);
+      expect(find.text('Prendre une photo').hitTestable(), findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+      await capture(tester, overlay, 'souvenirs-les-miennes');
+      await tester.tap(checkbox);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+      await capture(tester, overlay, 'souvenirs-sans-position');
+      await tester.tap(find.byTooltip('Fermer'));
+      await tester.pumpAndSettle();
+      expect(modal, findsNothing);
+      expect(find.text('Privé'), findsOneWidget);
     },
   );
 
@@ -785,6 +861,7 @@ Future<GlobalKey> _renderDetails(
   double width,
   double scale, {
   EventLanding landing = EventLanding.info,
+  GlobalKey? overlayKey,
   DioClient? client,
   AuthBloc? auth,
   OfflineLibrary? library,
@@ -792,6 +869,10 @@ Future<GlobalKey> _renderDetails(
   final key = GlobalKey();
   await tester.pumpWidget(
     MaterialApp(
+      debugShowCheckedModeBanner: false,
+      builder: overlayKey == null
+          ? null
+          : (_, child) => RepaintBoundary(key: overlayKey, child: child),
       theme: HollyTheme.light,
       darkTheme: HollyTheme.dark,
       themeMode: mode,

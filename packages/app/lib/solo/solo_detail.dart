@@ -11,13 +11,15 @@ import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
+import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -159,37 +161,17 @@ class _SoloDetailState extends State<SoloDetail> {
   }
 
   Future<void> _photo() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Prendre une photo'),
-              onTap: () => Navigator.pop(sheet, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choisir dans la galerie'),
-              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
+    bool canAdd() => valid && !library.starting && !moving;
+    if (!canAdd()) return;
+    final file = await pickPhoto(
+      context,
+      purpose: PhotoPurpose.ride,
+      maxDimension: 2560,
+      canPick: canAdd,
     );
-    if (source == null || !valid || moving) return;
-    final pick = await ImagePicker().pickImage(
-      source: source,
-      requestFullMetadata: false,
-      maxWidth: 2560,
-      maxHeight: 2560,
-    );
-    if (pick == null || !valid) return;
-    final jpeg = await uploadJpeg(File(pick.path));
-    if (valid) await ride.photo(jpeg);
+    if (file == null || !canAdd()) return;
+    final jpeg = await uploadJpeg(file);
+    if (canAdd()) await ride.photo(jpeg);
   }
 
   void _view(File file) {
@@ -231,7 +213,7 @@ class _SoloDetailState extends State<SoloDetail> {
             child: InteractiveViewer(
               minScale: 1,
               maxScale: 5,
-              child: Image.file(file),
+              child: Image.file(file, frameBuilder: fadeImageFrame),
             ),
           ),
         ),
@@ -321,6 +303,19 @@ class _SoloDetailState extends State<SoloDetail> {
     );
   }
 
+  void _openRide() {
+    if (!running || moving) return;
+    final plan = ride.plan;
+    final page = ride.mode == SoloMode.free
+        ? RideMode.free(ride: ride, library: library)
+        : RideMode.personal(
+            title: ride.name,
+            route: plan!.route,
+            fixes: library.personalPositions,
+          );
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   Future<void> _guide() async {
     final point = ride.plan!.path.last;
     if (!await launchUrl(
@@ -346,6 +341,7 @@ class _SoloDetailState extends State<SoloDetail> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
     builder: (context, _) {
+      const actionGap = SizedBox(height: RideSpacing.gap);
       final c = Theme.of(context).colorScheme;
       final plan = ride.plan;
       final isRunning = running;
@@ -494,29 +490,29 @@ class _SoloDetailState extends State<SoloDetail> {
                           )
                         : null,
                   ),
-                  const SizedBox(height: 12),
+                  actionGap,
                   OutlinedButton.icon(
                     icon: const Icon(Icons.explore_rounded),
                     label: const Text('Suivre en mode Ride'),
-                    onPressed: canTap
-                        ? () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => RideMode.personal(
-                                title: ride.name,
-                                route: plan.route,
-                                fixes: library.personalPositions,
-                              ),
-                            ),
-                          )
-                        : null,
+                    onPressed: canTap ? _openRide : null,
                   ),
+                  actionGap,
+                ] else if (isRunning && ride.mode == SoloMode.free) ...[
+                  FilledButton.icon(
+                    icon: const Icon(Icons.navigation_rounded),
+                    label: const Text('GPS en mode Ride'),
+                    onPressed: canTap ? _openRide : null,
+                  ),
+                  actionGap,
                 ],
-                if (hasPlan && plan.mode == SoloMode.destination)
+                if (hasPlan && plan.mode == SoloMode.destination) ...[
                   TextButton.icon(
                     icon: const Icon(Icons.navigation_outlined),
                     label: const Text('Ouvrir Google Maps'),
                     onPressed: canTap ? () => _run(_guide) : null,
                   ),
+                  actionGap,
+                ],
                 OutlinedButton.icon(
                   onPressed:
                       !canTap ||
@@ -535,7 +531,7 @@ class _SoloDetailState extends State<SoloDetail> {
                     isRunning ? 'Mettre en pause' : 'Reprendre le GPS',
                   ),
                 ),
-                const SizedBox(height: 14),
+                actionGap,
                 FilledButton.icon(
                   onPressed: canTap && ride.meters >= 10
                       ? () => _run(_finish)
@@ -550,7 +546,9 @@ class _SoloDetailState extends State<SoloDetail> {
                       'Le carnet est disponible après 10 m enregistrés.',
                       textAlign: TextAlign.center,
                     ),
-                  ),
+                  )
+                else
+                  actionGap,
                 TextButton.icon(
                   onPressed: canTap ? () => _run(_fuel) : null,
                   icon: const Icon(Icons.local_gas_station_rounded),
@@ -607,6 +605,7 @@ class _SoloDetailState extends State<SoloDetail> {
                         borderRadius: BorderRadius.circular(12),
                         child: Image.file(
                           file,
+                          frameBuilder: fadeImageFrame,
                           width: 88,
                           height: 88,
                           cacheWidth: 240,

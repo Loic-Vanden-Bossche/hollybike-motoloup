@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/shared/utils/dates.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/event/event_repository.dart';
@@ -168,34 +169,48 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
                     ),
                   ],
                 ),
-                if (snapshot.hasError) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.cloud_off_outlined, color: scheme.tertiary),
-                        Expanded(
-                          child: Text(
-                            'Données indisponibles. Vérifiez la connexion puis actualisez.',
-                            style: TextStyle(
-                              color: scheme.onPrimaryContainer,
-                              fontSize: 13,
-                            ),
+                ContentReveal(
+                  ready: snapshot.hasData || snapshot.hasError,
+                  revision: snapshot.data,
+                  resize: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (snapshot.hasError) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Icon(
+                                Icons.cloud_off_outlined,
+                                color: scheme.tertiary,
+                              ),
+                              Expanded(
+                                child: Text(
+                                  'Données indisponibles. Vérifiez la connexion puis actualisez.',
+                                  style: TextStyle(
+                                    color: scheme.onPrimaryContainer,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                        if (finished && widget.onParticipants != null)
+                          TextButton.icon(
+                            onPressed: widget.onParticipants,
+                            icon: const Icon(Icons.people_outline),
+                            label: const Text('Voir les participants'),
+                          ),
+                        if (widget.onExpenses != null) _expensesButton,
+                      ] else if (snapshot.data case final data?)
+                        ..._content(context, data),
+                    ],
                   ),
-                  if (finished && widget.onParticipants != null)
-                    TextButton.icon(
-                      onPressed: widget.onParticipants,
-                      icon: const Icon(Icons.people_outline),
-                      label: const Text('Voir les participants'),
-                    ),
-                  if (widget.onExpenses != null) _expensesButton,
-                ] else if (snapshot.data case final data?)
-                  ..._content(context, data),
+                ),
               ],
             );
           },

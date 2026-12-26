@@ -52,7 +52,8 @@ const memories = (() => {
     if (!enabled || !relief) return;
     const controls = $('controls');
     bounds = {
-      top: $('theme').offsetHeight + $('theme').parentElement.offsetTop,
+      top: Math.max($('theme').offsetHeight + $('theme').parentElement.offsetTop,
+        $('locator') ? $('locator').offsetTop + $('locator').offsetHeight : 0),
       right: controls.offsetLeft + controls.offsetWidth + 12,
       bottom: controls.offsetTop,
     };

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
@@ -14,9 +15,14 @@ import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/solo/free_ride_fallback.dart';
+import 'package:hollybike/solo/solo_destination.dart';
+import 'package:hollybike/solo/solo_ride.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The dashboard observes a foreground GPS stream. It never starts or stops
@@ -26,13 +32,15 @@ class RideMode extends StatefulWidget {
   final RideStage stage;
   final UserPositionsBloc? people;
   final Stream<Position>? privateGps;
+  final ({OfflineLibrary library, SoloRide ride})? recording;
 
   const RideMode({
     super.key,
     required this.eventId,
     required this.stage,
     required UserPositionsBloc this.people,
-  }) : privateGps = null;
+  }) : privateGps = null,
+       recording = null;
 
   RideMode.personal({
     super.key,
@@ -42,7 +50,18 @@ class RideMode extends StatefulWidget {
   }) : stage = RideStage.personal(title, route),
        eventId = 0,
        people = null,
+       recording = null,
        privateGps = fixes;
+
+  RideMode.free({
+    super.key,
+    required SoloRide ride,
+    required OfflineLibrary library,
+  }) : stage = RideStage.personal('Balade libre'),
+       eventId = 0,
+       people = null,
+       recording = (library: library, ride: ride),
+       privateGps = library.personalPositions;
 
   static Future<void> open(BuildContext context) {
     final details = context.read<EventDetailsBloc>();
@@ -84,7 +103,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   static const _display = MethodChannel('com.hollybike/ride_display');
   final _map = GlobalKey<RideMapState>();
   late final SessionKey? _session;
-  late final FuelRepository _fuel;
+  late final FuelRepository? _fuel;
   late final FuelPreferences? _preferences;
   StreamSubscription<Position>? _gps;
   Timer? _refresh;
@@ -98,16 +117,26 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   bool _asking = false;
   bool _asked = false;
   bool _foreground = true;
+  bool _choosing = false;
+  int? _recordedCount;
   int _version = 0;
   bool get _active => mounted && _current && _foreground && _ready && !_failed;
 
   @override
   void initState() {
     super.initState();
-    _session = context.read<AuthBloc>().state.authSession?.key;
+    final recording = widget.recording;
+    if (recording != null) {
+      _session = recording.library.session;
+      _fuel = null;
+      _preferences = null;
+      recording.library.addListener(_syncRecording);
+    } else {
+      _session = context.read<AuthBloc>().state.authSession?.key;
+      _fuel = FuelRepository(context.read<DioClient>());
+      _preferences = FuelPreferences.current(context);
+    }
     widget.people?.crew?.startRide();
-    _fuel = FuelRepository(context.read<DioClient>());
-    _preferences = FuelPreferences.current(context);
     WidgetsBinding.instance.addObserver(this);
     _foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -145,12 +174,17 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     unawaited(_awake(_running));
     _map.currentState?.liveActive(_running);
     if (!_running) {
+      _recordedCount = null;
       _refresh?.cancel();
       _gps?.cancel();
       _gps = null;
       return;
     }
     if (!_asking) unawaited(_locate(ask: !_asked));
+    if (widget.recording != null) {
+      _syncRecording();
+      return;
+    }
     unawaited(_stations(_version));
     _refresh = Timer.periodic(const Duration(minutes: 1), (timer) {
       if (timer.tick % 15 == 0) {
@@ -158,6 +192,23 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       } else if (_sharing) {
         unawaited(_readGroup(_version));
       }
+    });
+  }
+
+  // The recorder publishes positions every second, but its durable journal
+  // owns the distance and elapsed time. Only refresh the trail on a write.
+  void _syncRecording() {
+    if (!_active) return;
+    final (:library, :ride) = widget.recording!;
+    if (library.closed || ride.saved || library.active != ride.journal) return;
+    final count = ride.path.length;
+    if (count == _recordedCount) return;
+    _recordedCount = count;
+    _map.currentState?.liveRecording({
+      'meters': ride.meters,
+      'seconds': ride.seconds,
+      'ascent': ride.ascent,
+      'trail': ride.recentTrail,
     });
   }
 
@@ -182,6 +233,11 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       final version = _version;
       _gps = stream.listen(
         (p) => _fix(p, version),
+        onError: (_) {
+          if (_active && version == _version) {
+            _map.currentState?.liveIssue('GPS indisponible');
+          }
+        },
         onDone: () {
           if (_active && version == _version) {
             _map.currentState?.liveIssue(
@@ -249,7 +305,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   Future<void> _readGroup(int version) async {
     final stepId = widget.stage.stepId;
     if (stepId == null || !_active || version != _version) return;
-    final result = await _fuel.groupRange(stepId);
+    final result = await _fuel!.groupRange(stepId);
     if (!_active || version != _version) return;
     _group = result;
     if (result != null) _sharing = result['sharing'] == true;
@@ -259,7 +315,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   Future<Map<String, dynamic>?> _route(Map<String, dynamic> trip) async {
     if (!_active || !_stationIds.contains(trip['stationId'])) return null;
     final version = _version;
-    final route = await _fuel.route(trip);
+    final route = await _fuel!.route(trip);
     if (route == null || !_active || version != _version) return null;
     return {
       for (final k in ['meters', 'toPumpMeters', 'extraMeters', 'extraSeconds'])
@@ -275,7 +331,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     if (!_active || version != _version) return;
     _group = null;
     if (prefs['bike'] != null) unawaited(_readGroup(version));
-    final cached = await _fuel.cached();
+    final cached = await _fuel!.cached();
     Future<void> display(
       Map<String, dynamic>? catalog, {
       bool offline = false,
@@ -323,12 +379,38 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     );
   }
 
-  void _guide(Future<String?> track) {
-    if (!_canOpen || !_current || widget.people?.isClosed == true) return;
-    unawaited(
-      openGuidance(
+  Future<void> _guide() async {
+    if (_choosing ||
+        !_canOpen ||
+        !_current ||
+        widget.people?.isClosed == true) {
+      return;
+    }
+    _choosing = true;
+    try {
+      var title = widget.stage.title;
+      Future<String?>? track;
+      if (widget.recording case final recording?) {
+        bool running() =>
+            !recording.library.closed &&
+            !recording.ride.saved &&
+            recording.library.active == recording.ride.journal;
+        if (!running()) return;
+        final plan = await chooseRideDestination(
+          context,
+          ride: recording.ride,
+          fixes: widget.privateGps!,
+        );
+        if (plan == null || !mounted || !_canOpen || !running()) return;
+        title = plan.title;
+        track = compute(prepareReplay, plan.route);
+      } else {
+        track = _map.currentState?.preparedTrack;
+      }
+      if (track == null || !mounted) return;
+      await openGuidance(
         context,
-        title: widget.stage.title,
+        title: title,
         track: track,
         positions: widget.privateGps,
         crew: widget.people?.crew,
@@ -336,7 +418,30 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         pauses: widget.stage.pauses,
         onlineMap: !_failed,
         onGroup: widget.people == null ? null : _openGroup,
-      ),
+      );
+    } finally {
+      _choosing = false;
+    }
+  }
+
+  Future<void> _openFuel() async {
+    final map = _map.currentState;
+    final version = _version;
+    final progress = await map?.liveProgress();
+    if (!mounted ||
+        !_active ||
+        _version != version ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    await FuelButton.open(
+      context,
+      track: widget.stage.free ? null : map?.preparedTrack,
+      title: widget.stage.title,
+      along: !widget.stage.free,
+      progress: progress,
+      stepId: widget.stage.stepId,
+      privateGps: widget.privateGps,
     );
   }
 
@@ -348,30 +453,23 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       case 'retry':
         unawaited(_locate(ask: true));
       case 'guide':
-        final track = _map.currentState?.preparedTrack;
-        if (track != null) _guide(track);
+        unawaited(_guide());
       case 'group':
         unawaited(_openGroup());
       case 'fuel':
-        FuelButton.open(
-          context,
-          track: _map.currentState?.preparedTrack,
-          title: widget.stage.title,
-          along: true,
-          stepId: widget.stage.stepId,
-          privateGps: widget.privateGps,
-        );
+        unawaited(_openFuel());
     }
   }
 
   @override
   void dispose() {
+    widget.recording?.library.removeListener(_syncRecording);
     WidgetsBinding.instance.removeObserver(this);
     _refresh?.cancel();
     _gps?.cancel();
     if (_running) unawaited(_awake(false));
     widget.people?.crew?.endRide();
-    _fuel.close();
+    _fuel?.close();
     super.dispose();
   }
 
@@ -382,6 +480,20 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final recording = widget.recording;
+    if (recording != null && (_failed || !RideMap.supported)) {
+      return FreeRideFallback(
+        library: recording.library,
+        ride: recording.ride,
+        onGuide: _guide,
+        onRetry: !RideMap.supported
+            ? null
+            : () => setState(() {
+                _failed = false;
+                _ready = false;
+              }),
+      );
+    }
     final fallbackTrack = _failed ? _map.currentState?.preparedTrack : null;
     return Scaffold(
       body: SafeArea(
@@ -403,7 +515,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
                     live: widget.stage,
                     positions: widget.people,
                     onLiveAction: _action,
-                    onFuelRoute: _route,
+                    onFuelRoute: widget.stage.free ? null : _route,
                     onReady: () {
                       setState(() {
                         _failed = false;
@@ -438,7 +550,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
                         future: fallbackTrack,
                         builder: (context, snapshot) => snapshot.hasData
                             ? FilledButton.icon(
-                                onPressed: () => _guide(fallbackTrack),
+                                onPressed: _guide,
                                 icon: const Icon(Icons.navigation_rounded),
                                 label: const Text('Guidage'),
                               )

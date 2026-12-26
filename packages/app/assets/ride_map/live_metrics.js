@@ -2,9 +2,10 @@
 // line is a reference only. The rider's marker always uses the actual fix.
 const LiveMetrics = (() => {
   const geo = typeof module === 'undefined' ? FuelPlan : require('./fuel_plan.js');
-  const fresh = (p, now, maxAge) => p && Array.isArray(p.point) &&
-    Number.isFinite(p.point[0]) && Number.isFinite(p.point[1]) &&
-    Math.abs(p.point[0]) <= 180 && Math.abs(p.point[1]) <= 85 &&
+  const coordinates = (point) => Array.isArray(point) &&
+    Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+    Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85;
+  const fresh = (p, now, maxAge) => p && coordinates(p.point) &&
     Number.isFinite(p.time) && now - p.time <= maxAge && p.time <= now + 3000;
 
   function bearing(a, b) {
@@ -12,16 +13,43 @@ const LiveMetrics = (() => {
   }
 
   class Session {
-    constructor(points) {
+    constructor(points, free = false) {
+      this.free = free;
       this.track = points;
-      this.total = points.at(-1)[2];
+      this.total = free ? null : points.at(-1)[2];
       this.meters = null;
       this.speed = null;
       this.average = null;
       this.moving = false;
       this.heading = 0;
+      this.hasHeading = false;
       this.fix = null;
       this.off = false;
+      this.recorded = { meters: 0, seconds: 0, ascent: 0 };
+      this.trail = [];
+      this.tail = [];
+    }
+
+    // The local journal owns the totals and the current continuous section.
+    // Replace the temporary tail when its points have been written.
+    record(data) {
+      if (!this.free || !data) return false;
+      const { meters, seconds, ascent, trail } = data;
+      if ([meters, seconds, ascent].every(n => Number.isSafeInteger(n) && n >= 0)) {
+        this.recorded = { meters, seconds, ascent };
+      }
+      if (!Array.isArray(trail)) return false;
+      const next = [];
+      for (let i = Math.max(0, trail.length - 256); i < trail.length; i++) {
+        const point = trail[i];
+        if (coordinates(point)) next.push([point[0], point[1]]);
+        else next.length = 0; // Never draw a line across a gap in the journal.
+      }
+      if (!this.tail.length && next.length === this.trail.length &&
+          next.every(([x, y], i) => x === this.trail[i][0] && y === this.trail[i][1])) return false;
+      this.tail = [];
+      this.trail = next;
+      return true;
     }
 
     accept(p, now) {
@@ -42,7 +70,33 @@ const LiveMetrics = (() => {
         this.stoppedAt ??= p.time;
         if (p.time - this.stoppedAt >= 3000) this.moving = false;
       } else this.stoppedAt = null;
-      const projection = geo.project(this.track, p.point, 0, this.meters);
+      if (!this.free) {
+        this.project(p, dt, delta);
+      } else if (dt > 6) {
+        this.tail = [];
+        this.hasHeading = false;
+        this.heading = 0;
+      } else if (this.moving && delta > .5 && this.tail.length < 6) {
+        // The journal samples every five seconds. Draw measured fixes in
+        // between only if they continue the last sample (rounded to 1e-5°).
+        const end = this.tail.at(-1) ?? this.trail.at(-1);
+        if (end && geo.distance(end, last.point) < 2) this.tail.push(p.point);
+      }
+      if (this.speed >= 2 && Number.isFinite(p.heading) && p.heading >= 0 && p.heading < 360) {
+        this.heading = p.heading;
+        this.hasHeading = true;
+      } else if (displaced) {
+        this.heading = bearing(last.point, p.point);
+        this.hasHeading = true;
+      } else if (!last && !this.free && !this.off) {
+        this.heading = bearing(geo.at(this.track, this.meters), geo.at(this.track, this.meters + 40));
+      }
+      this.fix = p;
+      return true;
+    }
+
+    project(p, dt, delta) {
+      const projection = geo.locate(this.track, p.point, this.meters);
       this.off = !projection || projection.d > Math.max(70, 2 * p.accuracy);
       if (!this.off) {
         // Avoid latching onto the return leg at a crossing, including loop starts.
@@ -61,15 +115,6 @@ const LiveMetrics = (() => {
           }
         }
       }
-      if (this.speed >= 2 && Number.isFinite(p.heading) && p.heading >= 0 && p.heading < 360) {
-        this.heading = p.heading;
-      } else if (displaced) {
-        this.heading = bearing(last.point, p.point);
-      } else if (!last && !this.off) {
-        this.heading = bearing(geo.at(this.track, this.meters), geo.at(this.track, this.meters + 40));
-      }
-      this.fix = p;
-      return true;
     }
 
     read(now) {
@@ -88,6 +133,7 @@ const LiveMetrics = (() => {
   // The next station is the next passage
   // on the GPX, not the closest pump as the crow flies. Cache until passed.
   function nextFuel(stations, prefs, session, now) {
+    if (session.free) return null;
     let best;
     const at = session.meters;
     for (const station of stations) {

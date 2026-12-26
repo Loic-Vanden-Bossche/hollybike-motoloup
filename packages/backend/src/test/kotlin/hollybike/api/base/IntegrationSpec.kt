@@ -54,7 +54,7 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 }) {
 	companion object {
 		@Container
-		val database: PostgreSQLContainer = PostgreSQLContainer("postgres:16.3").withDatabaseName("hollybike")
+		val database: PostgreSQLContainer = PostgreSQLContainer("postgres:16.16").withDatabaseName("hollybike")
 
 		@Container
 		val minio: GenericContainer<*> =

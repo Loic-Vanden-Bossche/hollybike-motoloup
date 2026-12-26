@@ -162,7 +162,9 @@ const planning = (() => {
       calculating ? 'Vérification des accès routiers…' :
       first ? 'Parcours partiel · aucun arrêt vérifié pour la suite.' :
       'Aucun arrêt vérifié avant la marge. Vérifiez le niveau ou adaptez le trajet.';
-    if (!live && along && !offTrack) $('advice').textContent += ' Depuis le départ.';
+    if (!live && along && !offTrack) {
+      $('advice').textContent += progress > 0 ? ' Depuis la dernière position sur le trajet.' : ' Depuis le départ.';
+    }
     $('recommendations').replaceChildren(...(plan?.stops || []).map((p,i) => offer(p, i, plan.stops.length)));
     showGroup();
   }

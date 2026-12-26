@@ -43,6 +43,7 @@ function frameBox() {
 }
 function camera(immediate = false) {
   if (!loaded || sleeping) return;
+  if (stage.free && !session.fix) return;
   const padding = frameBox();
   const duration = disabledMotion() || immediate ? 0 : 880;
   if (!session.fix || group) {
@@ -71,10 +72,12 @@ function camera(immediate = false) {
   if (!immediate && lastCenter && !session.moving && FuelPlan.distance(lastCenter, session.fix.point) < 3) return;
   lastCenter = session.fix.point;
   cameraStarted = true;
+  const free = stage.free;
   map.easeTo({
     center: session.fix.point, padding, duration, easing: (t) => t,
-    zoom: eco ? 14 : session.speed > 20 ? 14.3 : 15.1,
-    pitch: eco ? 0 : reduced ? 40 : 59,
+    zoom: free ? eco ? 15 : session.speed > 20 ? 15.2 : 16.4
+      : eco ? 14 : session.speed > 20 ? 14.3 : 15.1,
+    pitch: eco ? 0 : reduced ? 40 : free ? 43 : 59,
     bearing: eco || reduced ? 0 : session.heading,
   });
 }
@@ -88,22 +91,15 @@ function quality() {
   }
 }
 function initMap(day) {
-  const style = rideStyle(day, session.track);
-  // Put the buildings below the route so it stays legible in town.
-  const buildings = style.layers.find((l) => l.id === 'blocks');
-  buildings.type = 'fill-extrusion';
-  buildings.paint = {
-    'fill-extrusion-color': day ? '#adc4c5' : '#395768',
-    'fill-extrusion-height': ['min', 110, ['to-number', ['get', 'render_height'], 6]],
-    'fill-extrusion-opacity': .88,
-  };
+  const style = rideBuildings(rideStyle(day, session.track), day);
   style.sources.route.lineMetrics = true;
   const path = style.layers.find((l) => l.id === 'path');
   path.paint['line-color'] = day ? '#007b68' : '#57f0cd';
   path.paint['line-width'] = 6;
   style.layers.find((l) => l.id === 'outline').paint['line-width'] = 10;
   map = new maplibregl.Map({
-    container: 'map', style, zoom: 13, center: session.track[0].slice(0, 2),
+    container: 'map', style, zoom: stage.free ? 16.4 : 13,
+    center: stage.free ? session.fix.point : session.track[0].slice(0, 2),
     attributionControl: false, renderWorldCopies: false, interactive: false,
     pixelRatio: eco ? 1 : Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
   });
@@ -112,8 +108,9 @@ function initMap(day) {
     map.addImage('ripples', ripples(), { pixelRatio: 2 });
     map.addImage('clearance', new ImageData(16, 16));
     me = marker('me', 'arrow');
-    marker('stopPin', 'flag').setLngLat(session.track.at(-1).slice(0, 2)).addTo(map);
+    if (!stage.free) marker('stopPin', 'flag').setLngLat(session.track.at(-1).slice(0, 2)).addTo(map);
     loaded = true;
+    if (stage.free) drawTrail();
     refreshGroup();
     paintFix(true);
     if (eco) quality();
@@ -122,6 +119,7 @@ function initMap(day) {
     if (!session.fix || !loaded) return;
     if (cameraStarted && !group) me.setLngLat(map.getCenter());
     me.setRotation(session.heading - map.getBearing());
+    if (stage.free) $('compass').firstElementChild.style.transform = 'rotate(' + -map.getBearing() + 'deg)';
   });
   map.on('error', (e) => {
     if (e.sourceId === 'land') mapIssue = 'Fond de carte indisponible';
@@ -133,11 +131,28 @@ function initMap(day) {
   setTimeout(() => { if (!loaded) useSketch(); }, 12000);
 }
 
+// Only the latest uninterrupted section of the recording is drawn. It is
+// never a planned route, an input to a station lookup or a navigation target.
+function drawTrail() {
+  if (!$('sketch').hidden) return drawSketch();
+  if (!loaded) return;
+  const coordinates = session.trail.concat(session.tail);
+  map.getSource('route').setData(coordinates.length >= 2
+    ? { type: 'LineString', coordinates }
+    : { type: 'FeatureCollection', features: [] });
+}
+function syncRideRecording(data) {
+  if (!stage.free || sleeping) return;
+  if (session.record(data)) drawTrail();
+  update();
+}
+
 // Keep the instruments and the real track available if WebGL is unavailable.
 function useSketch() {
   loaded = false;
   $('map').hidden = true;
   $('sketch').hidden = false;
+  $('compass').firstElementChild.style.transform = '';
   mapIssue = 'Tracé simplifié';
   drawSketch();
 }
@@ -147,12 +162,17 @@ function drawSketch() {
   canvas.width = innerWidth;
   canvas.height = innerHeight;
   const ctx = canvas.getContext('2d');
-  const coords = session.track;
+  const coords = stage.free ? session.trail.concat(session.tail) : session.track;
+  // Follow the measured position north-up. An empty trace and the first
+  // isolated sample are both normal before riding away.
+  const here = stage.free ? session.fix?.point : null;
+  if (stage.free && !here) return;
   const xs = coords.map((p) => p[0]), ys = coords.map((p) => p[1]);
   const x = Math.min(...xs), y = Math.min(...ys);
-  const midX = (Math.max(...xs) + x) / 2, midY = (Math.max(...ys) + y) / 2;
+  const midX = here?.[0] ?? (Math.max(...xs) + x) / 2, midY = here?.[1] ?? (Math.max(...ys) + y) / 2;
   const cosine = Math.cos(midY * Math.PI / 180);
-  const scale = Math.max(0, Math.min((w - 60) / Math.max(1e-6, (midX - x) * 2 * cosine),
+  const scale = here ? Math.min(w, h) * 111195 / 420 :
+    Math.max(0, Math.min((w - 60) / Math.max(1e-6, (midX - x) * 2 * cosine),
     (h - 70) / Math.max(1e-6, (midY - y) * 2)));
   const project = (p) => [box.left + w / 2 + scale * cosine * (p[0] - midX), box.top + h / 2 - scale * (p[1] - midY)];
   ctx.strokeStyle = getComputedStyle($('ride')).getPropertyValue('--mint');
@@ -160,7 +180,7 @@ function drawSketch() {
   ctx.beginPath();
   for (const p of coords) ctx.lineTo(...project(p));
   ctx.stroke();
-  if (session.read(Date.now()).valid) {
+  if (!gpsIssue && session.read(Date.now()).valid) {
     ctx.fillStyle = '#ff9858';
     ctx.beginPath();
     ctx.arc(...project(session.fix.point), 7, 0, 2 * Math.PI);
@@ -172,6 +192,10 @@ function paintFix(immediate) {
   if (!loaded) return;
   if (session.fix) {
     if (!me.getElement().isConnected) me.setLngLat(session.fix.point).addTo(map);
+    if (stage.free) {
+      me.getElement().hidden = !!gpsIssue || !session.read(Date.now()).valid;
+      me.getElement().classList.toggle('noCourse', !session.hasHeading);
+    }
     if (session.meters != null) {
       const percent = Math.floor(session.meters / session.total * 1000) / 1000;
       const limit = range ? clamp(range.reach / session.total) : 1;
@@ -371,12 +395,7 @@ function stops(state) {
     stopRow('fuel', label, who?.name || next.station.ville, next.at - m);
   }
 }
-function update() {
-  if (sleeping) return;
-  const state = session.read(Date.now());
-  speedometer(state.speed);
-  $('gps').classList.toggle('weak', !state.valid);
-  $('gps').querySelector('span').textContent = state.valid ? 'GPS' : 'GPS…';
+function tripReadings(state) {
   $('distanceLabel').textContent = state.arrived ? 'Étape terminée' : 'Distance restante';
   const [number, unit] = state.onTrack ? distance(state.remaining).split(' ') : ['–', 'km'];
   $('remaining').textContent = number;
@@ -386,6 +405,35 @@ function update() {
   $('percent').textContent = state.onTrack ? Math.floor(percent) + ' %' : '– %';
   $('rail').firstElementChild.style.width = percent + '%';
   $('rail').lastElementChild.style.left = percent + '%';
+  stops(state);
+}
+function canChoose() {
+  return !sleeping && !gpsIssue && !session.moving && session.speed != null && session.speed < 1 &&
+    session.read(Date.now()).valid && session.fix.accuracy <= 50;
+}
+function freeReadings(state) {
+  const { meters, seconds, ascent } = session.recorded;
+  const [number, unit] = distance(meters).split(' ');
+  $('remaining').textContent = number;
+  $('unit').textContent = ' ' + unit;
+  const pad = n => String(n).padStart(2, '0');
+  $('eta').textContent = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(pad).join(':');
+  $('climb').querySelector('strong').textContent = '+' + ascent + ' m';
+  $('climb').hidden = !session.moving;
+  $('freeActions').hidden = session.moving;
+  $('fuel').disabled = $('guide').disabled = !canChoose();
+  if (state.valid && session.fix.accuracy > 0) {
+    $('gps').querySelector('span').textContent = 'GPS ± ' + Math.ceil(session.fix.accuracy) + ' m';
+    $('gps').classList.toggle('weak', session.fix.accuracy > 25);
+  }
+}
+function update() {
+  if (sleeping) return;
+  const state = session.read(Date.now());
+  if (gpsIssue && stage.free) state.valid = false;
+  speedometer(state.valid ? state.speed : null);
+  $('gps').classList.toggle('weak', !state.valid);
+  $('gps').querySelector('span').textContent = state.valid ? 'GPS' : 'GPS…';
   $('eco').disabled = session.moving;
   $('guide').disabled = session.moving;
   $('board').hidden = !!stage.personal || session.moving;
@@ -399,17 +447,29 @@ function update() {
   $('notice').firstElementChild.textContent = message || '';
   $('retry').hidden = session.moving || (!gpsIssue && !(session.fix && !state.valid));
   refreshGroup();
-  stops(state);
+  if (stage.free) freeReadings(state);
+  else tripReadings(state);
 }
 function liveFix(fix) {
   if (sleeping) return;
+  const previous = session.fix;
+  const priorTail = session.tail.length;
+  const moving = session.moving;
+  const reset = stage.free && (gpsIssue || !session.read(Date.now()).valid);
   if (!session.accept(fix, Date.now())) {
     if (fix.accuracy > 65 && !session.read(Date.now()).valid) liveIssue('GPS trop imprécis');
     return;
   }
   gpsIssue = null;
+  // With no starting coordinate the first good fix creates the street view.
+  // Never request a default location or use a previous recording as a start.
+  if (stage.free && !map && $('sketch').hidden) {
+    try { initMap(stage.day); } catch { useSketch(); }
+  }
+  if (stage.free && loaded && session.tail.length !== priorTail) drawTrail();
   update();
-  paintFix(false);
+  paintFix(reset || (stage.free && (moving !== session.moving ||
+    previous && FuelPlan.distance(previous.point, fix.point) > 60)));
 }
 function liveIssue(message) {
   gpsIssue = message;
@@ -417,6 +477,15 @@ function liveIssue(message) {
 }
 function suspendRide() {
   sleeping = true;
+  if (stage.free) {
+    cameraStarted = false;
+    lastCenter = null;
+    session.fix = null;
+    session.tail = [];
+    session.hasHeading = false;
+    session.heading = 0;
+    session.stoppedAt = null;
+  }
   fuelScan = null;
   map?.stop();
   clearInterval(timer);
@@ -453,16 +522,28 @@ function planner() {
   $('planner').showModal();
 }
 function openRide(track, options) {
-  if (ready || track.points.length < 2) return false;
+  if (ready) return false;
   stage = options.live;
+  if (stage.free ? !stage.personal || track.points.length !== 0 : track.points.length < 2) return false;
   stage.day = options.day;
   $('crew').hidden = !!stage.personal;
-  session = new LiveMetrics.Session(track.points);
+  session = new LiveMetrics.Session(track.points, stage.free);
   schedule = track.schedule || [];
   if (stage.pauses?.length === schedule.length) {
     schedule = schedule.map((stop, i) => ({...stop, pause: stage.pauses[i]}));
   }
-  fuelKey = FuelAssistant.scope(track.points, stage.stepId);
+  if (stage.free) {
+    $('ride').classList.add('free');
+    $('compass').hidden = false;
+    $('distanceLabel').textContent = 'Distance parcourue';
+    $('timeLabel').textContent = 'Durée';
+    document.querySelector('.progress').hidden = true;
+    $('rest').hidden = true;
+    $('guide').querySelector('span').textContent = 'Destination';
+    $('guide').setAttribute('aria-label', 'Choisir une destination');
+    $('fuel').innerHTML = '<i>' + icon('pump') + '</i>Stations';
+    $('freeActions').append($('guide'), $('fuel'));
+  } else fuelKey = FuelAssistant.scope(track.points, stage.stepId);
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('ride').classList.toggle('day', options.day);
   $('ride').classList.toggle('reduced', reduced);
@@ -472,9 +553,9 @@ function openRide(track, options) {
   try { saved = localStorage.getItem(ecoKey) === '1'; } catch {}
   setEco(saved);
   $('leave').onclick = () => send('leave');
-  $('guide').onclick = () => { if (!session.moving) send('guide'); };
+  $('guide').onclick = () => { if (stage.free ? canChoose() : !session.moving) send('guide'); };
   $('retry').onclick = () => send('retry');
-  $('fuel').onclick = () => send('fuel');
+  $('fuel').onclick = () => { if (stage.free ? canChoose() : !session.moving) send('fuel'); };
   $('eco').onclick = () => {
     setEco(!eco);
     try { localStorage.setItem(ecoKey, eco ? '1' : '0'); } catch {}
@@ -489,7 +570,9 @@ function openRide(track, options) {
     pins();
     update();
   };
-  try { initMap(options.day); } catch { useSketch(); }
+  if (!stage.free) {
+    try { initMap(options.day); } catch { useSketch(); }
+  }
   window.addEventListener('resize', () => paintFix(true));
   syncLivePeople(options.event);
   ready = true;

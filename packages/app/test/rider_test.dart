@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/profile/rider/achievements.dart';
 import 'package:hollybike/profile/rider/garage.dart';
 import 'package:hollybike/profile/rider/logbook.dart';
 import 'package:hollybike/profile/rider/maintenance/maintenance.dart';
@@ -220,6 +221,7 @@ void main() {
     WidgetTester tester,
     _Fake source, {
     RiderTab initialTab = RiderTab.journal,
+    RiderAtlas? routes,
     int? fromEvent,
     int? journeyId,
     double width = 390,
@@ -248,7 +250,7 @@ void main() {
             initialTab: initialTab,
             fromEvent: fromEvent,
             journeyId: journeyId,
-            buildAtlas: (_, _) async => atlas,
+            buildAtlas: (_, _) async => routes ?? atlas,
           ),
         ),
       ),
@@ -297,6 +299,163 @@ void main() {
   );
 
   final nativeSketch = TargetPlatformVariant.only(TargetPlatform.linux);
+  group('Carnet papier', () {
+    // Keep distinct rides, including close starts and closed loops. The
+    // short samples on either side of each pass enable real pass detection.
+    const rides = <(String, int, List<RoadPoint>)>[
+      (
+        'Les balcons de Chartreuse',
+        86400,
+        [
+          (5.92, 45.57),
+          (5.95, 45.54),
+          (5.93, 45.51),
+          (5.918, 45.483),
+          (5.9153, 45.4805),
+          (5.913, 45.478),
+          (5.897, 45.457),
+          (5.86, 45.45),
+          (5.84, 45.411),
+          (5.83, 45.394),
+          (5.833, 45.368),
+          (5.834, 45.365),
+          (5.838, 45.361),
+          (5.815, 45.342),
+          (5.77, 45.32),
+          (5.754, 45.335),
+          (5.732, 45.38),
+          (5.745, 45.412),
+          (5.809, 45.453),
+          (5.78, 45.51),
+          (5.805, 45.545),
+          (5.87, 45.54),
+          (5.92, 45.57),
+        ],
+      ),
+      (
+        'À travers les Bauges',
+        105800,
+        [
+          (5.92, 45.57),
+          (6.05, 45.65),
+          (6.13, 45.89),
+          (6.24, 45.81),
+          (6.24476, 45.80845),
+          (6.25, 45.802),
+          (6.31, 45.74),
+          (6.22, 45.6),
+          (5.92, 45.57),
+        ],
+      ),
+      (
+        'Le long de la Seine',
+        58400,
+        [
+          (2.35, 48.86),
+          (2.31, 48.87),
+          (2.29, 48.91),
+          (2.24, 48.94),
+          (2.09, 48.99),
+          (2.05, 48.98),
+          (2.15, 48.88),
+          (2.35, 48.86),
+        ],
+      ),
+      (
+        'Corniche de l’Estérel',
+        78000,
+        [
+          (6.76, 43.42),
+          (6.82, 43.43),
+          (6.942, 43.485),
+          (6.94426, 43.4874),
+          (6.946, 43.49),
+          (6.96, 43.54),
+          (6.8, 43.58),
+          (6.76, 43.42),
+        ],
+      ),
+      (
+        'Du Vercors à la Drôme',
+        145200,
+        [
+          (5.72, 45.19),
+          (5.45, 45.06),
+          (5.38, 44.91),
+          (5.31, 44.82),
+          (5.48, 44.89),
+          (5.65, 45.01),
+          (5.72, 45.19),
+        ],
+      ),
+    ];
+    int rideId(int index) => index == rides.length - 1 ? -1 : index + 1;
+    late RiderAtlas france;
+    setUpAll(() async {
+      france = await RiderAtlas.build([
+        for (final (i, ride) in rides.indexed)
+          {
+            'id': rideId(i),
+            'lines': [
+              [
+                for (final (x, y) in ride.$3) [x, y],
+              ],
+            ],
+          },
+      ], rides.length);
+    });
+
+    for (final mode in ['jour', 'nuit']) {
+      testWidgets('De la vignette à la boucle sélectionnée · $mode', (t) async {
+        final source = _Fake({
+          ..._data(),
+          'records': [
+            for (final (i, ride) in rides.indexed)
+              {
+                'id': rideId(i),
+                'title': ride.$1,
+                'meters': ride.$2,
+                'date': DateTime(2026, 9, 20 - i).millisecondsSinceEpoch,
+                'bike': 7,
+                if (rideId(i) > 0) 'event': i + 1,
+              },
+          ],
+        });
+        final key = await render(
+          t,
+          source,
+          routes: france,
+          day: mode == 'jour',
+        );
+        AtlasSketch map() => t.widget<AtlasSketch>(find.byType(AtlasSketch));
+        expect(map().preview, isTrue);
+        expect(
+          map().atlas.departments,
+          containsAll(['Savoie', 'Isère', 'Var']),
+        );
+        expect(
+          map().atlas.passes,
+          containsAll(['Col du Granier', 'Col du Cucheron']),
+        );
+        await capture(t, key, 'carnet-vignette-$mode');
+        await t.tap(find.text('Explorer'));
+        await t.pumpAndSettle();
+        expect(map().preview, isFalse);
+        expect(map().atlas.traces, france.traces);
+        expect(map().recording, isNull);
+        await capture(t, key, 'carnet-france-$mode');
+        await t.tap(find.text('Choisir un trajet'));
+        await t.pumpAndSettle();
+        await t.tap(find.text(rides.first.$1));
+        await t.pumpAndSettle();
+        expect(map().recording, rideId(0));
+        expect(find.text(rides.first.$1), findsOneWidget);
+        await capture(t, key, 'carnet-chartreuse-$mode');
+        expect(t.takeException(), isNull);
+      }, variant: nativeSketch);
+    }
+  });
+
   testWidgets('Le carnet garde la même carte après un long défilement', (
     t,
   ) async {
@@ -574,12 +733,96 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byType(Tab).at(2));
       await tester.pumpAndSettle();
+      await capture(tester, key, 'badges-$name');
       expect(find.text('Premiers tours'), findsOneWidget);
       if (width == 320) expect(find.text('Mes badges'), findsOneWidget);
-      await capture(tester, key, 'badges-$name');
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Badges · niveaux, filtres, paliers et accès au garage', (
+    t,
+  ) async {
+    final key = await render(
+      t,
+      _Fake(_data(cover: photo)),
+      initialTab: RiderTab.badges,
+      day: true,
+    );
+    Future<void> tap(Finder item) async {
+      await t.tap(item);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> dismiss() async {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    }
+
+    expect(find.textContaining('sur 64 débloqués'), findsOneWidget);
+    expect(find.byType(Achievements), findsOneWidget);
+    await tap(find.byKey(const ValueKey('rider-levels')));
+    expect(find.text('Les 20 niveaux'), findsOneWidget);
+    await capture(t, key, 'niveaux');
+    await dismiss();
+    await tap(find.byKey(const ValueKey('next-badge')));
+    expect(find.text('Ouvrir le carnet'), findsOneWidget);
+    await dismiss();
+    await tap(find.text('À gagner'));
+    expect(find.text('Premiers tours'), findsNothing);
+    expect(find.text('Habitué du club'), findsOneWidget);
+    await tap(find.byKey(const ValueKey('badge-Habitué du club')));
+    expect(find.text('Carnet de légende'), findsOneWidget);
+    await capture(t, key, 'badge-serie');
+    await dismiss();
+    await tap(find.text('Obtenus'));
+    expect(find.text('Premiers tours'), findsOneWidget);
+    expect(find.text('Habitué du club'), findsNothing);
+    await tap(find.byTooltip('Filtrer par thème'));
+    await capture(t, key, 'badges-themes');
+    await tap(find.text('Garage').last);
+    expect(find.text('Premiers tours'), findsNothing);
+    await tap(find.byKey(const ValueKey('badge-En tandem')));
+    await tap(find.text('Ouvrir le garage'));
+    expect(find.byType(Garage), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets('Badges · premier départ et sélection vide, texte agrandi', (
+    t,
+  ) async {
+    final key = await render(
+      t,
+      _Fake({..._data(), 'bikes': [], 'records': [], 'companions': 0}),
+      routes: const RiderAtlas(),
+      initialTab: RiderTab.badges,
+      width: 320,
+      scale: 1.8,
+    );
+    expect(find.text('Niveau 1'), findsOneWidget);
+    expect(find.text('0 sur 64 débloqués'), findsOneWidget);
+    await t.tap(find.byTooltip('Filtrer par statut'));
+    await t.pumpAndSettle();
+    expect(find.text('À gagner'), findsOneWidget);
+    await t.tap(find.text('Obtenus'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'badges-vide');
+    await t.ensureVisible(find.text('Voir tous les badges'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Voir tous les badges'));
+    await t.pumpAndSettle();
+    final first = find.byKey(const ValueKey('badge-Premiers tours'));
+    await t.ensureVisible(first);
+    await t.pumpAndSettle();
+    await t.tap(first);
+    await t.pumpAndSettle();
+    await capture(t, key, 'badge-etroit');
+    await t.ensureVisible(find.text('Ouvrir le carnet'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ouvrir le carnet'));
+    await t.pumpAndSettle();
+    expect(find.byType(Achievements), findsNothing);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets(
     'Historique → sélectionner une moto, recalculer la distance, consulter les cols',

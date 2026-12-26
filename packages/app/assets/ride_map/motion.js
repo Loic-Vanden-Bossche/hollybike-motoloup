@@ -1,5 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const iconPaths = {
+  city: '<path d="M2 21h20M4 21V8h7v13m0-16V3h8v18M7 12h1m-1 4h1m6-9h2m-2 4h2m-2 4h2"/>',
   leaf: '<path d="M20 3C16 7 4 3 4 13a7 7 0 0 0 7 7c9 0 10-10 9-17ZM3 21l11-11"/>',
   chart: '<path d="M3 4v16h18M7 15l4-5 3 3 6-8"/>',
   expand: '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
@@ -29,6 +30,9 @@ document.querySelectorAll('[data-i]').forEach((i) => (i.innerHTML = icon(i.datas
 
 let day,
   relief = false,
+  street = false,
+  streets,
+  locator,
   fraction = 0,
   playing = false,
   following = true,
@@ -257,6 +261,13 @@ function projectRoute() {
 }
 let transition = 1;
 function redraw(previousMetric = metric) {
+  if (street) {
+    const ramp = (day ? dayColors : routeColors)[spec[metric].palette];
+    const palette = $('value').hidden ? [ramp[1]] :
+      curves[metric].filter((_, i) => i % 3 === 0).map(v => ramp[Math.round((48 - v) * 4 / 42)]);
+    streets.progress(fraction, time(), palette);
+    return;
+  }
   if (!xy.length) return;
   if (relief) {
     if (!captured) return;
@@ -391,7 +402,7 @@ function unavailable() {
 }
 
 function refreshBackground() {
-  if (!relief) return;
+  if (!relief || street) return;
   pending?.abort();
   pending = new AbortController();
   const { signal } = pending;
@@ -547,15 +558,19 @@ function drawScene() {
   }
 }
 function rider() {
-  if (!lastPoint || eventView || (relief && !captured)) return;
+  if (!lastPoint || eventView || (relief && !street && !captured)) return;
   drawScene();
-  const h = screen(onPlane(sample(clamp(fraction - 0.0018))));
-  const k = screen(onPlane(sample(clamp(fraction + 0.0018))));
+  const step = street ? Math.min(.01, 18 / Math.max(1, total)) : .0018;
+  const h = screen(onPlane(sample(clamp(fraction - step))));
+  const k = screen(onPlane(sample(clamp(fraction + step))));
   const target = (Math.atan2(k.x - h.x, h.y - k.y) * 180) / Math.PI;
   angle =
     playing && angle !== null ? angle + (((((target - angle) % 360) + 540) % 360) - 180) * 0.38 : target;
   const { x, y } = screen(lastPoint);
-  if (relief) memories.paint(x, y);
+  if (relief) {
+    memories.paint(x, y);
+    locator.update(sample(fraction), RideStreets.course(sample, total, fraction, 30));
+  }
   $('rider').style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg)';
 }
 function follow() {
@@ -567,7 +582,7 @@ function follow() {
   bank = reduced || economy ? 0 : planned.bank;
 }
 let lastNumber = 0;
-function update(f) {
+function update(f, elapsed) {
   fraction = clamp(f);
   if (!ready) return;
   if (!pts.length) return;
@@ -576,6 +591,10 @@ function update(f) {
     lastNumber = time();
   }
   cursor();
+  if (street) {
+    if (following) streets.follow(fraction, elapsed);
+    streets.progress(fraction, elapsed == null ? null : time());
+  }
   if (relief) lastPoint = onPlane(sample(fraction));
   else extend();
   follow();
@@ -588,17 +607,33 @@ function fit() {
     h = $('ride').clientHeight;
   const wide = matchMedia('(max-height:490px) and (orientation:landscape)').matches;
   // The Flutter control rows stay in place when the photo count changes.
-  let top = eventView ? 80 : 84,
-    bottom = eventView ? 108 : wide ? 50 : $('panel').offsetHeight + 70;
+  const spacious = !eventView && !relief && !wide && h > 630;
+  let top = eventView ? 80 : spacious ? 105 : 84,
+    bottom = eventView ? 108 : wide ? 50 : $('panel').offsetHeight + (spacious ? 115 : 70);
   if (top + bottom > h - 65) {
     bottom = Math.max(10, h - 65 - top);
   }
-  const left = 34,
-    right = !eventView && wide ? $('panel').offsetWidth + 28 : 34;
+  const left = spacious ? Math.min(w * .14, 54) : 34,
+    right = !eventView && wide ? $('panel').offsetWidth + 28 : left;
   cx = (w + left - right) / 2;
   cy = top + (h - top - bottom) * (relief ? 0.65 : 0.5);
   // Bound memory independently of recording length and display density.
   const host = $('map');
+  if (street) {
+    host.style.visibility = 'visible';
+    host.style.width = w + 'px';
+    host.style.height = h + 'px';
+    const density = Math.min(economy ? 1 : 1.8, devicePixelRatio,
+      Math.sqrt((economy ? 340000 : 860000) / (w * h)));
+    if (map.getPixelRatio() !== density) map.setPixelRatio(density);
+    map.resize();
+    const insets = { left, right, top: top + Math.max(0, h - top - bottom) * .30, bottom };
+    streets.layout(insets, economy, reduced);
+    memories.layout();
+    redraw();
+    update(fraction);
+    return;
+  }
   const bbox = new maplibregl.LngLatBounds();
   for (const p of pts) bbox.extend(p.slice(0, 2));
   if (eventView) extendEventBounds(bbox);
@@ -643,18 +678,20 @@ function fit() {
 }
 function frame(now) {
   if (!playing) return;
-  if (relief && !captured) return;
-  if (relief && now - last < 1000 / RideTerrain.quality(economy).fps - 1) {
+  if (relief && !street && !captured) return;
+  const fps = street ? (economy ? 20 : 30) : RideTerrain.quality(economy).fps;
+  if (relief && now - last < 1000 / fps - 1) {
     raf = requestAnimationFrame(frame);
     return;
   }
   const delta = clamp(now - last, 0, 150);
   last = now;
-  if (relief && slowFrames < 8) {
+  if (relief && !street && slowFrames < 8) {
     slowFrames = delta > 42 ? slowFrames + 1 : 0;
     if (slowFrames === 8) sizeScene();
   }
-  update(fraction + delta / (relief ? memories.duration() : 24000));
+  const duration = street ? RideStreets.duration(total, memories.duration()) : relief ? memories.duration() : 24000;
+  update(fraction + delta / duration, delta);
   if (fraction >= 1) pause();
   else raf = requestAnimationFrame(frame);
 }
@@ -713,7 +750,8 @@ function initControls() {
     const label = economy ? 'Mode Éco · 3D allégée' : 'Mode détaillé · 3D complète';
     $('reliefStatus').textContent = label;
     $('reliefStatus').hidden = false;
-    if (!relief) {
+    if (!relief || street) {
+      if (street) fit();
       statusTimer = setTimeout(() => ($('reliefStatus').hidden = true), 2500);
       return;
     }
@@ -725,6 +763,7 @@ function initControls() {
     captured = false;
     fit();
   };
+  $('perspective').onclick = () => mode(true, !street);
   $('dashboard').onclick = () => {
     stopFraming();
     const before = $('panel').getBoundingClientRect();
@@ -758,6 +797,10 @@ function initControls() {
 function ui() {
   $('ride').classList.toggle('compact', relief && compact);
   $('dashboard').hidden = !relief;
+  $('perspective').hidden = !relief;
+  $('perspective').querySelector('span').textContent = street ? 'Panorama' : 'Rues';
+  $('perspective').querySelector('i').innerHTML = icon(street ? 'peak' : 'city');
+  $('perspective').setAttribute('aria-label', street ? 'Voir le panorama' : 'Suivre les rues en 3D');
   $('dashboard').innerHTML = icon(compact ? 'chart' : 'expand');
   $('dashboard').setAttribute('aria-expanded', !compact);
   $('dashboard').setAttribute('aria-label', compact ? 'Afficher les mesures' : 'Agrandir le paysage');
@@ -769,8 +812,9 @@ function ui() {
   $('mountain').setAttribute('aria-pressed', relief);
   metricLook();
 }
-function mode(next) {
-  if (!ready || eventView || next === relief || !pts.length) return;
+function mode(next, local = next) {
+  if (!ready || eventView || (next === relief && local === street) || !pts.length) return;
+  interacted = true;
   const resume = playing;
   pause();
   cancelAnimationFrame(morphFrame);
@@ -780,7 +824,11 @@ function mode(next) {
   ghost.style.opacity = 0;
   clearTimeout(statusTimer);
   pending?.abort();
+  locator.stop();
+  if (street) streets.leave();
+  street = local;
   relief = next;
+  const panorama = relief && !street;
   following = true;
   captured = false;
   view = heading = null;
@@ -788,11 +836,13 @@ function mode(next) {
   bank = 0;
   $('replay').hidden = true;
   stopFraming();
-  $('ride').classList.remove('immersive');
-  trail.hidden = ghost.hidden = $('rider').hidden = next;
+  $('ride').classList.toggle('immersive', street);
+  $('ride').classList.toggle('street', street);
+  trail.hidden = ghost.hidden = next;
+  $('rider').hidden = panorama;
   const preview = $('preview');
-  preview.hidden = $('reliefStatus').hidden = !next;
-  if (next) {
+  preview.hidden = $('reliefStatus').hidden = !panorama;
+  if (panorama) {
     $('reliefStatus').textContent = 'Chargement du relief…';
     preview.width = $('ride').clientWidth;
     preview.height = $('ride').clientHeight;
@@ -805,16 +855,18 @@ function mode(next) {
   for (const layer of rideLayers(day)) {
     // Reserve saturated blue as a water mask in the offscreen texture.
     if (layer.id === 'lake')
-      map.setPaintProperty('lake', 'fill-color', next ? '#0000ff' : layer.paint['fill-color']);
+      map.setPaintProperty('lake', 'fill-color', panorama ? '#0000ff' : layer.paint['fill-color']);
     if (
       layer.type === 'symbol' ||
       layer.source === 'route' ||
       layer.source === 'shading' ||
       ['water-grain', 'shallows', 'shore'].includes(layer.id)
     ) {
-      map.setLayoutProperty(layer.id, 'visibility', next ? 'none' : 'visible');
+      map.setLayoutProperty(layer.id, 'visibility', panorama ? 'none' : 'visible');
     }
   }
+  if (street) streets.enter(day);
+  if (relief) locator.start(map, pts);
   memories.mode(next);
   ui();
   fit();
@@ -841,7 +893,7 @@ function start() {
   $('ride').classList.add('playing');
   $('play').innerHTML = icon('pause');
   $('play').setAttribute('aria-label', 'Mettre en pause');
-  if (!relief || captured) raf = requestAnimationFrame(frame);
+  if (!relief || street || captured) raf = requestAnimationFrame(frame);
 }
 
 function changeTheme(light) {
@@ -850,13 +902,14 @@ function changeTheme(light) {
   day = light;
   ui();
   for (const [i, layer] of rideLayers(day).entries()) {
-    if (relief && layer.id === 'lake') continue;
+    if (relief && !street && layer.id === 'lake') continue;
     for (const [key, value] of Object.entries(layer.paint ?? {})) {
       if (JSON.stringify(value) !== JSON.stringify(previous[i].paint[key])) {
         map.setPaintProperty(layer.id, key, value);
       }
     }
   }
+  if (street) streets.appearance(day);
   refreshBackground();
   redraw();
   rider();
@@ -896,9 +949,11 @@ function openRide(track, options) {
   prepare(track.metrics);
   graph(curves[0]);
   ui();
+  const style = rideStyle(day, pts);
+  if (!eventView) style.sources.route.lineMetrics = true;
   map = new maplibregl.Map({
     container: 'map',
-    style: rideStyle(day, pts),
+    style,
     center: pts.length ? pts[0].slice(0, 2) : [2.4, 46.6],
     zoom: 5,
     maxZoom: 18,
@@ -909,6 +964,11 @@ function openRide(track, options) {
     fadeDuration: 0,
     pixelRatio: Math.min(2, devicePixelRatio),
   });
+  if (!eventView) {
+    map.addControl(new maplibregl.ScaleControl({maxWidth: 80, unit: 'metric'}), 'top-right');
+    streets = RideStreets.create(map, total, sample);
+    locator = RideLocator.create();
+  }
   ghost = addLayer();
   trail = addLayer();
   if (pts.length) {
@@ -945,8 +1005,17 @@ function openRide(track, options) {
       trail.hidden = ghost.hidden = true;
     }
   });
+  map.on('idle', () => {
+    if (street && !playing) {
+      lastPoint = onPlane(sample(fraction));
+      rider();
+    }
+  });
+  map.on('zoomend', () => {
+    if (street && !following) streets.zoom(map.getZoom());
+  });
   map.on('move', () => {
-    if (!relief && lastPoint) {
+    if ((!relief || (street && !following)) && lastPoint) {
       lastPoint = onPlane(sample(fraction));
       rider();
     }
@@ -963,6 +1032,7 @@ function openRide(track, options) {
     console.warn('ride-context-lost');
   });
   map.on('error', (e) => {
+    if (street && e.sourceId === 'street-dem') streets.simplify();
     if (e.sourceId === 'land') $('warning').hidden = false;
   });
   map.on('sourcedata', (e) => {
@@ -1022,6 +1092,10 @@ function openRide(track, options) {
     pause();
     if (!relief) return fit();
     following = true;
+    if (street) {
+      streets.zoom(null);
+      return update(fraction);
+    }
     zoom = 1;
     follow();
     rider();

@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../image/thumbnail.dart';
 import '../../../image/type/event_image.dart';
 import '../../../shared/widgets/loading_placeholders/gradient_loading_placeholder.dart';
 
@@ -95,34 +96,41 @@ class _EventImageWithLoaderState extends State<EventImageWithLoader>
           child: Stack(
             children: [
               Positioned.fill(
-                child: Hero(
-                  tag: 'event_image_${widget.image.id}',
-                  child: CachedNetworkImage(
-                    fadeInDuration: duration,
-                    fadeOutDuration: duration,
-                    cacheKey: widget.image.key,
-                    imageUrl: widget.image.url,
-                    fit: BoxFit.cover,
-                    progressIndicatorBuilder: (context, url, downloadProgress) {
-                      final progress = _getProgress(
-                        downloadProgress.downloaded,
-                        widget.image.size,
-                      );
-                      return AnimatedOpacity(
-                        duration: duration,
-                        opacity: progress,
-                        child: const GradientLoadingPlaceholder(),
-                      );
-                    },
-                    imageBuilder: (context, imageProvider) =>
-                        Image(image: imageProvider, fit: BoxFit.cover),
-                    errorWidget: (context, url, error) => Container(
-                      color: scheme.primaryContainer.withValues(alpha: 0.58),
-                      child: const Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          size: 42,
-                          color: CupertinoColors.systemGrey,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Hero(
+                    tag: 'event_image_${widget.image.id}',
+                    child: CachedNetworkImage(
+                      fadeInDuration: duration,
+                      fadeOutDuration: duration,
+                      cacheKey: widget.image.key,
+                      imageUrl: widget.image.url,
+                      memCacheWidth: thumbnailWidth(
+                        width: widget.image.width,
+                        height: widget.image.height,
+                        box: constraints.biggest,
+                        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+                      ),
+                      fit: BoxFit.cover,
+                      progressIndicatorBuilder:
+                          (context, url, downloadProgress) {
+                            final progress = _getProgress(
+                              downloadProgress.downloaded,
+                              widget.image.size,
+                            );
+                            return AnimatedOpacity(
+                              duration: duration,
+                              opacity: progress,
+                              child: const GradientLoadingPlaceholder(),
+                            );
+                          },
+                      errorWidget: (context, url, error) => Container(
+                        color: scheme.primaryContainer.withValues(alpha: 0.58),
+                        child: const Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            size: 42,
+                            color: CupertinoColors.systemGrey,
+                          ),
                         ),
                       ),
                     ),

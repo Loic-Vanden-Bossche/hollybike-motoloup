@@ -15,6 +15,7 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_action_icon.dart';
 import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/bar/top_bar.dart';
@@ -151,7 +152,7 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
                 return _buildErrorState(state.errorMessage);
               }
 
-              return CustomScrollView(
+              final list = CustomScrollView(
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
@@ -214,33 +215,20 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
                             final participation =
                                 state.participants[index ~/ 2];
 
-                            return TweenAnimationBuilder(
-                              tween: Tween<double>(begin: 0, end: 1),
-                              duration: const Duration(milliseconds: 280),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, double value, child) {
-                                return Transform.translate(
-                                  offset: Offset(18 * (1 - value), 0),
-                                  child: Opacity(
-                                    opacity: value,
-                                    child: EventParticipationCard(
-                                      eventId: widget.eventDetails.event.id,
-                                      participation: participation,
-                                      isOwner:
-                                          widget.eventDetails.event.owner.id ==
-                                          participation.user.id,
-                                      isCurrentUser:
-                                          participation.user.id ==
-                                          widget
-                                              .eventDetails
-                                              .callerParticipation
-                                              ?.userId,
-                                      isCurrentUserOrganizer:
-                                          widget.eventDetails.isOrganizer,
-                                    ),
-                                  ),
-                                );
-                              },
+                            return EventParticipationCard(
+                              eventId: widget.eventDetails.event.id,
+                              participation: participation,
+                              isOwner:
+                                  widget.eventDetails.event.owner.id ==
+                                  participation.user.id,
+                              isCurrentUser:
+                                  participation.user.id ==
+                                  widget
+                                      .eventDetails
+                                      .callerParticipation
+                                      ?.userId,
+                              isCurrentUserOrganizer:
+                                  widget.eventDetails.isOrganizer,
                             );
                           },
                           childCount: _listChildCount(
@@ -251,6 +239,10 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
                       ),
                     ),
                 ],
+              );
+              return ContentReveal(
+                ready: state.participants.isNotEmpty,
+                child: list,
               );
             },
           ),

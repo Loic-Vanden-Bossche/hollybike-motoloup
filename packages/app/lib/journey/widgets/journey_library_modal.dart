@@ -10,6 +10,7 @@ import 'package:hollybike/journey/bloc/journeys_library_bloc/journeys_library_ev
 import 'package:hollybike/journey/bloc/journeys_library_bloc/journeys_library_state.dart';
 import 'package:hollybike/journey/widgets/journey_library.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 
 import '../../event/bloc/event_journey_bloc/event_journey_event.dart';
@@ -89,14 +90,17 @@ class _JourneyLibraryModalState extends State<JourneyLibraryModal> {
               final isLoading =
                   state is JourneysLibraryPageLoadInProgress ||
                   state is JourneysLibraryInitial;
-              final isShrunk =
-                  (isLoading && isEmpty) || (isEmpty && !isLoading);
-
+              final showLoader = isLoading && isEmpty;
               return AnimatedContainer(
-                constraints: BoxConstraints(maxHeight: isShrunk ? 140 : 400),
+                constraints: BoxConstraints(maxHeight: isEmpty ? 140 : 400),
                 curve: Curves.easeInOut,
-                duration: const Duration(milliseconds: 200),
-                child: _buildLibrary(state.journeys, isLoading && isEmpty),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                child: ContentReveal(
+                  ready: !showLoader,
+                  child: _buildLibrary(state.journeys, showLoader),
+                ),
               );
             },
           ),

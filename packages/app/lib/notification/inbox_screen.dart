@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -31,6 +32,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   int _unread = 0;
   int _through = 0;
   bool _onlyUnread = false;
+  bool? _loadedFilter;
   bool _loading = false;
   bool _saving = false;
   bool _failed = false;
@@ -130,6 +132,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
           _pending = true;
         }
         _page = result;
+        _loadedFilter = _onlyUnread;
         _items.addAll(result.items);
         _unread = result.unread;
       });
@@ -296,9 +299,12 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                                       borderRadius: BorderRadius.circular(22),
                                       onTap: () => _filter(unread),
                                       child: AnimatedContainer(
-                                        duration: const Duration(
-                                          milliseconds: 220,
-                                        ),
+                                        duration:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 220),
                                         curve: Curves.easeOutCubic,
                                         constraints: const BoxConstraints(
                                           minHeight: 48,
@@ -368,9 +374,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 Expanded(
-                  child: RefreshIndicator(
-                    color: c.secondary,
-                    onRefresh: _load,
+                  child: _messages(
                     child: ListView.builder(
                       controller: _scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -451,6 +455,18 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  // Reveal the first page and completed filter changes only. Polling, marking
+  // as read and appending an older page leave the current viewport still.
+  Widget _messages({required Widget child}) => ContentReveal(
+    ready: _loadedFilter == _onlyUnread || _failed,
+    revision: _loadedFilter,
+    child: RefreshIndicator(
+      color: Theme.of(context).colorScheme.secondary,
+      onRefresh: _load,
+      child: child,
+    ),
+  );
 
   Widget _empty(BuildContext context) {
     final theme = Theme.of(context);

@@ -16,7 +16,7 @@ class EventImageDetailsBloc
   int _detailsRequest = 0;
 
   EventImageDetailsBloc({required this.imageRepository})
-    : super(EventImageDetailsInitial()) {
+    : super(const EventImageDetailsInitial()) {
     on<GetEventImageDetails>(_onGetEventImageDetails);
     on<DeleteImage>(_onDeleteImage);
     on<DownloadImage>(_onDownloadImage);
@@ -28,27 +28,17 @@ class EventImageDetailsBloc
   ) async {
     // The gallery keeps its details sheet mounted when the page changes.
     final request = ++_detailsRequest;
-    emit(EventImageDetailsLoadInProgress(EventImageDetailsInitial()));
+    emit(EventImageDetailsLoadInProgress(event.imageId));
 
     try {
       final imageDetails = await imageRepository.getImageDetails(event.imageId);
       if (request != _detailsRequest) return;
 
-      emit(
-        EventImageDetailsLoadSuccess(
-          state.copyWith(imageDetails: imageDetails),
-        ),
-      );
+      emit(EventImageDetailsLoadSuccess(event.imageId, imageDetails));
     } catch (e) {
       if (request != _detailsRequest) return;
       log('Error while loading image details: $e');
-      emit(
-        EventImageDetailsLoadFailure(
-          state,
-          errorMessage: 'Une erreur est survenue',
-        ),
-      );
-      return;
+      emit(EventImageDetailsLoadFailure(event.imageId));
     }
   }
 
@@ -56,21 +46,14 @@ class EventImageDetailsBloc
     DeleteImage event,
     Emitter<EventImageDetailsState> emit,
   ) async {
-    emit(DeleteImageInProgress(state));
-
     try {
       await imageRepository.deleteImage(event.imageId);
-
-      emit(DeleteImageSuccess(state));
+      emit(DeleteImageSuccess(event.imageId));
     } catch (e) {
       log('Error while deleting image: $e');
       emit(
-        EventImageDetailsLoadFailure(
-          state,
-          errorMessage: 'Une erreur est survenue',
-        ),
+        ImageActionFailure(event.imageId, 'Suppression impossible. Réessayez.'),
       );
-      return;
     }
   }
 
@@ -80,17 +63,15 @@ class EventImageDetailsBloc
   ) async {
     try {
       await imageRepository.downloadImage(event.imageUrl, event.imgId);
-
-      emit(DownloadImageSuccess(state));
+      emit(DownloadImageSuccess(event.imgId));
     } catch (e) {
       log('Error while downloading image: $e');
       emit(
-        EventImageDetailsLoadFailure(
-          state,
-          errorMessage: 'Une erreur est survenue',
+        ImageActionFailure(
+          event.imgId,
+          'Téléchargement impossible. Réessayez.',
         ),
       );
-      return;
     }
   }
 }

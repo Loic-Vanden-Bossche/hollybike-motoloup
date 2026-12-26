@@ -900,3 +900,43 @@ h1 {
     padding: 0 8px;
   }
 }
+
+#perspective {
+  height: 46px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 13px;
+  border-radius: 24px;
+}
+#perspective i { color: var(--accent) }
+#map .maplibregl-ctrl-top-right {
+  top: calc(var(--gap) + 60px);
+  right: var(--gap);
+}
+#map .maplibregl-ctrl-scale {
+  font: 600 11px/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  text-align: center;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-top: 0;
+  margin: 0;
+  padding: 2px 0;
+  border-radius: 3px;
+  text-shadow: none;
+}
+#controls:has(#memories:not([hidden])) #perspective { padding: 0; width: 46px }
+#controls:has(#memories:not([hidden])) #perspective span { display: none }
+@media (max-width: 375px), (max-height: 490px) and (orientation: landscape) {
+  #controls:has(#memories:not([hidden])) #eco { padding: 0; width: 46px; gap: 0; font-size: 0 }
+  #ride #controls #memories button { padding: 0 7px; gap: 4px }
+  #ride #controls #memories #preparing { padding: 10px 6px; font-size: 11px }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  #map .maplibregl-ctrl-top-right { display: none }
+}
+
+#ride.street #locator { max-width: min(274px, 100vw - 2 * var(--gap) - 88px) }
+@media (max-height: 490px) and (orientation: landscape) {
+  #ride.street #locator { max-width: min(246px, 52vw - 3 * var(--gap)) }
+}

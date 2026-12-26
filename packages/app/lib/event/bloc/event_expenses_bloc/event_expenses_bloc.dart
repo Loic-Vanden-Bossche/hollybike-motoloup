@@ -120,7 +120,9 @@ class EventExpensesBloc extends Bloc<EventExpensesEvent, EventExpensesState> {
           successMessage: event.successMessage,
         ),
       );
+      event.completeUpload(true);
     } catch (e) {
+      event.completeUpload(false);
       log("An error occurred while uploading expense proof", error: e);
       emit(
         EventExpensesOperationFailure(

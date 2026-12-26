@@ -676,11 +676,6 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
             );
           }
           return EventDetailsImages(
-            replay:
-                RideMap.supported &&
-                    eventDetails.event.status == EventStatusState.finished
-                ? eventDetails
-                : null,
             header: header,
             scrollController: _scrollController,
             eventId: eventDetails.event.id,

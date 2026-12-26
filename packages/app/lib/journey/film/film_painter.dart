@@ -129,7 +129,6 @@ class _Frame {
     text('HOLLYBIKE', 42, 12, x: 65, width: 190, spacing: 2.1, weight: 850);
   }
 
-  late final ui.Image? hero = film.cover ?? film.shots.firstOrNull?.image;
   late final String group =
       '${film.participants} participant${film.participants == 1 ? '' : 's'}';
 
@@ -176,25 +175,33 @@ class _Frame {
     final mix = shot == null
         ? 0.0
         : _ease(moment.phase * 4.5) * _ease((1 - moment.phase) * 4.5);
-    final cover = path.empty ? 1.0 : 1 - _ease((t - 2.45) / 1.95);
-    if (mix < 1) {
-      if (!path.empty && (cover < 1 || hero == null)) map(intro, end);
-      if (hero != null && cover > 0) {
-        fade(
-          cover,
-          () => photo(hero!, _page, path.empty ? t / film.seconds : t / 4),
+    final cover = film.cover;
+    final opacity = cover == null ? 0.0 : 1 - _ease((t - 2.45) / 1.95);
+    Offset? anchor;
+    if (opacity < 1) {
+      if (path.empty) {
+        contours();
+      } else {
+        anchor = map(
+          intro,
+          end,
+          shot == null ? null : film.shots[shot].pin?.local,
+          mix,
         );
       }
-      wash(
-        [
-          const Color(0xe206121b),
-          const Color(0x0806121b),
-          const Color(0x0406121b),
-          const Color(0xf906121b),
-        ],
-        [0, .28, .58, 1],
-      );
     }
+    if (cover != null && opacity > 0) {
+      fade(opacity, () => photo(cover, _page, t / 4));
+    }
+    wash(
+      [
+        const Color(0xe206121b),
+        const Color(0x0806121b),
+        const Color(0x0406121b),
+        const Color(0xf906121b),
+      ],
+      [0, .28, .58, 1],
+    );
     if (intro > 0) {
       fade(intro, () {
         wash([const Color(0x0006121b), const Color(0xf006121b)], [.32, .85]);
@@ -230,8 +237,14 @@ class _Frame {
       });
     }
     fade((1 - intro) * (1 - end), () {
-      if (!path.empty && mix < 1) fade(1 - mix, dashboard);
-      if (shot != null) fade(mix, () => memory(shot));
+      if (!path.empty) {
+        dashboard();
+      } else if (film.shots.isNotEmpty) {
+        text(film.date.toUpperCase(), 91, 10, spacing: 2, color: _mint);
+        text(film.title, 111, 21, lines: 2, weight: 810);
+        cast(550);
+      }
+      if (shot != null && mix > 0) memory(shot, anchor, mix);
       if (path.empty && film.shots.isEmpty && film.credits.isNotEmpty) {
         final phase = (t - RideFilm.opening) / (film.recap - RideFilm.opening);
         final pages = math.min(5, film.credits.length);
@@ -251,58 +264,96 @@ class _Frame {
       fade(credits, roll);
     }
     wordmark();
-    if (film.terrain != null && mix < 1 && (cover < 1 || hero == null)) {
+    if (film.terrain != null && opacity < 1) {
       text('Relief © Mapzen', 607, 9, color: _fog, weight: 500, center: true);
     }
   }
 
-  void memory(int i) {
+  // The tail ends at the same projected location as the route. An album
+  // photo without a reliable position has neither a tail nor a map marker.
+  void memory(int i, Offset? anchor, double mix) {
     final item = film.shots[i];
-    final phase = moment.phase;
-    final image = item.image;
-    final ratio = image.width / image.height;
-    // A wide landscape keeps its composition across the whole screen.
-    // Use the photograph itself to provide colour outside the frame.
-    if (ratio > .82) {
-      photo(image, _page, phase + 1.4);
-      c.drawRect(_page, Paint()..color = const Color(0xc806121b));
-      final h = 360 / ratio;
-      final frame = Rect.fromCenter(
-        center: Offset(180, 322 - 10 * phase),
-        width: 360,
-        height: h,
+    final ratio = item.image.width / item.image.height;
+    final width = (136 * ratio).clamp(112.0, 176.0);
+    final height = (width / ratio).clamp(88.0, 136.0);
+    final x = (anchor?.dx ?? 180).clamp(width / 2 + 16, 344 - width / 2);
+    final bottom = anchor == null
+        ? (path.empty ? 320 : 245) + (height + 32) / 2
+        : (anchor.dy - 22).clamp(200 + height, 477.0);
+    final bounds = Rect.fromLTWH(
+      x - width / 2,
+      bottom - height - 32,
+      width,
+      height + 32,
+    );
+    final frame = RRect.fromRectAndRadius(bounds, const Radius.circular(15));
+    final shape = Path()..addRRect(frame);
+    final owner = item.owner;
+
+    c.save();
+    // Restrict the animated layer to the bubble, even for the HD export.
+    if (mix < 1) {
+      c.saveLayer(
+        bounds.inflate(26),
+        Paint()..color = _white.withValues(alpha: mix),
       );
-      photo(image, frame, phase);
-    } else {
-      photo(image, _page, phase);
     }
-    wash(
-      [
-        const Color(0xe806121b),
-        const Color(0x0006121b),
-        const Color(0x0006121b),
-        const Color(0xfa06121b),
-      ],
-      [0, .21, .65, .95],
+    c.translate(0, 8 * (1 - mix));
+    c.drawShadow(shape, const Color(0xf000080d), 8, false);
+    if (anchor != null) {
+      final tip = (anchor.dx - x).clamp(22 - width / 2, width / 2 - 22) + x;
+      final pointer = Path()
+        ..moveTo(tip - 10, bottom - 2)
+        ..lineTo(tip, bottom + 10)
+        ..lineTo(tip + 10, bottom - 2)
+        ..close();
+      c.drawPath(pointer, Paint()..color = _white);
+    }
+    c.drawRRect(frame, Paint()..color = _white);
+    final imageRect = Rect.fromLTWH(
+      bounds.left + 3,
+      bounds.top + 3,
+      width - 6,
+      height,
     );
     c.save();
-    c.translate(0, 13 * (1 - _ease(phase * 4)));
-    text(
-      'SOUVENIR   ${(i + 1).toString().padLeft(2, '0')}  /  ${film.shots.length}',
-      495,
-      10,
-      color: _mint,
-      spacing: 2,
+    c.clipRRect(
+      RRect.fromRectAndCorners(
+        imageRect,
+        topLeft: const Radius.circular(12),
+        topRight: const Radius.circular(12),
+        bottomLeft: const Radius.circular(4),
+        bottomRight: const Radius.circular(4),
+      ),
     );
-    final owner = item.owner;
-    if (owner != null && owner >= 0 && owner < film.credits.length) {
-      face(owner, const Offset(44, 539), 17, rim: _copper);
-      text(film.credits[owner], 527, 19, x: 74, width: 260, weight: 780);
-    } else {
-      text(film.date, 527, 19);
-    }
-    if (item.stop != null) text(km, 565, 13, color: _fog);
+    photo(item.image, imageRect, 0);
     c.restore();
+    final known = owner != null && owner >= 0 && owner < film.credits.length;
+    if (known) {
+      face(owner, Offset(bounds.left + 16, bottom - 15), 8);
+    }
+    final inset = known ? 31.0 : 10.0;
+    text(
+      known ? film.credits[owner] : film.date,
+      bottom - 21.5,
+      11.5,
+      x: bounds.left + inset,
+      width: width - inset - 8,
+      color: _ink,
+      weight: 780,
+    );
+    if (mix < 1) c.restore();
+    c.restore();
+    text(
+      '${anchor == null ? 'ALBUM' : 'PHOTO'}   ${i + 1} / ${film.shots.length}',
+      42,
+      10,
+      x: 222,
+      width: 120,
+      color: _mint.withValues(alpha: mix),
+      spacing: 1.2,
+      center: true,
+    );
   }
 
   String get km =>
@@ -442,7 +493,22 @@ class _Frame {
     text('À LA PROCHAINE', 549, 11, color: _copper, center: true, spacing: 2.5);
   }
 
-  void map(double intro, double end) {
+  void contours() {
+    wash([const Color(0xff0d333c), _ink], [0, 1]);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0x2353d7c1)
+      ..strokeWidth = .65;
+    for (var i = 0; i < 38; i++) {
+      final y = 55 + i * 13.0 + 16 * math.sin(i / 6 + t / 4);
+      final curve = Path()
+        ..moveTo(-20, y)
+        ..cubicTo(105, y - 135, 250, y + 100, 390, y - 82);
+      c.drawPath(curve, line);
+    }
+  }
+
+  Offset? map(double intro, double end, Offset? photoPoint, double mix) {
     final terrain = film.terrain;
     final angle =
         -.39 + .86 * p + .23 * math.sin(7 * p) + .06 * math.sin(t * .45);
@@ -453,13 +519,10 @@ class _Frame {
         210 +
         32 * _ease(t / 4) +
         (path.legs.isEmpty ? 0 : (518 + 126 * math.sin(p * 10)) * follow);
-    var focus = Offset.zero;
-    if (path.legs.isNotEmpty) {
-      for (var i = -5; i <= 5; i++) {
-        focus += path.focus((p + i * .009).clamp(0, 1)) / 11;
-      }
-    }
-    final look = focus * follow * .92;
+    final focus = path.cameraFocus(p) * follow * .92;
+    final look = photoPoint == null
+        ? focus
+        : Offset.lerp(focus, photoPoint, mix)!;
     final base = (terrain?.height(look) ?? 0) * follow + intro * .042;
     Offset project(Offset xy, double z) {
       final v = xy - look;
@@ -468,7 +531,8 @@ class _Frame {
       final scale = zoom / (1 - y * .4).clamp(.24, 2.4);
       return Offset(
         180 + x * scale,
-        333 -
+        333 +
+            32 * follow -
             108 * intro +
             (y * (.76 - .18 * follow) - (z - base) * .92) * scale,
       );
@@ -477,18 +541,7 @@ class _Frame {
     if (terrain != null) {
       terrain.draw(c, project);
     } else {
-      wash([const Color(0xff0d333c), _ink], [0, 1]);
-      final line = Paint()
-        ..style = PaintingStyle.stroke
-        ..color = const Color(0x2353d7c1)
-        ..strokeWidth = .65;
-      for (var i = 0; i < 38; i++) {
-        final y = 55 + i * 13.0 + 16 * math.sin(i / 6 + t / 4);
-        final curve = Path()
-          ..moveTo(-20, y)
-          ..cubicTo(105, y - 135, 250, y + 100, 390, y - 82);
-        c.drawPath(curve, line);
-      }
+      contours();
     }
     wash(
       [
@@ -527,7 +580,7 @@ class _Frame {
       for (final line in path.riders) {
         for (final (i, sample) in line.indexed) {
           final q = pin(path.local(sample.xy));
-          if (i == 0 || sample.at - line[i - 1].at > 180000) {
+          if (i == 0 || sample.at - line[i - 1].at > filmGpsGapMs) {
             route.moveTo(q.dx, q.dy);
           } else {
             route.lineTo(q.dx, q.dy);
@@ -569,10 +622,23 @@ class _Frame {
       c.drawCircle(v, r, Paint()..color = color);
     }
 
-    if (path.legs.isNotEmpty) {
-      dot(pin(path.focus(1)), _copper, 4);
-      dot(pin(path.focus(p)), _mint, 5.5 + math.sin(5 * t) * .7);
+    final head = path.legs.isEmpty ? null : pin(path.focus(p));
+    if (head != null) dot(pin(path.focus(1)), _copper, 4);
+    final anchor = photoPoint == null ? null : pin(photoPoint);
+    drawRiders(pin, follow, dot);
+    // Keep the tip legible when the group rides exactly over it.
+    if (head != null) dot(head, _mint, 5.5 + math.sin(5 * t) * .7);
+    if (anchor != null && (head == null || (head - anchor).distance > 10)) {
+      dot(anchor, _copper, 4.5);
     }
+    return anchor;
+  }
+
+  void drawRiders(
+    Offset Function(Offset) pin,
+    double follow,
+    void Function(Offset, Color, double) dot,
+  ) {
     final active = <int, Offset>{};
     for (final (i, line) in path.riders.indexed) {
       final rider = path.riderAt(line, p);
@@ -592,20 +658,25 @@ class _Frame {
     final chosen = active.keys.elementAt(
       math.min(slot.floor(), active.length - 1),
     );
-    final pins = <Offset>[];
+    final q = active[chosen]!;
+    final pins = <Offset>[q];
+    final group = <int>[];
     for (final entry in active.entries) {
       if (entry.key == chosen) continue;
-      final q = entry.value;
-      if (pins.any((a) => (a - q).distanceSquared < 960)) {
-        dot(q, _white, 2.2);
+      final at = entry.value;
+      if ((at - q).distanceSquared < 960) {
+        if (group.length < 2) group.add(entry.key);
+      } else if (pins.any((a) => (a - at).distanceSquared < 960)) {
+        dot(at, _white, 2.2);
       } else {
-        pins.add(q);
-        face(entry.key, q, 11 * follow);
+        pins.add(at);
+        face(entry.key, at, 11 * follow);
       }
     }
-    final q = active[chosen]!;
     final k = follow * (.85 + .15 * math.sin(math.pi * (slot % 1)));
-    final top = Offset(q.dx.clamp(60.0, 300.0), q.dy - 41 * k);
+    // Reserve the area above the progress point for map photos.
+    final direction = q.dy < 416 ? 1.0 : -1.0;
+    final top = Offset(q.dx.clamp(60.0, 300.0), q.dy + direction * 41 * k);
     c.drawLine(
       q,
       top,
@@ -614,19 +685,19 @@ class _Frame {
         ..strokeWidth = 1.5,
     );
     dot(q, _copper, 3);
+    for (final (i, owner) in group.indexed) {
+      face(owner, top + Offset((i == 0 ? -23 : 23) * k, 0), 11 * k);
+    }
     face(chosen, top, 17 * k, rim: _copper);
+    final labelCenter = top + Offset(0, direction * 32);
     final label = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: top - const Offset(0, 32),
-        width: 110,
-        height: 21,
-      ),
+      Rect.fromCenter(center: labelCenter, width: 110, height: 21),
       const Radius.circular(12),
     );
     c.drawRRect(label, Paint()..color = const Color(0xdf06121b));
     text(
       film.credits[chosen],
-      top.dy - 38,
+      labelCenter.dy - 6,
       10.5,
       x: top.dx - 50,
       width: 100,

@@ -9,9 +9,9 @@ import hollybike.api.repository.userJourneyMapper
 import hollybike.api.routing.resources.UserJourneys
 import hollybike.api.services.UserEventPositionService
 import hollybike.api.services.journey.JourneyDebrief
+import hollybike.api.services.journey.JourneyHistory
 import org.jetbrains.exposed.v1.jdbc.Database
 import hollybike.api.services.storage.StorageService
-import hollybike.api.types.lists.TLists
 import hollybike.api.utils.search.getMapperData
 import hollybike.api.utils.search.getSearchParam
 import io.ktor.http.*
@@ -32,6 +32,7 @@ class UserJourneyController(
 	db: Database
 ) {
 	private val debrief = JourneyDebrief(db, storageService::retrieve)
+	private val history = JourneyHistory(db)
 
 	init {
 		application.routing {
@@ -66,16 +67,7 @@ class UserJourneyController(
 		get<UserJourneys.User> { data ->
 			val searchParam = call.request.queryParameters.getSearchParam(userJourneyMapper)
 
-			val userJourneys = userEventPositionService.getUserJourneys(call.user, data.id, searchParam)
-			val totalUserJourneys = userEventPositionService.countUserJourneys(data.id, searchParam)
-
-			call.respond(
-				TLists(
-					userJourneys.map {
-						userEventPositionService.describeJourney(it)
-					}, searchParam, totalUserJourneys
-				)
-			)
+			call.respond(history.page(call.user, data.id, searchParam))
 		}
 	}
 

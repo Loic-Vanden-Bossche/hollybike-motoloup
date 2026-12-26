@@ -53,7 +53,7 @@ class ProfileScreen extends StatelessWidget {
         profile: user.user,
         association: currentProfile.profile.association,
         onBack: () => AutoRouter.of(context).maybePop(),
-        onSettings: isMe ? () => _openSettings(context) : null,
+        onSettings: isMe ? () => ProfileModal.show(context) : null,
       );
     }
 
@@ -75,15 +75,6 @@ class ProfileScreen extends StatelessWidget {
       profileLoading: false,
       profile: null,
       association: null,
-    );
-  }
-
-  void _openSettings(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const ProfileModal(),
     );
   }
 }

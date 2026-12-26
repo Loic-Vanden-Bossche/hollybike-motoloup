@@ -4,6 +4,7 @@ import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,12 +126,18 @@ class _ClubEntryState extends State<_ClubEntry> {
           onTap: () => PollEntry.open(context),
           icon: Icons.how_to_vote_outlined,
           label: 'Sondages du club',
-          detail: pending > 0
-              ? Text(
-                  '$pending en attente de réponse',
-                  style: TextStyle(color: c.secondary),
-                )
-              : null,
+          detail: ContentReveal(
+            ready: pending > 0,
+            revision: pending,
+            resize: true,
+            alignment: Alignment.centerLeft,
+            child: pending > 0
+                ? Text(
+                    '$pending en attente de réponse',
+                    style: TextStyle(color: c.secondary),
+                  )
+                : const SizedBox.shrink(),
+          ),
         );
       },
     );

@@ -17,6 +17,25 @@ Uri? accountPage(String host, {required bool delete}) {
   return site.resolve(delete ? '/account/delete' : '/privacy-policy');
 }
 
+Future<void> openAccountPage(BuildContext context, Uri url) async {
+  try {
+    if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
+      return;
+    }
+  } catch (_) {
+    // Keep the address accessible if no browser is available.
+  }
+  if (context.mounted) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ouvrez ce lien dans votre navigateur'),
+        content: SelectableText(url.toString()),
+      ),
+    );
+  }
+}
+
 class AccountLink extends StatelessWidget {
   final String host;
   final bool delete;
@@ -28,28 +47,9 @@ class AccountLink extends StatelessWidget {
     final url = accountPage(host, delete: delete);
     if (url == null) return const SizedBox.shrink();
     return TextButton.icon(
-      onPressed: () async {
-        try {
-          if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
-            return;
-          }
-        } catch (_) {
-          // Keep the address accessible if no browser is available.
-        }
-        if (context.mounted) {
-          showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Ouvrez ce lien dans votre navigateur'),
-              content: SelectableText(url.toString()),
-            ),
-          );
-        }
-      },
+      onPressed: () => openAccountPage(context, url),
       icon: const Icon(Icons.open_in_new, size: 18),
-      label: Text(
-        delete ? 'Supprimer mon compte' : 'Confidentialité et CGU',
-      ),
+      label: Text(delete ? 'Supprimer mon compte' : 'Confidentialité et CGU'),
     );
   }
 }

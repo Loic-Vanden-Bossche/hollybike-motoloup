@@ -184,6 +184,55 @@ void main() {
   );
 
   testWidgets(
+    'station search only receives fresh progress on the original stage',
+    (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final stream = StreamController<gps.Position>.broadcast();
+      final hints = <double?>[];
+      final fix = club.myFix();
+      var now = fix.timestamp;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          home: GuidancePage(
+            title: 'Tour du massif',
+            route: GuideRoute.read({
+              'points': [
+                [...point(-120).coordinates, 0],
+                [...point(300).coordinates, 420],
+              ],
+            }),
+            clock: () => now,
+            positions: stream.stream,
+            onFuel: hints.add,
+          ),
+        ),
+      );
+      await t.pump();
+      stream.add(fix);
+      await t.pump();
+      final session = t.widget<GuidePanel>(find.byType(GuidePanel)).session;
+      Future<void> stations() async {
+        await t.tap(find.text('Trajet'));
+        await t.pump();
+        await t.tap(find.text('Stations'));
+        await t.pump();
+      }
+
+      await stations();
+      expect(hints.single, closeTo(120, .1));
+      session.connector = route;
+      await stations();
+      session.connector = null;
+      now = now.add(const Duration(seconds: 11));
+      await stations();
+      expect(hints.skip(1), [null, null]);
+      await t.pumpWidget(const SizedBox());
+      await stream.close();
+    },
+  );
+
+  testWidgets(
     'weather requires consent, pending requests close and movement locks details',
     (t) async {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -201,7 +250,7 @@ void main() {
               requests.add(source);
               return source;
             },
-            onFuel: () {},
+            onFuel: (_) {},
             onGroup: () {},
           ),
         ),

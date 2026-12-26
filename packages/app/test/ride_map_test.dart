@@ -187,6 +187,14 @@ void main() {
           home: RiderMap(
             book: book,
             atlas: const RiderAtlas(
+              departmentTones: {'Savoie': 3},
+              departmentPolygons:
+                  '[["Savoie",[[59000,455500,1000,0,0,1000,-1000,-1000]]]]',
+              visits: {
+                (kind: PlaceKind.department, name: 'Savoie', point: null): {
+                  76543,
+                },
+              },
               traces: {
                 76543: [leg, leg],
                 -91234: [leg],
@@ -212,11 +220,29 @@ void main() {
       );
       expect(native.scripts.join(), isNot(contains('91234')));
       expect(native.scripts.join(), isNot(contains('Balade privée')));
+      final opening = native.scripts.singleWhere(
+        (s) => s.startsWith('openRides('),
+      );
+      expect(opening, contains('"tones":{"Savoie":3}'));
+      expect(opening, contains('"visits":[["Savoie"],[]]'));
+      expect(opening, contains('["Savoie",[[59000,455500'));
+      expect(opening, contains('"trail":"#005950"'));
+      final viewer = t.widget<InteractiveViewer>(
+        find.byType(InteractiveViewer),
+      );
+      viewer.transformationController!.value = Matrix4.identity()
+        ..translateByDouble(-30, -40, 0, 1)
+        ..scaleByDouble(2, 2, 1, 1);
       void send(String msg) =>
           initial.onConsoleMessage!(web, ConsoleMessage(message: msg));
       send('rider:ready');
+      expect(native.scripts.last, 'showRide(null,[2.0,-30.0,-40.0])');
       send('rider:select:999');
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(find.byType(AtlasSketch), findsOneWidget);
       await t.pumpAndSettle();
+      expect(find.byType(AtlasSketch), findsNothing);
       expect(find.text('Choisir un trajet'), findsOneWidget);
       send('rider:select:1');
       await t.pumpAndSettle();

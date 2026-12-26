@@ -1,0 +1,406 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/notification/bloc/notification_bloc.dart';
+import 'package:hollybike/notification/inbox_screen.dart';
+import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
+import 'package:hollybike/profile/services/profile_repository.dart';
+import 'package:hollybike/profile/types/profile.dart';
+import 'package:hollybike/profile/widgets/profile_banner/profile_banner.dart';
+import 'package:hollybike/profile/widgets/profile_modal/profile_modal.dart';
+import 'package:hollybike/shared/http/auth_interceptor.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/theme/bloc/theme_bloc.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'event/visual_helpers.dart';
+
+AuthSession _session(String name) => AuthSession(
+  host: 'https://club.example.invalid',
+  email: '$name@example.invalid',
+  deviceId: name,
+  token: '',
+  refreshToken: '',
+);
+
+final _current = _session('camille.martin');
+final _other = _session('noemie');
+
+Profile _profile(AuthSession session) {
+  final active = session.key == _current.key;
+  return Profile.fromJson({
+    'id': active ? 12 : 14,
+    'email': session.email,
+    'username': active ? 'Camille' : 'Noémie',
+    'scope': 'User',
+    'status': 'Enabled',
+    'last_login': '2026-09-10T12:00:00Z',
+    'association': {
+      'id': active ? 1 : 2,
+      'name': active ? 'HollyBike' : 'Les Virages du Vercors',
+      'status': 'Enabled',
+    },
+  });
+}
+
+class _Alerts extends Fake implements NotificationBloc {
+  @override
+  Stream<NotificationState> get stream => const Stream.empty();
+}
+
+class _Router extends Fake implements StackRouter {
+  final routes = <PageRouteInfo>[];
+
+  @override
+  Future<T?> push<T extends Object?>(
+    PageRouteInfo route, {
+    OnNavigationFailure? onFailure,
+  }) async {
+    routes.add(route);
+    return null;
+  }
+}
+
+class _Profiles extends Fake implements ProfileRepository {
+  int requests = 0;
+  bool offline = false;
+  @override
+  Future<Profile> getProfile(
+    AuthSession session, {
+    bool isForce = false,
+  }) async {
+    requests++;
+    if (offline) throw StateError('Hors ligne');
+    return _profile(session);
+  }
+}
+
+class _ProfileBloc extends Fake implements ProfileBloc {
+  @override
+  final ProfileLoadSuccessEvent currentProfile = ProfileLoadSuccessEvent(
+    session: _current,
+    profile: _profile(_current),
+  );
+  @override
+  ProfileState get state => ProfileState(
+    profilesLoad: [currentProfile],
+    usersLoad: const [],
+    currentSession: _current,
+  );
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+}
+
+class _Persistence extends Fake implements AuthPersistence {
+  _Persistence(this.multiple);
+  final bool multiple;
+  @override
+  Future<List<AuthSession>> get sessions async => [
+    if (multiple) _other,
+    _current,
+  ];
+  @override
+  Future<AuthSession?> get currentSession async => _current;
+}
+
+class _Auth extends Fake implements AuthBloc {
+  final events = <AuthEvent>[];
+  final changes = StreamController<AuthState>.broadcast();
+  @override
+  AuthState state = AuthConnected(authSession: _current);
+  @override
+  Stream<AuthState> get stream => changes.stream;
+  @override
+  void add(AuthEvent event) => events.add(event);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  loadVisualFonts();
+
+  final fuel = FuelPreferences('fuel.${_current.host}.12');
+  late _Auth auth;
+  late _Profiles profiles;
+  late _Router router;
+
+  Future<GlobalKey> open(
+    WidgetTester t, {
+    bool multiple = false,
+    bool large = false,
+    bool offline = false,
+    DioClient? client,
+  }) async {
+    SharedPreferences.setMockInitialValues({});
+    await fuel.save({'fuel': 'SP98', 'tank': 18});
+    final theme = ThemeBloc(null);
+    await theme.select(ThemeMode.dark);
+    addTearDown(theme.close);
+    auth = _Auth();
+    addTearDown(auth.changes.close);
+    profiles = _Profiles()..offline = offline;
+    router = _Router();
+    final active = _ProfileBloc();
+    final user = active.currentProfile.profile;
+    final key = GlobalKey();
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = large ? const Size(320, 640) : const Size(390, 844);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    await t.runAsync(
+      () => precacheImage(
+        const AssetImage('assets/images/placeholder_profile_picture.jpg'),
+        t.element(find.byType(Scaffold)),
+      ),
+    );
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<AuthBloc>.value(value: auth),
+            BlocProvider<ThemeBloc>.value(value: theme),
+            BlocProvider<ProfileBloc>.value(value: active),
+            if (client != null) ...[
+              RepositoryProvider<DioClient>.value(value: client),
+              BlocProvider<NotificationBloc>.value(value: _Alerts()),
+            ],
+            RepositoryProvider<AuthPersistence>.value(
+              value: _Persistence(multiple),
+            ),
+            RepositoryProvider<ProfileRepository>.value(value: profiles),
+          ],
+          child: BlocBuilder<ThemeBloc, ThemeMode>(
+            builder: (_, mode) => MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: HollyTheme.light,
+              darkTheme: HollyTheme.dark,
+              themeMode: mode,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  padding: const EdgeInsets.only(top: 36, bottom: 22),
+                  textScaler: TextScaler.linear(large ? 1.8 : 1),
+                ),
+                child: StackRouterScope(
+                  controller: router,
+                  stateHash: 0,
+                  child: child!,
+                ),
+              ),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => SingleChildScrollView(
+                    child: ProfileBanner(
+                      profile: user.toMinimalUser(),
+                      association: user.association,
+                      email: user.email,
+                      canEdit: true,
+                      onSettings: () => ProfileModal.show(context),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.byIcon(Icons.settings_rounded));
+    await t.pumpAndSettle();
+    expect(find.text('Réglages et comptes'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    return key;
+  }
+
+  Future<void> tap(WidgetTester t, Finder item) async {
+    await t.ensureVisible(item);
+    await t.pumpAndSettle();
+    await t.tap(item);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('Un seul compte, thème et carburant de la session en cours', (
+    t,
+  ) async {
+    final key = await open(t);
+    expect(
+      find.descendant(
+        of: find.byType(ProfileModal),
+        matching: find.text('Camille'),
+      ),
+      findsOneWidget,
+    );
+    await capture(t, key, 'menu-nuit');
+    await tap(t, find.byIcon(Icons.light_mode_outlined));
+    await capture(t, key, 'menu-jour');
+    await fuel.save({'fuel': 'SP98', 'tank': 21, 'reserve': 3});
+    await tap(t, find.text('SP98'));
+    await capture(t, key, 'menu-carburant');
+    await tap(t, find.widgetWithText(CheckedPopupMenuItem<String>, 'E10'));
+    expect(await fuel.read(), {'fuel': 'E10', 'tank': 21, 'reserve': 3});
+    expect(find.text('E10'), findsOneWidget);
+    await tap(t, find.text('Système'));
+    expect(
+      t.element(find.byType(ProfileModal)).read<ThemeBloc>().state,
+      ThemeMode.system,
+    );
+    await tap(t, find.byTooltip('Fermer'));
+    expect(find.byType(ProfileModal), findsNothing);
+  });
+
+  testWidgets('Le premier compte enregistré peut être secondaire', (t) async {
+    final key = await open(t, multiple: true);
+    await capture(t, key, 'menu-comptes');
+    expect(profiles.requests, 1);
+    await tap(t, find.byIcon(Icons.light_mode_outlined));
+    expect(profiles.requests, 1);
+    final other = find.text('Noémie');
+    await t.ensureVisible(other);
+    await t.pumpAndSettle();
+    await t.tap(other);
+    await t.pump();
+    await t.tap(other);
+    await tap(t, find.text('SP98'));
+    expect(find.text('E10'), findsNothing);
+    expect(
+      (auth.events.single as AuthChangeCurrentSession).newCurrentSession.key,
+      _other.key,
+    );
+    auth.state = AuthFailure(
+      message: 'Connexion refusée',
+      authSession: _current,
+    );
+    auth.changes.add(auth.state);
+    await t.pumpAndSettle();
+    expect(find.byType(ProfileModal), findsOneWidget);
+    expect(find.text('Connexion refusée'), findsOneWidget);
+    await tap(t, other);
+    expect(auth.events, hasLength(2));
+    auth.state = AuthConnected(authSession: _other);
+    auth.changes.add(auth.state);
+    await t.pumpAndSettle();
+    expect(find.byType(ProfileModal), findsNothing);
+    expect(find.byType(ProfileBanner), findsOneWidget);
+    expect(profiles.requests, 1);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Le menu se ferme avant de modifier ou ajouter un compte', (
+    t,
+  ) async {
+    await open(t);
+    await tap(t, find.byIcon(Icons.edit_outlined));
+    expect(find.byType(ProfileModal), findsNothing);
+    expect(router.routes.single, isA<EditProfileRoute>());
+    await tap(t, find.byIcon(Icons.settings_rounded));
+    await tap(t, find.text('Ajouter un compte'));
+    expect(find.byType(ProfileModal), findsNothing);
+    final login = router.routes.last as LoginRoute;
+    expect(login.args!.canPop, isTrue);
+    login.args!.onAuthSuccess();
+    expect(router.routes, hasLength(2));
+    expect(find.byType(ProfileBanner), findsOneWidget);
+  });
+
+  testWidgets('Les notifications du compte actif ne chargent qu’au toucher', (
+    t,
+  ) async {
+    final client = DioClient();
+    addTearDown(client.dio.close);
+    final requests = <RequestOptions>[];
+    client.addInterceptor(
+      InterceptorsWrapper(
+        onRequest: (request, handler) {
+          requests.add(request);
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: request,
+              data: {
+                'items': [],
+                'unread': 0,
+                'through': 0,
+                'push': false,
+                'settings': <String, dynamic>{},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    await open(t, multiple: true, client: client);
+    expect(requests, isEmpty);
+    await tap(t, find.text('Notifications'));
+    expect(find.byType(ProfileModal), findsNothing);
+    expect(find.byType(InboxScreen), findsOneWidget);
+    expect(requests.single.path, '/notifications/inbox');
+    expect(requests.single.extra[AuthInterceptor.sessionKey], _current.key);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.byType(ProfileBanner), findsOneWidget);
+  });
+
+  testWidgets('Un compte reste accessible sans son profil en ligne', (t) async {
+    await open(t, multiple: true, offline: true);
+    await tap(t, find.text(_other.email));
+    expect(
+      (auth.events.single as AuthChangeCurrentSession).newCurrentSession.key,
+      _other.key,
+    );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Déconnexion ciblée uniquement après confirmation', (t) async {
+    final key = await open(t, multiple: true);
+    await tap(t, find.text('Se déconnecter'));
+    await capture(t, key, 'menu-deconnexion');
+    expect(find.textContaining('compte Camille'), findsOneWidget);
+    await tap(t, find.text('Annuler'));
+    expect(auth.events, isEmpty);
+    await tap(t, find.text('Se déconnecter'));
+    await t.tap(find.text('Se déconnecter').last);
+    await t.pump();
+    expect(
+      (auth.events.single as AuthSessionExpired).expiredSession.key,
+      _current.key,
+    );
+    auth.state = const AuthDisconnected();
+    auth.changes.add(auth.state);
+    await t.pumpAndSettle();
+    expect(find.byType(ProfileModal), findsNothing);
+    expect(find.byType(ProfileBanner), findsOneWidget);
+    expect(profiles.requests, 1);
+  });
+
+  testWidgets('Le menu reste parcourable avec le texte agrandi sur 320 px', (
+    t,
+  ) async {
+    final key = await open(t, multiple: true, large: true);
+    await capture(t, key, 'menu-etroit');
+    await t.ensureVisible(find.text('Carburant'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'menu-etroit-prefs');
+    for (final name in ['Noémie', 'Ajouter un compte', 'Se déconnecter']) {
+      final item = find.text(name);
+      await t.ensureVisible(item);
+      await t.pumpAndSettle();
+      expect(item.hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }
+    await capture(t, key, 'menu-etroit-bas');
+    t.view.physicalSize = const Size(640, 320);
+    await t.pumpAndSettle();
+    await tap(t, find.text('Se déconnecter'));
+    await capture(t, key, 'menu-paysage');
+    await tap(t, find.text('Annuler'));
+    expect(t.takeException(), isNull);
+  });
+}

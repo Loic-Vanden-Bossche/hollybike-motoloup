@@ -5,6 +5,7 @@ import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum SearchDestination {
@@ -188,6 +189,7 @@ class _ClubMap extends StatelessWidget {
             Positioned.fill(
               child: Image(
                 image: CachedNetworkImageProvider(url),
+                frameBuilder: fadeImageFrame,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),

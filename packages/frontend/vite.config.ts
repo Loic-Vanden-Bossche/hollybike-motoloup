@@ -4,16 +4,22 @@ import { rideAssets } from './rideAssets.ts'
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import { defineConfig } from 'vite'
-import preact from '@preact/preset-vite'
+import prefresh from '@prefresh/vite'
 
-// https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [preact(),rideAssets()],
+export default defineConfig(async ({ command }) => ({
+  plugins: [await prefresh(), rideAssets()],
   envDir: "environnement/",
+  oxc: {
+    jsx: { runtime: 'automatic' as const, importSource: 'preact' },
+    jsxInject: command === 'serve' ? 'import "preact/debug"' : undefined,
+  },
   resolve: {
     alias: {
-      'react': 'preact-compat',
-      'react-dom': 'preact-compat'
-    }
-  }
-})
+      'react-dom/test-utils': 'preact/test-utils',
+      'react-dom': 'preact/compat',
+      'react/jsx-runtime': 'preact/jsx-runtime',
+      'react/jsx-dev-runtime': 'preact/jsx-dev-runtime',
+      'react': 'preact/compat',
+    },
+  },
+}))

@@ -9,14 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../bloc/event_map_images/event_map_images_bloc.dart';
 import '../../bloc/event_map_images/event_map_images_event.dart';
 import '../../bloc/event_map_images/event_map_images_state.dart';
-import '../../types/event_details.dart';
-import '../../../journey/widgets/photo_passage.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_images_bloc.dart';
 import 'package:hollybike/image/bloc/image_list_state.dart';
 import 'package:hollybike/image/widgets/image_gallery/image_gallery.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -25,7 +24,6 @@ import '../../widgets/details/event_details_scroll_wrapper.dart';
 
 class EventDetailsImages extends StatelessWidget {
   final int eventId;
-  final EventDetails? replay;
   final Widget? header;
   final ScrollController scrollController;
   final bool isParticipating;
@@ -35,7 +33,6 @@ class EventDetailsImages extends StatelessWidget {
     super.key,
     required this.eventId,
     this.header,
-    this.replay,
     required this.scrollController,
     required this.isParticipating,
     required this.onAddPhotos,
@@ -47,17 +44,6 @@ class EventDetailsImages extends StatelessWidget {
       onRefresh: () => _refreshImages(context),
       child: BlocBuilder<EventImagesBloc, ImageListState>(
         builder: (context, state) {
-          final details = replay;
-          final map =
-              details != null &&
-                  state.images.isNotEmpty &&
-                  details.journeySteps.isNotEmpty
-              ? context.watch<EventMapImagesBloc>().state
-              : null;
-          final places = {
-            if (map is EventMapImagesLoaded)
-              for (final p in map.images) p.id: p,
-          };
           final imageCount = state.images.length;
           final bottomPadding =
               RideSpacing.section + MediaQuery.viewPaddingOf(context).bottom;
@@ -76,10 +62,14 @@ class EventDetailsImages extends StatelessWidget {
                       RideSpacing.inset,
                       RideSpacing.gap,
                     ),
-                    child: _ImagesHeader(
-                      imageCount: imageCount,
-                      isParticipating: isParticipating,
-                      onAddPhotos: onAddPhotos,
+                    child: ContentReveal(
+                      ready: imageCount > 0,
+                      resize: true,
+                      child: _ImagesHeader(
+                        imageCount: imageCount,
+                        isParticipating: isParticipating,
+                        onAddPhotos: onAddPhotos,
+                      ),
                     ),
                   ),
                 ),
@@ -95,19 +85,9 @@ class EventDetailsImages extends StatelessWidget {
                   errorMessage: state is ImageListPageLoadFailure
                       ? state.errorMessage
                       : null,
-                  onRefresh: () => _refreshImages(context),
+                  onRefresh: () => _refreshImages(context, refreshMap: false),
                   onLoadNextPage: () => _loadNextPage(context),
                   images: state.images,
-                  overlay: (image) {
-                    final place = places[image.id];
-                    return details != null && place != null
-                        ? PhotoPassage(
-                            key: ValueKey(image.id),
-                            details: details,
-                            photo: place,
-                          )
-                        : null;
-                  },
                   loading: state is ImageListPageLoadInProgress,
                   error: state is ImageListPageLoadFailure,
                   onImageTap: (image) {
@@ -140,9 +120,12 @@ class EventDetailsImages extends StatelessWidget {
     );
   }
 
-  Future<void> _refreshImages(BuildContext context) {
-    if (replay != null) {
-      context.read<EventMapImagesBloc>().add(LoadEventMapImages());
+  Future<void> _refreshImages(BuildContext context, {bool refreshMap = true}) {
+    if (refreshMap) {
+      final map = context.read<EventMapImagesBloc?>();
+      if (map != null && map.state is EventMapImagesLoaded) {
+        map.add(LoadEventMapImages());
+      }
     }
     context.read<EventImagesBloc>().add(RefreshEventImages());
 

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:dio/dio.dart';
@@ -8,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/widgets/expenses/currency_input.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'maintenance.dart';
@@ -76,7 +75,9 @@ class _ServiceEditorState extends State<ServiceEditor> {
     super.dispose();
   }
 
-  Future<void> _pick(bool camera) async {
+  Future<void> _pick({required bool photo}) async {
+    if (busy) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
       error = null;
@@ -84,10 +85,10 @@ class _ServiceEditorState extends State<ServiceEditor> {
     try {
       Uint8List bytes;
       bool pdf = false;
-      if (camera) {
-        final image = await ImagePicker().pickImage(source: ImageSource.camera);
-        if (image == null) return;
-        bytes = await uploadJpeg(File(image.path));
+      if (photo) {
+        final image = await pickPhoto(context, purpose: PhotoPurpose.service);
+        if (image == null || !mounted) return;
+        bytes = await uploadJpeg(image);
       } else {
         final file = await FilePicker.pickFile(
           type: FileType.custom,
@@ -338,7 +339,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _pick(false),
+                        onPressed: () => _pick(photo: false),
                         icon: const Icon(Icons.attach_file),
                         label: Text(
                           format == null
@@ -347,10 +348,15 @@ class _ServiceEditorState extends State<ServiceEditor> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => _pick(true),
-                      tooltip: 'Photographier la facture',
-                      icon: const Icon(Icons.photo_camera_outlined),
+                    const SizedBox(width: 8),
+                    IconButton.filledTonal(
+                      onPressed: () => _pick(photo: true),
+                      tooltip: 'Choisir une photo de la facture',
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      style: IconButton.styleFrom(
+                        backgroundColor: c.secondaryContainer,
+                        foregroundColor: c.secondary,
+                      ),
                     ),
                     if (format != null)
                       IconButton(

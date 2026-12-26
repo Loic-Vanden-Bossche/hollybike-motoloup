@@ -115,11 +115,28 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   }
 
   Future<void> liveFix(Map<String, Object> fix) => _send('liveFix', fix);
+  Future<void> liveRecording(Map<String, Object> stats) =>
+      _send('syncRideRecording', stats);
   Future<void> liveIssue(String? message) => _send('liveIssue', message);
   Future<void> liveFuel(Map<String, Object?> data) =>
       _send('syncLiveFuel', data);
   Future<void> liveActive(bool active) =>
       _send(active ? 'resumeRide' : 'suspendRide', null);
+
+  // Read only on entry to the station map. No per-fix round trip or
+  // persistent location history is needed to distinguish two loop passes.
+  Future<double?> liveProgress() async {
+    if (!_ready || _failed || widget.live?.free != false) return null;
+    try {
+      final value = await _controller?.evaluateJavascript(
+        source: 'session?.read(Date.now()).onTrack ? session.meters : null',
+      );
+      if (value is num && value.isFinite && value >= 0) return value.toDouble();
+    } catch (_) {
+      // The station map can still acquire its own position after a reload.
+    }
+    return null;
+  }
 
   void _start() {
     _started = false;

@@ -4,8 +4,18 @@ import 'dart:ui';
 import 'film_path.dart';
 import 'film_terrain.dart';
 
-typedef FilmShot = ({Image image, double? stop, int? owner});
 typedef FilmMoment = ({double progress, int? shot, double phase});
+
+class FilmShot {
+  const FilmShot({required this.image, this.owner, this.pin});
+
+  final Image image;
+  final int? owner;
+  // Keep the segment's location as well as time. Two stages can share a
+  // progress value at their boundary, and several riders can share a clock.
+  final ({double progress, Offset local})? pin;
+  double? get stop => pin?.progress;
+}
 
 class RideFilm {
   final String revision;

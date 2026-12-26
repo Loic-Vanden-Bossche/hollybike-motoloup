@@ -3,27 +3,26 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'dart:io';
-import 'dart:ui';
 
-import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/widgets/account_link.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_bloc.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_event.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_state.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/services/profile_repository.dart';
 import 'package:hollybike/profile/types/profile.dart';
+import 'package:hollybike/profile/widgets/edit_profile/profile_form.dart';
 import 'package:hollybike/profile/widgets/edit_profile/update_password_modal.dart';
 import 'package:hollybike/profile/widgets/profile_picture_image_picker.dart';
-import 'package:hollybike/shared/widgets/app_toast.dart';
-import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture.dart';
-import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 @RoutePage()
 class EditProfileScreen extends StatefulWidget implements AutoRouteWrapper {
@@ -33,614 +32,379 @@ class EditProfileScreen extends StatefulWidget implements AutoRouteWrapper {
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 
   @override
-  Widget wrappedRoute(context) {
-    return BlocProvider(
-      create: (context) =>
-          EditProfileBloc(profileRepository: context.read<ProfileRepository>()),
-      child: this,
-    );
-  }
+  Widget wrappedRoute(context) => BlocProvider(
+    create: (context) =>
+        EditProfileBloc(profileRepository: context.read<ProfileRepository>()),
+    child: this,
+  );
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  Profile? _currentProfile;
-  late final TextEditingController _usernameController;
-  late final TextEditingController _descriptionController;
+  late final _owner = context.read<AuthBloc>().state.authSession?.key;
+  Profile? _profile;
   final _formKey = GlobalKey<FormState>();
-  File? _selectedImage;
-  OverlayEntry? _overlay;
-  bool _touched = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _usernameController = TextEditingController();
-    _descriptionController = TextEditingController();
-
-    final bloc = context.read<ProfileBloc>();
-    final currentProfileEvent = bloc.currentProfile;
-
-    if (currentProfileEvent is ProfileLoadSuccessEvent) {
-      _usernameController.text = currentProfileEvent.profile.username;
-      _descriptionController.text = currentProfileEvent.profile.role ?? '';
-      _currentProfile = currentProfileEvent.profile;
-    }
-  }
+  final _name = TextEditingController();
+  final _description = TextEditingController();
+  final _descriptionFocus = FocusNode();
+  File? _photo;
+  bool _dirty = false;
+  bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
-    _usernameController.dispose();
-    _descriptionController.dispose();
+    _name.dispose();
+    _description.dispose();
+    _descriptionFocus.dispose();
     super.dispose();
   }
 
-  void _onSubmit() {
-    if (_formKey.currentState!.validate()) {
-      final description = _descriptionController.text.isEmpty
-          ? null
-          : _descriptionController.text;
-
-      context.read<EditProfileBloc>().add(
-        SaveProfileChanges(
-          username: _usernameController.text,
-          description: description,
-          image: _selectedImage,
-        ),
-      );
+  void _changed() {
+    final dirty =
+        _photo != null ||
+        _name.text.trim() != _profile!.username.trim() ||
+        _description.text.trim() != (_profile!.role ?? '').trim();
+    if (dirty != _dirty || _error != null) {
+      setState(() {
+        _dirty = dirty;
+        _error = null;
+      });
     }
   }
 
-  void _maybePop() {
-    if (!_touched) {
-      Navigator.of(context).pop();
-      return;
+  void _save() {
+    if (_saving || !_dirty || !_formKey.currentState!.validate()) return;
+    if (context.read<AuthBloc>().state.authSession?.key != _owner) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
+    final description = _description.text.trim();
+    context.read<EditProfileBloc>().add(
+      SaveProfileChanges(
+        username: _name.text.trim(),
+        description: description.isEmpty ? null : description,
+        image: _photo,
+      ),
+    );
+  }
+
+  void _saved(BuildContext context, EditProfileState state) {
+    if (state is EditProfileLoadFailure) {
+      setState(() {
+        _saving = false;
+        _error = state.errorMessage;
+      });
+    } else if (state is EditProfileLoadSuccess &&
+        ModalRoute.isCurrentOf(context) == true) {
+      _notify(state.successMessage);
+      Navigator.pop(context);
     }
-    _showQuitConfirmation();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _maybePop();
-      },
-      child: BlocConsumer<EditProfileBloc, EditProfileState>(
-        listener: (context, state) {
-          if (_overlay != null) {
-            _overlay?.remove();
-            _overlay = null;
-          }
-
-          if (state is EditProfileLoadFailure) {
-            Toast.showErrorToast(context, state.errorMessage);
-          }
-
-          if (state is ResetPasswordFailure) {
-            Toast.showErrorToast(context, state.errorMessage);
-          }
-
-          if (state is EditProfileLoadInProgress ||
-              state is ResetPasswordInProgress) {
-            _overlay = OverlayEntry(
-              builder: (_) => Positioned.fill(
-                child: Container(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      color: Theme.of(context).colorScheme.secondary,
-                      strokeWidth: 2.5,
-                    ),
-                  ),
-                ),
-              ),
-            );
-            Overlay.of(context).insert(_overlay!);
-          }
-
-          if (state is EditProfileLoadSuccess) {
-            Toast.showSuccessToast(context, state.successMessage);
-            Navigator.of(context).pop();
-          }
-
-          if (state is ResetPasswordSuccess) {
-            Toast.showSuccessToast(
-              context,
-              'Email de réinitialisation envoyé.',
-            );
-            Navigator.of(context).pop();
-          }
-
-          if (state is ResetPasswordNotAvailable) {
-            _showServiceUnavailableDialog();
-          }
-        },
-        builder: (context, state) {
-          final currentProfile = _currentProfile;
-          final isLoading = state is EditProfileLoadInProgress;
-
-          return Hud(
-            // No appBar — the hero section manages navigation
-            body: Builder(
-              builder: (context) {
-                if (currentProfile == null) {
-                  return const SizedBox();
-                }
-
-                return LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: IntrinsicHeight(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // ── Glass hero ────────────────────────────────
-                              _buildHero(context, currentProfile),
-                              const SizedBox(height: 24),
-
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: Form(
-                                  key: _formKey,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      // ── INFORMATIONS section ──────────────
-                                      _sectionLabel(context, 'INFORMATIONS'),
-                                      const SizedBox(height: RideSpacing.small),
-                                      TextFormField(
-                                        controller: _usernameController,
-                                        keyboardType: TextInputType.name,
-                                        autocorrect: true,
-                                        textCapitalization:
-                                            TextCapitalization.sentences,
-                                        autovalidateMode:
-                                            AutovalidateMode.onUserInteraction,
-                                        onChanged: (_) => _markTouched(),
-                                        validator: (value) {
-                                          if (value == null || value.isEmpty) {
-                                            return "Le nom d'utilisateur ne peut pas être vide.";
-                                          }
-                                          if (value.length > 1000) {
-                                            return "Le nom d'utilisateur ne peut pas dépasser 1000 caractères.";
-                                          }
-                                          return null;
-                                        },
-                                        decoration: buildGlassInputDecoration(
-                                          context,
-                                          labelText: "Nom d'utilisateur",
-                                          suffixIcon: Icon(
-                                            Icons.account_circle_rounded,
-                                            size: 18,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary
-                                                .withValues(alpha: 0.35),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: RideSpacing.inset),
-                                      TextFormField(
-                                        controller: _descriptionController,
-                                        autocorrect: true,
-                                        textCapitalization:
-                                            TextCapitalization.sentences,
-                                        autovalidateMode:
-                                            AutovalidateMode.onUserInteraction,
-                                        onChanged: (_) => _markTouched(),
-                                        validator: (value) {
-                                          if (value != null &&
-                                              value.length > 255) {
-                                            return "Votre description ne peut pas dépasser 255 caractères.";
-                                          }
-                                          return null;
-                                        },
-                                        decoration: buildGlassInputDecoration(
-                                          context,
-                                          labelText: "Description (facultatif)",
-                                          suffixIcon: Icon(
-                                            Icons.description_rounded,
-                                            size: 18,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onPrimary
-                                                .withValues(alpha: 0.35),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(
-                                        height: RideSpacing.section,
-                                      ),
-
-                                      // ── SÉCURITÉ section ──────────────────
-                                      _sectionLabel(context, 'SÉCURITÉ'),
-                                      const SizedBox(height: RideSpacing.small),
-                                      _buildPasswordRow(
-                                        context,
-                                        currentProfile.email,
-                                      ),
-                                      if (context
-                                              .read<AuthBloc>()
-                                              .state
-                                              .authSession
-                                              ?.host
-                                          case final String host) ...[
-                                        AccountLink(host: host),
-                                        AccountLink(host: host, delete: true),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // Fills remaining space so save button sits at bottom
-                              const Spacer(),
-
-                              Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  16,
-                                  24,
-                                  16,
-                                  MediaQuery.of(context).padding.bottom + 24,
-                                ),
-                                child: _buildSaveButton(context, isLoading),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
+  void _notify(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // ── Hero ──────────────────────────────────────────────────────────────────
-
-  Widget _buildHero(BuildContext context, Profile currentProfile) {
-    final scheme = Theme.of(context).colorScheme;
-    final topPadding = MediaQuery.of(context).padding.top;
-
-    return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        bottomLeft: Radius.circular(28),
-        bottomRight: Radius.circular(28),
-      ),
-      child: Stack(
-        children: [
-          // Base gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.70),
-                    scheme.primary.withValues(alpha: 0.52),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Teal blob — top-left
-          Positioned(
-            top: -50,
-            left: -35,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
-                child: Container(
-                  width: 190,
-                  height: 190,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.secondary.withValues(alpha: 0.22),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Tertiary blob — bottom-right
-          Positioned(
-            bottom: -35,
-            right: -25,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: Container(
-                  width: 165,
-                  height: 165,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.tertiary.withValues(alpha: 0.16),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Content
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              width: double.infinity,
-              padding: EdgeInsets.fromLTRB(
-                RideSpacing.inset,
-                topPadding + RideSpacing.gap,
-                RideSpacing.inset,
-                RideSpacing.section,
-              ),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: scheme.onPrimary.withValues(alpha: 0.10),
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Nav row — back button only
-                  Row(
-                    children: [
-                      GestureDetector(
-                        onTap: _maybePop,
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: scheme.primaryContainer.withValues(
-                              alpha: 0.55,
-                            ),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: scheme.onPrimary.withValues(alpha: 0.12),
-                              width: 1,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.arrow_back_rounded,
-                            size: 18,
-                            color: scheme.onPrimary.withValues(alpha: 0.80),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: RideSpacing.inset),
-
-                  // Editable avatar
-                  GestureDetector(
-                    onTap: _showImagePickerModal,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(3),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: scheme.secondary.withValues(alpha: 0.55),
-                              width: 2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: scheme.secondary.withValues(alpha: 0.22),
-                                blurRadius: 22,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: ProfilePicture(
-                            user: currentProfile.toMinimalUser(),
-                            file: _selectedImage,
-                            size: 80,
-                          ),
-                        ),
-                        // Camera badge
-                        Positioned(
-                          bottom: 2,
-                          right: 2,
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: scheme.secondary,
-                              border: Border.all(
-                                color: scheme.primary,
-                                width: 2,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.camera_alt_rounded,
-                              size: 13,
-                              color: scheme.primary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  Text(
-                    'Modifier mon profil',
-                    style: TextStyle(
-                      color: scheme.onPrimary,
-                      fontSize: 18,
-                      fontVariations: const [FontVariation.weight(700)],
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    currentProfile.username,
-                    style: TextStyle(
-                      color: scheme.onPrimary.withValues(alpha: 0.45),
-                      fontSize: 13,
-                      fontVariations: const [FontVariation.weight(500)],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Helpers ───────────────────────────────────────────────────────────────
-
-  Widget _sectionLabel(BuildContext context, String label) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Container(
-          width: 3,
-          height: 13,
-          decoration: BoxDecoration(
-            color: scheme.secondary,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: TextStyle(
-            color: scheme.onPrimary.withValues(alpha: 0.45),
-            fontSize: 10,
-            fontVariations: const [FontVariation.weight(700)],
-            letterSpacing: 1.5,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPasswordRow(BuildContext context, String email) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: () => _showUpdatePasswordModal(context, email),
-      child: Container(
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer.withValues(alpha: 0.60),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: scheme.onPrimary.withValues(alpha: 0.10),
-            width: 1,
-          ),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              size: 17,
-              color: scheme.onPrimary.withValues(alpha: 0.55),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Changer le mot de passe',
-                style: TextStyle(
-                  color: scheme.onPrimary.withValues(alpha: 0.80),
-                  fontSize: 14,
-                  fontVariations: const [FontVariation.weight(550)],
-                ),
-              ),
-            ),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 13,
-              color: scheme.onPrimary.withValues(alpha: 0.30),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSaveButton(BuildContext context, bool isLoading) {
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton.icon(
-        onPressed: isLoading ? null : _onSubmit,
-        icon: const Icon(Icons.save_rounded, size: 18),
-        label: Text(isLoading ? 'Enregistrement…' : 'Sauvegarder'),
-      ),
-    );
-  }
-
-  void _markTouched() {
-    if (!_touched) setState(() => _touched = true);
-  }
-
-  // ── Dialogs ───────────────────────────────────────────────────────────────
-
-  void _showQuitConfirmation() async {
+  Future<void> _confirmExit() async {
+    if (_saving || ModalRoute.isCurrentOf(context) != true) return;
+    FocusScope.of(context).unfocus();
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: 'Modifications non sauvegardées',
-      message: 'Voulez-vous quitter sans sauvegarder vos modifications ?',
+      title: 'Quitter sans enregistrer ?',
+      message: 'Les modifications du profil seront perdues.',
       cancelLabel: 'Rester',
       confirmLabel: 'Quitter',
       destructiveConfirm: true,
     );
-
-    if (confirmed == true && mounted) {
-      Navigator.of(context).pop();
-    }
+    if (confirmed == true && mounted) Navigator.pop(context);
   }
 
-  void _showServiceUnavailableDialog() {
-    showGlassConfirmationDialog(
-      context: context,
-      title: 'Service indisponible',
-      message: "La réinitialisation du mot de passe n'est pas disponible, veuillez contacter un administrateur.",
-      showCancel: false,
-      confirmLabel: 'Ok',
+  Future<void> _password() async {
+    FocusScope.of(context).unfocus();
+    final message = await UpdatePasswordModal.show(
+      context,
+      email: _profile!.email,
+      username: _profile!.username,
     );
+    if (mounted && message != null) _notify(message);
   }
 
-  void _showUpdatePasswordModal(BuildContext context, String email) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => BlocProvider.value(
-        value: context.read<EditProfileBloc>(),
-        child: UpdatePasswordModal(email: email),
+  void _choosePhoto() {
+    showPhotoSheet<void>(
+      context,
+      builder: (_) => ProfilePictureImagePickerModal(
+        onImageSelected: (file) {
+          if (!mounted) return;
+          setState(() {
+            _photo = file;
+            _dirty = true;
+            _error = null;
+          });
+        },
       ),
     );
   }
 
-  void _showImagePickerModal() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (_) => ProfilePictureImagePickerModal(
-        onImageSelected: (file) {
-          setState(() {
-            _selectedImage = file;
-            _touched = true;
-          });
-        },
+  @override
+  Widget build(BuildContext context) {
+    const title = 'Modifier mon profil';
+    final session = context.select<AuthBloc, SessionKey?>(
+      (bloc) => bloc.state.authSession?.key,
+    );
+    if (session == null || session != _owner) {
+      return const ProfileFormPage(
+        title: title,
+        child: Text('Ce compte n’est plus actif.'),
+      );
+    }
+
+    // Populate once so refreshing the profile cannot overwrite unsaved edits.
+    if (_profile == null) {
+      final bloc = context.watch<ProfileBloc>();
+      final load = bloc.currentProfile;
+      if (load is! ProfileLoadSuccessEvent || load.session.key != session) {
+        return ProfileFormPage(
+          title: title,
+          child: load is ProfileLoadErrorEvent
+              ? Column(
+                  children: [
+                    const Text('Impossible de charger le profil.'),
+                    TextButton.icon(
+                      onPressed: () => bloc.add(RetryProfileLoads()),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Réessayer'),
+                    ),
+                  ],
+                )
+              : const Center(child: CircularProgressIndicator()),
+        );
+      }
+      _profile = load.profile;
+      _name.text = load.profile.username;
+      _description.text = load.profile.role ?? '';
+    }
+
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: !_dirty && !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmExit();
+      },
+      child: BlocListener<EditProfileBloc, EditProfileState>(
+        listener: _saved,
+        child: ProfileFormPage(
+          title: title,
+          busy: _saving,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ValueListenableBuilder(
+                valueListenable: _name,
+                child: CircleAvatar(
+                  radius: 38,
+                  backgroundColor: theme.colorScheme.secondary,
+                  child: ProfilePicture(
+                    user: _profile!.toMinimalUser(),
+                    file: _photo,
+                    size: 72,
+                  ),
+                ),
+                builder: (_, value, picture) => ProfileFormIdentity(
+                  leading: picture!,
+                  name: value.text.trim().isEmpty
+                      ? _profile!.username
+                      : value.text.trim(),
+                  detail: _profile!.association.name,
+                  onPhoto: _choosePhoto,
+                ),
+              ),
+              if (_photo != null)
+                TextButton.icon(
+                  onPressed: () {
+                    setState(() => _photo = null);
+                    _changed();
+                  },
+                  icon: const Icon(Icons.undo_rounded),
+                  label: const Text('Annuler le changement de photo'),
+                ),
+              const SizedBox(height: RideSpacing.section),
+              Form(
+                key: _formKey,
+                onChanged: _changed,
+                child: Column(
+                  children: [
+                    ProfileField(
+                      label: 'Nom d’utilisateur',
+                      child: TextFormField(
+                        controller: _name,
+                        readOnly: _saving,
+                        keyboardType: TextInputType.name,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        onEditingComplete: _descriptionFocus.requestFocus,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Indiquez un nom d’utilisateur.';
+                          }
+                          if (value.length > 1000) {
+                            return 'Limite de 1 000 caractères.';
+                          }
+                          return null;
+                        },
+                        decoration: ProfileField.decoration(context),
+                      ),
+                    ),
+                    const SizedBox(height: RideSpacing.inset),
+                    ProfileField(
+                      label: 'Description',
+                      detail: ValueListenableBuilder(
+                        valueListenable: _description,
+                        builder: (context, value, _) => Text(
+                          value.text.isEmpty
+                              ? 'Facultatif'
+                              : '${value.text.length} / 255',
+                        ),
+                      ),
+                      child: TextFormField(
+                        controller: _description,
+                        focusNode: _descriptionFocus,
+                        readOnly: _saving,
+                        minLines: 2,
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.done,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (value) => (value?.length ?? 0) > 255
+                            ? 'Limite de 255 caractères.'
+                            : null,
+                        decoration: ProfileField.decoration(
+                          context,
+                          hint: 'Quelques mots sur vous',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: RideSpacing.inset),
+              if (_error != null) ProfileFormError(_error!),
+              FilledButton.icon(
+                onPressed: _dirty && !_saving ? _save : null,
+                icon: _saving
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check_rounded, size: 20),
+                label: Text(_saving ? 'Enregistrement…' : 'Enregistrer'),
+              ),
+              const SizedBox(height: 28),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Compte et sécurité',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: RideSpacing.gap),
+              _AccountActions(host: session.host, onPassword: _password),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountActions extends StatelessWidget {
+  const _AccountActions({required this.host, required this.onPassword});
+  final String host;
+  final VoidCallback onPassword;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final privacy = accountPage(host, delete: false);
+    final delete = accountPage(host, delete: true);
+    Widget action(
+      IconData icon,
+      String label, {
+      Uri? url,
+      bool destructive = false,
+    }) {
+      final ink = destructive ? scheme.error : scheme.secondary;
+      return InkWell(
+        onTap: url == null
+            ? onPassword
+            : () {
+                FocusScope.of(context).unfocus();
+                openAccountPage(context, url);
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: ink),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: destructive ? ink : scheme.onPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                url == null
+                    ? Icons.chevron_right_rounded
+                    : Icons.open_in_new_rounded,
+                size: url == null ? 22 : 18,
+                color: scheme.onPrimaryContainer,
+                semanticLabel: url == null ? null : 'Ouvrir dans le navigateur',
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final divider = Divider(
+      indent: 50,
+      height: 1,
+      color: scheme.outlineVariant.withValues(alpha: .5),
+    );
+    return Material(
+      color: scheme.primaryContainer,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          action(Icons.lock_outline_rounded, 'Changer le mot de passe'),
+          if (privacy != null) ...[
+            divider,
+            action(
+              Icons.privacy_tip_outlined,
+              'Confidentialité et CGU',
+              url: privacy,
+            ),
+          ],
+          if (delete != null) ...[
+            divider,
+            action(
+              Icons.delete_outline_rounded,
+              'Supprimer mon compte',
+              url: delete,
+              destructive: true,
+            ),
+          ],
+        ],
       ),
     );
   }

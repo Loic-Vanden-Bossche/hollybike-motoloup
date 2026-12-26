@@ -4,6 +4,7 @@
 */
 import 'dart:io';
 
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture_container.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
@@ -26,7 +27,9 @@ class ProfilePicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final profilePicture = _buildImage();
+    final profilePicture = _buildImage(
+      (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+    );
 
     if (editMode) {
       return Stack(
@@ -71,15 +74,23 @@ class ProfilePicture extends StatelessWidget {
     );
   }
 
-  Widget _buildImage() {
+  Widget _buildImage(int cacheWidth) {
     if (file != null) {
-      return Image.file(file!);
+      return Image.file(
+        file!,
+        cacheWidth: cacheWidth,
+        frameBuilder: fadeImageFrame,
+      );
     }
 
     if (user.profilePicture == null) {
       return Image.asset("assets/images/placeholder_profile_picture.jpg");
     }
 
-    return Image.network(user.profilePicture!);
+    return Image.network(
+      user.profilePicture!,
+      cacheWidth: cacheWidth,
+      frameBuilder: fadeImageFrame,
+    );
   }
 }

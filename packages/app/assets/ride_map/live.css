@@ -94,6 +94,20 @@ dialog button { width: 100%; min-height: 48px; border-radius: 16px; margin-top: 
 .group .person span { display: block; position: absolute; bottom: 100%; width: max-content; white-space: pre; max-width: 110px; overflow: hidden; text-overflow: ellipsis; background: var(--bg); color: var(--text); font-size: 11px; text-align: center; border-radius: 12px; padding: 6px 10px }
 .me { width: 45px; height: 45px; z-index: 4; background: #58e6c6; color: #0a2230; border: 3px solid #0a2230; box-shadow: 0 0 0 2px #b8fff6, 0 0 0 14px #44e8c425, 0 5px 24px #041018ab }
 .me svg { width: 26px; height: 26px; stroke: none; fill: currentColor }
+#compass { display: flex; padding: 8px 12px; align-items: center; gap: 6px; font-size: 12px; font-weight: 800 }
+#compass svg { width: 17px; height: 17px; stroke: none; fill: var(--warm) }
+.free .me { background: var(--warm); color: var(--bg); border-color: var(--text); box-shadow: 0 0 0 2px var(--bg), 0 0 0 12px #ff98582e }
+.free .me.noCourse { width: 23px; height: 23px; border-color: white; background: #1673e6; box-shadow: 0 0 0 10px #1673e640 }
+.noCourse svg { display: none }
+.free #dash { padding-bottom: 12px }
+.free #eta { font-size: clamp(21px, 6vw, 27px) }
+#freeActions, #climb { display: flex; align-items: center; gap: 10px; margin-top: 8px }
+#freeActions button { width: auto; height: 48px; min-height: 48px; flex: 1; background: var(--line); border: none; border-radius: 18px; font-size: 14px; font-weight: 700 }
+#freeActions #guide { flex: 1.3; flex-direction: row; gap: 6px; background: var(--mint); color: var(--bg); box-shadow: none }
+#freeActions button:disabled { opacity: .58 }
+#freeActions #fuel i { background: none; height: auto; width: auto }
+#climb { justify-content: space-between; color: var(--sub); border-top: 1px solid var(--line); padding-top: 9px; font-size: 13px }
+#climb strong { color: var(--text); font-size: 17px }
 .stopPin { color: var(--warm); border-color: var(--warm); width: 30px; height: 30px }
 .stopPin svg { width: 17px; height: 17px }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
@@ -107,6 +121,7 @@ dialog button { width: 100%; min-height: 48px; border-radius: 16px; margin-top: 
   .stop strong { font-size: 14px }
   .stop i:first-child, .stop img { width: 31px; height: 31px }
   .readings { gap: 4px }
+  #freeActions button { font-size: 12px }
 }
 @media (orientation: landscape) and (max-height: 570px) {
   #ride { --gap: 9px; --dial: clamp(82px,26vh,122px) }

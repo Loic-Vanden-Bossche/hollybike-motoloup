@@ -46,6 +46,21 @@ class SoloRide {
   Recording? get journal => _log;
   SoloPlan? get plan => _plan;
   List<Point> get path => _path;
+
+  /// Only the current section can lead up to the bike on the Ride map.
+  /// Journal accuracy is stored in decimetres. Reject the same outliers as
+  /// the live GPS indicator without changing the saved ride.
+  List<Point> get recentTrail {
+    final samples = _log?.fixes;
+    if (samples == null) return const [];
+    final start = math.max(breaks.lastOrNull ?? 0, _path.length - 256);
+    var i = _path.length;
+    while (i > start && samples[i - 1][4] <= 650) {
+      i--;
+    }
+    return _path.sublist(i);
+  }
+
   int get count => _log?.fixes.length ?? _path.length;
   int? get lastFix => _log?.fixes.lastOrNull?.first;
   double? get speed {

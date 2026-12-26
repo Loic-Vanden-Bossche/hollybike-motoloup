@@ -4,6 +4,7 @@
 */
 import 'dart:io';
 
+import 'package:hollybike/event/bloc/photo_upload.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../types/event_form_data.dart';
@@ -70,7 +71,7 @@ class EventStarted extends EventDetailsEvent {
   EventStarted();
 }
 
-class UploadEventImage extends EventDetailsEvent {
+class UploadEventImage extends EventDetailsEvent with PhotoUpload {
   final File imageFile;
 
   UploadEventImage({required this.imageFile});

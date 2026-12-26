@@ -4,9 +4,11 @@
 */
 import 'package:dio/dio.dart';
 import 'package:hollybike/user_journey/debrief/ride_summary.dart';
+import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
 import 'package:hollybike/shared/http/downloader.dart';
+import 'package:hollybike/user_journey/type/journey_order.dart';
 import 'package:hollybike/user_journey/type/user_journey.dart';
 
 class UserJourneyApi {
@@ -18,17 +20,25 @@ class UserJourneyApi {
   Future<PaginatedList<UserJourney>> getUserJourneys(
     int page,
     int userJourneysPerPage,
-    int userId,
-  ) async {
+    int userId, {
+    String query = '',
+    JourneyOrder order = JourneyOrder.newest,
+  }) async {
+    final session = (await client.authPersistence?.currentSession)?.key;
     final response = await client.dio.get(
       '/user-journeys/user/$userId',
+      options: Options(extra: {AuthInterceptor.sessionKey: ?session}),
       queryParameters: {
         'page': page,
         'per_page': userJourneysPerPage,
-        'sort': 'created_at.desc',
+        'sort': order.sort,
+        if (query.trim().isNotEmpty) 'query': query.trim(),
       },
     );
 
+    if (session != (await client.authPersistence?.currentSession)?.key) {
+      throw StateError('Session modifiée');
+    }
     return PaginatedList.fromJson(response.data, UserJourney.fromJson);
   }
 

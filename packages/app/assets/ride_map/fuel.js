@@ -9,6 +9,7 @@ const call = async (command, data) => {
 let tour = [],
   here,
   progress = 0,
+  located = false,
   live = false,
   offTrack = false,
   along = false,
@@ -26,6 +27,7 @@ let snapshot,
   offline = false,
   fetching = false,
   lastSearch,
+  searchProgress = 0,
   version = 0,
   calculating = false,
   attempt = 0;
@@ -210,7 +212,7 @@ function details() {
       ? 'Distance sur le tracé puis par la route jusqu’à la pompe.'
       : 'Distance sur le tracé jusqu’au point le plus proche de la station.'
     : 'Estimation routière depuis ' +
-      (live ? 'votre position.' : lastFixTime ? 'la dernière position.' : 'le départ.');
+      (live ? 'votre position.' : lastFixTime || progress > 0 ? 'la dernière position.' : 'le départ.');
   if (!s.route && !along) $('method').textContent = 'Distance à vol d’oiseau. Temps de route indisponible.';
   const cost = FuelAssistant.cost(s, prefs);
   const state = planning.range();
@@ -272,21 +274,17 @@ function summary() {
     $('summary').textContent = 'Position indisponible';
     return;
   }
-  const source = live ? '' : lastFixTime ? 'Dernier GPS · ' : 'Départ · ';
+  const source = live ? '' : lastFixTime ? 'Dernier GPS · ' : progress > 0 ? 'Trajet · ' : 'Départ · ';
   const count = results.length + ' station' + (results.length > 1 ? 's' : '');
   const stale = snapshot && Date.now() - snapshot.fetchedAt > 3600000;
-  $('summary').textContent =
-    source +
-    count +
-    (offline
-      ? ' · Hors ligne'
-      : stale
-        ? ' · Données anciennes'
-        : along
-          ? ' · Détour hors arrêt'
-          : offTrack
-            ? ' · Hors trajet'
-            : ' · Rayon de 10 km');
+  let detail = along ? 'Détour hors arrêt' : 'Rayon de 10 km';
+  if (offline) detail = 'Hors ligne';
+  else if (stale) detail = 'Données anciennes';
+  else if (offTrack) detail = 'Hors trajet';
+  else if (along && !results.length && snapshot) {
+    detail = 'Arrivée à ' + km(tour.at(-1)[2] - progress);
+  }
+  $('summary').textContent = source + count + ' · ' + detail;
   if (offline || !live) {
     const retry = element('button', '', offline ? 'Actualiser' : 'GPS');
     retry.onclick = () => (offline ? refresh() : call('locate'));
@@ -318,6 +316,7 @@ function draw(reset) {
     );
   }
   if (!results.length) {
+    const finished = along && FuelPlan.nearFinish(tour, progress);
     const msg = !here
       ? 'Activez le GPS pour trouver une station.'
       : !snapshot
@@ -326,26 +325,35 @@ function draw(reset) {
           : 'Prix indisponibles pour le moment.'
         : along && offTrack
           ? 'Rejoignez le tracé pour calculer les détours.'
-          : 'Aucune station compatible dans cette zone.';
+          : finished
+            ? 'À moins de 100 m de l’arrivée, cherchez une station à proximité.'
+            : along
+              ? 'Aucune station compatible à moins de 3 km du trajet restant.'
+              : 'Aucune station compatible dans cette zone.';
     if (here && fetching && !snapshot) {
       summary();
       return;
     }
-    const outside = along && offTrack;
+    const nearby = along && snapshot && (offTrack || finished);
     const retry = element(
       'button',
       'retry',
       !here
         ? 'Utiliser ma position'
-        : outside
-          ? 'Chercher à proximité'
+        : nearby
+          ? 'Voir les stations à proximité'
           : snapshot
             ? 'Ajuster les filtres'
             : 'Réessayer',
     );
     retry.onclick = () =>
-      !here ? call('locate') : outside ? setMode(false) : snapshot ? $('settings').click() : refresh();
+      !here ? call('locate') : nearby ? setMode(false) : snapshot ? $('settings').click() : refresh();
     $('items').append(element('p', '', msg), retry);
+    if (along && snapshot && !nearby) {
+      const local = element('button', 'retry', 'Chercher à proximité');
+      local.onclick = () => setMode(false);
+      $('items').append(local);
+    }
   }
   summary();
   if (reset) {
@@ -442,11 +450,15 @@ async function scheduleRoutes(id) {
   }
 }
 
+// A correction can restore most of a loop while the GPS moves only a few
+// metres. Refresh the missing route corridor in that case as well.
+function needsCatalog() {
+  return !lastSearch || FuelPlan.distance(here, lastSearch) > 5000 || searchProgress - progress > 5000;
+}
 async function refresh() {
   if (fetching || !here || document.hidden || focused) return;
   attempt = Date.now();
   fetching = true;
-  const start = here;
   if (!snapshot) {
     snapshot = await call('cached');
     offline = !!snapshot;
@@ -455,17 +467,19 @@ async function refresh() {
       render();
     }
   }
-  const next = await call('stations', FuelPlan.area(tour, here, progress));
+  const start = here, from = progress;
+  const next = await call('stations', FuelPlan.area(tour, start, from));
   fetching = false;
   offline = !next;
   if (next) {
     snapshot = next;
     lastSearch = start;
+    searchProgress = from;
   }
   if (snapshot) $('feed').textContent = 'DGCCRF · ' + date(snapshot.fetchedAt);
   if (!focused) render(!moved);
   else delayedRefresh = true;
-  if (next && FuelPlan.distance(start, here) > 5000) refresh();
+  if (next && needsCatalog()) refresh();
 }
 let lastFixTime = 0,
   lastCalculation,
@@ -485,18 +499,26 @@ function fuelPosition(point) {
   live = true;
   here = point;
   if (tour.length > 1) {
-    const hit = FuelPlan.project(tour, here, 0, first ? null : progress);
+    // Signal recovery does not erase the last known pass through a crossing.
+    const hit = FuelPlan.locate(tour, here, located ? progress : null);
     offTrack = hit.d > 800;
-    if (!offTrack) progress = hit.meters;
+    if (!offTrack) {
+      progress = hit.meters;
+      located = true;
+    }
   }
   movePosition();
   // Keep distance-to-stop live without querying the provider on every fix.
   const passed = along && results.some((s) => s.at < progress ||
     (s.entry < progress && s.entry > lastProgress && planning.recommended(s)));
+  const finishChanged = along &&
+    FuelPlan.nearFinish(tour, progress) !== FuelPlan.nearFinish(tour, lastProgress);
   if (
     first ||
     !lastCalculation ||
     wasOffTrack !== offTrack ||
+    (along && Math.abs(progress - lastProgress) > 500) ||
+    finishChanged ||
     passed ||
     FuelPlan.distance(here, lastCalculation) > 500
   ) {
@@ -511,12 +533,9 @@ function fuelPosition(point) {
       updateRow(s);
     }
     planning.update();
+    if (!results.length) summary();
   }
-  if (
-    (!lastSearch || FuelPlan.distance(here, lastSearch) > 5000) &&
-    (!offline || Date.now() - attempt > 60000)
-  )
-    refresh();
+  if (needsCatalog() && (!offline || Date.now() - attempt > 60000)) refresh();
 }
 
 function movePosition() {
@@ -699,7 +718,10 @@ function bind() {
 function openFuel(track, options) {
   tour = track.points;
   along = !!options.along && tour.length > 1;
-  here = tour[0]?.slice(0, 2);
+  located = tour.length > 1 && Number.isFinite(options.progress) &&
+    options.progress >= 0 && options.progress <= tour.at(-1)[2];
+  progress = located ? options.progress : 0;
+  here = located ? FuelPlan.at(tour, progress) : tour[0]?.slice(0, 2);
   Object.assign(prefs, options.preferences);
   lowMotion = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('app').classList.toggle('day', options.day);

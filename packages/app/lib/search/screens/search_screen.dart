@@ -5,6 +5,7 @@
 import 'package:hollybike/association/club_studio.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
@@ -215,48 +216,51 @@ class _SearchScreenState extends State<SearchScreen> {
                       child: SizedBox(height: RideSpacing.gap),
                     ),
                   if (ready && state.events.isNotEmpty)
-                    SliverMainAxisGroup(
-                      slivers: [
-                        SliverPersistentHeader(
-                          pinned: true,
-                          delegate: GlassSectionHeaderDelegate(
-                            title: 'Sorties du club',
-                            badgeText: '${state.events.length}',
-                            colorScheme: Theme.of(context).colorScheme,
-                            height: _kSectionHeaderHeight,
-                            baseHorizontalMargin: 16,
+                    ContentReveal.sliver(
+                      key: const ValueKey('events'),
+                      child: SliverMainAxisGroup(
+                        slivers: [
+                          SliverPersistentHeader(
+                            pinned: true,
+                            delegate: GlassSectionHeaderDelegate(
+                              title: 'Sorties du club',
+                              badgeText: '${state.events.length}',
+                              colorScheme: Theme.of(context).colorScheme,
+                              height: _kSectionHeaderHeight,
+                              baseHorizontalMargin: 16,
+                            ),
                           ),
-                        ),
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _horizontalInset,
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: _horizontalInset,
+                            ),
+                            sliver: SliverList.list(
+                              children:
+                                  state.events
+                                      .map<Widget>(
+                                        (event) => EventPreviewCard(
+                                          event: event,
+                                          onTap: (uniqueKey) {
+                                            _navigateToEventDetails(
+                                              context,
+                                              event,
+                                              uniqueKey,
+                                            );
+                                          },
+                                        ),
+                                      )
+                                      .toList() +
+                                  (state.status == SearchStatus.loadingEvents
+                                      ? [
+                                          const PlaceholderEventPreviewCard(),
+                                          const PlaceholderEventPreviewCard(),
+                                          const PlaceholderEventPreviewCard(),
+                                        ]
+                                      : []),
+                            ),
                           ),
-                          sliver: SliverList.list(
-                            children:
-                                state.events
-                                    .map<Widget>(
-                                      (event) => EventPreviewCard(
-                                        event: event,
-                                        onTap: (uniqueKey) {
-                                          _navigateToEventDetails(
-                                            context,
-                                            event,
-                                            uniqueKey,
-                                          );
-                                        },
-                                      ),
-                                    )
-                                    .toList() +
-                                (state.status == SearchStatus.loadingEvents
-                                    ? [
-                                        const PlaceholderEventPreviewCard(),
-                                        const PlaceholderEventPreviewCard(),
-                                        const PlaceholderEventPreviewCard(),
-                                      ]
-                                    : []),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   SliverToBoxAdapter(
                     child: SizedBox(
@@ -333,56 +337,59 @@ class _SearchScreenState extends State<SearchScreen> {
     if (profiles.isEmpty) return <Widget>[];
 
     return <Widget>[
-      SliverMainAxisGroup(
-        slivers: [
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: GlassSectionHeaderDelegate(
-              title: 'Profils',
-              badgeText: '${profiles.length}',
-              colorScheme: Theme.of(context).colorScheme,
-              height: _kSectionHeaderHeight,
-              baseHorizontalMargin: 16,
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 96 + MediaQuery.textScalerOf(context).scale(36),
-              child: ListView(
-                controller: _horizontalScrollController,
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                children:
-                    <Widget>[
-                      const SizedBox.square(dimension: _horizontalInset),
-                    ] +
-                    addSeparators(
-                      profiles
-                              .map<Widget>(
-                                (profile) =>
-                                    SearchProfileCard(profile: profile),
-                              )
-                              .toList() +
-                          (state.status == SearchStatus.loadingProfiles
-                              ? [
-                                  const PlaceholderSearchProfileCard(),
-                                  const PlaceholderSearchProfileCard(),
-                                  const PlaceholderSearchProfileCard(),
-                                ]
-                              : []),
-                      const SizedBox.square(dimension: 8),
-                    ) +
-                    <Widget>[
-                      const SizedBox.square(dimension: _horizontalInset),
-                    ],
+      ContentReveal.sliver(
+        key: const ValueKey('profiles'),
+        child: SliverMainAxisGroup(
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: GlassSectionHeaderDelegate(
+                title: 'Profils',
+                badgeText: '${profiles.length}',
+                colorScheme: Theme.of(context).colorScheme,
+                height: _kSectionHeaderHeight,
+                baseHorizontalMargin: 16,
               ),
             ),
-          ),
-        ],
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 96 + MediaQuery.textScalerOf(context).scale(36),
+                child: ListView(
+                  controller: _horizontalScrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  children:
+                      <Widget>[
+                        const SizedBox.square(dimension: _horizontalInset),
+                      ] +
+                      addSeparators(
+                        profiles
+                                .map<Widget>(
+                                  (profile) =>
+                                      SearchProfileCard(profile: profile),
+                                )
+                                .toList() +
+                            (state.status == SearchStatus.loadingProfiles
+                                ? [
+                                    const PlaceholderSearchProfileCard(),
+                                    const PlaceholderSearchProfileCard(),
+                                    const PlaceholderSearchProfileCard(),
+                                  ]
+                                : []),
+                        const SizedBox.square(dimension: 8),
+                      ) +
+                      <Widget>[
+                        const SizedBox.square(dimension: _horizontalInset),
+                      ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ];
   }

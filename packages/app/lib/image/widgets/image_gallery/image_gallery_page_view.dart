@@ -63,11 +63,6 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
   }
 
   @override
-  void initState() {
-    super.initState();
-  }
-
-  @override
   void dispose() {
     controller.dispose();
     super.dispose();
@@ -84,10 +79,16 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
       );
     }
 
+    final size = MediaQuery.sizeOf(context);
+    final sideBySide = size.width >= 600 && size.width > size.height * 1.15;
     return BlocListener<EventImageDetailsBloc, EventImageDetailsState>(
       listener: (context, state) {
         if (state is DeleteImageSuccess) {
-          _onImageDeleted();
+          if (state.imageId == currentImage.id) {
+            _onImageDeleted();
+          } else {
+            widget.onImageDeleted();
+          }
         }
       },
       child: Stack(
@@ -102,6 +103,7 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
             onPointerCancel: _onPointerCancel,
             child: ContentShrinkBottomModal(
               modalOpened: modalOpened,
+              sideBySide: sideBySide,
               backgroundColor: Colors.transparent,
               appBarOpacity: _currentControlsOpacity,
               positionLabel: '${currentPage + 1} / ${widget.images.length}',
@@ -112,7 +114,9 @@ class _ImageGalleryPageViewState extends State<ImageGalleryPageView> {
               },
               enableDrag: !isZoomed && !_blockModalDrag,
               modalContent: ImageGalleryBottomModal(
-                image: widget.images[currentPage],
+                image: currentImage,
+                visible: modalOpened,
+                sideBySide: sideBySide,
                 onImageDeleted: () {
                   setState(() {
                     modalOpened = false;

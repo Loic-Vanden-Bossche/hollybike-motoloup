@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:hollybike/image/services/photo_upload_options.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/type/event_image_details.dart';
 import 'package:hollybike/shared/http/downloader.dart';
@@ -83,7 +84,8 @@ class ImageApi {
       final bytes = await uploadJpeg(image, shareLocation: shareLocation);
       imageParts.add(MultipartFile.fromBytes(
         bytes,
-        filename: image.path.split('/').last,
+        // The original filename may itself contain a location or date.
+        filename: 'photo_${imageParts.length + 1}.jpg',
         contentType: MediaType.parse('image/jpeg'),
       ));
     }
@@ -91,6 +93,7 @@ class ImageApi {
     final response = await client.dio.post(
       '/events/$eventId/images',
       data: FormData.fromMap({'images': imageParts}),
+      options: photoUploadOptions(),
     );
 
     if (response.statusCode != 201) {

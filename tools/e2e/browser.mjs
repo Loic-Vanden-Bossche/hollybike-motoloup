@@ -8,7 +8,7 @@ export async function browserScenario(origin, dir, account) {
   const session = '-s=hb' + process.pid
   const cli = async (...args) => {
     const command = process.platform === 'win32' ? ['cmd.exe', '/c', 'npx.cmd'] : ['npx']
-    const proc = Bun.spawn([...command, '--yes', '--package', '@playwright/cli@0.1.26',
+    const proc = Bun.spawn([...command, '--yes', '--package', '@playwright/cli@0.1.27',
       'playwright-cli', session, ...args], {cwd: dir, stdout: 'pipe', stderr: 'inherit'})
     const output = await new Response(proc.stdout).text()
     if (await proc.exited || output.includes('### Error')) throw Error('Playwright failed at ' + args[0])

@@ -345,10 +345,12 @@ class GuideDetails extends StatelessWidget {
                     'Arrivée',
                     session.arrived
                         ? 'Destination atteinte'
-                        : session.off
-                        ? 'Hors du tracé'
                         : here == null || session.checkingDirection
                         ? 'Position en attente'
+                        : session.approachingStart
+                        ? 'En attente du départ'
+                        : session.off
+                        ? 'Hors du tracé'
                         : guideDistance(session.remaining),
                   ),
                 ]),

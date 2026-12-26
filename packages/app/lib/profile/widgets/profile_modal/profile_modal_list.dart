@@ -2,382 +2,250 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:hollybike/theme/spacing.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/widgets/event_loading_profile_picture.dart';
-import 'package:hollybike/profile/types/profile.dart';
-import 'package:hollybike/shared/widgets/async_renderer.dart';
-import 'package:provider/provider.dart';
+import 'package:hollybike/theme/widgets/brand.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../auth/services/auth_persistence.dart';
 import '../../services/profile_repository.dart';
+import '../../types/profile.dart';
 
-class ProfileModalList extends StatelessWidget {
-  const ProfileModalList({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 320),
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              scheme.onPrimary.withValues(alpha: 0.09),
-              scheme.primary.withValues(alpha: 0.12),
-            ],
-          ),
-          border: Border.all(
-            color: scheme.onPrimary.withValues(alpha: 0.14),
-            width: 1,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(RideSpacing.gap),
-          child: BlocBuilder<AuthBloc, AuthState>(
-            builder: (context, state) {
-              return AsyncRenderer(
-                future:
-                    Provider.of<AuthPersistence>(
-                      context,
-                      listen: false,
-                    ).sessions,
-                placeholder: _buildLoadingList(context),
-                builder: (sessions) => _buildSessionsList(context, sessions),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSessionsList(BuildContext context, List<AuthSession> sessions) {
-    if (sessions.isEmpty) {
-      return Center(
-        heightFactor: 1,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: RideSpacing.inset, vertical: RideSpacing.inset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.person_add_alt_1_rounded,
-                size: 28,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onPrimary.withValues(alpha: 0.6),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Aucune session secondaire enregistrée',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onPrimary.withValues(alpha: 0.85),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Ajoutez un autre compte pour basculer rapidement entre vos profils.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onPrimaryContainer,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final listHeight = (sessions.length * 76.0).clamp(76.0, 240.0);
-    final canScroll = sessions.length > 3;
-
-    return SizedBox(
-      height: listHeight + 30,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-            child: Text(
-              '${sessions.length} session${sessions.length > 1 ? 's' : ''}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onPrimary.withValues(alpha: 0.7),
-                fontVariations: const [FontVariation.weight(650)],
-                letterSpacing: 0.2,
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: sessions.length,
-              physics:
-                  canScroll
-                      ? const BouncingScrollPhysics()
-                      : const NeverScrollableScrollPhysics(),
-              separatorBuilder:
-                  (BuildContext context, int index) =>
-                      const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final session = sessions[index];
-                final isCurrentSession = index == 0;
-
-                return AsyncRenderer(
-                  future: RepositoryProvider.of<ProfileRepository>(
-                    context,
-                  ).getProfile(session),
-                  builder:
-                      (profile) => _SessionTile(
-                        session: session,
-                        profile: profile,
-                        isCurrentSession: isCurrentSession,
-                        onTap:
-                            isCurrentSession
-                                ? null
-                                : () =>
-                                    _handleCardTap(context, session, profile),
-                      ),
-                  placeholder: _SessionTileLoading(
-                    isCurrentSession: isCurrentSession,
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoadingList(BuildContext context) {
-    return SizedBox(
-      height: 210,
-      child: ListView.separated(
-        itemCount: 3,
-        physics: const NeverScrollableScrollPhysics(),
-        separatorBuilder:
-            (BuildContext context, int index) => const SizedBox(height: 8),
-        itemBuilder:
-            (context, index) =>
-                _SessionTileLoading(isCurrentSession: index == 0),
-      ),
-    );
-  }
-
-  void _handleCardTap(BuildContext context, AuthSession session, Profile _) {
-    context.read<AuthBloc>().add(
-      AuthChangeCurrentSession(newCurrentSession: session),
-    );
-  }
-}
-
-class _SessionTile extends StatelessWidget {
-  final AuthSession session;
-  final Profile profile;
-  final bool isCurrentSession;
-  final VoidCallback? onTap;
-
-  const _SessionTile({
-    required this.session,
-    required this.profile,
-    required this.isCurrentSession,
-    required this.onTap,
+class ProfileModalList extends StatefulWidget {
+  const ProfileModalList({
+    super.key,
+    required this.current,
+    required this.pending,
+    required this.onSwitch,
   });
 
+  final AuthSession? current;
+  final SessionKey? pending;
+  final ValueChanged<AuthSession> onSwitch;
+
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+  State<ProfileModalList> createState() => _ProfileModalListState();
+}
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Ink(
-          padding: const EdgeInsets.all(RideSpacing.gap),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            color:
-                isCurrentSession
-                    ? scheme.secondary.withValues(alpha: 0.14)
-                    : scheme.onPrimary.withValues(alpha: 0.05),
-            border: Border.all(
-              color:
-                  isCurrentSession
-                      ? scheme.secondary.withValues(alpha: 0.35)
-                      : scheme.onPrimary.withValues(alpha: 0.12),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              UserProfilePicture(
-                radius: 21,
-                url: profile.profilePicture,
-                profilePictureKey: profile.profilePictureKey,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      profile.username,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: scheme.onPrimary,
-                        fontVariations: const [FontVariation.weight(750)],
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      profile.email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onPrimary.withValues(alpha: 0.72),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _formatHost(session.host),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.secondary.withValues(alpha: 0.92),
-                        fontVariations: const [FontVariation.weight(650)],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              _buildTrailing(context),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+class _ProfileModalListState extends State<ProfileModalList> {
+  late Future<List<AuthSession>> _sessions = context
+      .read<AuthPersistence>()
+      .sessions;
+  final _profiles = <SessionKey, Future<Profile>>{};
 
-  Widget _buildTrailing(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _sessions,
+    builder: (context, snapshot) => ContentReveal(
+      ready: snapshot.connectionState == ConnectionState.done,
+      resize: true,
+      child: _accounts(snapshot),
+    ),
+  );
 
-    if (isCurrentSession) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          color: scheme.secondary.withValues(alpha: 0.2),
-          border: Border.all(
-            color: scheme.secondary.withValues(alpha: 0.4),
-            width: 1,
-          ),
-        ),
-        child: Text(
-          'Actif',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: scheme.secondary,
-            fontVariations: const [FontVariation.weight(750)],
-          ),
-        ),
+  Widget _accounts(AsyncSnapshot<List<AuthSession>> snapshot) {
+    if (snapshot.hasError) {
+      return TextButton.icon(
+        onPressed: () => setState(() {
+          _sessions = context.read<AuthPersistence>().sessions;
+        }),
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Recharger les comptes'),
       );
     }
-
-    return Icon(
-      Icons.arrow_forward_ios_rounded,
-      size: 14,
-      color: scheme.onPrimary.withValues(alpha: 0.52),
+    final others = {
+      for (final session in snapshot.data ?? const <AuthSession>[])
+        if (session.key != widget.current?.key) session.key: session,
+    };
+    if (others.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Changer de compte',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 4),
+        for (final session in others.values)
+          FutureBuilder(
+            key: ValueKey(session.key),
+            future: _profiles.putIfAbsent(
+              session.key,
+              () => Future.sync(
+                () => context.read<ProfileRepository>().getProfile(session),
+              ),
+            ),
+            builder: (context, snapshot) => ProfileAccountTile(
+              session: session,
+              profile: snapshot.data,
+              showHost: session.host != widget.current?.host,
+              switching: session.key == widget.pending,
+              onTap: widget.pending == null
+                  ? () => widget.onSwitch(session)
+                  : null,
+            ),
+          ),
+        const SizedBox(height: 8),
+      ],
     );
-  }
-
-  String _formatHost(String rawHost) {
-    final parsed = Uri.tryParse(rawHost);
-    final host = parsed?.host;
-    if (host != null && host.isNotEmpty) return host;
-    return rawHost;
   }
 }
 
-class _SessionTileLoading extends StatelessWidget {
-  final bool isCurrentSession;
+class ProfileAccountTile extends StatelessWidget {
+  const ProfileAccountTile({
+    super.key,
+    required this.session,
+    required this.profile,
+    required this.onTap,
+    this.current = false,
+    this.switching = false,
+    this.showHost = false,
+  });
 
-  const _SessionTileLoading({required this.isCurrentSession});
+  final AuthSession session;
+  final Profile? profile;
+  final VoidCallback? onTap;
+  final bool current;
+  final bool switching;
+  final bool showHost;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.all(RideSpacing.gap),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        color:
-            isCurrentSession
-                ? scheme.secondary.withValues(alpha: 0.10)
-                : scheme.onPrimary.withValues(alpha: 0.04),
-        border: Border.all(
-          color:
-              isCurrentSession
-                  ? scheme.secondary.withValues(alpha: 0.25)
-                  : scheme.onPrimary.withValues(alpha: 0.1),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 21,
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.12),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final host = Uri.tryParse(session.host)?.host ?? '';
+    final email = profile?.email ?? session.email;
+    final name =
+        profile?.username ?? (current ? 'Mon compte' : 'Compte enregistré');
+    final details = [
+      if (email.isNotEmpty) email,
+      if ((profile == null || showHost) && host.isNotEmpty) host,
+    ];
+    final action = current ? 'Modifier le profil' : 'Changer de compte';
+    final lines = [
+      for (final detail in details)
+        Text(
+          detail,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onPrimaryContainer,
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _line(context, width: 120),
-                const SizedBox(height: 7),
-                _line(context, width: 170, alpha: 0.24),
-              ],
+        ),
+    ];
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Stack(
+        children: [
+          if (current) const Positioned.fill(child: RideBackdrop()),
+          Material(
+            color: Colors.transparent,
+            child: Semantics(
+              button: onTap != null,
+              hint: onTap == null ? null : action,
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: current
+                      ? const EdgeInsets.all(14)
+                      : const EdgeInsets.symmetric(vertical: 10),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final stacked =
+                          constraints.maxWidth <
+                          286 * MediaQuery.textScalerOf(context).scale(12) / 12;
+                      final row = _identity(theme, name, stacked ? [] : lines);
+                      if (!stacked || lines.isEmpty) return row;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [row, const SizedBox(height: 6), ...lines],
+                      );
+                    },
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 8),
-          _line(context, width: 44, height: 12, alpha: 0.22),
         ],
       ),
     );
   }
 
-  Widget _line(
-    BuildContext context, {
-    required double width,
-    double height = 13,
-    double alpha = 0.3,
-  }) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        color: Theme.of(context).colorScheme.onPrimary.withValues(alpha: alpha),
-      ),
+  Widget _identity(ThemeData theme, String name, List<Widget> details) {
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        _avatar(scheme),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: current
+                    ? theme.textTheme.titleMedium
+                    : theme.textTheme.titleSmall,
+              ),
+              if (profile case final user?)
+                Text(
+                  current
+                      ? '${user.association.name} · ${user.role ?? 'Membre'}'
+                      : user.association.name,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: scheme.secondary,
+                  ),
+                ),
+              ...details,
+            ],
+          ),
+        ),
+        if (!current || profile != null) ...[
+          const SizedBox(width: 8),
+          Icon(
+            switching
+                ? Icons.hourglass_top_rounded
+                : current
+                ? Icons.edit_outlined
+                : Icons.swap_horiz_rounded,
+            size: current ? 20 : 24,
+            color: scheme.secondary,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _avatar(ColorScheme scheme) {
+    final avatar = UserProfilePicture(
+      radius: current ? 26 : 20,
+      url: profile?.profilePicture,
+      profilePictureKey: profile?.profilePictureKey,
+    );
+    if (!current) return avatar;
+    return Stack(
+      children: [
+        CircleAvatar(
+          backgroundColor: scheme.secondary,
+          radius: 28,
+          child: avatar,
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: CircleAvatar(
+            radius: 10,
+            backgroundColor: scheme.secondary,
+            child: Icon(
+              Icons.check_rounded,
+              size: 16,
+              color: scheme.onSecondary,
+              semanticLabel: 'Compte actif',
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

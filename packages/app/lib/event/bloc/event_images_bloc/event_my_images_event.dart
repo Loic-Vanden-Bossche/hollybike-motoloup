@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:hollybike/event/bloc/photo_upload.dart';
 
 @immutable
 abstract class EventMyImagesEvent {}
@@ -17,7 +18,7 @@ class RefreshMyEventImages extends EventMyImagesEvent {
   RefreshMyEventImages();
 }
 
-class UploadEventImages extends EventMyImagesEvent {
+class UploadEventImages extends EventMyImagesEvent with PhotoUpload {
   final List<File> images;
 
   final bool shareLocation;

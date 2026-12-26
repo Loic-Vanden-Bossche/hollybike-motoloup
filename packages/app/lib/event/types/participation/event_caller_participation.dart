@@ -16,7 +16,7 @@ part 'event_caller_participation.g.dart';
 sealed class EventCallerParticipation with _$EventCallerParticipation {
   const factory EventCallerParticipation({
     required int userId,
-    required bool isImagesPublic,
+    @Default(true) bool isImagesPublic,
     required EventRole role,
     required DateTime joinedDateTime,
     required UserJourney? journey,

@@ -9,17 +9,17 @@ const frame = {
   progress: 0, range: 300, link: false, pins: [],
 };
 
-function map() {
+function map(pixelsPerDegree = 10000) {
   const events = {}, sources = {}, messages = [], moves = [], paints = [], labels = [];
   const footer = {offsetHeight: 20, style: {}}, circles = [], icons = [];
-  let arrow = false;
+  let arrow = false, tip;
   const drawing = {
     setTransform() {}, beginPath() {}, fill() {}, fillRect() {}, save() {}, restore() {},
-    arc(x, y, radius) { circles.push({x, y, radius}); },
+    arc(x, y, radius) { circles.push({x, y, radius, color: this.fillStyle}); },
     clearRect() { arrow = false; labels.length = circles.length = icons.length = 0; },
     translate(x, y) { this.anchor = {x, y}; },
     stroke(path) { if (path) icons.push({...this.anchor, path: path.data}); },
-    moveTo() {}, lineTo() {}, closePath() { arrow = true; },
+    moveTo(x, y) { tip = {x, y}; }, lineTo() {}, closePath() { arrow = true; },
     measureText(text) { return {width: text.length * 7}; },
     fillText(text) { labels.push(text); },
   };
@@ -41,8 +41,8 @@ function map() {
       const {top, left, bottom, right} = moves.at(-1).padding;
       const {lng, lat} = this.getCenter();
       return {
-        x: (canvas.clientWidth + left - right) / 2 + (x - lng) * 10000,
-        y: (canvas.clientHeight + top - bottom) / 2 - (y - lat) * 10000,
+        x: (canvas.clientWidth + left - right) / 2 + (x - lng) * pixelsPerDegree,
+        y: (canvas.clientHeight + top - bottom) / 2 - (y - lat) * pixelsPerDegree,
       };
     }
   }
@@ -60,7 +60,7 @@ function map() {
   const update = changes => context.guideUpdate({...frame, ...changes});
   assert.equal(update({route, resume: []}), true);
   return {events, sources, messages, moves, paints, labels, update, canvas, footer,
-    circles, icons, arrow: () => arrow, edge: context.guideEdge};
+    circles, icons, arrow: () => arrow, tip: () => arrow && tip, edge: context.guideEdge};
 }
 
 test('Guidance waits for a real street tile and keeps fixes arriving before the style', () => {
@@ -113,6 +113,118 @@ test('Camera eases fresh fixes only and stale GPS removes the arrow', () => {
   update({valid: false});
   assert.equal(arrow(), false);
   assert.equal(moves.at(-1).duration, 0);
+});
+
+test('A snapped start has its arrow on the route and leaves the turn visible', () => {
+  const {events, moves, update, canvas, circles, icons, tip} = map(100000);
+  canvas.clientHeight = 840;
+  const center = [3.04, 50.72], turn = [3.04, 50.72153];
+  const points = [center, turn, [3.039, 50.72153]];
+  update({aligned: true, center, route: points, resume: [], heading: 0,
+    turn, direction: 'left', insets: [24, 210, 0, 240]});
+  events['style.load']();
+  assert.deepEqual(moves.at(-1).center, points[0]);
+  const me = circles.find(p => p.radius === 30);
+  assert.equal(me.x, 192);
+  assert.equal(tip().x, me.x);
+  assert.equal(tip().y, me.y - 20);
+  assert.equal(icons[0].x, me.x);
+  assert.ok(icons[0].y < tip().y);
+});
+
+test('Before joining, the route starts at the ring and the blue fix stays clear of other badges', () => {
+  const {events, moves, update, circles, icons, labels, arrow} = map(100000);
+  events['style.load']();
+  const approach = [5.00044, 45], center = [5, 45];
+  update({approach, center, heading: 0, pins: [[approach, 'lead', 'AA']]});
+  assert.equal(moves.at(-1).duration, 0);
+  assert.deepEqual(moves.at(-1).center, center);
+  assert.equal(arrow(), false);
+  assert.deepEqual(icons, []);
+  const start = circles.find(p => p.color === '#006052');
+  const gps = circles.at(-1);
+  assert.equal(start.x, 180);
+  assert.equal(gps.color, '#1673e6');
+  assert.ok(Math.abs(gps.x - start.x - 44) < .001);
+  assert.equal(gps.y, start.y);
+  assert.deepEqual(labels, ['AA']);
+  const rider = circles.find(p => p.radius === 12.5);
+  assert.ok(Math.hypot(rider.x - gps.x, rider.y - gps.y) >= 38);
+  // Only the GPS fix changes. Do not pan the route, or move the blue point
+  // sideways to separate it from the start as the rider gets closer.
+  const count = moves.length;
+  update({approach: [4.99995, 45], center, heading: 0});
+  assert.equal(moves.length, count);
+  assert.ok(Math.abs(circles.at(-1).x - start.x + 5) < .001);
+  update({center, heading: 0});
+  assert.equal(moves.length, count + 1);
+  assert.equal(moves.at(-1).duration, 0);
+  assert.equal(arrow(), true);
+  assert.equal(circles.some(p => p.color === '#1673e6'), false);
+  update({approach, center, valid: false});
+  assert.equal(arrow(), false);
+  assert.deepEqual(circles, []);
+});
+
+test('A narrow map or landscape dashboard fits the approach zone without zooming on GPS drift', () => {
+  const {events, moves, update, canvas, footer} = map();
+  events['style.load']();
+  for (const [width, height, insets] of [
+    [320, 980, [100, 80, 40, 90]],
+    [720, 360, [104, 124, 80, 112]],
+  ]) {
+    Object.assign(canvas, {clientWidth: width, clientHeight: height});
+    const base = {insets, range: 160, heading: 0};
+    update({...base, approach: [5.00044, 45]});
+    const {zoom} = moves.at(-1);
+    const pixelsPerMeter = 2 ** zoom / (78271.52 * Math.cos(Math.PI / 4));
+    const [l, t, r, b] = insets;
+    const required = pixelsPerMeter * 35 * 1.2 + 16;
+    assert.ok(required <= (width - l - r) / 2 + .001);
+    assert.ok(required <= (height - t - b - footer.offsetHeight) * .32 + .001);
+    const count = moves.length;
+    update({...base, approach: [5, 44.9999]});
+    assert.equal(moves.length, count);
+    update(base);
+    assert.ok(moves.at(-1).zoom > zoom);
+  }
+});
+
+test('Camera immediately switches between route alignment, raw GPS and a return leg', () => {
+  const {events, update, moves, arrow} = map();
+  events['style.load']();
+  const start = {aligned: true, center: [5, 45], heading: 0};
+  update(start);
+  const riding = {...start, center: [5, 45.0002]};
+  update(riding);
+  assert.equal(moves.at(-1).duration, 620);
+  // A confidence change alone must end any previous easing.
+  update({...riding, aligned: false});
+  assert.equal(moves.at(-1).duration, 0);
+  update({...riding, center: [5.0001, 45.0002]});
+  assert.equal(moves.at(-1).duration, 0);
+  update({...riding, link: true});
+  assert.equal(moves.at(-1).duration, 0);
+  update({...riding, valid: false});
+  assert.equal(arrow(), false);
+  update(riding);
+  assert.equal(moves.at(-1).duration, 0);
+  assert.equal(arrow(), true);
+});
+
+test('Short camera moves cross north smoothly without cutting turns or bridging large jumps', () => {
+  const {events, update, moves} = map();
+  events['style.load']();
+  const move = (heading, center) => {
+    update({heading, center, aligned: true});
+    return moves.at(-1).duration;
+  };
+  move(359, [5, 45]);
+  assert.equal(move(1, [5, 45.0001]), 620);
+  assert.equal(move(-89, [5, 45.0002]), 0);
+  assert.equal(move(-89, [4.9993, 45.0002]), 620); // 55 m west
+  assert.equal(move(-89, [4.9984, 45.0002]), 0); // 71 m west
+  assert.equal(move(91, [4.9984, 45.0002]), 0);
 });
 
 test('Warnings win collisions and old riders disappear without moving the camera', () => {

@@ -1,6 +1,7 @@
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 // Finish fading the page before the shared photo reveals the title.
@@ -40,6 +41,7 @@ class EventCover extends StatelessWidget {
         ? ClubScope.of(context)?.eventCover
         : null;
     final photo = Image(
+      frameBuilder: fadeImageFrame,
       image: fallback == null
           ? event.imageProvider
           : CachedNetworkImageProvider(fallback),

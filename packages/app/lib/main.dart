@@ -57,7 +57,6 @@ Future<void> infiniteDelay() async {
 }
 
 void main() async {
-  NetworkImageCache();
   final widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
 
   FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
@@ -76,15 +75,6 @@ void main() async {
     // Appearance defaults to the system preference when storage is unavailable.
   }
   runApp(MyApp(preferences: preferences));
-}
-
-class NetworkImageCache extends WidgetsFlutterBinding {
-  @override
-  ImageCache createImageCache() {
-    ImageCache imageCache = super.createImageCache();
-    imageCache.maximumSizeBytes = 1024 * 1024 * 500;
-    return imageCache;
-  }
 }
 
 class MyApp extends StatefulWidget {

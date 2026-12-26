@@ -1,88 +1,74 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/profile/widgets/profile_journeys.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
+import 'package:material_ui/material_ui.dart';
 
-class UserJourneyListModal extends StatefulWidget {
-  final void Function(String) fileSelected;
+class UserJourneyListModal extends StatelessWidget {
+  final ValueChanged<String> fileSelected;
   final MinimalUser user;
+  final SessionKey session;
 
   const UserJourneyListModal({
     super.key,
     required this.fileSelected,
     required this.user,
+    required this.session,
   });
 
   @override
-  State<UserJourneyListModal> createState() => _UserJourneyListModalState();
-}
-
-class _UserJourneyListModalState extends State<UserJourneyListModal> {
-  late final ScrollController scrollController = ScrollController();
-
-  @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return GlassBottomModal(
-      maxContentHeight: 520,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Row(
-            children: [
-              Text(
-                'Sélectionner un trajet',
-                style: TextStyle(
-                  color: scheme.onPrimary,
-                  fontSize: 16,
-                  fontVariations: const [FontVariation.weight(700)],
-                ),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () => Navigator.of(context).pop(),
-                child: Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer.withValues(alpha: 0.55),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: scheme.onPrimary.withValues(alpha: 0.12),
-                      width: 1,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: scheme.onPrimary.withValues(alpha: 0.65),
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: GlassBottomModal(
+        maxContentHeight: 540,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Sélectionner un trajet',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Journey list
-          Flexible(
-            child: ProfileJourneys(
-              user: widget.user,
-              isMe: true,
-              scrollController: scrollController,
-              isNested: false,
-              onJourneySelected: (userJourney) {
-                widget.fileSelected(userJourney.file);
-                Navigator.of(context).pop();
-              },
+                IconButton(
+                  tooltip: 'Fermer',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
             ),
-          ),
-        ],
+            Flexible(
+              child: BlocSelector<AuthBloc, AuthState, bool>(
+                selector: (state) => state.authSession?.key == session,
+                builder: (context, active) {
+                  if (!active) {
+                    return const Text(
+                      'Le compte a changé. Rouvrez l’import depuis la sortie.',
+                    );
+                  }
+                  return ProfileJourneys(
+                    user: user,
+                    isMe: true,
+                    isNested: false,
+                    onJourneySelected: (journey) {
+                      if (context.read<AuthBloc>().state.authSession?.key !=
+                          session) {
+                        return;
+                      }
+                      fileSelected(journey.file);
+                      Navigator.pop(context);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

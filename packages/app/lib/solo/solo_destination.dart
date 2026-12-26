@@ -1,0 +1,359 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/event/group/ride_group.dart' show StopCheck;
+import 'package:hollybike/journey/roadbook/roadbook_service.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+
+import 'solo_plan.dart';
+import 'solo_ride.dart';
+
+/// IGN receives the explicit query only. The rider's position is used by
+/// the route calculator once they have picked a destination.
+class SoloPlaceSearch extends StatefulWidget {
+  final bool enabled;
+  final ValueChanged<(String, Point)> onSelect;
+  const SoloPlaceSearch({
+    super.key,
+    required this.enabled,
+    required this.onSelect,
+  });
+
+  @override
+  State<SoloPlaceSearch> createState() => _SoloPlaceSearchState();
+}
+
+class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
+  final _query = TextEditingController();
+  final _client = http.Client();
+  final _places = <(String, Point)>[];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    if (_busy || !widget.enabled) return;
+    final search = _query.text.trim();
+    if (search.length < 3) {
+      setState(() => _error = 'Saisissez au moins trois caractères.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _places.clear();
+      _error = null;
+      _busy = true;
+    });
+    try {
+      final response = await _client
+          .get(
+            Uri.https('data.geopf.fr', '/geocodage/search', {
+              'q': search,
+              'index': 'address,poi',
+              'limit': '6',
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      if (response.statusCode != 200) {
+        _error = 'Recherche indisponible pour le moment.';
+        return;
+      }
+      final results = jsonDecode(utf8.decode(response.bodyBytes));
+      for (final item in results['features']) {
+        final props = item['properties'];
+        final label = (props['label'] ?? props['toponym'] ?? props['name'])
+            ?.toString()
+            .trim();
+        final point = coordinates(item['geometry']?['coordinates']);
+        if (label != null && label.isNotEmpty && point != null) {
+          _places.add((label, point));
+        }
+      }
+      if (_places.isEmpty) {
+        _error = 'Aucun lieu trouvé en France. Précisez la ville.';
+      }
+    } catch (_) {
+      _error = 'Recherche indisponible pour le moment.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled && !_busy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _query,
+          enabled: enabled,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _search(),
+          onChanged: (_) => setState(() {
+            _places.clear();
+            _error = null;
+          }),
+          decoration: InputDecoration(
+            labelText: 'Ville, adresse ou lieu en France',
+            errorText: _error,
+            errorMaxLines: 3,
+            suffixIcon: IconButton(
+              tooltip: 'Rechercher',
+              icon: const Icon(Icons.search),
+              onPressed: enabled ? _search : null,
+            ),
+          ),
+        ),
+        ContentReveal(
+          ready: _places.isNotEmpty,
+          child: Column(
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              for (final place in _places)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(place.$1),
+                  trailing: const Icon(Icons.arrow_forward_rounded),
+                  onTap: enabled ? () => widget.onSelect(place) : null,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Future<SoloPlan?> chooseRideDestination(
+  BuildContext context, {
+  required SoloRide ride,
+  required Stream<Position> fixes,
+}) async {
+  final session = context.read<AuthBloc>().state.authSession?.key;
+  if (session == null || ride.saved) return null;
+  final service = RoadbookService(context.read<DioClient>(), session, 0, null);
+  try {
+    return await showModalBottomSheet<SoloPlan>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+      builder: (context) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: MediaQuery.viewInsetsOf(context),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: RideDestinationSheet(
+              fixes: fixes,
+              start: ride.path.firstOrNull,
+              route: service.route,
+            ),
+          ),
+        ),
+      ),
+    );
+  } finally {
+    service.close();
+  }
+}
+
+/// One temporary leg, using the existing recording's position stream. The
+/// underlying ride stays free even when the rider chooses to go back.
+class RideDestinationSheet extends StatefulWidget {
+  final Stream<Position> fixes;
+  final Point? start;
+  final Leg route;
+  const RideDestinationSheet({
+    super.key,
+    required this.fixes,
+    required this.start,
+    required this.route,
+  });
+
+  @override
+  State<RideDestinationSheet> createState() => _RideDestinationSheetState();
+}
+
+class _RideDestinationSheetState extends State<RideDestinationSheet>
+    with WidgetsBindingObserver {
+  final _stop = StopCheck();
+  late final StreamSubscription<Position> _gps;
+  Timer? _timeout;
+  Position? _last;
+  bool _busy = false;
+  String? _error;
+  String? _status = 'Vérification de l’arrêt par GPS…';
+  int _revision = 0;
+  int get _now => DateTime.now().millisecondsSinceEpoch;
+  bool get _ready => _status == null && _stop.stopped(_now);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _gps = widget.fixes.listen(
+      _fix,
+      onDone: () => _lock('GPS interrompu. Revenez à la balade.'),
+      onError: (_) => _lock('Signal GPS interrompu.'),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _lock('Vérification de l’arrêt par GPS…');
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timeout?.cancel();
+    _gps.cancel();
+    super.dispose();
+  }
+
+  void _lock(String message) {
+    _timeout?.cancel();
+    _stop.reset();
+    _last = null;
+    _statusChanged(message);
+  }
+
+  void _statusChanged(String? status) {
+    if (_status == status) return;
+    setState(() {
+      _status = status;
+      _revision++;
+      _busy = false;
+      _error = null;
+    });
+  }
+
+  void _fix(Position p) {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final time = p.timestamp.millisecondsSinceEpoch;
+    final last = _last;
+    if (last != null && !p.timestamp.isAfter(last.timestamp)) return;
+    if (coordinates([p.longitude, p.latitude]) == null ||
+        !(p.accuracy >= 0 && p.accuracy <= 40) ||
+        !(p.speed >= 0 && p.speed.isFinite) ||
+        _now - time > 6000 ||
+        time - _now > 2000) {
+      _lock('En attente d’une position GPS précise.');
+      return;
+    }
+    _stop.accept(
+      now: _now,
+      time: time,
+      speed: p.speed,
+      accuracy: p.accuracy,
+      distance: last == null
+          ? 0
+          : Geolocator.distanceBetween(
+              last.latitude,
+              last.longitude,
+              p.latitude,
+              p.longitude,
+            ),
+    );
+    _last = p;
+    _timeout?.cancel();
+    _timeout = Timer(
+      Duration(milliseconds: 6001 + time - _now),
+      () => _lock('Signal GPS perdu.'),
+    );
+    _statusChanged(
+      _stop.stopped(_now)
+          ? null
+          : _stop.moving
+          ? 'Arrêtez-vous pour choisir une destination.'
+          : 'Vérification de l’arrêt par GPS…',
+    );
+  }
+
+  Future<void> _route((String, Point) place) async {
+    if (!_ready || _busy || ModalRoute.isCurrentOf(context) != true) return;
+    final p = _last!;
+    final id = _revision;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final planner = SoloPlanner(widget.route, (_) async => null);
+      final plan = await planner.destination(
+        [p.longitude, p.latitude],
+        place.$2,
+        place.$1,
+      );
+      if (mounted &&
+          id == _revision &&
+          _ready &&
+          ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop(plan);
+      }
+    } catch (e) {
+      if (mounted && id == _revision) {
+        _error = e is FormatException
+            ? e.message
+            : 'Calcul impossible. Vérifiez la connexion.';
+      }
+    } finally {
+      if (mounted && id == _revision) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = _ready && !_busy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        Text('Où aller ?', style: Theme.of(context).textTheme.titleLarge),
+        const Text(
+          'La balade libre continue. La recherche utilise l’IGN en France. Le calcul en ligne utilise votre position et la destination choisie.',
+        ),
+        if (_status case final status?) Text(status),
+        if (widget.start case final start?)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.flag_rounded),
+            onPressed: enabled
+                ? () => _route(('Retour au départ', start))
+                : null,
+            label: const Text('Retour au départ'),
+          ),
+        SoloPlaceSearch(enabled: enabled, onSelect: _route),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error case final error?)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+      ],
+    );
+  }
+}

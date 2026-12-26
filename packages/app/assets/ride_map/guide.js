@@ -7,7 +7,7 @@ const empty = {type: 'FeatureCollection', features: []};
 const line = points => points.length ? {type: 'LineString', coordinates: points} : empty;
 const priority = {traffic: 0, weather: 0, help: 0, stop: 1, lead: 2, sweep: 2, rider: 2};
 
-function guideStyle(day) {
+function guideStyle(day, reduced) {
   const style = rideStyle(day, []);
   style.sources.route.lineMetrics = true;
   style.sources.resume = {type: 'geojson', data: empty, tolerance: 0};
@@ -21,7 +21,15 @@ function guideStyle(day) {
   paint('routeShade')['line-width'] = 22;
   paint('outline')['line-width'] = 13;
   paint('path')['line-width'] = 8;
-  return style;
+  // The guidance view shares the live map's energy preference. On constrained
+  // devices leave footprints flat and avoid building vertex buffers entirely.
+  if (reduced) return style;
+  try {
+    if (localStorage.getItem('hollybike.ride.eco') === '1') return style;
+  } catch {
+    return style;
+  }
+  return rideBuildings(style, day);
 }
 
 function guideFail() {
@@ -62,12 +70,30 @@ function cameraPosition(f) {
   const {width, height, left, top, right, bottom} = viewport;
   const clear = Math.max(1, bottom - top);
   const meters = 78271.52 * Math.cos(f.center[1] * Math.PI / 180);
-  const zoom = Math.log2(meters * clear * .78 / f.range);
+  let pixelsPerMeter = clear * .78 / f.range;
+  if (f.approach) {
+    // Reserve the entire 35 m approach zone plus the blue halo. A fixed
+    // allowance for pitch keeps the zoom stable as a parked GPS fix drifts.
+    const radius = Math.max(1, Math.min((right - left) / 2, clear * .32) - 16);
+    pixelsPerMeter = Math.min(pixelsPerMeter, radius / (35 * 1.2));
+  }
+  const zoom = Math.log2(meters * pixelsPerMeter);
   return {
     center: f.center, bearing: f.heading, pitch: 43,
     zoom: Math.min(17.4, Math.max(10, zoom)),
     padding: {top: top + clear * .36, bottom: height - bottom, left, right: width - right},
   };
+}
+
+// Match the native camera. A tween across a turn, a GPS correction or the
+// start of a return leg would briefly put the arrow on a different street.
+function canEaseGuide(prev, next) {
+  if (!prev?.valid || !next.valid || next.reduced || prev.approach || next.approach ||
+      prev.aligned !== next.aligned || prev.link !== next.link) return false;
+  const turn = Math.abs((next.heading - prev.heading) % 360);
+  const east = (next.center[0] - prev.center[0]) * Math.cos(prev.center[1] * Math.PI / 180);
+  const north = next.center[1] - prev.center[1];
+  return Math.min(turn, 360 - turn) <= 35 && Math.hypot(east, north) * 111195 <= 60;
 }
 
 function updateGuide(first = false) {
@@ -92,12 +118,14 @@ function updateGuide(first = false) {
   const layoutChanged = measureGuide();
   const prev = lastCamera;
   const [x, y] = frame.center;
-  // A pin refresh must not restart an in-progress camera animation.
+  // A pin refresh must not restart a camera animation. A change of alignment
+  // must cancel it even when the new fix happens to have the same coordinates.
   if (first || layoutChanged || !prev || prev.valid !== frame.valid || prev.range !== frame.range ||
+      prev.aligned !== frame.aligned || prev.link !== frame.link ||
+      Boolean(prev.approach) !== Boolean(frame.approach) ||
       frame.reduced && !prev.reduced ||
       prev.heading !== frame.heading || x !== prev.center[0] || y !== prev.center[1]) {
-    const ease = !first && !layoutChanged && !frame.reduced && frame.valid && prev?.valid &&
-      Math.abs(prev.center[0] - x) + Math.abs(prev.center[1] - y) < .004;
+    const ease = !first && !layoutChanged && canEaseGuide(prev, frame);
     guideMap.easeTo({
       ...cameraPosition(frame),
       duration: ease ? 620 : 0,
@@ -132,7 +160,7 @@ function guideUpdate(data) {
     measureGuide();
     const container = document.getElementById('map');
     guideMap = new maplibregl.Map({
-      container, style: guideStyle(frame.day),
+      container, style: guideStyle(frame.day, frame.reduced),
       ...cameraPosition(frame),
       interactive: false, attributionControl: false, renderWorldCopies: false,
       pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
@@ -233,6 +261,9 @@ function drawGuide() {
   ctx.lineJoin = ctx.lineCap = 'round';
   const ink = '#09202a', white = '#faffff', copper = '#ffa361';
   const me = guideMap.project(guideMap.getCenter());
+  // Before joining, the camera follows the start. Keep the actual GPS fix
+  // at its own coordinates, even if it is close to the edge of the viewport.
+  const gps = frame.approach ? guideMap.project(frame.approach) : null;
   const dot = (x, y, radius, color) => {
     ctx.beginPath();
     ctx.fillStyle = color;
@@ -258,11 +289,12 @@ function drawGuide() {
     y >= top + pad && y <= bottom - pad;
   // Keep the precise route point. Only displace a badge if a control, the
   // arrow or the manoeuvre would cover it. A leader identifies its anchor.
-  const taken = [], outside = [];
+  const taken = gps ? [gps] : [], outside = [];
   function place(point, turn) {
     const x = Math.max(left + 22, Math.min(point.x, right - 22));
     const y = Math.max(top + 22, Math.min(point.y, bottom - 22));
     const collision = at => Math.hypot(me.x - at, me.y - y) < 46 ? me :
+      gps && Math.hypot(gps.x - at, gps.y - y) < 38 ? gps :
       turn && Math.hypot(turn.x - at, turn.y - y) < 38 ? turn : null;
     const other = collision(x);
     if (!other) return {x, y};
@@ -283,7 +315,7 @@ function drawGuide() {
     ctx.stroke();
     dot(point.x, point.y, 4, color);
   }
-  const junction = frame.turn ? guideMap.project(frame.turn) : null;
+  const junction = !gps && frame.turn ? guideMap.project(frame.turn) : null;
   const turn = junction && inside(junction.x, junction.y) ? place(junction) : null;
   let caption;
   for (const [location, kind, label] of frame.pins) {
@@ -384,6 +416,15 @@ function drawGuide() {
       ctx.fillText(label, start + width / 2, y + 1);
       break;
     }
+  }
+  if (gps) {
+    dot(me.x, me.y, 11, white);
+    dot(me.x, me.y, 9, '#006052');
+    dot(me.x, me.y, 3, white);
+    dot(gps.x, gps.y, 16, '#1673e640');
+    dot(gps.x, gps.y, 9, white);
+    dot(gps.x, gps.y, 7, '#1673e6');
+    return;
   }
   dot(me.x, me.y, 30, '#ff9d5040');
   ctx.beginPath();

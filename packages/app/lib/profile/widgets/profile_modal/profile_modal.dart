@@ -2,32 +2,54 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:math';
-
-import 'package:material_ui/material_ui.dart';
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
-import 'package:hollybike/profile/widgets/profile_modal/profile_modal_list.dart';
+import 'package:hollybike/notification/inbox_bell.dart' show showInbox;
 import 'package:hollybike/theme/widgets/theme_button.dart';
-import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_router.gr.dart';
 import '../../bloc/profile_bloc/profile_bloc.dart';
+import 'profile_modal_list.dart';
 
-import 'package:auto_route/auto_route.dart';
+enum _Destination { edit, notifications, add }
 
 class ProfileModal extends StatefulWidget {
   const ProfileModal({super.key});
 
-  static void show(BuildContext context) {
-    showModalBottomSheet<void>(
+  static Future<void> show(BuildContext context) async {
+    final session = context.read<AuthBloc>().state.authSession?.key;
+    final destination = await showModalBottomSheet<_Destination>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 560),
       backgroundColor: Colors.transparent,
+      barrierColor: const Color(0x99061118),
       builder: (_) => const ProfileModal(),
     );
+    if (!context.mounted ||
+        destination == null ||
+        context.read<AuthBloc>().state.authSession?.key != session) {
+      return;
+    }
+
+    switch (destination) {
+      case _Destination.edit:
+        await context.router.push(const EditProfileRoute());
+      case _Destination.notifications:
+        await showInbox(context);
+      case _Destination.add:
+        await context.router.push(
+          LoginRoute(canPop: true, onAuthSuccess: () {}),
+        );
+    }
   }
 
   @override
@@ -35,147 +57,411 @@ class ProfileModal extends StatefulWidget {
 }
 
 class _ProfileModalState extends State<ProfileModal> {
+  // Keep the outgoing sheet on its original account throughout dismissal.
+  late final _session = context.read<AuthBloc>().state.authSession;
+  SessionKey? _pending;
+  String? _error;
+
+  void _submit(AuthSession session, AuthEvent event) {
+    if (_pending != null) return;
+    setState(() {
+      _pending = session.key;
+      _error = null;
+    });
+    context.read<AuthBloc>().add(event);
+  }
+
+  Future<void> _signOut(AuthSession session, String name) async {
+    final account = name.isEmpty ? 'ce compte' : 'le compte $name';
+    final confirmed = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Déconnexion',
+      message: 'Déconnecter $account ?',
+      confirmLabel: 'Se déconnecter',
+      destructiveConfirm: true,
+    );
+    if (!mounted ||
+        confirmed != true ||
+        context.read<AuthBloc>().state.authSession?.key != session.key) {
+      return;
+    }
+    _submit(session, AuthSessionExpired(expiredSession: session));
+  }
+
+  void _onAuth(BuildContext context, AuthState state) {
+    if (state is AuthFailure && _pending != null) {
+      setState(() {
+        _pending = null;
+        _error = state.message;
+      });
+    } else if (state is AuthConnected || state is AuthDisconnected) {
+      final sheet = ModalRoute.of(context);
+      if (sheet is! ModalBottomSheetRoute || !sheet.isActive) return;
+      if (sheet.isCurrent) {
+        Navigator.pop(context);
+      } else {
+        // A dialog or the login route may already be above the sheet.
+        Navigator.of(context).removeRoute(sheet);
+      }
+    }
+  }
+
+  VoidCallback? _open(_Destination destination) =>
+      _pending == null ? () => Navigator.pop(context, destination) : null;
+
   @override
   Widget build(BuildContext context) {
-    final height = min(MediaQuery.of(context).size.height * 0.86, 620.0);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final session = _session;
+    final load = session == null
+        ? null
+        : context.watch<ProfileBloc>().currentProfile;
+    final profile =
+        load is ProfileLoadSuccessEvent && load.session.key == session?.key
+        ? load.profile
+        : null;
+    final fuel =
+        profile != null &&
+            RideMap.supported &&
+            context.read<AuthBloc>().state.authSession?.key == session?.key
+        ? FuelPreferences.current(context)
+        : null;
 
-    return GlassBottomModal(
-      maxContentHeight: height,
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      child: SingleChildScrollView(
+    return BlocListener<AuthBloc, AuthState>(
+      listenWhen: (previous, next) =>
+          next is AuthFailure ||
+          previous.authSession?.key != next.authSession?.key,
+      listener: _onAuth,
+      child: _SettingsSheet(
+        error: _error,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _header(context),
-            const SizedBox(height: 12),
-            const ThemePicker(),
-            if (RideMap.supported) const _PreferredFuel(),
-            const SizedBox(height: 12),
-            const ProfileModalList(),
-            const SizedBox(height: 12),
-            _addAccountButton(context),
-            _signOutButton(context),
+            if (session != null) ...[
+              ContentReveal(
+                ready: profile != null,
+                resize: true,
+                child: ProfileAccountTile(
+                  current: true,
+                  session: session,
+                  profile: profile,
+                  onTap: profile == null ? null : _open(_Destination.edit),
+                ),
+              ),
+              const SizedBox(height: 22),
+            ],
+            Text('Apparence', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            const ThemePicker(showLabels: true),
+            if (session != null) ...[
+              const SizedBox(height: 16),
+              ContentReveal(
+                ready: fuel != null,
+                resize: true,
+                child: fuel == null
+                    ? const SizedBox.shrink()
+                    : _PreferredFuel(
+                        key: ValueKey(fuel.key),
+                        prefs: fuel,
+                        enabled: _pending == null,
+                      ),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _open(_Destination.notifications),
+                child: const _PreferenceRow(
+                  icon: Icons.notifications_none_rounded,
+                  label: 'Notifications',
+                  description: 'Historique et réglages',
+                ),
+              ),
+            ],
+            Divider(
+              height: 32,
+              color: scheme.outlineVariant.withValues(alpha: .5),
+            ),
+            ProfileModalList(
+              current: session,
+              pending: _pending,
+              onSwitch: (other) => _submit(
+                other,
+                AuthChangeCurrentSession(newCurrentSession: other),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: _open(_Destination.add),
+              style: TextButton.styleFrom(
+                backgroundColor: scheme.secondaryContainer,
+                minimumSize: const Size.fromHeight(50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 20),
+              label: const Text(
+                'Ajouter un compte',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (session != null) ...[
+              const SizedBox(height: 6),
+              TextButton.icon(
+                onPressed: _pending == null
+                    ? () =>
+                          _signOut(session, profile?.username ?? session.email)
+                    : null,
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                icon: Icon(
+                  _pending == session.key
+                      ? Icons.hourglass_top_rounded
+                      : Icons.logout_rounded,
+                  size: 18,
+                ),
+                label: const Text(
+                  'Se déconnecter',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _header(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final currentProfile = context.read<ProfileBloc>().currentProfile;
-    final profileName = currentProfile is ProfileLoadSuccessEvent
-        ? currentProfile.profile.username
-        : 'Profil';
+class _SettingsSheet extends StatelessWidget {
+  const _SettingsSheet({required this.child, this.error});
+  final Widget child;
+  final String? error;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Réglages et comptes',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: scheme.onPrimary,
-                  fontVariations: const [FontVariation.weight(800)],
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.primaryContainer,
+    borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+    clipBehavior: Clip.antiAlias,
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _Header(),
+          if (error case final message?)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                'Connecté en tant que @$profileName',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: scheme.onPrimaryContainer),
+            ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: child,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _Header extends StatelessWidget {
+  const _Header();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
+      child: Column(
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: scheme.outlineVariant,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Réglages et comptes',
+                    style: theme.textTheme.titleMedium?.copyWith(fontSize: 20),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Fermer',
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(Icons.close_rounded),
               ),
             ],
           ),
-        ),
-        IconButton(
-          onPressed: () => Navigator.of(context).maybePop(),
-          style: IconButton.styleFrom(
-            backgroundColor: scheme.onPrimary.withValues(alpha: 0.10),
-            foregroundColor: scheme.onPrimary,
-          ),
-          icon: const Icon(Icons.close_rounded),
-        ),
-      ],
-    );
-  }
-
-  Widget _signOutButton(BuildContext context) {
-    final session = context.watch<AuthBloc>().state.authSession;
-    return TextButton.icon(
-      onPressed: session == null
-          ? null
-          : () => context.read<AuthBloc>().add(
-              AuthSessionExpired(expiredSession: session),
-            ),
-      style: TextButton.styleFrom(
-        foregroundColor: Theme.of(context).colorScheme.error,
+        ],
       ),
-      label: const Text("Se déconnecter"),
-      icon: const Icon(Icons.logout_rounded, size: 18),
     );
   }
+}
 
-  Widget _addAccountButton(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton.icon(
-        onPressed: () {
-          context.router.push(
-            LoginRoute(
-              onAuthSuccess: () => context.router.maybePop(),
-              canPop: true,
+class _PreferenceRow extends StatelessWidget {
+  const _PreferenceRow({
+    required this.icon,
+    required this.label,
+    required this.description,
+    this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String description;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: scheme.primary,
+            child: Icon(icon, size: 22, color: scheme.secondary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: theme.textTheme.titleSmall),
+                Text(
+                  description,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onPrimaryContainer,
+                  ),
+                ),
+              ],
             ),
-          );
-        },
-        icon: const Icon(Icons.add_rounded, size: 20),
-        label: const Text('Ajouter un compte'),
+          ),
+          if (value != null)
+            ContentReveal(
+              revision: value,
+              child: Text(
+                value!,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: scheme.secondary,
+                ),
+              ),
+            ),
+          Icon(
+            value == null
+                ? Icons.chevron_right_rounded
+                : Icons.expand_more_rounded,
+            color: scheme.onPrimaryContainer,
+          ),
+        ],
       ),
     );
   }
 }
 
 class _PreferredFuel extends StatefulWidget {
-  const _PreferredFuel();
+  const _PreferredFuel({super.key, required this.prefs, required this.enabled});
+
+  final bool enabled;
+
+  final FuelPreferences prefs;
+
   @override
   State<_PreferredFuel> createState() => _PreferredFuelState();
 }
 
 class _PreferredFuelState extends State<_PreferredFuel> {
-  late final prefs = FuelPreferences.current(context);
-  late final values = prefs?.read();
+  late final _values = widget.prefs.read();
+  String? _selected;
+  bool _saving = false;
+  bool _failed = false;
+
+  Future<void> _save(String fuel) async {
+    final prefs = widget.prefs;
+    setState(() => _saving = true);
+    var saved = false;
+    try {
+      final values = await prefs.read();
+      saved = await prefs.save({...values, 'fuel': fuel});
+    } catch (_) {
+      // Keep the last confirmed choice visible.
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _failed = !saved;
+      if (saved) _selected = fuel;
+    });
+  }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
-    future: values,
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _values,
     builder: (context, snapshot) {
-      final data = snapshot.data;
-      if (data == null) return const SizedBox.shrink();
-      return Row(
-        children: [
-          Icon(
-            Icons.local_gas_station_rounded,
-            color: Theme.of(context).colorScheme.secondary,
+      final stored = snapshot.data?['fuel'];
+      final selected =
+          _selected ??
+          (fuelTypes.contains(stored) ? stored as String : fuelTypes.first);
+      return LayoutBuilder(
+        builder: (context, constraints) => PopupMenuButton<String>(
+          offset: Offset(constraints.maxWidth - 168, 0),
+          tooltip: 'Choisir le carburant',
+          enabled:
+              widget.enabled &&
+              !_saving &&
+              snapshot.connectionState == ConnectionState.done,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
-          const SizedBox(width: 10),
-          const Expanded(child: Text('Filtre des stations')),
-          DropdownButton<String>(
-            value: fuelTypes.contains(data['fuel'])
-                ? data['fuel']
-                : fuelTypes.first,
-            items: [
-              for (final fuel in fuelTypes)
-                DropdownMenuItem(value: fuel, child: Text(fuel)),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() => data['fuel'] = value);
-              prefs?.save(data);
-            },
+          constraints: const BoxConstraints(minWidth: 168),
+          elevation: 3,
+          shadowColor: Colors.black26,
+          initialValue: selected,
+          onSelected: _save,
+          color: Theme.of(context).colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(14),
+          itemBuilder: (_) => [
+            for (final fuel in fuelTypes)
+              CheckedPopupMenuItem(
+                value: fuel,
+                checked: selected == fuel,
+                child: Text(fuel),
+              ),
+          ],
+          child: _PreferenceRow(
+            icon: Icons.local_gas_station_outlined,
+            label: 'Carburant',
+            description: _failed
+                ? 'Échec de l’enregistrement'
+                : 'Filtre des stations',
+            value: snapshot.hasData || _selected != null ? selected : '–',
           ),
-        ],
+        ),
       );
     },
   );

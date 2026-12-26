@@ -1,70 +1,65 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
+import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/event/widgets/event_loading_profile_picture.dart';
+import 'package:hollybike/image/type/event_image_details.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:hollybike/user/types/minimal_user.dart';
 
-import '../../../../event/widgets/event_loading_profile_picture.dart';
+import 'image_gallery_details_time.dart';
 
 class ImageGalleryDetailsOwner extends StatelessWidget {
-  final MinimalUser owner;
+  const ImageGalleryDetailsOwner({super.key, required this.details});
 
-  const ImageGalleryDetailsOwner({super.key, required this.owner});
+  final EventImageDetails details;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        color: scheme.onPrimary.withValues(alpha: 0.06),
-        border: Border.all(
-          color: scheme.onPrimary.withValues(alpha: 0.12),
-          width: 1,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
+    final owner = details.owner;
+    final theme = Theme.of(context);
+    final taken = details.takenDateTime;
+    final name = owner.username.trim();
+    final username = name.isEmpty ? 'Membre' : name;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: owner.id <= 0
+          ? null
+          : () => context.router.push(ProfileRoute(urlId: '${owner.id}')),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
         child: Row(
           children: [
             UserProfilePicture(
               url: owner.profilePicture,
               profilePictureKey: owner.profilePictureKey,
-              radius: 20,
+              radius: 23,
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                owner.username,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: scheme.onPrimary.withValues(alpha: 0.88),
-                  fontVariations: const [FontVariation.weight(700)],
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    details.isOwner ? '$username (vous)' : username,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    taken == null
+                        ? 'Ajoutée le ${photoTime(details.uploadDateTime)}'
+                        : 'Prise le ${photoTime(taken)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: scheme.secondary.withValues(alpha: 0.16),
-                border: Border.all(
-                  color: scheme.secondary.withValues(alpha: 0.32),
-                  width: 1,
-                ),
+            if (owner.id > 0)
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onPrimaryContainer,
               ),
-              child: Text(
-                'Auteur',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.secondary,
-                  fontVariations: const [FontVariation.weight(700)],
-                ),
-              ),
-            ),
           ],
         ),
       ),

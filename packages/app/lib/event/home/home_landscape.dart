@@ -22,6 +22,7 @@ class _HomeLandscapeState extends State<HomeLandscape>
     duration: const Duration(seconds: 9),
   );
   bool _animated = false;
+  _Panorama? _previous;
 
   @override
   void didChangeDependencies() {
@@ -32,9 +33,10 @@ class _HomeLandscapeState extends State<HomeLandscape>
     if (_animated == animate) return;
     _animated = animate;
     if (animate) {
-      _animation.forward(from: 0);
+      if (!_animation.isCompleted) _animation.forward();
     } else {
-      _animation.stop();
+      _previous = null;
+      _animation.value = 1;
     }
   }
 
@@ -43,10 +45,22 @@ class _HomeLandscapeState extends State<HomeLandscape>
     super.didUpdateWidget(oldWidget);
     if (_animated &&
         (oldWidget.sky != widget.sky ||
-            oldWidget.now.hour != widget.now.hour)) {
-      _animation.forward(from: 0);
+            _light(oldWidget.now) != _light(widget.now))) {
+      // Freeze just the outgoing frame. The new sky uses the same clock, so
+      // the route keeps drawing continuously when the forecast arrives.
+      _previous = _Panorama(
+        oldWidget.now,
+        oldWidget.sky,
+        AlwaysStoppedAnimation(_animation.value),
+      );
     }
   }
+
+  static int _light(DateTime now) => switch (now.hour) {
+    < 6 || >= 21 => 0,
+    < 9 || >= 17 => 1,
+    _ => 2,
+  };
 
   @override
   void dispose() {
@@ -58,12 +72,28 @@ class _HomeLandscapeState extends State<HomeLandscape>
   Widget build(BuildContext context) => RepaintBoundary(
     child: AspectRatio(
       aspectRatio: 360 / 150,
-      child: CustomPaint(
-        painter: _Panorama(
-          widget.now,
-          widget.sky,
-          _animated ? _animation : kAlwaysCompleteAnimation,
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(
+            painter: _Panorama(
+              widget.now,
+              widget.sky,
+              _animated ? _animation : kAlwaysCompleteAnimation,
+            ),
+          ),
+          if (_previous case final previous?)
+            TweenAnimationBuilder<double>(
+              key: ObjectKey(previous),
+              tween: Tween(begin: 1, end: 0),
+              duration: const Duration(milliseconds: 460),
+              curve: Curves.easeInOut,
+              onEnd: () => setState(() => _previous = null),
+              builder: (_, opacity, child) =>
+                  Opacity(opacity: opacity, child: child),
+              child: RepaintBoundary(child: CustomPaint(painter: previous)),
+            ),
+        ],
       ),
     ),
   );

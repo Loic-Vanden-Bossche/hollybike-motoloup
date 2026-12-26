@@ -48,6 +48,7 @@ class FuelButton extends StatelessWidget {
     String? title,
     Stream<Position>? privateGps,
     bool along = false,
+    double? progress,
     int? stepId,
   }) => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
@@ -58,6 +59,7 @@ class FuelButton extends StatelessWidget {
         fileUrl: fileUrl,
         privateGps: privateGps,
         along: along,
+        progress: progress,
       ),
     ),
   );
@@ -92,10 +94,12 @@ class _FuelMap extends StatefulWidget {
     this.fileUrl,
     this.stepId,
     this.privateGps,
+    this.progress,
     this.picker = false,
     required this.along,
   });
   final bool along;
+  final double? progress;
   final bool picker;
   final Stream<Position>? privateGps;
   final String? title;
@@ -274,6 +278,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
       'reduced': MediaQuery.disableAnimationsOf(context),
       'preferences': prefs,
       'along': widget.along,
+      'progress': ?widget.progress,
       'picker': widget.picker,
       'stepId': widget.stepId,
     });

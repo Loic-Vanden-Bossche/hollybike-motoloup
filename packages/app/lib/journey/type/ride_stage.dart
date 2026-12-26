@@ -27,7 +27,11 @@ class RideStage {
     this.pauses,
   });
 
-  factory RideStage.personal(String title, String route) => RideStage._(
+  /// Only a personal ride can start without a planned route. A missing or
+  /// invalid club track must still fail closed in [current].
+  bool get free => file.isEmpty && localGeoJson == null;
+
+  factory RideStage.personal(String title, [String? route]) => RideStage._(
     stepId: null,
     journeyId: 0,
     riderId: 0,
@@ -71,7 +75,8 @@ class RideStage {
 
   Map<String, Object> get display => {
     'self': riderId,
-    if (localGeoJson != null) 'personal': true,
+    if (file.isEmpty) 'personal': true,
+    if (free) 'free': true,
     'pauses': ?pauses,
     'stepId': ?stepId,
     'end': end,

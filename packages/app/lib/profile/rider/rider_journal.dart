@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -275,20 +276,28 @@ class RiderJournal extends StatelessWidget {
                 ),
               )
             else if (track == null)
-              Padding(
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  spacing: 12,
-                  children: [
-                    Text(
-                      'Préparation des tracés · $loaded / ${book.records.length}',
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: _MapCover.height(context),
+                ),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 12,
+                      children: [
+                        Text(
+                          'Préparation des tracés · $loaded / ${book.records.length}',
+                        ),
+                        LinearProgressIndicator(
+                          value: loaded == book.records.length
+                              ? null
+                              : loaded / book.records.length,
+                        ),
+                      ],
                     ),
-                    LinearProgressIndicator(
-                      value: loaded == book.records.length
-                          ? null
-                          : loaded / book.records.length,
-                    ),
-                  ],
+                  ),
                 ),
               ),
           Padding(
@@ -546,7 +555,10 @@ class RiderJournal extends StatelessWidget {
                   if (book.records.isNotEmpty) ...[
                     if (scope == JournalScope.all) ...[
                       title('Mes découvertes'),
-                      _discoveries(context),
+                      ContentReveal(
+                        ready: atlas != null,
+                        child: _discoveries(context),
+                      ),
                     ],
                     title('Trajets enregistrés'),
                     Padding(
@@ -630,6 +642,10 @@ class _MapCover extends StatelessWidget {
     required this.scope,
   });
 
+  // Keep the distance and controls in place while the atlas is prepared.
+  static double height(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(13) > 18 ? 272 : 230;
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -647,7 +663,7 @@ class _MapCover extends StatelessWidget {
       ),
     );
     return SizedBox(
-      height: large ? 272 : 230,
+      height: height(context),
       child: Stack(
         fit: StackFit.expand,
         children: [

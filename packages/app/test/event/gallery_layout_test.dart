@@ -115,6 +115,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('16 photos'), findsOneWidget);
+      expect(find.byIcon(Icons.threed_rotation_rounded), findsNothing);
       expect(find.text('Ajouter des photos'), findsNothing);
       expect(find.text('Ajouter'), findsOneWidget);
       await tester.tap(find.text('Ajouter'));

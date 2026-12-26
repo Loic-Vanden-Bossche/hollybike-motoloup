@@ -10,7 +10,7 @@ _EventCallerParticipation _$EventCallerParticipationFromJson(
   Map<String, dynamic> json,
 ) => _EventCallerParticipation(
   userId: (json['userId'] as num).toInt(),
-  isImagesPublic: json['isImagesPublic'] as bool,
+  isImagesPublic: json['isImagesPublic'] as bool? ?? true,
   role: $enumDecode(_$EventRoleEnumMap, json['role']),
   joinedDateTime: DateTime.parse(json['joinedDateTime'] as String),
   journey: json['journey'] == null

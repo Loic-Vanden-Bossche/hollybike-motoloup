@@ -235,11 +235,11 @@ return $default(_that.user,_that.isImagesPublic,_that.role,_that.joinedDateTime,
 @JsonSerializable()
 
 class _EventParticipation extends EventParticipation {
-  const _EventParticipation({required this.user, required this.isImagesPublic, required this.role, required this.joinedDateTime, required this.journey,  List<EventCallerParticipationStepJourney> stepJourneys = const []}): _stepJourneys = stepJourneys,super._();
+  const _EventParticipation({required this.user, this.isImagesPublic = true, required this.role, required this.joinedDateTime, required this.journey,  List<EventCallerParticipationStepJourney> stepJourneys = const []}): _stepJourneys = stepJourneys,super._();
   factory _EventParticipation.fromJson(Map<String, dynamic> json) => _$EventParticipationFromJson(json);
 
 @override final  MinimalUser user;
-@override final  bool isImagesPublic;
+@override@JsonKey() final  bool isImagesPublic;
 @override final  EventRole role;
 @override final  DateTime joinedDateTime;
 @override final  UserJourney? journey;

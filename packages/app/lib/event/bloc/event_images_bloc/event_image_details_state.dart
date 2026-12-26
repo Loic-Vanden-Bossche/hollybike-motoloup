@@ -1,68 +1,40 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
 import 'package:flutter/foundation.dart';
 import 'package:hollybike/image/type/event_image_details.dart';
 
-enum EventImageDetailsStatus { loading, success, error, initial }
-
+/// The sheet stays mounted across swipes. Each result belongs to the photo
+/// that started the request, even if another photo is now on screen.
 @immutable
-class EventImageDetailsState {
-  final EventImageDetails? imageDetails;
-  final EventImageDetailsStatus status;
-
-  const EventImageDetailsState({
-    this.imageDetails,
-    this.status = EventImageDetailsStatus.initial,
-  });
-
-  EventImageDetailsState.state(EventImageDetailsState state)
-    : this(imageDetails: state.imageDetails, status: state.status);
-
-  EventImageDetailsState copyWith({
-    EventImageDetailsStatus? status,
-    EventImageDetails? imageDetails,
-  }) {
-    return EventImageDetailsState(
-      imageDetails: imageDetails ?? this.imageDetails,
-      status: status ?? this.status,
-    );
-  }
+sealed class EventImageDetailsState {
+  const EventImageDetailsState(this.imageId);
+  final int? imageId;
 }
 
-class EventImageDetailsInitial extends EventImageDetailsState {}
+class EventImageDetailsInitial extends EventImageDetailsState {
+  const EventImageDetailsInitial() : super(null);
+}
 
 class EventImageDetailsLoadInProgress extends EventImageDetailsState {
-  EventImageDetailsLoadInProgress(EventImageDetailsState state)
-    : super.state(state.copyWith(status: EventImageDetailsStatus.loading));
+  const EventImageDetailsLoadInProgress(int super.imageId);
 }
 
 class EventImageDetailsLoadSuccess extends EventImageDetailsState {
-  EventImageDetailsLoadSuccess(EventImageDetailsState state)
-    : super.state(state.copyWith(status: EventImageDetailsStatus.success));
+  const EventImageDetailsLoadSuccess(int super.imageId, this.imageDetails);
+  final EventImageDetails imageDetails;
 }
 
 class EventImageDetailsLoadFailure extends EventImageDetailsState {
-  final String errorMessage;
-
-  EventImageDetailsLoadFailure(
-    EventImageDetailsState state, {
-    required this.errorMessage,
-  }) : super.state(state.copyWith(status: EventImageDetailsStatus.error));
-}
-
-class DeleteImageInProgress extends EventImageDetailsState {
-  DeleteImageInProgress(EventImageDetailsState state)
-    : super.state(state.copyWith(status: EventImageDetailsStatus.loading));
+  const EventImageDetailsLoadFailure(int super.imageId);
 }
 
 class DeleteImageSuccess extends EventImageDetailsState {
-  DeleteImageSuccess(EventImageDetailsState state)
-    : super.state(state.copyWith(status: EventImageDetailsStatus.success));
+  const DeleteImageSuccess(int super.imageId);
 }
 
 class DownloadImageSuccess extends EventImageDetailsState {
-  DownloadImageSuccess(EventImageDetailsState state)
-    : super.state(state.copyWith(status: EventImageDetailsStatus.success));
+  const DownloadImageSuccess(int super.imageId);
+}
+
+class ImageActionFailure extends EventImageDetailsState {
+  const ImageActionFailure(int super.imageId, this.errorMessage);
+  final String errorMessage;
 }

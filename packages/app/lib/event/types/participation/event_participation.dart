@@ -20,7 +20,7 @@ sealed class EventParticipation with _$EventParticipation {
 
   const factory EventParticipation({
     required MinimalUser user,
-    required bool isImagesPublic,
+    @Default(true) bool isImagesPublic,
     required EventRole role,
     required DateTime joinedDateTime,
     required UserJourney? journey,

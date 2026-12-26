@@ -6,6 +6,77 @@ const track = [[5, 45, 0], [5, 45.09, 10000], [5, 45.18, 20000]];
 const now = 1767100000000;
 const fix = (ms, latitude, speed = 10) => ({ point: [5, latitude], time: now + ms, speed, accuracy: 3 });
 
+test('free rides follow fresh GPS without a planned line, ETA, arrival or deviation', () => {
+  const ride = new Session([], true);
+  assert.equal(ride.read(now).valid, false);
+  assert.equal(ride.accept(fix(0, 45, 0), now), true);
+  assert.equal(ride.accept({ ...fix(1000, 45.0001), heading: 350 }, now + 1000), true);
+  assert.equal(ride.heading, 350);
+  assert.equal(ride.moving, true);
+  assert.deepEqual(ride.read(now + 1000), {
+    valid: true, onTrack: false, remaining: null, speed: 36, eta: null, arrived: false,
+  });
+  assert.equal(ride.accept(fix(2000, 45.09), now + 2000), false);
+  assert.equal(ride.accept(fix(2000, 45), now + 2000), true);
+  assert.equal(ride.heading, 180);
+  assert.equal(ride.off, false);
+  assert.equal(ride.meters, null);
+  assert.equal(ride.total, null);
+  assert.equal(nextFuel([], {}, ride, now), null);
+  assert.equal(ride.read(now + 15000).speed, null);
+  assert.equal(ride.moving, true);
+  ride.accept(fix(16000, 45, 0), now + 16000);
+  assert.equal(ride.moving, true);
+  ride.accept(fix(19000, 45, 0), now + 19000);
+  assert.equal(ride.moving, false);
+  assert.deepEqual(ride.recorded, { meters: 0, seconds: 0, ascent: 0 });
+  assert.deepEqual(ride.trail, []);
+});
+
+test('only the private journal updates free ride totals and replaces the trail on resume', () => {
+  const ride = new Session([], true);
+  const totals = { meters: 2510, seconds: 215, ascent: 123 };
+  const trail = Array.from({ length: 270 }, (_, i) => [5, 45 + i / 10000]);
+  assert.equal(ride.record({ ...totals, trail }), true);
+  assert.deepEqual(ride.trail, trail.slice(-256));
+  assert.deepEqual(ride.recorded, totals);
+  assert.equal(ride.read(now).valid, false);
+  assert.equal(ride.record({ ...totals, trail }), false);
+  assert.equal(ride.record({ ...totals, seconds: 220 }), false);
+  assert.equal(ride.recorded.seconds, 220);
+  assert.equal(ride.trail.length, 256);
+  ride.accept(fix(0, 45), now);
+  assert.equal(ride.record({ ...totals, seconds: 220, trail: [] }), true);
+  assert.deepEqual(ride.trail, []);
+  assert.equal(ride.record({ meters: -1, seconds: 0, ascent: NaN, trail: [
+    [5, 45], [5, Infinity], [5, 45.1], [190, 45.2], [6, 46, 99], [6, 46.1],
+  ] }), true);
+  assert.deepEqual(ride.trail, [[6, 46], [6, 46.1]]);
+  assert.deepEqual(ride.recorded, { ...totals, seconds: 220 });
+  assert.deepEqual(ride.fix.point, [5, 45]);
+  assert.equal(new Session(track).record({ ...totals, trail }), false);
+});
+
+test('live fixes extend the written free ride trail only across continuous samples', () => {
+  const ride = new Session([], true);
+  const first = fix(0, 45);
+  ride.accept(first, now);
+  ride.record({trail: [first.point]});
+  const second = fix(1000, 45.0001);
+  ride.accept(second, now + 1000);
+  assert.deepEqual(ride.tail, [second.point]);
+  assert.equal(ride.recorded.meters, 0);
+  ride.record({trail: [first.point, second.point]});
+  assert.deepEqual(ride.tail, []);
+  ride.accept(fix(2000, 45.0002), now + 2000);
+  assert.equal(ride.tail.length, 1);
+  ride.accept(fix(20000, 45.002, 0), now + 20000);
+  assert.deepEqual(ride.tail, []);
+  assert.equal(ride.hasHeading, false);
+  ride.accept(fix(21000, 45.0021), now + 21000);
+  assert.deepEqual(ride.tail, []);
+});
+
 test('live speed is m/s, ETA uses observed moving speed and goes stale with GPS', () => {
   const ride = new Session(track);
   assert.equal(ride.read(now).remaining, null);

@@ -7,6 +7,7 @@ import 'package:hollybike/event/bloc/event_expenses_bloc/event_expenses_state.da
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/expense_sharing.dart';
 import 'package:hollybike/shared/widgets/app_toast.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'add_expense_modal.dart';
@@ -156,18 +157,21 @@ class _ExpensesModalState extends State<ExpensesModal> {
                                   bottom: 24,
                                 ),
                                 children: [
-                                  if (loading)
-                                    const LinearProgressIndicator()
-                                  else if (statement == null)
-                                    OutlinedButton.icon(
-                                      onPressed: _refresh,
-                                      icon: const Icon(Icons.refresh),
-                                      label: const Text(
-                                        'Bilan indisponible · Réessayer',
-                                      ),
-                                    )
-                                  else
-                                    ExpenseBalance(data: statement),
+                                  ContentReveal(
+                                    ready: !loading,
+                                    resize: true,
+                                    child: loading
+                                        ? const LinearProgressIndicator()
+                                        : statement == null
+                                        ? OutlinedButton.icon(
+                                            onPressed: _refresh,
+                                            icon: const Icon(Icons.refresh),
+                                            label: const Text(
+                                              'Bilan indisponible · Réessayer',
+                                            ),
+                                          )
+                                        : ExpenseBalance(data: statement),
+                                  ),
                                   if (expenses != null && details != null) ...[
                                     const SizedBox(height: 20),
                                     BudgetProgress(

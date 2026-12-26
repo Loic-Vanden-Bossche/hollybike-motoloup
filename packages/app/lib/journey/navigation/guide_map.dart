@@ -167,21 +167,20 @@ class GuideMapFrames {
       _start = math.max(0, at - 3000);
       _end = math.min(route.length, at + 4000);
     }
-    final fix = session.fix;
-    final valid = view.valid && fix != null;
+    final valid =
+        view.valid && !session.awaitingFix && !session.checkingDirection;
+    final camera = session.camera(valid: valid);
     final padding = view.insets;
     return {
       'insets': [padding.left, padding.top, padding.right, padding.bottom],
       'day': view.day,
       'valid': valid,
       'reduced': reduced,
-      'center': (fix?.point ?? route.path.first).coordinates,
-      'heading': fix == null
-          ? route.path.first.heading(route.point(25))
-          : session.heading,
-      'range': session.off
-          ? (session.gap + 120).clamp(240, 1100)
-          : session.until.clamp(160, 450),
+      'center': camera.center.coordinates,
+      'heading': camera.heading,
+      'range': camera.range,
+      'aligned': camera.aligned,
+      'approach': ?camera.approach?.coordinates,
       'progress': (at - _start) / (_end - _start),
       'link': session.connector != null,
       if (changed) 'route': _slice(route, _start, _end),

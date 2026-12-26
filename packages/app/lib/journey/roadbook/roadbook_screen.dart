@@ -12,6 +12,7 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_event.dart';
 import 'package:hollybike/event/trip/trip.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_details.dart';
@@ -19,6 +20,7 @@ import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_modal.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -215,7 +217,19 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
           if (_busy) return null;
           _busy = true;
           try {
-            return await widget.places!.perform(data);
+            return await widget.places!.perform(
+              data,
+              pickImage: () async {
+                if (!mounted || ModalRoute.isCurrentOf(context) != true) {
+                  return null;
+                }
+                return pickPhoto(
+                  context,
+                  purpose: PhotoPurpose.place,
+                  maxDimension: 1400,
+                );
+              },
+            );
           } finally {
             _busy = false;
           }
@@ -472,21 +486,26 @@ class _PublishedRoadbookState extends State<PublishedRoadbook> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _file,
     builder: (context, state) {
-      if (!state.hasData) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            icon: const Icon(Icons.route_outlined),
-            label: const Text('Roadbook et horaires'),
-            onPressed: () => Navigator.of(context).push<bool>(
-              MaterialPageRoute(
-                builder: (_) => RoadbookScreen._(file: state.data),
-              ),
-            ),
-          ),
-        ),
+      return ContentReveal(
+        ready: state.hasData,
+        resize: true,
+        child: state.hasData
+            ? Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.route_outlined),
+                    label: const Text('Roadbook et horaires'),
+                    onPressed: () => Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => RoadbookScreen._(file: state.data),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
       );
     },
   );

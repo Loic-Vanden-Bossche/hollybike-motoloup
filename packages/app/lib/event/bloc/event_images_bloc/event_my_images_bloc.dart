@@ -110,7 +110,11 @@ class EventMyImagesBloc extends ImageListBloc<EventMyImagesEvent> {
     emit(ImageListOperationInProgress(state));
 
     try {
-      await imageRepository.uploadEventImages(eventId, event.images, shareLocation: event.shareLocation);
+      await imageRepository.uploadEventImages(
+        eventId,
+        event.images,
+        shareLocation: event.shareLocation,
+      );
 
       emit(
         ImageListOperationSuccess(
@@ -119,7 +123,9 @@ class EventMyImagesBloc extends ImageListBloc<EventMyImagesEvent> {
           successMessage: "Photos ajoutées avec succès",
         ),
       );
+      event.completeUpload(true);
     } catch (e) {
+      event.completeUpload(false);
       log('Error while uploading images', error: e);
       emit(
         ImageListOperationFailure(
@@ -172,8 +178,9 @@ class EventMyImagesBloc extends ImageListBloc<EventMyImagesEvent> {
       emit(
         ImageListOperationSuccess(
           state.copyWith(images: updatedImages),
-          successMessage:
-              count == 1 ? 'Photo supprimée' : '$count photos supprimées',
+          successMessage: count == 1
+              ? 'Photo supprimée'
+              : '$count photos supprimées',
         ),
       );
     } catch (e) {

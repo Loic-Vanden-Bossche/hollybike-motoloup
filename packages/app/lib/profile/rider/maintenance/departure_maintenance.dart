@@ -6,6 +6,7 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 
 import '../rider_screen.dart';
@@ -108,44 +109,50 @@ class _ActiveBikeState extends State<_ActiveBike> {
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: request,
-    builder: (_, state) {
-      if (state.hasError) {
-        return RideAction(
-          icon: Icons.refresh_rounded,
-          onTap: _reload,
-          label: 'Réessayer la vérification d’entretien',
-        );
-      }
-      final book = state.data;
-      if (state.connectionState == ConnectionState.waiting && book == null) {
-        return RideAction(
-          icon: Icons.two_wheeler_rounded,
-          label: 'Mon garage',
-          detail: const LinearProgressIndicator(),
-          onTap: _garage,
-        );
-      }
-      if (book == null) {
-        return RideAction(
-          icon: Icons.two_wheeler_rounded,
-          label: 'Choisir ma moto',
-          detail: const Text('Garage, autonomie et entretien'),
-          onTap: _garage,
-        );
-      }
-      return MaintenanceAlert(
-        book: book,
-        details: widget.details,
-        onTap: () => _open(book.bike),
-        fallback: RideAction(
-          icon: Icons.two_wheeler_rounded,
-          label: book.name,
-          detail: const Text('Moto active · Ouvrir le garage'),
-          onTap: _garage,
-        ),
-      );
-    },
+    builder: (_, state) => ContentReveal(
+      ready: state.hasData || state.connectionState == ConnectionState.done,
+      resize: true,
+      child: _check(state),
+    ),
   );
+
+  Widget _check(AsyncSnapshot<MaintenanceBook?> state) {
+    if (state.hasError) {
+      return RideAction(
+        icon: Icons.refresh_rounded,
+        onTap: _reload,
+        label: 'Réessayer la vérification d’entretien',
+      );
+    }
+    final book = state.data;
+    if (state.connectionState == ConnectionState.waiting && book == null) {
+      return RideAction(
+        icon: Icons.two_wheeler_rounded,
+        label: 'Mon garage',
+        detail: const LinearProgressIndicator(),
+        onTap: _garage,
+      );
+    }
+    if (book == null) {
+      return RideAction(
+        icon: Icons.two_wheeler_rounded,
+        label: 'Choisir ma moto',
+        detail: const Text('Garage, autonomie et entretien'),
+        onTap: _garage,
+      );
+    }
+    return MaintenanceAlert(
+      book: book,
+      details: widget.details,
+      onTap: () => _open(book.bike),
+      fallback: RideAction(
+        icon: Icons.two_wheeler_rounded,
+        label: book.name,
+        detail: const Text('Moto active · Ouvrir le garage'),
+        onTap: _garage,
+      ),
+    );
+  }
 }
 
 class MaintenanceAlert extends StatelessWidget {

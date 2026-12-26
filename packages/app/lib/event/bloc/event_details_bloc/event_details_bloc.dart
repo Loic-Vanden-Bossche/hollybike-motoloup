@@ -315,7 +315,9 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
       await _eventRepository.uploadEventImage(eventId, event.imageFile);
 
       emit(EventOperationSuccess(state, successMessage: 'Image mise à jour'));
+      event.completeUpload(true);
     } catch (e) {
+      event.completeUpload(false);
       log('Error while uploading event image', error: e);
       emit(
         EventOperationFailure(

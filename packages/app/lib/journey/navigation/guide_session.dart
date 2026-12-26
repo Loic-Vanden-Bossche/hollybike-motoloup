@@ -32,6 +32,16 @@ class ReturnRequest {
   };
 }
 
+/// One camera target for the street map and the offline renderer. The original
+/// GPS fix is always retained for recording, arrival and rerouting.
+typedef GuideCamera = ({
+  Location center,
+  double heading,
+  double range,
+  bool aligned,
+  Location? approach,
+});
+
 /// Keeps the planned route immutable. A return leg is temporary and is never
 /// recorded as a change to the event, roadbook, or private ride.
 class GuideSession {
@@ -60,6 +70,67 @@ class GuideSession {
   bool fresh(int now) => !_awaitingFix && fix?.valid(now) == true;
   bool get moving => (fix?.speed ?? 0) > 1.5 || _displaced;
   bool _displaced = false;
+  bool _approachingStart = false;
+  bool get approachingStart => _approachingStart && !_awaitingFix;
+  double get startDistance => fix?.point.distance(original.path.first) ?? 0;
+  bool get uncertainGps =>
+      fix != null && (fix!.accuracy == 0 || fix!.accuracy > 25);
+  Location? _alignedPoint;
+  double? _course;
+  double _roadHeading = 0;
+
+  GuideCamera camera({required bool valid}) {
+    final gps = fix?.point;
+    final start = current.path.first;
+    final live = valid && !_awaitingFix && !checkingDirection && gps != null;
+    final approach = live && approachingStart;
+    final aligned = live && _alignedPoint != null && !off && !arrived;
+    return (
+      center: approach
+          ? start
+          : aligned
+          ? _alignedPoint!
+          : gps ?? start,
+      heading: gps == null || approach
+          ? start.heading(current.point(25))
+          : aligned
+          ? _roadHeading
+          : heading,
+      range: approach
+          ? 160.0
+          : off
+          ? (gap + 120).clamp(240.0, 1100.0)
+          : until.clamp(160.0, 450.0),
+      aligned: aligned,
+      approach: approach ? gps : null,
+    );
+  }
+
+  // The deviation detector allows time for GPS drift to settle. Its wider
+  // tolerance must never pull the arrow across a parallel street.
+  void _align(Match match) {
+    final sample = fix!;
+    if (match.ambiguous || uncertainGps) return;
+    final course = _course;
+    if (course != null && turnDelta(match.heading, course).abs() > 40) return;
+    if (course == null && moving && match.gap > 4) return;
+    // A compatible travel bearing gives additional evidence on a wide road.
+    final radius = (sample.accuracy * 1.5).clamp(
+      course == null ? 6.0 : 8.0,
+      15.0,
+    );
+    if (match.gap > radius) return;
+    final projected = current.point(match.at);
+    // At a clipped search boundary the gap can be longitudinal. Never move a
+    // rider forward to the start, around a corner, or back from the finish.
+    final east = (sample.point.x - projected.x) * sample.point.eastScale;
+    final north = (sample.point.y - projected.y) * 111195;
+    final angle = match.heading * math.pi / 180;
+    if ((east * math.sin(angle) + north * math.cos(angle)).abs() > 4) return;
+    _alignedPoint = projected;
+    _roadHeading = match.heading;
+  }
+
   int get _nextIndex {
     final cues = current.cues;
     var lo = 0, hi = cues.length - 1;
@@ -155,10 +226,10 @@ class GuideSession {
         delta > elapsed * 85 + p.accuracy + prev.accuracy) {
       return false;
     }
-    final moving = p.speed >= 2 && p.speed <= 100;
+    final hasSpeed = p.speed >= 2 && p.speed <= 100;
     _displaced =
         elapsed < 10 && delta > math.max(6, p.accuracy + (prev?.accuracy ?? 0));
-    final course = moving && p.course >= 0 && p.course < 360
+    final course = hasSpeed && p.course >= 0 && p.course < 360
         ? p.course
         : _displaced && prev != null
         ? prev.point.heading(p.point)
@@ -170,6 +241,9 @@ class GuideSession {
     final wasWrongWay = wrongWay;
     _awaitingFix = false;
     fix = p;
+    _alignedPoint = null;
+    _course = course;
+    _approachingStart = false;
     _notice = null;
     if (course != null) heading = course;
     if (_arrived) return true;
@@ -236,13 +310,32 @@ class GuideSession {
     _backwards = reverse && gap < tolerance ? _backwards + 1 : 0;
     if (_backwards == 3) _notice = 'Vous roulez à l’opposé du tracé';
     wrongWay = _backwards >= 3;
-    if (gap > tolerance || wrongWay) {
+    // The wider hysteresis corridor is for an established ride. It cannot
+    // confirm a first fix on a parallel road just beyond the departure zone.
+    final notJoined =
+        _progress == null &&
+        connector == null &&
+        !starting &&
+        gap > math.max(15, p.accuracy);
+    if (gap > tolerance || wrongWay || notJoined) {
       _since ??= p.time;
       _misses++;
       off = true;
       if (deviated && !wasDeviated && !wrongWay) {
         _notice = 'Vous avez quitté le tracé';
       }
+      return true;
+    }
+    if (!reverse) _align(match);
+    // The first fix can arrive on a driveway or while riding past the
+    // start on a parallel street. Neither confirms the first turn.
+    if (starting && !reverse && gap > 5 && _alignedPoint == null) {
+      _approachingStart = true;
+      off = true;
+      _misses = 0;
+      _since = null;
+      pending = null;
+      failed = false;
       return true;
     }
     off = false;
@@ -310,11 +403,12 @@ class GuideSession {
     if (request != pending) return false;
     pending = null;
     if (!fresh(now) || !deviated) return false;
+    final match = route?.nearest(fix!.point);
     if (route == null ||
         route.path.first.distance(request.start) > 45 ||
         route.path.last.distance(request.end) > 35 ||
         route.length > 100000 ||
-        route.nearest(fix!.point).gap > 45) {
+        match!.gap > 45) {
       failed = true;
       return false;
     }
@@ -323,7 +417,10 @@ class GuideSession {
     }
     connector = route;
     _target = request.target;
-    _linkAt = route.nearest(fix!.point).at;
+    _linkAt = match.at;
+    gap = match.gap;
+    _alignedPoint = null;
+    _align(match);
     _misses = 0;
     _backwards = 0;
     _since = null;

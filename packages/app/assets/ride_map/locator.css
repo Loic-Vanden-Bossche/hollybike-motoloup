@@ -1,0 +1,80 @@
+#locator {
+  position: absolute;
+  top: calc(var(--gap) + 58px);
+  left: var(--gap);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  max-width: min(274px, 100vw - 2 * var(--gap));
+  background: var(--surface);
+  border: 1px solid var(--rim);
+  border-radius: 19px;
+  box-shadow: 0 3px 14px #03161b24;
+  overflow: hidden;
+  pointer-events: none;
+}
+#locator svg {
+  flex: none;
+  width: 78px;
+  font: 800 9px Inter, sans-serif;
+}
+#locator .locator-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+#locator div {
+  min-width: 0;
+  padding: 5px 0;
+}
+#locator b,
+#locator small {
+  display: block;
+  padding: 0 14px 0 5px;
+  font-size: 13px;
+  font-weight: 730;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#locator small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 620;
+}
+#locator b:empty,
+#locator small:empty,
+#moment.visible ~ #locator div,
+#reliefStatus:not([hidden]) ~ #locator,
+#warning:not([hidden]) ~ #locator {
+  display: none;
+}
+@media (max-height: 590px) {
+  #locator {
+    border-radius: 15px;
+  }
+  #locator svg {
+    width: 59px;
+  }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  #locator {
+    max-width: min(246px, 52vw - 3 * var(--gap));
+  }
+  #moment.visible ~ #locator {
+    left: calc(var(--gap) + min(26vw, 38dvh) + 9px);
+  }
+}
+@media (max-height: 280px), (max-height: 510px) and (orientation: portrait) {
+  #locator {
+    display: none;
+  }
+}

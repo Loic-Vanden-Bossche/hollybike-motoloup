@@ -33,6 +33,7 @@
         </button>
       </header>
       <div id="tools">
+        <div class="surface" id="compass" hidden aria-label="Nord"><i data-icon="arrow"></i>N</div>
         <button class="surface" id="crew" aria-pressed="false" aria-label="Vue du groupe">
           <i data-icon="group"></i><span id="count">0</span>
         </button>
@@ -63,7 +64,7 @@
               <div><small id="distanceLabel">Distance restante</small>
                 <strong id="remaining">–</strong><span id="unit"> km</span>
               </div>
-              <div><small>Arrivée estimée</small><strong id="eta">–:–</strong></div>
+              <div><small id="timeLabel">Arrivée estimée</small><strong id="eta">–:–</strong></div>
             </div>
           </div>
           <div class="progress">
@@ -79,6 +80,8 @@
             <i data-icon="pump"></i><span><small></small><b></b></span>
             <strong></strong><i data-icon="next"></i>
           </button>
+          <div id="freeActions" hidden></div>
+          <div id="climb" hidden>Dénivelé positif <strong></strong></div>
         </section>
         <footer>
           <a href="https://openfreemap.org/">OpenFreeMap</a> ·

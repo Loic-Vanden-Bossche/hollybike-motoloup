@@ -2,7 +2,7 @@
 const zoomScale = (z10, z14) => ['interpolate', ['linear'], ['zoom'], 10, z10, 14, z14];
 const byZoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
 const smooth = { 'line-join': 'round', 'line-cap': 'round' };
-const named = ['coalesce', ['get', 'name:fr'], ['get', 'name']];
+const named = ['coalesce', ['get', 'name:fr'], ['get', 'name'], ['get', 'name_int']];
 const isClass = (...classes) => ['in', 'class', ...classes];
 function vector(id, type, sourceLayer, paint, filter, layout, minzoom = 0) {
   return {
@@ -57,41 +57,45 @@ function rideLayers(light) {
   const c = light
     ? {
         base: '#e8eee6',
-        forest: '#72aa91',
-        town: '#f3f1e8',
-        water: '#62bcca',
+        forest: '#60a380',
+        town: '#f7f1e6',
+        water: '#62bbd3',
         coast: '#c3f6eb',
         river: '#55afc0',
         waterInk: '#145e72',
         shadow: '#355961',
         sun: '#fff9da',
         road: '#ffffff',
-        main: '#fffcf2',
-        edge: '#9fafa9',
-        building: '#c8d6d3',
-        ink: '#193e47',
-        text: '#49615f',
-        halo: '#f3f6ea',
+        main: '#ffe5ae',
+        highway: '#ffbd7c',
+        roadInk: '#79461b',
+        edge: '#839994',
+        building: '#becac9',
+        ink: '#14343e',
+        text: '#385554',
+        halo: '#fffefa',
         peak: '#285744',
         trace: '#fafffb',
         next: '#427276',
       }
     : {
         base: '#132333',
-        forest: '#12605a',
-        town: '#1e3341',
+        forest: '#126055',
+        town: '#293d4b',
         water: '#0c3449',
         coast: '#4a97a9',
         river: '#196577',
         waterInk: '#99ccdf',
         shadow: '#020d1b',
         sun: '#83c7af',
-        road: '#506575',
-        main: '#92a5ac',
-        edge: '#0f2231',
-        building: '#344d5c',
-        ink: '#e1efeb',
-        text: '#a6c1bc',
+        road: '#718994',
+        main: '#d8b381',
+        highway: '#e49460',
+        roadInk: '#ffdea7',
+        edge: '#0a1c29',
+        building: '#405965',
+        ink: '#effcfb',
+        text: '#c4d9d4',
         halo: '#10242e',
         peak: '#a4d5c6',
         trace: '#031826',
@@ -115,20 +119,29 @@ function rideLayers(light) {
     paint: { 'line-width': width, 'line-color': color, 'line-opacity': opacity, 'line-blur': blur },
   });
   const text = (color, size, bold = false) => ({
-    paint: { 'text-color': color, 'text-halo-color': c.halo, 'text-halo-width': 1.45, 'text-halo-blur': 0.6 },
+    paint: { 'text-color': color, 'text-halo-color': c.halo, 'text-halo-width': 1.7, 'text-halo-blur': 0.45 },
     layout: {
       'text-field': named,
       'text-font': [bold ? 'Noto Sans Bold' : 'Noto Sans Regular'],
       'text-size': size,
-      'text-padding': 12,
+      'text-padding': 8,
+      'text-pitch-alignment': 'viewport',
       'text-max-width': 10,
       'text-letter-spacing': 0.035,
       'symbol-sort-key': ['coalesce', ['get', 'rank'], 9],
     },
   });
-  const city = text(c.ink, zoomScale(12, 16), true);
-  const village = text(c.text, zoomScale(10, 13));
-  const summit = text(c.peak, zoomScale(10, 12), true);
+  // Nearby road and route labels have a narrow collision corridor. Try both
+  // sides of it before omitting the name of the town we are crossing.
+  const place = {
+    'text-variable-anchor': ['center', 'top', 'bottom', 'left', 'right'],
+    'text-radial-offset': 1.15,
+  };
+  const city = text(c.ink, byZoom(5, 11, 9, 14, 14, 17), true);
+  const village = text(c.text, byZoom(10, 11, 14, 14));
+  const summit = text(c.peak, zoomScale(11, 12), true);
+  const reference = text(c.roadInk, byZoom(8, 10, 12, 11, 16, 12), true);
+  const height = ['concat', ['number-format', ['get', 'ele'], { locale: 'fr-FR' }], ' m'];
   const major = ['primary', 'trunk', 'motorway'];
   const mid = ['secondary', 'tertiary'];
   return [
@@ -139,22 +152,31 @@ function rideLayers(light) {
       source: 'shading',
       paint: {
         'color-relief-color': terrainRamp(light),
-        'color-relief-opacity': byZoom(6, 0.55, 9, 1, 13, 0.95, 16, 0.22),
+        'color-relief-opacity': byZoom(6, 0.55, 9, .92, 12, .78, 16, .18),
       },
     },
     vector(
       'groves',
       'fill',
       'landcover',
-      { 'fill-color': c.forest, 'fill-opacity': zoomScale(0.13, 0.3) },
+      { 'fill-color': c.forest, 'fill-opacity': byZoom(6, .16, 10, .32, 14, .44) },
       isClass('wood', 'forest'),
+    ),
+    vector(
+      'meadows',
+      'fill',
+      'landcover',
+      { 'fill-color': light ? '#c8dc99' : '#3c6154', 'fill-opacity': zoomScale(.15, .34) },
+      isClass('grass', 'farmland'),
+      null,
+      9,
     ),
     vector(
       'districts',
       'fill',
       'landuse',
-      { 'fill-color': c.town, 'fill-opacity': zoomScale(0.36, 0.86) },
-      isClass('residential', 'commercial', 'industrial'),
+      { 'fill-color': c.town, 'fill-opacity': byZoom(7, .45, 10, .78, 14, .94) },
+      isClass('residential', 'commercial', 'industrial', 'retail', 'suburb', 'neighbourhood'),
     ),
     {
       id: 'shadows',
@@ -164,7 +186,7 @@ function rideLayers(light) {
         'hillshade-method': 'combined',
         'hillshade-shadow-color': c.shadow,
         'hillshade-highlight-color': c.sun,
-        'hillshade-exaggeration': byZoom(6, 0.24, 10, light ? 0.26 : 0.39, 13, light ? 0.33 : 0.44, 16, 0.18),
+        'hillshade-exaggeration': byZoom(6, 0.24, 10, light ? 0.26 : 0.39, 13, light ? 0.25 : 0.33, 16, 0.14),
         'hillshade-illumination-direction': 315,
         'hillshade-illumination-altitude': 42,
         'hillshade-illumination-anchor': 'map',
@@ -175,7 +197,7 @@ function rideLayers(light) {
       'fill',
       'landuse',
       { 'fill-color': light ? '#97cfae' : '#246052', 'fill-opacity': byZoom(11, 0, 14, 0.62) },
-      isClass('recreation_ground', 'park', 'cemetery', 'garden', 'grass', 'village_green'),
+      isClass('recreation_ground', 'park', 'cemetery', 'garden', 'grass', 'village_green', 'pitch'),
       null,
       11,
     ),
@@ -183,7 +205,7 @@ function rideLayers(light) {
       'rivers',
       'line',
       'waterway',
-      { 'line-color': c.river, 'line-width': zoomScale(0.8, 2) },
+      { 'line-color': c.river, 'line-width': byZoom(7, .75, 12, 1.8, 16, 3.5) },
       isClass('river', 'canal'),
       smooth,
     ),
@@ -222,19 +244,38 @@ function rideLayers(light) {
       8,
     ),
     vector(
+      'frontiers',
+      'line',
+      'boundary',
+      {
+        'line-color': light ? '#706081' : '#c1abcf',
+        'line-width': byZoom(3, .7, 9, 1.6, 14, 2.4),
+        'line-dasharray': [5, 3],
+        'line-opacity': .72,
+      },
+      ['all', ['==', 'admin_level', 2], ['!=', 'maritime', 1]],
+      smooth,
+      3,
+    ),
+    vector(
       'rail',
       'line',
       'transportation',
-      { 'line-color': c.edge, 'line-width': byZoom(12, 0.6, 16, 2), 'line-dasharray': [4, 2] },
-      isClass('rail'),
+      {
+        'line-color': light ? '#7a8388' : '#a2adba',
+        'line-width': byZoom(10, .55, 16, 1.4),
+        'line-opacity': .6,
+        'line-dasharray': [4, 2],
+      },
+      ['all', isClass('rail'), ['!=', 'brunnel', 'tunnel']],
       smooth,
-      12,
+      10,
     ),
     vector(
       'block-shadows',
       'fill',
       'building',
-      { 'fill-color': c.edge, 'fill-translate': [1, 1.5], 'fill-opacity': byZoom(14, 0, 16, 0.65) },
+      { 'fill-color': c.edge, 'fill-translate': [1.5, 2], 'fill-opacity': byZoom(14, .25, 16, .72) },
       null,
       null,
       14,
@@ -243,44 +284,58 @@ function rideLayers(light) {
       'blocks',
       'fill',
       'building',
-      { 'fill-color': c.building, 'fill-opacity': byZoom(13, 0, 15, 1) },
+      { 'fill-color': c.building, 'fill-outline-color': c.edge, 'fill-opacity': byZoom(13, .52, 15, 1) },
       null,
       null,
+      13,
+    ),
+    vector(
+      'tracks',
+      'line',
+      'transportation',
+      {
+        'line-color': light ? '#937d5d' : '#c2a88f',
+        'line-width': byZoom(13, .8, 17, 1.9),
+        'line-opacity': .76,
+        'line-dasharray': [3, 3],
+      },
+      isClass('track'),
+      smooth,
       13,
     ),
     road(
       'street-edge',
       ['minor', 'service', 'residential'],
       c.edge,
-      byZoom(13, 1.5, 15, 4, 18, 11),
-      13,
-      zoomScale(0.2, 0.48),
+      byZoom(12, 1.4, 14, 3.5, 16, 6, 18, 13),
+      12,
+      zoomScale(.35, .68),
     ),
     road(
       'streets',
       ['minor', 'service', 'residential'],
       c.road,
-      byZoom(12, 0.6, 15, 2.4, 18, 9),
+      byZoom(12, .7, 14, 2.2, 16, 4.5, 18, 11),
       12,
-      zoomScale(0.1, 0.96),
+      zoomScale(.38, 1),
     ),
-    road('secondary-edge', mid, c.edge, byZoom(10, 1, 14, 4.7, 18, 15), 11, zoomScale(0.1, 0.6)),
-    road('secondary', mid, c.road, byZoom(10, 0.65, 14, 3.3, 18, 13), 9, zoomScale(0.46, 0.93)),
-    road('artery-edge', major, c.edge, byZoom(10, 2.2, 14, 6.6, 18, 18), 7, zoomScale(0.64, 0.9)),
+    road('secondary-edge', mid, c.edge, byZoom(9, 1.55, 11, 2.4, 14, 5.3, 18, 16), 9, zoomScale(.56, .86)),
+    road('secondary', mid, c.road, byZoom(9, .78, 11, 1.35, 14, 3.8, 18, 14), 9, zoomScale(.9, 1)),
+    road('artery-edge', major, light ? '#bb905b' : '#3c352e', byZoom(6, 1.15, 10, 3, 14, 7.3, 18, 20), 6, .9),
     road(
       'artery',
       major,
-      byZoom(11, c.main, 15, light ? '#f8cb91' : '#c79473'),
-      byZoom(10, 1.05, 14, 4.9, 18, 16),
-      7,
-      zoomScale(0.75, 1),
+      ['match', ['get', 'class'], ['motorway', 'trunk'], c.highway, c.main],
+      byZoom(6, .6, 10, 1.85, 14, 5.6, 18, 18),
+      6,
+      1,
     ),
     vector(
       'tunnels',
       'line',
       'transportation',
-      { 'line-color': c.main, 'line-width': zoomScale(1, 3), 'line-opacity': 0.56, 'line-dasharray': [2, 2] },
-      ['all', isClass(...major, ...mid), ['==', 'brunnel', 'tunnel']],
+      { 'line-color': light ? '#98785a' : c.main, 'line-width': zoomScale(1.2, 2.4), 'line-opacity': .82, 'line-dasharray': [2, 2] },
+      ['all', isClass(...major, ...mid, 'minor'), ['==', 'brunnel', 'tunnel']],
       smooth,
       10,
     ),
@@ -289,46 +344,38 @@ function rideLayers(light) {
       'symbol',
       'transportation_name',
       village.paint,
-      isClass(...major, ...mid, 'minor'),
+      ['all', isClass(...major, ...mid, 'minor', 'residential', 'service'), ['==', '$type', 'LineString'], ['has', 'name']],
       {
         ...village.layout,
         'symbol-placement': 'line',
-        'symbol-spacing': 340,
-        'text-size': byZoom(14, 11, 17, 13),
+        'symbol-spacing': 280,
+        'text-size': byZoom(13, 11, 17, 14),
+        'text-max-angle': 32,
         'text-letter-spacing': 0.02,
       },
-      14,
+      13,
     ),
     vector(
-      'villages',
+      'neighbourhoods',
       'symbol',
       'place',
       village.paint,
-      isClass('village'),
-      { ...village.layout, 'text-padding': 20 },
-      11.6,
+      isClass('hamlet', 'suburb', 'quarter', 'neighbourhood'),
+      { ...village.layout, 'text-size': zoomScale(10, 12), 'text-padding': 14, 'text-letter-spacing': .065 },
+      12.5,
     ),
     vector(
       'peaks',
       'symbol',
       'mountain_peak',
       summit.paint,
-      ['all', ['==', 'class', 'peak'], ['has', 'ele'], ['<=', 'rank', 2]],
+      ['all', ['==', 'class', 'peak'], ['has', 'name'], ['has', 'ele'], ['<=', 'rank', 2]],
       {
         ...summit.layout,
-        'text-field': ['concat', '▲  ', ['number-format', ['get', 'ele'], { locale: 'fr-FR' }], ' m'],
-        'text-padding': 18,
+        'text-field': ['concat', named, '\n', height],
+        'text-padding': 16,
       },
       9.8,
-    ),
-    vector(
-      'passes',
-      'symbol',
-      'mountain_peak',
-      summit.paint,
-      ['all', ['==', 'class', 'saddle'], ['has', 'name']],
-      { ...summit.layout, 'text-field': named, 'text-padding': 18 },
-      12,
     ),
     vector(
       'water-title',
@@ -364,13 +411,77 @@ function rideLayers(light) {
       11,
     ),
     vector(
+      'villages',
+      'symbol',
+      'place',
+      village.paint,
+      isClass('village'),
+      { ...village.layout, ...place, 'text-padding': byZoom(10, 16, 13, 8) },
+      10,
+    ),
+    vector(
+      'passes',
+      'symbol',
+      'mountain_peak',
+      summit.paint,
+      ['all', ['==', 'class', 'saddle'], ['has', 'name']],
+      {
+        ...summit.layout, ...place,
+        'text-field': ['case', ['has', 'ele'], ['concat', named, '\n', height], named],
+        'text-padding': 14,
+      },
+      10.5,
+    ),
+    vector(
+      'road-refs',
+      'symbol',
+      'transportation_name',
+      { ...reference.paint, 'text-halo-width': 2.4, 'text-halo-color': light ? '#fff1cf' : '#3a302a' },
+      // The same layer carries exit numbers as points. Keep only the route's
+      // reference, upright even when the camera rotates in a bend.
+      ['all', isClass(...major, ...mid), ['==', '$type', 'LineString'], ['has', 'ref'], ['<=', 'ref_length', 8]],
+      {
+        ...reference.layout,
+        'text-field': ['get', 'ref'],
+        'symbol-placement': 'line',
+        'text-rotation-alignment': 'viewport',
+        'text-padding': 14,
+        'symbol-spacing': 260,
+      },
+      8,
+    ),
+    vector(
+      'town-centres',
+      'circle',
+      'place',
+      {
+        'circle-radius': 2.2, 'circle-color': c.ink, 'circle-stroke-width': 1.3,
+        'circle-stroke-color': c.halo, 'circle-pitch-alignment': 'viewport',
+      },
+      isClass('city', 'town'),
+      null,
+      8,
+    ),
+    vector(
       'cities',
       'symbol',
       'place',
       city.paint,
       isClass('city', 'town'),
-      { ...city.layout, 'text-padding': 17 },
-      6,
+      {
+        ...city.layout,
+        'text-padding': 4,
+        // A tight loop often runs straight through the town. Try both banks
+        // of the route, then a wider offset if its centre is still obstructed.
+        'text-variable-anchor-offset': [
+          'center', [0, 0], 'top', [0, 1.4], 'bottom', [0, -1.4],
+          'left', [1.4, 0], 'right', [-1.4, 0],
+          'bottom-left', [1.6, -1.6], 'bottom-right', [-1.6, -1.6],
+          'top-left', [1.6, 1.6], 'top-right', [-1.6, 1.6],
+          'bottom', [0, -3.6], 'top', [0, 3.6],
+        ],
+      },
+      5,
     ),
     // MapLibre places symbols in reverse layer order. Reserve a narrow corridor
     // for the ride before placing labels, without testing every replay frame.
@@ -390,6 +501,41 @@ function rideLayers(light) {
     route('outline', c.trace, 8, 0.95),
     route('path', c.next, 4.4),
   ];
+}
+
+// Vector footprints can be merged into a single polygon at z13. At z14+
+// OpenMapTiles supplies individual buildings, including elevated parts and
+// parent outlines to skip. Keep the route drawn last at every camera angle.
+function rideBuildings(style, light) {
+  const top = ['max', 0, ['to-number', ['get', 'render_height'], 0]];
+  const bottom = ['max', 0, ['to-number', ['get', 'render_min_height'], 0]];
+  return {
+    ...style,
+    light: {
+      anchor: 'map',
+      position: [1.15, 310, 52],
+      color: light ? '#f5fbff' : '#bfdfed',
+      intensity: light ? .42 : .32,
+    },
+    layers: style.layers.map(layer => layer.id !== 'blocks' ? layer : {
+      ...layer,
+      type: 'fill-extrusion',
+      minzoom: 14,
+      filter: ['!', ['in', ['to-string', ['get', 'hide_3d']], ['literal', ['true', '1']]]],
+      paint: {
+        'fill-extrusion-height': top,
+        'fill-extrusion-base': ['min', bottom, top],
+        'fill-extrusion-color': [
+          'interpolate', ['linear'], top,
+          0, light ? '#e5ddd0' : '#465d6e',
+          12, light ? '#c1d5df' : '#5e8190',
+          45, light ? '#95b3bf' : '#78979e',
+        ],
+        'fill-extrusion-vertical-gradient': true,
+        'fill-extrusion-opacity': byZoom(14, .67, 15, .89, 17, .94),
+      },
+    }),
+  };
 }
 
 function rideStyle(light, points) {

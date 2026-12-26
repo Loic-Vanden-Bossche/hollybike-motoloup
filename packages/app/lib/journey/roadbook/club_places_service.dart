@@ -1,11 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// The local map never receives a credential or a URL to a private image.
@@ -21,7 +21,10 @@ class ClubPlacesService {
       !_cancel.isCancelled &&
       (await client.authPersistence?.currentSession)?.key == session;
 
-  Future<Object?> perform(Map input) async {
+  Future<Object?> perform(
+    Map input, {
+    Future<File?> Function()? pickImage,
+  }) async {
     const changed = {'error': 'Compte modifié. Rouvrez la carte.'};
     try {
       if (!await _active()) return changed;
@@ -87,14 +90,7 @@ class ClubPlacesService {
           );
           data = base64Encode(image.data!);
         case 'pick':
-          final file = await ImagePicker().pickImage(
-            source: input['camera'] == true
-                ? ImageSource.camera
-                : ImageSource.gallery,
-            maxWidth: 1400,
-            maxHeight: 1400,
-            requestFullMetadata: false,
-          );
+          final file = await pickImage?.call();
           if (file == null) return {'cancelled': true};
           final raw = await file.readAsBytes();
           // Re-encode pixels only. Never share the camera's GPS/EXIF metadata.

@@ -9,7 +9,7 @@ part of 'event_participation.dart';
 _EventParticipation _$EventParticipationFromJson(Map<String, dynamic> json) =>
     _EventParticipation(
       user: MinimalUser.fromJson(json['user'] as Map<String, dynamic>),
-      isImagesPublic: json['isImagesPublic'] as bool,
+      isImagesPublic: json['isImagesPublic'] as bool? ?? true,
       role: $enumDecode(_$EventRoleEnumMap, json['role']),
       joinedDateTime: DateTime.parse(json['joinedDateTime'] as String),
       journey: json['journey'] == null

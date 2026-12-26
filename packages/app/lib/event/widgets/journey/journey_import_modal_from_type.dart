@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_menu.dart';
@@ -123,7 +124,11 @@ void journeyImportModalFromType(
               ? currentProfileEvent.profile
               : null;
 
-      if (currentProfile == null) {
+      final session = profileBloc.state.currentSession?.key;
+      final auth = context.read<AuthBloc>();
+      if (currentProfile == null ||
+          session == null ||
+          auth.state.authSession?.key != session) {
         return;
       }
 
@@ -140,9 +145,11 @@ void journeyImportModalFromType(
                   userId: currentProfile.id,
                 ),
             child: UserJourneyListModal(
+              session: session,
               fileSelected: (url) async {
                 try {
                   final file = await downloadFile(url);
+                  if (auth.state.authSession?.key != session) return;
                   await uploadJourneyFile(file);
                 } catch (_) {
                   if (context.mounted) {

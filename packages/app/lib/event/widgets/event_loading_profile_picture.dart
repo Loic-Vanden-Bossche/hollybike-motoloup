@@ -47,13 +47,19 @@ class UserProfilePicture extends StatelessWidget {
       return placeHolder;
     }
 
-    return CachedNetworkImage(
-      cacheKey: profilePictureKey,
-      imageUrl: url!,
-      imageBuilder: (context, imageProvider) =>
-          CircleAvatar(radius: radius, backgroundImage: imageProvider),
-      placeholder: (context, url) => loadingPlaceHolder,
-      errorWidget: (context, url, error) => placeHolder,
+    final diameter = radius * 2;
+    return ClipOval(
+      child: CachedNetworkImage(
+        width: diameter,
+        height: diameter,
+        fit: BoxFit.cover,
+        memCacheWidth: (diameter * MediaQuery.devicePixelRatioOf(context))
+            .ceil(),
+        cacheKey: profilePictureKey,
+        imageUrl: url!,
+        placeholder: (context, url) => loadingPlaceHolder,
+        errorWidget: (context, url, error) => placeHolder,
+      ),
     );
   }
 }

@@ -184,10 +184,15 @@ void main() {
       final image = picture.toImageSync(1, 1);
       picture.dispose();
       addTearDown(image.dispose);
+      final album = FilmShot(image: image, owner: 0);
       final film = cut(
         shots: [
-          (image: image, owner: 0, stop: .5),
-          (image: image, owner: 0, stop: null),
+          FilmShot(
+            image: image,
+            owner: 0,
+            pin: (progress: .5, local: Offset.zero),
+          ),
+          album,
         ],
       );
       expect(film.moment(5).progress, 0);
@@ -197,23 +202,104 @@ void main() {
       expect(film.moment(25).progress, 1);
       expect(film.moment(film.recap + .2).shot, isNull);
       expect(cut().seconds, 32);
-      expect(
-        cut(empty: true, shots: [(image: image, owner: 0, stop: null)]).seconds,
-        30,
-      );
-      expect(
-        cut(
-          count: 100,
-          shots: List.filled(8, (image: image, owner: 0, stop: .3)),
-        ).seconds,
-        60,
-      );
+      expect(cut(empty: true, shots: [album]).seconds, 30);
+      expect(cut(count: 100, shots: List.filled(8, album)).seconds, 60);
       await tester.runAsync(() async {
         for (final t in [1.0, 12.0, 14.0, 26.0, 30.0, 36.0]) {
           final frame = await FilmPainter(film, t).frame();
           expect((frame.width, frame.height), (720, 1280));
           frame.dispose();
         }
+      });
+    },
+  );
+
+  testWidgets(
+    'gallery photos stay in compact bubbles in playback and exported frames',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
+      final bends = filmLine((
+        '''{"type":"LineString","coordinates":[[5,45],[5.01,45.01],
+        [5.016,45.011],[5.019,45.014],[5.025,45.014],[5.032,45.02],
+        [5.038,45.021],[5.04,45.025],[5.049,45.028],[5.051,45.03]]}''',
+        false,
+      ));
+      final path = FilmPath([bends], [bends, bends, bends]);
+      final pin = path.photoPin(world(5.025, 45.014))!;
+      final picture = await tester.runAsync(() async {
+        final bytes = await rootBundle.load(
+          'assets/images/placeholder_event_image_summer.jpg',
+        );
+        final codec = await ui.instantiateImageCodec(
+          bytes.buffer.asUint8List(),
+          targetWidth: 448,
+        );
+        final image = (await codec.getNextFrame()).image;
+        codec.dispose();
+        return image;
+      });
+      addTearDown(picture!.dispose);
+      final film = RideFilm(
+        title: 'Tour du lac',
+        date: '12 septembre 2026',
+        credits: const ['Camille', 'Léa', 'Sam'],
+        revision: 'demo',
+        stages: const ['Les balcons du lac'],
+        trackOwners: const [0, 1, 2],
+        participants: 3,
+        path: path,
+        terrain: null,
+        shots: [FilmShot(image: picture, pin: pin, owner: 0)],
+      );
+      final key = GlobalKey();
+      final time =
+          RideFilm.opening + film.flight * pin.progress + film.exposure / 2;
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: CustomPaint(painter: FilmPainter(film, time)),
+        ),
+      );
+      await capture(tester, key, 'film-bubble');
+
+      // Use a sentinel colour to measure the visible photo area, without
+      // depending on font rendering or a device-specific golden file.
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(const Color(0xffff00ff), BlendMode.src);
+      final recording = recorder.endRecording();
+      final portrait = recording.toImageSync(120, 200);
+      recording.dispose();
+      addTearDown(portrait.dispose);
+      final marked = cut(
+        shots: [
+          FilmShot(
+            image: portrait,
+            pin: (progress: .5, local: Offset.zero),
+            owner: 0,
+          ),
+          FilmShot(image: portrait),
+        ],
+      );
+      Future<int> pixels(double seconds) async {
+        final frame = await FilmPainter(marked, seconds).frame();
+        final bytes = await frame.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final data = bytes!.buffer.asUint8List();
+        var count = 0;
+        for (var i = 0; i < data.length; i += 4) {
+          if (data[i] > 170 && data[i + 1] < 60 && data[i + 2] > 170) count++;
+        }
+        frame.dispose();
+        return count;
+      }
+
+      await tester.runAsync(() async {
+        expect(await pixels(2), 0); // No gallery fallback as a cover.
+        expect(await pixels(14.5), inInclusiveRange(20000, 110000));
+        expect(await pixels(25), inInclusiveRange(20000, 110000));
       });
     },
   );

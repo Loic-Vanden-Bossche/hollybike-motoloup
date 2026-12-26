@@ -198,6 +198,12 @@ class EventRepository {
     return pageResult;
   }
 
+  /// The event screen already holds the stages. A profile gallery may not.
+  Future<EventDetails> currentOrFetchEventDetails(int eventId) {
+    final current = _eventDetailsStreamMapper.get(eventId);
+    return current == null ? fetchEventDetails(eventId) : Future.value(current);
+  }
+
   Future<EventDetails> fetchEventDetails(int eventId) async {
     final eventDetails = await eventApi.getEventDetails(eventId);
 

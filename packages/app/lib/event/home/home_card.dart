@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +48,17 @@ class HomeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final motion =
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    Widget fit({required Alignment alignment, required Widget child}) => !motion
+        ? child
+        : AnimatedSize(
+            alignment: alignment,
+            duration: _transition,
+            curve: Curves.easeOutCubic,
+            child: child,
+          );
     final club = ClubScope.of(context);
     final event = plan.event;
     final phase = plan.phase;
@@ -180,6 +192,7 @@ class HomeCard extends StatelessWidget {
                       Positioned.fill(
                         child: Image(
                           image: CachedNetworkImageProvider(url),
+                          frameBuilder: fadeImageFrame,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
@@ -191,17 +204,20 @@ class HomeCard extends StatelessWidget {
                       child: Row(
                         children: [
                           Flexible(
-                            child: _badge(
-                              context,
-                              phase == HomePhase.ride
-                                  ? Icons.radio_button_checked_rounded
-                                  : memories
-                                  ? Icons.movie_filter_outlined
-                                  : phase == HomePhase.discover ||
-                                        phase == HomePhase.explore
-                                  ? Icons.explore_outlined
-                                  : Icons.schedule_rounded,
-                              tag,
+                            child: _Change(
+                              revision: tag,
+                              child: _badge(
+                                context,
+                                phase == HomePhase.ride
+                                    ? Icons.radio_button_checked_rounded
+                                    : memories
+                                    ? Icons.movie_filter_outlined
+                                    : phase == HomePhase.discover ||
+                                          phase == HomePhase.explore
+                                    ? Icons.explore_outlined
+                                    : Icons.schedule_rounded,
+                                tag,
+                              ),
                             ),
                           ),
                           if (club?.logo(
@@ -220,43 +236,60 @@ class HomeCard extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 14, 14, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 7,
                     children: [
-                      if (event != null)
-                        Wrap(
-                          spacing: 14,
-                          runSpacing: 5,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _detail(
-                              context,
-                              Icons.calendar_today_outlined,
-                              when,
-                            ),
-                            if (forecast != null)
-                              Semantics(
-                                label:
-                                    'Météo au départ, ${forecast!.label}, ${forecast!.degrees} degrés',
-                                excludeSemantics: true,
-                                child: Tooltip(
-                                  message:
-                                      '${forecast!.label} au départ · Open-Meteo',
-                                  child: _detail(
-                                    context,
-                                    switch (forecast!.sky) {
-                                      Sky.clear => Icons.wb_sunny_outlined,
-                                      Sky.cloud => Icons.cloud_outlined,
-                                      Sky.mist => Icons.foggy,
-                                      Sky.rain => Icons.water_drop_outlined,
-                                      Sky.snow => Icons.ac_unit,
-                                      Sky.storm => Icons.thunderstorm_outlined,
-                                    },
-                                    '${forecast!.degrees} °C',
-                                  ),
+                      if (event != null) ...[
+                        fit(
+                          alignment: Alignment.topLeft,
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              spacing: 14,
+                              runSpacing: 5,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _detail(
+                                  context,
+                                  Icons.calendar_today_outlined,
+                                  when,
                                 ),
-                              ),
-                          ],
+                                if (forecast != null)
+                                  ContentReveal(
+                                    animateOnMount: true,
+                                    revision: (
+                                      forecast!.sky,
+                                      forecast!.degrees,
+                                    ),
+                                    child: Semantics(
+                                      label:
+                                          'Météo au départ, ${forecast!.label}, ${forecast!.degrees} degrés',
+                                      excludeSemantics: true,
+                                      child: Tooltip(
+                                        message:
+                                            '${forecast!.label} au départ · Open-Meteo',
+                                        child: _detail(
+                                          context,
+                                          switch (forecast!.sky) {
+                                            Sky.clear =>
+                                              Icons.wb_sunny_outlined,
+                                            Sky.cloud => Icons.cloud_outlined,
+                                            Sky.mist => Icons.foggy,
+                                            Sky.rain =>
+                                              Icons.water_drop_outlined,
+                                            Sky.snow => Icons.ac_unit,
+                                            Sky.storm =>
+                                              Icons.thunderstorm_outlined,
+                                          },
+                                          '${forecast!.degrees} °C',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
+                        const SizedBox(height: 7),
+                      ],
                       Row(
                         children: [
                           Expanded(
@@ -273,91 +306,108 @@ class HomeCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (secondary != null || primary.$1 != open)
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: colors.secondary,
-                              size: 22,
-                            ),
+                          fit(
+                            alignment: Alignment.centerRight,
+                            child: secondary != null || primary.$1 != open
+                                ? Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: colors.secondary,
+                                    size: 22,
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
                         ],
                       ),
-                      if (subline.isNotEmpty)
-                        Text(
-                          subline,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.onPrimaryContainer,
-                            fontSize: 13.5,
-                            height: 1.35,
-                            fontWeight: FontWeight.w500,
-                          ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: _Change(
+                          revision: subline,
+                          child: subline.isEmpty
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(top: 7),
+                                  child: Text(
+                                    subline,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.onPrimaryContainer,
+                                      fontSize: 13.5,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
                         ),
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-            child: LayoutBuilder(
-              builder: (_, box) {
-                final first = FilledButton.icon(
-                  key: ValueKey(primary.$1),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 12,
+          _Change(
+            revision: (primary.$1, secondary?.$1),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: LayoutBuilder(
+                builder: (_, box) {
+                  final first = FilledButton.icon(
+                    key: ValueKey(primary.$1),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                      minimumSize: const Size(0, 48),
                     ),
-                    minimumSize: const Size(0, 48),
-                  ),
-                  onPressed: () => onAction(primary.$1),
-                  icon: Icon(primary.$2, size: 19),
-                  label: Text(primary.$3, textAlign: TextAlign.center),
-                );
-                if (secondary == null) {
-                  return SizedBox(width: double.infinity, child: first);
-                }
-                final second = OutlinedButton.icon(
-                  key: ValueKey(secondary.$1),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 12,
-                    ),
-                    minimumSize: const Size(0, 48),
-                    foregroundColor: colors.secondary,
-                    side: BorderSide(
-                      color: colors.secondary.withValues(alpha: .5),
-                    ),
-                  ),
-                  onPressed: () => onAction(secondary.$1),
-                  icon: Icon(secondary.$2, size: 18),
-                  label: Text(
-                    secondary.$3,
-                    textAlign: TextAlign.center,
-                    semanticsLabel: secondary.$1 == HomeAction.photos
-                        ? 'Ajouter des photos'
-                        : null,
-                  ),
-                );
-                if (box.maxWidth <
-                    MediaQuery.textScalerOf(context).scale(296)) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: [first, second],
+                    onPressed: () => onAction(primary.$1),
+                    icon: Icon(primary.$2, size: 19),
+                    label: Text(primary.$3, textAlign: TextAlign.center),
                   );
-                }
-                return Row(
-                  spacing: 10,
-                  children: [
-                    Expanded(child: first),
-                    Expanded(child: second),
-                  ],
-                );
-              },
+                  if (secondary == null) {
+                    return SizedBox(width: double.infinity, child: first);
+                  }
+                  final second = OutlinedButton.icon(
+                    key: ValueKey(secondary.$1),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                      minimumSize: const Size(0, 48),
+                      foregroundColor: colors.secondary,
+                      side: BorderSide(
+                        color: colors.secondary.withValues(alpha: .5),
+                      ),
+                    ),
+                    onPressed: () => onAction(secondary.$1),
+                    icon: Icon(secondary.$2, size: 18),
+                    label: Text(
+                      secondary.$3,
+                      textAlign: TextAlign.center,
+                      semanticsLabel: secondary.$1 == HomeAction.photos
+                          ? 'Ajouter des photos'
+                          : null,
+                    ),
+                  );
+                  if (box.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(296)) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [first, second],
+                    );
+                  }
+                  return Row(
+                    spacing: 10,
+                    children: [
+                      Expanded(child: first),
+                      Expanded(child: second),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -412,4 +462,54 @@ class HomeCard extends StatelessWidget {
       ],
     ),
   );
+}
+
+const _transition = Duration(milliseconds: 280);
+
+/// Only a small label or the shortcut row changes. The outgoing controls
+/// must no longer receive touches, focus or screen reader announcements.
+class _Change extends StatelessWidget {
+  const _Change({required this.revision, required this.child});
+
+  final Object revision;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return child;
+    }
+    return AnimatedSize(
+      duration: _transition,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topLeft,
+      child: AnimatedSwitcher(
+        duration: _transition,
+        reverseDuration: const Duration(milliseconds: 100),
+        switchInCurve: const Interval(.23, 1, curve: Curves.easeOutCubic),
+        switchOutCurve: Curves.easeInOut,
+        transitionBuilder: _fade,
+        layoutBuilder: (current, outgoing) => Stack(
+          alignment: Alignment.topLeft,
+          children: [
+            for (final old in outgoing)
+              ExcludeSemantics(
+                child: ExcludeFocus(child: IgnorePointer(child: old)),
+              ),
+            ?current,
+          ],
+        ),
+        child: KeyedSubtree(key: ValueKey(revision), child: child),
+      ),
+    );
+  }
+
+  static Widget _fade(Widget child, Animation<double> progress) =>
+      AnimatedBuilder(
+        animation: progress,
+        builder: (_, content) =>
+            IgnorePointer(ignoring: progress.value < .3, child: content),
+        child: FadeTransition(opacity: progress, child: child),
+      );
 }

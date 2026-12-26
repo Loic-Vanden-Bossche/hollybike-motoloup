@@ -48,6 +48,7 @@ class GuidePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fresh = issue == null && session.fresh(now);
+    final approaching = fresh && session.approachingStart;
     final done = session.arrived;
     final valid = done || fresh && !session.checkingDirection;
     final locked = session.moving;
@@ -62,6 +63,8 @@ class GuidePanel extends StatelessWidget {
     final focus = lost || back ? copper : accent;
     final glyph = !valid
         ? Icons.gps_off_rounded
+        : approaching
+        ? Icons.my_location_rounded
         : session.off
         ? Icons.wrong_location_rounded
         : done
@@ -71,6 +74,8 @@ class GuidePanel extends StatelessWidget {
         ? 'GPS'
         : session.checkingDirection || session.wrongWay
         ? 'Cap'
+        : approaching
+        ? '${session.startDistance.round()} m'
         : session.off
         ? guideDistance(session.gap)
         : done
@@ -80,6 +85,8 @@ class GuidePanel extends StatelessWidget {
         ? issue ?? (fresh ? 'Vérification du cap' : 'Recherche du GPS')
         : session.wrongWay
         ? 'Sens opposé'
+        : approaching
+        ? 'Rejoindre le départ'
         : session.off
         ? (session.pending != null
               ? 'Calcul de la liaison'
@@ -91,6 +98,8 @@ class GuidePanel extends StatelessWidget {
         : next.label;
     final note = !valid
         ? 'Consignes en attente'
+        : approaching
+        ? 'Distance à vol d’oiseau'
         : session.off
         ? (session.failed
               ? 'Liaison indisponible'
@@ -154,7 +163,12 @@ class GuidePanel extends StatelessWidget {
             following.at - next.at < 180
         ? following
         : null;
-    final status = back
+    final accuracy = session.fix?.accuracy.ceil() ?? 0;
+    final status = fresh && !done && !approaching && session.uncertainGps
+        ? accuracy == 0
+              ? 'GPS IMPRÉCIS'
+              : 'GPS ± $accuracy m'
+        : back
         ? 'LIAISON'
         : !online && onRecalculate == null
         ? 'HORS CONNEXION'
@@ -390,8 +404,10 @@ class GuidePanel extends StatelessWidget {
                             spacing: 5,
                             children: [
                               metric(
-                                'RESTANT',
-                                lost
+                                approaching ? 'PARCOURS' : 'RESTANT',
+                                approaching
+                                    ? guideDistance(session.original.length)
+                                    : lost
                                     ? '– km'
                                     : done
                                     ? '0 km'
@@ -404,8 +420,12 @@ class GuidePanel extends StatelessWidget {
                                 color: ink.withValues(alpha: .13),
                               ),
                               metric(
-                                'ARRIVÉE EST.',
-                                scene.eta == null || lost
+                                approaching ? 'PRÉCISION GPS' : 'ARRIVÉE EST.',
+                                approaching
+                                    ? accuracy > 0
+                                          ? '± $accuracy m'
+                                          : '–'
+                                    : scene.eta == null || lost
                                     ? '– – : – –'
                                     : guideClock(scene.eta!),
                                 focus,

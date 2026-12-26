@@ -6,6 +6,7 @@ import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'atlas_paper.dart';
 import 'atlas_sketch.dart';
 import 'logbook.dart';
 import 'rider_atlas.dart';
@@ -46,6 +47,7 @@ class _RiderMapState extends State<RiderMap> {
   bool _ready = false;
   bool _offline = !RideMap.supported;
   int _generation = 0;
+  bool? _day;
   InAppWebViewController? _web;
   final _transform = TransformationController();
 
@@ -59,6 +61,20 @@ class _RiderMapState extends State<RiderMap> {
       _selected = index;
     }
     if (!_offline) _timer = Timer(const Duration(seconds: 16), _fallback);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final day = Theme.of(context).brightness == Brightness.light;
+    if (_day != null && _day != day && !_offline) {
+      _generation++;
+      _ready = false;
+      _web = null;
+      _timer?.cancel();
+      _timer = Timer(const Duration(seconds: 16), _fallback);
+    }
+    _day = day;
   }
 
   @override
@@ -95,7 +111,7 @@ class _RiderMapState extends State<RiderMap> {
     final day = Theme.of(context).brightness == Brightness.light;
     final reduced = MediaQuery.disableAnimationsOf(context);
     try {
-      // Send coordinates, public pass labels and temporary indices only.
+      // Send coordinates, public atlas data and temporary indices only.
       // Keep GPS breaks separate and never send ride names or server IDs.
       await web.evaluateJavascript(source: 'resetRides()');
       for (final (index, ride) in _rides.indexed) {
@@ -113,8 +129,23 @@ class _RiderMapState extends State<RiderMap> {
             for (final place in ride.places)
               if (place.point case final p?) [index, place.name, p.$1, p.$2],
         ];
+        final paper = jsonEncode({
+          'colors': AtlasPaper(day),
+          'tones': widget.atlas.departmentTones,
+          'visits': [
+            for (final ride in _rides)
+              [
+                for (final place in ride.places)
+                  if (place.kind == PlaceKind.department) place.name,
+              ],
+          ],
+        });
+        // The large, static part was already encoded in RiderAtlas.build's
+        // worker. A focus change sends only a temporary ride index.
         await web.evaluateJavascript(
-          source: 'openRides($day,$reduced,$_selected,${jsonEncode(passes)})',
+          source:
+              'openRides($day,$reduced,$_selected,${jsonEncode(passes)},'
+              '$paper,${widget.atlas.departmentPolygons})',
         );
       }
     } catch (_) {
@@ -122,14 +153,20 @@ class _RiderMapState extends State<RiderMap> {
     }
   }
 
-  Future<void> _focus() async {
+  Future<void> _focus({bool restore = false}) async {
     if (!_ready) {
       _transform.value = Matrix4.identity();
       return;
     }
     final generation = _generation;
     try {
-      await _web?.evaluateJavascript(source: 'showRide($_selected)');
+      final matrix = _transform.value;
+      final scale = matrix.getMaxScaleOnAxis();
+      final offset = matrix.getTranslation();
+      final viewport = restore && scale > 1
+          ? ',${jsonEncode([scale, offset.x, offset.y])}'
+          : '';
+      await _web?.evaluateJavascript(source: 'showRide($_selected$viewport)');
     } catch (_) {
       if (generation == _generation) _fallback();
     }
@@ -137,6 +174,7 @@ class _RiderMapState extends State<RiderMap> {
 
   void _select(int? index) {
     if (index != null && (index < 0 || index >= _rides.length)) return;
+    if (_ready) _transform.value = Matrix4.identity();
     setState(() => _selected = index);
     _focus();
   }
@@ -184,7 +222,7 @@ class _RiderMapState extends State<RiderMap> {
               if (message == 'rider:ready' && !_ready) {
                 _timer?.cancel();
                 setState(() => _ready = true);
-                _focus();
+                _focus(restore: true);
               } else if (message == 'rider:failed') {
                 _fallback();
               } else if (_ready && message.startsWith('rider:select:')) {
@@ -206,21 +244,38 @@ class _RiderMapState extends State<RiderMap> {
               return NavigationActionPolicy.CANCEL;
             },
           ),
-        if (!_ready)
-          InteractiveViewer(
-            transformationController: _transform,
-            maxScale: 24,
-            child: AtlasSketch(
-              key: ValueKey(_selected),
-              atlas: widget.atlas,
-              recording: _selected == null
-                  ? null
-                  : _rides[_selected!].record.id,
-              onSelect: (id) =>
-                  _select(_rides.indexWhere((r) => r.record.id == id)),
-            ),
+        // Wait for the first complete frame, then gently reveal the streets.
+        // The same atlas remains usable if tiles or WebGL are unavailable.
+        IgnorePointer(
+          ignoring: _ready,
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context) || _offline
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            child: _ready
+                ? null
+                : InteractiveViewer(
+                    transformationController: _transform,
+                    maxScale: 24,
+                    child: AtlasSketch(
+                      atlas: widget.atlas,
+                      paintSheet: false,
+                      recording: _selected == null
+                          ? null
+                          : _rides[_selected!].record.id,
+                      onSelect: (id) =>
+                          _select(_rides.indexWhere((r) => r.record.id == id)),
+                    ),
+                  ),
           ),
-        if (!_ready)
+        ),
+        // The paper stays still over both renderers, including during pinches.
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(painter: AtlasSheet(_day!)),
+          ),
+        ),
+        if (_offline && RideMap.supported)
           Align(
             alignment: Alignment.topCenter,
             child: Padding(
@@ -228,29 +283,23 @@ class _RiderMapState extends State<RiderMap> {
               child: Material(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(26),
-                child: _offline && RideMap.supported
-                    ? TextButton.icon(
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text(
-                          'Recharger le fond de carte',
-                          textAlign: TextAlign.center,
-                        ),
-                        onPressed: _retry,
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          _offline
-                              ? 'Carte simplifiée'
-                              : 'Chargement de la carte…',
-                          style: Theme.of(context).textTheme.labelMedium,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
+                child: TextButton.icon(
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text(
+                    'Recharger le fond de carte',
+                    textAlign: TextAlign.center,
+                  ),
+                  onPressed: _retry,
+                ),
               ),
+            ),
+          ),
+        if (!_offline && !_ready)
+          const Align(
+            alignment: Alignment.topCenter,
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              semanticsLabel: 'Chargement des détails de la carte',
             ),
           ),
       ],

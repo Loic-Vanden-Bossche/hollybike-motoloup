@@ -5,7 +5,7 @@ import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'logbook.dart';
@@ -299,19 +299,20 @@ class _BikeEditorState extends State<BikeEditor> {
   bool _changed = false, _busy = false;
   String? _error;
 
-  Future<void> _pick(ImageSource source) async {
+  Future<void> _pick() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final file = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1400,
-        maxHeight: 1400,
-        requestFullMetadata: false,
+      final file = await pickPhoto(
+        context,
+        purpose: PhotoPurpose.bike,
+        maxDimension: 1400,
       );
-      if (file == null) return;
+      if (file == null || !mounted) return;
       final raw = await file.readAsBytes();
       for (final size in [960, 720, 512]) {
         final bytes = await resizeJpeg(raw, size);
@@ -452,31 +453,35 @@ class _BikeEditorState extends State<BikeEditor> {
                               const Icon(Icons.broken_image_outlined),
                         ),
                       ),
-                    Wrap(
-                      spacing: 10,
-                      alignment: WrapAlignment.center,
+                    if (_photo != null) const SizedBox(height: 12),
+                    Row(
                       children: [
-                        TextButton.icon(
-                          onPressed: () => _pick(ImageSource.gallery),
-                          icon: const Icon(Icons.image_outlined),
-                          label: const Text('Galerie'),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pick,
+                            icon: const Icon(Icons.add_a_photo_outlined),
+                            label: Text(
+                              _photo == null
+                                  ? 'Ajouter une photo'
+                                  : 'Changer la photo',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                         ),
-                        TextButton.icon(
-                          onPressed: () => _pick(ImageSource.camera),
-                          icon: const Icon(Icons.photo_camera_outlined),
-                          label: const Text('Appareil photo'),
-                        ),
-                        if (_photo != null)
+                        if (_photo != null) ...[
+                          const SizedBox(width: 8),
                           IconButton(
                             tooltip: 'Retirer la photo',
                             onPressed: () => setState(() {
                               _photo = null;
                               _changed = true;
                             }),
-                            icon: const Icon(Icons.delete_outline),
+                            icon: Icon(Icons.delete_outline, color: c.error),
                           ),
+                        ],
                       ],
                     ),
+                    const SizedBox(height: 8),
                     Text(
                       'Photo privée, sans données de localisation.',
                       textAlign: TextAlign.center,

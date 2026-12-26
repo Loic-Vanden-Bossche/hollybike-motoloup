@@ -91,13 +91,13 @@ class FilmService {
     }
   }
 
-  Future<ui.Image> _image(String url, {bool portrait = false}) async {
+  Future<ui.Image> _image(String url, {int? maxSide}) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(await _download(url));
     final codec = await ui.instantiateImageCodecWithSize(
       buffer,
       getTargetSize: (w, h) => w >= h
-          ? ui.TargetImageSize(width: w.clamp(1, portrait ? 112 : 1280))
-          : ui.TargetImageSize(height: h.clamp(1, portrait ? 112 : 1440)),
+          ? ui.TargetImageSize(width: w.clamp(1, maxSide ?? 1280))
+          : ui.TargetImageSize(height: h.clamp(1, maxSide ?? 1440)),
     );
     try {
       return (await codec.getNextFrame()).image;
@@ -172,13 +172,16 @@ class FilmService {
                 album[(i * (album.length - 1) / (RideFilm.maxPhotos - 1))
                     .round()],
           );
-    final images = await _load<ui.Image, String>([
-      data['cover'],
-      for (final p in selected) p['url'],
-    ], (url) => _image(url));
+    // The cover fills the intro. A bubble is at most 352 pixels wide in
+    // the MP4, so the ten album photos need only a small decode buffer.
+    final images = await _load<ui.Image, (String, int?)>([
+      data['cover'] == null ? null : (data['cover'] as String, null),
+      for (final p in selected)
+        p['url'] == null ? null : (p['url'] as String, 448),
+    ], (entry) => _image(entry.$1, maxSide: entry.$2));
     final avatars = await _load<ui.Image, String>(
       List<String?>.from(data['avatars'] ?? []),
-      (url) => _image(url, portrait: true),
+      (url) => _image(url, maxSide: 112),
     );
     try {
       for (final (i, p) in selected.indexed) {
@@ -187,10 +190,13 @@ class FilmService {
           incomplete = true;
           continue;
         }
-        final stop = p['lon'] == null || p['lat'] == null
-            ? null
-            : path.photoAt(world(p['lon'], p['lat']));
-        photos.add((image: image, stop: stop, owner: p['owner'] as int?));
+        final lon = p['lon'];
+        final lat = p['lat'];
+        final pin =
+            lon is num && lat is num && lon.abs() <= 180 && lat.abs() <= 85
+            ? path.photoPin(world(lon, lat))
+            : null;
+        photos.add(FilmShot(image: image, pin: pin, owner: p['owner'] as int?));
       }
       photos.sort((a, b) => (a.stop ?? 2.0).compareTo(b.stop ?? 2.0));
       final relief = await terrain;

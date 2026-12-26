@@ -4,8 +4,11 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_my_images_bloc.dart';
 import 'package:hollybike/event/widgets/images/event_image_picker_modal.dart';
+import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 
 void showEventImagesPicker(
   BuildContext context,
@@ -13,17 +16,21 @@ void showEventImagesPicker(
   EventMyImagesBloc? bloc,
 }) {
   final eventMyImagesBloc = bloc ?? context.read<EventMyImagesBloc>();
-
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) {
-      return BlocProvider.value(
-        value: eventMyImagesBloc,
-        child: const SingleChildScrollView(child: EventImagePickerModal()),
-      );
-    },
+  final details = context.read<EventDetailsBloc>();
+  showPhotoSheet<void>(
+    context,
+    builder: (_) => BlocProvider.value(
+      value: eventMyImagesBloc,
+      child: BlocSelector<EventDetailsBloc, EventDetailsState, bool?>(
+        bloc: details,
+        selector: (state) {
+          final current = state.eventDetails;
+          if (current == null || current.event.id != eventId) return null;
+          return current.callerParticipation?.isImagesPublic;
+        },
+        builder: (_, visibility) =>
+            EventImagePickerModal(isImagesPublic: visibility),
+      ),
+    ),
   );
 }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
@@ -12,11 +11,12 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:http/http.dart' as http;
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:intl/intl.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'solo_destination.dart';
 import 'solo_detail.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
@@ -131,9 +131,6 @@ class _SoloPageState extends State<SoloPage> {
   bool _busy = false;
   String? _error;
   late bool _history = widget.history;
-  final _query = TextEditingController();
-  final _places = <(String, Point)>[];
-  final _http = http.Client();
   RoadbookService? _service;
   int _request = 0;
   OfflineLibrary get library => widget.library;
@@ -141,9 +138,7 @@ class _SoloPageState extends State<SoloPage> {
   @override
   void dispose() {
     _request++;
-    _http.close();
     _service?.close();
-    _query.dispose();
     super.dispose();
   }
 
@@ -179,47 +174,8 @@ class _SoloPageState extends State<SoloPage> {
       _busy = false;
       _mode = mode;
       _error = null;
-      _places.clear();
       _plan = null;
     });
-  }
-
-  Future<void> _search(int id) async {
-    final search = _query.text.trim();
-    if (search.length < 3) {
-      throw const FormatException('Saisissez au moins trois caractères.');
-    }
-    FocusScope.of(context).unfocus();
-    _places.clear();
-    final response = await _http
-        .get(
-          Uri.https('data.geopf.fr', '/geocodage/search', {
-            'q': search,
-            'index': 'address,poi',
-            'limit': '6',
-          }),
-        )
-        .timeout(const Duration(seconds: 10));
-    if (!_valid(id)) return;
-    if (response.statusCode != 200) {
-      throw const FormatException('Recherche indisponible pour le moment.');
-    }
-    final results = jsonDecode(utf8.decode(response.bodyBytes));
-    for (final item in results['features']) {
-      final props = item['properties'];
-      final label = (props['label'] ?? props['toponym'] ?? props['name'])
-          ?.toString()
-          .trim();
-      final point = coordinates(item['geometry']?['coordinates']);
-      if (label != null && label.isNotEmpty && point != null) {
-        _places.add((label, point));
-      }
-    }
-    if (_places.isEmpty) {
-      throw const FormatException(
-        'Aucun lieu trouvé en France. Précisez la ville.',
-      );
-    }
   }
 
   Future<void> _calculate(int id, [(String, Point)? destination]) async {
@@ -262,7 +218,6 @@ class _SoloPageState extends State<SoloPage> {
         : await planner.destination(start, destination.$2, destination.$1);
     if (_valid(id)) {
       _plan = next;
-      _places.clear();
     }
   }
 
@@ -290,16 +245,6 @@ class _SoloPageState extends State<SoloPage> {
     );
     if (_valid(id) && nav.canPop()) nav.pop();
   }
-
-  Widget _resize({required Widget child}) =>
-      MediaQuery.disableAnimationsOf(context)
-      ? child
-      : AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          alignment: Alignment.topCenter,
-          curve: Curves.easeOutCubic,
-          child: child,
-        );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -385,7 +330,9 @@ class _SoloPageState extends State<SoloPage> {
                     const SizedBox(height: 18),
                     _Modes(value: _mode, select: _reset),
                     const SizedBox(height: 18),
-                    _resize(
+                    ContentReveal(
+                      revision: (_mode, plan),
+                      resize: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -393,39 +340,12 @@ class _SoloPageState extends State<SoloPage> {
                             const Text(
                               'Roulez à votre rythme, sans itinéraire imposé. Le GPS fonctionne aussi sans réseau.',
                             ),
-                          if (_mode == SoloMode.destination &&
-                              plan == null) ...[
-                            TextField(
-                              controller: _query,
+                          if (_mode == SoloMode.destination && plan == null)
+                            SoloPlaceSearch(
                               enabled: !_busy,
-                              textInputAction: TextInputAction.search,
-                              onSubmitted: (_) => _execute(_search),
-                              onChanged: (_) => setState(() => _places.clear()),
-                              decoration: InputDecoration(
-                                labelText: 'Ville, adresse ou lieu en France',
-                                suffixIcon: IconButton(
-                                  tooltip: 'Rechercher',
-                                  icon: const Icon(Icons.search),
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _execute(_search),
-                                ),
-                              ),
+                              onSelect: (place) =>
+                                  _execute((id) => _calculate(id, place)),
                             ),
-                            for (final place in _places)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(place.$1),
-                                trailing: const Icon(
-                                  Icons.arrow_forward_rounded,
-                                ),
-                                onTap: _busy
-                                    ? null
-                                    : () => _execute(
-                                        (id) => _calculate(id, place),
-                                      ),
-                              ),
-                          ],
                           if (_mode == SoloMode.loop && plan == null) ...[
                             Text(
                               'Environ $_km km',

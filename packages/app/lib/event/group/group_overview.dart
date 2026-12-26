@@ -1,5 +1,6 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/theme/widgets/ride_trail.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../types/event_details.dart';
@@ -39,6 +40,14 @@ class GroupShortcuts extends StatelessWidget {
             color: colors.onPrimary,
             fontWeight: FontWeight.w600,
           );
+          Widget label(GroupShortcut item) => ContentReveal(
+            revision: item.label,
+            child: Text(
+              item.label,
+              style: style,
+              textAlign: horizontal ? TextAlign.center : TextAlign.start,
+            ),
+          );
           final tiles = [
             for (final item in items)
               Semantics(
@@ -55,18 +64,14 @@ class GroupShortcuts extends StatelessWidget {
                             spacing: 5,
                             children: [
                               Icon(item.icon, color: colors.secondary),
-                              Text(
-                                item.label,
-                                style: style,
-                                textAlign: TextAlign.center,
-                              ),
+                              label(item),
                             ],
                           )
                         : Row(
                             spacing: 12,
                             children: [
                               Icon(item.icon, color: colors.secondary),
-                              Expanded(child: Text(item.label, style: style)),
+                              Expanded(child: label(item)),
                               Icon(
                                 Icons.chevron_right_rounded,
                                 size: 20,
@@ -195,14 +200,17 @@ class GroupOverview extends StatelessWidget {
         ),
         Semantics(
           header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              color: c.onPrimary,
-              fontSize: compact ? 17 : 24,
-              height: 1.15,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.65,
+          child: ContentReveal(
+            revision: title,
+            child: Text(
+              title,
+              style: TextStyle(
+                color: c.onPrimary,
+                fontSize: compact ? 17 : 24,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.65,
+              ),
             ),
           ),
         ),
@@ -236,34 +244,38 @@ class GroupOverview extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: [
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final width = MediaQuery.textScalerOf(context).scale(200);
-                    if (box.maxWidth < width + 76) return heading;
-                    return Row(
-                      children: [
-                        Expanded(child: heading),
-                        SizedBox(
-                          width: (box.maxWidth - width).clamp(76.0, 144.0),
-                          child: const AspectRatio(
-                            aspectRatio: 2.4,
-                            child: RideTrail(),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final width = MediaQuery.textScalerOf(context)
+                            .scale(200);
+                        if (box.maxWidth < width + 76) return heading;
+                        return Row(
+                          children: [
+                            Expanded(child: heading),
+                            SizedBox(
+                              width: (box.maxWidth - width).clamp(76.0, 144.0),
+                              child: const AspectRatio(
+                                aspectRatio: 2.4,
+                                child: RideTrail(),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    if (status == EventStatusState.finished)
+                      ContentReveal(
+                        ready: riders > 0,
+                        resize: true,
+                        child: riders > 0
+                            ? _rideTotals(riders, distance)
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
-                if (riders > 0)
-                  Wrap(
-                    spacing: 18,
-                    runSpacing: 8,
-                    children: [
-                      _Fact(Icons.route_rounded, '$riders avec un trajet'),
-                      if (distance != null)
-                        _Fact(Icons.two_wheeler_rounded, '$distance cumulés'),
-                    ],
-                  ),
                 if (note != null) Text(note, style: body),
                 if (onRetry != null)
                   Row(
@@ -340,6 +352,19 @@ class GroupOverview extends StatelessWidget {
       ],
     );
   }
+
+  Widget _rideTotals(int riders, String? distance) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Wrap(
+      spacing: 18,
+      runSpacing: 8,
+      children: [
+        _Fact(Icons.route_rounded, '$riders avec un trajet'),
+        if (distance != null)
+          _Fact(Icons.two_wheeler_rounded, '$distance cumulés'),
+      ],
+    ),
+  );
 }
 
 class _Fact extends StatelessWidget {

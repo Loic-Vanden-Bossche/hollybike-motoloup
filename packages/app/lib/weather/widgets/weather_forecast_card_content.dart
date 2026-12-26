@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/journey/widgets/journey_position.dart';
 import 'package:hollybike/shared/types/position.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/weather/types/weather_condition.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_empty_card.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_modal.dart';
@@ -41,19 +42,21 @@ class WeatherForecastCardContent extends StatelessWidget {
       child: BlocBuilder<WeatherForecastBloc, WeatherForecastState>(
         builder: (context, state) {
           final day = state.weatherForecast?.dailyWeather.firstOrNull;
+          // Keep the last reading visible while the forecast sheet refreshes.
           final loading =
-              state is WeatherForecastLoading ||
-              state is WeatherForecastInitial;
-          return AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
+              day == null &&
+              (state is WeatherForecastLoading ||
+                  state is WeatherForecastInitial);
+          return ContentReveal(
+            ready: !loading,
+            resize: true,
+            revision: state is WeatherForecastFailure ? null : day,
             child: loading
                 ? const SizedBox(
                     height: 110,
                     child: Center(child: CircularProgressIndicator()),
                   )
-                : state is WeatherForecastSuccess && day != null
+                : state is! WeatherForecastFailure && day != null
                 ? WeatherForecastPreview(
                     destination: destination,
                     day: day,

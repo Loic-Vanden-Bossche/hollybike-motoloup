@@ -14,6 +14,7 @@ import 'package:hollybike/image/bloc/image_list_state.dart';
 import 'package:hollybike/image/type/event_image.dart';
 import 'package:hollybike/image/widgets/image_gallery/image_gallery.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -232,7 +233,9 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
             bottom: 0,
             child: AnimatedSlide(
               offset: _selectionMode ? Offset.zero : const Offset(0, 1),
-              duration: const Duration(milliseconds: 320),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 320),
               curve: _selectionMode ? Curves.easeOutCubic : Curves.easeInCubic,
               child: _SelectionActionBar(
                 count: _displayCount,
@@ -383,7 +386,7 @@ class _MyImagesHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final label = imageCount == 1 ? 'photo' : 'photos';
+    final label = imageCount == 1 ? 'photo importée' : 'photos importées';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -422,12 +425,15 @@ class _MyImagesHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  '$imageCount $label importées',
-                  style: TextStyle(
-                    color: scheme.onPrimary.withValues(alpha: 0.70),
-                    fontSize: 12,
-                    fontVariations: const [FontVariation.weight(540)],
+                ContentReveal(
+                  revision: imageCount,
+                  child: Text(
+                    '$imageCount $label',
+                    style: TextStyle(
+                      color: scheme.onPrimary.withValues(alpha: 0.70),
+                      fontSize: 12,
+                      fontVariations: const [FontVariation.weight(540)],
+                    ),
                   ),
                 ),
               ],

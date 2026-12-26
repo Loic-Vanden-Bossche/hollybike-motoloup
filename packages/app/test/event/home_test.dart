@@ -12,6 +12,7 @@ import 'package:hollybike/event/types/participation/event_caller_participation.d
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -195,6 +196,92 @@ void main() {
 
   group('Accueil de la sortie', () {
     loadVisualFonts();
+    for (final reduced in [false, true]) {
+      testWidgets(
+        'Chargement du départ en deux temps · animations réduites $reduced',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 384);
+          addTearDown(tester.view.reset);
+          final now = DateTime(2026, 12, 26, 3);
+          final trip = _trip(DateTime(2026, 12, 27, 14))
+              .copyWith(name: 'La dernière balade de l’année', distance: 28000);
+          final plan = HomePlan.personal([trip], now);
+          final key = GlobalKey();
+          final calls = <HomeAction>[];
+          Future<void> render(int step) => tester.pumpWidget(
+            MaterialApp(
+              theme: HollyTheme.dark,
+              home: RepaintBoundary(
+                key: key,
+                child: MediaQuery(
+                  data: MediaQueryData(disableAnimations: reduced),
+                  child: Scaffold(
+                    body: SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: HomeCard(
+                        plan: plan,
+                        now: now,
+                        details: step >= 1 ? _details(trip) : null,
+                        forecast: step >= 2
+                            ? const DepartureWeather(8, 3)
+                            : null,
+                        onAction: calls.add,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await render(0);
+          final title = tester.getTopLeft(find.text(trip.name));
+          expect(find.text('Voir la sortie'), findsOneWidget);
+          double weatherOpacity() => tester
+              .widget<FadeTransition>(
+                find.descendant(
+                  of: find.byType(ContentReveal),
+                  matching: find.byType(FadeTransition),
+                ),
+              )
+              .opacity
+              .value;
+          for (var frame = 0; frame <= 45; frame++) {
+            if (frame == 9) await render(1);
+            if (frame == 21) await render(2);
+            if (frame == 10) {
+              expect(
+                find.text('Voir la sortie'),
+                reduced ? findsNothing : findsOneWidget,
+              );
+              expect(find.text('Voir la sortie').hitTestable(), findsNothing);
+            }
+            if (frame == 18) {
+              expect(find.text('Voir la sortie'), findsNothing);
+              expect(find.textContaining('Départ à Chambéry'), findsOneWidget);
+              expect(
+                find.text('Préparer mon départ').hitTestable(),
+                findsOneWidget,
+              );
+            }
+            if (frame == 23) {
+              expect(weatherOpacity(), reduced ? 1 : inExclusiveRange(0, 1));
+            }
+            expect(tester.getTopLeft(find.text(trip.name)), title);
+            if (!reduced) await capture(tester, key, 'depart-$frame');
+            await tester.pump(const Duration(milliseconds: 40));
+          }
+          await render(2);
+          expect(weatherOpacity(), 1);
+          expect(find.text('8 °C'), findsOneWidget);
+          await tester.tap(find.text('Météo'));
+          expect(calls, [HomeAction.weather]);
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pumpAndSettle();
+          expect(tester.binding.transientCallbackCount, 0);
+        },
+      );
+    }
     for (final (phase, now, date, forecast, actions) in [
       (
         HomePhase.discover,

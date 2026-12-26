@@ -18,6 +18,10 @@ class RiderAtlas {
   final Map<int, List<RoadLine>> traces;
   final Map<String, List<RoadLine>> regions;
   final Map<String, Rect> regionBounds;
+  final Map<String, int> departmentTones;
+  // Full atlas for panning in MapLibre. Each row keeps the original delta
+  // rings, with a label point only on the main polygon of each department.
+  final String departmentPolygons;
   // A pass can occur on several rides. Keep its actual coordinates and the
   // recording IDs together, even for personal rides that never leave the phone.
   final Map<AtlasPlace, Set<int>> visits;
@@ -28,6 +32,8 @@ class RiderAtlas {
     this.visits = const {},
     this.regions = const {},
     this.regionBounds = const {},
+    this.departmentTones = const {},
+    this.departmentPolygons = '[]',
     this.uncharted = 0,
   });
 
@@ -49,6 +55,8 @@ class RiderAtlas {
       traces: selected,
       regions: regions,
       regionBounds: regionBounds,
+      departmentTones: departmentTones,
+      departmentPolygons: departmentPolygons,
       visits: {
         for (final entry in visits.entries)
           if (entry.value.any(selected.containsKey))
@@ -72,6 +80,8 @@ class RiderAtlas {
 class _Box {
   double left = double.infinity, right = double.negativeInfinity;
   double low = double.infinity, high = double.negativeInfinity;
+
+  double get area => (right - left) * (high - low);
 
   void include(RoadPoint p) {
     left = math.min(left, p.$1);
@@ -128,6 +138,70 @@ class _Region {
     }
     return inside;
   }
+
+  List<double> get label {
+    final x = (box.left + box.right) / 2, y = (box.low + box.high) / 2;
+    if (contains((x, y))) return [x, y];
+    // A concave coast or an enclave may exclude the centre. Use the
+    // widest interior span through this latitude, respecting holes.
+    final cuts = <double>[];
+    for (final path in paths) {
+      var a = path.last;
+      for (final b in path) {
+        if ((a.$2 > y) != (b.$2 > y)) {
+          cuts.add(a.$1 + (b.$1 - a.$1) * (y - a.$2) / (b.$2 - a.$2));
+        }
+        a = b;
+      }
+    }
+    cuts.sort();
+    var width = 0.0, center = x;
+    for (int i = 1; i < cuts.length; i += 2) {
+      if (cuts[i] - cuts[i - 1] > width) {
+        width = cuts[i] - cuts[i - 1];
+        center = (cuts[i] + cuts[i - 1]) / 2;
+      }
+    }
+    return [center, y];
+  }
+}
+
+Map<String, int> _departmentTones(List<_Region> areas) {
+  // Overlapping bounds include every shared border without indexing all
+  // 75k vertices. Islands and enclaves share their department's colour.
+  final neighbours = <String, Set<String>>{
+    for (final area in areas) area.name: {},
+  };
+  for (final a in areas) {
+    for (final b in areas) {
+      if (a.name != b.name && a.box.touches(b.box)) {
+        neighbours[a.name]!.add(b.name);
+      }
+    }
+  }
+  final available = {
+    for (final name in neighbours.keys) name: {0, 1, 2, 3, 4},
+  };
+  final counts = List.filled(5, 0);
+  final tones = <String, int>{};
+  while (available.isNotEmpty) {
+    // Colour the most constrained department first, balancing the palette.
+    final name = available.keys.reduce((a, b) {
+      final diff = available[a]!.length - available[b]!.length;
+      if (diff != 0) return diff < 0 ? a : b;
+      return neighbours[a]!.length >= neighbours[b]!.length ? a : b;
+    });
+    final choices = available.remove(name)!;
+    final tone = choices.isEmpty
+        ? 0
+        : choices.reduce((a, b) => counts[a] <= counts[b] ? a : b);
+    tones[name] = tone;
+    counts[tone]++;
+    for (final other in neighbours[name]!) {
+      available[other]?.remove(tone);
+    }
+  }
+  return tones;
 }
 
 // Only count a pass near the interior of a continuous track. Never bridge
@@ -194,13 +268,28 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
       (envelope.high - envelope.low) * 2.5,
     ),
   );
-  List<_Region> regions(String key) => (data[key] as List)
+  // Resolve colours and label positions once in the worker, independently
+  // of the current rides. Only local geometry is needed by the Dart painter.
+  final rows = (data['departments'] as List).cast<List>();
+  final all = rows.map(_Region.new).toList();
+  final tones = _departmentTones(all);
+  final main = <String, _Region>{};
+  for (final area in all) {
+    if (area.box.area > (main[area.name]?.box.area ?? -1)) {
+      main[area.name] = area;
+    }
+  }
+  final polygons = jsonEncode([
+    for (final (i, area) in all.indexed)
+      [...rows[i], if (main[area.name] == area) area.label],
+  ]);
+  bool local(_Region r) => envelope.touches(r.box, margin);
+  final departments = all.where(local).toList();
+  final countries = (data['countries'] as List)
       .cast<List>()
       .map(_Region.new)
-      .where((r) => envelope.touches(r.box, margin))
+      .where(local)
       .toList();
-  final departments = regions('departments');
-  final countries = regions('countries');
   for (final area in [...departments, ...countries]) {
     if (area.name == 'France') continue;
     (borders[area.name] ??= []).addAll(area.paths);
@@ -259,6 +348,8 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
     traces: traces,
     regions: borders,
     regionBounds: bounds,
+    departmentTones: tones,
+    departmentPolygons: polygons,
     uncharted: input.$3 - traces.length,
     visits: visits,
   );

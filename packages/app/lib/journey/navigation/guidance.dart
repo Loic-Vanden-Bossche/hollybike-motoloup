@@ -134,11 +134,12 @@ Future<void> openGuidance(
                 ),
           onFuel: offline
               ? null
-              : () => FuelButton.open(
+              : (progress) => FuelButton.open(
                   page,
                   track: track,
                   title: title,
                   along: true,
+                  progress: progress,
                   stepId: stepId,
                   privateGps: positions,
                 ),
@@ -157,7 +158,8 @@ class GuidancePage extends StatefulWidget {
   final String title;
   final CrewWatch? crew;
   final GuideConditionsSource Function()? conditions;
-  final VoidCallback? onGroup, onFuel;
+  final VoidCallback? onGroup;
+  final ValueChanged<double?>? onFuel;
   final Future<GuideFuel?> Function()? readFuel;
   final bool onlineMap;
   final GuideOptions options;
@@ -212,6 +214,18 @@ class _GuidancePageState extends State<GuidancePage>
   double _requestedAt = 0;
   int _nextAttempt = 0;
   bool get _locked => _session.moving;
+
+  // The station map uses the original stage. A temporary return leg has
+  // its own distance origin and cannot disambiguate a loop on that stage.
+  double? get _fuelProgress =>
+      _issue == null &&
+          _session.fresh(now) &&
+          !_session.uncertainGps &&
+          !_session.checkingDirection &&
+          !_session.off &&
+          _session.connector == null
+      ? _session.at
+      : null;
 
   GuideScene _scene({bool pins = false}) => GuideScene.read(
     _session,
@@ -865,7 +879,9 @@ class _GuidancePageState extends State<GuidancePage>
           unawaited(_conditions(force: true));
           setState(() {});
         },
-        onFuel: action(widget.onFuel),
+        onFuel: action(
+          widget.onFuel == null ? null : () => widget.onFuel!(_fuelProgress),
+        ),
         onGroup: action(widget.onGroup),
       );
     }

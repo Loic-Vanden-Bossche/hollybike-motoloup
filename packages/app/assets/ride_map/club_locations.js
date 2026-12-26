@@ -170,34 +170,35 @@ function createClubLocations({
     preview.hidden = true;
     preview.alt = label;
     const tools = el('div', 'row site-pick');
-    const gallery = routeButton('Galerie', 'photo', () => choose(false));
-    const camera = routeButton('Appareil photo', 'photo', () => choose(true));
+    const select = routeButton('Ajouter une photo', 'photo', choose);
     const remove = button(
       'Retirer la photo',
       () => {
         photo = null;
         remove.hidden = preview.hidden = true;
         preview.removeAttribute('src');
+        select.replaceChildren(icon('photo'), 'Ajouter une photo');
       },
       'danger',
     );
     remove.hidden = true;
-    tools.append(gallery, camera);
+    tools.append(select);
     form.append(el('b', 'caption', label), preview, tools, remove);
     let photo = null;
-    async function choose(cameraMode) {
+    async function choose() {
       const submit = form.querySelector('button[type=submit]');
-      camera.disabled = gallery.disabled = submit.disabled = true;
+      select.disabled = remove.disabled = submit.disabled = true;
       try {
-        const chosen = await request('pick', { camera: cameraMode });
+        const chosen = await request('pick');
         if (!isHere(preview) || chosen.cancelled) return;
         photo = chosen.photo;
         preview.src = 'data:image/jpeg;base64,' + photo;
         remove.hidden = preview.hidden = false;
+        select.replaceChildren(icon('photo'), 'Changer la photo');
       } catch (error) {
         if (isHere(preview)) alertIn(form, error.message);
       } finally {
-        camera.disabled = gallery.disabled = submit.disabled = false;
+        select.disabled = remove.disabled = submit.disabled = false;
       }
     }
     return () => photo;

@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/types/event_summary.dart' show formatEventMoney;
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../logbook.dart';
@@ -208,15 +209,21 @@ class _MaintenancePageState extends State<MaintenancePage> {
       body: SafeArea(
         child: Column(
           children: [
-            if (busy) const LinearProgressIndicator(),
+            SizedBox(
+              height: 4,
+              child: busy ? const LinearProgressIndicator() : null,
+            ),
             Expanded(
               child: AbsorbPointer(
                 absorbing: busy,
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-                  itemBuilder: (_, i) => items[i],
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemCount: items.length,
+                child: ContentReveal(
+                  ready: data != null || error != null,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+                    itemBuilder: (_, i) => items[i],
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemCount: items.length,
+                  ),
                 ),
               ),
             ),

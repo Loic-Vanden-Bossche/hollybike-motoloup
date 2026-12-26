@@ -50,6 +50,7 @@ class GuideNotificationFrames {
       session.checkingDirection,
       session.wrongWay,
       session.off,
+      session.approachingStart,
       session.deviated,
       session.pending != null,
       session.failed,
@@ -96,6 +97,11 @@ class GuideNotificationFrames {
       detail = 'Consignes en attente';
       direction = 'gps';
       chip = fresh ? 'Cap' : 'GPS';
+    } else if (session.approachingStart) {
+      title = 'Rejoindre le départ';
+      chip = '${session.startDistance.round()} m';
+      detail = '$chip à vol d’oiseau';
+      direction = 'gps';
     } else if (session.off) {
       final pending = session.pending != null;
       title = session.wrongWay

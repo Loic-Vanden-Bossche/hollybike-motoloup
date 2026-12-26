@@ -9,6 +9,7 @@ import 'package:hollybike/association/club_studio.dart';
 
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/shared/widgets/report_action.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -69,6 +70,7 @@ class ProfileBanner extends StatelessWidget {
                 opacity: .23,
                 child: Image.network(
                   url,
+                  frameBuilder: fadeImageFrame,
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),

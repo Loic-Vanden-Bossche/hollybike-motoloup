@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 
 import '../type/user_journey.dart';
 import 'ride_comparison.dart';
@@ -81,60 +82,66 @@ class _RideDebriefState extends State<RideDebrief> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (loading) const LinearProgressIndicator(minHeight: 2),
+              SizedBox(
+                height: 2,
+                child: loading ? const LinearProgressIndicator() : null,
+              ),
               Expanded(
-                child: TabBarView(
-                  children: [
-                    _Report(
-                      journey: widget.journey,
-                      ride: subject,
-                      loading: loading,
-                    ),
-                    if (rows.length > 1)
-                      RideComparison(
-                        key: ValueKey(rows),
-                        subject: subject,
-                        peers: rows.sublist(1),
-                        refresh: loading ? null : refresh,
-                      )
-                    else if (loading)
-                      const Center(child: Text('Chargement du groupe…'))
-                    else
-                      Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            spacing: 12,
-                            children: [
-                              Icon(
-                                Icons.groups_outlined,
-                                color: c.secondary,
-                                size: 38,
-                              ),
-                              Text(
-                                snapshot.hasError && !unavailable
-                                    ? 'Comparaison indisponible'
-                                    : 'Pas encore de comparaison',
-                                style: theme.textTheme.titleMedium,
-                                textAlign: TextAlign.center,
-                              ),
-                              Text(
-                                snapshot.hasError && !unavailable
-                                    ? 'Votre bilan reste disponible. Vérifiez la connexion et réessayez.'
-                                    : 'Il faut deux trajets terminés sur la même étape et faire partie de la sortie.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: c.onPrimaryContainer),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: refresh,
-                                icon: const Icon(Icons.refresh_rounded),
-                                label: const Text('Actualiser'),
-                              ),
-                            ],
+                child: ContentReveal(
+                  ready: !loading || rows.isNotEmpty,
+                  child: TabBarView(
+                    children: [
+                      _Report(
+                        journey: widget.journey,
+                        ride: subject,
+                        loading: loading,
+                      ),
+                      if (rows.length > 1)
+                        RideComparison(
+                          key: ValueKey(rows),
+                          subject: subject,
+                          peers: rows.sublist(1),
+                          refresh: loading ? null : refresh,
+                        )
+                      else if (loading)
+                        const Center(child: Text('Chargement du groupe…'))
+                      else
+                        Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(
+                              spacing: 12,
+                              children: [
+                                Icon(
+                                  Icons.groups_outlined,
+                                  color: c.secondary,
+                                  size: 38,
+                                ),
+                                Text(
+                                  snapshot.hasError && !unavailable
+                                      ? 'Comparaison indisponible'
+                                      : 'Pas encore de comparaison',
+                                  style: theme.textTheme.titleMedium,
+                                  textAlign: TextAlign.center,
+                                ),
+                                Text(
+                                  snapshot.hasError && !unavailable
+                                      ? 'Votre bilan reste disponible. Vérifiez la connexion et réessayez.'
+                                      : 'Il faut deux trajets terminés sur la même étape et faire partie de la sortie.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: c.onPrimaryContainer),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: refresh,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Actualiser'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],

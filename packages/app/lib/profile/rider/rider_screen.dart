@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'achievements.dart';
@@ -399,7 +400,10 @@ class _RiderScreenState extends State<RiderScreen>
         top: false,
         child: Column(
           children: [
-            if (_busy || _opening) const LinearProgressIndicator(),
+            SizedBox(
+              height: 4,
+              child: _busy || _opening ? const LinearProgressIndicator() : null,
+            ),
             if (_failed)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -429,29 +433,37 @@ class _RiderScreenState extends State<RiderScreen>
               Expanded(
                 child: AbsorbPointer(
                   absorbing: _busy || _opening,
-                  child: TabBarView(
-                    controller: _tabs,
-                    children: [
-                      RiderJournal(
-                        book: book,
-                        atlas: _atlas,
-                        loaded: _loaded,
-                        save: _save,
-                        garage: () => _tabs.animateTo(RiderTab.garage.index),
-                        fromEvent: widget.fromEvent,
-                        journeyId: widget.journeyId,
-                        openEvent: _openEvent,
-                        scope: _scope,
-                        setScope: (scope) => setState(() => _scope = scope),
-                        refresh: _load,
-                      ),
-                      Garage(book: book, save: _save, source: widget.source),
-                      Achievements(
-                        book: book,
-                        atlas: _atlas,
-                        now: DateTime.now(),
-                      ),
-                    ],
+                  child: ContentReveal(
+                    animateOnMount: true,
+                    child: TabBarView(
+                      controller: _tabs,
+                      children: [
+                        RiderJournal(
+                          book: book,
+                          atlas: _atlas,
+                          loaded: _loaded,
+                          save: _save,
+                          garage: () => _tabs.animateTo(RiderTab.garage.index),
+                          fromEvent: widget.fromEvent,
+                          journeyId: widget.journeyId,
+                          openEvent: _openEvent,
+                          scope: _scope,
+                          setScope: (scope) => setState(() => _scope = scope),
+                          refresh: _load,
+                        ),
+                        Garage(book: book, save: _save, source: widget.source),
+                        Achievements(
+                          book: book,
+                          atlas: _atlas,
+                          now: DateTime.now(),
+                          journal: () {
+                            setState(() => _scope = JournalScope.all);
+                            _tabs.animateTo(RiderTab.journal.index);
+                          },
+                          garage: () => _tabs.animateTo(RiderTab.garage.index),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

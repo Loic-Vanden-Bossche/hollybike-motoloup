@@ -125,11 +125,14 @@ class GlassBottomModal extends StatelessWidget {
                           _buildGrabber(scheme),
                           const SizedBox(height: RideSpacing.gap),
                         ],
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: maxContentHeight,
+                        // Allow scrollable content to shrink above the keyboard.
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: maxContentHeight,
+                            ),
+                            child: child,
                           ),
-                          child: child,
                         ),
                       ],
                     ),

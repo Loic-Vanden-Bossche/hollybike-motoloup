@@ -25,8 +25,6 @@ import hollybike.api.utils.EkfPositionSample
 import hollybike.api.utils.EkfJourney
 import hollybike.api.utils.EkfState
 import hollybike.api.utils.PositionSample
-import hollybike.api.utils.search.SearchParam
-import hollybike.api.utils.search.applyParam
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,7 +38,6 @@ import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.dao.load
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
-import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.util.concurrent.ConcurrentHashMap
@@ -327,23 +324,6 @@ class UserEventPositionService(
 		return transaction(db) {
 			UserJourney.find { (UsersJourneys.id eq userJourneyId) and (UsersJourneys.user eq caller.id) }.firstOrNull()?.load(UserJourney::user, User::association)
 		} getIfAllowed caller
-	}
-
-	fun getUserJourneys(caller: User, userId: Int, searchParams: SearchParam): List<UserJourney> = transaction(db) {
-		UserJourney.wrapRows(
-			UsersJourneys
-				.innerJoin(Users, { Users.id }, { UsersJourneys.user }, { Users.association eq caller.association.id })
-				.selectAll()
-				.where(UsersJourneys.user eq userId)
-				.applyParam(searchParams)
-		).toList()
-	}
-
-	fun countUserJourneys(userId: Int, searchParams: SearchParam): Long = transaction(db) {
-		UsersJourneys
-			.selectAll().where { UsersJourneys.user eq userId }
-			.applyParam(searchParams, pagination = false)
-			.count()
 	}
 
 	private data class FilteringArtifacts(

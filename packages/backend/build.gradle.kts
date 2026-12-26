@@ -10,10 +10,10 @@ plugins {
 	kotlin("jvm") version "2.5.0"
 	id("io.github.ben-manes.versions") version "0.67.0"
 
-	id("io.ktor.plugin") version "3.6.2"
+	id("io.ktor.plugin") version "3.6.3"
 	id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
 	id("org.graalvm.buildtools.native") version "1.1.21"
-	id("com.google.devtools.ksp") version "2.3.15"
+	id("com.google.devtools.ksp") version "2.3.16"
 	id("org.liquibase.gradle") version "3.1.1"
 }
 
@@ -86,7 +86,7 @@ dependencies {
 	implementation("io.ktor:ktor-server-cors:$ktorVersion")
 	implementation("io.ktor:ktor-server-auth:$ktorVersion")
 	implementation("io.ktor:ktor-server-auth-jwt:$ktorVersion")
-	implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.8.0-0.6.x-compat")
+	implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.9.1-0.6.x-compat")
 	implementation("io.ktor:ktor-server-metrics-micrometer-jvm:$ktorVersion")
 	implementation("io.ktor:ktor-server-swagger-jvm:$ktorVersion")
 	implementation("io.ktor:ktor-server-compression-jvm:$ktorVersion")
@@ -94,8 +94,8 @@ dependencies {
 	implementation("io.ktor:ktor-server-call-logging:$ktorVersion")
 	implementation("io.ktor:ktor-server-html-builder:$ktorVersion")
 
-	implementation("io.github.pdvrieze.xmlutil:core:1.0.2")
-	implementation("io.github.pdvrieze.xmlutil:serialization-jvm:1.0.2")
+	implementation("io.github.pdvrieze.xmlutil:core:1.0.2.1")
+	implementation("io.github.pdvrieze.xmlutil:serialization-jvm:1.0.2.1")
 
 	implementation("io.ktor:ktor-client-core:$ktorVersion")
 	implementation("io.ktor:ktor-client-cio:$ktorVersion")
@@ -105,7 +105,7 @@ dependencies {
 	implementation("io.ktor:ktor-client-serialization:$ktorVersion")
 
 	implementation("de.nycode:bcrypt:2.3.0")
-	implementation("io.micrometer:micrometer-registry-prometheus:1.18.0")
+	implementation("io.micrometer:micrometer-registry-prometheus:1.18.1")
 	implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
 	implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
 	implementation("org.jetbrains.exposed:exposed-dao:$exposedVersion")
@@ -114,7 +114,7 @@ dependencies {
 	implementation("aws.sdk.kotlin:s3:$awsSdkKotlinVersion")
 
 	implementation("com.squareup.okhttp3:okhttp:5.5.1")
-	implementation("com.google.protobuf:protobuf-java:4.33.6")
+	implementation("com.google.protobuf:protobuf-java:4.37.1")
 	implementation("ar.com.hjg:pngj:2.1.0")
 	implementation("commons-net:commons-net:3.13.0")
 
@@ -122,11 +122,11 @@ dependencies {
 
 	implementation("org.postgresql:postgresql:42.7.15")
 	implementation("org.liquibase:liquibase-core:5.0.5")
-	implementation("software.amazon.awssdk:cloudfront:2.61.1") {
+	implementation("software.amazon.awssdk:cloudfront:2.61.6") {
 		exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
 	}
-	implementation("software.amazon.awssdk:url-connection-client:2.61.1")
-	implementation("org.simplejavamail:simple-java-mail:9.3.12")
+	implementation("software.amazon.awssdk:url-connection-client:2.61.6")
+	implementation("org.simplejavamail:simple-java-mail:9.3.13")
 	implementation("com.google.firebase:firebase-admin:9.12.0") {
 		exclude(group = "io.grpc", module = "grpc-netty-shaded")
 	}
@@ -144,8 +144,8 @@ dependencies {
 	testImplementation("org.junit.jupiter:junit-jupiter-api:6.1.3")
 	testImplementation("io.ktor:ktor-client-content-negotiation:$ktorVersion")
 	testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
-	testImplementation("io.kotest:kotest-runner-junit5-jvm:6.2.7")
-	testImplementation("io.kotest:kotest-assertions-core:6.2.7")
+	testImplementation("io.kotest:kotest-runner-junit5-jvm:6.3.0")
+	testImplementation("io.kotest:kotest-assertions-core:6.3.0")
 }
 
 liquibase {

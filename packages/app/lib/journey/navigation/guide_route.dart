@@ -77,7 +77,7 @@ class Maneuver {
   }
 }
 
-typedef Match = ({double at, double gap, double heading});
+typedef Match = ({double at, double gap, double heading, bool ambiguous});
 
 class GuideStop {
   final double at;
@@ -311,8 +311,9 @@ class GuideRoute {
     cues.sort((a, b) => a.at.compareTo(b.at));
   }
 
-  /// Use travel continuity to break ties on parallel lanes, loops and
-  /// crossings. Do not snap the displayed position onto the route.
+  /// Use travel continuity to break ties on parallel lanes and crossings.
+  /// A close second pass is useful for progress but too uncertain to align
+  /// the camera. Nearby samples on the same road are a single candidate.
   Match nearest(
     Location p, {
     double? near,
@@ -321,7 +322,9 @@ class GuideRoute {
   }) {
     final east = p.eastScale;
     double best = double.infinity;
-    late Match match;
+    late double bestAt, bestGap, bestHeading;
+    var competing = double.infinity;
+    const margin = 4.0;
     final from = near == null ? 0.0 : (near - window).clamp(0.0, length);
     final to = near == null ? length : (near + window).clamp(0.0, length);
     final first = near == null ? 0 : segment(from);
@@ -341,16 +344,26 @@ class GuideRoute {
       );
       final u = x - t * dx, v = y - t * dy;
       final sq = u * u + v * v;
-      if (sq >= best * best) continue;
+      if (sq > (best + margin) * (best + margin)) continue;
       final at = distances[i] + t * span;
       final gap = math.sqrt(sq);
       final heading = math.atan2(dx, dy) * 180 / math.pi;
       final bias = course == null ? 0 : turnDelta(course, heading).abs() / 9;
       final score = gap + bias + (near == null ? 0 : (near - at).abs() * .035);
+      if (best.isFinite && (bestAt - at).abs() > 25) {
+        competing = score < best ? best : math.min(competing, score);
+      }
       if (score >= best) continue;
       best = score;
-      match = (at: at, gap: gap, heading: heading);
+      bestAt = at;
+      bestGap = gap;
+      bestHeading = heading;
     }
-    return match;
+    return (
+      at: bestAt,
+      gap: bestGap,
+      heading: bestHeading,
+      ambiguous: competing <= best + margin,
+    );
   }
 }

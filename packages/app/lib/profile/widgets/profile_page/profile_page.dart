@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/slivers/pinned_tab_header.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -98,13 +99,17 @@ class _ProfilePageState extends State<ProfilePage> {
         headerSliverBuilder: (context, scrolled) => [
           // ── Profile hero banner ──────────────────────────────────────
           SliverToBoxAdapter(
-            child: ProfileBanner(
-              profile: widget.profile!,
-              association: widget.association,
-              email: widget.email,
-              canEdit: widget.isMe,
-              onBack: widget.onBack,
-              onSettings: widget.onSettings,
+            child: ContentReveal(
+              animateOnMount: true,
+              revision: widget.profile!.id,
+              child: ProfileBanner(
+                profile: widget.profile!,
+                association: widget.association,
+                email: widget.email,
+                canEdit: widget.isMe,
+                onBack: widget.onBack,
+                onSettings: widget.onSettings,
+              ),
             ),
           ),
 
@@ -145,7 +150,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final key = currentSession == null
         ? UniqueKey()
-        : ValueKey('${widget.profile!.id}_${currentSession.host}');
+        : ValueKey((widget.profile!.id, currentSession.key));
 
     return MultiBlocProvider(
       providers: [
@@ -198,9 +203,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 scrollController: _scrollController,
               ),
               ProfileJourneys(
+                key: ValueKey((widget.profile!.id, currentSession?.key, isMe)),
                 isMe: isMe,
-                user: widget.profile as MinimalUser,
-                scrollController: _scrollController,
+                user: widget.profile!,
               ),
             ],
           );

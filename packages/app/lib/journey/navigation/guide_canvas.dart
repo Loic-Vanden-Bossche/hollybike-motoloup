@@ -9,7 +9,7 @@ import 'guide_route.dart';
 import 'guide_session.dart';
 
 /// The forward view uses the route itself. It doesn't need tiles, a WebView
-/// or a data connection. The arrow remains at the measured GPS position.
+/// or a data connection. The camera target is shared with the street view.
 class GuideCanvas extends StatefulWidget {
   final GuideSession session;
   final bool day, valid;
@@ -40,6 +40,8 @@ int _priority(String kind) => switch (kind) {
 
 class _GuideCanvasState extends State<GuideCanvas> {
   late _Road _road = _Road(widget.session);
+  GuideCamera? _previous;
+  bool _wasValid = false;
   final _labels = <(String, Color), TextPainter>{};
   final _arrows = <Direction, TextPainter>{};
 
@@ -76,18 +78,25 @@ class _GuideCanvasState extends State<GuideCanvas> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final fix = session.fix;
-    final valid = widget.valid && fix != null;
+    final valid =
+        widget.valid && !session.awaitingFix && !session.checkingDirection;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final pose = _Pose(
-      fix?.point ?? session.original.path.first,
-      fix == null
-          ? session.original.path.first.heading(session.original.point(25))
-          : session.heading,
-      session.off
-          ? (session.gap + 120).clamp(240, 1100).toDouble()
-          : session.until.clamp(160, 450).toDouble(),
-    );
+    final camera = session.camera(valid: valid);
+    final pose = _Pose(camera.center, camera.heading, camera.range);
+    final previous = _previous;
+    final ease =
+        !reduced &&
+        valid &&
+        _wasValid &&
+        previous != null &&
+        previous.approach == null &&
+        camera.approach == null &&
+        previous.aligned == camera.aligned &&
+        _road.route == session.current &&
+        previous.center.distance(camera.center) <= 60 &&
+        turnDelta(previous.heading, camera.heading).abs() <= 35;
+    _previous = camera;
+    _wasValid = valid;
     if (!_road.matches(session)) _road = _Road(session);
     final road = _road;
     final turn = valid && !session.off && !session.arrived
@@ -113,9 +122,7 @@ class _GuideCanvasState extends State<GuideCanvas> {
     return RepaintBoundary(
       child: TweenAnimationBuilder<_Pose>(
         tween: _Camera(end: pose),
-        duration: reduced || !valid
-            ? Duration.zero
-            : const Duration(milliseconds: 620),
+        duration: ease ? const Duration(milliseconds: 620) : Duration.zero,
         curve: Curves.easeOutCubic,
         builder: (_, p, _) => CustomPaint(
           painter: _RoadPainter(
@@ -124,6 +131,7 @@ class _GuideCanvasState extends State<GuideCanvas> {
             valid,
             widget.insets,
             p,
+            camera.approach,
             turn,
             pins,
             _labels,
@@ -214,6 +222,7 @@ class _RoadPainter extends CustomPainter {
   final bool day, valid;
   final EdgeInsets insets;
   final _Pose pose;
+  final Location? approach;
   final _Turn? turn;
   final List<_Pin> pins;
   final Map<(String, Color), TextPainter> labels;
@@ -223,6 +232,7 @@ class _RoadPainter extends CustomPainter {
     this.valid,
     this.insets,
     this.pose,
+    this.approach,
     this.turn,
     this.pins,
     this.labels,
@@ -233,6 +243,7 @@ class _RoadPainter extends CustomPainter {
       day != old.day ||
       old.insets != insets ||
       old.pose != pose ||
+      old.approach != approach ||
       old.valid != valid ||
       old.road != road ||
       old.turn != turn ||
@@ -298,7 +309,13 @@ class _RoadPainter extends CustomPainter {
       view.height * .51,
       math.max(1.0, center.dy - view.top - 23),
     );
-    final zoom = forward / pose.range;
+    final zoom = approach == null
+        ? forward / pose.range
+        : math.min(
+            forward / pose.range,
+            math.max(1.0, math.min(view.width / 2, view.height * .32) - 16) /
+                35,
+          );
     final angle = pose.angle * math.pi / 180;
     final sin = math.sin(angle), cos = math.cos(angle);
     final fx = pose.anchor.eastScale * zoom;
@@ -367,8 +384,10 @@ class _RoadPainter extends CustomPainter {
     canvas.drawPath(road.ahead, _stroke(ahead, width / zoom));
     canvas.restore();
 
+    final gps = approach == null ? null : project(approach!.x, approach!.y);
     final taken = <Rect>[
       if (valid) Rect.fromCircle(center: center, radius: 25),
+      if (gps != null) Rect.fromCircle(center: gps, radius: 16),
     ];
     bool reserve(Rect area) {
       if (taken.any(area.overlaps)) return false;
@@ -450,6 +469,15 @@ class _RoadPainter extends CustomPainter {
     }
 
     if (!valid) return;
+    if (gps != null) {
+      _dot(canvas, center, 11, _white);
+      _dot(canvas, center, 9, const Color(0xff006052));
+      _dot(canvas, center, 3, _white);
+      _dot(canvas, gps, 16, const Color(0x401673e6));
+      _dot(canvas, gps, 9, _white);
+      _dot(canvas, gps, 7, const Color(0xff1673e6));
+      return;
+    }
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.scale(

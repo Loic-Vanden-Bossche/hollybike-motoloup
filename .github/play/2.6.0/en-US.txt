@@ -1,0 +1,5 @@
+Use GPS in Ride mode even without a planned route. Roads and buildings are easier to spot, and route previews show where your loop takes you.
+
+Find a ride by name, event or stage. Explore your logbook map and track your progress with 64 badges and 20 levels.
+
+Your ride movie now shows photos along the route. Open a photo to replay that stretch in 3D. Before uploading, check who can see your photos and uncheck location and date sharing if you prefer.

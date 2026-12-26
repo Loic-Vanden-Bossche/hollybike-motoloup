@@ -8,6 +8,7 @@ class ContentShrinkBottomModal extends StatefulWidget {
   final Widget modalContent;
   final Widget child;
   final bool enableDrag;
+  final bool sideBySide;
   final bool modalOpened;
   final Color backgroundColor;
   final bool showAppBar;
@@ -22,6 +23,7 @@ class ContentShrinkBottomModal extends StatefulWidget {
     required this.modalOpened,
     this.onStatusChanged,
     this.enableDrag = true,
+    this.sideBySide = false,
     this.backgroundColor = Colors.black,
     this.showAppBar = true,
     this.appBarOpacity = 1,
@@ -47,11 +49,9 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
   // Key to measure content's natural height for drag calculations.
   final GlobalKey _contentKey = GlobalKey();
 
-  // Tracks the fully-open state (animation completed), used to hide the
-  // "more" button in the AppBar and to notify the parent.
+  // Start loading once we commit to opening the sheet. Keep the gallery
+  // locked until the panel has fully disappeared.
   bool _modalOpened = false;
-
-  bool get _isOpen => _controller.value >= 1.0;
 
   // Returns the content's natural (unclipped) height for drag-to-fraction maths.
   // SizeTransition lays out the child at full natural size even when sizeFactor < 1,
@@ -80,7 +80,8 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
   void didUpdateWidget(covariant ContentShrinkBottomModal oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Respond to programmatic open/close from the parent (e.g. image deleted).
-    if (_isOpen != widget.modalOpened) {
+    if (widget.modalOpened != oldWidget.modalOpened &&
+        _modalOpened != widget.modalOpened) {
       if (widget.modalOpened) {
         _openModal();
       } else {
@@ -93,13 +94,31 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
     final isNowOpen = status == AnimationStatus.completed;
     final isNowClosed = status == AnimationStatus.dismissed;
     if (!isNowOpen && !isNowClosed) return;
-    if (_modalOpened == isNowOpen) return;
-    setState(() => _modalOpened = isNowOpen);
-    widget.onStatusChanged?.call(isNowOpen);
+    _setOpened(isNowOpen);
   }
 
-  void _openModal() => _controller.forward();
-  void _closeModal() => _controller.reverse();
+  void _setOpened(bool opened) {
+    if (_modalOpened == opened) return;
+    setState(() => _modalOpened = opened);
+    widget.onStatusChanged?.call(opened);
+  }
+
+  void _openModal() {
+    _setOpened(true);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  void _closeModal() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 0;
+    } else {
+      _controller.reverse();
+    }
+  }
 
   // ── Drag handlers ───────────────────────────────────────────────────────────
 
@@ -187,27 +206,51 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
           height: MediaQuery.of(context).size.height,
           child: Column(
             children: [
-              Flexible(
-                child: GestureDetector(
-                  onTap: _isOpen ? _onTapImage : null,
-                  child: widget.child,
-                ),
-              ),
-              // SizeTransition internally wraps the child in
-              // ClipRect > Align(heightFactor: sizeFactor.value).
-              // The child is always laid out at its full natural height, so
-              // _contentKey measurement is always accurate regardless of the
-              // current animation fraction.
-              SizeTransition(
-                sizeFactor: _animation,
-                alignment: Alignment.topCenter,
-                child: PopScope(
-                  canPop: !_isOpen,
-                  onPopInvokedWithResult: _onPopInvokedWithResult,
-                  child: KeyedSubtree(
-                    key: _contentKey,
-                    child: widget.modalContent,
+              // Keep the entire photo clear of the toolbar when inspecting it.
+              if (widget.showAppBar)
+                SizeTransition(
+                  sizeFactor: _animation,
+                  child: SizedBox(
+                    height:
+                        kToolbarHeight + MediaQuery.viewPaddingOf(context).top,
                   ),
+                ),
+              Expanded(
+                child: Flex(
+                  direction: widget.sideBySide
+                      ? Axis.horizontal
+                      : Axis.vertical,
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _modalOpened ? _onTapImage : null,
+                        child: IgnorePointer(
+                          ignoring: _modalOpened,
+                          child: widget.child,
+                        ),
+                      ),
+                    ),
+                    SizeTransition(
+                      axis: widget.sideBySide ? Axis.horizontal : Axis.vertical,
+                      sizeFactor: _animation,
+                      alignment: Alignment.topLeft,
+                      child: PopScope(
+                        canPop: !_modalOpened,
+                        onPopInvokedWithResult: _onPopInvokedWithResult,
+                        child: ExcludeSemantics(
+                          excluding: !_modalOpened,
+                          child: IgnorePointer(
+                            ignoring: !_modalOpened,
+                            child: KeyedSubtree(
+                              key: _contentKey,
+                              child: widget.modalContent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -248,7 +291,7 @@ class _ContentShrinkBottomModalState extends State<ContentShrinkBottomModal>
           child: IconButton(
             tooltip: 'Détails de la photo',
             onPressed: _openModal,
-            icon: const Icon(Icons.more_vert_rounded),
+            icon: const Icon(Icons.info_outline_rounded),
           ),
         ),
       ),
