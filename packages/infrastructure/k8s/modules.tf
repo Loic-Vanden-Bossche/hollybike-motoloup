@@ -43,7 +43,8 @@ module "s3" {
   username      = var.storage_s3_username
   password      = var.storage_s3_password
   bucket_name   = var.storage_s3_bucket_name
-  minio_image   = var.minio_image
+  minio_image   = coalesce(var.minio_image, "ghcr.io/${lower(var.repository_name)}-minio:RELEASE.2025-10-15T17-29-55Z")
+  pull_secret   = var.minio_image_pull_secret
   mc_image      = var.minio_mc_image
   storage_class = var.storage_s3_storage_class
 }

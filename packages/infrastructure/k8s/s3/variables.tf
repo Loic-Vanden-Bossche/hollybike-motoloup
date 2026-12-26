@@ -25,6 +25,12 @@ variable "minio_image" {
   type        = string
 }
 
+variable "pull_secret" {
+  description = "Name of an existing registry pull secret"
+  type        = string
+  default     = null
+}
+
 variable "mc_image" {
   description = "MinIO client container image"
   type        = string

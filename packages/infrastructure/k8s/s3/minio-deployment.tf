@@ -25,6 +25,13 @@ resource "kubernetes_stateful_set_v1" "minio" {
       }
 
       spec {
+        dynamic "image_pull_secrets" {
+          for_each = var.pull_secret[*]
+          content {
+            name = image_pull_secrets.value
+          }
+        }
+
         security_context {
           run_as_non_root = true
           run_as_user     = 1000

@@ -82,9 +82,15 @@ variable "storage_s3_storage_class" {
 }
 
 variable "minio_image" {
-  description = "MinIO server container image"
+  description = "Optional MinIO image override, preferably the registry digest from the MinIO workflow."
   type        = string
-  default     = "minio/minio:RELEASE.2025-09-07T16-13-09Z"
+  default     = null
+}
+
+variable "minio_image_pull_secret" {
+  description = "Existing registry pull secret in the application namespace for private MinIO images"
+  type        = string
+  default     = null
 }
 
 variable "minio_mc_image" {
