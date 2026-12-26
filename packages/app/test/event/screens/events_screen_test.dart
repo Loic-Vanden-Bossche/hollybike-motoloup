@@ -37,6 +37,8 @@ import 'package:hollybike/event/types/participation/event_caller_participation.d
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/event/screens/events_screen.dart';
+import 'package:hollybike/event/widgets/add_event_button.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/event/services/event/event_api.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
@@ -542,8 +544,16 @@ void main() {
         tester.getCenter(find.byTooltip('Sorties hors connexion')).dx,
         lessThan(before.dx),
       );
-      expect(find.byTooltip('Créer une sortie'), findsOneWidget);
+      expect(find.byType(AddEventButton).hitTestable(), findsOneWidget);
       await capture(tester, key, 'bell');
+      tester.view.physicalSize = const Size(393, 820);
+      await _finishTransition(tester);
+      expect(find.text('Créer').hitTestable(), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('Créer')).dy,
+        tester.getCenter(bell).dy,
+      );
+      await capture(tester, key, 'agenda-creer-cloche');
       await tester.tap(find.byTooltip('Notifications · 2 à lire'));
       await _finishTransition(tester);
       expect(find.text('Rien pour le moment'), findsOneWidget);
@@ -1175,6 +1185,65 @@ void main() {
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.archived.index);
   });
+
+  for (final reduced in [false, true]) {
+    testWidgets('Create returns from Archives with reduced motion = $reduced', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(393, 820);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(disableAnimations: reduced);
+      addTearDown(tester.view.reset);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final key = GlobalKey();
+      final api = _EventsApi();
+      await _open(tester, api, boundary: key, theme: HollyTheme.dark);
+      api.participations.complete([]);
+      await _finishTransition(tester);
+      final create = find.byType(AddEventButton);
+      expect(find.text('Créer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Créer une sortie'), findsOneWidget);
+      final title = tester.getTopLeft(find.text('Agenda'));
+      await capture(tester, key, 'agenda-creer');
+
+      await tester.tap(find.text('Archives'));
+      await _finishTransition(tester);
+      expect(create, findsNothing);
+      expect(tester.getTopLeft(find.text('Agenda')), title);
+
+      await tester.tap(find.text('Club'));
+      await tester.pump();
+      for (var i = 0; i < 10 && create.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      expect(create, findsOneWidget);
+      final reveal = find.ancestor(
+        of: create,
+        matching: find.byType(ContentReveal),
+      );
+      final fade = find.descendant(
+        of: reveal,
+        matching: find.byType(FadeTransition),
+      );
+      double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+      if (reduced) {
+        expect(opacity(), 1);
+      } else {
+        expect(opacity(), lessThan(1));
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(opacity(), inExclusiveRange(0, 1));
+      }
+      await _finishTransition(tester);
+      expect(opacity(), 1);
+      expect(create.hitTestable(), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Agenda')), title);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 void exerciseGlobalTabs(

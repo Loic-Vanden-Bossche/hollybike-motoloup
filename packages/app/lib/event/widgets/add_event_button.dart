@@ -13,7 +13,9 @@ import '../polls/poll_page.dart';
 import 'event_form/event_form_modal.dart';
 
 class AddEventButton extends StatelessWidget {
-  const AddEventButton({super.key});
+  const AddEventButton({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -42,29 +44,37 @@ class AddEventButton extends StatelessWidget {
       );
     }
 
-    if (MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(390)) {
-      final colors = Theme.of(context).colorScheme;
-      return SizedBox.square(
-        dimension: 48,
-        child: IconButton.filled(
-          tooltip: 'Créer une sortie',
-          style: IconButton.styleFrom(
-            backgroundColor: colors.copper,
-            foregroundColor: colors.onCopper,
-          ),
-          onPressed: create,
-          icon: const Icon(Icons.add_rounded),
+    const description = 'Créer une sortie';
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: description,
+      excludeFromSemantics: true,
+      child: FilledButton(
+        onPressed: create,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 44),
+          fixedSize: const Size.fromHeight(44),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+          backgroundColor: colors.copper,
+          foregroundColor: colors.onCopper,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          shape: const StadiumBorder(),
+          backgroundBuilder: (_, _, child) => child!,
         ),
-      );
-    }
-    return FilledButton.icon(
-      onPressed: create,
-      icon: const Icon(Icons.add_rounded, size: 20),
-      label: const Text('Créer une sortie'),
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Semantics(
+          label: description,
+          excludeSemantics: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              const Icon(Icons.add_rounded, size: 18),
+              if (!compact) const Text('Créer'),
+            ],
+          ),
+        ),
       ),
     );
   }

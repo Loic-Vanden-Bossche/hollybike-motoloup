@@ -17,6 +17,7 @@ import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/shared/widgets/bloc_provided_builder.dart';
 import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 
 import '../../app/app_router.gr.dart';
 import '../../shared/types/tab_description.dart';
@@ -127,38 +128,52 @@ class _EventsScreenState extends State<EventsScreen>
                   // Keep all actions outside the scrolling content. The bell
                   // stays at the trailing edge when a download appears.
                   Padding(
-                    padding: const EdgeInsetsDirectional.only(
+                    padding: EdgeInsetsDirectional.only(
                       start: RideSpacing.inset,
-                      end: RideSpacing.small,
+                      end: inbox ? RideSpacing.small : RideSpacing.inset,
                       bottom: RideSpacing.small,
                     ),
                     child: SizedBox(
                       height: 48,
-                      child: Row(
-                        spacing: RideSpacing.small,
-                        children: [
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Semantics(
-                                  header: true,
-                                  child: Text(
-                                    'Agenda',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final actionSpace =
+                              (downloads ? 48 + RideSpacing.small : 0) +
+                              (inbox ? 48 + 2 * RideSpacing.small : 0);
+                          // Leave room for the title and the scaled action label.
+                          final compact =
+                              constraints.maxWidth - actionSpace <
+                              MediaQuery.textScalerOf(context).scale(144) + 56;
+                          return Row(
+                            spacing: RideSpacing.small,
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Semantics(
+                                      header: true,
+                                      child: Text(
+                                        'Agenda',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                          if (_currentTab != EventListTab.archived.index)
-                            const AddEventButton(),
-                          if (downloads) const OfflineShortcut(),
-                          if (inbox) const InboxBell(leading: false),
-                        ],
+                              if (_currentTab != EventListTab.archived.index)
+                                ContentReveal(
+                                  animateOnMount: true,
+                                  child: AddEventButton(compact: compact),
+                                ),
+                              if (downloads) const OfflineShortcut(),
+                              if (inbox) const InboxBell(leading: false),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),

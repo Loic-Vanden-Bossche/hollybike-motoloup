@@ -181,7 +181,7 @@ void main() {
     'Sonder le club reprend la saisie et le retour conserve le formulaire',
     (tester) async {
       await _open(tester, _Details());
-      await _tap(tester, 'Créer une sortie');
+      await _tap(tester, 'Créer');
       expect(find.text('Enregistrer le brouillon'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).first, 'Col du Chat');
       await tester.enterText(
