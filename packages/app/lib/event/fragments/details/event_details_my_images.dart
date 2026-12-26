@@ -143,7 +143,9 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
             onRefresh: () => _refreshImages(context),
             child: BlocListener<EventMyImagesBloc, ImageListState>(
               listener: (context, state) {
-                if (state is ImageListOperationFailure) {
+                // Import and audience sheets already report errors inline.
+                if (state is ImageListOperationFailure &&
+                    ModalRoute.isCurrentOf(context) == true) {
                   Toast.showErrorToast(context, state.errorMessage);
                 }
 
@@ -385,100 +387,65 @@ class _MyImagesHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final label = imageCount == 1 ? 'photo importée' : 'photos importées';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
+    return Material(
+      color: scheme.primaryContainer.withValues(alpha: .72),
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        color: scheme.primaryContainer.withValues(alpha: 0.52),
-        border: Border.all(color: scheme.onPrimary.withValues(alpha: 0.12)),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .4)),
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scheme.secondary.withValues(alpha: 0.18),
-              border: Border.all(
-                color: scheme.secondary.withValues(alpha: 0.36),
-              ),
-            ),
-            child: Icon(
-              Icons.photo_camera_back_outlined,
-              color: scheme.secondary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Vos photos',
-                  style: TextStyle(
-                    color: scheme.onPrimary,
-                    fontSize: 15,
-                    fontVariations: const [FontVariation.weight(700)],
-                  ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onVisibilityTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            spacing: 12,
+            children: [
+              CircleAvatar(
+                backgroundColor: scheme.secondaryContainer,
+                foregroundColor: scheme.secondary,
+                child: Icon(
+                  isImagesPublic ? Icons.groups_outlined : Icons.group_outlined,
                 ),
-                const SizedBox(height: 2),
-                ContentReveal(
-                  revision: imageCount,
-                  child: Text(
-                    '$imageCount $label',
-                    style: TextStyle(
-                      color: scheme.onPrimary.withValues(alpha: 0.70),
-                      fontSize: 12,
-                      fontVariations: const [FontVariation.weight(540)],
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    ContentReveal(
+                      revision: imageCount,
+                      child: Text(
+                        '$imageCount $label',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: onVisibilityTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              decoration: BoxDecoration(
-                color: isImagesPublic
-                    ? scheme.secondary.withValues(alpha: 0.12)
-                    : scheme.error.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(50),
-                border: Border.all(
-                  color: isImagesPublic
-                      ? scheme.secondary.withValues(alpha: 0.35)
-                      : scheme.error.withValues(alpha: 0.30),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isImagesPublic
-                        ? Icons.public_rounded
-                        : Icons.lock_outline_rounded,
-                    size: 14,
-                    color: isImagesPublic ? scheme.secondary : scheme.error,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    isImagesPublic ? 'Public' : 'Privé',
-                    style: TextStyle(
-                      color: isImagesPublic ? scheme.secondary : scheme.error,
-                      fontSize: 12,
-                      fontVariations: const [FontVariation.weight(650)],
+                    ContentReveal(
+                      revision: isImagesPublic,
+                      resize: true,
+                      child: Text(
+                        photoAudienceLabel(isImagesPublic),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: scheme.secondary,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+              Icon(
+                Icons.tune_rounded,
+                color: scheme.secondary,
+                semanticLabel: 'Modifier la visibilité de mes photos',
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

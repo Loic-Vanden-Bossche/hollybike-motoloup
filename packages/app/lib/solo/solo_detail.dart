@@ -624,9 +624,12 @@ class _SoloDetailState extends State<SoloDetail> {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    'Photos privées',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Photos', style: Theme.of(context).textTheme.titleMedium),
+                      Text('Sur ce téléphone', style: Theme.of(context).textTheme.bodySmall),
+                    ],
                   ),
                   TextButton.icon(
                     onPressed: canTap ? () => _run(_photo) : null,

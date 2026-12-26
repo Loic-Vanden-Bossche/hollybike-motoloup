@@ -17,7 +17,9 @@ mixin PhotoUpload {
     try {
       if (!await _result.future) throw StateError('Échec de l’envoi.');
     } finally {
-      await subscription.cancel();
+      // Cancellation detaches this listener immediately. The Bloc owns its
+      // broadcast stream, so its cleanup must not delay the picker result.
+      unawaited(subscription.cancel());
     }
   }
 }

@@ -137,6 +137,19 @@ class EventMyImagesBloc extends ImageListBloc<EventMyImagesEvent> {
     }
   }
 
+  // A timed-out PATCH may still have reached the server. Confirm the
+  // audience again before the next upload, even if the choice was reverted.
+  bool _visibilityUnconfirmed = false;
+
+  Future<void> saveVisibility(bool isPublic, {bool? current}) {
+    if (!_visibilityUnconfirmed && current == isPublic) {
+      return Future.value();
+    }
+    final update = UpdateImagesVisibility(isPublic: isPublic);
+    add(update);
+    return update.waitForUpload(stream);
+  }
+
   Future<void> _onUpdateImagesVisibility(
     UpdateImagesVisibility event,
     Emitter<ImageListState> emit,
@@ -144,17 +157,21 @@ class EventMyImagesBloc extends ImageListBloc<EventMyImagesEvent> {
     emit(ImageListOperationInProgress(state));
 
     try {
+      _visibilityUnconfirmed = true;
       await imageRepository.updateImagesVisibility(eventId, event.isPublic);
 
       eventRepository.onImagesVisibilityUpdated(event.isPublic, eventId);
 
+      _visibilityUnconfirmed = false;
       emit(ImageListOperationSuccess(state));
+      event.completeUpload(true);
     } catch (e) {
+      event.completeUpload(false);
       log('Error while updating images visibility', error: e);
       emit(
         ImageListOperationFailure(
           state,
-          errorMessage: 'Une erreur est survenue.',
+          errorMessage: 'Visibilité non confirmée. Réessayez.',
         ),
       );
       return;

@@ -105,7 +105,7 @@ class SoloHistory extends StatelessWidget {
                             RideStat(
                               icon: Icons.photo_library_outlined,
                               text: photos == 1 ? '1 photo' : '$photos photos',
-                              tooltip: 'Photos privées',
+                              tooltip: 'Photos sur ce téléphone',
                             ),
                         ],
                         actionLabel: ride.saved

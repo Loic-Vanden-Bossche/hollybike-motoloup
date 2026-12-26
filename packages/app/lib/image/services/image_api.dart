@@ -107,7 +107,10 @@ class ImageApi {
       data: {'is_images_public': isPublic},
     );
 
-    if (response.statusCode != 200) {
+    final data = response.data;
+    if (response.statusCode != 200 ||
+        data is! Map ||
+        data['isImagesPublic'] != isPublic) {
       throw Exception("Failed to update images visibility");
     }
   }

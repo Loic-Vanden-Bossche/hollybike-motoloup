@@ -17,6 +17,8 @@ void showEventImagesPicker(
 }) {
   final eventMyImagesBloc = bloc ?? context.read<EventMyImagesBloc>();
   final details = context.read<EventDetailsBloc>();
+  final caller = details.state.eventDetails?.callerParticipation;
+  if (eventMyImagesBloc.eventId != eventId || caller == null) return;
   showPhotoSheet<void>(
     context,
     builder: (_) => BlocProvider.value(
@@ -26,7 +28,9 @@ void showEventImagesPicker(
         selector: (state) {
           final current = state.eventDetails;
           if (current == null || current.event.id != eventId) return null;
-          return current.callerParticipation?.isImagesPublic;
+          final participation = current.callerParticipation;
+          if (participation?.userId != caller.userId) return null;
+          return participation?.isImagesPublic;
         },
         builder: (_, visibility) =>
             EventImagePickerModal(isImagesPublic: visibility),

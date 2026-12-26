@@ -88,10 +88,11 @@ void main() {
             purpose: purpose,
             canPick: canPick,
             options: purpose == PhotoPurpose.memories
-                ? PhotoLocationOption(
+                ? PhotoImportOptions(
                     isImagesPublic: isImagesPublic,
-                    value: share,
-                    onChanged: (value) => update(() => share = value),
+                    onAudienceChanged: (v) => update(() => isImagesPublic = v),
+                    shareLocation: share,
+                    onLocationChanged: (value) => update(() => share = value),
                   )
                 : null,
             picker: (source) {
@@ -208,17 +209,16 @@ void main() {
           t.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
           isTrue,
         );
-        final audience = find.text(
-          public
-              ? 'Visibles par toute l’association'
-              : 'Visibles uniquement par les inscrits',
-        );
-        expect(audience, findsOneWidget);
+        final audience = find.byType(PhotoImportOptions);
+        expect(t.widget<PhotoImportOptions>(audience).isImagesPublic, public);
+        expect(find.textContaining('déjà importées'), findsOneWidget);
         expect(find.textContaining('carte de la sortie'), findsOneWidget);
         await capture(t, key, 'photo-partage-$name');
         await tap(t, find.text('Galerie'));
         expect(find.text('Ajouter 3 photos'), findsOneWidget);
         await capture(t, key, 'photo-souvenirs-$name');
+        await tap(t, find.text(public ? 'Inscrits uniquement' : 'Tout le club'));
+        expect(t.widget<PhotoImportOptions>(audience).isImagesPublic, !public);
         choose = () async => [File(photos.first.path)];
         await tap(t, find.text('Galerie'));
         expect(find.text('Ajouter 3 photos'), findsOneWidget);
@@ -229,7 +229,7 @@ void main() {
         expect(share, isFalse);
         expect(find.textContaining('retirées avant l’envoi'), findsOneWidget);
         expect(find.textContaining('carte de la sortie'), findsNothing);
-        expect(audience, findsOneWidget);
+        expect(t.widget<PhotoImportOptions>(audience).isImagesPublic, !public);
         final add = find.text('Ajouter 1 photo');
         await t.ensureVisible(add);
         await t.pumpAndSettle();

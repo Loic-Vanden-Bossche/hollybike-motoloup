@@ -14,6 +14,12 @@ import 'profile_crop.dart';
 export 'image_picker_selected_images_list.dart' show photoPreviewProvider;
 export 'photo_source.dart' show PhotoPurpose;
 
+class PhotoPickerFailure implements Exception {
+  const PhotoPickerFailure(this.message);
+
+  final String message;
+}
+
 Future<T?> showPhotoSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -157,10 +163,12 @@ class _ImagePickerModalState extends State<ImagePickerModal> {
           Navigator.of(context).removeRoute(sheet);
         }
       }
-    } catch (_) {
-      _error = widget.purpose.upload
-          ? 'Envoi impossible. Réessayez.'
-          : 'Photo illisible. Essayez une autre image.';
+    } catch (error) {
+      _error = switch (error) {
+        PhotoPickerFailure(:final message) => message,
+        _ when widget.purpose.upload => 'Envoi impossible. Réessayez.',
+        _ => 'Photo illisible. Essayez une autre image.',
+      };
       _reveal(preview: false);
     } finally {
       if (mounted) setState(() => _sending = false);

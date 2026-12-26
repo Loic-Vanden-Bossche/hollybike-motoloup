@@ -237,7 +237,11 @@ void main() {
         auth: _Account(account),
         library: library,
       );
-      final group = find.byType(RideActions);
+      // The forecast also has a RideActions group on trips with a track.
+      final group = find.ancestor(
+        of: find.text('Prévoir le plein'),
+        matching: find.byType(RideActions),
+      );
       expect(group, findsOneWidget);
       for (final label in [
         'Honda CB500F',
@@ -361,16 +365,22 @@ void main() {
       );
       await tester.tap(find.text('Les miennes'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Public'));
+      await tester.tap(find.text('Tout le club'));
       await tester.pumpAndSettle();
-      expect(find.text('Partager avec toute l’association'), findsOneWidget);
-      expect(tester.widget<SwitchWithText>(find.byType(SwitchWithText)).value, isTrue);
+      final save = find.widgetWithText(FilledButton, 'Enregistrer');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
       await capture(tester, overlay, 'visibilite-publique');
-      Navigator.of(tester.element(find.text('Visibilité de vos images'))).pop();
+      await tester.tap(find.text('Inscrits uniquement').hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      Navigator.of(tester.element(find.text('Visibilité des photos'))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ajouter des photos').hitTestable());
       await tester.pumpAndSettle();
-      expect(find.text('Visibles par toute l’association'), findsOneWidget);
+      final options = tester.widget<PhotoImportOptions>(
+        find.byType(PhotoImportOptions),
+      );
+      expect(options.isImagesPublic, isTrue);
       await capture(tester, overlay, 'souvenirs-association');
     },
   );
@@ -427,13 +437,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Les miennes'));
       await tester.pumpAndSettle();
-      expect(find.text('Privé'), findsOneWidget);
+      expect(find.text('Inscrits uniquement'), findsOneWidget);
       await tester.tap(find.text('Ajouter des photos').hitTestable());
       await tester.pumpAndSettle();
       final picker = tester.widget<ImagePickerModal>(find.byType(ImagePickerModal));
       expect(picker.purpose, PhotoPurpose.memories);
       expect(find.text('Photos de la sortie'), findsOneWidget);
-      expect(find.text('Visibles uniquement par les inscrits'), findsOneWidget);
+      final options = tester.widget<PhotoImportOptions>(
+        find.byType(PhotoImportOptions),
+      );
+      expect(options.isImagesPublic, isFalse);
       expect(find.text('Galerie').hitTestable(), findsOneWidget);
       expect(find.text('Prendre une photo').hitTestable(), findsOneWidget);
       expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
@@ -445,7 +458,7 @@ void main() {
       await tester.tap(find.byTooltip('Fermer'));
       await tester.pumpAndSettle();
       expect(modal, findsNothing);
-      expect(find.text('Privé'), findsOneWidget);
+      expect(find.text('Inscrits uniquement'), findsOneWidget);
     },
   );
 

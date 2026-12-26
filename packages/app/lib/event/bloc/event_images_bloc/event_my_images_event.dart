@@ -26,7 +26,7 @@ class UploadEventImages extends EventMyImagesEvent with PhotoUpload {
   UploadEventImages({required this.images, required this.shareLocation});
 }
 
-class UpdateImagesVisibility extends EventMyImagesEvent {
+class UpdateImagesVisibility extends EventMyImagesEvent with PhotoUpload {
   final bool isPublic;
 
   UpdateImagesVisibility({required this.isPublic});
