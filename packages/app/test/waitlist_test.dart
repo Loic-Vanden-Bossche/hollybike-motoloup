@@ -343,8 +343,9 @@ void main() {
       'joined': true,
       'manager': true,
       'canOfferSeat': true,
+      'held': 1,
       'queue': [
-        ticket(),
+        {...ticket(), 'position': 1},
         {
           ...ticket(held: true),
           'id': 53,
@@ -357,11 +358,13 @@ void main() {
     await tap(tester, 'Proposer ma selle');
     expect(source.changes.single, {'action': 'seat', 'open': true});
     await tap(tester, 'Gérer les inscriptions · 1 en attente');
+    expect(find.text('+ 1 réservation'), findsOneWidget);
     await capture(tester, key, 'capacity');
     await tester.enterText(find.byType(TextField).first, '18');
     await tester.enterText(find.byType(TextField).last, '3');
     await tap(tester, 'Enregistrer les limites');
     expect(source.changes.length, 1);
+    expect(find.text('De 5 à 1 440 min'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, '90');
     await tap(tester, 'Enregistrer les limites');
     expect(source.changes.last, {
@@ -372,11 +375,76 @@ void main() {
       'minutes': 90,
     });
     await tester.pump(const Duration(seconds: 3));
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -800),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('PLACES RÉSERVÉES'), findsOneWidget);
+    expect(find.text('LISTE D’ATTENTE'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Aurélie')).dy,
+      lessThan(tester.getCenter(find.text('LISTE D’ATTENTE')).dy),
+    );
+    expect(
+      tester.getCenter(find.text('Rang 1')).dy,
+      greaterThan(tester.getCenter(find.text('LISTE D’ATTENTE')).dy),
+    );
+    await capture(tester, key, 'capacity-queue');
     await tap(tester, 'Donner la priorité');
     expect(source.changes.last, {'action': 'first', 'request': 52});
     await tester.pump(const Duration(seconds: 3));
     await tap(tester, 'Prolonger');
     expect(source.changes.last, {'action': 'extend', 'request': 53});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Quotas facultatifs et retrait sur un écran étroit', (
+    tester,
+  ) async {
+    final source = _List();
+    source.data.addAll({
+      'joined': true,
+      'manager': true,
+      'queue': [
+        {...ticket(), 'priority': true, 'pilot': 'Alexandre Dupont'},
+      ],
+    });
+    final key = await _mount(tester, source, narrow: true, day: true);
+    await tap(tester, 'Gérer les inscriptions · 1 en attente');
+    await capture(tester, key, 'capacity-large-text');
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.first, '');
+    await tester.enterText(fields.at(1), '');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+    await tester.pumpAndSettle();
+    await tap(tester, 'Enregistrer les limites');
+    expect(source.changes.single, {
+      'action': 'limits',
+      'version': 3,
+      'people': null,
+      'bikes': null,
+      'minutes': 120,
+    });
+    tester.view.viewInsets = const FakeViewPadding();
+    tester.view.padding = const FakeViewPadding(bottom: 44);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byType(CustomScrollView).last,
+      const Offset(0, -1200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Prioritaire'), findsOneWidget);
+    expect(find.text('Donner la priorité'), findsNothing);
+    expect(tester.getBottomLeft(find.text('Retirer')).dy, lessThan(860 - 44));
+    await tap(tester, 'Retirer');
+    await tap(tester, 'Annuler');
+    expect(source.changes.length, 1);
+    await tap(tester, 'Retirer');
+    await tap(tester, 'Retirer');
+    expect(source.changes.last, {'action': 'remove', 'request': 52});
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

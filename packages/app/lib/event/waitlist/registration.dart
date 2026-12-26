@@ -433,36 +433,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                       ),
                     ],
                   ),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 8,
-                    children: [
-                      for (final (icon, value, max, unit) in [
-                        (Icons.person_outline, d.registered, d.people, 'pers.'),
-                        (Icons.two_wheeler, d.motorcycles, d.bikes, 'motos'),
-                      ])
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(icon, color: c.secondary, size: 19),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                '$value${max == null ? '' : ' / $max'} $unit',
-                                style: theme.textTheme.titleSmall,
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                  if (d.held > 0 && !offer)
-                    Text(
-                      d.held == 1
-                          ? '1 place réservée en plus des inscrits'
-                          : '${d.held} places réservées en plus des inscrits',
-                      style: TextStyle(color: c.onPrimaryContainer),
-                    ),
+                  RegistrationCapacity(d),
                   if (expired)
                     const Text(
                       'Cette place ne peut plus être confirmée. Actualisez pour vérifier votre inscription.',
