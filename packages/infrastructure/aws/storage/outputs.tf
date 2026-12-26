@@ -5,6 +5,7 @@ output "rds_db_url" {
 
 output "rds_db_password" {
   value       = random_password.master_password.result
+  sensitive   = true
   description = "The password of the RDS database"
 }
 
