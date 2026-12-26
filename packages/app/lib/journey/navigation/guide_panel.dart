@@ -563,7 +563,12 @@ class GuidePanel extends StatelessWidget {
       24,
       color: panel,
     );
-    final alert = scene.alerts.firstOrNull;
+    // Keep an urgent warning visible even while confirming a rider action.
+    final urgent = banner == null
+        ? null
+        : scene.alerts.where((alert) => alert.urgent).firstOrNull;
+    final alert = urgent ?? scene.alerts.firstOrNull;
+    final feedback = urgent == null ? banner : null;
     final showStrip = !done && (online || scene.hasCrew);
     VoidCallback? shortcut(GuideSection section) {
       if (locked) return null;
@@ -579,7 +584,7 @@ class GuidePanel extends StatelessWidget {
       shortcut: shortcut,
     );
     final warning =
-        banner ??
+        feedback ??
         (alert == null
             ? null
             : _Warning(
@@ -645,7 +650,7 @@ class GuidePanel extends StatelessWidget {
               ? scene.movingPins(
                   (32 * session.camera(valid: valid).range / (height * .68))
                       .clamp(0.0, 60.0),
-                  banner: banner == null ? alert?.title : null,
+                  banner: feedback == null ? alert?.title : null,
                 )
               : scene.pins;
           final pins = saved == null || onlineMap && !mapUnavailable
@@ -798,6 +803,87 @@ class GuidePanel extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Shares the space beside the speedometer, outside the map's clear viewport.
+class GuideFeedbackBanner extends StatelessWidget {
+  final String message;
+  final String? detail;
+  final bool day;
+  final VoidCallback? onUndo;
+
+  const GuideFeedbackBanner({
+    super.key,
+    required this.message,
+    required this.day,
+    this.detail,
+    this.onUndo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = day ? const Color(0xff133c3a) : const Color(0xffb3f6e8);
+    final bg = day ? const Color(0xffdaeeea) : const Color(0xff12373c);
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        height: 56,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox(
+                        width: constraints.maxWidth,
+                        child: Text.rich(
+                          TextSpan(
+                            text: message,
+                            style: TextStyle(
+                              color: ink,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            children: [
+                              if (detail case final text?)
+                                TextSpan(
+                                  text: '\n$text',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (onUndo != null)
+                TextButton(
+                  onPressed: onUndo,
+                  style: TextButton.styleFrom(
+                    foregroundColor: ink,
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text('Annuler'),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -388,7 +388,9 @@ class _GuidancePageState extends State<GuidancePage>
   bool _ended = false, _askedNotifications = false, _localEnded = false;
   Future<bool>? _authorizing;
   String? _backgroundIssue, _audioIssue;
-  Timer? _finish;
+  final _detailsMessenger = GlobalKey<ScaffoldMessengerState>();
+  Timer? _finish, _feedbackTimer;
+  ({String message, String? returnLabel})? _notice;
   bool get _visible => _current && _foreground;
 
   late bool _map = widget.onlineMap;
@@ -453,10 +455,7 @@ class _GuidancePageState extends State<GuidancePage>
         return;
       }
       _routeChanged();
-      _feedback(
-        'Pause essence ajoutée · Retour au ${choice.returnLabel}',
-        undo: true,
-      );
+      _feedback('Pause essence ajoutée', returnLabel: choice.returnLabel);
     } catch (error) {
       if (mounted && tool.mounted && _tool?.currentContext == tool) {
         _feedback(
@@ -808,7 +807,10 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   void _sync() {
-    if (_ended || !_visible) _tool = null;
+    if (_ended || !_visible) {
+      _tool = null;
+      _clearFeedback();
+    }
     final running = !_ended && (_service.active || _current && _foreground);
     if (_pendingExit && _visible) {
       _pendingExit = false;
@@ -958,8 +960,7 @@ class _GuidancePageState extends State<GuidancePage>
             _tool = null;
             _details = false;
             if (_session.moving) _exiting = false;
-            _undo?.close();
-            _undo = null;
+            if (_notice?.returnLabel != null) _clearFeedback();
           }
           if (_session.arrived) {
             _cancelRequest();
@@ -1114,26 +1115,28 @@ class _GuidancePageState extends State<GuidancePage>
     _feedback('Sortie audio indisponible. Le guidage visuel reste actif.');
   }
 
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undo;
+  void _clearFeedback() {
+    _feedbackTimer?.cancel();
+    _notice = null;
+  }
 
-  void _feedback(String text, {bool undo = false}) {
+  void _feedback(String message, {String? returnLabel}) {
     if (!_visible) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    final bar = messenger.showSnackBar(
-      SnackBar(
-        content: Text(text),
-        action: undo
-            ? SnackBarAction(label: 'Annuler', onPressed: _removeStop)
-            : null,
-      ),
-    );
-    _undo = undo ? bar : null;
-    if (undo) {
-      bar.closed.then((_) {
-        if (_undo == bar) _undo = null;
-      });
+    _clearFeedback();
+    if (_detailsMessenger.currentState case final messenger? when _details) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+      return;
     }
+    setState(() => _notice = (message: message, returnLabel: returnLabel));
+    if (returnLabel != null && MediaQuery.accessibleNavigationOf(context)) {
+      return;
+    }
+    _feedbackTimer = Timer(
+      const Duration(seconds: 4),
+      () => setState(_clearFeedback),
+    );
   }
 
   // Keep the last moving fix through a short signal loss. Once guidance has
@@ -1248,6 +1251,7 @@ class _GuidancePageState extends State<GuidancePage>
     WidgetsBinding.instance.removeObserver(this);
     widget.crew?.removeListener(_crewChanged);
     _finish?.cancel();
+    _clearFeedback();
     _service.dispose();
     widget.crew?.guidance(false);
     _cancelRequest();
@@ -1330,9 +1334,19 @@ class _GuidancePageState extends State<GuidancePage>
       });
     }
 
+    final notice = _notice;
+    final returnLabel = notice?.returnLabel;
     final panel = GuidePanel(
       saved: _current ? widget.saved : null,
       title: widget.title,
+      banner: notice == null
+          ? null
+          : GuideFeedbackBanner(
+              message: notice.message,
+              day: day,
+              detail: returnLabel == null ? null : 'Retour au $returnLabel',
+              onUndo: returnLabel == null || _locked ? null : _removeStop,
+            ),
       scene: scene,
       online: widget.conditions != null,
       onlineMap: _current && _map,
@@ -1390,7 +1404,11 @@ class _GuidancePageState extends State<GuidancePage>
             child: IndexedStack(
               index: details == null ? 0 : 1,
               sizing: StackFit.expand,
-              children: [panel, ?details],
+              children: [
+                panel,
+                if (details != null)
+                  ScaffoldMessenger(key: _detailsMessenger, child: details),
+              ],
             ),
           ),
           if (_tool case final key?)

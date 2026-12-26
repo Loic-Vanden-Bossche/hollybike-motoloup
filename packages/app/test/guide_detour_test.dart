@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart' as gps;
 import 'package:hollybike/fuel/fuel_selection.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
+import 'package:hollybike/journey/navigation/guide_canvas.dart';
 import 'package:hollybike/journey/navigation/guide_conditions.dart';
 import 'package:hollybike/journey/navigation/guide_detour.dart';
 import 'package:hollybike/journey/navigation/guide_panel.dart';
@@ -144,6 +145,114 @@ void main() {
       expect(guideSeconds(rider.current, 0, rider.current.length), 816);
     },
   );
+
+  for (final (size, textScale) in [
+    (const Size(393, 820), 1.0),
+    (const Size(720, 340), 2.0),
+  ]) {
+    testWidgets('fuel confirmation leaves GPS controls usable at $size', (
+      t,
+    ) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      t.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(t.view.reset);
+      final stream = StreamController<gps.Position>.broadcast();
+      final original = plan();
+      await t.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              padding: const EdgeInsets.only(top: 24, bottom: 32),
+              textScaler: TextScaler.linear(textScale),
+              disableAnimations: true,
+            ),
+            child: GuidancePage(
+              title: 'Tour du lac',
+              route: original,
+              positions: stream.stream,
+              onFuel: (_, _) async => choice(),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      stream.add(club.myFix());
+      await t.pump();
+      final trip = find.text('Trajet');
+      final voice = find.text('Activer la voix');
+      final tripRect = t.getRect(trip);
+      final cameraInsets = t
+          .widget<GuideCanvas>(find.byType(GuideCanvas))
+          .insets;
+
+      await t.tap(trip);
+      await t.pumpAndSettle();
+      final station = find.text('Stations');
+      await t.ensureVisible(station);
+      await t.tap(station);
+      for (
+        var attempt = 0;
+        attempt < 100 && find.byType(GuideFeedbackBanner).evaluate().isEmpty;
+        attempt++
+      ) {
+        await t.pump();
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      await t.pumpAndSettle();
+
+      final feedback = find.byType(GuideFeedbackBanner);
+      expect(
+        t.widget<GuideFeedbackBanner>(feedback).message,
+        'Pause essence ajoutée',
+      );
+      expect(
+        t.widget<GuideFeedbackBanner>(feedback).detail,
+        'Retour au km 1,5',
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      expect(t.getRect(trip), tripRect);
+      expect(
+        t.widget<GuideCanvas>(find.byType(GuideCanvas)).insets,
+        cameraInsets,
+      );
+      expect(t.getRect(feedback).overlaps(tripRect), isFalse);
+      expect(trip.hitTestable(), findsOneWidget);
+      expect(voice.hitTestable(), findsOneWidget);
+
+      final session = t.widget<GuidePanel>(find.byType(GuidePanel)).session;
+      expect(session.detour, isNotNull);
+      if (size.width < size.height) {
+        await t.tap(find.text('Annuler').hitTestable());
+        await t.pump();
+        expect(session.current, same(original));
+        expect(session.detour, isNull);
+        expect(
+          t.widget<GuideFeedbackBanner>(feedback).message,
+          'Pause annulée · Trajet initial rétabli',
+        );
+        await t.pump(const Duration(seconds: 4));
+        expect(feedback, findsNothing);
+        expect(trip.hitTestable(), findsOneWidget);
+      } else {
+        expect(find.text('Annuler').hitTestable(), findsOneWidget);
+        stream.add(club.myFix(speed: 12));
+        await t.pumpAndSettle();
+        expect(find.text('Annuler'), findsNothing);
+        expect(feedback, findsNothing);
+        expect(session.detour, isNotNull);
+        expect(find.byTooltip('Activer la voix').hitTestable(), findsOneWidget);
+      }
+      expect(t.takeException(), isNull);
+
+      await t.pumpWidget(const SizedBox());
+      await stream.close();
+    });
+  }
 
   testWidgets(
     'a moving fix dismisses the station picker without suspending guidance',
