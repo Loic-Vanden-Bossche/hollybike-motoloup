@@ -32,20 +32,87 @@ DateTime? _deadline(InboxEntry item) => switch (item.category) {
   _ => null,
 };
 
-/// Give the nearest unread deadline a single prominent spot.
-InboxEntry? nextRideAlert(Iterable<InboxEntry> entries, DateTime now) {
+typedef RideNotice = ({
+  InboxEntry item,
+  InboxEntry? reminder,
+  DateTime created,
+  bool featured,
+  bool superseded,
+});
+
+/// Keep one chronological slot for an upcoming departure and its warning.
+/// The server returns newest first. Changes invalidate older bulletins, but a
+/// reminder cannot supersede a seat offer or another stage's weather report.
+List<RideNotice> rideNotices(List<InboxEntry> entries, DateTime now) {
+  final latest = <(int, DateTime?, String), InboxEntry>{};
+  final closed = <int>{};
+  final superseded = <InboxEntry>{};
   InboxEntry? first;
   DateTime? earliest;
   for (final item in entries) {
-    if (item.event == null || item.seen) continue;
+    final event = item.event;
+    if (event == null) continue;
+    final kind = switch (item.category) {
+      'hour' || 'day' => 'reminder',
+      _ => item.category,
+    };
+    final departure = kind == 'registration' ? null : item.departure;
+    final key = (event, departure, kind);
+    if (closed.contains(event) || latest.containsKey(key)) {
+      superseded.add(item);
+      continue;
+    }
+    latest[key] = item;
+    if (kind == 'changes' ||
+        kind == 'recap' ||
+        (kind == 'registration' && item.due == null)) {
+      closed.add(event);
+    }
     final deadline = _deadline(item);
-    if (deadline == null || !deadline.isAfter(now)) continue;
-    if (earliest == null || deadline.isBefore(earliest)) {
+    if (item.seen || deadline == null || !deadline.isAfter(now)) continue;
+    if (earliest == null ||
+        deadline.isBefore(earliest) ||
+        (deadline.isAtSameMomentAs(earliest) && kind == 'registration')) {
       earliest = deadline;
       first = item;
     }
   }
-  return first;
+
+  final result = <RideNotice>[];
+  final paired = <InboxEntry>{};
+  for (final entry in entries) {
+    if (paired.contains(entry)) continue;
+    var item = entry;
+    InboxEntry? reminder;
+    final event = entry.event;
+    final departure = entry.departure;
+    if (event != null &&
+        departure != null &&
+        departure.isAfter(now) &&
+        !superseded.contains(entry) &&
+        const {'hour', 'day', 'weather'}.contains(entry.category)) {
+      final weather = latest[(event, departure, 'weather')];
+      if (weather != null) {
+        item = weather;
+        reminder = latest[(event, departure, 'reminder')];
+        if (reminder != null) paired.addAll([weather, reminder]);
+      }
+    }
+    final featured = first != null && (item == first || reminder == first);
+    final notice = (
+      item: item,
+      reminder: reminder,
+      created: entry.created,
+      featured: featured,
+      superseded: superseded.contains(item),
+    );
+    if (featured) {
+      result.insert(0, notice);
+    } else {
+      result.add(notice);
+    }
+  }
+  return result;
 }
 
 String _time(DateTime date, DateTime now) {
@@ -105,13 +172,15 @@ class NoticeCard extends StatelessWidget {
     required this.now,
     required this.onToggle,
     required this.onOpen,
+    this.reminder,
     this.featured = false,
     this.superseded = false,
   });
   final InboxEntry item;
   final DateTime now;
-  final VoidCallback onToggle;
-  final ValueChanged<NoticeTarget> onOpen;
+  final InboxEntry? reminder;
+  final ValueChanged<InboxEntry> onToggle;
+  final void Function(InboxEntry, NoticeTarget) onOpen;
   final bool featured;
   final bool superseded;
 
@@ -125,7 +194,7 @@ class NoticeCard extends StatelessWidget {
         actionable && !superseded && deadline != null && deadline.isAfter(now);
     final departure = item.departure;
     final offer = item.category == 'registration' && deadline != null;
-    final reminder = item.category == 'day' || item.category == 'hour';
+    final isReminder = item.category == 'day' || item.category == 'hour';
     final icon = offer ? Icons.event_seat_outlined : alertIcon(item.category);
     final label = switch (item.category) {
       'registration' when offer =>
@@ -159,6 +228,10 @@ class NoticeCard extends StatelessWidget {
         ? c.copper
         : alertAccent(c, item.category);
     final selected = featured && upcoming && actionable;
+    const directions = [
+      (NoticeTarget.map, Icons.map_outlined, 'Carte'),
+      (NoticeTarget.group, Icons.groups_rounded, 'Groupe'),
+    ];
     final commands = <(NoticeTarget, IconData, String)>[
       if (offer && upcoming)
         (NoticeTarget.info, Icons.event_seat_outlined, 'Voir la place'),
@@ -171,15 +244,53 @@ class NoticeCard extends StatelessWidget {
         (NoticeTarget.weather, Icons.cloud_outlined, 'Prévisions'),
         (NoticeTarget.radar, Icons.radar_rounded, 'Radar'),
       ],
-      if (reminder && upcoming) ...[
-        (NoticeTarget.map, Icons.map_outlined, 'Carte'),
-        (NoticeTarget.group, Icons.groups_rounded, 'Groupe'),
-      ],
+      if (isReminder && upcoming) ...directions,
       if (actionable && item.category == 'recap') ...[
         (NoticeTarget.group, Icons.flag_outlined, 'Bilan'),
         (NoticeTarget.photos, Icons.photo_library_outlined, 'Souvenirs'),
       ],
     ];
+    Widget toggle(InboxEntry item, Color color) => IconButton(
+      tooltip: item.seen ? 'Marquer comme non lu' : 'Marquer comme lu',
+      onPressed: () => onToggle(item),
+      icon: Icon(
+        item.seen ? Icons.drafts_outlined : Icons.mark_email_unread_rounded,
+        color: color,
+        size: 20,
+      ),
+    );
+    Widget buttons(
+      InboxEntry source,
+      List<(NoticeTarget, IconData, String)> commands,
+    ) => Padding(
+      padding: const EdgeInsets.only(top: 12, right: 10),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (target, icon, text) in commands)
+            if (offer)
+              FilledButton.icon(
+                onPressed: () => onOpen(source, target),
+                icon: Icon(icon, size: 18),
+                label: Text(text, textAlign: TextAlign.center),
+              )
+            else
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                ),
+                onPressed: () => onOpen(source, target),
+                icon: Icon(icon, size: 18),
+                label: Text(text),
+              ),
+        ],
+      ),
+    );
+
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(selected ? 24 : 20),
       side: BorderSide(color: color.withValues(alpha: selected ? .4 : .16)),
@@ -211,6 +322,7 @@ class NoticeCard extends StatelessWidget {
           child: InkWell(
             onTap: actionable || !item.seen
                 ? () => onOpen(
+                    item,
                     item.category == 'weather' && upcoming
                         ? NoticeTarget.weather
                         : NoticeTarget.info,
@@ -257,19 +369,7 @@ class NoticeCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: item.seen
-                            ? 'Marquer comme non lu'
-                            : 'Marquer comme lu',
-                        onPressed: onToggle,
-                        icon: Icon(
-                          item.seen
-                              ? Icons.drafts_outlined
-                              : Icons.mark_email_unread_rounded,
-                          color: color,
-                          size: 20,
-                        ),
-                      ),
+                      toggle(item, color),
                     ],
                   ),
                   SizedBox(height: selected ? 8 : 3),
@@ -354,35 +454,35 @@ class NoticeCard extends StatelessWidget {
                       style: theme.textTheme.titleSmall?.copyWith(color: color),
                     ),
                   ],
-                  if (commands.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12, right: 10),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                  if (commands.isNotEmpty) buttons(item, commands),
+                  if (reminder case final other?) ...[
+                    const Divider(height: 24),
+                    InkWell(
+                      onTap: () => onOpen(other, NoticeTarget.info),
+                      child: Row(
                         children: [
-                          for (final (target, icon, text) in commands)
-                            if (offer)
-                              FilledButton.icon(
-                                onPressed: () => onOpen(target),
-                                icon: Icon(icon, size: 18),
-                                label: Text(text, textAlign: TextAlign.center),
-                              )
-                            else
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
-                                ),
-                                onPressed: () => onOpen(target),
-                                icon: Icon(icon, size: 18),
-                                label: Text(text),
+                          Icon(
+                            alertIcon(other.category),
+                            size: 20,
+                            color: other.seen ? c.outline : c.secondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              other.category == 'day'
+                                  ? 'Rappel de départ · Téléchargez le parcours'
+                                  : 'Rappel de départ · Retrouvez le groupe au rendez-vous',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: other.seen ? c.outline : c.secondary,
                               ),
+                            ),
+                          ),
+                          toggle(other, other.seen ? c.outline : c.secondary),
                         ],
                       ),
                     ),
+                    buttons(other, directions),
+                  ],
                 ],
               ),
             ),

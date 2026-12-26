@@ -34,7 +34,11 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   bool _onlyUnread = false;
   bool? _loadedFilter;
   bool _loading = false;
-  bool _saving = false;
+  // Null represents the "mark everything" operation. Independent messages
+  // can be opened while the receipt for another one is still in flight.
+  final _writes = <int?>{};
+  bool get _saving => _writes.isNotEmpty;
+  bool _readFailed = false;
   bool _failed = false;
   bool _settings = false;
   bool _pending = false;
@@ -73,7 +77,8 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     _timer?.cancel();
     if (!_current || !_foreground || _settings) return;
     _checkPermission();
-    _incoming();
+    if (!_scroll.hasClients || _scroll.offset <= 0) _load();
+    if (_readFailed) _reportFailure();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted || _settings) return;
       setState(() {});
@@ -92,10 +97,10 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   }
 
   void _incoming() {
-    if (_saving || _settings || !_current || !_foreground) return;
-    if (_scroll.hasClients && _scroll.offset > 60) {
+    if (_saving || _settings) return;
+    if (_scroll.hasClients && _scroll.offset > 0) {
       setState(() => _pending = true);
-    } else {
+    } else if (_current && _foreground) {
       _load();
     }
   }
@@ -153,40 +158,19 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     _load();
   }
 
-  Future<void> _mark({InboxEntry? item, NoticeTarget? target}) async {
-    if (_saving) return;
-    final seen = target != null || item == null || !item.seen;
-    final all = item == null;
-    // Ignore any older GET that was in flight at the time of this action.
-    _request++;
-    setState(() {
-      _loading = false;
-      _saving = true;
-    });
-    var reload = false;
-    try {
-      if (all || item.seen != seen) {
-        await widget.api.change(
-          all
-              ? 'all'
-              : seen
-              ? 'read'
-              : 'unread',
-          id: item?.id,
-          through: all ? _through : null,
-        );
-        if (!mounted) return;
-        setState(() {
-          _unread = all ? 0 : (_unread + (seen ? -1 : 1)).clamp(0, 1 << 31);
-          for (final entry in _items) {
-            if (all || entry.id == item.id) entry.seen = seen;
-          }
-          if (_onlyUnread) _items.removeWhere((e) => e.seen);
-        });
-        reload = all || (_items.isEmpty && _unread > 0);
-      }
-    } catch (_) {
-      if (!mounted) return;
+  void _open(InboxEntry item, NoticeTarget target) {
+    if (!_current) return;
+    final event = item.event;
+    if (event != null) widget.onEvent(event, target);
+    if (!item.seen) unawaited(_mark(item: item));
+  }
+
+  void _reportFailure() {
+    // Don't show the inbox's snackbar on top of the ride or weather screen.
+    _readFailed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_current || !_foreground || !_readFailed) return;
+      _readFailed = false;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -194,14 +178,49 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
           ),
         ),
       );
+    });
+  }
+
+  Future<void> _mark({InboxEntry? item}) async {
+    final all = item == null;
+    if ((all && _saving) ||
+        _writes.contains(null) ||
+        _writes.contains(item?.id)) {
+      return;
+    }
+    final seen = all || !item.seen;
+    // Ignore any older GET that was in flight at the time of this action.
+    _request++;
+    setState(() {
+      _loading = false;
+      _writes.add(item?.id);
+    });
+    var reload = false;
+    try {
+      await widget.api.change(
+        all
+            ? 'all'
+            : seen
+            ? 'read'
+            : 'unread',
+        id: item?.id,
+        through: all ? _through : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _unread = all ? 0 : (_unread + (seen ? -1 : 1)).clamp(0, 1 << 31);
+        for (final entry in _items) {
+          if (all || entry.id == item.id) entry.seen = seen;
+        }
+        if (_onlyUnread) _items.removeWhere((e) => e.seen);
+      });
+      reload = all || (_items.isEmpty && _unread > 0);
+    } catch (_) {
+      if (mounted) _reportFailure();
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _writes.remove(item?.id));
     }
-    if (target != null && item?.event != null && _current) {
-      widget.onEvent(item!.event!, target);
-    } else if (reload) {
-      await _load();
-    }
+    if (reload && _current && _foreground) await _load();
   }
 
   String _group(DateTime time) {
@@ -237,27 +256,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     }
     final empty = _items.isEmpty;
     final now = DateTime.now();
-    // A routine departure reminder must not hide a weather warning (or vice
-    // versa). Changes to the outing still invalidate the earlier bulletin.
-    final latest = <(int, bool), int>{};
-    for (final item in _items.reversed) {
-      final event = item.event;
-      if (event == null) continue;
-      latest[(event, item.category == 'weather')] = item.id;
-      if (const {'changes', 'recap', 'registration'}.contains(item.category)) {
-        latest[(event, true)] = item.id;
-      }
-    }
-    bool current(InboxEntry item) =>
-        latest[(item.event, item.category == 'weather')] == item.id;
-    final first = nextRideAlert(_items.where(current), now);
-    final ordered = first == null
-        ? _items
-        : [
-            first,
-            for (final item in _items)
-              if (item != first) item,
-          ];
+    final ordered = rideNotices(_items, now);
     return Scaffold(
       backgroundColor: c.primary,
       appBar: AppBar(
@@ -385,9 +384,9 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                       controller: _scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: _items.length + 1,
+                      itemCount: ordered.length + 1,
                       itemBuilder: (context, index) {
-                        if (index == _items.length) {
+                        if (index == ordered.length) {
                           if (_loading) {
                             return const Center(
                               child: Padding(
@@ -406,17 +405,16 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                             label: const Text('Voir les précédentes'),
                           );
                         }
-                        final item = ordered[index];
-                        final featured = item == first;
+                        final notice = ordered[index];
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (featured)
+                            if (notice.featured)
                               const SizedBox(height: 8)
                             else if (index == 0 ||
-                                ordered[index - 1] == first ||
+                                ordered[index - 1].featured ||
                                 !DateUtils.isSameDay(
-                                  item.created,
+                                  notice.created,
                                   ordered[index - 1].created,
                                 ))
                               Padding(
@@ -427,7 +425,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                                   12,
                                 ),
                                 child: Text(
-                                  _group(item.created).toUpperCase(),
+                                  _group(notice.created).toUpperCase(),
                                   style: TextStyle(
                                     color: c.secondary,
                                     fontSize: 12,
@@ -437,14 +435,14 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                                 ),
                               ),
                             NoticeCard(
-                              key: ValueKey(item.id),
-                              item: item,
+                              key: ValueKey(notice.item.id),
+                              item: notice.item,
+                              reminder: notice.reminder,
                               now: now,
-                              featured: featured,
-                              superseded: item.event != null && !current(item),
-                              onToggle: () => _mark(item: item),
-                              onOpen: (target) =>
-                                  _mark(item: item, target: target),
+                              featured: notice.featured,
+                              superseded: notice.superseded,
+                              onToggle: (item) => _mark(item: item),
+                              onOpen: _open,
                             ),
                           ],
                         );

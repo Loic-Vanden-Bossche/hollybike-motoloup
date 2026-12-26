@@ -36,7 +36,8 @@ Future<void> showInbox(BuildContext context) async {
             },
             onEvent: (event, target) {
               if (auth.state.authSession?.key != session.key) return;
-              Navigator.of(context).pop();
+              // Details are pushed above the inbox. Back restores this exact
+              // filter, including older pages and the current scroll offset.
               NotificationNavIntent.push(event, target: target);
             },
           );

@@ -30,6 +30,7 @@ class _Fixture {
   NoticeTarget? destination;
   List<InboxJson>? entries;
   bool offline = false;
+  Completer<void>? holdRead;
   bool weatherAlerts = false;
   final now = DateTime.now();
   late final api = InboxApi(dio, owner);
@@ -57,7 +58,7 @@ class _Fixture {
   _Fixture() {
     dio.interceptors.add(
       InterceptorsWrapper(
-        onRequest: (req, handler) {
+        onRequest: (req, handler) async {
           expect(req.extra[AuthInterceptor.sessionKey], owner);
           expect(req.path, '/notifications/inbox');
           if (offline) return handler.reject(DioException(requestOptions: req));
@@ -68,6 +69,7 @@ class _Fixture {
               case 'all':
                 seen.addAll([1, 2, 3, 4]);
               case 'read':
+                if (holdRead != null) await holdRead!.future;
                 seen.add(body['id']);
               case 'unread':
                 seen.remove(body['id']);
@@ -333,7 +335,15 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.textContaining('fortes rafales'), findsOneWidget);
+      final card = t.widget<NoticeCard>(find.byType(NoticeCard));
+      expect(card.featured, isTrue);
+      expect(card.item.category, 'weather');
+      expect(card.reminder?.id, 5);
+      expect(find.text('Le tour du lac'), findsOneWidget);
+      expect(
+        t.getTopLeft(find.textContaining('fortes rafales')).dy,
+        lessThan(t.getTopLeft(find.textContaining('Rappel de départ')).dy),
+      );
       expect(find.text('Carte'), findsOneWidget);
       await capture(t, key, 'radar-alertes');
       await t.tap(find.text('Radar'));
@@ -343,6 +353,13 @@ void main() {
       await t.tap(find.text('Prévisions'));
       await t.pumpAndSettle();
       expect(demo.destination, NoticeTarget.weather);
+      expect(demo.actions, [
+        {'action': 'read', 'id': 3},
+      ]);
+      await t.tap(find.text('Carte'));
+      await t.pumpAndSettle();
+      expect(demo.destination, NoticeTarget.map);
+      expect(demo.actions.last, {'action': 'read', 'id': 5});
       await t.tap(find.byTooltip('Réglages des alertes'));
       await t.pumpAndSettle();
       await t.scrollUntilVisible(
@@ -356,6 +373,124 @@ void main() {
       await t.tap(find.text('Enregistrer'));
       await t.pumpAndSettle();
       expect(demo.actions.last['settings']['muted'], ['weather']);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  test('Une offre à échéance égale reste prioritaire et indépendante', () {
+    final demo = _Fixture();
+    final deadline = demo.now.add(const Duration(minutes: 28));
+    InboxEntry entry(int id, String category, DateTime departure) {
+      final json = demo.notice(id, category, 'Même sortie', 'Détails');
+      json['notice']['event'] = 7;
+      json['notice']['departure'] = departure.millisecondsSinceEpoch;
+      return InboxEntry.fromJson(json);
+    }
+
+    final entries = [
+      entry(8, 'hour', deadline),
+      entry(7, 'weather', deadline.add(const Duration(days: 1))),
+      entry(6, 'weather', deadline),
+      entry(5, 'day', deadline),
+      entry(4, 'registration', deadline),
+    ];
+    final notices = rideNotices(entries, demo.now);
+    expect(notices.first.featured, isTrue);
+    expect(notices.first.item.id, 4);
+    expect(notices.first.superseded, isFalse);
+    expect(notices[1].item.id, 6);
+    expect(notices[1].reminder?.id, 8);
+    expect(notices[2].item.id, 7);
+    expect(notices[2].reminder, isNull);
+    expect(notices.last.item.id, 5);
+    expect(notices.last.superseded, isTrue);
+    expect(rideNotices(entries, deadline).first.item.id, 7);
+    final cancelled = rideNotices([
+      entry(9, 'changes', deadline),
+      ...entries,
+    ], demo.now);
+    expect(cancelled.where((item) => item.featured), isEmpty);
+    expect(cancelled.skip(1).every((item) => item.superseded), isTrue);
+  });
+
+  testWidgets(
+    'Ouvrir avant la réponse et revenir au même endroit dans À lire',
+    (t) async {
+      final demo = _Fixture()..holdRead = Completer<void>();
+      demo.entries = [
+        for (var id = 26; id >= 7; id--)
+          {
+            ...demo.notice(id, 'club', 'Sortie $id', 'Nouvelle sortie'),
+            'created': demo.now
+                .subtract(Duration(minutes: 26 - id))
+                .millisecondsSinceEpoch,
+          },
+      ];
+      final nav = GlobalKey<NavigatorState>();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          navigatorKey: nav,
+          home: InboxScreen(
+            api: demo.api,
+            onPermissionGranted: () {},
+            onEvent: (id, target) => nav.currentState!.push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    Scaffold(appBar: AppBar(title: Text('Fiche $id'))),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('À lire · 20'));
+      await t.pumpAndSettle();
+      final list = find.byType(Scrollable).first;
+      await t.scrollUntilVisible(
+        find.text('Sortie 19').hitTestable(),
+        160,
+        scrollable: list,
+      );
+      await t.pumpAndSettle();
+      double offset() => t.state<ScrollableState>(list).position.pixels;
+      final before = offset();
+      expect(before, greaterThan(60));
+      await t.tap(find.text('Sortie 19'));
+      await t.pumpAndSettle();
+      expect(find.text('Fiche 19'), findsOneWidget);
+      expect(demo.seen, isNot(contains(19)));
+      expect(demo.actions, [
+        {'action': 'read', 'id': 19},
+      ]);
+      demo.holdRead!.complete();
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('À lire · 19'), findsOneWidget);
+      expect(find.text('Sortie 19'), findsNothing);
+      expect(find.text('Actualiser les notifications'), findsNothing);
+      expect(offset(), before);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Un échec de lecture ne bloque pas la sortie et ne la marque pas lue',
+    (t) async {
+      final demo = _Fixture();
+      await t.pumpWidget(
+        MaterialApp(theme: HollyTheme.light, home: demo.screen()),
+      );
+      await t.pumpAndSettle();
+      demo.offline = true;
+      await t.tap(find.text('Voir la place'));
+      await t.pumpAndSettle();
+      expect(demo.selected, 4);
+      expect(demo.destination, NoticeTarget.info);
+      expect(find.text('À lire · 3'), findsOneWidget);
+      expect(find.textContaining('Lecture non synchronisée'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     },
   );
