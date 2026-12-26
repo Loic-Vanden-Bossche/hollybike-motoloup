@@ -20,6 +20,7 @@ import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/map_surface.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_map_images/event_map_images_bloc.dart';
@@ -76,35 +77,29 @@ class _JourneyMapState extends State<JourneyMap> {
 
   void _tools(EventDetails details, bool group, bool weather) {
     final positions = group ? context.read<UserPositionsBloc>() : null;
-    showModalBottomSheet<void>(
+    showRideSheet<void>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 12,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                details.event.name,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (group)
-                BlocProvider.value(
-                  value: positions!,
-                  child: RideGroupLink(
-                    eventId: widget.eventId,
-                    self: details.callerParticipation!.userId,
-                    live: details.event.status == EventStatusState.now,
-                  ),
+      builder: (context) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RideSheetHeader(
+              title: details.event.name,
+              icon: Icons.map_outlined,
+            ),
+            if (group)
+              BlocProvider.value(
+                value: positions!,
+                child: RideGroupLink(
+                  eventId: widget.eventId,
+                  self: details.callerParticipation!.userId,
+                  live: details.event.status == EventStatusState.now,
                 ),
-              if (weather) WeatherForecastCard(eventDetails: details),
-            ],
-          ),
+              ),
+            if (weather) WeatherForecastCard(eventDetails: details),
+          ],
         ),
       ),
     );

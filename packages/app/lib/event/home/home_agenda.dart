@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/solo/solo_page.dart';
@@ -333,50 +334,57 @@ class _SpotlightState extends State<_Spotlight> {
   );
 }
 
+enum _DirectionsAction { maps, waze, copy }
+
 Future<void> _directions(BuildContext context, Position start) async {
   final target = '${start.latitude},${start.longitude}';
-  final selected = await showModalBottomSheet<String>(
+  final place = [start.placeName, start.cityName].nonNulls
+      .map((v) => v.trim())
+      .where((v) => v.isNotEmpty)
+      .toSet()
+      .join(' · ');
+  final selected = await showRideSheet<_DirectionsAction>(
     context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    isScrollControlled: true,
-    builder: (sheet) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('Rejoindre le départ'),
-              subtitle: Text(
-                [start.placeName, start.cityName, target].nonNulls
-                    .where((v) => v.trim().isNotEmpty)
-                    .toSet()
-                    .join(' · '),
-              ),
-            ),
-            for (final (label, icon) in [
-              ('Google Maps', Icons.directions_outlined),
-              ('Waze', Icons.navigation_outlined),
-              ('Copier les coordonnées', Icons.copy_rounded),
-            ])
-              ListTile(
-                leading: Icon(icon),
-                title: Text(label),
-                onTap: () => Navigator.pop(sheet, label),
-              ),
-          ],
+    builder: (sheet) => ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.zero,
+      children: [
+        RideSheetHeader(
+          title: 'Rejoindre le départ',
+          icon: Icons.flag_rounded,
+          subtitle: place.isEmpty ? null : place,
         ),
-      ),
+        for (final (action, label, icon) in const [
+          (_DirectionsAction.maps, 'Google Maps', Icons.directions_outlined),
+          (_DirectionsAction.waze, 'Waze', Icons.navigation_outlined),
+        ])
+          RideSheetOption(
+            icon: icon,
+            title: label,
+            trailing: Icon(
+              Icons.open_in_new_rounded,
+              color: Theme.of(sheet).colorScheme.onPrimaryContainer,
+              size: 18,
+            ),
+            onTap: () => Navigator.pop(sheet, action),
+          ),
+        RideSheetOption(
+          icon: Icons.copy_rounded,
+          title: 'Copier les coordonnées',
+          subtitle: target,
+          onTap: () => Navigator.pop(sheet, _DirectionsAction.copy),
+        ),
+      ],
     ),
   );
   if (selected == null || !context.mounted) return;
   String message;
   try {
-    if (selected == 'Copier les coordonnées') {
+    if (selected == _DirectionsAction.copy) {
       await Clipboard.setData(ClipboardData(text: target));
       message = 'Coordonnées copiées';
     } else {
-      final uri = selected == 'Waze'
+      final uri = selected == _DirectionsAction.waze
           ? Uri.https('www.waze.com', '/ul', {'ll': target, 'navigate': 'yes'})
           : Uri.https('www.google.com', '/maps/dir/', {
               'api': '1',

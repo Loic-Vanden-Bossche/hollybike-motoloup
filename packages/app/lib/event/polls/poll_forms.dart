@@ -1,4 +1,5 @@
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
@@ -19,17 +20,11 @@ class _PollEditorState extends State<PollEditor> {
   String? error;
 
   Future<void> _add<T>(List<T> list, Widget editor, [int? index]) async {
-    final value = await showModalBottomSheet<T>(
+    final value = await showRideSheet<T>(
       context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-          child: editor,
-        ),
+      builder: (_) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: editor,
       ),
     );
     if (!mounted || value == null) return;
@@ -294,6 +289,10 @@ class _DateEditorState extends State<_DateEditor> {
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        RideSheetHeader(
+          title: widget.initial == null ? 'Date proposée' : 'Modifier la date',
+          icon: Icons.date_range_rounded,
+        ),
         for (final (label, first, value) in [
           ('Départ', true, start),
           ('Retour', false, finish),
@@ -347,10 +346,17 @@ class _OptionEditorState extends State<_OptionEditor> {
       spacing: 12,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Destination', style: theme.textTheme.titleMedium),
+        RideSheetHeader(
+          title: widget.initial == null
+              ? 'Nouvelle destination'
+              : 'Modifier la destination',
+          icon: Icons.place_outlined,
+        ),
         TextFormField(
           initialValue: destination,
           maxLength: 80,
+          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.sentences,
           onChanged: (v) => setState(() => destination = v),
           decoration: buildGlassInputDecoration(
             context,
@@ -358,15 +364,20 @@ class _OptionEditorState extends State<_OptionEditor> {
           ),
         ),
         Text('Difficulté', style: theme.textTheme.titleSmall),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
+        Column(
           children: [
             for (final e in levels.entries)
-              ChoiceChip(
-                label: Text(e.value),
+              RideSheetOption(
+                title: e.value,
                 selected: level == e.key,
-                onSelected: (_) => setState(() => level = e.key),
+                trailing: level == e.key
+                    ? null
+                    : Icon(
+                        Icons.radio_button_unchecked_rounded,
+                        size: 20,
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
+                onTap: () => setState(() => level = e.key),
               ),
           ],
         ),

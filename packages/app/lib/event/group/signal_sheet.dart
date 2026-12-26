@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'group_board.dart';
@@ -169,9 +170,9 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          Text(
-            'Rejoindre le groupe',
-            style: Theme.of(context).textTheme.titleLarge,
+          const RideSheetHeader(
+            title: 'Rejoindre le groupe',
+            icon: Icons.groups_rounded,
           ),
           Row(
             spacing: 10,
@@ -243,13 +244,12 @@ class SignalChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final c = theme.colorScheme;
+    final c = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        Text('Mon statut', style: theme.textTheme.titleLarge),
+        const RideSheetHeader(title: 'Mon statut', icon: Icons.sensors_rounded),
         Row(
           spacing: 8,
           children: [

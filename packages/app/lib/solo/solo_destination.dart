@@ -8,6 +8,7 @@ import 'package:hollybike/event/group/ride_group.dart' show StopCheck;
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
@@ -125,9 +126,13 @@ class _SoloPlaceSearchState extends State<SoloPlaceSearch> {
               if (_busy) const LinearProgressIndicator(),
               for (final place in _places)
                 ListTile(
-                  contentPadding: EdgeInsets.zero,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  leading: Icon(
+                    Icons.place_outlined,
+                    color: Theme.of(context).colorScheme.secondary,
+                  ),
                   title: Text(place.$1),
-                  trailing: const Icon(Icons.arrow_forward_rounded),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: enabled ? () => widget.onSelect(place) : null,
                 ),
             ],
@@ -147,24 +152,14 @@ Future<SoloPlan?> chooseRideDestination(
   if (session == null || ride.saved) return null;
   final service = RoadbookService(context.read<DioClient>(), session, 0, null);
   try {
-    return await showModalBottomSheet<SoloPlan>(
+    return await showRideSheet<SoloPlan>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-      builder: (context) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: MediaQuery.viewInsetsOf(context),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: RideDestinationSheet(
-              fixes: fixes,
-              start: ride.path.firstOrNull,
-              route: service.route,
-            ),
-          ),
+      builder: (context) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: RideDestinationSheet(
+          fixes: fixes,
+          start: ride.path.firstOrNull,
+          route: service.route,
         ),
       ),
     );
@@ -325,15 +320,39 @@ class _RideDestinationSheetState extends State<RideDestinationSheet>
   @override
   Widget build(BuildContext context) {
     final enabled = _ready && !_busy;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Text('Où aller ?', style: Theme.of(context).textTheme.titleLarge),
-        const Text(
-          'La balade libre continue. La recherche utilise l’IGN en France. Le calcul en ligne utilise votre position et la destination choisie.',
+        const RideSheetHeader(
+          title: 'Où aller ?',
+          subtitle: 'La balade libre continue.',
+          icon: Icons.navigation_rounded,
         ),
-        if (_status case final status?) Text(status),
+        if (_status case final status?)
+          Semantics(
+            liveRegion: true,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.secondaryContainer,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Icon(Icons.gps_fixed_rounded, color: colors.secondary),
+                    Expanded(
+                      child: Text(status, style: theme.textTheme.titleSmall),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (widget.start case final start?)
           OutlinedButton.icon(
             icon: const Icon(Icons.flag_rounded),
@@ -345,10 +364,13 @@ class _RideDestinationSheetState extends State<RideDestinationSheet>
         SoloPlaceSearch(enabled: enabled, onSelect: _route),
         if (_busy) const LinearProgressIndicator(),
         if (_error case final error?)
-          Text(
-            error,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          Text(error, style: TextStyle(color: colors.error)),
+        Text(
+          'La recherche utilise l’IGN en France. Le calcul en ligne utilise votre position et la destination choisie.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onPrimaryContainer,
           ),
+        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Annuler'),

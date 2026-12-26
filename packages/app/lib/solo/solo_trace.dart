@@ -2,6 +2,9 @@ import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/user_journey/debrief/ride_summary.dart'
+    show rideDistance;
 import 'package:material_ui/material_ui.dart';
 
 import 'solo_plan.dart';
@@ -29,19 +32,32 @@ class SoloTrace extends StatelessWidget {
     if (lines.isEmpty) return;
     final index = lines.length == 1
         ? 0
-        : await showModalBottomSheet<int>(
+        : await showRideSheet<int>(
             context: context,
-            showDragHandle: true,
-            useSafeArea: true,
             builder: (sheet) => ListView.builder(
               shrinkWrap: true,
-              itemCount: lines.length,
-              itemBuilder: (_, i) => ListTile(
-                leading: const Icon(Icons.route_outlined),
-                title: Text('Tronçon ${i + 1} sur ${lines.length}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(sheet).pop(i),
-              ),
+              padding: EdgeInsets.zero,
+              itemCount: lines.length + 1,
+              itemBuilder: (_, row) {
+                if (row == 0) {
+                  return RideSheetHeader(
+                    title: 'Choisir un tronçon',
+                    subtitle: title,
+                    icon: Icons.route_rounded,
+                  );
+                }
+                final line = lines[row - 1];
+                var distance = 0.0;
+                for (var i = 1; i < line.length; i++) {
+                  distance += metersBetween(line[i - 1], line[i]);
+                }
+                return RideSheetOption(
+                  icon: Icons.map_outlined,
+                  title: 'Tronçon $row sur ${lines.length}',
+                  subtitle: rideDistance(distance),
+                  onTap: () => Navigator.pop(sheet, row - 1),
+                );
+              },
             ),
           );
     if (!context.mounted || index == null) return;

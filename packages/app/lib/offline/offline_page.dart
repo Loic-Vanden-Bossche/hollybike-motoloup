@@ -6,6 +6,8 @@ import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_map.dart';
+import 'package:hollybike/shared/utils/strings.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -457,20 +459,28 @@ class _SavedState extends State<_Saved> {
     }
     final line = lines.length == 1
         ? 0
-        : await showModalBottomSheet<int>(
+        : await showRideSheet<int>(
             context: context,
-            useSafeArea: true,
-            showDragHandle: true,
             builder: (sheet) => ListView.builder(
               shrinkWrap: true,
-              itemCount: lines.length,
-              itemBuilder: (_, i) => ListTile(
-                leading: const Icon(Icons.route_outlined),
-                title: Text(
-                  'Tronçon ${i + 1} · ${kilometers((lines[i].last[2] as num).round())}',
-                ),
-                onTap: () => Navigator.pop(sheet, i),
-              ),
+              padding: EdgeInsets.zero,
+              itemCount: lines.length + 1,
+              itemBuilder: (_, row) {
+                if (row == 0) {
+                  return RideSheetHeader(
+                    title: 'Choisir un tronçon',
+                    subtitle: step['name'],
+                    icon: Icons.route_rounded,
+                  );
+                }
+                final i = row - 1;
+                return RideSheetOption(
+                  icon: Icons.navigation_rounded,
+                  title:
+                      'Tronçon $row · ${kilometers((lines[i].last[2] as num).round())}',
+                  onTap: () => Navigator.pop(sheet, i),
+                );
+              },
             ),
           );
     if (line == null || !mounted || library.closed || selected != index) return;
@@ -818,113 +828,184 @@ class _SavedState extends State<_Saved> {
   Future<void> _details(bool gas) async {
     final entries = gas ? pack.stations : pack.people;
     final date = pack.data['prices'];
-    final point = await showModalBottomSheet<List>(
+    final searchable = entries.length > 6;
+    final canOpen =
+        gas && atlas?.traces.isNotEmpty == true && pack.map['vector'] >= 7;
+    String describe(Map<String, dynamic> e) => [
+      if (e['organizer'] == true) 'Organisation',
+      e['role'],
+      if (e['pace'] != null) e['pace'],
+    ].join(' · ');
+    late final keywords = [
+      for (final entry in entries)
+        foldSearch(
+          gas
+              ? [
+                  entry['brand'] ?? '',
+                  entry['ville'],
+                  entry['adresse'],
+                  ...(entry['fuels'] as Map).keys,
+                ].join(' ')
+              : '${entry['name']} ${describe(entry)}',
+        ),
+    ];
+    var query = '';
+    final point = await showRideSheet<List>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: .82,
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-            itemCount: entries.length + 1,
-            itemBuilder: (context, i) {
-              final theme = Theme.of(context);
-              if (i == 0) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
-                  children: [
-                    Text(
-                      gas ? 'Stations et prix' : 'Mon groupe',
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    if (gas)
-                      Text(
-                        'Derniers prix connus, à vérifier sur place.${date == null ? '' : '\nCatalogue du ${_date(DateTime.fromMillisecondsSinceEpoch(date))}'}',
-                      ),
-                    if (entries.isEmpty)
-                      Text(
-                        gas
-                            ? 'Aucune station enregistrée.'
-                            : 'Groupe indisponible.',
-                      ),
-                    const SizedBox(height: 2),
-                  ],
-                );
-              }
-              final e = entries[i - 1];
-              if (!gas) {
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    e['organizer'] ? Icons.star_rounded : Icons.person_outline,
-                    color: theme.colorScheme.secondary,
-                  ),
-                  title: Text(e['name']),
-                  subtitle: Text(
-                    [
-                      if (e['organizer']) 'Organisation',
-                      e['role'],
-                      if (e['pace'] != null) e['pace'],
-                    ].join(' · '),
-                  ),
-                );
-              }
-              final prices = e['fuels'] as Map;
-              final canOpen =
-                  atlas?.traces.isNotEmpty == true && pack.map['vector'] >= 7;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _card(
-                  context,
-                  InkWell(
-                    onTap: canOpen
-                        ? () => Navigator.pop(sheet, e['point'])
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 8,
-                        children: [
-                          Text(
-                            [
-                              if (e['brand'] != null) e['brand'],
-                              e['ville'],
-                            ].join(' · '),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          Text(e['adresse']),
-                          for (final price in prices.entries)
-                            Text(
-                              '${price.key} · ${NumberFormat('0.000', 'fr_FR').format(price.value['price'])} €/L · ${_date(DateTime.fromMillisecondsSinceEpoch(price.value['updated']))}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          if (canOpen)
-                            Text(
-                              'Situer sur la carte',
-                              style: TextStyle(
-                                color: theme.colorScheme.secondary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                        ],
-                      ),
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) {
+          final terms = query.split(' ');
+          final rows = query.isEmpty
+              ? entries
+              : [
+                  for (final (i, words) in keywords.indexed)
+                    if (terms.every(words.contains)) entries[i],
+                ];
+          return CustomScrollView(
+            shrinkWrap: true,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverToBoxAdapter(
+                child: RideSheetHeader(
+                  icon: gas
+                      ? Icons.local_gas_station_rounded
+                      : Icons.groups_rounded,
+                  title: gas ? 'Stations et prix' : 'Mon groupe',
+                  subtitle: gas
+                      ? 'Derniers prix connus, à vérifier sur place.${date == null ? '' : '\nCatalogue du ${_date(DateTime.fromMillisecondsSinceEpoch(date))}'}'
+                      : 'Copie du ${_date(pack.saved)}',
+                ),
+              ),
+              if (searchable)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: RideSheetSearch(
+                      hint: gas
+                          ? 'Ville, enseigne, carburant…'
+                          : 'Nom, rôle, allure…',
+                      onChanged: (text) =>
+                          update(() => query = foldSearch(text)),
                     ),
                   ),
                 ),
-              );
-            },
+              if (rows.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Text(
+                      query.isNotEmpty
+                          ? 'Aucun résultat pour cette recherche.'
+                          : gas
+                          ? 'Aucune station enregistrée.'
+                          : 'Groupe indisponible.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, i) {
+                  final e = rows[i];
+                  if (!gas) {
+                    return RideSheetOption(
+                      icon: e['organizer']
+                          ? Icons.star_rounded
+                          : Icons.person_outline,
+                      title: e['name'],
+                      subtitle: describe(e),
+                      onTap: null,
+                    );
+                  }
+                  return _station(
+                    context,
+                    e,
+                    canOpen ? () => Navigator.pop(sheet, e['point']) : null,
+                  );
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (point != null && mounted && !library.closed) _map(point);
+  }
+
+  Widget _station(
+    BuildContext context,
+    Map<String, dynamic> e,
+    VoidCallback? locate,
+  ) {
+    final theme = Theme.of(context);
+    final prices = e['fuels'] as Map;
+    final priceFormat = NumberFormat('0.000', 'fr_FR');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _card(
+        context,
+        InkWell(
+          onTap: locate,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text(
+                  [if (e['brand'] != null) e['brand'], e['ville']].join(' · '),
+                  style: theme.textTheme.titleMedium,
+                ),
+                Text(e['adresse'], style: theme.textTheme.bodySmall),
+                const Divider(height: 10),
+                if (prices.isEmpty) const Text('Aucun prix enregistré.'),
+                for (final price in prices.entries)
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        '${price.key} · ${priceFormat.format(price.value['price'])} €/L',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        _date(
+                          DateTime.fromMillisecondsSinceEpoch(
+                            price.value['updated'],
+                          ),
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (locate != null)
+                  Row(
+                    spacing: 6,
+                    children: [
+                      Icon(
+                        Icons.map_outlined,
+                        color: theme.colorScheme.secondary,
+                        size: 18,
+                      ),
+                      Expanded(
+                        child: Text(
+                          'Situer sur la carte',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.secondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
-    if (point != null && mounted) _map(point);
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bloc/event_details_bloc/event_details_bloc.dart';
@@ -19,18 +20,20 @@ class RideRegistration extends StatelessWidget {
 
   static void fromGallery(BuildContext context, int event) {
     final bloc = context.read<EventDetailsBloc>();
-    showModalBottomSheet<void>(
+    showRideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
       builder: (_) => BlocProvider.value(
         value: bloc,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            child: RideRegistration(event: event),
-          ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [
+            const RideSheetHeader(
+              title: 'Mon inscription',
+              icon: Icons.confirmation_number_outlined,
+            ),
+            RideRegistration(event: event),
+          ],
         ),
       ),
     );
@@ -200,36 +203,27 @@ class _RegistrationPanelState extends State<RegistrationPanel>
   }
 
   Future<void> _selectPilot(WaitStatus status) async {
-    final choice = await showModalBottomSheet<int>(
+    final choice = await showRideSheet<int>(
       context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          children: [
-            for (final option in {0: 'Avec ma moto', ...status.pilots}.entries)
-              ListTile(
-                leading: Icon(
-                  option.key == 0
-                      ? Icons.two_wheeler
-                      : Icons.airline_seat_recline_normal,
-                ),
-                title: Text(
-                  option.key == 0 ? option.value : 'Avec ${option.value}',
-                ),
-                subtitle: Text(option.key == 0 ? 'Pilote' : 'Passager'),
-                trailing: option.key == (pilot ?? 0)
-                    ? Icon(
-                        Icons.check_circle,
-                        color: Theme.of(sheet).colorScheme.secondary,
-                      )
-                    : null,
-                onTap: () => Navigator.pop(sheet, option.key),
-              ),
-          ],
-        ),
+      builder: (sheet) => ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          const RideSheetHeader(
+            title: 'Choisir ma place',
+            icon: Icons.groups_rounded,
+          ),
+          for (final option in {0: 'Avec ma moto', ...status.pilots}.entries)
+            RideSheetOption(
+              icon: option.key == 0
+                  ? Icons.two_wheeler
+                  : Icons.airline_seat_recline_normal,
+              title: option.key == 0 ? option.value : 'Avec ${option.value}',
+              subtitle: option.key == 0 ? 'Pilote' : 'Passager',
+              selected: option.key == (pilot ?? 0),
+              onTap: () => Navigator.pop(sheet, option.key),
+            ),
+        ],
       ),
     );
     if (!mounted || choice == null) return;

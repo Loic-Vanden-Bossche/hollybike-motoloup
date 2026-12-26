@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:hollybike/shared/utils/strings.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ride_summary.dart';
@@ -31,77 +33,79 @@ class _RideComparisonState extends State<RideComparison>
   bool get wantKeepAlive => true;
 
   Future<void> _pick() async {
+    final peers = widget.peers;
+    final searchable = peers.length > 6;
+    late final names = [
+      for (final rider in peers) foldSearch('${rider.label} ${rider.name}'),
+    ];
     var search = '';
-    final choice = await showModalBottomSheet<int>(
+    final choice = await showRideSheet<int>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (context) => StatefulBuilder(
         builder: (context, update) {
-          final rows = widget.peers
-              .where((r) => r.label.toLowerCase().contains(search))
-              .toList();
-          Widget item(RideSummary? r) {
-            final current = r == selected;
-            return ListTile(
-              selected: current,
-              selectedColor: Theme.of(context).colorScheme.secondary,
-              leading: Icon(
-                r == null ? Icons.groups_outlined : Icons.two_wheeler_rounded,
-              ),
-              title: Text(r?.label ?? group),
-              subtitle: r == null
-                  ? Text('${widget.peers.length} autres trajets')
-                  : r.distance != null
-                  ? Text(rideDistance(r.distance!))
-                  : null,
-              trailing: current ? const Icon(Icons.check_circle_rounded) : null,
-              onTap: () => Navigator.pop(context, r?.id ?? 0),
-            );
-          }
-
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: SafeArea(
-              top: false,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * .64,
+          final terms = search.split(' ');
+          final rows = search.isEmpty
+              ? peers
+              : [
+                  for (final (i, name) in names.indexed)
+                    if (terms.every(name.contains)) peers[i],
+                ];
+          return CustomScrollView(
+            shrinkWrap: true,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              const SliverToBoxAdapter(
+                child: RideSheetHeader(
+                  title: 'Comparer avec',
+                  icon: Icons.compare_arrows_rounded,
                 ),
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        'Comparer avec',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+              ),
+              if (searchable)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: RideSheetSearch(
+                      hint: 'Chercher un participant',
+                      onChanged: (text) =>
+                          update(() => search = foldSearch(text)),
                     ),
-                    if (widget.peers.length > 6)
-                      TextField(
-                        onChanged: (v) =>
-                            update(() => search = v.trim().toLowerCase()),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
-                          hintText: 'Chercher un participant',
-                        ),
-                      ),
-                    if (search.isEmpty) item(null),
-                    for (final r in rows) item(r),
-                    if (rows.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text('Aucun participant trouvé.'),
-                      ),
-                  ],
+                  ),
                 ),
+              if (search.isEmpty)
+                SliverToBoxAdapter(
+                  child: RideSheetOption(
+                    icon: Icons.groups_rounded,
+                    title: group,
+                    subtitle: '${peers.length} autres trajets',
+                    selected: selected == null,
+                    onTap: () => Navigator.pop(context, 0),
+                  ),
+                ),
+              if (rows.isEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('Aucun participant trouvé.'),
+                  ),
+                ),
+              SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, i) {
+                  final rider = rows[i];
+                  final stats = [
+                    if (rider.distance != null) rideDistance(rider.distance!),
+                    if (rider.seconds != null) rideTime(rider.seconds!),
+                  ];
+                  return RideSheetOption(
+                    icon: Icons.two_wheeler_rounded,
+                    title: rider.label,
+                    subtitle: stats.isEmpty ? null : stats.join(' · '),
+                    selected: rider == selected,
+                    onTap: () => Navigator.pop(context, rider.id),
+                  );
+                },
               ),
-            ),
+            ],
           );
         },
       ),

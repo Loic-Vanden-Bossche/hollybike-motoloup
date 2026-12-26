@@ -8,7 +8,6 @@ class _MetricPicker extends StatelessWidget {
     'speed',
     'gForce',
   };
-  static const _moreOptionValue = '__more_metrics__';
 
   final String? selectedMetricKey;
   final List<JourneyMetricLayer> metrics;
@@ -20,199 +19,83 @@ class _MetricPicker extends StatelessWidget {
     required this.onChanged,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final primaryMetrics =
-        metrics
-            .where((metric) => _primaryMetricKeys.contains(metric.key))
-            .toList();
-    final hiddenMetrics =
-        metrics
-            .where((metric) => !_primaryMetricKeys.contains(metric.key))
-            .toList();
-    final selectedHiddenMetric = hiddenMetrics.cast<JourneyMetricLayer?>().firstWhere(
-      (metric) => metric?.key == selectedMetricKey,
-      orElse: () => null,
-    );
-    final dropdownMetrics = [
-      ...primaryMetrics,
-      ?selectedHiddenMetric,
+  Widget _preview(JourneyMetricLayer? metric) => _MetricGraphPreview(
+    colors: metric?.paletteColors ?? const [JourneyTrackBuilder.baseTraceColor],
+    spots: metric?.chartSpots ?? const [],
+  );
+
+  Future<void> _choose(BuildContext context) async {
+    // A single, scrollable picker keeps every layer reachable at large text
+    // sizes. Returning an index distinguishes "base trace" from dismissal.
+    final layers = <JourneyMetricLayer?>[
+      null,
+      ...metrics.where((metric) => _primaryMetricKeys.contains(metric.key)),
+      ...metrics.where((metric) => !_primaryMetricKeys.contains(metric.key)),
     ];
-
-    return Theme(
-      data: Theme.of(
-        context,
-      ).copyWith(canvasColor: Theme.of(context).colorScheme.primary),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String?>(
-          value:
-              selectedMetricKey == null ||
-                      dropdownMetrics.any(
-                        (metric) => metric.key == selectedMetricKey,
-                      )
-                  ? selectedMetricKey
-                  : null,
-          isExpanded: true,
-          borderRadius: BorderRadius.circular(16),
-          dropdownColor: Theme.of(context).colorScheme.primary,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(
-              context,
-            ).colorScheme.onPrimary.withValues(alpha: 0.92),
-            fontWeight: FontWeight.w700,
-          ),
-          iconEnabledColor: Theme.of(
-            context,
-          ).colorScheme.onPrimary.withValues(alpha: 0.88),
-          hint: Text(
-            'Couche metrique',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(
-                context,
-              ).colorScheme.onPrimary.withValues(alpha: 0.88),
-            ),
-          ),
-          items: [
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: _MetricOptionLabel(
-                label: 'Trace de base',
-                paletteColors: [JourneyTrackBuilder.baseTraceColor],
-                chartSpots: [],
-              ),
-            ),
-            ...dropdownMetrics.map(
-              (metric) => DropdownMenuItem<String?>(
-                value: metric.key,
-                child: _MetricOptionLabel(
-                  label: metric.label,
-                  paletteColors: metric.paletteColors,
-                  chartSpots: metric.chartSpots,
-                ),
-              ),
-            ),
-            if (hiddenMetrics.isNotEmpty)
-              const DropdownMenuItem<String?>(
-                value: _moreOptionValue,
-                child: Text('Plus...'),
-              ),
-          ],
-          onChanged: (value) async {
-            if (value != _moreOptionValue) {
-              onChanged(value);
-              return;
-            }
-
-            final selectedMetric = await showModalBottomSheet<String>(
-              context: context,
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              builder:
-                  (context) => SafeArea(
-                    top: false,
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(RideSpacing.inset, RideSpacing.inset, RideSpacing.inset, RideSpacing.small),
-                          child: Text(
-                            'Plus de metriques',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.titleMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        ...hiddenMetrics.map(
-                          (metric) => ListTile(
-                            title: Text(
-                              metric.label,
-                              style: Theme.of(
-                                context,
-                              ).textTheme.bodyLarge?.copyWith(
-                                color: Theme.of(context).colorScheme.onPrimary,
-                                fontWeight:
-                                    selectedMetricKey == metric.key
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                              ),
-                            ),
-                            onTap: () => Navigator.of(context).pop(metric.key),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+    final choice = await showRideSheet<int>(
+      context: context,
+      builder: (sheet) => ListView.builder(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        itemCount: layers.length + 1,
+        itemBuilder: (_, row) {
+          if (row == 0) {
+            return const RideSheetHeader(
+              title: 'Couche métrique',
+              subtitle: 'Choisissez la mesure qui colore le tracé.',
+              icon: Icons.insights_rounded,
             );
-
-            if (selectedMetric != null) {
-              onChanged(selectedMetric);
-            }
-          },
-          selectedItemBuilder:
-              (context) => [
-                const _MetricOptionLabel(
-                  label: 'Trace de base',
-                  paletteColors: [JourneyTrackBuilder.baseTraceColor],
-                  chartSpots: [],
-                  selected: true,
-                ),
-                ...dropdownMetrics.map(
-                  (metric) => _MetricOptionLabel(
-                    label: metric.label,
-                    paletteColors: metric.paletteColors,
-                    chartSpots: metric.chartSpots,
-                    selected: true,
-                  ),
-                ),
-                if (hiddenMetrics.isNotEmpty)
-                  const _MetricOptionLabel(label: 'Plus...', selected: true),
-              ],
-        ),
+          }
+          final metric = layers[row - 1];
+          return RideSheetOption(
+            title: metric?.label ?? 'Tracé de base',
+            leading: _preview(metric),
+            selected: selectedMetricKey == metric?.key,
+            onTap: () => Navigator.pop(sheet, row - 1),
+          );
+        },
       ),
     );
+    if (context.mounted && choice != null) onChanged(layers[choice]?.key);
   }
-}
-
-class _MetricOptionLabel extends StatelessWidget {
-  final String label;
-  final List<int>? paletteColors;
-  final List<FlSpot>? chartSpots;
-  final bool selected;
-
-  const _MetricOptionLabel({
-    required this.label,
-    this.paletteColors,
-    this.chartSpots,
-    this.selected = false,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        if (paletteColors != null) ...[
-          _MetricGraphPreview(
-            colors: paletteColors!,
-            spots: chartSpots ?? const [],
-          ),
-          const SizedBox(width: 10),
-        ],
-        Expanded(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onPrimary,
-              fontWeight: selected ? FontWeight.w700 : null,
+    final theme = Theme.of(context);
+    final current = metrics
+        .where((m) => m.key == selectedMetricKey)
+        .firstOrNull;
+    return Material(
+      color: theme.colorScheme.primaryContainer,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _choose(context),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              spacing: 8,
+              children: [
+                _preview(current),
+                Expanded(
+                  child: Text(
+                    current?.label ?? 'Tracé de base',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Icon(
+                  Icons.expand_more_rounded,
+                  color: theme.colorScheme.secondary,
+                ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -225,12 +108,11 @@ class _MetricGraphPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette =
-        colors.isEmpty
-            ? const [0xFFFFFFFF, 0xFFFFFFFF]
-            : colors.length == 1
-            ? [colors.first, colors.first]
-            : colors;
+    final palette = colors.isEmpty
+        ? const [0xFFFFFFFF, 0xFFFFFFFF]
+        : colors.length == 1
+        ? [colors.first, colors.first]
+        : colors;
     return SizedBox(
       width: 36,
       height: 18,
@@ -250,25 +132,27 @@ class _MetricGraphPreviewPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, ui.Size size) {
     final borderRadius = Radius.circular(size.height / 2);
-    final clipPath =
-        Path()
-          ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, borderRadius));
+    final clipPath = Path()
+      ..addRRect(RRect.fromRectAndRadius(Offset.zero & size, borderRadius));
     canvas.save();
     canvas.clipPath(clipPath);
 
-    final backgroundPaint =
-        Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.08);
+    final backgroundPaint = Paint()
+      ..color = const Color(0xFFFFFFFF).withValues(alpha: 0.08);
     canvas.drawRect(Offset.zero & size, backgroundPaint);
 
-    final previewSpots =
-        spots.length >= 2
-            ? spots
-            : const [
-              FlSpot(0, 0.4),
-              FlSpot(0.33, 0.6),
-              FlSpot(0.66, 0.45),
-              FlSpot(1, 0.7),
-            ];
+    // Two samples per logical pixel suffice for a 36 dp sparkline. The full
+    // chart and the map keep the original GPS samples.
+    final previewSpots = spots.length < 2
+        ? const [
+            FlSpot(0, .4),
+            FlSpot(.33, .6),
+            FlSpot(.66, .45),
+            FlSpot(1, .7),
+          ]
+        : spots.length <= 73
+        ? spots
+        : [for (var i = 0; i <= 72; i++) spots[i * (spots.length - 1) ~/ 72]];
 
     final minX = previewSpots.first.x;
     final maxX = previewSpots.last.x;
@@ -294,17 +178,16 @@ class _MetricGraphPreviewPainter extends CustomPainter {
       }
     }
 
-    final strokePaint =
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: colors.map((color) => Color(color)).toList(),
-          ).createShader(Offset.zero & size)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round;
+    final strokePaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: colors.map((color) => Color(color)).toList(),
+      ).createShader(Offset.zero & size)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, strokePaint);
     canvas.restore();
   }

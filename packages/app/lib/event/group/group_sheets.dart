@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'group_board.dart';
@@ -7,19 +8,9 @@ Future<Map<String, dynamic>?> groupSheet(BuildContext context, Widget sheet) =>
     showGroupSheet<Map<String, dynamic>>(context, sheet);
 
 Future<T?> showGroupSheet<T>(BuildContext context, Widget sheet) =>
-    showModalBottomSheet<T>(
+    showRideSheet<T>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-      builder: (_) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: sheet,
-        ),
-      ),
+      builder: (_) => SingleChildScrollView(child: sheet),
     );
 
 class _Choice extends StatelessWidget {
@@ -90,19 +81,18 @@ class _AttendanceSheetState extends State<AttendanceSheet> {
     final start = widget.group.start;
     final now = widget.group.now;
     final reference = start > now ? start : now;
-    final c = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Text('Ma présence', style: Theme.of(context).textTheme.titleLarge),
-        Text(
-          member.late
+        RideSheetHeader(
+          title: 'Ma présence',
+          icon: Icons.how_to_reg_rounded,
+          subtitle: member.late
               ? 'Arrivée annoncée à ${groupClock(member.arrival!)}'
               : member.checkedIn
               ? 'Vous avez confirmé votre présence.'
               : 'Départ prévu à ${groupClock(start)}',
-          style: TextStyle(color: c.onPrimaryContainer),
         ),
         if (!member.checkedIn)
           FilledButton.icon(
@@ -174,7 +164,7 @@ class _AssignmentSheetState extends State<AssignmentSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
       children: [
-        Text(member.name, style: theme.textTheme.titleLarge),
+        RideSheetHeader(title: member.name, icon: Icons.groups_rounded),
         Text('Équipage', style: theme.textTheme.titleSmall),
         Wrap(
           spacing: 8,
