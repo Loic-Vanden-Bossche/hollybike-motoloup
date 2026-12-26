@@ -12,6 +12,7 @@ import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
@@ -61,6 +62,7 @@ Future<bool> openGuidance(
   required Future<String?> track,
   Stream<Position>? positions,
   bool offline = false,
+  GuidePack? saved,
   CrewWatch? crew,
   List<int>? pauses,
   SoloRide? ride,
@@ -113,6 +115,14 @@ Future<bool> openGuidance(
       positions ?? (library?.active == null ? null : library!.localPositions);
   final client = context.read<DioClient>();
   final preferences = offline ? null : FuelPreferences.current(context);
+  final localPack = GuidePack.resolve(
+    library,
+    session,
+    eventId,
+    stepId,
+    requested: saved,
+    route: route,
+  );
   var openEvent = false;
   final finished = await nav.push<bool>(
     MaterialPageRoute(
@@ -123,6 +133,7 @@ Future<bool> openGuidance(
           if (origin?.isActive == true) nav.popUntil((r) => r == origin);
         },
         child: GuidancePage(
+          saved: localPack,
           title: title,
           onArrival: onArrival == null
               ? null
@@ -178,6 +189,7 @@ Future<bool> openGuidance(
 }
 
 class GuidancePage extends StatefulWidget {
+  final GuidePack? saved;
   final String title;
   final CrewWatch? crew;
   final GuideConditionsSource Function()? conditions;
@@ -194,6 +206,7 @@ class GuidancePage extends StatefulWidget {
   final RoadbookService Function()? router;
   const GuidancePage({
     super.key,
+    this.saved,
     required this.title,
     required this.route,
     this.positions,
@@ -935,6 +948,7 @@ class _GuidancePageState extends State<GuidancePage>
             };
       details = GuideDetails(
         focus: _focus,
+        saved: widget.saved,
         scene: scene,
         session: _session,
         day: day,
@@ -981,6 +995,7 @@ class _GuidancePageState extends State<GuidancePage>
     }
 
     final panel = GuidePanel(
+      saved: _current ? widget.saved : null,
       title: widget.title,
       scene: scene,
       online: widget.conditions != null,

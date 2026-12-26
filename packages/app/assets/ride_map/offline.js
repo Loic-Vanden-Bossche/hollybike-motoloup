@@ -1,24 +1,5 @@
 'use strict';
-// No HTTP fallback. Only the local, authenticated pack can resolve these keys.
-let savedMap, savedBounds, reducedMotion, hasLand = false, lines = [], fuel = [];
-const decode = value => Uint8Array.from(atob(value), c => c.charCodeAt(0)).buffer;
-function packKey(url) {
-  const tile = /^holly:\/\/tiles\/([vr]-\d+-\d+-\d+)$/.exec(url);
-  if (tile) return tile[1];
-  const glyph = /^holly:\/\/fonts\/Noto Sans (Regular|Bold)\/(\d+)-\d+.pbf$/.exec(decodeURIComponent(url));
-  if (glyph) return 'f-' + (glyph[1] === 'Bold' ? 'b' : 'r') + '-' + glyph[2];
-  return null;
-}
-maplibregl.addProtocol('holly', async ({url}) => {
-  const key = packKey(url);
-  const bytes = key && await window.flutter_inappwebview.callHandler('offlineTile', key);
-  if (!bytes) {
-    if (key?.startsWith('r-')) throw new Error('Relief hors zone');
-    return {data: new ArrayBuffer(0)};
-  }
-  if (key.startsWith('v-')) hasLand = true;
-  return {data:decode(bytes)};
-});
+let savedMap, savedBounds, reducedMotion, lines = [], fuel = [];
 function fitSaved(first=false){
   savedMap?.fitBounds(savedBounds,{padding:{top:56,bottom:72,left:32,right:32},
     duration: first || reducedMotion ? 0 : 500,maxZoom:14});
@@ -34,14 +15,7 @@ function openSaved(day, vector, terrain, reduced){
     reducedMotion=reduced;
     const style=rideStyle(day,[]);
     style.layers.find(l=>l.id==='path').paint['line-color']=day?'#00796c':'#56f4ce';
-    style.glyphs='holly://fonts/{fontstack}/{range}.pbf';
-    style.sources.land={type:'vector',tiles:['holly://tiles/v-{z}-{x}-{y}'],minzoom:7,maxzoom:vector};
-    if(terrain>=7){
-      Object.assign(style.sources.shading,{tiles:['holly://tiles/r-{z}-{x}-{y}'],minzoom:7,maxzoom:terrain});
-    }else{
-      style.layers=style.layers.filter(layer=>layer.source!=='shading');
-      delete style.sources.shading;
-    }
+    savedStyle(style, vector, terrain);
     style.sources.route.data={type:'MultiLineString',coordinates:lines};
     const ends = lines.flatMap(l=>[l[0],l[l.length-1]]);
     for(const [id,points,color,radius,minzoom] of [

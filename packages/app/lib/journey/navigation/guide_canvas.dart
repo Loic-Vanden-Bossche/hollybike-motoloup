@@ -33,7 +33,7 @@ typedef _Turn = ({double x, double y, TextPainter glyph});
 
 int _priority(String kind) => switch (kind) {
   'traffic' || 'weather' || 'help' => 0,
-  'stop' => 1,
+  'stop' || 'fuel' => 1,
   'lead' || 'sweep' => 2,
   _ => 3,
 };
@@ -582,6 +582,23 @@ class _RoadPainter extends CustomPainter {
             ..lineTo(1, -3)
             ..close(),
           _fill..color = _white,
+        );
+      case 'fuel':
+      case 'station':
+        canvas.drawRect(const Rect.fromLTWH(-7, 6, 12, 2), _fill..color = _ink);
+        canvas.drawRect(const Rect.fromLTWH(-6, -7, 9, 14), _fill);
+        canvas.drawRect(
+          const Rect.fromLTWH(-4, -5, 5, 4),
+          _fill..color = color,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(2, 1)
+            ..lineTo(6, 5)
+            ..lineTo(7, 4)
+            ..lineTo(7, -3)
+            ..lineTo(5, -5),
+          _stroke(_ink, 2),
         );
       case 'stop':
         for (final x in const [-3.25, 3.25]) {

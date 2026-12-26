@@ -1,0 +1,7 @@
+body { margin: 0; background: #0a151c; overflow: hidden }
+#map, #markers { position: absolute; inset: 0; width: 100%; height: 100% }
+#markers { pointer-events: none }
+footer { position: absolute; bottom: 0; right: 0; width: max-content; box-sizing: border-box;
+  padding: 3px 6px; border-radius: 8px; -webkit-text-size-adjust: 100%;
+  color: #e6f4f3; background: #061117db; font: 10px/1.3 sans-serif; text-align: center }
+a { color: inherit; white-space: nowrap }

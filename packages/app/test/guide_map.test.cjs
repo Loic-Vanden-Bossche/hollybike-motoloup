@@ -9,7 +9,8 @@ const frame = {
   progress: 0, range: 300, link: false, pins: [],
 };
 
-function map(pixelsPerDegree = 10000) {
+function map(pixelsPerDegree = 10000, saved) {
+  const protocol = {}, requests = [];
   const events = {}, sources = {}, messages = [], moves = [], paints = [], labels = [];
   const footer = {offsetHeight: 20, style: {}}, circles = [], icons = [];
   let arrow = false, tip;
@@ -47,19 +48,26 @@ function map(pixelsPerDegree = 10000) {
     }
   }
   const context = vm.createContext({
-    maplibregl: {Map: MapView}, devicePixelRatio: 2, ImageData: class {},
+    maplibregl: {Map: MapView, addProtocol: (name, handler) => { protocol[name] = handler; }},
+    atob, devicePixelRatio: 2, ImageData: class {},
     Path2D: class { constructor(data) { this.data = data; } },
     console: {info: message => messages.push(message)},
-    window: {addEventListener: (event, cb) => { events[event] = cb; }},
+    window: {
+      addEventListener: (event, cb) => { events[event] = cb; },
+      flutter_inappwebview: {callHandler: async (method, key) => {
+        requests.push([method, key]);
+        return key === 'v-12-2104-1473' ? 'AQID' : null;
+      }},
+    },
     document: {getElementById: () => canvas, querySelector: () => footer},
   });
-  for (const asset of ['cartography', 'guide']) {
+  for (const asset of ['cartography', ...(saved ? ['saved_tiles'] : []), 'guide']) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
   }
   context.ripples = () => ({});
-  const update = changes => context.guideUpdate({...frame, ...changes});
+  const update = changes => context.guideUpdate({...frame, saved, ...changes});
   assert.equal(update({route, resume: []}), true);
-  return {events, sources, messages, moves, paints, labels, update, canvas, footer,
+  return {protocol, requests, events, sources, messages, moves, paints, labels, update, canvas, footer,
     circles, icons, arrow: () => arrow, tip: () => arrow && tip, edge: context.guideEdge};
 }
 
@@ -387,4 +395,40 @@ test('Only the first visible hazard gets a caption when the space is free', () =
   assert.deepEqual(labels, ['!', '!', 'Gravillons']);
   update({pins: [danger, [[5.006, 45.01], 'rider', 'AB'], [[4.994, 45.01], 'lead', 'CD']]});
   assert.deepEqual(labels, ['!', 'AB', 'CD']);
+});
+
+test('Downloaded guidance loads only bundled resources and verified tile keys while offline', async () => {
+  const html = fs.readFileSync(require.resolve('../assets/ride_map/guide_offline.html'), 'utf8');
+  assert.match(html, /connect-src blob:;/);
+  assert.match(html, /src="saved_tiles.js"/);
+  assert.doesNotMatch(html, /rainviewer|drive_radar/);
+  const {events, protocol, requests, messages, sources, update, circles} = map(10000, {vector: 12, terrain: 10});
+  assert.equal(events.offline, undefined);
+  assert.equal(sources.land.maxzoom, 12);
+  assert.equal(sources.shading.maxzoom, 10);
+  assert.doesNotMatch(JSON.stringify(sources), /https?:/);
+  events['style.load']();
+  events.sourcedata({sourceId: 'route', sourceDataType: 'content'});
+  const read = url => protocol.holly({url});
+  await read('holly://tiles/../pack.json');
+  await read('holly://fonts/Noto%20Sans%20Regular/0-255.pbf');
+  assert.deepEqual(requests, [['offlineTile', 'f-r-0']]);
+  assert.equal((await read('holly://tiles/v-12-0-0')).data.byteLength, 0);
+  events.sourcedata({sourceId: 'land', tile: {state: 'loaded'}});
+  assert.deepEqual(messages, []);
+  assert.equal((await read('holly://tiles/v-12-2104-1473')).data.byteLength, 3);
+  events.sourcedata({sourceId: 'land', tile: {state: 'loaded'}});
+  assert.deepEqual(messages, ['guide:ready']);
+  assert.ok(update({pins: [[[5.009, 45], 'station', ''], [[4.991, 45], 'fuel', '']]}));
+  assert.deepEqual(circles.filter(p => p.radius === 12.5).map(p => p.color), ['#ffa361', '#60f2d2']);
+  assert.ok(update({valid: false}));
+  assert.deepEqual(circles, []);
+});
+
+test('Local guidance without relief strips the elevation source and rejects live reconfiguration', () => {
+  const {sources, messages, update} = map(10000, {vector: 9, terrain: 0});
+  assert.equal(sources.shading, undefined);
+  assert.equal(sources.land.maxzoom, 9);
+  assert.equal(update({saved: undefined}), false);
+  assert.deepEqual(messages, ['guide:failed']);
 });

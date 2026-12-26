@@ -1,3 +1,4 @@
+import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ enum GuideSection { group, weather, traffic, fuel, stops }
 /// Part of the active guidance page, so GPS keeps running and a new moving
 /// fix can immediately return the rider to the next instruction.
 class GuideDetails extends StatelessWidget {
+  final GuidePack? saved;
   final GuideSection? focus;
   final GuideScene scene;
   final GuideSession session;
@@ -30,6 +32,7 @@ class GuideDetails extends StatelessWidget {
 
   const GuideDetails({
     super.key,
+    this.saved,
     this.focus,
     required this.scene,
     required this.session,
@@ -207,6 +210,8 @@ class GuideDetails extends StatelessWidget {
                         ),
                     ],
                   ),
+                if (show(GuideSection.fuel) && saved != null)
+                  GuidePackDetails(saved: saved!, session: session),
                 if (show(GuideSection.fuel) && scene.range != null)
                   line(
                     Icons.local_gas_station_rounded,
@@ -224,7 +229,9 @@ class GuideDetails extends StatelessWidget {
                       title: const Text('Carte en relief'),
                       subtitle: Text(
                         mapUnavailable
-                            ? 'Fond de carte indisponible. Le guidage continue sur le tracé local. Désactivez puis réactivez la carte pour réessayer.'
+                            ? saved != null
+                                  ? 'Fond en ligne indisponible. Le guidage utilise les données téléchargées dans la zone couverte.'
+                                  : 'Fond de carte indisponible. Le guidage continue sur le tracé local. Désactivez puis réactivez la carte pour réessayer.'
                             : 'Charge les fonds de carte de la zone traversée en ligne. Le tracé reste disponible sans réseau.',
                         style: info,
                       ),

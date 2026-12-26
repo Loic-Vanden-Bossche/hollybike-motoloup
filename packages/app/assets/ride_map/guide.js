@@ -5,10 +5,11 @@ let styled = false, streets = false, trackReady = false, ready = false, failed =
 let streetErrors = 0;
 const empty = {type: 'FeatureCollection', features: []};
 const line = points => points.length ? {type: 'LineString', coordinates: points} : empty;
-const priority = {traffic: 0, weather: 0, help: 0, stop: 1, lead: 2, sweep: 2, rider: 2};
+const priority = {traffic: 0, weather: 0, help: 0, stop: 1, fuel: 1, lead: 2, sweep: 2, rider: 2, station: 3};
 
-function guideStyle(day, reduced) {
+function guideStyle(day, reduced, saved) {
   const style = rideStyle(day, []);
+  if (saved) savedStyle(style, saved.vector, saved.terrain);
   style.sources.route.lineMetrics = true;
   style.sources.resume = {type: 'geojson', data: empty, tolerance: 0};
   // Keep the planned ride after a temporary return leg. Never connect
@@ -23,7 +24,7 @@ function guideStyle(day, reduced) {
   paint('path')['line-width'] = 8;
   // The guidance view shares the live map's energy preference. On constrained
   // devices leave footprints flat and avoid building vertex buffers entirely.
-  if (reduced) return style;
+  if (saved || reduced) return style;
   try {
     if (localStorage.getItem('hollybike.ride.eco') === '1') return style;
   } catch {
@@ -155,6 +156,8 @@ function guideUpdate(data) {
   try {
     // A renderer restart invalidates the track window cached in this document.
     if (!guideMap && !data.route?.length) throw new Error('Missing track');
+    // A downloaded document must never create a live basemap or vice versa.
+    if (!!data.saved !== (typeof savedStyle === 'function')) throw new Error('Unexpected map source');
     if (data.route) routeWindow = data;
     data.pins.sort((a, b) => priority[a[1]] - priority[b[1]]);
     frame = data;
@@ -165,7 +168,7 @@ function guideUpdate(data) {
     measureGuide();
     const container = document.getElementById('map');
     guideMap = new maplibregl.Map({
-      container, style: guideStyle(frame.day, frame.reduced),
+      container, style: guideStyle(frame.day, frame.reduced, frame.saved),
       ...cameraPosition(frame),
       interactive: false, attributionControl: false, renderWorldCopies: false,
       pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
@@ -181,7 +184,7 @@ function guideUpdate(data) {
       } catch { guideFail(); }
     });
     guideMap.on('sourcedata', e => {
-      if (e.sourceId === 'land' && e.tile?.state === 'loaded') {
+      if (e.sourceId === 'land' && e.tile?.state === 'loaded' && (!frame.saved || hasLand)) {
         streetErrors = 0;
         streets = true;
         guideReady();
@@ -199,7 +202,7 @@ function guideUpdate(data) {
       if (e.sourceId === 'land' && e.tile && ++streetErrors < 3) return;
       if (e.sourceId === 'land' || e.sourceId === 'route' || e.sourceId === 'resume') guideFail();
     });
-    window.addEventListener('offline', guideFail);
+    if (!frame.saved) window.addEventListener('offline', guideFail);
     return true;
   } catch {
     guideFail();
@@ -339,7 +342,7 @@ function drawGuide() {
       caption = {anchor: badge, label};
     }
     const crew = kind === 'lead' || kind === 'sweep';
-    const bg = alert ? '#bc3049' : crew || kind === 'stop' ? copper : '#60f2d2';
+    const bg = alert ? '#bc3049' : crew || kind === 'stop' || kind === 'fuel' ? copper : '#60f2d2';
     leader(point, x, y, bg);
     dot(x, y, 16, ink);
     dot(x, y, 14, white);
@@ -348,6 +351,20 @@ function drawGuide() {
     ctx.font = 'bold 12px sans-serif';
     if (kind === 'weather') {
       ctx.fill(new Path2D(`M${x+4} ${y-10}l-11 12h6l-3 8 11-13h-6z`));
+    } else if (kind === 'fuel' || kind === 'station') {
+      ctx.fillRect(x - 7, y + 6, 12, 2);
+      ctx.fillRect(x - 6, y - 7, 9, 14);
+      ctx.fillStyle = bg;
+      ctx.fillRect(x - 4, y - 5, 5, 4);
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y + 1);
+      ctx.lineTo(x + 6, y + 5);
+      ctx.lineTo(x + 7, y + 4);
+      ctx.lineTo(x + 7, y - 3);
+      ctx.lineTo(x + 5, y - 5);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2;
+      ctx.stroke();
     } else if (kind === 'stop') {
       ctx.fillRect(x - 5, y - 6, 3.5, 12);
       ctx.fillRect(x + 1.5, y - 6, 3.5, 12);

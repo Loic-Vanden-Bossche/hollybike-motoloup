@@ -18,10 +18,12 @@ import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import '../event/trip/trip.dart';
 import '../event/trip/agenda.dart';
 import 'entry.dart';
+import 'guide_pack.dart';
 import 'library.dart';
 import 'offline_map.dart';
 import 'pack.dart';
 import 'recording.dart';
+import 'saved_station.dart';
 
 String _date(DateTime time) =>
     DateFormat('d MMM yyyy · HH:mm', 'fr_FR').format(time);
@@ -490,6 +492,7 @@ class _SavedState extends State<_Saved> {
       eventId: pack.id,
       stepId: step['id'],
       offline: true,
+      saved: GuidePack(library, pack),
       track: Future.value(
         jsonEncode({
           'points': lines[line],
@@ -919,10 +922,11 @@ class _SavedState extends State<_Saved> {
                       onTap: null,
                     );
                   }
-                  return _station(
-                    context,
-                    e,
-                    canOpen ? () => Navigator.pop(sheet, e['point']) : null,
+                  return SavedStation(
+                    data: e,
+                    locate: canOpen
+                        ? () => Navigator.pop(sheet, e['point'])
+                        : null,
                   );
                 },
               ),
@@ -932,82 +936,6 @@ class _SavedState extends State<_Saved> {
       ),
     );
     if (point != null && mounted && !library.closed) _map(point);
-  }
-
-  Widget _station(
-    BuildContext context,
-    Map<String, dynamic> e,
-    VoidCallback? locate,
-  ) {
-    final theme = Theme.of(context);
-    final prices = e['fuels'] as Map;
-    final priceFormat = NumberFormat('0.000', 'fr_FR');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: _card(
-        context,
-        InkWell(
-          onTap: locate,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
-              children: [
-                Text(
-                  [if (e['brand'] != null) e['brand'], e['ville']].join(' · '),
-                  style: theme.textTheme.titleMedium,
-                ),
-                Text(e['adresse'], style: theme.textTheme.bodySmall),
-                const Divider(height: 10),
-                if (prices.isEmpty) const Text('Aucun prix enregistré.'),
-                for (final price in prices.entries)
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    children: [
-                      Text(
-                        '${price.key} · ${priceFormat.format(price.value['price'])} €/L',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      Text(
-                        _date(
-                          DateTime.fromMillisecondsSinceEpoch(
-                            price.value['updated'],
-                          ),
-                        ),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                if (locate != null)
-                  Row(
-                    spacing: 6,
-                    children: [
-                      Icon(
-                        Icons.map_outlined,
-                        color: theme.colorScheme.secondary,
-                        size: 18,
-                      ),
-                      Expanded(
-                        child: Text(
-                          'Situer sur la carte',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.secondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

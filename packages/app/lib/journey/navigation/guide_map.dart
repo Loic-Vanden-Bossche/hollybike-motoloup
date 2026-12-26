@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/offline/guide_pack.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,7 +16,8 @@ import 'guide_session.dart';
 /// The native view remains usable while the first street tiles are loading.
 class GuideMap extends StatelessWidget {
   final GuideSession session;
-  final bool day, valid, radar;
+  final bool day, valid, radar, online;
+  final GuidePack? saved;
   final EdgeInsets insets;
   final List<GuidePin> pins;
   final Widget fallback;
@@ -30,6 +32,8 @@ class GuideMap extends StatelessWidget {
     required this.insets,
     required this.fallback,
     this.radar = false,
+    this.online = true,
+    this.saved,
     this.onMapUnavailable,
   });
 
@@ -37,10 +41,27 @@ class GuideMap extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!RideMap.supported) return fallback;
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final zoom = saved?.zoom(session.camera(valid: valid).center);
+    final local = zoom == null
+        ? fallback
+        : GuideMapHost(
+            key: ValueKey((session, day, saved, zoom)),
+            fallback: fallback,
+            retry: false,
+            builder: (ready, failed) => _Document(
+              view: this,
+              reduced: reduced,
+              localZoom: zoom,
+              onReady: ready,
+              onFailure: failed,
+            ),
+          );
+    if (!online) return local;
     return GuideMapHost(
       // Never reuse a previous ride's document, even while tiles load.
       key: ValueKey((session, day)),
       fallback: fallback,
+      recovery: local,
       onMapUnavailable: onMapUnavailable,
       builder: (ready, failed) => _Document(
         view: this,
@@ -56,12 +77,16 @@ class GuideMap extends StatelessWidget {
 /// failures. Each attempt owns a fresh WebView and a full first track frame.
 class GuideMapHost extends StatefulWidget {
   final Widget fallback;
+  final Widget? recovery;
+  final bool retry;
   final Widget Function(VoidCallback ready, VoidCallback failed) builder;
   final ValueChanged<bool>? onMapUnavailable;
   const GuideMapHost({
     super.key,
     required this.fallback,
     required this.builder,
+    this.recovery,
+    this.retry = true,
     this.onMapUnavailable,
   });
 
@@ -95,7 +120,7 @@ class _GuideMapHostState extends State<GuideMapHost> {
       _ready = false;
       _waiting = true;
     });
-    if (_retries < _delays.length) {
+    if (widget.retry && _retries < _delays.length) {
       final delay = Duration(seconds: _delays[_retries++]);
       _timer = Timer(delay, () => setState(_start));
     }
@@ -130,7 +155,10 @@ class _GuideMapHostState extends State<GuideMapHost> {
             key: ValueKey(attempt),
             child: widget.builder(() => _show(attempt), () => _fail(attempt)),
           ),
-        if (!_ready) widget.fallback,
+        // Don't open a second renderer on healthy starts. Keep downloaded
+        // streets visible during a bounded retry of the online map.
+        if (!_ready)
+          _retries > 0 ? widget.recovery ?? widget.fallback : widget.fallback,
       ],
     );
   }
@@ -158,7 +186,11 @@ class GuideMapFrames {
     ];
   }
 
-  Map<String, Object?> next(GuideMap view, {required bool reduced}) {
+  Map<String, Object?> next(
+    GuideMap view, {
+    required bool reduced,
+    int? localZoom,
+  }) {
     final session = view.session;
     final route = session.current;
     final at = session.at;
@@ -176,6 +208,8 @@ class GuideMapFrames {
     return {
       'insets': [padding.left, padding.top, padding.right, padding.bottom],
       'day': view.day,
+      if (localZoom != null)
+        'saved': {'vector': localZoom, 'terrain': view.saved!.terrain},
       'valid': valid,
       'reduced': reduced,
       'center': camera.center.coordinates,
@@ -209,8 +243,8 @@ class GuideMapFrames {
 
   // Compare transient state independently of the one-shot GPX payload. A
   // stationary fix or an ETA tick must not cross the bridge a second time.
-  String? script(GuideMap view, {required bool reduced}) {
-    final data = next(view, reduced: reduced);
+  String? script(GuideMap view, {required bool reduced, int? localZoom}) {
+    final data = next(view, reduced: reduced, localZoom: localZoom);
     final route = data.remove('route'), resume = data.remove('resume');
     final current = jsonEncode(data);
     if (route == null && current == _lastFrame) return null;
@@ -225,10 +259,12 @@ class GuideMapFrames {
 class _Document extends StatefulWidget {
   final GuideMap view;
   final bool reduced;
+  final int? localZoom;
   final VoidCallback onReady, onFailure;
   const _Document({
     required this.view,
     required this.reduced,
+    this.localZoom,
     required this.onReady,
     required this.onFailure,
   });
@@ -238,8 +274,11 @@ class _Document extends StatefulWidget {
 }
 
 class _DocumentState extends State<_Document> with WidgetsBindingObserver {
-  static const _url =
-      'https://appassets.androidplatform.net/assets/flutter_assets/assets/ride_map/guide.html';
+  static const _base =
+      'https://appassets.androidplatform.net/assets/flutter_assets/assets/ride_map';
+  bool get _offline => widget.localZoom != null;
+  String get _url =>
+      _offline ? '$_base/guide_offline.html' : '$_base/guide.html';
   static const _credits = {
     'https://openfreemap.org/',
     'https://openmaptiles.org/',
@@ -256,7 +295,8 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
   late final _radar = DriveRadar(_sendRadar);
 
   void _syncRadar() {
-    _radar.active = _ready && !_paused && !_failed && widget.view.radar;
+    _radar.active =
+        !_offline && _ready && !_paused && !_failed && widget.view.radar;
   }
 
   // Radar data never blocks a position update or the fallback trace.
@@ -338,7 +378,11 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
     try {
       while (mounted && !_failed && !_paused && _dirty) {
         _dirty = false;
-        final script = _frames.script(widget.view, reduced: widget.reduced);
+        final script = _frames.script(
+          widget.view,
+          reduced: widget.reduced,
+          localZoom: widget.localZoom,
+        );
         if (script == null) continue;
         final ok = await web
             .evaluateJavascript(source: script)
@@ -359,13 +403,53 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
       webViewAssetLoader: WebViewAssetLoader(
         pathHandlers: [AssetsPathHandler(path: '/assets/')],
       ),
-      javaScriptBridgeEnabled: false,
+      javaScriptBridgeEnabled: _offline,
+      javaScriptBridgeOriginAllowList: {
+        'https://appassets.androidplatform.net',
+      },
+      javaScriptBridgeForMainFrameOnly: true,
+      javaScriptHandlersForMainFrameOnly: true,
+      javaScriptHandlersOriginAllowList: {
+        r'^https://appassets\.androidplatform\.net/?$',
+      },
       allowFileAccess: false,
       allowContentAccess: false,
       useShouldOverrideUrlLoading: true,
       supportZoom: false,
       disableContextMenu: true,
     ),
+    onWebViewCreated: (controller) {
+      if (!_offline) return;
+      controller.addJavaScriptHandler(
+        handlerName: 'offlineTile',
+        callback: (JavaScriptHandlerFunctionData data) async {
+          if (!mounted ||
+              _failed ||
+              !data.isMainFrame ||
+              data.requestUrl.toString() != _url ||
+              data.args.length != 1 ||
+              data.args.first is! String) {
+            return null;
+          }
+          final name = data.args.first as String;
+          final view = widget.view;
+          final pack = view.saved!;
+          final result = await pack.tile(name);
+          if (!mounted || _failed) return null;
+          if (result == null &&
+              name ==
+                  pack.key(
+                    view.session.camera(valid: view.valid).center,
+                    widget.localZoom!,
+                  )) {
+            // Eviction of the active tile must never leave a blank street
+            // layer where the GPS marker is. Next fix can try a lower zoom.
+            _fail();
+          }
+          return result;
+        },
+      );
+    },
     shouldOverrideUrlLoading: (_, action) async {
       final url = action.request.url.toString();
       if (url == _url) return NavigationActionPolicy.ALLOW;

@@ -1,3 +1,4 @@
+import 'package:hollybike/offline/guide_pack.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'guide_audio.dart';
@@ -11,6 +12,7 @@ import 'guide_session.dart';
 export 'guide_scene.dart' show guideDistance;
 
 class GuidePanel extends StatelessWidget {
+  final GuidePack? saved;
   final String title;
   final Widget? banner;
   final GuideScene scene;
@@ -27,6 +29,7 @@ class GuidePanel extends StatelessWidget {
   final VoidCallback? onRecalculate;
   const GuidePanel({
     super.key,
+    this.saved,
     required this.title,
     this.banner,
     this.scene = const GuideScene(),
@@ -176,6 +179,8 @@ class GuidePanel extends StatelessWidget {
               : 'GPS ± $accuracy m'
         : back
         ? 'LIAISON'
+        : saved != null && (!onlineMap || mapUnavailable)
+        ? saved!.status(session, now)
         : !online && onRecalculate == null
         ? 'HORS CONNEXION'
         : online && (mapUnavailable || !onlineMap)
@@ -629,12 +634,15 @@ class GuidePanel extends StatelessWidget {
                   safe.right,
                   safe.bottom + margin + bottomHeight * scale + gap,
                 );
+          final pins = saved == null || onlineMap && !mapUnavailable
+              ? scene.pins
+              : [...scene.pins, ...saved!.pins(session, valid: valid && fresh)];
           final fallback = GuideCanvas(
             session: session,
             day: day,
             valid: valid && fresh,
             insets: insets,
-            pins: scene.pins,
+            pins: pins,
           );
 
           Widget place({
@@ -657,14 +665,16 @@ class GuidePanel extends StatelessWidget {
           return Stack(
             fit: StackFit.expand,
             children: [
-              if (onlineMap)
+              if (onlineMap || saved != null)
                 GuideMap(
+                  saved: saved,
+                  online: onlineMap,
                   session: session,
                   radar: radar,
                   day: day,
                   valid: valid && fresh,
                   insets: insets,
-                  pins: scene.pins,
+                  pins: pins,
                   fallback: fallback,
                   onMapUnavailable: onMapUnavailable,
                 )
