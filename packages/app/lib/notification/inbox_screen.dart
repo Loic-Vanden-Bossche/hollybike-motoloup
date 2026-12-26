@@ -242,8 +242,9 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     final c = Theme.of(context).colorScheme;
     if (_settings) {
       return AlertSettingsScreen(
+        key: ValueKey(_page == null),
         api: widget.api,
-        initial: _page!,
+        initial: _page,
         onPermissionGranted: widget.onPermissionGranted,
         onClose: () => _settingsVisible(false),
       );
@@ -258,9 +259,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
         actions: [
           IconButton(
             tooltip: 'Réglages des alertes',
-            onPressed: _page == null || _saving
-                ? null
-                : () => _settingsVisible(true),
+            onPressed: _saving ? null : () => _settingsVisible(true),
             icon: const Icon(Icons.tune_rounded),
           ),
           const SizedBox(width: 8),

@@ -11,6 +11,8 @@ import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.Calendar
+import java.util.TimeZone
 
 /** Delegate to Android without requesting calendar or broad storage permissions. */
 internal class SystemActions(private val activity: Activity) {
@@ -18,7 +20,16 @@ internal class SystemActions(private val activity: Activity) {
         MethodChannel(messenger, "com.hollybike/system").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "timeZone" -> return@setMethodCallHandler result.success(java.util.TimeZone.getDefault().id)
+                    "timeZone" -> return@setMethodCallHandler result.success(TimeZone.getDefault().id)
+                    "localMinute" -> {
+                        // Quiet hours use the account zone, including when travelling.
+                        val zone = call.arguments as? String
+                        if (zone == null || zone !in TimeZone.getAvailableIDs()) {
+                            return@setMethodCallHandler result.error("invalid_zone", "Unknown time zone", null)
+                        }
+                        val now = Calendar.getInstance(TimeZone.getTimeZone(zone))
+                        return@setMethodCallHandler result.success(now[Calendar.HOUR_OF_DAY] * 60 + now[Calendar.MINUTE])
+                    }
                     "notificationSettings" -> {
                         notificationSettings(call.arguments as? String)
                         return@setMethodCallHandler result.success(true)

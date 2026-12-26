@@ -6,6 +6,8 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'inbox.dart';
 import 'notice_card.dart';
+import 'ride_settings_screen.dart';
+import 'settings_ui.dart';
 
 class AlertSettingsScreen extends StatefulWidget {
   const AlertSettingsScreen({
@@ -17,7 +19,7 @@ class AlertSettingsScreen extends StatefulWidget {
   });
 
   final InboxApi api;
-  final InboxPage initial;
+  final InboxPage? initial;
   final VoidCallback onPermissionGranted;
   final VoidCallback onClose;
 
@@ -34,7 +36,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
     'from': 1320,
     'until': 480,
     'zone': 'Europe/Paris',
-    ...widget.initial.settings,
+    ...?widget.initial?.settings,
   };
   late final InboxJson _values = {..._original};
   late final _originalMuted = Set<String>.from(_original['muted'] ?? const []);
@@ -53,7 +55,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.initial.push) _check();
+    if (widget.initial?.push == true) _check();
   }
 
   @override
@@ -64,7 +66,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.initial.push) _check();
+    if (state == AppLifecycleState.resumed && widget.initial?.push == true) {
+      _check();
+    }
   }
 
   Future<void> _check({bool request = false}) async {
@@ -75,7 +79,9 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
           ? await Permission.notification.request()
           : await Permission.notification.status;
       if (!mounted) return;
-      if (request && status.isPermanentlyDenied) await _android();
+      if (request && status.isPermanentlyDenied) {
+        await openNotificationSettings(context);
+      }
       if (!mounted) return;
       if (_granted != true && status.isGranted) widget.onPermissionGranted();
       setState(() => _granted = status.isGranted);
@@ -98,31 +104,6 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
       }
     } catch (_) {
       // Retain the named account zone shown to the user.
-    }
-  }
-
-  Future<void> _android([String? channel]) async {
-    try {
-      final opened = await const MethodChannel('com.hollybike/system')
-          .invokeMethod<bool>('notificationSettings', channel);
-      if (opened == true) return;
-    } on PlatformException {
-      // Some vendors do not expose per-channel controls.
-    } on MissingPluginException {
-      // Older versions offer the app-level shortcut only.
-    }
-    if (!mounted) return;
-    try {
-      if (await openAppSettings()) return;
-    } catch (_) {
-      // The settings activity may be unavailable.
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Impossible d’ouvrir les réglages Android.'),
-        ),
-      );
     }
   }
 
@@ -188,7 +169,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
         MediaQuery.sizeOf(context).width <
         MediaQuery.textScalerOf(context).scale(290);
     final enabled = _values['enabled'] as bool;
-    final push = widget.initial.push;
+    final push = widget.initial?.push == true;
     Widget toggle(IconData icon, String title, String key, {String? hint}) =>
         SwitchListTile(
           secondary: compact ? null : Icon(icon, color: c.secondary),
@@ -200,18 +181,6 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
             _error = null;
           }),
         );
-    Widget panel(List<Widget> children) => Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: c.primaryContainer,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.outline.withValues(alpha: .18)),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Column(children: children),
-      ),
-    );
     return Scaffold(
       backgroundColor: c.primary,
       appBar: AppBar(
@@ -231,12 +200,32 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                     child: ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
+                        SettingsPanel([
+                          ListTile(
+                            leading: compact
+                                ? null
+                                : Icon(Icons.speed_rounded, color: c.secondary),
+                            title: const Text('Suivi en direct'),
+                            subtitle: const Text(
+                              'Affichage, voix et bilan sur cet appareil',
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const RideSettingsScreen(),
+                              ),
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 16),
                         if (!push)
-                          const Text(
-                            'Ce serveur propose les notifications dans l’application uniquement. Les alertes de sortie Android sont indisponibles.',
+                          Text(
+                            widget.initial == null
+                                ? 'Les alertes du club nécessitent une connexion au serveur.'
+                                : 'Ce serveur propose les notifications dans l’application uniquement. Les alertes de sortie Android sont indisponibles.',
                           ),
                         if (push) ...[
-                          panel([
+                          SettingsPanel([
                             toggle(
                               Icons.notifications_active_outlined,
                               'Alertes sur le téléphone',
@@ -263,11 +252,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                               ),
                           ]),
                           if (enabled) ...[
-                            _heading(context, 'Mes sorties'),
-                            panel([
+                            const SettingsHeading('Mes sorties'),
+                            SettingsPanel([
                               for (final entry in alertCategories.entries)
                                 if (entry.key != 'weather' ||
-                                    widget.initial.weatherAlerts)
+                                    widget.initial?.weatherAlerts == true)
                                   SwitchListTile(
                                     secondary: compact
                                         ? null
@@ -293,8 +282,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                                     }),
                                   ),
                             ]),
-                            _heading(context, 'Discrétion'),
-                            panel([
+                            const SettingsHeading('Discrétion'),
+                            SettingsPanel([
                               toggle(
                                 Icons.visibility_off_outlined,
                                 'Masquer le contenu',
@@ -303,8 +292,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                               ),
                               _Preview(discreet: _values['discreet']),
                             ]),
-                            _heading(context, 'Tranquillité'),
-                            panel([
+                            const SettingsHeading('Tranquillité'),
+                            SettingsPanel([
                               toggle(
                                 Icons.bedtime_outlined,
                                 'Horaires silencieux',
@@ -344,11 +333,11 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                             ]),
                           ],
                         ],
-                        _heading(context, 'Sur cet appareil'),
-                        panel([
+                        const SettingsHeading('Sur cet appareil'),
+                        SettingsPanel([
                           for (final (label, icon, key) in [
                             ('Réglages Android', Icons.tune_rounded, null),
-                            if (push && widget.initial.weatherAlerts)
+                            if (push && widget.initial?.weatherAlerts == true)
                               (
                                 'Canal météo',
                                 Icons.thunderstorm_outlined,
@@ -366,7 +355,8 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                             ),
                           ])
                             ListTile(
-                              onTap: () => _android(key),
+                              onTap: () =>
+                                  openNotificationSettings(context, key),
                               leading: compact
                                   ? null
                                   : Icon(icon, color: c.secondary),
@@ -413,14 +403,6 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
       ),
     );
   }
-
-  Widget _heading(BuildContext context, String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 24, 0, 10),
-    child: Semantics(
-      header: true,
-      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-    ),
-  );
 }
 
 /// A local example, never the rider's last notification or a test push.

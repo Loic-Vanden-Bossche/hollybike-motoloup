@@ -3,6 +3,9 @@ import 'dart:ui';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../user_journey/debrief/ride_summary.dart'
+    show rideDistance, rideNumber, rideTime;
+import 'notice_ledger.dart';
 import 'notification_nav_intent.dart';
 
 const alertCategories = {
@@ -55,14 +58,42 @@ AndroidNotificationChannel pushChannel(String category) =>
           : Importance.defaultImportance,
     );
 
-/// The server verifies this pair before returning the destination. Never
-/// navigate using the event id supplied by a notification or an intent.
-class PushTap {
+sealed class NoticeTap {
+  const NoticeTap();
+  String get payload;
+
+  static NoticeTap? local(NotificationResponse response) {
+    if (response.notificationResponseType ==
+        NotificationResponseType.notificationDismissed) {
+      return null;
+    }
+    final payload = response.payload;
+    if (payload != null && RegExp(r'^saved:[a-f0-9]{64}$').hasMatch(payload)) {
+      return SavedTap(payload.substring(6));
+    }
+    if (payload != null && RegExp(r'^paused:[a-f0-9]{64}$').hasMatch(payload)) {
+      return SavedTap(payload.substring(7), paused: true);
+    }
+    return PushTap.local(response);
+  }
+}
+
+class SavedTap extends NoticeTap {
+  final String key;
+  final bool paused;
+  const SavedTap(this.key, {this.paused = false});
+  @override
+  String get payload => paused ? 'paused:$key' : 'saved:$key';
+}
+
+/// Only the server can resolve the notification ID and receipt to an event.
+class PushTap extends NoticeTap {
   const PushTap(this.id, this.receipt, this.target);
   final int id;
   final String receipt;
   final NoticeTarget target;
 
+  @override
   String get payload => jsonEncode({
     'notification_id': id,
     'receipt': receipt,
@@ -111,6 +142,102 @@ class PushTap {
     } on FormatException {
       return null;
     }
+  }
+}
+
+/// One private card per successful save or club event, whichever arrives
+/// first. A server recap adds its own verified actions to the same identity.
+class SummaryCard {
+  final String title, body;
+  final NoticeTap tap;
+  final AndroidNotificationDetails android;
+
+  SummaryCard._(this.title, this.body, this.tap, this.android);
+
+  static String metrics({num? meters, num? seconds, num? ascent}) {
+    bool valid(num? n) => n != null && n.isFinite && n >= 0;
+    return [
+      if (valid(meters)) rideDistance(meters!),
+      if (valid(seconds)) rideTime(seconds!),
+      if (valid(ascent)) 'D+ ${rideNumber(ascent!, decimals: 0)} m',
+    ].join(' · ');
+  }
+
+  /// Update the delivery journal in the same transaction as the platform
+  /// call. A failed post throws before the journal is committed.
+  static SummaryCard? prepare(
+    SummarySlot slot, {
+    required Iterable<ActiveNotification> active,
+    required bool discreet,
+    String? metrics,
+    PushCard? remote,
+  }) {
+    if (remote != null && slot.notice == remote.tap.id) return null;
+    final previous = active
+        .where((n) => n.tag == slot.tag && n.id == slot.id)
+        .firstOrNull;
+    // Once read or dismissed, even the other source must not revive the card.
+    if (slot.published && previous == null) return null;
+    final previousBody = previous?.bigText ?? previous?.body;
+    if (remote != null) {
+      slot.notice = remote.tap.id;
+      slot.receipt = remote.tap.receipt;
+      if (remote.android.subText == null) slot.discreet = true;
+    }
+    final hidden = slot.discreet = slot.discreet || discreet;
+    final linked = slot.notice != null && slot.receipt != null;
+    final saved = metrics != null || slot.saved;
+    final title = hidden
+        ? 'HollyBike'
+        : saved
+        ? (slot.event == null ? 'Balade sauvegardée' : 'Trajet sauvegardé')
+        : remote?.title ?? 'Bilan de la sortie';
+    final body = hidden
+        ? 'Vous avez une nouvelle notification.'
+        : metrics?.isNotEmpty == true
+        ? metrics!
+        : slot.saved && previousBody != null
+        ? previousBody
+        : !saved && remote != null
+        ? remote.body
+        : 'Votre bilan est disponible.';
+    if (metrics != null && slot.saved && previousBody == body) return null;
+    slot.saved = saved;
+    final channel = pushChannel('recap');
+    final actions = <AndroidNotificationAction>[
+      if (!hidden && linked) ...[
+        PushCard._action(NoticeTarget.group, 'Bilan du groupe'),
+        PushCard._action(NoticeTarget.photos, 'Souvenirs'),
+      ] else if (!hidden)
+        PushCard._action(
+          NoticeTarget.info,
+          slot.event == null ? 'Voir la balade' : 'Voir la sortie',
+        ),
+    ];
+    return SummaryCard._(
+      title,
+      body,
+      linked
+          ? PushTap(slot.notice!, slot.receipt!, NoticeTarget.info)
+          : SavedTap(slot.key),
+      AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        icon: 'ic_stat_hollybike',
+        largeIcon: DrawableResourceAndroidBitmap(
+          hidden ? 'hb_notice_private' : 'hb_notice_recap',
+        ),
+        color: const Color(0xff006857),
+        category: AndroidNotificationCategory.event,
+        tag: slot.tag,
+        importance: channel.importance,
+        visibility: NotificationVisibility.private,
+        onlyAlertOnce: true,
+        styleInformation: BigTextStyleInformation(body),
+        actions: actions,
+      ),
+    );
   }
 }
 

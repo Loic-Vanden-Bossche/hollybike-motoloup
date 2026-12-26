@@ -27,17 +27,21 @@ class RealtimeNotificationsFacade {
   String? _presentationId;
   int _revision = 0;
   Future<void> _registration = Future.value();
+  bool _cloud = false;
+  bool _reconciling = false;
 
   Future<bool> connectNotifications(AuthSession session) async {
-    if (_activeSession != null) await disconnect();
-    if (await _isOnPremiseBackend(session)) {
-      await AppNotifications.detach();
-      return false;
+    if (_activeSession != null) {
+      await disconnect(signOut: _activeSession!.key != session.key);
     }
     _activeSession = session;
+    // Saved journeys have local actions even on servers without Firebase.
     await AppNotifications.init(onTap: _handleTap);
+    _presentationId = await AppNotifications.activate(session.key);
     final local = await AppNotifications.launchTap();
     if (local != null) await _handleTap(local);
+    _cloud = !await _isOnPremiseBackend(session);
+    if (!_cloud) return false;
     _onMessageSubscription = FirebaseMessaging.onMessage.listen(
       (message) => _receive(message.data),
     );
@@ -48,11 +52,12 @@ class RealtimeNotificationsFacade {
 
     // Permission is requested from the alerts screen only after an explicit tap.
     if (!await Permission.notification.isGranted) {
-      await AppNotifications.detach();
       await _unregisterToken(session);
       return false;
     }
-    _presentationId = await AppNotifications.activate(session.key);
+    // onRegistered provides an installation ID, not a legacy FCM token.
+    if (_presentationId == null) return false;
+    unawaited(reconcileRecaps());
     _onRegisteredSubscription = _messaging.onRegistered.listen((token) {
       final current = _activeSession;
       if (current == null) return;
@@ -76,6 +81,7 @@ class RealtimeNotificationsFacade {
       if (!await _current(session)) return;
       InboxApi.changed.value++;
       await AppNotifications.show(data, verified: session.key);
+      if (data['category'] == 'recap') await reconcileRecaps();
     } catch (_) {
       // The inbox stays available when local notifications are disabled.
     }
@@ -88,12 +94,75 @@ class RealtimeNotificationsFacade {
   InboxApi _inbox(AuthSession session) =>
       InboxApi(DioClient(authPersistence: _authPersistence).dio, session.key);
 
-  Future<void> _handleTap(PushTap? tap) async {
+  /// Older or discreet payloads have no event ID. The authenticated inbox
+  /// supplies the association without marking the notification as read.
+  Future<void> reconcileRecaps() async {
+    final session = _activeSession;
+    if (session == null || !_cloud || _reconciling) return;
+    _reconciling = true;
+    try {
+      final pending = await AppNotifications.pendingRecaps(session.key);
+      if (pending.isEmpty || !await _current(session)) return;
+      final inbox = _inbox(session);
+      int? before;
+      do {
+        final page = await inbox.page(before: before);
+        if (!await _current(session)) return;
+        for (final entry in page.items) {
+          final receipt = pending.remove(entry.id);
+          if (receipt == null) continue;
+          final event = entry.event;
+          if (entry.seen || entry.category != 'recap' || event == null) {
+            await AppNotifications.syncInbox(session.key, 'read', id: entry.id);
+            continue;
+          }
+          await inbox.change('verify', id: entry.id, receipt: receipt);
+          if (!await _current(session)) return;
+          await AppNotifications.show(
+            {
+              'notification_id': entry.id,
+              'receipt': receipt,
+              'category': 'recap',
+              'discreet': true,
+            },
+            verified: session.key,
+            resolvedEvent: event,
+          );
+        }
+        before = page.next;
+      } while (before != null && pending.keys.any((id) => id < before!));
+    } catch (_) {
+      // Offline: keep the original receipt until next resume or expiry.
+    } finally {
+      _reconciling = false;
+    }
+  }
+
+  Future<void> _handleTap(NoticeTap? tap) async {
     final session = _activeSession;
     if (session == null) return;
-    if (tap != null && _lastTap == tap.receipt) return;
+    if (tap is SavedTap) {
+      if (!tap.paused && _lastTap == tap.payload) return;
+      final sequence = ++_tapSequence;
+      _lastTap = tap.payload;
+      try {
+        final destination = await AppNotifications.resolveSaved(
+          session.key,
+          tap,
+        );
+        if (destination != null &&
+            await _current(session) &&
+            sequence == _tapSequence) {
+          NotificationNavIntent.openSaved(destination);
+        }
+      } catch (_) {
+        if (_lastTap == tap.payload) _lastTap = null;
+      }
+      return;
+    }
+    if (tap is PushTap && _lastTap == tap.receipt) return;
     final sequence = ++_tapSequence;
-    if (tap == null) {
+    if (tap is! PushTap) {
       NotificationNavIntent.push(null);
       return;
     }
@@ -112,6 +181,8 @@ class RealtimeNotificationsFacade {
 
   Future<void> disconnect({bool signOut = true}) async {
     final activeSession = _activeSession;
+    final cloud = _cloud;
+    _cloud = false;
     _activeSession = null;
     _tapSequence++;
     _lastTap = null;
@@ -126,9 +197,12 @@ class RealtimeNotificationsFacade {
     await _onRegisteredSubscription?.cancel();
     _onRegisteredSubscription = null;
 
-    await AppNotifications.detach(signOut: signOut);
+    await AppNotifications.detach(
+      signOut: signOut,
+      session: activeSession?.key,
+    );
     await _registration;
-    if (signOut && activeSession != null) {
+    if (signOut && cloud && activeSession != null) {
       await _unregisterToken(activeSession);
     }
   }

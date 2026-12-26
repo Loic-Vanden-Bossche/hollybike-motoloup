@@ -1,7 +1,12 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/services.dart';
 
 import '../../auth/types/auth_session.dart';
+import '../../auth/services/auth_persistence.dart';
+import '../ride_settings.dart';
+import 'notice_ledger.dart';
+import 'notification_nav_intent.dart';
 import 'push_card.dart';
 import 'push_profile.dart';
 
@@ -21,9 +26,8 @@ Future<void> showBackgroundPush(RemoteMessage message) async {
 
 class AppNotifications {
   static final plugin = FlutterLocalNotificationsPlugin();
-  static const trackingChannelId = 'tracking_channel';
   static Future<void>? _ready;
-  static Future<void> Function(PushTap)? _onTap;
+  static Future<void> Function(NoticeTap)? _onTap;
   static bool _launchHandled = false;
 
   // Only the UI isolate changes the binding. Serialize preference updates
@@ -39,7 +43,7 @@ class AppNotifications {
     return result;
   }
 
-  static Future<void> init({Future<void> Function(PushTap)? onTap}) async {
+  static Future<void> init({Future<void> Function(NoticeTap)? onTap}) async {
     if (onTap != null) _onTap = onTap;
     try {
       await (_ready ??= _initialize());
@@ -49,13 +53,13 @@ class AppNotifications {
     }
   }
 
-  static Future<PushTap?> launchTap() async {
+  static Future<NoticeTap?> launchTap() async {
     if (_launchHandled) return null;
     final details = await plugin.getNotificationAppLaunchDetails();
     _launchHandled = true;
     final response = details?.notificationResponse;
     return details?.didNotificationLaunchApp == true && response != null
-        ? PushTap.local(response)
+        ? NoticeTap.local(response)
         : null;
   }
 
@@ -65,7 +69,7 @@ class AppNotifications {
         android: AndroidInitializationSettings('ic_stat_hollybike'),
       ),
       onDidReceiveNotificationResponse: (response) {
-        final tap = PushTap.local(response);
+        final tap = NoticeTap.local(response);
         if (tap != null) _onTap?.call(tap);
       },
     );
@@ -73,18 +77,6 @@ class AppNotifications {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await android?.createNotificationChannel(
-      const AndroidNotificationChannel(
-        trackingChannelId,
-        'Enregistrement GPS',
-        description:
-            'Trajets du club, balades personnelles et suivi hors connexion',
-        importance: Importance.low,
-        playSound: false,
-        enableVibration: false,
-        showBadge: false,
-      ),
-    );
     await android?.createNotificationChannelGroup(
       const AndroidNotificationChannelGroup(pushGroup, 'Sorties du club'),
     );
@@ -93,15 +85,19 @@ class AppNotifications {
     }
   }
 
-  /// Falling back to legacy FCM delivery is preferable to opting into data
-  /// messages if the device cannot persist the binding.
+  /// The registered installation ID requires a durable, account-bound renderer.
   static Future<String?> activate(SessionKey owner) => _write(() async {
     try {
       final current = await PushProfile.read();
-      if (current != null && current.belongsTo(owner)) return current.id;
+      if (current != null && current.belongsTo(owner)) {
+        // Migrate old bindings without rotating the server's presentation ID.
+        if (current.scope != PushProfile.localScope(owner)) {
+          await current.save(verified: owner);
+        }
+        return current.id;
+      }
       if (current != null) {
-        await PushProfile.clear();
-        await _dismiss();
+        await _clearBinding(current.scope);
       }
       final next = PushProfile.create(owner);
       await next.save();
@@ -111,62 +107,325 @@ class AppNotifications {
     }
   });
 
-  static Future<void> detach({bool signOut = true}) async {
+  static Future<void> _clearBinding(String? scope) async {
+    await PushProfile.clear();
+    try {
+      if (scope != null) {
+        await NoticeLedger.access(scope, (ledger) async => ledger.clear());
+      }
+    } catch (_) {
+      // The old scope can no longer resolve taps once the account changes.
+    } finally {
+      await _dismiss();
+      await plugin.cancel(id: -444, tag: 'ride_pause');
+    }
+  }
+
+  static Future<void> detach({bool signOut = true, SessionKey? session}) async {
     _onTap = null;
     if (!signOut) return;
     await _write(() async {
       try {
-        await PushProfile.clear();
+        await _clearBinding(
+          session != null
+              ? PushProfile.localScope(session)
+              : (await PushProfile.read())?.scope,
+        );
       } catch (_) {
-        // Continue clearing the visible cards if preferences are unavailable.
+        await _dismiss();
       }
-      await _dismiss();
     });
   }
 
   static Future<void> show(
     Map<String, dynamic> data, {
     SessionKey? verified,
+    int? resolvedEvent,
   }) async {
-    // Let the platform channels start before reading the session and privacy
-    // preferences. They may change while a background engine is starting.
     await init();
     final profile = await PushProfile.read();
-    if (verified != null && profile != null && !profile.belongsTo(verified)) {
+    if (profile == null || (verified != null && !profile.belongsTo(verified))) {
       return;
     }
-    final legacy = data['presentation_id'] == null && verified != null;
-    if (legacy) {
-      if (profile != null &&
-          (!profile.enabled || profile.muted.contains(data['category']))) {
+    if (data['presentation_id'] == null && verified != null) {
+      // Foreground messages from older installations have a verified receipt.
+      if (!profile.enabled || profile.muted.contains(data['category'])) return;
+    } else if (!profile.accepts(data)) {
+      return;
+    }
+    await NoticeLedger.access(profile.scope, (ledger) async {
+      final current = await PushProfile.read();
+      if (current == null ||
+          current.id != profile.id ||
+          !current.enabled ||
+          current.muted.contains(data['category'])) {
         return;
       }
-    } else if (profile == null || !profile.accepts(data)) {
+      final card = PushCard.from(
+        data,
+        now: DateTime.now(),
+        discreet: current.discreet,
+      );
+      if (card == null || ledger.delivered(card.tap.id)) return;
+      if (data['category'] == 'recap') {
+        // Discreet FCM messages intentionally omit event_id. Do not guess or
+        // display a second card. Resolve them against the authenticated inbox.
+        final event = verified != null && resolvedEvent != null
+            ? resolvedEvent
+            : int.tryParse('${data['event_id']}');
+        if (event == null || event <= 0) {
+          ledger.defer(card.tap.id, card.tap.receipt);
+          return;
+        }
+        await _summary(ledger.slot(event: event), current, remote: card);
+      } else {
+        await plugin.show(
+          id: card.tap.id,
+          title: card.title,
+          body: card.body,
+          payload: card.tap.payload,
+          notificationDetails: NotificationDetails(android: card.android),
+        );
+        await _checkPosted(current, card.tap.id, card.android);
+      }
+      ledger.remember(card.tap.id);
+    });
+  }
+
+  // Pausing stops the location service. A dismissible, static card opens
+  // the exact private draft, where the rider can resume or finish safely.
+  static Future<void> pauseCard(
+    SessionKey session,
+    int solo,
+    int owner, {
+    required int meters,
+    required int seconds,
+  }) => _write(() async {
+    try {
+      if ((await AuthPersistence().currentSession)?.key != session ||
+          (await RideSettings.read()).enabled('guiding')) {
+        return;
+      }
+      await init();
+      await NoticeLedger.access(PushProfile.localScope(session), (
+        ledger,
+      ) async {
+        final slot = ledger.slot(solo: solo, owner: owner);
+        if (slot.published) return;
+        final profile = await _localProfile();
+        if (profile != null && !profile.belongsTo(session)) return;
+        final discreet = profile?.discreet ?? true;
+        await plugin.show(
+          id: -444,
+          payload: SavedTap(slot.key, paused: true).payload,
+          title: 'Balade en pause',
+          body: discreet
+              ? 'Ouvrez HollyBike pour reprendre.'
+              : SummaryCard.metrics(meters: meters, seconds: seconds),
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails(
+              'tracking_channel',
+              'Enregistrement GPS',
+              tag: 'ride_pause',
+              icon: 'ic_stat_hollybike',
+              importance: Importance.low,
+              channelAction: AndroidNotificationChannelAction.createIfNotExists,
+              visibility: NotificationVisibility.secret,
+              playSound: false,
+              enableVibration: false,
+              onlyAlertOnce: true,
+              timeoutAfter: 86400000,
+              actions: [
+                AndroidNotificationAction(
+                  'draft',
+                  'Reprendre ou terminer',
+                  showsUserInterface: true,
+                ),
+              ],
+            ),
+          ),
+        );
+      });
+    } catch (_) {
+      // The draft remains accessible from the home screen.
+    }
+  });
+
+  static Future<void> clearPause() => _write(() async {
+    try {
+      await plugin.cancel(id: -444, tag: 'ride_pause');
+    } catch (_) {
+      // Optional local shortcut.
+    }
+  });
+
+  /// Called only after committing a successful recording. Notification errors
+  /// cannot invalidate a save, request permission, or retry the upload.
+  static Future<void> saved(
+    SessionKey? session, {
+    int? event,
+    int? solo,
+    int? owner,
+    num? meters,
+    num? seconds,
+    num? ascent,
+  }) async {
+    if (session == null ||
+        (event == null) == (solo == null) ||
+        (event != null && event <= 0) ||
+        (solo != null && (solo <= 0 || owner == null || owner <= 0))) {
       return;
     }
-    final card = PushCard.from(
-      data,
-      now: DateTime.now(),
-      discreet: profile?.discreet ?? false,
+    try {
+      if (!await RideSettings.summaryEnabled()) return;
+      if ((await AuthPersistence().currentSession)?.key != session) return;
+      await init();
+      final android = plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (await android?.areNotificationsEnabled() != true) return;
+      await NoticeLedger.access(PushProfile.localScope(session), (
+        ledger,
+      ) async {
+        final current = await _localProfile();
+        if (current != null && !current.belongsTo(session)) return;
+        if (event != null && current != null) {
+          if (!current.enabled || current.muted.contains('recap')) return;
+          if (current.quiet) {
+            final minute = await const MethodChannel('com.hollybike/system')
+                .invokeMethod<int>('localMinute', current.zone);
+            if (minute == null || current.quietAt(minute)) return;
+          }
+        }
+        if ((await AuthPersistence().currentSession)?.key != session) return;
+        final slot = ledger.slot(
+          event: event,
+          solo: solo,
+          owner: solo == null ? null : owner,
+        );
+        await _summary(
+          slot,
+          current,
+          session: session,
+          metrics: SummaryCard.metrics(
+            meters: meters,
+            seconds: seconds,
+            ascent: ascent,
+          ),
+        );
+      });
+    } catch (_) {
+      // The durable ride stays available in the user's history.
+    }
+  }
+
+  // Local and self-hosted journeys do not depend on Firebase. With no
+  // preference snapshot available, show only a generic private message.
+  static Future<PushProfile?> _localProfile() async {
+    try {
+      return await PushProfile.read();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _summary(
+    SummarySlot slot,
+    PushProfile? profile, {
+    SessionKey? session,
+    PushCard? remote,
+    String? metrics,
+  }) async {
+    final existing = slot.published
+        ? await plugin.getActiveNotifications()
+        : const <ActiveNotification>[];
+    final card = SummaryCard.prepare(
+      slot,
+      active: existing,
+      metrics: metrics,
+      remote: remote,
+      discreet: profile?.discreet ?? true,
     );
     if (card == null) return;
     await plugin.show(
-      id: card.tap.id,
+      id: slot.id,
       title: card.title,
       body: card.body,
       payload: card.tap.payload,
       notificationDetails: NotificationDetails(android: card.android),
     );
-    if (profile != null) {
-      final latest = await PushProfile.read();
-      if (latest == null ||
-          latest.id != profile.id ||
-          !latest.enabled ||
-          latest.muted.contains(data['category']) ||
-          (latest.discreet && !profile.discreet)) {
-        await plugin.cancel(id: card.tap.id, tag: card.android.tag);
-      }
+    if (session != null &&
+        (await AuthPersistence().currentSession)?.key != session) {
+      await plugin.cancel(id: slot.id, tag: slot.tag);
+      return;
     }
+    if (profile == null) return;
+    await _checkPosted(
+      profile,
+      slot.id,
+      card.android,
+      personal: slot.solo != null,
+    );
+  }
+
+  static Future<void> _checkPosted(
+    PushProfile profile,
+    int id,
+    AndroidNotificationDetails android, {
+    bool personal = false,
+  }) async {
+    final latest = await PushProfile.read();
+    if (latest == null ||
+        latest.id != profile.id ||
+        (!personal &&
+            (!latest.enabled ||
+                latest.muted.any((c) => android.channelId == 'rides_$c'))) ||
+        (latest.discreet && !profile.discreet)) {
+      await plugin.cancel(id: id, tag: android.tag);
+    }
+  }
+
+  static Future<SavedDestination?> resolveSaved(
+    SessionKey session,
+    SavedTap tap,
+  ) async {
+    final profile = await _localProfile();
+    if (profile != null && !profile.belongsTo(session)) return null;
+    return NoticeLedger.access<SavedDestination?>(
+      PushProfile.localScope(session),
+      (ledger) async {
+        final slot = ledger.summaries[tap.key];
+        // An upgraded card must now be opened with the server receipt.
+        if (slot == null ||
+            slot.saved == tap.paused ||
+            slot.notice != null ||
+            tap.paused && slot.solo == null) {
+          return null;
+        }
+        return (
+          session: session,
+          event: slot.event,
+          solo: slot.solo,
+          owner: slot.owner,
+          paused: tap.paused,
+        );
+      },
+    );
+  }
+
+  static Future<Map<int, String>> pendingRecaps(SessionKey session) async {
+    final profile = await PushProfile.read();
+    if (profile == null ||
+        !profile.belongsTo(session) ||
+        !profile.enabled ||
+        profile.muted.contains('recap')) {
+      return {};
+    }
+    return NoticeLedger.access(
+      profile.scope,
+      (ledger) async => Map.of(ledger.pending),
+    );
   }
 
   static Future<void> syncInbox(
@@ -209,11 +468,31 @@ class AppNotifications {
     Set<String>? channels,
   }) async {
     try {
+      final summaryTags = <String>{};
+      if (only != null || through != null) {
+        final profile = await PushProfile.read();
+        if (profile != null) {
+          summaryTags.addAll(
+            await NoticeLedger.access(
+              profile.scope,
+              (ledger) async => ledger.read(only: only, through: through),
+            ),
+          );
+        }
+      }
       for (final entry in await plugin.getActiveNotifications()) {
         final id = rideId(entry);
-        if (id == null ||
-            (only != null && only != id) ||
-            (through != null && id > through) ||
+        final summary =
+            entry.id != null && entry.tag?.startsWith('ride_summary_') == true;
+        if (summary &&
+            (only != null || through != null) &&
+            !summaryTags.contains(entry.tag)) {
+          continue;
+        }
+        if ((!summary &&
+                (id == null ||
+                    (only != null && only != id) ||
+                    (through != null && id > through))) ||
             (channels != null && !channels.contains(entry.channelId))) {
           continue;
         }

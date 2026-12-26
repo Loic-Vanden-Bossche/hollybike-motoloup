@@ -214,6 +214,29 @@ void main() {
     await bloc.close();
     expect(registration.calls, ['one', 'stop', 'two', 'close']);
   });
+  testWidgets('Le suivi local reste accessible hors connexion', (t) async {
+    const channel = MethodChannel('com.hollybike/ride_settings');
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => throw MissingPluginException(),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final demo = _Fixture()..offline = true;
+    await t.pumpWidget(
+      MaterialApp(theme: HollyTheme.dark, home: demo.screen()),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Réglages des alertes'));
+    await t.pumpAndSettle();
+    expect(find.text('Enregistrer'), findsNothing);
+    await t.tap(find.text('Suivi en direct'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Réglages indisponibles'), findsOneWidget);
+    expect(demo.actions, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'Mes alertes conserve les réglages, vérifie les changements réels et revient à la boîte',
     (t) async {
