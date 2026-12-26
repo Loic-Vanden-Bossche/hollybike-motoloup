@@ -187,7 +187,7 @@ void main() {
         await t.pumpAndSettle();
         expect(requests.single.method, 'GET');
         expect(requests.single.uri.path, endsWith('/events/27/waitlist'));
-        expect(find.text('En attente · rang 2'), findsOneWidget);
+        expect(find.text('Liste d’attente · rang 2'), findsOneWidget);
         await t.pumpWidget(const SizedBox());
       },
     );
