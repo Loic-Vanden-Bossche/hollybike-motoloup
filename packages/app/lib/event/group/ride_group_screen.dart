@@ -365,6 +365,8 @@ class _RideGroupScreenState extends State<RideGroupScreen>
       await openGuidance(
         context,
         title: meeting.name,
+        eventId: _api.eventId,
+        regrouping: true,
         track: Future.value(track),
         crew: watch,
       );

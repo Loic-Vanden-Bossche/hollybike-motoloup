@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/solo/solo_trace.dart';
 import 'package:hollybike/theme/holly_theme.dart';
@@ -24,9 +25,15 @@ String _signed(num n) => n > 0
     : '';
 
 class RoadCheckPage extends StatefulWidget {
+  final EventDetails? event;
   final Future<RoadReport> Function() load;
   final Future<Detour> Function(RoadReport, RoadAlert) detour;
-  const RoadCheckPage({super.key, required this.load, required this.detour});
+  const RoadCheckPage({
+    super.key,
+    this.event,
+    required this.load,
+    required this.detour,
+  });
   @override
   State<RoadCheckPage> createState() => _RoadCheckPageState();
 }
@@ -51,8 +58,18 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
     try {
       final result = await widget.detour(report, alert);
       if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
-      await Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => _VariantPage(result)));
+      // RouteWeather orders the original stages by position. The detour
+      // report itself contains a single stage and loses that index.
+      final steps = [...?widget.event?.journeySteps]
+        ..sort((a, b) => a.position.compareTo(b.position));
+      final step = steps.isEmpty
+          ? widget.event?.currentStepId
+          : steps[alert.stage].id;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _VariantPage(result, widget.event?.event.id, step),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       _failed = alert;
@@ -401,7 +418,8 @@ class _AlertCard extends StatelessWidget {
 
 class _VariantPage extends StatelessWidget {
   final Detour result;
-  const _VariantPage(this.result);
+  final int? eventId, stepId;
+  const _VariantPage(this.result, this.eventId, this.stepId);
 
   @override
   Widget build(BuildContext context) {
@@ -460,6 +478,8 @@ class _VariantPage extends StatelessWidget {
                 openGuidance(
                   context,
                   title: report.plan['title'],
+                  eventId: eventId,
+                  stepId: stepId,
                   track: Future.value(jsonEncode(report.stages.single.track)),
                 );
               },

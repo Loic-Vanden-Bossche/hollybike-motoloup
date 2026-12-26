@@ -14,7 +14,9 @@ import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/positions/background/ride_service.dart';
+import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/solo/solo_ride.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -23,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'guide_audio.dart';
 import 'guide_conditions.dart';
 import 'guide_details.dart';
+import 'guide_exit.dart';
 import 'guide_fuel.dart';
 import 'guide_notification.dart';
 import 'guide_panel.dart';
@@ -63,7 +66,8 @@ Future<bool> _authorize(bool ask) async {
   return ask && (await Permission.notification.request()).isGranted;
 }
 
-Future<void> openGuidance(
+/// True only if the rider chose to end the recording and it was saved.
+Future<bool> openGuidance(
   BuildContext context, {
   required String title,
   required Future<String?> track,
@@ -71,7 +75,10 @@ Future<void> openGuidance(
   bool offline = false,
   CrewWatch? crew,
   List<int>? pauses,
+  SoloRide? ride,
+  int? eventId,
   int? stepId,
+  bool regrouping = false,
   bool onlineMap = true,
   VoidCallback? onGroup,
 }) async {
@@ -79,7 +86,18 @@ Future<void> openGuidance(
   final session = auth.state.authSession?.key;
   final origin = ModalRoute.of(context);
   final nav = Navigator.of(context);
-  if (session == null) return;
+  if (session == null) return false;
+  final library = context.read<OfflineLibrary?>();
+  final recording = library == null || library.session != session
+      ? null
+      : GuideRecording(
+          library,
+          gps: context.read<MyPositionBloc?>(),
+          ride: ride,
+          eventId: eventId,
+          stepId: stepId,
+          regrouping: regrouping,
+        );
   late final GuideRoute route;
   late final String fuelKey;
   try {
@@ -92,20 +110,21 @@ Future<void> openGuidance(
         const SnackBar(content: Text('Tracé indisponible pour le guidage.')),
       );
     }
-    return;
+    return false;
   }
   final options = await _preferences();
   if (!context.mounted ||
       auth.state.authSession?.key != session ||
+      library?.closed == true ||
+      context.read<OfflineLibrary?>() != library ||
       origin?.isCurrent != true) {
-    return;
+    return false;
   }
-  final library = context.read<OfflineLibrary?>();
   final stream =
       positions ?? (library?.active == null ? null : library!.localPositions);
   final client = context.read<DioClient>();
   final preferences = offline ? null : FuelPreferences.current(context);
-  await nav.push<void>(
+  final finished = await nav.push<bool>(
     MaterialPageRoute(
       builder: (page) => BlocListener<AuthBloc, AuthState>(
         bloc: auth,
@@ -145,6 +164,7 @@ Future<void> openGuidance(
                 ),
           route: route,
           positions: stream,
+          recording: recording,
           router: offline
               ? null
               : () => RoadbookService(client, session, 0, null),
@@ -152,6 +172,7 @@ Future<void> openGuidance(
       ),
     ),
   );
+  return finished == true;
 }
 
 class GuidancePage extends StatefulWidget {
@@ -167,12 +188,14 @@ class GuidancePage extends StatefulWidget {
   final DateTime Function() clock;
   final GuideRoute route;
   final Stream<Position>? positions;
+  final GuideRecording? recording;
   final RoadbookService Function()? router;
   const GuidancePage({
     super.key,
     required this.title,
     required this.route,
     this.positions,
+    this.recording,
     this.crew,
     this.conditions,
     this.onGroup,
@@ -207,6 +230,8 @@ class _GuidancePageState extends State<GuidancePage>
 
   late bool _map = widget.onlineMap;
   bool _details = false, _weather = false, _radar = false;
+  bool _exiting = false, _saving = false;
+  String? _saveError;
   GuideConditions? _report;
   GuideFuel? _fuel;
   GuideConditionsSource? _request;
@@ -463,6 +488,7 @@ class _GuidancePageState extends State<GuidancePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_foreground == (state == AppLifecycleState.resumed)) return;
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground && !_saving) _exiting = false;
     _sync();
   }
 
@@ -623,7 +649,10 @@ class _GuidancePageState extends State<GuidancePage>
             return;
           }
           _issue = null;
-          if (_session.moving) _details = false;
+          if (_session.moving) {
+            _details = false;
+            _exiting = false;
+          }
           if (_session.arrived) {
             _cancelRequest();
             // Allow time for the arrival prompt, then release guidance only.
@@ -765,6 +794,58 @@ class _GuidancePageState extends State<GuidancePage>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  // Keep the last moving fix through a short signal loss. Once guidance has
+  // released the GPS on arrival, a new stationary fix may never arrive.
+  bool get _exitLocked =>
+      _locked && !_ended && now - _session.fix!.time < 20000;
+
+  void _requestExit() {
+    if (!_visible || _saving) return;
+    if (_exiting) {
+      setState(() => _exiting = false);
+      return;
+    }
+    if (_exitLocked) {
+      _feedback('Arrêtez-vous pour quitter le guidage.');
+      return;
+    }
+    setState(() {
+      _saveError = null;
+      _exiting = true;
+    });
+    unawaited(widget.recording?.refresh());
+  }
+
+  Future<void> _exit({bool finish = false}) async {
+    if (!_visible || !_exiting || _exitLocked || _saving) return;
+    if (finish) {
+      setState(() => _saving = true);
+      var saved = false;
+      try {
+        saved = await widget.recording!.finish(context);
+      } catch (_) {
+        // A failed save can leave a resumable draft. Stay on this screen.
+      }
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        if (!saved) {
+          _saveError = 'Sauvegarde non confirmée. Vérifiez la balade avant de reprendre.';
+        }
+      });
+      if (!_exiting || _exitLocked || !_visible) {
+        if (_visible) {
+          _feedback(saved ? 'Balade enregistrée.' : _saveError!);
+        }
+        return;
+      }
+      if (!saved) return;
+    }
+    if (ModalRoute.isCurrentOf(context) == true) {
+      Navigator.of(context).pop(finish ? true : null);
+    }
   }
 
   Future<void> _repeat() async {
@@ -919,10 +1000,36 @@ class _GuidancePageState extends State<GuidancePage>
       retry: () => _restartLocation(attach: true, ask: true),
     );
     // Keep the map and its tiles while consulting the trip at a standstill.
-    return IndexedStack(
-      index: details == null ? 0 : 1,
-      sizing: StackFit.expand,
-      children: [panel, ?details],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        // GuideDetails handles its own back action first.
+        if (!popped && details == null) _requestExit();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: _exiting,
+            child: IndexedStack(
+              index: details == null ? 0 : 1,
+              sizing: StackFit.expand,
+              children: [panel, ?details],
+            ),
+          ),
+          if (_exiting)
+            GuideExit(
+              day: day,
+              arrived: _session.arrived,
+              recording: widget.recording,
+              saving: _saving,
+              error: _saveError,
+              onCancel: _requestExit,
+              onStop: _exit,
+              onFinish: () => _exit(finish: true),
+            ),
+        ],
+      ),
     );
   }
 }

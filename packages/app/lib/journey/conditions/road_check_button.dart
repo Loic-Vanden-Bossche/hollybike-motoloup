@@ -56,6 +56,7 @@ class RoadCheckButton extends StatelessWidget {
               if (origin?.isActive == true) nav.popUntil((r) => r == origin);
             },
             child: RoadCheckPage(
+              event: details,
               load: () async {
                 final plan = solo == null
                     ? await weather.itinerary(details!, navigation: true)

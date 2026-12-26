@@ -33,6 +33,7 @@ class RideMode extends StatefulWidget {
   final RideStage stage;
   final UserPositionsBloc? people;
   final Stream<Position>? privateGps;
+  final SoloRide? personalRide;
   final ({OfflineLibrary library, SoloRide ride})? recording;
 
   const RideMode({
@@ -41,16 +42,19 @@ class RideMode extends StatefulWidget {
     required this.stage,
     required UserPositionsBloc this.people,
   }) : privateGps = null,
+       personalRide = null,
        recording = null;
 
   RideMode.personal({
     super.key,
+    required SoloRide ride,
     required String title,
     required String route,
     required Stream<Position> fixes,
   }) : stage = RideStage.personal(title, route),
        eventId = 0,
        people = null,
+       personalRide = ride,
        recording = null,
        privateGps = fixes;
 
@@ -61,6 +65,7 @@ class RideMode extends StatefulWidget {
   }) : stage = RideStage.personal('Balade libre'),
        eventId = 0,
        people = null,
+       personalRide = ride,
        recording = (library: library, ride: ride),
        privateGps = library.personalPositions;
 
@@ -414,17 +419,24 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         track = _map.currentState?.preparedTrack;
       }
       if (track == null || !mounted) return;
-      await openGuidance(
+      final finished = await openGuidance(
         context,
         title: title,
         track: track,
         positions: widget.privateGps,
         crew: widget.people?.crew,
+        ride: widget.personalRide,
+        eventId: widget.eventId,
         stepId: widget.stage.stepId,
         pauses: widget.stage.pauses,
         onlineMap: !_failed,
         onGroup: widget.people == null ? null : _openGroup,
       );
+      if (mounted &&
+          (finished || widget.personalRide?.saved == true) &&
+          ModalRoute.isCurrentOf(context) == true) {
+        Navigator.of(context).pop();
+      }
     } finally {
       _choosing = false;
     }

@@ -487,6 +487,8 @@ class _SavedState extends State<_Saved> {
     await openGuidance(
       context,
       title: step['name'],
+      eventId: pack.id,
+      stepId: step['id'],
       offline: true,
       track: Future.value(
         jsonEncode({

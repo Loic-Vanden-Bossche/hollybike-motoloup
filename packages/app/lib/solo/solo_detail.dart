@@ -321,17 +321,20 @@ class _SoloDetailState extends State<SoloDetail> {
     );
   }
 
-  void _openRide() {
+  Future<void> _openRide() async {
     if (!running || moving) return;
     final plan = ride.plan;
     final page = ride.mode == SoloMode.free
         ? RideMode.free(ride: ride, library: library)
         : RideMode.personal(
+            ride: ride,
             title: ride.name,
             route: plan!.route,
             fixes: library.personalPositions,
           );
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
+    if (valid && ride.saved) await _load();
   }
 
   Future<void> _guide() async {
@@ -498,14 +501,16 @@ class _SoloDetailState extends State<SoloDetail> {
                     icon: const Icon(Icons.navigation_rounded),
                     label: const Text('Guidage GPS'),
                     onPressed: canTap
-                        ? () => _run(
-                            () => openGuidance(
+                        ? () => _run(() async {
+                            await openGuidance(
                               context,
                               title: ride.name,
+                              ride: ride,
                               track: compute(prepareReplay, plan.route),
                               positions: library.personalPositions,
-                            ),
-                          )
+                            );
+                            if (valid && ride.saved) await _load();
+                          })
                         : null,
                   ),
                   actionGap,
