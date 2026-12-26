@@ -7,6 +7,7 @@ package hollybike.api.routing.controller
 import hollybike.api.utils.writeCsvRow
 
 import hollybike.api.plugins.user
+import hollybike.api.repository.Event
 import hollybike.api.repository.associationMapper
 import hollybike.api.repository.eventMapper
 import hollybike.api.repository.userMapper
@@ -84,15 +85,32 @@ class EventController(
 		}
 	}
 
+	private fun ApplicationCall.eventCards(events: List<Event>): List<TEventPartial> {
+		val caller = user
+		val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
+		val waiting = eventService.callerWaitlist(caller, events)
+		return events.map { event ->
+			val card = TEventPartial(event, distances[event.id.value], expenseService.authorizeBudget(caller, event))
+			// Participants and users are already eagerly loaded for the page.
+			// Even when filtering another profile, never expose that member's seat.
+			val deadline = waiting[card.id]
+			when {
+				event.participants.any { it.isJoined && it.user.id == caller.id } -> card.copy(callerRegistration = "joined")
+				card.status != EEventStatus.Scheduled || card.id !in waiting -> card
+				deadline == null -> card.copy(callerRegistration = "waiting")
+				else -> card.copy(callerRegistration = "offered", offerDeadline = minOf(deadline, card.startDateTime.toEpochMilliseconds()))
+			}
+		}
+	}
+
 	private fun Route.getAllEvents() {
 		get<Events> {
 			val params = call.request.queryParameters.getSearchParam(mapper)
 
 			val events = eventService.getAllEvents(call.user, params)
-			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countAllEvents(call.user, params)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, params, totalEvents))
+			call.respond(TLists(call.eventCards(events), params, totalEvents))
 		}
 	}
 
@@ -101,10 +119,9 @@ class EventController(
 			val searchParam = call.request.queryParameters.getSearchParam(mapper)
 
 			val events = eventService.getFutureEvents(call.user, searchParam)
-			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countFutureEvents(call.user, searchParam)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, searchParam, totalEvents))
+			call.respond(TLists(call.eventCards(events), searchParam, totalEvents))
 		}
 	}
 
@@ -124,10 +141,9 @@ class EventController(
 			}
 
 			val events = eventService.getParticipatingEvents(call.user, searchParam)
-			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countParticipatingEvents(call.user, searchParam)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, searchParam, totalEvents))
+			call.respond(TLists(call.eventCards(events), searchParam, totalEvents))
 		}
 	}
 
@@ -136,10 +152,9 @@ class EventController(
 			val searchParam = call.request.queryParameters.getSearchParam(mapper)
 
 			val events = eventService.getArchivedEvents(call.user, searchParam)
-			val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
 			val totalEvents = eventService.countArchivedEvents(call.user, searchParam)
 
-			call.respond(TLists(events.map { TEventPartial(it, distances[it.id.value], expenseService.authorizeBudget(call.user, it)) }, searchParam, totalEvents))
+			call.respond(TLists(call.eventCards(events), searchParam, totalEvents))
 		}
 	}
 

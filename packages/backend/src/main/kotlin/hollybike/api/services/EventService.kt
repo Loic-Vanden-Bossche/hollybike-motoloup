@@ -519,6 +519,28 @@ class EventService(
 		Result.success(getEventJourneyStepsForEvent(event.id.value))
 	}
 
+	// Only the caller's requests for the visible page. A null deadline means
+	// queued, an absent key means no active request. Listing never locks seats.
+	fun callerWaitlist(caller: User, events: List<Event>): Map<Int, Long?> {
+		val scheduled = events.filter { EEventStatus.fromEvent(it) == EEventStatus.Scheduled }
+		if (scheduled.isEmpty()) return emptyMap()
+		return transaction(db) {
+			val slots = scheduled.joinToString(",") { "?" }
+			val sql = """SELECT event, deadline FROM event_waitlist
+				WHERE member = ? AND (deadline IS NULL OR deadline > ?) AND event IN ($slots)"""
+			(connection.connection as java.sql.Connection).prepareStatement(sql).use { query ->
+				query.setInt(1, caller.id.value)
+				query.setLong(2, Clock.System.now().toEpochMilliseconds())
+				scheduled.forEachIndexed { index, event -> query.setInt(index + 3, event.id.value) }
+				query.executeQuery().use { rows ->
+					buildMap {
+						while (rows.next()) put(rows.getInt(1), rows.getObject(2) as Long?)
+					}
+				}
+			}
+		}
+	}
+
 	fun getCurrentJourneyDistances(eventIds: List<Int>): Map<Int, Int?> = transaction(db) {
 		if (eventIds.isEmpty()) {
 			return@transaction emptyMap()

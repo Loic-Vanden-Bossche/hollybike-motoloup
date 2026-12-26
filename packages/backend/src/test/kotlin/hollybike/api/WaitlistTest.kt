@@ -5,7 +5,9 @@ import hollybike.api.services.group.GroupChange
 import hollybike.api.services.waitlist.*
 import hollybike.api.stores.EventStore
 import hollybike.api.stores.UserStore
+import hollybike.api.types.event.TEventPartial
 import hollybike.api.types.event.participation.TCreateParticipations
+import hollybike.api.types.lists.TLists
 import io.kotest.matchers.shouldBe
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -22,6 +24,9 @@ class WaitlistTest : IntegrationSpec({
             val b = UserStore.admin1
             val event = EventStore.event6Asso1User2.id
             val path = "/api/events/$event"
+            suspend fun card(who: Pair<Int, String>) = client.get("/api/events/future?page=0&per_page=50") {
+                auth(who)
+            }.body<TLists<TEventPartial>>().data.single { it.id == event }
             suspend fun edit(change: WaitChange, who: Pair<Int, String> = owner) = client.post("$path/waitlist") {
                 auth(who)
                 contentType(ContentType.Application.Json)
@@ -53,7 +58,17 @@ class WaitlistTest : IntegrationSpec({
             edit(WaitChange("first", request = second.id)).body<WaitStatus>().queue.first().id shouldBe second.id
             val two = limits.copy(people = 2, bikes = 2, version = 1)
             edit(two).body<WaitStatus>().held shouldBe 1
-            status(b).mine!!.deadline!! shouldBe status().queue.first().deadline
+            val initialDeadline = status(b).mine!!.deadline!!
+            initialDeadline shouldBe status().queue.first().deadline
+            card(owner).callerRegistration shouldBe "joined"
+            card(a).apply {
+                callerRegistration shouldBe "waiting"
+                offerDeadline shouldBe null
+            }
+            card(b).apply {
+                callerRegistration shouldBe "offered"
+                offerDeadline shouldBe initialDeadline
+            }
             join(a, "?offer=${second.id}").status shouldBe HttpStatusCode.Conflict
             join(b).status shouldBe HttpStatusCode.Conflict
             client.post("$path/participations/add-users") {
@@ -70,9 +85,11 @@ class WaitlistTest : IntegrationSpec({
             val pushes = coroutineScope { List(2) { async(Dispatchers.IO) { tick() } }.awaitAll().flatten() }
             pushes.single().notice.message.startsWith("Rappel") shouldBe true
             transaction { exec("UPDATE event_waitlist SET deadline=0 WHERE id=${second.id}") }
+            card(b).callerRegistration shouldBe null
             join(b, "?offer=${second.id}").status shouldBe HttpStatusCode.Conflict
             tick().single().user shouldBe a.first
             join(a, "?offer=${first.id}").status shouldBe HttpStatusCode.Created
+            card(a).callerRegistration shouldBe "joined"
             status().queue.isEmpty() shouldBe true
             edit(queue, b).status shouldBe HttpStatusCode.OK
             leave(a).status shouldBe HttpStatusCode.OK

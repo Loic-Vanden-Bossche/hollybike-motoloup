@@ -33,7 +33,11 @@ data class TEventPartial(
 	val budget: Int? = null,
 	@SerialName("participants_count")
 	val participantsCount: Int,
-	val distance: Int? = null
+	val distance: Int? = null,
+	@SerialName("caller_registration")
+	val callerRegistration: String? = null,
+	@SerialName("offer_deadline")
+	val offerDeadline: Long? = null
 ) {
 	constructor(entity: Event, distance: Int?, viewBudget: Boolean = false) : this(
 		id = entity.id.value,
