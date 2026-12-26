@@ -85,7 +85,7 @@ class _EventsScreenState extends State<EventsScreen>
         BlocListener<FutureEventsBloc, EventsState>(
           listener: (context, state) {
             if (state is EventCreationSuccess) {
-              Toast.showSuccessToast(context, 'Sortie créée');
+              Toast.showSuccessToast(context, 'Brouillon enregistré');
 
               Future.delayed(const Duration(milliseconds: 50), () {
                 if (!context.mounted) return;

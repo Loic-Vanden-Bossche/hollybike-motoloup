@@ -2,7 +2,11 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loic Vanden Bossche
 */
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
+import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
@@ -12,11 +16,17 @@ import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 import 'event_discard_changes_dialog.dart';
 
 class EventFormModal extends StatefulWidget {
-  static void edit(
-    BuildContext context,
-    Event event,
-    Future<bool> Function(EventFormData) onEdit,
-  ) {
+  static void edit(BuildContext context, Event event) {
+    final bloc = context.read<EventDetailsBloc>();
+    Future<bool> onEdit(EventFormData data) async {
+      if (bloc.isClosed || bloc.state is EventOperationInProgress) return false;
+      final result = bloc.stream.firstWhere(
+        (s) => s is EventOperationSuccess || s is EventOperationFailure,
+      );
+      bloc.add(EditEvent(formData: data));
+      return await result is EventOperationSuccess;
+    }
+
     showModalBottomSheet<void>(
       context: context,
       enableDrag: false,
@@ -44,6 +54,7 @@ class EventFormModal extends StatefulWidget {
 
   final Future<bool> Function(EventFormData) onSubmit;
   final String submitButtonText;
+  final void Function(String title, String note)? onPoll;
   final EventFormData? initialData;
   final bool canEditDates;
   final bool enforceNoPastDates;
@@ -53,6 +64,7 @@ class EventFormModal extends StatefulWidget {
     required this.onSubmit,
     required this.submitButtonText,
     this.initialData,
+    this.onPoll,
     this.canEditDates = true,
     this.enforceNoPastDates = false,
   });
@@ -112,6 +124,7 @@ class _EventFormModalState extends State<EventFormModal> {
                 });
               },
               onSubmit: _submit,
+              onPoll: widget.onPoll,
             ),
           ),
         ),

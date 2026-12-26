@@ -11,6 +11,7 @@ import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
 class EditBudgetModal extends StatefulWidget {
   final bool addMode;
   final int? budget;
+  final VoidCallback? onRemove;
 
   final void Function(int budget) onBudgetChange;
 
@@ -19,6 +20,7 @@ class EditBudgetModal extends StatefulWidget {
     required this.onBudgetChange,
     this.addMode = false,
     this.budget,
+    this.onRemove,
   });
 
   @override
@@ -76,6 +78,14 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
         ),
       ),
       actions: [
+        if (widget.onRemove case final remove?)
+          TextButton(
+            onPressed: () {
+              remove();
+              Navigator.of(context).pop();
+            },
+            child: const Text('Retirer le budget'),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Annuler'),

@@ -7,7 +7,13 @@ import 'ride_poll.dart';
 
 class PollEditor extends StatefulWidget {
   final Future<RidePoll> Function(PollData) create;
-  const PollEditor({super.key, required this.create});
+  final String title, note;
+  const PollEditor({
+    super.key,
+    required this.create,
+    this.title = '',
+    this.note = '',
+  });
   @override
   State<PollEditor> createState() => _PollEditorState();
 }
@@ -15,7 +21,16 @@ class PollEditor extends StatefulWidget {
 class _PollEditorState extends State<PollEditor> {
   final dates = <PollDate>[];
   final rides = <PollOption>[];
-  String title = '', note = '';
+  late final title = TextEditingController(text: widget.title);
+  late final note = TextEditingController(text: widget.note);
+
+  @override
+  void dispose() {
+    title.dispose();
+    note.dispose();
+    super.dispose();
+  }
+
   bool busy = false;
   String? error;
 
@@ -41,8 +56,10 @@ class _PollEditorState extends State<PollEditor> {
   Future<void> _send() async {
     if (busy) return;
     String? issue;
-    if (title.trim().isEmpty) {
+    if (title.text.trim().isEmpty) {
       issue = 'Donnez un nom à la sortie.';
+    } else if (title.text.length > 100 || note.text.length > 600) {
+      issue = 'Limitez le nom à 100 caractères et les précisions à 600.';
     } else if (dates.isEmpty || rides.isEmpty) {
       issue = 'Ajoutez au moins une date et une destination.';
     } else if (dates.any((d) => !d.start.isAfter(DateTime.now()))) {
@@ -67,8 +84,8 @@ class _PollEditorState extends State<PollEditor> {
     try {
       final sorted = [...dates]..sort((a, b) => a.start.compareTo(b.start));
       final result = await widget.create({
-        'title': title.trim(),
-        'note': note.trim(),
+        'title': title.text.trim(),
+        'note': note.text.trim(),
         'slots': [for (final d in sorted) d.data],
         'rides': [for (final r in rides) r.data],
       });
@@ -122,7 +139,7 @@ class _PollEditorState extends State<PollEditor> {
             children: [
               TextField(
                 maxLength: 100,
-                onChanged: (v) => title = v,
+                controller: title,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: buildGlassInputDecoration(
                   context,
@@ -133,7 +150,7 @@ class _PollEditorState extends State<PollEditor> {
                 maxLength: 600,
                 minLines: 1,
                 maxLines: 4,
-                onChanged: (v) => note = v,
+                controller: note,
                 decoration: buildGlassInputDecoration(
                   context,
                   labelText: 'Précisions',

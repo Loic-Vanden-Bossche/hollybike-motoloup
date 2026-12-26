@@ -19,7 +19,10 @@ import 'ride_poll.dart';
 class PollEntry extends StatelessWidget {
   const PollEntry({super.key});
 
-  static Future<void> open(BuildContext context) async {
+  static Future<void> open(
+    BuildContext context, {
+    ({String title, String note})? proposal,
+  }) async {
     final origin = ModalRoute.of(context);
     final nav = Navigator.of(context);
     final auth = context.read<AuthBloc>();
@@ -30,40 +33,66 @@ class PollEntry extends StatelessWidget {
     final router = context.router;
     final future = context.read<FutureEventsBloc?>();
     final mine = context.read<UserEventsBloc?>();
+    bool active() =>
+        nav.mounted &&
+        auth.state.authSession?.key == session &&
+        origin?.isActive == true;
+
+    Future<void> openDraft(int id) async {
+      final details = await repository.fetchEventDetails(id);
+      if (!active()) return;
+      nav.popUntil((r) => r == origin);
+      if (future != null && !future.isClosed) future.add(RefreshEvents());
+      if (mine != null && !mine.isClosed) mine.add(RefreshEvents());
+      router.push(
+        EventDetailsRoute(
+          event: details.event.toMinimalEvent(),
+          animate: false,
+        ),
+      );
+    }
+
+    Future<T?> push<T>(Widget page) => nav.push<T>(
+      MaterialPageRoute<T>(
+        builder: (_) => BlocListener<AuthBloc, AuthState>(
+          bloc: auth,
+          listenWhen: (_, s) => s.authSession?.key != session,
+          listener: (_, _) {
+            if (origin?.isActive == true) nav.popUntil((r) => r == origin);
+          },
+          child: page,
+        ),
+      ),
+    );
+
     try {
-      await nav.push<void>(
-        MaterialPageRoute(
-          builder: (_) => BlocListener<AuthBloc, AuthState>(
-            bloc: auth,
-            listenWhen: (_, s) => s.authSession?.key != session,
-            listener: (_, _) {
-              if (origin?.isActive == true) nav.popUntil((r) => r == origin);
-            },
-            child: PollPage(
-              load: service.list,
-              create: service.create,
-              request: service.poll,
-              openDraft: (id) async {
-                final details = await repository.fetchEventDetails(id);
-                if (!nav.mounted ||
-                    auth.state.authSession?.key != session ||
-                    origin?.isActive != true) {
-                  return;
-                }
-                nav.popUntil((r) => r == origin);
-                if (future != null && !future.isClosed) {
-                  future.add(RefreshEvents());
-                }
-                if (mine != null && !mine.isClosed) mine.add(RefreshEvents());
-                router.push(
-                  EventDetailsRoute(
-                    event: details.event.toMinimalEvent(),
-                    animate: false,
-                  ),
-                );
-              },
-            ),
+      if (proposal == null) {
+        await push<void>(
+          PollPage(
+            load: service.list,
+            create: service.create,
+            request: service.poll,
+            openDraft: openDraft,
           ),
+        );
+        return;
+      }
+
+      // Keep the outing form intact on back. Only a successful poll replaces it.
+      final created = await push<RidePoll>(
+        PollEditor(
+          create: service.create,
+          title: proposal.title,
+          note: proposal.note,
+        ),
+      );
+      if (created == null || !active()) return;
+      nav.popUntil((r) => r == origin);
+      await push<void>(
+        PollDetail(
+          initial: created,
+          request: service.poll,
+          openDraft: openDraft,
         ),
       );
     } finally {

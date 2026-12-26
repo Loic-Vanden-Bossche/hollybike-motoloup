@@ -4,6 +4,7 @@
 */
 
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
@@ -23,6 +24,7 @@ class EventForm extends StatefulWidget {
   final void Function() onTouched;
 
   final String submitButtonText;
+  final void Function(String title, String note)? onPoll;
   final bool canEditDates;
   final bool enforceNoPastDates;
   final EventFormData? initialData;
@@ -36,6 +38,7 @@ class EventForm extends StatefulWidget {
     required this.canEditDates,
     this.enforceNoPastDates = false,
     this.initialData,
+    this.onPoll,
   });
 
   @override
@@ -82,58 +85,68 @@ class _EventFormState extends State<EventForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final creating = widget.initialData == null;
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      controller: _scrollController,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton(
-              tooltip: "Fermer",
-              icon: const Icon(Icons.close),
-              onPressed: widget.onClose,
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      creating ? 'Créer une sortie' : 'Modifier la sortie',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Fermer',
+                  icon: const Icon(Icons.close),
+                  onPressed: widget.onClose,
+                ),
+              ],
             ),
-            Flexible(
-              child: ElevatedButton.icon(
-                onPressed: _onSubmit,
-                icon: const Icon(Icons.check_rounded),
-                label: Text(
-                  widget.submitButtonText,
-                  textAlign: TextAlign.center,
+            if (creating)
+              Text(
+                'Vous pourrez compléter la sortie avant de la publier auprès du club.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onPrimaryContainer,
                 ),
               ),
+            const SizedBox(height: RideSpacing.inset),
+            EventFormNameField(nameController: _nameController),
+            const SizedBox(height: RideSpacing.inset),
+            EventFormDescriptionField(
+              descriptionController: _descriptionController,
             ),
+            ..._buildDatesRelatedFields(),
+            const SizedBox(height: RideSpacing.inset),
+            FilledButton(
+              onPressed: _onSubmit,
+              child: Text(widget.submitButtonText, textAlign: TextAlign.center),
+            ),
+            if (widget.onPoll case final poll?) ...[
+              const SizedBox(height: RideSpacing.gap),
+              RideSheetOption(
+                title: 'Sonder le club',
+                subtitle: 'Date incertaine ? Proposez plusieurs créneaux.',
+                icon: Icons.how_to_vote_outlined,
+                onTap: () {
+                  FocusScope.of(context).unfocus();
+                  poll(_nameController.text, _descriptionController.text);
+                },
+              ),
+            ],
           ],
         ),
-        Flexible(
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            scrollDirection: Axis.vertical,
-            child: Padding(
-              padding: const EdgeInsets.only(
-                bottom: RideSpacing.inset,
-                top: RideSpacing.gap,
-              ),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    EventFormNameField(nameController: _nameController),
-                    const SizedBox(height: RideSpacing.inset),
-                    EventFormDescriptionField(
-                      descriptionController: _descriptionController,
-                    ),
-                    ..._buildDatesRelatedFields(),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 

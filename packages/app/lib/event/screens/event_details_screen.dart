@@ -24,7 +24,6 @@ import 'package:hollybike/event/fragments/details/event_details_images.dart';
 import 'package:hollybike/event/fragments/details/event_details_infos.dart';
 import 'package:hollybike/event/fragments/details/event_details_map.dart';
 import 'package:hollybike/event/services/participation/event_participation_repository.dart';
-import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/event/widgets/details/event_details_header.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
@@ -874,17 +873,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         isJoined: event.isParticipating,
         isOrganizer: event.isOrganizer,
         hasImage: event.event.image != null,
-        onEdit: () => EventFormModal.edit(context, event.event, _onEdit),
+        onEdit: () => EventFormModal.edit(context, event.event),
       ),
     );
-  }
-
-  Future<bool> _onEdit(EventFormData formData) async {
-    final bloc = context.read<EventDetailsBloc>();
-    final result = bloc.stream.firstWhere(
-      (s) => s is EventOperationSuccess || s is EventOperationFailure,
-    );
-    bloc.add(EditEvent(formData: formData));
-    return await result is EventOperationSuccess;
   }
 }

@@ -9,6 +9,7 @@ import 'package:hollybike/theme/holly_theme.dart';
 
 import '../bloc/events_bloc/events_event.dart';
 import '../bloc/events_bloc/events_state.dart';
+import '../polls/poll_page.dart';
 import 'event_form/event_form_modal.dart';
 
 class AddEventButton extends StatelessWidget {
@@ -33,14 +34,16 @@ class AddEventButton extends StatelessWidget {
               bloc.add(CreateEvent(formData: formData));
               return await result is EventCreationSuccess;
             },
-            submitButtonText: 'Créer',
+            submitButtonText: 'Enregistrer le brouillon',
+            onPoll: (title, note) =>
+                PollEntry.open(context, proposal: (title: title, note: note)),
           );
         },
       );
     }
 
     if (MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(360)) {
+        MediaQuery.textScalerOf(context).scale(390)) {
       final colors = Theme.of(context).colorScheme;
       return SizedBox.square(
         dimension: 48,
@@ -58,7 +61,7 @@ class AddEventButton extends StatelessWidget {
     return FilledButton.icon(
       onPressed: create,
       icon: const Icon(Icons.add_rounded, size: 20),
-      label: const Text('Créer'),
+      label: const Text('Créer une sortie'),
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 14),
