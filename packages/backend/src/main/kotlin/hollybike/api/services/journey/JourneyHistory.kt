@@ -29,6 +29,12 @@ internal class JourneyHistory(private val db: Database) {
             .applyParam(params.copy(query = null, sort = emptyList()), pagination = false)
             .andWhere { (UsersJourneys.user eq user) and (Users.association eq caller.association.id) }
 
+        // After a transfer the owner retains their history. Members of the
+        // new club must not receive tracks from events in the previous one.
+        if (user != caller.id.value) {
+            rows.andWhere { UsersJourneys.event.isNull() or Events.id.isNotNull() }
+        }
+
         // Use bound, literal words so that apostrophes, % and _ remain searchable.
         val terms = params.searchWords()
         if (terms.isNotEmpty()) {

@@ -2,6 +2,7 @@ package hollybike.api
 
 import hollybike.api.base.IntegrationSpec
 import hollybike.api.base.auth
+import hollybike.api.services.rider.Logbook
 import hollybike.api.stores.UserStore
 import hollybike.api.types.event.participation.TUserJourney
 import hollybike.api.types.lists.TLists
@@ -21,8 +22,10 @@ class JourneyHistoryApiTest : IntegrationSpec({
                 }
                 val event = id("""INSERT INTO events(name,association,status,owner,start_date_time)
                     VALUES ('Virée du lundi',2,4,2,NOW()) RETURNING id_event""")
-                val route = id("""INSERT INTO journeys(name,creator,association)
-                    VALUES ('Col',2,2) RETURNING id_journey""")
+                val destination = id("""INSERT INTO positions(latitude,longitude,place_type,city_name)
+                    VALUES (45.701,5.91,'city','Aix-les-Bains') RETURNING id_position""")
+                val route = id("""INSERT INTO journeys(name,creator,association,destination)
+                    VALUES ('Col',2,2,$destination) RETURNING id_journey""")
                 val step = id("""INSERT INTO event_journey_steps(event,journey,position,name)
                     VALUES ($event,$route,1,'Les crêtes') RETURNING id_event_journey_step""")
                 val linked = id("""INSERT INTO users_journeys("user",journey,event,event_journey_step,total_distance)
@@ -54,6 +57,38 @@ class JourneyHistoryApiTest : IntegrationSpec({
             val otherClub = page("virée", viewer = UserStore.user3)
             otherClub.data.size shouldBe 0
             otherClub.totalData shouldBe 0L
+
+            suspend fun book() = client.get("/api/rider?garage=2") {
+                auth(UserStore.user1)
+            }.body<Logbook>().records
+            val initial = book()
+            val event = initial.single { it.id == linked }.event!!
+            initial.single { it.id == linked }.destination shouldBe "Aix-les-Bains"
+            initial.single { it.id == detached }.destination shouldBe null
+            transaction {
+                exec("""INSERT INTO users_journeys("user",journey,event,name)
+                    VALUES (2,'test/legacy',$event,'Ancien trajet')""")
+            }
+            book().single { it.title == "Ancien trajet" }.destination shouldBe "Aix-les-Bains"
+            transaction {
+                exec("""WITH added AS (
+                    INSERT INTO journeys(name,creator,association) VALUES ('Retour',2,2) RETURNING id_journey
+                ) INSERT INTO event_journey_steps(event,journey,position)
+                    SELECT $event,id_journey,2 FROM added""")
+            }
+            val multiple = book()
+            multiple.single { it.title == "Ancien trajet" }.destination shouldBe null
+            multiple.single { it.id == linked }.destination shouldBe "Aix-les-Bains"
+
+            transaction {
+                exec("""INSERT INTO users_journeys("user", journey, event, name)
+                    SELECT 2, 'test/old-club', id_event, 'Ancienne association'
+                    FROM events WHERE association <> 2 ORDER BY id_event LIMIT 1""")
+            }
+            page("Ancienne association").totalData shouldBe 1L
+            val visitor = page("Ancienne association", viewer = UserStore.user2)
+            visitor.totalData shouldBe 0L
+            visitor.data.isEmpty() shouldBe true
         }
     }
 })

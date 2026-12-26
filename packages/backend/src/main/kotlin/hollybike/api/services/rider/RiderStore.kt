@@ -154,8 +154,15 @@ internal class RiderStore(private val db: Database) {
             FROM users_journeys j
             JOIN users u ON u.id_user = j."user"
             LEFT JOIN events e ON e.id_event = j.event AND e.association = u.association
-            LEFT JOIN event_journey_steps s ON s.id_event_journey_step = j.event_journey_step AND s.event = e.id_event
-            LEFT JOIN journeys route ON route.id_journey = COALESCE(s.journey, e.journey)
+            -- Older recordings had no step ID. Only infer a destination if
+            -- there is exactly one possible route, never today's active step.
+            LEFT JOIN event_journey_steps s ON s.event = e.id_event
+                AND s.id_event_journey_step = COALESCE(j.event_journey_step, (
+                    SELECT MIN(leg.id_event_journey_step)
+                    FROM event_journey_steps leg WHERE leg.event = e.id_event
+                    HAVING COUNT(*) = 1
+                ))
+            LEFT JOIN journeys route ON route.id_journey = s.journey
                                     AND route.association = u.association
             LEFT JOIN positions p ON p.id_position = COALESCE(route.destination, route."end")
             WHERE j."user" = ? ORDER BY j.created_at DESC, j.id_user_journey DESC
