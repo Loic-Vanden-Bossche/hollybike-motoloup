@@ -4,6 +4,7 @@
 */
 package hollybike.api.services.auth
 
+import io.ktor.http.encodeURLParameter
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import de.nycode.bcrypt.hash
@@ -282,10 +283,11 @@ class AuthService(
 		val expire = Clock.System.now() + 1.days
 		val expireSeconds = expire.epochSeconds
 		val token = encoder.encode(hmacSha256("$mail-$expireSeconds"))
-		val link = "${conf.domain}/change-password?user=$mail&expire=$expireSeconds&token=$token"
-		mailSender?.passwordMail(link, user.username, user.email) ?: run {
+		val link = conf.passwordResetUrl(mail, expireSeconds, token)
+		val sender = mailSender ?: run {
 			return Result.failure(NoMailSenderException())
 		}
+		sender.passwordMail(link, user.username, user.email).join()
 		return Result.success(Unit)
 	}
 
@@ -315,6 +317,6 @@ class AuthService(
 	}
 }
 
-
-
-
+internal fun ConfSecurity.passwordResetUrl(mail: String, expires: Long, token: String): String =
+    "${publicWebOrigin.trimEnd('/')}/change-password?user=${mail.encodeURLParameter()}" +
+        "&expire=$expires&token=${token.encodeURLParameter()}"
