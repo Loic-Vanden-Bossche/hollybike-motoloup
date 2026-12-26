@@ -86,6 +86,7 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
   final bool animate;
   final String uniqueKey;
   final EventLanding landing;
+  final int? initialStepId;
 
   const EventDetailsScreen({
     super.key,
@@ -93,6 +94,7 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
     this.animate = true,
     this.uniqueKey = "default",
     this.landing = EventLanding.info,
+    this.initialStepId,
   });
 
   @override
@@ -132,7 +134,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   // notification action.  Cleared after the confirmation dialog is shown once.
   bool _pendingAutoTerminate = false;
   StreamSubscription<int>? _trackingNavSubscription;
-  int? _focusedMapStepId;
+  late int? _focusedMapStepId = widget.initialStepId;
   int _mapFocusRequestVersion = 0;
 
   late EventDetailsTab currentTab = switch (widget.landing) {
@@ -322,7 +324,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
           }
 
           if (state is DeleteEventSuccess) {
-            Toast.showSuccessToast(context, "Événement supprimé");
+            Toast.showSuccessToast(context, "Sortie supprimée");
 
             setState(() {
               _animate = false;
@@ -520,7 +522,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       builder: (context, state) {
         if (state.eventDetails == null && state is EventDetailsLoadFailure) {
           return const Center(
-            child: Text("Impossible de charger les détails de l'événement"),
+            child: Text("Impossible de charger les détails de la sortie"),
           );
         }
 

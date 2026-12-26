@@ -6,12 +6,6 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:hollybike/offline/entry.dart';
-import 'package:hollybike/fuel/fuel_map.dart';
-import 'package:hollybike/journey/widgets/ride_map.dart';
-import 'package:hollybike/offline/library.dart';
-import 'package:hollybike/ui/widgets/ride_actions.dart';
-import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/widgets/details/event_details_description.dart';
 import 'package:hollybike/event/widgets/expenses/expenses_preview_card.dart';
@@ -20,12 +14,8 @@ import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 
 import '../../../app/app_router.gr.dart';
 
-import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:hollybike/profile/rider/maintenance/departure_maintenance.dart';
-
-import '../../trip/trip.dart';
+import '../../home/departure.dart';
 import '../../waitlist/registration.dart';
-import '../../trip/trip_page.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
@@ -98,42 +88,21 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
     final hasExpenses =
         eventDetails.expenses != null && eventDetails.totalExpense != null;
     final scheduled = event.status == EventStatusState.scheduled;
-    final session = context.select((AuthBloc? b) => b?.state.authSession?.key);
-    final library = context.select<OfflineLibrary?, bool>(
-      (l) => session != null && l?.session == session && !l!.closed,
-    );
-    final step =
-        eventDetails.journeySteps
-            .where((s) => s.id == eventDetails.currentStepId || s.isCurrent)
-            .firstOrNull ??
-        eventDetails.journeySteps.firstOrNull;
-    final file = step == null
-        ? eventDetails.currentJourney?.file
-        : step.journey.file;
-    final preparation = [
-      if (scheduled && session != null && context.read<DioClient?>() != null)
-        DepartureMaintenance(details: eventDetails),
-      if (scheduled && RideMap.supported && file != null && file.isNotEmpty)
-        RideAction(
-          icon: Icons.local_gas_station_outlined,
-          label: 'Prévoir le plein',
-          detail: Text(
-            step != null && eventDetails.journeySteps.length > 1
-                ? 'Stations · ${step.name ?? 'Étape ${step.position}'}'
-                : 'Stations et détours sur le trajet',
-          ),
-          onTap: () => FuelButton.open(
-            context,
-            along: true,
-            fileUrl: file,
-            title: step?.name ?? event.name,
-          ),
-        ),
-      if (library && multiDay(event))
-        TripLink(details: eventDetails, onMap: widget.onViewOnMap),
-      if (library && (scheduled || event.status == EventStatusState.now))
-        OfflineLink(event: event.id, details: eventDetails),
-    ];
+    final registration =
+        event.status == EventStatusState.scheduled ||
+            event.status == EventStatusState.now ||
+            event.status == EventStatusState.pending && eventDetails.isOrganizer
+        ? RideRegistration(
+            key: ValueKey((
+              event.id,
+              eventDetails.isParticipating,
+              eventDetails.previewParticipantsCount,
+              event.status,
+            )),
+            event: event.id,
+            roster: (managed) => _participants(context, managed: managed),
+          )
+        : _participants(context);
     final about = [
       if (event.description?.trim().isNotEmpty ?? false) ...[
         const SizedBox(height: RideSpacing.section),
@@ -160,14 +129,23 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           key: _content,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (eventDetails.canJoin) ...[
+              registration,
+              const SizedBox(height: RideSpacing.gap),
+            ],
             EventStatusFeed(eventDetails: eventDetails),
-            if (eventDetails.isParticipating && preparation.isNotEmpty) ...[
+            if (eventDetails.isParticipating) ...[
               if (scheduled) ...[
                 const SizedBox(height: RideSpacing.section),
                 _sectionLabel(context, 'AVANT LE DÉPART'),
               ],
               const SizedBox(height: RideSpacing.gap),
-              RideActions(children: preparation),
+              DeparturePanel(
+                details: eventDetails,
+                onMap: widget.onViewOnMap,
+                onArrival: () =>
+                    context.read<EventDetailsBloc>().add(LoadEventDetails()),
+              ),
               if (finished) const SizedBox(height: RideSpacing.gap),
             ],
             if (finished && eventDetails.isParticipating)
@@ -187,26 +165,11 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                     : null,
               ),
             ],
-            if (!finished) ...[
+            if (!finished && !eventDetails.canJoin) ...[
               const SizedBox(height: RideSpacing.section),
               _sectionLabel(context, 'PARTICIPANTS'),
               const SizedBox(height: RideSpacing.gap),
-              if (event.status == EventStatusState.scheduled ||
-                  event.status == EventStatusState.now ||
-                  event.status == EventStatusState.pending &&
-                      eventDetails.isOrganizer)
-                RideRegistration(
-                  key: ValueKey((
-                    event.id,
-                    eventDetails.isParticipating,
-                    eventDetails.previewParticipantsCount,
-                    event.status,
-                  )),
-                  event: event.id,
-                  roster: (managed) => _participants(context, managed: managed),
-                )
-              else
-                _participants(context),
+              registration,
             ],
             if (!finished) ...about,
 

@@ -1,10 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/event/home/departure.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_card.dart';
 import 'package:hollybike/event/home/home_plan.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
@@ -18,7 +25,23 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'poll_fixture.dart';
 import 'visual_helpers.dart';
+
+class _Account extends Fake implements AuthBloc {
+  _Account(PollAccount account)
+    : state = AuthConnected(authSession: account.user!);
+  @override
+  AuthState state;
+  final updates = StreamController<AuthState>.broadcast();
+  @override
+  Stream<AuthState> get stream => updates.stream;
+
+  void disconnect() {
+    state = const AuthDisconnected();
+    updates.add(state);
+  }
+}
 
 MinimalEvent _trip(
   DateTime date, {
@@ -226,6 +249,110 @@ void main() {
 
   group('Accueil de la sortie', () {
     loadVisualFonts();
+    testWidgets(
+      'Préparatifs · la demande en cours fournit le rendez-vous et les options de guidage',
+      (t) async {
+        final trip = _trip(
+          DateTime.now()
+              .add(const Duration(days: 1))
+              .copyWith(hour: 14, minute: 5),
+        );
+        final account = PollAccount();
+        final auth = _Account(account);
+        addTearDown(auth.updates.close);
+        final client = DioClient(authPersistence: account);
+        addTearDown(client.dio.close);
+        final key = GlobalKey();
+        final pending = Completer<EventDetails>();
+        DepartureTarget? target;
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(360, 800);
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          RepositoryProvider.value(
+            value: client,
+            child: BlocProvider<AuthBloc>.value(
+              value: auth,
+              child: RepaintBoundary(
+                key: key,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  theme: HollyTheme.dark,
+                  home: Scaffold(
+                    body: Builder(
+                      builder: (context) => TextButton(
+                        onPressed: () async {
+                          target = await showDeparture(
+                            context,
+                            trip,
+                            pending.future,
+                            forecast: const DepartureWeather(9, 3),
+                          );
+                        },
+                        child: const Text('Préparer mon départ'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.tap(find.text('Préparer mon départ'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+        expect(find.byType(LinearProgressIndicator), findsOneWidget);
+        final details = _details(trip);
+        pending.complete(
+          details.copyWith(
+            journeySteps: [
+              EventJourneyStep(
+                id: 12,
+                journeyId: 42,
+                name: 'Lac',
+                position: 1,
+                isCurrent: true,
+                journey: details.currentJourney!,
+              ),
+            ],
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(find.text('Chambéry'), findsOneWidget);
+        expect(find.textContaining('14:05'), findsOneWidget);
+        expect(find.text('Points à vérifier'), findsOneWidget);
+        expect(find.text('Tester l’intercom'), findsNothing);
+        await capture(t, key, 'home-departure');
+        await t.tap(find.text('Rejoindre le départ'));
+        await t.pumpAndSettle();
+        for (final label in [
+          'Guidage HollyBike',
+          'Google Maps',
+          'Waze',
+          'Copier les coordonnées',
+        ]) {
+          expect(find.text(label), findsOneWidget);
+        }
+        await capture(t, key, 'home-directions');
+        await t.tap(find.byTooltip('Fermer').last);
+        await t.pumpAndSettle();
+        expect(target, isNull);
+        await t.tap(find.text('Voir l’itinéraire'));
+        await t.pumpAndSettle();
+        expect(target, (map: true, step: 12));
+
+        // Switching accounts also closes any nested direction picker.
+        await t.tap(find.text('Préparer mon départ'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Rejoindre le départ'));
+        await t.pumpAndSettle();
+        auth.disconnect();
+        await t.pumpAndSettle();
+        expect(find.text('Guidage HollyBike'), findsNothing);
+        expect(find.text('Avant le départ'), findsNothing);
+        expect(target, isNull);
+      },
+    );
     for (final reduced in [false, true]) {
       testWidgets(
         'Chargement du départ en deux temps · animations réduites $reduced',
@@ -266,7 +393,11 @@ void main() {
           );
           await render(0);
           final title = tester.getTopLeft(find.text(trip.name));
-          expect(find.text('Voir la sortie'), findsOneWidget);
+          // The same preparation target is available during the first load.
+          expect(
+            find.text('Préparer mon départ').hitTestable(),
+            findsOneWidget,
+          );
           double weatherOpacity() => tester
               .widget<FadeTransition>(
                 find.descendant(
@@ -280,11 +411,13 @@ void main() {
             if (frame == 9) await render(1);
             if (frame == 21) await render(2);
             if (frame == 10) {
+              // The old full-width control and the newly split row must
+              // never receive a tap while they overlap in the crossfade.
               expect(
-                find.text('Voir la sortie'),
-                reduced ? findsNothing : findsOneWidget,
+                find.text('Préparer mon départ').hitTestable(),
+                reduced ? findsOneWidget : findsNothing,
               );
-              expect(find.text('Voir la sortie').hitTestable(), findsNothing);
+              expect(find.text('Voir la sortie'), findsNothing);
             }
             if (frame == 18) {
               expect(find.text('Voir la sortie'), findsNothing);
@@ -326,14 +459,14 @@ void main() {
         DateTime(2026, 10, 7, 17, 30),
         DateTime(2026, 10, 10, 9),
         const DepartureWeather(13, 61),
-        [HomeAction.map, HomeAction.weather],
+        [HomeAction.prepare, HomeAction.weather],
       ),
       (
         HomePhase.today,
         DateTime(2026, 5, 2, 7, 45),
         DateTime(2026, 5, 2, 9),
         const DepartureWeather(18, 1),
-        [HomeAction.directions, HomeAction.map],
+        [HomeAction.directions, HomeAction.prepare],
       ),
       (
         HomePhase.ride,

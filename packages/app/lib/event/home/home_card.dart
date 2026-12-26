@@ -10,12 +10,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../types/event_details.dart';
 import '../types/event_summary.dart';
+import '../widgets/event_preview_card/registration_badge.dart';
 import 'departure_weather.dart';
 import 'home_landscape.dart';
 import 'home_plan.dart';
 
 enum HomeAction {
   details,
+  prepare,
   map,
   weather,
   directions,
@@ -94,7 +96,7 @@ class HomeCard extends StatelessWidget {
       HomePhase.explore => 'À vous de choisir',
       HomePhase.prepare || HomePhase.today => plan.countdown(now),
       HomePhase.ride => 'En cours',
-      HomePhase.memories => 'Retour de balade',
+      HomePhase.memories => 'Retour de sortie',
     };
     final date = event?.startDate.toLocal();
     final calendar = date == null
@@ -129,6 +131,11 @@ class HomeCard extends StatelessWidget {
       Icons.arrow_forward_rounded,
       'Voir la sortie',
     );
+    const prepare = (
+      HomeAction.prepare,
+      Icons.checklist_rounded,
+      'Préparer mon départ',
+    );
     const map = (HomeAction.map, Icons.map_outlined, 'Itinéraire');
     const weather = (HomeAction.weather, Icons.cloud_outlined, 'Météo');
     final _Shortcut primary = switch (phase) {
@@ -140,7 +147,7 @@ class HomeCard extends StatelessWidget {
       HomePhase.today when start != null => (
         HomeAction.directions,
         Icons.near_me_rounded,
-        'Y aller',
+        'Rejoindre le départ',
       ),
       HomePhase.ride when canRide => (
         HomeAction.ride,
@@ -152,11 +159,7 @@ class HomeCard extends StatelessWidget {
         Icons.play_arrow_rounded,
         'Voir le film',
       ),
-      HomePhase.prepare when hasMap => (
-        HomeAction.map,
-        Icons.map_outlined,
-        'Préparer mon départ',
-      ),
+      HomePhase.prepare || HomePhase.today => prepare,
       _ => view,
     };
     final _Shortcut? secondary = switch (phase) {
@@ -165,7 +168,11 @@ class HomeCard extends StatelessWidget {
         Icons.add_a_photo_outlined,
         'Ajouter',
       ),
-      HomePhase.today when start != null && hasMap => map,
+      HomePhase.today when start != null => (
+        HomeAction.prepare,
+        Icons.checklist_rounded,
+        'Préparatifs',
+      ),
       HomePhase.prepare || HomePhase.today when hasWeather => weather,
       HomePhase.ride when hasMap && canRide => map,
       _ => null,
@@ -253,6 +260,8 @@ class HomeCard extends StatelessWidget {
                                   Icons.calendar_today_outlined,
                                   when,
                                 ),
+                                if (event.registration != null)
+                                  RegistrationBadge(event: event),
                                 if (forecast != null)
                                   ContentReveal(
                                     animateOnMount: true,

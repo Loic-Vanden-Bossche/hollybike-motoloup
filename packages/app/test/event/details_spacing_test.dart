@@ -229,7 +229,7 @@ void main() {
       final key = await _renderDetails(
         tester,
         details,
-        _Events(),
+        EventRepository(eventApi: _LiveApi()),
         mode,
         width,
         scale,
@@ -237,6 +237,14 @@ void main() {
         auth: _Account(account),
         library: library,
       );
+      expect(find.text('Prévoir le plein'), findsNothing);
+      expect(find.text('Télécharger la sortie'), findsOneWidget);
+      final checks = find.text('Points à vérifier');
+      // Keep the tap clear of the pinned tabs on a large text scale.
+      await Scrollable.ensureVisible(tester.element(checks), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(checks.hitTestable());
+      await tester.pumpAndSettle();
       // The forecast also has a RideActions group on trips with a track.
       final group = find.ancestor(
         of: find.text('Prévoir le plein'),
@@ -247,7 +255,8 @@ void main() {
         'Honda CB500F',
         'Prévoir le plein',
         'Voyage de 3 jours',
-        'Télécharger la balade',
+        'Télécharger la sortie',
+        'Tester l’intercom',
       ]) {
         expect(
           find.descendant(of: group, matching: find.text(label)),
@@ -791,18 +800,18 @@ void exerciseDetails(
         expect(action.top - preview.bottom, 12);
       }
       expect(find.byIcon(Icons.explore_rounded).hitTestable(), findsOneWidget);
-      expect(find.text('Signaler cet événement'), findsNothing);
-      final actions = find.byTooltip('Actions de l’événement').hitTestable();
+      expect(find.text('Signaler cette sortie'), findsNothing);
+      final actions = find.byTooltip('Actions de la sortie').hitTestable();
       expect(actions, findsOneWidget);
       await capture(tester, key, 'details-${mode.name}-${width.round()}');
       await tester.tap(actions);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Signaler cet événement').hitTestable(), findsOneWidget);
+      expect(find.text('Signaler cette sortie').hitTestable(), findsOneWidget);
       await tester.tapAt(const Offset(20, 700));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Signaler cet événement'), findsNothing);
+      expect(find.text('Signaler cette sortie'), findsNothing);
 
       if (!joined) return;
       await tester.tap(find.byIcon(Icons.photo_library_rounded));

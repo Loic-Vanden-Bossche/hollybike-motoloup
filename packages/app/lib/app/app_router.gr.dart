@@ -116,6 +116,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
     bool animate = true,
     String uniqueKey = "default",
     _i3.EventLanding landing = _i3.EventLanding.info,
+    int? initialStepId,
     List<_i15.PageRouteInfo>? children,
   }) : super(
          EventDetailsRoute.name,
@@ -125,6 +126,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
            animate: animate,
            uniqueKey: uniqueKey,
            landing: landing,
+           initialStepId: initialStepId,
          ),
          initialChildren: children,
        );
@@ -142,6 +144,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
           animate: args.animate,
           uniqueKey: args.uniqueKey,
           landing: args.landing,
+          initialStepId: args.initialStepId,
         ),
       );
     },
@@ -155,6 +158,7 @@ class EventDetailsRouteArgs {
     this.animate = true,
     this.uniqueKey = "default",
     this.landing = _i3.EventLanding.info,
+    this.initialStepId,
   });
 
   final _i16.Key? key;
@@ -167,9 +171,11 @@ class EventDetailsRouteArgs {
 
   final _i3.EventLanding landing;
 
+  final int? initialStepId;
+
   @override
   String toString() {
-    return 'EventDetailsRouteArgs{key: $key, event: $event, animate: $animate, uniqueKey: $uniqueKey, landing: $landing}';
+    return 'EventDetailsRouteArgs{key: $key, event: $event, animate: $animate, uniqueKey: $uniqueKey, landing: $landing, initialStepId: $initialStepId}';
   }
 
   @override
@@ -180,7 +186,8 @@ class EventDetailsRouteArgs {
         event == other.event &&
         animate == other.animate &&
         uniqueKey == other.uniqueKey &&
-        landing == other.landing;
+        landing == other.landing &&
+        initialStepId == other.initialStepId;
   }
 
   @override
@@ -189,7 +196,8 @@ class EventDetailsRouteArgs {
       event.hashCode ^
       animate.hashCode ^
       uniqueKey.hashCode ^
-      landing.hashCode;
+      landing.hashCode ^
+      initialStepId.hashCode;
 }
 
 /// generated route for

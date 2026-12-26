@@ -1,26 +1,23 @@
 import 'dart:async';
 
 import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/offline/library.dart';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/journey/film/film_screen.dart';
+import 'package:hollybike/journey/navigation/directions.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
-import 'package:hollybike/shared/types/position.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import 'package:hollybike/weather/services/weather_forecast_api.dart';
 import 'package:hollybike/weather/types/weather_trip.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_router.gr.dart';
 import '../bloc/events_bloc/user_events_bloc.dart';
@@ -29,6 +26,7 @@ import '../services/event/event_repository.dart';
 import '../types/event_details.dart';
 import '../types/event_summary.dart';
 import '../types/minimal_event.dart';
+import 'departure.dart';
 import 'departure_weather.dart';
 import 'home_card.dart';
 import 'home_plan.dart';
@@ -204,6 +202,7 @@ class _Spotlight extends StatefulWidget {
 class _SpotlightState extends State<_Spotlight> {
   final _weather = WeatherForecastApi();
   EventDetails? _details;
+  Future<EventDetails>? _request;
   EventSummary? _summary;
   DepartureWeather? _forecast;
   int _version = 0;
@@ -249,7 +248,7 @@ class _SpotlightState extends State<_Spotlight> {
         if (mounted && version == _version) setState(() => _summary = result);
         return;
       }
-      final details = await api.getEventDetails(event.id);
+      final details = await (_request = api.getEventDetails(event.id));
       if (!mounted || version != _version) return;
       if (details.event.id != event.id || !details.isParticipating) {
         setState(() {
@@ -279,7 +278,8 @@ class _SpotlightState extends State<_Spotlight> {
       );
       if (mounted && version == _version) setState(() => _forecast = result);
     } catch (_) {
-      // A failure of this optional enrichment must not replace the list.
+      // A tap after a failed load can try again, even before the next refresh.
+      if (mounted && version == _version && _details == null) _request = null;
     }
   }
 
@@ -293,13 +293,46 @@ class _SpotlightState extends State<_Spotlight> {
       }
       final event = widget.plan.event!;
       switch (action) {
+        case HomeAction.prepare:
+          if (_request == null) unawaited(_load());
+          final request = _request;
+          if (request == null) return;
+          final target = await showDeparture(
+            context,
+            event,
+            request,
+            details: _details,
+            forecast: _forecast,
+          );
+          if (target == null || !mounted) return;
+          await context.router.push(
+            EventDetailsRoute(
+              event: event,
+              animate: false,
+              initialStepId: target.step,
+              landing: target.map ? EventLanding.map : EventLanding.info,
+            ),
+          );
+          if (mounted) unawaited(_load());
         case HomeAction.film:
           RideFilmLink.open(context, event.id);
         case HomeAction.directions:
-          final start = RouteWeather.stages(_details!).first.start;
-          if (start != null) await _directions(context, start);
+          final current = _details;
+          if (current == null) return;
+          final start = RouteWeather.stages(current).firstOrNull?.start;
+          if (start != null) {
+            await RideDestination.start(start).open(
+              context,
+              onArrival: () {
+                context.router.push(
+                  EventDetailsRoute(event: event, animate: false),
+                );
+              },
+            );
+          }
         case HomeAction.weather:
-          await WeatherForecastCard.open(context, _details!);
+          final current = _details;
+          if (current != null) await WeatherForecastCard.open(context, current);
         default:
           final landing = switch (action) {
             HomeAction.ride => EventLanding.ride,
@@ -327,73 +360,4 @@ class _SpotlightState extends State<_Spotlight> {
     supportsMap: RideMap.supported,
     onAction: _open,
   );
-}
-
-enum _DirectionsAction { maps, waze, copy }
-
-Future<void> _directions(BuildContext context, Position start) async {
-  final target = '${start.latitude},${start.longitude}';
-  final place = [start.placeName, start.cityName].nonNulls
-      .map((v) => v.trim())
-      .where((v) => v.isNotEmpty)
-      .toSet()
-      .join(' · ');
-  final selected = await showRideSheet<_DirectionsAction>(
-    context: context,
-    builder: (sheet) => ListView(
-      shrinkWrap: true,
-      padding: EdgeInsets.zero,
-      children: [
-        RideSheetHeader(
-          title: 'Rejoindre le départ',
-          icon: Icons.flag_rounded,
-          subtitle: place.isEmpty ? null : place,
-        ),
-        for (final (action, label, icon) in const [
-          (_DirectionsAction.maps, 'Google Maps', Icons.directions_outlined),
-          (_DirectionsAction.waze, 'Waze', Icons.navigation_outlined),
-        ])
-          RideSheetOption(
-            icon: icon,
-            title: label,
-            trailing: Icon(
-              Icons.open_in_new_rounded,
-              color: Theme.of(sheet).colorScheme.onPrimaryContainer,
-              size: 18,
-            ),
-            onTap: () => Navigator.pop(sheet, action),
-          ),
-        RideSheetOption(
-          icon: Icons.copy_rounded,
-          title: 'Copier les coordonnées',
-          subtitle: target,
-          onTap: () => Navigator.pop(sheet, _DirectionsAction.copy),
-        ),
-      ],
-    ),
-  );
-  if (selected == null || !context.mounted) return;
-  String message;
-  try {
-    if (selected == _DirectionsAction.copy) {
-      await Clipboard.setData(ClipboardData(text: target));
-      message = 'Coordonnées copiées';
-    } else {
-      final uri = selected == _DirectionsAction.waze
-          ? Uri.https('www.waze.com', '/ul', {'ll': target, 'navigate': 'yes'})
-          : Uri.https('www.google.com', '/maps/dir/', {
-              'api': '1',
-              'destination': target,
-              'travelmode': 'driving',
-            });
-      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-      message = 'Impossible d’ouvrir l’itinéraire.';
-    }
-  } catch (_) {
-    message = 'Action indisponible sur cet appareil.';
-  }
-  if (context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
 }
