@@ -7,6 +7,7 @@ tasks:
     # The web app shares the default avatar, maps and roadbook editor with Flutter.
     inputs:
       - "**/*"
+      - "public/.well-known/assetlinks.json"
       - "/packages/app/assets/images/placeholder_profile_picture.jpg"
       - "/packages/app/assets/ride_map/**/*"
       - "/packages/app/fonts/Inter-Variable.ttf"
@@ -14,7 +15,12 @@ tasks:
       - "lint"
 
   test:
-    command: "bun run lint"
+    command: "bun test androidAppLinks.test.ts"
+    inputs:
+      - "androidAppLinks.test.ts"
+      - "public/.well-known/assetlinks.json"
+    deps:
+      - "lint"
 
   package:
     script: |
