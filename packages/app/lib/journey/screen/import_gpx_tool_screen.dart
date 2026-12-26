@@ -56,14 +56,13 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
         // Non-async callback; wrap awaits if you have any.
         () async {
           if (didPop) {
-            // Route actually popped → do cleanup
             _popped = true;
-            _forceClose(); // make sure this doesn't pop again
             return;
           }
 
           // Navigator did NOT pop (because canPop was false) → drive WebView back
           final canGoBack = await _controller?.canGoBack() ?? false;
+          if (!mounted || _popped) return;
           if (canGoBack) {
             _controller?.goBack();
             // refresh flags after navigation
@@ -137,7 +136,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                       (args.isNotEmpty ? args.first : '') as String? ?? '';
                   _log('Received gpxText, length=${text.length}');
                   if (!text.contains('<gpx')) return;
-                  _onGpxDownloaded(context, writeTempFile(utf8.encode(text)));
+                  _onGpxDownloaded(utf8.encode(text));
                 },
               );
               controller.addJavaScriptHandler(
@@ -150,7 +149,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                   final bytes = base64Decode(b64);
                   final maybeText = utf8.decode(bytes, allowMalformed: true);
                   if (!maybeText.contains('<gpx')) return;
-                  _onGpxDownloaded(context, writeTempFile(bytes));
+                  _onGpxDownloaded(bytes);
                 },
               );
             },
@@ -228,7 +227,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                 }
 
                 if (context.mounted) {
-                  _onGpxDownloaded(context, writeTempFile(response.bodyBytes));
+                  _onGpxDownloaded(response.bodyBytes);
                 }
                 return Future.value(null);
               }
@@ -254,7 +253,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
                 final decoded = Uri.decodeFull(cleanUrl);
                 _log('data: length=${decoded.length}');
                 if (!decoded.contains('<gpx')) return null;
-                _onGpxDownloaded(context, writeTempFile(utf8.encode(decoded)));
+                _onGpxDownloaded(utf8.encode(decoded));
                 return null;
               }
 
@@ -292,7 +291,7 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
               if (!response.body.contains('<gpx')) return null;
 
               if (context.mounted) {
-                _onGpxDownloaded(context, writeTempFile(response.bodyBytes));
+                _onGpxDownloaded(response.bodyBytes);
               }
               return null;
             },
@@ -440,13 +439,14 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
   }
 
   void _forceClose() {
-    widget.onClose();
+    if (mounted && !_popped) widget.onClose();
   }
 
-  void _onGpxDownloaded(BuildContext context, File file) async {
+  void _onGpxDownloaded(List<int> bytes) {
+    if (!mounted || _popped) return;
     if (!handleGpxDownloadOnce(
       guard: _gpxDownloadGuard,
-      file: file,
+      writeFile: () => writeTempFile(bytes),
       onClose: _forceClose,
       onGpxDownloaded: widget.onGpxDownloaded,
     )) {
@@ -460,14 +460,15 @@ class _ImportGpxToolScreenState extends State<ImportGpxToolScreen> {
 
 bool handleGpxDownloadOnce({
   required OneShotGuard guard,
-  required File file,
+  required File Function() writeFile,
   required void Function() onClose,
   required void Function(File file) onGpxDownloaded,
 }) {
-  if (!guard.consume()) {
-    return false;
-  }
-
+  // Check before the synchronous write so duplicates cannot overwrite the
+  // preview. A failed write must still allow a new download.
+  if (guard.isConsumed) return false;
+  final file = writeFile();
+  guard.consume();
   onClose();
   onGpxDownloaded(file);
   return true;

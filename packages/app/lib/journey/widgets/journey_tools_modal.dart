@@ -186,11 +186,14 @@ class JourneyToolsModal extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
                 onTap: () {
-                  context.router.push(
+                  final navigator = Navigator.of(context);
+                  final router = context.router;
+                  navigator.pop();
+                  router.push(
                     ImportGpxToolRoute(
                       url: tool.url,
                       onGpxDownloaded: onGpxDownloaded,
-                      onClose: () => Navigator.of(context).pop(),
+                      onClose: () => navigator.pop(),
                     ),
                   );
                 },
