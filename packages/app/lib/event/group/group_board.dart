@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/details/event_details_scroll_wrapper.dart';
+import '../widgets/event_workspace.dart';
 import 'crew_tracker.dart' show currentSignal;
 import 'ride_group.dart';
 
@@ -390,11 +391,10 @@ class _GroupBoardState extends State<GroupBoard> {
         };
 
   Widget _list(List<Widget> children) {
-    const padding = EdgeInsets.fromLTRB(16, 0, 16, 24);
     if (widget.roster == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: padding,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: children,
       );
     }
@@ -402,7 +402,7 @@ class _GroupBoardState extends State<GroupBoard> {
       scrollViewKey: 'event_group',
       sliverChild: true,
       child: SliverPadding(
-        padding: padding,
+        padding: EventDetailsTabScrollWrapper.contentPadding(context),
         sliver: SliverList.list(children: children),
       ),
     );
@@ -566,38 +566,17 @@ class _GroupBoardState extends State<GroupBoard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            spacing: 8,
-            children: [
-              Container(
-                width: 3,
-                height: 15,
-                decoration: BoxDecoration(
-                  color: c.secondary,
-                  borderRadius: BorderRadius.circular(3),
-                ),
+          EventSectionTitle(
+            ridePaces[key]!,
+            trailing: Text(
+              _filter == null
+                  ? '${members.length}'
+                  : '${list.length} / ${members.length}',
+              style: TextStyle(
+                color: c.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
               ),
-              Expanded(
-                child: Text(
-                  ridePaces[key]!.toUpperCase(),
-                  style: TextStyle(
-                    color: c.secondary,
-                    fontSize: 12,
-                    letterSpacing: 1,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                _filter == null
-                    ? '${members.length}'
-                    : '${list.length} / ${members.length}',
-                style: TextStyle(
-                  color: c.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+            ),
           ),
           if (group.me.organizer && !group.live) ...[
             const SizedBox(height: 7),
@@ -613,13 +592,8 @@ class _GroupBoardState extends State<GroupBoard> {
             ),
           ],
           const SizedBox(height: 10),
-          Material(
-            color: c.primaryContainer,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: c.onPrimary.withValues(alpha: .10)),
-            ),
-            clipBehavior: Clip.antiAlias,
+          EventPanel(
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
                 for (final m in list) ...[
@@ -675,7 +649,6 @@ class _GroupBoardState extends State<GroupBoard> {
             : Colors.transparent,
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 13),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 11,
           children: [
             Container(
@@ -694,39 +667,14 @@ class _GroupBoardState extends State<GroupBoard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 5,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          m.name + (own ? ' · Moi' : ''),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      if (!group.draft)
-                        Icon(
-                          m.checkedIn
-                              ? Icons.check_circle_rounded
-                              : m.late
-                              ? Icons.access_time_rounded
-                              : Icons.pending_outlined,
-                          semanticLabel: m.checkedIn
-                              ? 'Présence confirmée'
-                              : m.late
-                              ? 'En retard'
-                              : 'À confirmer',
-                          color: m.checkedIn
-                              ? c.secondary
-                              : m.late
-                              ? c.tertiary
-                              : c.onPrimaryContainer,
-                          size: 17,
-                        ),
-                    ],
+                  Text(
+                    m.name + (own ? ' · Moi' : ''),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
                   ),
                   Text(
                     [
@@ -799,14 +747,30 @@ class _GroupBoardState extends State<GroupBoard> {
                 ],
               ),
             ),
+            if (!group.draft)
+              Icon(
+                m.checkedIn
+                    ? Icons.check_circle_rounded
+                    : m.late
+                    ? Icons.access_time_rounded
+                    : Icons.pending_outlined,
+                semanticLabel: m.checkedIn
+                    ? 'Présence confirmée'
+                    : m.late
+                    ? 'En retard'
+                    : 'À confirmer',
+                color: m.checkedIn
+                    ? c.secondary
+                    : m.late
+                    ? c.tertiary
+                    : c.onPrimaryContainer,
+                size: 17,
+              ),
             if (organizer)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: c.onPrimaryContainer,
-                ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: c.onPrimaryContainer,
               ),
           ],
         ),

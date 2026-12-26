@@ -455,7 +455,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     return EventDetailsTabScrollWrapper(
       scrollViewKey: 'event_group',
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: EventDetailsTabScrollWrapper.contentPadding(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,

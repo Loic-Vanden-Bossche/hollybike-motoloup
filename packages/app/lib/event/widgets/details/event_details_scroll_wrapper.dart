@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EventDetailsTabScrollWrapper extends StatelessWidget {
@@ -15,6 +16,18 @@ class EventDetailsTabScrollWrapper extends StatelessWidget {
     required this.scrollViewKey,
     this.sliverChild = false,
   });
+
+  // The event HUD lets content scroll under Android's navigation bar.
+  // Reserve the inset only at the end of each embedded list.
+  static EdgeInsets contentPadding(
+    BuildContext context, {
+    double bottom = RideSpacing.section,
+  }) => EdgeInsets.fromLTRB(
+    RideSpacing.inset,
+    0,
+    RideSpacing.inset,
+    bottom + MediaQuery.viewPaddingOf(context).bottom,
+  );
 
   @override
   Widget build(BuildContext context) {

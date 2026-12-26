@@ -151,12 +151,7 @@ class EventGroupTab extends StatelessWidget {
         scrollViewKey:
             'group_${event.id}_${event.status.name}_${caller?.userId}',
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            RideSpacing.inset,
-            0,
-            RideSpacing.inset,
-            RideSpacing.section + MediaQuery.viewPaddingOf(context).bottom,
-          ),
+          padding: EventDetailsTabScrollWrapper.contentPadding(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: RideSpacing.gap,

@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -106,7 +107,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
     final about = [
       if (event.description?.trim().isNotEmpty ?? false) ...[
         const SizedBox(height: RideSpacing.section),
-        _sectionLabel(context, 'À PROPOS'),
+        const EventSectionTitle('À PROPOS'),
         const SizedBox(height: RideSpacing.gap),
         EventDetailsDescription(description: event.description),
       ],
@@ -119,11 +120,9 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
     return EventDetailsTabScrollWrapper(
       scrollViewKey: 'event_details_infos_${event.id}',
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          RideSpacing.inset,
-          0,
-          RideSpacing.inset,
-          bottom + MediaQuery.viewPaddingOf(context).bottom,
+        padding: EventDetailsTabScrollWrapper.contentPadding(
+          context,
+          bottom: bottom,
         ),
         child: Column(
           key: _content,
@@ -137,7 +136,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
             if (eventDetails.isParticipating) ...[
               if (scheduled) ...[
                 const SizedBox(height: RideSpacing.section),
-                _sectionLabel(context, 'AVANT LE DÉPART'),
+                const EventSectionTitle('AVANT LE DÉPART'),
               ],
               const SizedBox(height: RideSpacing.gap),
               DeparturePanel(
@@ -168,7 +167,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
             ],
             if (!finished && !eventDetails.canJoin) ...[
               const SizedBox(height: RideSpacing.section),
-              _sectionLabel(context, 'PARTICIPANTS'),
+              const EventSectionTitle('PARTICIPANTS'),
               const SizedBox(height: RideSpacing.gap),
               registration,
             ],
@@ -202,7 +201,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                 event.status != EventStatusState.canceled &&
                 WeatherForecastCard.canShow(eventDetails)) ...[
               const SizedBox(height: RideSpacing.section),
-              _sectionLabel(context, 'CONDITIONS DE ROUTE'),
+              const EventSectionTitle('CONDITIONS DE ROUTE'),
               const SizedBox(height: RideSpacing.gap),
               WeatherForecastCard(eventDetails: eventDetails),
             ],
@@ -211,7 +210,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
             if (!hasSummary &&
                 (hasExpenses || eventDetails.isParticipating)) ...[
               const SizedBox(height: RideSpacing.section),
-              _sectionLabel(context, 'DÉPENSES'),
+              const EventSectionTitle('DÉPENSES'),
               const SizedBox(height: RideSpacing.gap),
               if (hasExpenses)
                 ExpensesPreviewCard(eventDetails: eventDetails)
@@ -281,38 +280,6 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           ],
         );
       },
-    );
-  }
-
-  Widget _sectionLabel(BuildContext context, String label) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Semantics(
-      header: true,
-      child: Row(
-        children: [
-          Container(
-            width: 3,
-            height: 14,
-            decoration: BoxDecoration(
-              color: scheme.secondary,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: scheme.secondary,
-                fontSize: 11,
-                fontVariations: const [FontVariation.weight(700)],
-                letterSpacing: 1.5,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 

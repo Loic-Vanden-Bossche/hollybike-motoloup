@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/group/group_board.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
@@ -9,6 +10,80 @@ import 'ride_group_test.dart' show display, fixture;
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
+
+  testWidgets('roster centers attendance and clears Android navigation', (
+    tester,
+  ) async {
+    const height = 800.0;
+    const nav = 48.0;
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, height)
+      ..viewPadding = const FakeViewPadding(bottom: nav)
+      ..padding = const FakeViewPadding(bottom: nav);
+    addTearDown(tester.view.reset);
+    final group = fixture(phase: 'Scheduled');
+    final key = GlobalKey();
+    int? selected;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: HollyTheme.dark,
+          home: Scaffold(
+            body: NestedScrollView(
+              headerSliverBuilder: (context, _) => [
+                SliverOverlapAbsorber(
+                  handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                    context,
+                  ),
+                  sliver: const SliverToBoxAdapter(child: SizedBox()),
+                ),
+              ],
+              body: GroupBoard(
+                roster: const Text('Inscrits'),
+                group: group,
+                now: group.now,
+                positions: const {},
+                onRefresh: () async {},
+                onAssign: (m) => selected = m.id,
+                onAttendance: (_) {},
+                onSignal: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(GroupBoard), const Offset(0, -1800));
+    await tester.pumpAndSettle();
+    Finder line(String name) =>
+        find.ancestor(of: find.text(name), matching: find.byType(InkWell));
+    for (final (name, status) in [
+      ('Nina', Icons.pending_outlined),
+      ('Jess', Icons.access_time_rounded),
+      ('Gaël', Icons.check_circle_rounded),
+    ]) {
+      final row = line(name);
+      for (final icon in [status, Icons.chevron_right_rounded]) {
+        final marker = find.descendant(of: row, matching: find.byIcon(icon));
+        expect(
+          tester.getCenter(marker).dy,
+          closeTo(tester.getCenter(row).dy, .1),
+        );
+      }
+    }
+    final last = line('Gaël');
+    expect(
+      tester.getBottomLeft(last).dy,
+      closeTo(height - nav - RideSpacing.section, 1),
+    );
+    await capture(tester, key, 'groupe-inscrits');
+    await tester.tap(last);
+    expect(selected, 8);
+  });
 
   testWidgets('my pace narrows the status counts without changing attendance', (
     tester,
