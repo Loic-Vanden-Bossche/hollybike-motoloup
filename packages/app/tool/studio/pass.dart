@@ -197,7 +197,7 @@ class Pass extends ReadOnly
 
   // Companion traces differ in time, not by moving them off the road.
   String recording(int rider) {
-    final delay = [0, -49, 66, -98, 142, 201][rider];
+    final delay = [0, -42, 34, -79, 68, 96][rider];
     return jsonEncode({
       'type': 'Feature',
       'geometry': {
@@ -244,8 +244,11 @@ class Pass extends ReadOnly
     eventId: 1,
     isBetterThan: null,
   );
-  MinimalUser user(int i) =>
-      MinimalUser.empty().copyWith(id: i + 1, username: riders[i]);
+  MinimalUser user(int i) => MinimalUser.empty().copyWith(
+    id: i + 1,
+    username: riders[i],
+    profilePicture: '$local/avatar/$i',
+  );
   @override
   Future<PaginatedList<EventParticipation>> getParticipations(
     int eventId,
@@ -267,7 +270,7 @@ class Pass extends ReadOnly
     ],
   );
   late final album = [
-    for (final (i, m) in [45100.0, 28750.0, 49300.0].indexed)
+    for (final (i, m) in [45100.0, 28750.0, 49700.0].indexed)
       GeolocatedEventImage(
         id: i + 1,
         key: covers[i],
@@ -434,7 +437,15 @@ class Pass extends ReadOnly
 
 class Crew extends ReadOnly implements UserPositionsBloc {
   final Pass pass;
-  Crew(this.pass);
+  final List<List<int>> portraits;
+  Crew(this.pass, this.portraits);
+  // Positions span adjacent branches of two hairpins. The rider watching the
+  // group stays parked, as Ride mode switches back to guidance when moving.
+  static const starts = [40272, 40632, 41795, 41037, 41565, 40803];
+  static const speeds = [0.0, 7.5, 8.2, 8.1, 10.2, 8.4];
+  static double metres(int rider, double seconds) =>
+      starts[rider] + speeds[rider] * seconds;
+
   final updates = StreamController<UserPositionsState>.broadcast();
   @override
   Stream<UserPositionsState> get stream => updates.stream;
@@ -448,19 +459,23 @@ class Crew extends ReadOnly implements UserPositionsBloc {
         user: pass.user(position.userId - 1),
       );
   @override
-  UserPictureLoadEvent? getUserPicture(UserLoadSuccessEvent user) => null;
-  void publish(double m) {
+  UserPictureLoadSuccessEvent getUserPicture(UserLoadSuccessEvent user) =>
+      UserPictureLoadSuccessEvent(
+        picturePath: user.user.profilePicture!,
+        image: portraits[user.id - 1],
+      );
+  void publish(double seconds) {
     state = UserPositionsState(
       status: UserPositionsStatus.success,
       userPositions: [
-        for (final (i, delta) in [0, 420, 680, -420, -180, -640].indexed)
+        for (int i = 0; i < riders.length; i++)
           WebsocketReceivePosition(
             type: 'position',
-            latitude: pass.route.point(m + delta).y,
-            longitude: pass.route.point(m + delta).x,
-            altitude: pass.altitude(m + delta),
+            latitude: pass.route.point(metres(i, seconds)).y,
+            longitude: pass.route.point(metres(i, seconds)).x,
+            altitude: pass.altitude(metres(i, seconds)),
             time: DateTime.now(),
-            speed: [10.0, 9.3, 8.2, 11.8, 7.8, 10.6][i],
+            speed: speeds[i],
             userId: i + 1,
           ),
       ],

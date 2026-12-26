@@ -1,4 +1,4 @@
-import { web } from './webview'
+import { web, watch, quality } from './webview'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, renameSync } from 'node:fs'
@@ -63,6 +63,7 @@ export const scenarios = [
       'web-street',
       'detail-rues',
       'web-panorama',
+      'web-warm',
     ],
     'Agenda',
     'UserJourneyMapScreen',
@@ -113,18 +114,27 @@ export const scenarios = [
   ),
   scene(
     'groupe',
-    ['home', 'night', 'live', 'web-map:live', 'park'],
+    ['home', 'night', 'live', 'web-map:live', 'park', 'web-crew', 'web-check:group'],
     'Agenda',
     'RideMap',
-    ['web-crew'],
+    ['convoy'],
     'Agenda',
   ),
   scene(
     'souvenirs',
-    ['home', 'night', 'replay', 'web-map:index', 'web-seek:6927', 'web-street', 'web-panorama:photo'],
+    [
+      'home',
+      'night',
+      'replay',
+      'web-map:index',
+      'web-seek:6927',
+      'web-street',
+      'web-panorama:photo',
+      'web-warm',
+    ],
     'Agenda',
     'UserJourneyMapScreen',
-    ['web-moment', 'web-next'],
+    ['web-play'],
     'Agenda',
   ),
   scene(
@@ -137,10 +147,10 @@ export const scenarios = [
   ),
 ]
 const details: Record<string, string[]> = {
-  immersion: ['web-check:relief', 'web-group', 'detail-motards'],
+  immersion: ['web-check:relief', 'web-group', 'detail-motards', 'web-closeGroup'],
   roadbook: ['detail-survol'],
   meteo: ['detail-creneaux'],
-  souvenirs: ['detail-album'],
+  souvenirs: ['web-seek:7635', 'web-postcard:49.7', 'web-moment', 'web-albumReady', 'detail-album'],
   bilan: ['detail-comparaison', 'tap-Bilan moto', 'scroll', 'detail-temps'],
 }
 export const sourcesFile = source + '/captures.json'
@@ -180,7 +190,13 @@ function install() {
   else run('flutter', args, app, 600000)
   adb('install', '-r', '-t', app + '/build/app/outputs/flutter-apk/app-debug.apk')
   shell('run-as', pkg, 'mkdir', '-p', 'files/studio')
-  for (const name of ['galibier.json', 'grave.jpg', 'galibier.jpg', 'alpages.jpg']) {
+  for (const name of [
+    'galibier.json',
+    'grave.jpg',
+    'galibier.jpg',
+    'alpages.jpg',
+    ...Array.from({ length: 6 }, (_, i) => 'rider' + i + '.jpg'),
+  ]) {
     const tmp = '/data/local/tmp/hb-' + name
     adb('push', app + '/tool/studio/data/' + name, tmp)
     shell('run-as', pkg, 'cp', tmp, 'files/studio/' + name)
@@ -226,28 +242,85 @@ function grab(file: string) {
   shell('screencap', '-p', '/sdcard/studio.png')
   adb('pull', '/sdcard/studio.png', file)
 }
+// Start the long takes after the camera, tiles, portraits and souvenirs
+// have settled. The exported films only use moving portions of these takes.
+const runIn: Record<string, string[]> = {
+  immersion: ['web-seek:5920', 'web-loaded', 'web-play'],
+  roadbook: ['web-fly', 'web-loaded'],
+  guidage: [
+    'home',
+    'night',
+    'bends',
+    'park',
+    'tap-Météo +',
+    'tap-Météo sur le trajet',
+    'tap-Retour au guidage',
+    'fix',
+    'web-map:guide',
+    'web-loaded',
+    'drive',
+  ],
+  groupe: ['park', 'web-loaded', 'convoy'],
+  souvenirs: [
+    'web-seek:7635',
+    'web-postcard:49.7',
+    'web-seek:6927',
+    'web-postcard:45.1',
+    'web-seek:6490',
+    'web-loaded',
+    'web-play',
+  ],
+}
+const lengths: Record<string, number> = {
+  immersion: 7,
+  agenda: 3,
+  roadbook: 8,
+  meteo: 5,
+  guidage: 24,
+  groupe: 8,
+  souvenirs: 13,
+  bilan: 4,
+  profil: 7,
+}
+
 async function record(s: Scenario, file: string) {
   const path = '/sdcard/studio.mp4'
-  if (s.id === 'immersion') {
-    await act('web-seek:6060')
-    await delay(820)
+  const actions = [] as { action: string; ms: number }[]
+  let begin = performance.now()
+  const cues = runIn[s.id] ?? []
+  for (const action of cues) {
+    actions.push({ action, ms: Math.round(performance.now()) })
+    await act(action)
   }
+  begin = performance.now()
+  for (const entry of actions) entry.ms -= Math.round(begin)
+  const seconds = lengths[s.id]
+  let active = true
   const job = promisify(execFile)(
     'adb',
-    ['-s', serial, 'shell', 'screenrecord', '--bit-rate', '24000000', '--time-limit', '6', path],
-    { windowsHide: true, timeout: 16000 },
-  )
-  const begin = performance.now()
-  await delay(s.id === 'bilan' ? 1150 : 700)
-  const actions = []
-  for (const action of s.play) {
-    actions.push({ action, ms: Math.round(performance.now() - begin) })
-    await act(action)
-    if (s.play.length > 1) await delay(s.id === 'meteo' ? 150 : 810)
+    ['-s', serial, 'shell', 'screenrecord', '--bit-rate', '32000000', '--time-limit', String(seconds), path],
+    { windowsHide: true, timeout: (seconds + 12) * 1000 },
+  ).finally(() => {
+    active = false
+  })
+  const monitor = watch(s.id, begin, () => active)
+  const interact = async () => {
+    if (cues.length) return
+    await delay(s.id === 'bilan' ? 900 : 610)
+    for (const action of s.play) {
+      actions.push({ action, ms: Math.round(performance.now() - begin) })
+      await act(action)
+      if (s.play.length > 1) await delay(s.id === 'profil' ? 1700 : 270)
+    }
   }
-  await job
+  const [, samples] = await Promise.all([job, monitor, interact()]).catch(async (e) => {
+    await job.catch(() => undefined)
+    throw e
+  })
   await waitFor(s.end)
   adb('pull', path, file)
+  save(cache + '/motion-' + s.id + '.json', samples)
+  quality(s.id, samples)
   const stream = probe(file).streams[0]
   check(
     stream.width === 1080 &&
@@ -257,7 +330,13 @@ async function record(s: Scenario, file: string) {
       +stream.duration > 1,
     'Clip insuffisant ' + file,
   )
-  return { actions, frames: +stream.nb_frames, duration: +stream.duration, rate: stream.avg_frame_rate }
+  return {
+    actions,
+    samples,
+    frames: +stream.nb_frames,
+    duration: +stream.duration,
+    rate: stream.avg_frame_rate,
+  }
 }
 export function trusted(video: boolean) {
   const m = read(sourcesFile)
@@ -273,6 +352,15 @@ export function trusted(video: boolean) {
         media?.theme === theme && media.file === source + '/' + name && media.sha256 === sha(media.file),
         'Capture invalide : ' + name,
       )
+    }
+  }
+  if (video) {
+    for (const id of ['profil', ...scenarios.map((s) => s.id)]) {
+      const name = (id === 'profil' ? 'details/' : '') + id + '.mp4'
+      const media = m.files[name]
+      check(media?.sha256 === sha(source + '/' + name), 'Prise invalide ' + name)
+      check(Array.isArray(media.samples), 'Mesures absentes ' + name)
+      quality(id, media.samples)
     }
   }
   return m
@@ -299,7 +387,7 @@ export async function capture(mode: string) {
     sourceHash: fingerprint,
     revision: revision(),
     device: avd,
-    fixture: 'galibier-6',
+    fixture: 'galibier-convoy',
     width: 1080,
     height: 2160,
     density: 440,
@@ -315,6 +403,7 @@ export async function capture(mode: string) {
     for (const s of [scenarios[1], ...scenarios.filter((p) => p.id !== 'agenda')]) {
       if (
         together &&
+        (s.id !== 'immersion' || existsSync(source + '/details/profil.mp4')) &&
         ['png', 'mp4'].every((ext) => {
           const item = files[s.id + '.' + ext]
           return item && existsSync(item.file) && item.sha256 === sha(item.file)
@@ -322,14 +411,40 @@ export async function capture(mode: string) {
       )
         continue
       console.log('Android', s.id)
-      for (const action of s.setup) await act(action)
+      for (const action of s.setup) {
+        if (action === 'web-street' && s.id === 'immersion' && video) {
+          const profile = scene(
+            'profil',
+            ['day'],
+            'Agenda',
+            'UserJourneyMapScreen',
+            ['web-play', 'web-metric:1', 'web-metric:2'],
+            'Agenda',
+          )
+          await act('web-seek:4140')
+          const path = cache + '/profil.mp4'
+          const stats = await record(profile, path)
+          dir(source + '/details')
+          const file = source + '/details/profil.mp4'
+          renameSync(path, file)
+          files['details/profil.mp4'] = {
+            ...fileInfo(file),
+            ...stats,
+            theme: profile.theme,
+            scenario: profile.id,
+          }
+          await act('web-seek:6470')
+          await act('web-metric:0')
+        }
+        await act(action)
+      }
       await waitFor(s.visible, s.widget)
       await delay(1150)
       check(
         shell('dumpsys', 'window', 'windows').includes(pkg + '/.MainActivity'),
         'Fenêtre Android inattendue',
       )
-      const afterMotion = ['agenda', 'groupe'].includes(s.id)
+      const afterMotion = s.id === 'agenda'
       for (const ext of together
         ? afterMotion
           ? ['mp4', 'png']

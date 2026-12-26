@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:hollybike/journey/navigation/guide_session.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/journey/utils/replay_memories.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
@@ -44,6 +45,11 @@ void main() {
       final photos = photoStops((track, pass.album));
       expect(photos.length, 3);
       expect(photos[1], closeTo(.693, .002));
+      expect(
+        photos[3]! - photos[1]!,
+        greaterThan(.065),
+        reason: 'Les vignettes seraient regroupées dans la relecture.',
+      );
       for (final image in pass.album) {
         expect(
           File('tool/studio/data/${image.key}.jpg').lengthSync(),
@@ -59,6 +65,51 @@ void main() {
       }
     },
   );
+  test('Les six portraits correspondent aux positions et aux traces', () async {
+    final bytes = [
+      for (int i = 0; i < riders.length; i++)
+        File('tool/studio/data/rider$i.jpg').readAsBytesSync(),
+    ];
+    expect(bytes.map(base64Encode).toSet().length, 6);
+    final crew = Crew(pass, bytes);
+    addTearDown(crew.updates.close);
+    crew.publish(0);
+    final before = crew.state.userPositions;
+    crew.publish(16);
+    final after = crew.state.userPositions;
+    for (int i = 0; i < 6; i++) {
+      final rider = crew.getPositionUser(after[i]);
+      final picture = crew.getUserPicture(rider);
+      expect(picture.image, bytes[i]);
+      expect(picture.picturePath, pass.user(i).profilePicture);
+      expect(picture.picturePath, endsWith('/avatar/$i'));
+      expect(before[i].latitude == after[i].latitude, i == 0);
+      expect(after[i].speed == 0, i == 0);
+    }
+  });
+  test('La descente enchaîne les virages sans perdre le tracé', () {
+    final session = GuideSession(pass.route);
+    double at = 48292;
+    final turns = <String>[];
+    for (int i = 0; i <= 100; i++) {
+      final time = i * 500;
+      final v = pass.speed[pass.index(at)].clamp(6.1, 14.0);
+      final heading =
+          pass.route.point(at - 5).heading(pass.route.point(at + 5)) % 360;
+      expect(
+        session.accept(
+          GuideFix(pass.route.point(at), time, 3, v, heading),
+          time,
+        ),
+        isTrue,
+      );
+      expect(session.deviated, isFalse);
+      final direction = session.next.direction.name;
+      if (turns.isEmpty || turns.last != direction) turns.add(direction);
+      at += v * .5;
+    }
+    expect(turns.take(4), ['sharpRight', 'left', 'sharpLeft', 'right']);
+  });
   test('La météo suit la progression, les pauses et la montée vers le col', () {
     final data = pass.forecastPlan();
     final stops = data['stops'] as List;

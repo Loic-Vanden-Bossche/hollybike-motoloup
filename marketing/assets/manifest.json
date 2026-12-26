@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "generativeAI": false,
   "audio": false,
   "sources": [
@@ -91,6 +91,102 @@
         "packages/app/tool/studio/data/grave.jpg"
       ],
       "changes": "Redimensionnement JPEG, métadonnées retirées, recadrage et voile coloré sur les fonds."
+    },
+    {
+      "name": "PxHere 1641431",
+      "owner": "Ronin Campos Ronin",
+      "origin": "https://pxhere.com/en/photo/1641431",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": [
+        "packages/app/tool/studio/data/rider0.jpg"
+      ],
+      "changes": "Recadrage carré, redimensionnement 448 px, JPEG sans EXIF, luminosité ajustée.",
+      "crop": {
+        "left": 1742,
+        "top": 10,
+        "width": 2791,
+        "height": 2791
+      }
+    },
+    {
+      "name": "PxHere 1596421",
+      "owner": "poon sandy",
+      "origin": "https://pxhere.com/en/photo/1596421",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": [
+        "packages/app/tool/studio/data/rider1.jpg"
+      ],
+      "changes": "Recadrage carré, redimensionnement 448 px, JPEG sans EXIF.",
+      "crop": {
+        "left": 1531,
+        "top": 318,
+        "width": 757,
+        "height": 757
+      }
+    },
+    {
+      "name": "PxHere 660299",
+      "owner": "CC0-Photographers",
+      "origin": "https://pxhere.com/en/photo/660299",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": [
+        "packages/app/tool/studio/data/rider2.jpg"
+      ],
+      "changes": "Recadrage carré, redimensionnement 448 px, JPEG sans EXIF.",
+      "crop": {
+        "left": 929,
+        "top": 14,
+        "width": 3442,
+        "height": 3442
+      }
+    },
+    {
+      "name": "PxHere 1636444",
+      "owner": "JanPetterWigum1962",
+      "origin": "https://pxhere.com/en/photo/1636444",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": [
+        "packages/app/tool/studio/data/rider3.jpg"
+      ],
+      "changes": "Recadrage carré, redimensionnement 448 px, JPEG sans EXIF, luminosité ajustée.",
+      "crop": {
+        "left": 251,
+        "top": 311,
+        "width": 568,
+        "height": 568
+      }
+    },
+    {
+      "name": "PxHere 762358",
+      "owner": "CC0-Photographers",
+      "origin": "https://pxhere.com/en/photo/762358",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": [
+        "packages/app/tool/studio/data/rider4.jpg"
+      ],
+      "changes": "Recadrage carré, redimensionnement 448 px, JPEG sans EXIF, luminosité ajustée.",
+      "crop": {
+        "left": 88,
+        "top": 260,
+        "width": 880,
+        "height": 880
+      }
+    },
+    {
+      "name": "PxHere 54864",
+      "owner": "CC0-Photographers",
+      "origin": "https://pxhere.com/en/photo/54864",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": [
+        "packages/app/tool/studio/data/rider5.jpg"
+      ],
+      "changes": "Recadrage carré, redimensionnement 448 px, JPEG sans EXIF, luminosité ajustée.",
+      "crop": {
+        "left": 1104,
+        "top": 32,
+        "width": 2208,
+        "height": 2208
+      }
     }
   ],
   "exports": "marketing/output/fr-FR/listing-assets.json",

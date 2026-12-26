@@ -86,7 +86,8 @@ late final Pass reports;
 late final Crew crew;
 final liveKey = GlobalKey<RideMapState>();
 bool liveReady = false;
-double? drivingStart;
+double? positionMetres;
+bool bends = false;
 
 final theme = ValueNotifier(ThemeMode.dark);
 final router = RootStackRouter.build(
@@ -103,14 +104,24 @@ final gps = StreamController<Position>.broadcast();
 int tick = 0;
 Timer? driving;
 DateTime get now => DateTime.now()
-    .copyWith(hour: 10, minute: 36, second: 0, millisecond: 0, microsecond: 0)
+    .copyWith(
+      hour: bends ? 11 : 10,
+      minute: bends ? 4 : 36,
+      second: 0,
+      millisecond: 0,
+      microsecond: 0,
+    )
     .add(Duration(milliseconds: tick * 500));
 void fix({bool parked = false}) {
-  final m =
-      (drivingStart ?? reports.guideStart) + tick * 5 - tick * tick * 0.019;
-  final speed = parked ? 0.0 : 10 - tick * .076;
+  final m = positionMetres ?? reports.guideStart + tick * 5;
+  final speed = parked
+      ? 0.0
+      : bends
+      ? reports.speed[reports.index(m)].clamp(6.1, 14.0)
+      : 10.0;
   final point = reports.route.point(m);
-  final heading = reports.heading(m);
+  final heading =
+      reports.route.point(m - 5).heading(reports.route.point(m + 5)) % 360;
   gps.add(
     Position(
       longitude: point.x,
@@ -126,7 +137,7 @@ void fix({bool parked = false}) {
     ),
   );
   if (liveReady) {
-    crew.publish(m);
+    crew.publish(0);
     unawaited(
       liveKey.currentState?.liveFix({
         'point': point.coordinates,
@@ -185,7 +196,8 @@ Future<void> action(String name) async {
     case 'home':
       driving?.cancel();
       liveReady = false;
-      drivingStart = null;
+      positionMetres = null;
+      bends = false;
       nav.popUntil((r) => r.isFirst);
     case 'ride':
       push(SoloPage(library: library, owner: 1));
@@ -213,9 +225,9 @@ Future<void> action(String name) async {
       );
     case 'live':
       tick = 0;
-      drivingStart = 41360;
+      positionMetres = Crew.starts.first.toDouble();
       final stage = RideStage.current(await reports.details())!;
-      crew.publish(drivingStart!);
+      crew.publish(0);
       push(
         Scaffold(
           body: SafeArea(
@@ -238,7 +250,10 @@ Future<void> action(String name) async {
         ),
       );
     case 'guide':
+    case 'bends':
       tick = 0;
+      bends = name == 'bends';
+      if (bends) positionMetres = 48292;
       push(
         GuidancePage(
           title: title,
@@ -258,12 +273,24 @@ Future<void> action(String name) async {
     case 'fix':
       tick++;
       fix();
+    case 'convoy':
+      driving?.cancel();
+      fix(parked: true);
+      driving = Timer.periodic(const Duration(milliseconds: 200), (timer) {
+        crew.publish(timer.tick * .4);
+        if (timer.tick >= 45) timer.cancel();
+      });
     case 'drive':
       driving?.cancel();
-      driving = Timer.periodic(const Duration(milliseconds: 500), (timer) {
+      // Half-second GPS samples on a compressed simulation clock. Distances
+      // integrate the recording's speed curve, including braking at each apex.
+      driving = Timer.periodic(const Duration(milliseconds: 180), (timer) {
+        final m = positionMetres!;
+        positionMetres =
+            m + .5 * reports.speed[reports.index(m)].clamp(6.1, 14.0);
         tick++;
         fix();
-        if (tick >= 24) timer.cancel();
+        if (tick >= 152) timer.cancel();
       });
     case 'report':
       unawaited(
@@ -305,7 +332,10 @@ Future<void> main() async {
   await InAppWebViewController.setWebContentsDebuggingEnabled(true);
   final files = '${(await getApplicationSupportDirectory()).path}/studio';
   reports = Pass(await File('$files/galibier.json').readAsString());
-  crew = Crew(reports);
+  crew = Crew(reports, [
+    for (int i = 0; i < riders.length; i++)
+      await File('$files/rider$i.jpg').readAsBytes(),
+  ]);
   await initializeDateFormatting('fr_FR');
   Intl.defaultLocale = 'fr_FR';
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -328,6 +358,9 @@ Future<void> main() async {
           await File('$files/${covers[int.parse(path.last)]}.jpg')
               .readAsBytes(),
         );
+      } else if (path.first == 'avatar') {
+        response.headers.contentType = ContentType('image', 'jpeg');
+        response.add(crew.portraits[int.parse(path.last)]);
       } else if (path.first == 'trace') {
         response.headers.contentType = ContentType.json;
         response.write(reports.recording(int.parse(path.last)));
