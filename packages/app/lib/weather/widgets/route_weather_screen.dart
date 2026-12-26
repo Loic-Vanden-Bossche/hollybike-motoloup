@@ -3,76 +3,52 @@ import 'dart:convert';
 
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
+import 'package:hollybike/weather/types/weather_condition.dart';
 import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-class RouteWeatherButton extends StatelessWidget {
-  final EventDetails details;
-
-  const RouteWeatherButton({super.key, required this.details});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.secondary.withValues(alpha: .09),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: colors.secondary.withValues(alpha: .26)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => RouteWeatherScreen(details: details),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            spacing: 12,
-            children: [
-              Icon(Icons.route_outlined, color: colors.secondary),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text(
-                      'Météo sur l’itinéraire',
-                      style: TextStyle(
-                        color: colors.secondary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Carte et prévisions à chaque passage',
-                      style: TextStyle(
-                        color: colors.onPrimaryContainer,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: colors.secondary),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+import '../types/weather_risks.dart';
+import 'weather_scenery.dart';
 
 class RouteWeatherScreen extends StatefulWidget {
   final EventDetails details;
-  const RouteWeatherScreen({super.key, required this.details});
+  final RouteWeather? service;
+  const RouteWeatherScreen({super.key, required this.details, this.service});
 
   @override
   State<RouteWeatherScreen> createState() => _RouteWeatherScreenState();
 }
+
+Map<String, String> _warnings(Map hours) {
+  final times = hours['time'];
+  final result = <String, String>{};
+  if (times is! List) return result;
+  for (final (i, time) in times.indexed) {
+    if (time is! int) continue;
+    final risks = weatherRisks(
+      code: _sample(hours, 'weather_code', i)?.toInt(),
+      temp: _sample(hours, 'temperature_2m', i),
+      gust: _sample(hours, 'wind_gusts_10m', i),
+      rain: _sample(hours, 'precipitation', i),
+    );
+    if (risks.isNotEmpty) result[time.toString()] = risks.join(' · ');
+  }
+  return result;
+}
+
+double? _sample(Map hours, String name, int index) {
+  final values = hours[name];
+  final v = index >= 0 && values is List ? values.elementAtOrNull(index) : null;
+  return v is num && v.isFinite ? v.toDouble() : null;
+}
+
+enum _View { loading, openingMap, map, passages }
 
 class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
   static const _url =
@@ -84,11 +60,15 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
     'https://openmaptiles.org/',
   };
   final _client = http.Client();
+  late final _service = widget.service ?? RouteWeather(_client);
   Map<String, dynamic>? _data;
   String? _error;
   Timer? _timer;
-  bool _ready = false;
+  _View _view = _View.loading;
   int _version = 0;
+  bool _placesRequested = false;
+  bool _mapFailed = false;
+  InAppWebViewController? _web;
 
   @override
   void initState() {
@@ -97,29 +77,45 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
   }
 
   Future<void> _load() async {
-    final version = ++_version;
+    if (_error != null) setState(() => _error = null);
     try {
-      final result = await RouteWeather(_client).load(widget.details);
-      if (!mounted || version != _version) return;
-      setState(() => _data = result);
-      _timer = Timer(
-        const Duration(seconds: 15),
-        () => _fail(version, 'La carte ne répond pas.'),
-      );
-    } on FormatException catch (error) {
-      _fail(version, error.message);
-    } catch (_) {
-      _fail(
-        version,
-        'Impossible de charger la météo du parcours. Vérifiez votre connexion.',
-      );
+      final result = await _service.load(widget.details);
+      if (!mounted) return;
+      // Resolve the same hourly hazards for the native list and all the
+      // departure simulations, without a second weather or traffic request.
+      for (final stop in result['stops'] as List) {
+        final hours = stop['hours'];
+        if (hours is Map) stop['warnings'] = _warnings(hours);
+      }
+      _data = result;
+      if (RideMap.supported) {
+        _tryMap();
+      } else {
+        _passages(_version);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error is FormatException ? error.message : 'Vérifiez votre connexion pour obtenir les prévisions du parcours.';
+      });
     }
   }
 
-  void _fail(int version, String message) {
+  // Retrying the renderer needs neither a new GPX download nor new forecasts.
+  void _tryMap() {
+    final version = ++_version;
+    setState(() => _view = _View.openingMap);
+    _timer = Timer(const Duration(seconds: 15), () => _passages(version));
+  }
+
+  void _passages(int version, {bool requested = false}) {
     if (!mounted || version != _version) return;
     _timer?.cancel();
-    setState(() => _error = message);
+    _version++;
+    _mapFailed = !requested;
+    _web = null;
+    setState(() => _view = _View.passages);
+    unawaited(_places());
   }
 
   Future<void> _open(
@@ -127,7 +123,10 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
     WebUri? url,
     int version,
   ) async {
-    if (!mounted || version != _version || url.toString() != _url || _ready) {
+    if (!mounted ||
+        version != _version ||
+        url.toString() != _url ||
+        _view != _View.openingMap) {
       return;
     }
     final options = {
@@ -141,26 +140,31 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
       if (!mounted || version != _version) return;
       if (ok == true) {
         _timer?.cancel();
-        setState(() => _ready = true);
-        unawaited(_places(web, version));
+        _web = web;
+        setState(() => _view = _View.map);
+        unawaited(_places());
         return;
       }
     } catch (_) {
       // The local page can fail to start on older WebViews.
     }
-    _fail(version, 'Impossible d’ouvrir la météo du parcours.');
+    _passages(version);
   }
 
-  Future<void> _places(InAppWebViewController web, int version) async {
+  Future<void> _places() async {
+    if (_placesRequested) return;
+    _placesRequested = true;
     try {
-      await for (final (i, name) in RouteWeather(_client).places(_data!)) {
-        if (!mounted || _version != version || _error != null) return;
-        await web.evaluateJavascript(
+      await for (final (i, name) in _service.places(_data!)) {
+        if (!mounted) return;
+        _data!['stops'][i]['name'] = name;
+        if (_view == _View.passages) setState(() {});
+        await _web?.evaluateJavascript(
           source: 'setWeatherPlace($i,${jsonEncode(name)})',
         );
       }
     } catch (_) {
-      // The WebView may close while a place name is pending.
+      // Place names are optional, the readings remain tied to their distances.
     }
   }
 
@@ -179,7 +183,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_data != null && _error == null)
+            if (_view == _View.openingMap || _view == _View.map)
               InAppWebView(
                 key: ValueKey(version),
                 initialUrlRequest: URLRequest(url: WebUri(_url)),
@@ -196,10 +200,9 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                 ),
                 onLoadStop: (web, url) => _open(web, url, version),
                 onReceivedError: (_, request, error) {
-                  if (request.isForMainFrame == true) {
-                    _fail(version, 'Carte indisponible.');
-                  }
+                  if (request.isForMainFrame == true) _passages(version);
                 },
+                onRenderProcessGone: (_, _) => _passages(version),
                 shouldOverrideUrlLoading: (_, action) async {
                   final url = action.request.url.toString();
                   if (url == _url) return NavigationActionPolicy.ALLOW;
@@ -212,56 +215,341 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                   return NavigationActionPolicy.CANCEL;
                 },
                 onConsoleMessage: (_, message) {
-                  if (mounted &&
-                      version == _version &&
-                      message.message == 'weather:leave') {
+                  if (!mounted || version != _version) return;
+                  if (message.message == 'weather:leave') {
                     Navigator.of(context).maybePop();
+                  } else if (message.message.startsWith('weather:passages:') &&
+                      _view == _View.map) {
+                    final offset = int.tryParse(
+                      message.message.split(':').last,
+                    );
+                    if (offset == null ||
+                        offset.abs() > 7200 ||
+                        offset % 1800 != 0 ||
+                        ModalRoute.isCurrentOf(context) != true) {
+                      return;
+                    }
+                    final plan = {..._data!, 'start': _data!['start'] + offset};
+                    showRideSheet<void>(
+                      context: context,
+                      builder: (_) => Column(
+                        children: [
+                          RideSheetHeader(
+                            title: offset == 0
+                                ? 'Passages prévus'
+                                : 'Passages simulés',
+                          ),
+                          Expanded(child: _Passages(plan: plan, retry: null)),
+                        ],
+                      ),
+                    );
                   }
                 },
               ),
-            if (!_ready || _error != null) ...[
+            if (_view != _View.map)
               ColoredBox(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 16,
-                      children: [
-                        if (_error == null)
-                          const CircularProgressIndicator()
-                        else
-                          const Icon(Icons.cloud_off_rounded, size: 40),
-                        Text(
-                          _error ?? 'Prévisions sur l’itinéraire…',
-                          textAlign: TextAlign.center,
-                        ),
-                        if (_error != null)
-                          FilledButton.icon(
-                            onPressed: () {
-                              setState(() {
-                                _error = null;
-                                _data = null;
-                                _ready = false;
-                              });
-                              _load();
-                            },
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Réessayer'),
-                          ),
-                      ],
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: kToolbarHeight,
+                      child: AppBar(
+                        primary: false,
+                        leading: const BackButton(),
+                        title: const Text('Météo du parcours'),
+                      ),
                     ),
-                  ),
+                    Expanded(
+                      child: ContentReveal(
+                        revision: (_view, _error),
+                        child: _view == _View.passages
+                            ? _Passages(
+                                plan: _data!,
+                                retry: RideMap.supported ? _tryMap : null,
+                                mapFailed: _mapFailed,
+                              )
+                            : _status(context, version),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Align(
-                alignment: Alignment.topLeft,
-                child: Padding(padding: EdgeInsets.all(8), child: BackButton()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _status(BuildContext context, int version) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final loadingMap = _view == _View.openingMap;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          spacing: 16,
+          children: [
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: c.secondaryContainer,
+              foregroundColor: c.secondary,
+              child: Icon(
+                _error != null
+                    ? Icons.cloud_off_rounded
+                    : loadingMap
+                    ? Icons.map_outlined
+                    : Icons.route_rounded,
+                size: 32,
               ),
+            ),
+            Text(
+              _error != null
+                  ? 'Prévisions indisponibles'
+                  : loadingMap
+                  ? 'Ouverture de la carte…'
+                  : 'Météo à chaque passage…',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium,
+            ),
+            if (_error != null) ...[
+              Text(_error!, textAlign: TextAlign.center),
+              FilledButton.icon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Réessayer'),
+              ),
+            ] else ...[
+              if (widget.details.event.name.isNotEmpty)
+                Text(
+                  widget.details.event.name,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: c.onPrimaryContainer),
+                ),
+              if (!MediaQuery.disableAnimationsOf(context))
+                const SizedBox(width: 142, child: LinearProgressIndicator()),
+              if (loadingMap)
+                OutlinedButton.icon(
+                  onPressed: () => _passages(version, requested: true),
+                  icon: const Icon(Icons.view_timeline_outlined),
+                  label: const Text('Voir les passages'),
+                ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _Passages extends StatelessWidget {
+  const _Passages({
+    required this.plan,
+    required this.retry,
+    this.mapFailed = false,
+  });
+  final bool mapFailed;
+  final Map<String, dynamic> plan;
+  final VoidCallback? retry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final stops = plan['stops'] as List;
+    final distance = _Passage.number.format(plan['distance'] / 1000);
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: stops.length + 1,
+      itemBuilder: (_, i) {
+        if (i == 0) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text(plan['title'], style: theme.textTheme.titleMedium),
+                Text(
+                  '$distance km · ${plan['timing']}',
+                  style: TextStyle(
+                    color: c.secondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'Open-Meteo · Heures locales du téléphone',
+                  style: TextStyle(fontSize: 13, color: c.onPrimaryContainer),
+                ),
+                if (retry != null)
+                  OutlinedButton.icon(
+                    onPressed: retry,
+                    icon: const Icon(Icons.map_outlined),
+                    label: Text(
+                      mapFailed ? 'Réessayer la carte' : 'Revenir à la carte',
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+        return _Passage(stop: stops[i - 1], index: i, start: plan['start']);
+      },
+    );
+  }
+}
+
+class _Passage extends StatelessWidget {
+  const _Passage({
+    required this.stop,
+    required this.index,
+    required this.start,
+  });
+  final Map<String, dynamic> stop;
+  final int index, start;
+  static final number = NumberFormat('0.#', 'fr_FR');
+  static final _date = DateFormat('d MMM · HH:mm', 'fr_FR');
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final time = start + (stop['seconds'] as int);
+    final date = DateTime.fromMillisecondsSinceEpoch(time * 1000);
+    final hours = stop['hours'] as Map? ?? {};
+    final times = hours['time'];
+    final lower = times is List ? times.indexOf(time ~/ 3600 * 3600) : -1;
+    final upper = times is List
+        ? times.indexOf((time + 3599) ~/ 3600 * 3600)
+        : -1;
+    double? read(String key, int i) => _sample(hours, key, i);
+    final warning =
+        stop['warnings']?[((time + 3599) ~/ 3600 * 3600).toString()];
+
+    // Same UTC samples as weather_plan.js. Rain and gusts apply to the
+    // preceding hour, whereas temperature and wind are instantaneous.
+    int? interpolate(String key) {
+      final a = read(key, lower), b = read(key, upper);
+      if (a == null || b == null) return null;
+      return (a + (b - a) * (time % 3600) / 3600 + .5).floor();
+    }
+
+    final nearest = time % 3600 < 1800 && lower >= 0 ? lower : upper;
+    final code = read('weather_code', nearest)?.toInt();
+    final condition = code == null ? null : getWeatherCondition(code);
+    final day = read('is_day', nearest) != 0;
+    final temperature = interpolate('temperature_2m');
+    final risk = read('precipitation_probability', upper);
+    final rain = read('precipitation', upper);
+    final wind = interpolate('wind_speed_10m');
+    final gust = read('wind_gusts_10m', upper);
+    final water = [
+      if (risk != null && risk >= 0 && risk <= 100) '${risk.round()} %',
+      if (rain != null && rain >= 0) '${number.format(rain)} mm',
+    ];
+    final facts = [
+      if (water.isNotEmpty)
+        (Icons.water_drop_outlined, 'Pluie ${water.join(' · ')}'),
+      if (wind != null && wind >= 0) (Icons.air_rounded, 'Vent $wind km/h'),
+      if (gust != null && gust >= 0)
+        (Icons.flag_outlined, 'Rafales ${gust.round()} km/h'),
+    ];
+    final large =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(296);
+    final place = Text(
+      stop['name'] ?? 'Point ${index + 1}',
+      style: theme.textTheme.titleMedium,
+    );
+    final subtitle = condition == null
+        ? null
+        : Text(
+            code == 0 && !day
+                ? 'Nuit claire'
+                : getWeatherConditionLabel(condition),
+            style: TextStyle(color: c.onPrimaryContainer),
+          );
+    final readings = [
+      if (condition != null)
+        WeatherGlyph(condition: condition, isDay: day, size: 34),
+      if (temperature != null)
+        Text('$temperature °C', style: theme.textTheme.titleMedium),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: c.primaryContainer,
+        border: Border.all(color: c.outlineVariant.withValues(alpha: .38)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 9,
+        children: [
+          Text(
+            [
+              _date.format(date),
+              '${number.format(stop['meters'] / 1000)} km',
+              if ((stop['pause'] ?? 0) > 0) 'Pause ${stop['pause']} min',
+            ].join(' · '),
+            style: theme.textTheme.titleSmall?.copyWith(color: c.secondary),
+          ),
+          if (large) ...[
+            place,
+            ?subtitle,
+            if (readings.isNotEmpty)
+              Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: readings,
+              ),
+          ] else
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [place, ?subtitle],
+                  ),
+                ),
+                ...readings,
+              ],
+            ),
+          if (warning != null)
+            Text(
+              warning,
+              style: theme.textTheme.titleSmall?.copyWith(color: c.tertiary),
+            ),
+          if (facts.isEmpty && condition == null && temperature == null)
+            Text(
+              'Prévision indisponible',
+              style: TextStyle(color: c.onPrimaryContainer),
+            ),
+          if (facts.isNotEmpty)
+            Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                for (final (icon, label) in facts)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      Icon(icon, size: 16, color: c.secondary),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }

@@ -15,9 +15,11 @@ const WeatherPlan = (() => {
     }
     // Open-Meteo precipitation fields cover the hour ending at the timestamp.
     const risk = finite(hours.precipitation_probability?.[upper]);
+    const gust = finite(hours.wind_gusts_10m?.[upper]);
     return {
       daylight: hours.is_day?.[time - times[lower] < 1800 ? lower : upper] !== 0,
       temp: between(hours.temperature_2m),
+      gust: gust != null && gust >= 0 ? Math.round(gust) : null,
       wind: between(hours.wind_speed_10m),
       risk: risk != null && risk >= 0 && risk <= 100 ? risk : null,
       mm: finite(hours.precipitation?.[upper]),

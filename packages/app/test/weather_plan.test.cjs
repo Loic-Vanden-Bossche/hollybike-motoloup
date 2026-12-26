@@ -5,7 +5,7 @@ const hour = 3600;
 const times = Array.from({length:10},(_,i)=>i*hour);
 const series = {
   time:times, temperature_2m:[2,4,8,7], weather_code:[0,1,63,2],
-  wind_speed_10m:[2,3,7,22], precipitation_probability:[5,15,45,70,80,40,20,10,5,0],
+  wind_gusts_10m:[9,18,61,null], wind_speed_10m:[2,3,7,22], precipitation_probability:[5,15,45,70,80,40,20,10,5,0],
   precipitation:[0,.1,.4,1.8], is_day:[0,0,1,1],
 };
 const route = {
@@ -15,8 +15,10 @@ const route = {
 
 test('temperature and wind interpolate, rainfall belongs to the hour ending at the reported time',()=>{
   const at=weather.forecast(series,5400);
-  assert.deepEqual(at,{daylight:true,temp:6,wind:5,code:63,risk:45,mm:.4});
+  assert.deepEqual(at,{daylight:true,temp:6,wind:5,gust:61,code:63,risk:45,mm:.4});
   assert.equal(weather.forecast(series,3600).risk,15);
+  assert.equal(weather.forecast(series,3600).gust,18);
+  assert.equal(weather.forecast(series,10800).gust,null);
   assert.equal(weather.forecast(series,0).daylight,false);
   assert.equal(weather.forecast(series,-1).temp,null);
   assert.equal(weather.forecast(series,11*hour).risk,null);

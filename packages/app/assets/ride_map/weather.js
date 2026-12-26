@@ -1,5 +1,7 @@
 const $ = id => document.getElementById(id);
 const symbols = {
+  list: 'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
+  gust: 'M4 21V3l16 3v6L4 15M10 5v8M15 6v6',
   back: 'M20 12H4 M11 5l-7 7 7 7',
   fit: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M8 12h8 M12 8v8',
   drop: 'M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0C19 10 14 6 12 2ZM9 15q0 3 3 3',
@@ -67,7 +69,7 @@ function renderMap() {
     canvas.removeAttribute('hidden');
     $('map').hidden = true;
     $('fit').disabled = true;
-    $('fit').style.visibility = 'hidden';
+    $('fit').hidden = true;
     let minX=180, maxX=-180, minY=90, maxY=-90;
     for(const [x,y] of points){
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);
@@ -123,7 +125,7 @@ function setWeatherPlace(i,name) {
   data.stops[i].name=name;
   const row=rows[i];
   row.button.querySelector('small').textContent=name;
-  const description=name+', '+datedTime(row.time)+', '+row.description+', '+degrees(row.temp);
+  const description=name+', '+datedTime(row.time)+', '+row.description+', '+degrees(row.temp)+(row.warning?', '+row.warning:'');
   row.pin.setAttribute('aria-label',description);
   row.button.setAttribute('aria-label',description);
   if(index===i) $('place').textContent=name;
@@ -213,6 +215,9 @@ function move(value, chosen) {
   $('risk').textContent=riskText(row.risk);
   $('rain').textContent=row.mm==null?'—':row.mm.toLocaleString('fr-FR',{maximumFractionDigits:1})+' mm';
   $('wind').textContent=row.wind==null?'—':row.wind+' km/h';
+  $('gust').textContent=row.gust==null?'—':row.gust+' km/h';
+  $('notice').textContent=row.warning || '';
+  $('notice').hidden=!row.warning;
   if(!reduced) $('reading').animate([{opacity:.55,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:215,easing:'ease-out'});
   const list=$('stops');
   list.scrollTo({left:row.button.offsetLeft-list.offsetLeft-(list.clientWidth-row.button.clientWidth)/2,behavior:reduced?'instant':'smooth'});
@@ -269,7 +274,7 @@ function choose(option) {
   $('to').textContent=atTime(arrival)+(dayChange?' · '+onDay(arrival).split(' ')[0]:'');
   $('to').title=datedTime(arrival);
   $('suggestion').textContent=preview?'Départ simulé à '+datedTime(option.start):
-    best?'Départ conseillé à '+datedTime(best.start):
+    best?'Moins de risque de pluie à '+datedTime(best.start):
     compare.options.length===1?'Départ à '+datedTime(original.start):'Comparer les départs';
   $('benefit').textContent=preview?'Comparer avec le départ prévu à '+atTime(original.start):
     best?'Risque de pluie de '+riskText(original.risk)+' à '+riskText(best.risk):
@@ -280,23 +285,26 @@ function choose(option) {
   rows=data.stops.map((stop,i)=>{
     const time=option.start+stop.seconds;
     const values=WeatherPlan.forecast(stop.hours,time);
+    const warning=stop.warnings?.[Math.ceil(time/3600)*3600];
     const [icon,description]=WeatherPlan.condition(values.code,values.daylight);
     const button=node('button','mini',atTime(time));
     const reading=node('div','');
+    if (warning) button.classList.add('warning');
     reading.innerHTML=sky(icon);
     reading.append(degrees(values.temp));
     button.append(reading,node('small','',label(i)));
     const pin=node('button','pin');
+    if (warning) pin.classList.add('warning');
     pin.innerHTML=sky(icon);
     pin.append(degrees(values.temp));
-    const name=label(i)+', '+datedTime(time)+', '+description+', '+degrees(values.temp);
+    const name=label(i)+', '+datedTime(time)+', '+description+', '+degrees(values.temp)+(warning?', '+warning:'');
     for(const element of [pin,button]){
       element.setAttribute('aria-label',name);
       element.onclick=()=>jump(i);
     }
     $('stops').append(button);
     $('pins').append(pin);
-    return {stop,time,button,pin,icon,description,...values};
+    return {stop,time,button,pin,icon,description,warning,...values};
   });
   paintRoute();
   const current=index<0?undefined:index;
@@ -315,7 +323,7 @@ function compareTimes() {
   for(const option of compare.options) {
     const best=option===compare.best;
     const row=node('button','choice'+(best?' best':''),datedTime(option.start));
-    const text=option===compare.original?'Départ prévu':best?'Conseillé':
+    const text=option===compare.original?'Départ prévu':best?'Moins de pluie':
       (option.offset>0?'+':'−')+Math.abs(option.offset)/60+' min';
     row.append(node('span','',text),node('b','',riskText(option.risk)));
     row.setAttribute('aria-pressed',option===selected);
@@ -339,6 +347,7 @@ function openWeather(plan,options) {
   $('scrub').max=data.duration;
   $('scrub').oninput=e=>{pause();move(+e.target.value);};
   $('play').onclick=play;
+  $('passages').onclick=()=>{pause();console.info('weather:passages:'+selected.offset);};
   $('compare').onclick=()=>{
     compare=WeatherPlan.departures(data, Date.now()/1000);
     selected=compare.options.find(o=>o.offset===selected.offset) || compare.original;

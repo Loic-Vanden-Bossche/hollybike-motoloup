@@ -26,6 +26,7 @@
         <header>
           <button id="back" class="circle" aria-label="Retour à la sortie" data-icon="back"></button>
           <div><h1>Météo du parcours</h1><p id="subtitle"></p></div>
+          <button id="passages" class="circle" aria-label="Liste des passages" data-icon="list"></button>
           <button id="fit" class="circle" aria-label="Recentrer la carte" data-icon="fit"></button>
         </header>
         <div class="legend"><i></i> &lt; 50 % <i></i> ≥ 50 % de précipitations</div>
@@ -39,10 +40,12 @@
           </div>
           <div id="sky"></div><strong id="degrees"></strong>
         </div>
+        <div id="notice" hidden></div>
         <div id="metrics">
-          <span><i data-icon="drop"></i><b id="risk"></b></span>
-          <span><i data-icon="rainfall"></i><b id="rain"></b></span>
-          <span><i data-icon="wind"></i><b id="wind"></b></span>
+          <span><small><i data-icon="drop"></i>Précip.</small><b id="risk"></b></span>
+          <span><small><i data-icon="rainfall"></i>Cumul 1 h</small><b id="rain"></b></span>
+          <span><small><i data-icon="wind"></i>Vent</small><b id="wind"></b></span>
+          <span><small><i data-icon="gust"></i>Rafales</small><b id="gust"></b></span>
         </div>
         <div class="controls">
           <button id="play" class="circle" aria-label="Lire la journée"></button>
