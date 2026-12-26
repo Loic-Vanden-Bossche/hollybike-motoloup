@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "name": "HollyBike",
+  "origins": [
+    "lib/theme/holly_theme.dart",
+    "lib/theme/widgets/brand.dart",
+    "lib/theme/spacing.dart",
+    "lib/app/route_motion.dart",
+    "lib/profile/rider/atlas_paper.dart",
+    "lib/event/home/home_landscape.dart"
+  ],
+  "logo": "packages/app/assets/icon/icon.png",
+  "wordmark": "packages/app/assets/icon/brand.png",
+  "font": "packages/app/fonts/Inter-Variable.ttf",
+  "family": "Inter",
+  "fallback": false,
+  "dark": {
+    "base": "#0a151c",
+    "card": "#13252e",
+    "ink": "#ecf7f6",
+    "muted": "#a7bfc3",
+    "line": "#496572",
+    "accent": "#55e1c3",
+    "copper": "#ff9456",
+    "surface": "#060f15",
+    "onCopper": "#0a151c",
+    "error": "#ff899a",
+    "warm": "#ffc071",
+    "graph": "#90bfff",
+    "atlas": {
+      "land": "#253639",
+      "water": "#102b40",
+      "paper": "#0c202a",
+      "ink": "#e6eddb",
+      "edge": "#94b9b3",
+      "shade": "#050d14",
+      "light": "#658a89",
+      "trail": "#6ef0d2",
+      "copper": "#ffc38e",
+      "pin": "#ffab6b",
+      "tints": [
+        "#244d49",
+        "#514639",
+        "#29445a",
+        "#394b39",
+        "#533f3c"
+      ],
+      "visited": [
+        "#176c63",
+        "#826031",
+        "#2e617d",
+        "#546934",
+        "#884e3b"
+      ]
+    }
+  },
+  "light": {
+    "base": "#eff5f4",
+    "card": "#ffffff",
+    "ink": "#132e36",
+    "muted": "#48616a",
+    "line": "#9db4b7",
+    "accent": "#00695f",
+    "copper": "#b04416",
+    "surface": "#e0ebea",
+    "onCopper": "#ffffff",
+    "error": "#bc3049",
+    "warm": "#a45108",
+    "graph": "#215fad",
+    "atlas": {
+      "land": "#f1ecd9",
+      "water": "#acd6d7",
+      "paper": "#fff9e9",
+      "ink": "#234744",
+      "edge": "#45665c",
+      "shade": "#66553a",
+      "light": "#fffbed",
+      "trail": "#005950",
+      "copper": "#93401a",
+      "pin": "#ef8345",
+      "tints": [
+        "#c2e0d1",
+        "#f4e3ba",
+        "#c9dfe4",
+        "#dce4bc",
+        "#efd0b9"
+      ],
+      "visited": [
+        "#70bea9",
+        "#e7be70",
+        "#83bdca",
+        "#a4c67f",
+        "#e69d76"
+      ]
+    }
+  },
+  "type": [
+    {
+      "size": 28.0,
+      "weight": 800,
+      "spacing": -0.8
+    },
+    {
+      "size": 18.0,
+      "weight": 700,
+      "spacing": -0.4
+    },
+    {
+      "size": 14.0,
+      "weight": 700,
+      "spacing": null
+    }
+  ],
+  "spacing": [
+    8.0,
+    12.0,
+    16.0,
+    24.0
+  ],
+  "motion": {
+    "in": 220,
+    "out": 170,
+    "curve": "easeOutCubic"
+  },
+  "reference": {
+    "buttonRadius": 14,
+    "panelRadius": 24,
+    "border": 1,
+    "contoursOpacity": 0.13,
+    "guideDay": "#006052",
+    "guideNight": "#53edcb",
+    "guideTurn": "#ffa361"
+  },
+  "poster": {
+    "width": 1440,
+    "height": 2560,
+    "margin": 92,
+    "weight": 800,
+    "bezel": 22,
+    "shadow": 0.36
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "generativeAI": false,
+  "audio": false,
+  "sources": [
+    {"name":"HollyBike", "owner":"HollyBike", "rights":"Ressources du projet pour sa propre fiche", "files":["packages/app/assets/icon/icon.png","packages/app/assets/icon/brand.png"], "origin":"packages/app/tool/render_brand.dart"},
+    {"name":"Inter", "owner":"The Inter Project Authors", "rights":"SIL Open Font License 1.1", "files":["packages/app/fonts/Inter-Variable.ttf"], "origin":"https://rsms.me/inter/"},
+    {"name":"Paysage et moto", "owner":"HollyBike", "rights":"Illustration de l’application", "files":["marketing/assets/landscape.png"], "origin":"packages/app/lib/event/home/home_landscape.dart via packages/app/tool/studio/export.dart"},
+    {"name":"Atlas local", "owner":"Etalab / IGN, Natural Earth, Wikidata", "rights":"Licence Ouverte 2.0 (contours 2025), domaine public, CC0", "files":["packages/app/assets/ride_map/atlas.json.gz"], "origin":"packages/app/tool/build_rider_atlas.py", "retrieved":"2026-12-18", "attribution":"Etalab / IGN 2025"},
+    {"name":"Relief, tracé décoratif, châssis et couvertures", "owner":"HollyBike", "rights":"Dessin procédural original livré dans ce dépôt", "files":["marketing/src/art.ts","packages/app/tool/studio/main.dart"], "origin":"Canvas et Dart"},
+    {"name":"Application", "owner":"HollyBike", "rights":"Captures originales sur émulateur, données fictives", "files":["packages/app/tool/studio/fixtures.dart","marketing/src/capture.ts"], "origin":"marketing/output/sources/fr-FR/captures.json"}
+  ],
+  "exports":"marketing/output/fr-FR/listing-assets.json",
+  "proofs":"marketing/output/fr-FR/qa/",
+  "reports":"marketing/output/fr-FR/qa/validation.json"
+}

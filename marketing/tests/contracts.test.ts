@@ -1,0 +1,115 @@
+import { test, expect } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import sharp from 'sharp'
+import brand from '../assets/brand.json'
+import review from '../review.json'
+import { artwork, canvas, heading, sizes, night, rad } from '../src/art'
+import { W, H, panels, frames, fps, campaign, featureAlt } from '../src/campaign'
+import { scenarios } from '../src/capture'
+import { png, sha, tree, inputs, hash, brandFile, locale } from '../src/common'
+import { checkConfig, compareCrop, inspectImage, times, edges, matchingReview } from '../src/validation'
+import { formats, movie, recordFile } from '../src/video'
+
+test('Une revue partielle, sans droits ou périmée ne débloque pas la livraison', () => {
+  const id = review.fingerprint
+  expect(matchingReview(review, id)).toBe(true)
+  expect(matchingReview(review, hash('autre montage'))).toBe(false)
+  expect(matchingReview({ ...review, inspected: review.inspected.slice(1) }, id)).toBe(false)
+  expect(matchingReview({ ...review, rights: '' }, id)).toBe(false)
+  expect(matchingReview({ ...review, locale: 'en-US' }, id)).toBe(false)
+})
+
+test('Thème Flutter, ressources et hiérarchie', async () => {
+  checkConfig()
+  const art = await artwork()
+  expect(art.landscape.width).toBe(2880)
+  expect(art.logo.width).toBeGreaterThan(100)
+  expect(brand.fallback).toBe(false)
+  expect(brand.spacing).toEqual([8, 12, 16, 24])
+  expect(brand.type.map((t) => t.weight)).toEqual([800, 700, 700])
+  for (const palette of [brand.dark, brand.light]) {
+    for (const value of [
+      palette.base,
+      palette.card,
+      palette.accent,
+      palette.copper,
+      palette.graph,
+      palette.atlas.trail,
+      ...palette.atlas.visited,
+    ])
+      expect(value).toMatch(/^#[a-f0-9]{6}$/)
+  }
+})
+test('Chaque écran a sa prise, ses assertions et son alternative française', () => {
+  expect(Object.keys(campaign)).toEqual([locale])
+  expect(scenarios.map((s) => s.id)).toEqual(panels.map((p) => p.id))
+  expect(new Set(panels.map((p) => p.file)).size).toBe(8)
+  for (const p of panels) {
+    expect(p.file).toBe('0' + (p.index + 1) + '-' + p.id + '.png')
+    const s = scenarios[p.index]
+    expect(s.setup).toContain(s.theme)
+    expect(s.visible.length * s.end.length * s.play.length).toBeGreaterThan(0)
+    expect([p.alt, ...p.lines].join(' ')).not.toMatch(/undefined|TODO|placeholder|\uFFFD/i)
+  }
+  expect(featureAlt.length).toBeLessThanOrEqual(140)
+})
+test('Marges de la fresque et mesures Inter sur les trois formats', async () => {
+  await artwork()
+  const ctx = canvas(W, 500).getContext('2d')
+  expect([W * panels.length, H]).toEqual([11520, 2560])
+  for (const p of panels) {
+    expect(p.left).toBe(W * p.index)
+    const extent = p.width * (0.5 + Math.sin(rad(Math.abs(p.roll)))) + brand.poster.bezel
+    expect(p.x - extent).toBeGreaterThan(0)
+    expect(p.x + extent).toBeLessThan(W)
+    for (const [scale, width] of [
+      [1, W - 146],
+      [0.76, 906],
+      [0.72, 961],
+    ])
+      heading(ctx, p.lines, W / 2, 220, sizes[p.index] * scale, width, true, night.accent)
+  }
+  expect(() => heading(ctx, panels[0].lines, W / 2, 220, 180, 120)).toThrow('Débordement')
+})
+test('Aucune lacune entre les prises et chaque transition est couverte', () => {
+  expect(frames / fps).toBe(28)
+  expect(panels[0].start).toBe(0)
+  expect(panels.at(-1)?.end).toBe(frames)
+  for (const p of panels) {
+    expect(times).toContain(p.end - 1)
+    if (p.index > 0) {
+      expect(p.start).toBe(panels[p.index - 1].end)
+      expect(edges).toContain(p.start - 9)
+    }
+  }
+  expect([...times, ...edges].every((f) => f >= 0 && f < frames)).toBe(true)
+  expect(new Set(formats.flatMap((f) => [movie(f), recordFile(f)])).size).toBe(4)
+})
+test('Le cache suit contenu, dépendances et version de marque', () => {
+  expect(inputs).toContain(brandFile)
+  expect(tree(inputs)).toEqual(tree([...inputs].reverse()))
+  expect(tree(inputs)).not.toEqual(tree(inputs.filter((p) => p !== brandFile)))
+  expect(sha(brandFile)).not.toEqual(hash(''))
+})
+test('Raccord pixel exact, opacité et contrôle des dimensions', async () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'holly-proof-'))
+  try {
+    const whole = join(tmp, 'master.png'),
+      right = join(tmp, 'right.png')
+    const raw = Buffer.alloc(4 * H * 3)
+    for (let i = 0; i < raw.length; i += 3) raw[i] = ((i / 3) % 4) * 80
+    await png(sharp(raw, { raw: { width: 4, height: H, channels: 3 } })).toFile(whole)
+    await png(sharp(whole).extract({ left: 2, top: 0, width: 2, height: H })).toFile(right)
+    await inspectImage(right, 2, H)
+    await compareCrop(whole, right, 2, 2)
+    await expect(compareCrop(whole, right, 1, 2)).rejects.toThrow('décalée')
+    await expect(compareCrop(whole, right, 3, 2)).rejects.toThrow()
+    await expect(inspectImage(right, 1, H)).rejects.toThrow('invalide')
+    writeFileSync(right, await sharp(whole).ensureAlpha().png().toBuffer())
+    await expect(inspectImage(right, 4, H)).rejects.toThrow('publiable')
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+})

@@ -1,0 +1,33 @@
+{
+  "fingerprint": "334b188d3afca64fe54bc44e37ff66ca2fec5fb2fe1ed361d1860ebd1203a101",
+  "date": "2026-12-26",
+  "locale": "fr-FR",
+  "reviewer": "Codex, revue visuelle locale",
+  "inspected": [
+    "01-agenda.png",
+    "02-boucle.png",
+    "03-guidage.png",
+    "04-bilan.png",
+    "05-groupe.png",
+    "06-carnet.png",
+    "07-atlas.png",
+    "08-badges.png",
+    "feature-graphic.png",
+    "trailer-16x9.mp4",
+    "trailer-9x16.mp4"
+  ],
+  "method": [
+    "Prises Android et affiches individuelles, galerie réduite et premiers écrans",
+    "Raccords du master et des deux diptyques avec et sans gouttière, contrôle rapproché des bords",
+    "Bannière avec masque de lecture et recadrage central dans Chrome",
+    "Lecture intégrale dans Chrome, inspection visuelle par prélèvements sur les deux durées, images clés et sept transitions par format, décodage de toutes les images avec FFmpeg"
+  ],
+  "changes": [
+    "Contraste du titrage et marges des écrans",
+    "Raccord de l’atlas sans libellé coupé, titre sous la comparaison",
+    "Défilement des badges, agrandissement du guidage, sens de la transition vers le carnet, apparition des titres après le passage du téléphone"
+  ],
+  "rights": "Actifs HollyBike pour sa fiche, Inter OFL, dessins originaux, données fictives. Atlas local crédité Etalab / IGN 2025, Natural Earth et Wikidata. Voir assets/manifest.json.",
+  "store": "https://support.google.com/googleplay/android-developer/answer/9866151",
+  "limits": "Décision de publication réservée au propriétaire. Tests hors compte réel. Deux images sautées par le lecteur automatisé sur chaque lecture finale avec captures, 840 images décodées par fichier."
+}

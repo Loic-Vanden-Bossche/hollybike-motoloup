@@ -1,0 +1,65 @@
+# HollyBike · studio Google Play
+
+Huit affiches de téléphone, une couverture et deux films muets de 28 s en français. L’application Flutter fournit les écrans, ses thèmes et son paysage. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
+
+## Voir la campagne
+
+Depuis la racine du dépôt, sur le poste de rendu avec les sorties déjà produites, lancer `bun run marketing:studio` puis ouvrir [le studio local](http://127.0.0.1:4381/). Arrêter avec Ctrl+C dans le terminal qui l’a lancé. Le [fichier HTML](output/fr-FR/qa/index.html) est aussi consultable directement. Comparer les sources avec « Captures brutes », changer l’espacement, cliquer sur une affiche pour l’ouvrir à sa taille native et utiliser les chapitres du film. Les marges de contrôle et le masque de lecture restent dans la galerie.
+
+| Contenu local | Accès |
+|---|---|
+| Livraison | [Nom du ZIP, taille et SHA-256](output/package.json) |
+| Captures et clips Android | [Sources](output/sources/fr-FR/) et [journal de prise](output/sources/fr-FR/captures.json) |
+| Ordre et descriptions | [Manifeste](output/fr-FR/listing-assets.json) et [textes alternatifs](output/fr-FR/alt-text.json) |
+| Fiche | [Téléphone](output/fr-FR/phone/) et [couverture](output/fr-FR/feature-graphic.png) |
+| Films | [Google Play 16:9](output/fr-FR/trailer-16x9.mp4) et [variante 9:16](output/fr-FR/trailer-9x16.mp4) |
+| Masters | [Panorama](output/masters/fr-FR/panorama.png), [02–03](output/masters/fr-FR/pair-23.png), [06–07](output/masters/fr-FR/pair-67.png), [couverture HD et films](output/masters/fr-FR/) |
+| Contrôle | [Planche](output/fr-FR/qa/contact-sheet.png), [galerie](output/fr-FR/qa/index.html), [rapport](output/fr-FR/qa/validation.json) |
+
+## Régénérer
+
+Pour un nouveau poste, suivre d’abord le [guide Android](docs/capture-guide.md). Il précise les versions, l’installation des dépendances et la création de l’émulateur dédié. La première exécution peut installer l’APK de débogage sur cet AVD. Aucun compte de production.
+
+```sh
+bun run marketing:doctor
+bun run marketing:sync-brand
+bun run marketing:test
+bun run marketing:build --locale fr-FR
+bun run marketing:studio
+```
+
+`build` contrôle les prérequis, synchronise la marque si elle a changé, réutilise les prises vérifiées ou les refait, compose les PNG, monte les films, produit les épreuves et valide le résultat. Une série déjà inspectée est empaquetée. Si les pixels ou les sources ont changé, la galerie reste disponible pour la nouvelle inspection. `--strict` exige une revue valide.
+
+### Travailler sur une étape
+
+```sh
+bun run marketing:capture
+bun run marketing:record
+bun run marketing:render:images --panel 02 --preset preview
+bun run marketing:render:images --target feature-graphic
+bun run marketing:render:images
+bun run marketing:render:videos --preset preview
+bun run marketing:render:videos --preset final --target 16x9 --force
+bun run marketing:render:videos --preset final --jobs 2
+bun run marketing:validate
+```
+
+Les deux premières commandes refont respectivement les photos d’écran et les prises animées. Les exécuter uniquement pour remplacer les sources. Les rendus d’images partiels et tous les aperçus vont dans `qa`. La commande images sans filtre écrit les PNG finaux. La vidéo accepte `16x9` et `9x16`. Un film à la fois par défaut, deux au maximum. `--force` réencode les films. Les épreuves basse résolution sont destinées à l’itération.
+
+### Relire et livrer
+
+1. Vérifier les sources, les textes et la [provenance](assets/manifest.json). Examiner toutes les images à plusieurs tailles, les raccords et la couverture. Lire les deux films en entier et ouvrir les planches de transitions.
+2. Après une nouvelle inspection, consigner dans [review.json](review.json) la valeur `fingerprint` du rapport, la date, le relecteur, les noms effectivement vus, la méthode, les corrections, les droits et la source officielle vérifiée. Le pipeline ne renouvelle jamais cette attestation automatiquement.
+3. Exécuter les deux commandes suivantes. Le ZIP ne contient que les onze médias et quatre fichiers de métadonnées. Suivre la [checklist de publication](docs/publishing-checklist.md).
+
+```sh
+bun run marketing:validate --strict
+bun run marketing:package
+```
+
+## Modifier la campagne
+
+- [Audit de marque](docs/brand-audit.md), [inventaire des vues](docs/feature-inventory.md), [direction créative](docs/creative-direction.md) et [limites](docs/limitations.md).
+- [Données de démonstration](../packages/app/tool/studio/fixtures.dart), [point d’entrée isolé](../packages/app/tool/studio/main.dart) et [scénarios](src/capture.ts). Tester avec `flutter test test/studio_test.dart` dans `packages/app`.
+- [Textes, cadrages et chronologie](src/campaign.ts), [illustration et téléphone](src/art.ts), [découpes](src/stills.ts) et [montage](src/video.ts). Le paramètre `masterCrf` pilote la qualité du master vidéo.
+- [Contrôles](src/validation.ts) et [tests](tests/contracts.test.ts). L’empreinte des prises couvre les sources Flutter, ressources, manifestes de dépendances, scénarios, contrat de marque et lanceur de capture. Les clés de rendu ajoutent les médias concernés, le code graphique et le verrou Bun. Un changement de fichier non lié au produit, comme une note de documentation, n’impose aucune nouvelle prise.

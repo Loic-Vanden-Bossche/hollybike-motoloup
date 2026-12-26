@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true,
+    "types": ["bun"], "skipLibCheck": true, "noEmit": true, "resolveJsonModule": true
+  },
+  "include": ["src", "tests"]
+}

@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HollyBike · Studio</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face {
+        font-family: Inter;
+        src: url('/Inter.ttf'), url('../../../../packages/app/fonts/Inter-Variable.ttf');
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: 24px clamp(14px, 4vw, 86px) 68px;
+        max-width: 2100px;
+        background: #0a151c;
+        color: #ecf7f6;
+        font:
+          15px Inter,
+          system-ui;
+      }
+      header,
+      nav,
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      header {
+        border-bottom: 1px solid #496572;
+        padding-bottom: 20px;
+        justify-content: space-between;
+      }
+      strong {
+        font-size: 26px;
+        letter-spacing: -1.3px;
+      }
+      em,
+      a,
+      output {
+        color: #55e1c3;
+        font-style: normal;
+      }
+      a {
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      h1,
+      h2 {
+        letter-spacing: -0.04em;
+        margin: 28px 0 15px;
+        font-weight: 780;
+      }
+      h1 {
+        font-size: clamp(28px, 4vw, 50px);
+      }
+      h2 {
+        font-size: 26px;
+      }
+      input {
+        accent-color: #55e1c3;
+        vertical-align: middle;
+      }
+      button,
+      select {
+        font:
+          600 14px Inter,
+          system-ui;
+        color: inherit;
+        background: #13252e;
+        border: 1px solid #496572;
+        border-radius: 22px;
+        padding: 10px 16px;
+        cursor: pointer;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        color: #55e1c3;
+        border-color: currentColor;
+      }
+      label,
+      small,
+      p {
+        color: #a7bfc3;
+      }
+      small {
+        font-size: 13px;
+      }
+      #rail {
+        display: flex;
+        align-items: flex-start;
+        overflow: auto;
+        gap: var(--space);
+        margin: 18px 0;
+        padding-bottom: 10px;
+        scroll-snap-type: x proximity;
+      }
+      #rail a {
+        display: block;
+        position: relative;
+        flex: 0 0 max(128px, calc((100% - var(--total)) / var(--n)));
+        scroll-snap-align: start;
+      }
+      #rail a[hidden] {
+        display: none;
+      }
+      img,
+      video {
+        display: block;
+        width: 100%;
+      }
+      .safe #rail a:after {
+        content: '';
+        position: absolute;
+        inset: 2% 5.1% 1.2%;
+        border: 1px dashed #ff9456;
+        pointer-events: none;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 5vw;
+        align-items: start;
+      }
+      section {
+        min-width: 0;
+      }
+      #frame {
+        position: relative;
+        overflow: hidden;
+        margin-top: 18px;
+      }
+      #frame img {
+        transition: transform 0.2s;
+      }
+      #frame.crop img {
+        transform: scale(1.19);
+      }
+      #frame.play:after {
+        content: '▶';
+        display: grid;
+        place-items: center;
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        background: #060f15b3;
+        border-radius: 50%;
+        width: 17%;
+        aspect-ratio: 1;
+        font-size: clamp(18px, 2.4vw, 42px);
+      }
+      video {
+        background: #060f15;
+        max-height: 70vh;
+        margin: 18px auto;
+      }
+      video.vertical {
+        width: auto;
+        max-width: 100%;
+      }
+      #cuts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 12px 0;
+      }
+      #cuts button {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      td,
+      th {
+        padding: 10px 4px;
+        border-bottom: 1px solid #13252e;
+        text-align: left;
+      }
+      th {
+        color: #a7bfc3;
+      }
+      details {
+        margin-top: 20px;
+        overflow: auto;
+      }
+      summary {
+        cursor: pointer;
+        color: #55e1c3;
+      }
+      @media (max-width: 950px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        td,
+        th {
+          font-size: 12px;
+        }
+        nav {
+          gap: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Holly<em>Bike</em> <small>Studio</small></strong>
+      <nav><small>Android · @@LOCALE@@</small><a href="validation.json">@@STATUS@@</a></nav>
+    </header>
+    <h1>La sortie, du départ au bilan</h1>
+    <div class="bar">
+      <select id="group" aria-label="Séquence">
+        <option value="all">Fresque complète</option>
+        <option value="first">Trois premières</option>
+        <option value="pair1">Boucle et guidage</option>
+        <option value="pair2">Carnet et atlas</option>
+        <option value="mobile">Format téléphone</option>
+      </select>
+      <label
+        >Espacement <input id="gap" type="range" min="0" max="36" value="0" /> <output id="value"></output
+      ></label>
+      <label><input id="debug" type="checkbox" /> Marges</label
+      ><label><input id="raw" type="checkbox" /> Captures brutes</label>
+      <a href="../../masters/@@LOCALE@@/panorama.png">Master</a><a href="contact-sheet.png">Planche</a>
+    </div>
+    <div id="rail"></div>
+    <div class="grid">
+      <section>
+        <div class="bar">
+          <h2>Film · 28 s</h2>
+          <button id="aspect">Passer en vertical</button>
+        </div>
+        <video
+          aria-label="Bande-annonce HollyBike"
+          id="film"
+          playsinline
+          controls
+          muted
+          preload="metadata"
+        ></video>
+        <div id="cuts"></div>
+        <nav><a id="keys">Images clés</a><a id="joins">Transitions</a><a id="clip">Prise Android</a></nav>
+      </section>
+      <section>
+        <h2>Couverture Google Play</h2>
+        <div class="bar">
+          <label><input id="overlay" type="checkbox" checked /> Lecture</label
+          ><label><input id="crop" type="checkbox" /> Recadrage central</label
+          ><a href="../feature-graphic.png">1 024 × 500</a>
+        </div>
+        <div id="frame" class="play"><img alt="HollyBike au bord du lac" src="../feature-graphic.png" /></div>
+        <details open>
+          <summary>Contrôles des fichiers</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>Fichier</th>
+                <th>Pixels</th>
+                <th>Poids</th>
+                <th>Revue</th>
+              </tr>
+            </thead>
+            <tbody>
+              @@ROWS@@
+            </tbody>
+          </table>
+        </details>
+      </section>
+    </div>
+    <script>
+      const panels = @@PANELS@@,
+        el = (id) => document.getElementById(id)
+      const rail = el('rail'),
+        film = el('film')
+      for (const p of panels) {
+        const a = document.createElement('a'),
+          img = document.createElement('img')
+        img.alt = p.alt
+        a.title = p.lines.join(' ')
+        a.append(img)
+        rail.append(a)
+        const cut = document.createElement('button')
+        cut.textContent = p.id
+        cut.onclick = () => {
+          film.currentTime = (p.start + (p.index ? 9 : 0)) / 30
+          film.pause()
+        }
+        el('cuts').append(cut)
+      }
+      function update() {
+        const mode = el('group').value,
+          gap = Number(el('gap').value)
+        const ids = { first: [0, 1, 2], pair1: [1, 2], pair2: [5, 6] }[mode] || panels.map((p) => p.index)
+        const n = mode === 'mobile' ? Math.max(1, Math.floor(rail.offsetWidth / 320)) : ids.length
+        rail.style.setProperty('--n', n)
+        rail.style.setProperty('--space', gap + 'px')
+        rail.style.setProperty('--total', (n - 1) * gap + 'px')
+        el('value').textContent = gap + ' px'
+        for (const p of panels) {
+          const a = rail.children[p.index]
+          a.hidden = !ids.includes(p.index)
+          const url = el('raw').checked ? '../../sources/@@LOCALE@@/' + p.id + '.png' : '../phone/' + p.file
+          a.href = url
+          if (a.firstChild.getAttribute('src') !== url) a.firstChild.src = url
+          if (mode === 'mobile') a.style.flexBasis = 'min(340px,100%)'
+          else a.style.flexBasis = ''
+        }
+        document.body.classList.toggle('safe', el('debug').checked)
+        el('frame').classList.toggle('crop', el('crop').checked)
+        el('frame').classList.toggle('play', el('overlay').checked)
+      }
+      function change(vertical) {
+        const time = film.ended ? 0 : film.currentTime,
+          ratio = vertical ? '9x16' : '16x9'
+        film.classList.toggle('vertical', vertical)
+        film.src = '../trailer-' + ratio + '.mp4'
+        film.onloadedmetadata = () => {
+          film.currentTime = time
+        }
+        el('keys').href = 'trailer-' + ratio + '-keyframes.png'
+        el('joins').href = 'trailer-' + ratio + '-transitions.png'
+        el('aspect').textContent = vertical ? 'Passer en horizontal' : 'Passer en vertical'
+      }
+      film.ontimeupdate = () => {
+        const p = panels.find((p) => p.end > film.currentTime * 30) || panels.at(-1)
+        for (const node of el('cuts').children)
+          node.setAttribute('aria-pressed', String(node.textContent === p.id))
+        el('clip').href = '../../sources/@@LOCALE@@/' + p.id + '.mp4'
+      }
+      el('aspect').onclick = () => change(!film.classList.contains('vertical'))
+      document.querySelectorAll('input,select').forEach((x) => (x.oninput = update))
+      change(false)
+      update()
+    </script>
+  </body>
+</html>
