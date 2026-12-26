@@ -63,7 +63,7 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
       emit(
         EventDetailsLoadFailure(
           state,
-          errorMessage: 'Impossible de charger les détails de l\'évènement',
+          errorMessage: 'Impossible de charger les détails de la sortie',
         ),
       );
     }
@@ -78,13 +78,13 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     try {
       await _eventRepository.publishEvent(eventId);
 
-      emit(EventOperationSuccess(state, successMessage: 'Évènement publié'));
+      emit(EventOperationSuccess(state, successMessage: 'Sortie publiée'));
     } catch (e) {
       log('Error while publishing event', error: e);
       emit(
         EventOperationFailure(
           state,
-          errorMessage: 'Impossible de publier l\'évènement',
+          errorMessage: 'Impossible de publier la sortie',
         ),
       );
     }
@@ -105,13 +105,13 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
         ),
       );
 
-      emit(EventOperationSuccess(state, successMessage: 'Évènement modifié'));
+      emit(EventOperationSuccess(state, successMessage: 'Sortie modifiée'));
     } catch (e) {
       log('Error while editing event', error: e);
       emit(
         EventOperationFailure(
           state,
-          errorMessage: 'Impossible de modifier l\'évènement',
+          errorMessage: 'Impossible de modifier la sortie',
         ),
       );
     }
@@ -133,7 +133,7 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
       emit(
         EventOperationSuccess(
           state,
-          successMessage: 'Vous avez rejoint l\'évènement',
+          successMessage: 'Vous avez rejoint la sortie',
         ),
       );
     } catch (e) {
@@ -143,7 +143,7 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
           state,
           errorMessage: conflict
               ? 'Cette place n’est plus disponible. Consultez les inscriptions.'
-              : 'Impossible de rejoindre l’évènement',
+              : 'Impossible de rejoindre la sortie',
         ),
       );
     }
@@ -195,7 +195,7 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
       emit(
         DeleteEventFailure(
           state,
-          errorMessage: 'Impossible de supprimer l\'évènement',
+          errorMessage: 'Impossible de supprimer la sortie',
         ),
       );
     }
@@ -210,13 +210,13 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     try {
       await _eventRepository.cancelEvent(eventId);
 
-      emit(EventOperationSuccess(state, successMessage: 'Évènement annulé'));
+      emit(EventOperationSuccess(state, successMessage: 'Sortie annulée'));
     } catch (e) {
       log('Error while canceling event', error: e);
       emit(
         EventOperationFailure(
           state,
-          errorMessage: 'Impossible d\'annuler l\'évènement',
+          errorMessage: 'Impossible d\'annuler la sortie',
         ),
       );
     }
@@ -231,13 +231,13 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     try {
       await _eventRepository.finishEvent(eventId);
 
-      emit(EventOperationSuccess(state, successMessage: 'Évènement terminé'));
+      emit(EventOperationSuccess(state, successMessage: 'Sortie terminée'));
     } catch (e) {
       log('Error while finishing event', error: e);
       emit(
         EventOperationFailure(
           state,
-          errorMessage: 'Impossible de terminer l\'évènement',
+          errorMessage: 'Impossible de terminer la sortie',
         ),
       );
     }

@@ -123,7 +123,7 @@ class EventJourneyBloc extends Bloc<EventJourneyEvent, EventJourneyState> {
       emit(
         EventJourneyOperationSuccess(
           state,
-          successMessage: 'Parcours retiré de l\'événement.',
+          successMessage: 'Parcours retiré de la sortie.',
         ),
       );
     } catch (e) {

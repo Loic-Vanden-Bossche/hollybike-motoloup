@@ -18,7 +18,7 @@ class FutureEvents extends StatelessWidget {
     return EventsListFragment<FutureEventsBloc>(
       onNextPageRequested: () => _loadNextPage(context),
       onRefreshRequested: () => _refreshEvents(context),
-      placeholderText: 'Aucun événement à venir',
+      placeholderText: 'Aucune sortie à venir',
     );
   }
 

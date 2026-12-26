@@ -334,7 +334,7 @@ class _EventFormState extends State<EventForm> {
               (endDate != null && endDate.isBefore(now))) {
             showEventDateWarningDialog(
               context,
-              "Pour un événement terminé, les dates modifiées ne peuvent pas être dans le passé.",
+              "Pour une sortie terminée, les dates modifiées ne peuvent pas être dans le passé.",
             );
             return;
           }

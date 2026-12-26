@@ -14,6 +14,8 @@ import 'package:hollybike/event/types/participation/event_caller_participation.d
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/offline/entry.dart' show OfflineLink;
+import 'package:provider/provider.dart' show ListenableProvider;
 import 'package:hollybike/offline/offline_page.dart';
 import 'package:hollybike/offline/pack.dart';
 import 'package:hollybike/offline/recording.dart';
@@ -425,6 +427,14 @@ void main() {
     weekend();
     await tester.runAsync(() => library.download(19, day: '2027-05-17'));
     fake.network = false;
+    await tester.pumpWidget(MaterialApp(
+      theme: HollyTheme.dark,
+      home: ListenableProvider<OfflineLibrary?>.value(
+        value: library, child: const Scaffold(body: OfflineLink(event: 19)),
+      ),
+    ));
+    expect(find.text('1 journée sur ce téléphone'), findsOneWidget);
+    expect(find.text('Télécharger la sortie'), findsNothing);
     await tester.pumpWidget(
       MaterialApp(
         theme: HollyTheme.dark,

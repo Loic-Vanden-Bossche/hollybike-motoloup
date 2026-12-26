@@ -23,7 +23,7 @@ Future<NewJourneyType?> showUploadJourneyMenu(
       ),
       glassPopupMenuItem(
         value: NewJourneyType.generator,
-        label: 'Générer une balade',
+        label: 'Générer un parcours',
       ),
       if (includeLibrary)
         glassPopupMenuItem(

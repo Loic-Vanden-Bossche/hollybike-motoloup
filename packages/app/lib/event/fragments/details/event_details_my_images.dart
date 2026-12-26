@@ -255,8 +255,8 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
     return EmptyStatePlaceholder(
       title: widget.isParticipating
           ? "Vous n'avez ajouté aucune photo"
-          : "Participez à l'évènement pour ajouter vos photos",
-      actionLabel: widget.isParticipating ? null : "Rejoindre l'évènement",
+          : "Participez à la sortie pour ajouter vos photos",
+      actionLabel: widget.isParticipating ? null : "Rejoindre la sortie",
       onAction: widget.isParticipating ? null : () => _onJoin(context),
       actionIcon: Icons.group_add_rounded,
     );

@@ -20,8 +20,8 @@ class UserEvents extends StatelessWidget {
     return EventsListFragment<UserEventsBloc>(
       onNextPageRequested: () => _loadNextPage(context),
       onRefreshRequested: () => _refreshEvents(context),
-      placeholderText: 'Vous ne participez à aucun évènement',
-      emptyActionLabel: 'Voir les évènements',
+      placeholderText: 'Vous ne participez à aucune sortie',
+      emptyActionLabel: 'Voir les sorties du club',
       onEmptyActionPressed: onShowGlobalEventsRequested,
       prioritizeUpcomingFirst: true,
     );

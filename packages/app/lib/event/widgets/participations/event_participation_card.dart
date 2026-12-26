@@ -108,7 +108,7 @@ class EventParticipationCard extends StatelessWidget {
                     if (isCurrentUser) ...[
                       const SizedBox(height: 4),
                       Text(
-                        'Vous participez à cet événement',
+                        'Vous participez à cette sortie',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.secondary,
                           fontVariations: const [FontVariation.weight(650)],

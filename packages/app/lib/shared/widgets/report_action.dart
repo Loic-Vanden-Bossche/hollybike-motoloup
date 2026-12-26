@@ -5,7 +5,7 @@ import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 enum ReportAction {
-  event('event', 'Signaler cet événement'),
+  event('event', 'Signaler cette sortie'),
   profile('user', 'Signaler ce profil'),
   photo('photo', 'Signaler cette photo');
 

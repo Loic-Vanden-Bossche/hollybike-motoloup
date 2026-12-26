@@ -26,7 +26,7 @@ class ArchivedEvents extends StatelessWidget {
           return EventsListFragment<ArchivedEventsBloc>(
             onNextPageRequested: () => _loadNextPage(context),
             onRefreshRequested: () => _refreshEvents(context),
-            placeholderText: 'Aucun événement archivé',
+            placeholderText: 'Aucune sortie archivée',
           );
         },
       ),

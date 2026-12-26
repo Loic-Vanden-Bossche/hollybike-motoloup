@@ -23,6 +23,7 @@ class GlassTabBar extends StatelessWidget {
   final List<GlassTabItem> items;
   final int? compactIndex;
   final bool showCompactLabels;
+  final bool keepLabelsVisible;
   final bool blur;
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry tabBarPadding;
@@ -32,6 +33,7 @@ class GlassTabBar extends StatelessWidget {
     this.controller,
     this.compactIndex,
     this.showCompactLabels = false,
+    this.keepLabelsVisible = false,
     this.blur = true,
     required this.items,
     this.margin = const EdgeInsets.symmetric(
@@ -95,22 +97,33 @@ class GlassTabBar extends StatelessWidget {
                       painter.dispose();
                       return fits;
                     });
+                // On narrow screens at large text sizes, trade icons for
+                // labels before hiding the names of the other destinations.
+                final textOnly = keepLabelsVisible && compact && !stacked;
                 final base = compact ? 48.0 : 46.0;
                 final room = (width - base * items.length).clamp(0.0, width);
                 final labels = items.map((item) {
-                  final label = compact
+                  final label = compact && !textOnly
                       ? item.shortLabel ?? item.label
                       : item.label;
                   final painter = TextPainter(
-                    text: TextSpan(text: label, style: style),
+                    text: TextSpan(
+                      text: label,
+                      style: textOnly ? stackedStyle : style,
+                    ),
                     textDirection: direction,
                     textScaler: MediaQuery.textScalerOf(context),
                     maxLines: 1,
                   )..layout();
                   final size = painter.width.ceilToDouble() + (compact ? 6 : 0);
                   painter.dispose();
+                  if (textOnly) return size + 6;
                   return size.clamp(0.0, compact ? room : room / items.length);
                 }).toList();
+                // Allocate more of the strip to longer names at large scales.
+                final labelWidth = textOnly
+                    ? labels.reduce((a, b) => a + b)
+                    : 0.0;
 
                 return AnimatedBuilder(
                   animation: tabs.animation!,
@@ -124,7 +137,9 @@ class GlassTabBar extends StatelessWidget {
                     ];
                     final widths = [
                       for (final i in indices)
-                        stacked
+                        textOnly
+                            ? labels[i] * width / labelWidth
+                            : stacked
                             ? width / items.length
                             : base + labels[i] * (compact ? amounts[i] : 1),
                     ];
@@ -159,7 +174,7 @@ class GlassTabBar extends StatelessWidget {
                               end: i == items.length - 1 ? 0 : gap / 2,
                             ),
                             child: Tab(
-                              height: 44,
+                              height: keepLabelsVisible ? 48 : 44,
                               child: Tooltip(
                                 message: item.label,
                                 excludeFromSemantics: true,
@@ -170,7 +185,21 @@ class GlassTabBar extends StatelessWidget {
                                     width: widths[i],
                                     height: stacked ? 40 : 36,
                                     decoration: _indicator(scheme, amounts[i]),
-                                    child: stacked
+                                    child: textOnly
+                                        ? Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                item.label,
+                                                style: stackedStyle,
+                                                maxLines: 1,
+                                              ),
+                                            ),
+                                          )
+                                        : stacked
                                         ? Column(
                                             mainAxisAlignment:
                                                 MainAxisAlignment.center,

@@ -153,7 +153,7 @@ void main() {
     await events.fetchEventDetails(42);
     await t.pumpAndSettle();
     expect(gps.state.eventId, tracking);
-    await t.tap(find.byTooltip('Actions de l’événement'));
+    await t.tap(find.byTooltip('Actions de la sortie'));
     await t.pumpAndSettle();
     await t.tap(find.text('Me désinscrire'));
     await t.pumpAndSettle();

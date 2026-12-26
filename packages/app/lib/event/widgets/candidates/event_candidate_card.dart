@@ -87,7 +87,7 @@ class EventCandidateCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         isSelected
-                            ? "Sera ajouté à l'événement"
+                            ? "Sera ajouté à la sortie"
                             : "Appuyez pour sélectionner",
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color:

@@ -14,6 +14,7 @@ import '../../types/event_summary.dart';
 import '../../types/minimal_event.dart';
 import '../event_cover.dart';
 import '../event_status.dart';
+import 'registration_badge.dart';
 
 class EventPreviewCard extends StatefulWidget {
   final MinimalEvent event;
@@ -163,13 +164,13 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
       statusTextBuilder: (status) {
         switch (status) {
           case EventStatusState.canceled:
-            return Text('Annulé', style: style);
+            return Text('Annulée', style: style);
           case EventStatusState.pending:
-            return Text('En attente', style: style);
+            return Text('Brouillon', style: style);
           case EventStatusState.now:
             return Text('En cours', style: style);
           case EventStatusState.finished:
-            return Text('Terminé', style: style);
+            return Text('Terminée', style: style);
           case EventStatusState.scheduled:
             return Text(
               fromDateToDuration(widget.event.startDate),
@@ -274,17 +275,22 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
 
   Widget _buildMetaRow(BuildContext context, ColorScheme scheme) {
     return Wrap(
+      spacing: 6,
       runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _buildChip(
           icon: Icons.schedule_rounded,
           text: _getTimeLabel(),
           color: scheme.onPrimaryContainer,
         ),
-        const SizedBox(width: 6),
-        BlocBuilder<MyPositionBloc, MyPositionState>(
-          builder: (context, posState) {
-            if (widget.event.id != posState.eventId) {
+        if (widget.event.registration != null)
+          RegistrationBadge(event: widget.event),
+        BlocSelector<MyPositionBloc, MyPositionState, bool>(
+          selector: (state) =>
+              state.isRunning && widget.event.id == state.eventId,
+          builder: (context, live) {
+            if (!live) {
               return const SizedBox.shrink();
             }
             return _buildChip(

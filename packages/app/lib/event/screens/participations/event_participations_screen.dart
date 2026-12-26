@@ -119,7 +119,7 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
             onPressed: () => context.router.maybePop(),
             icon: Icons.arrow_back,
           ),
-          title: const TopBarTitle("Participants de l'événement"),
+          title: const TopBarTitle("Participants de la sortie"),
         ),
         floatingActionButton: Builder(
           builder: (context) {

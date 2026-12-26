@@ -111,12 +111,12 @@ class EventDetailsImages extends StatelessWidget {
 
   Widget _buildPlaceholder(BuildContext context) {
     return EmptyStatePlaceholder(
-      title: "Aucune photo ajoutée sur cet évènement",
+      title: "Aucune photo ajoutée sur cette sortie",
       actionLabel: isParticipating ? 'Ajouter des photos' : null,
       onAction: isParticipating ? onAddPhotos : null,
       subtitle: isParticipating
           ? null
-          : "Rejoignez l'événement pour pouvoir partager des photos.",
+          : "Rejoignez la sortie pour pouvoir partager des photos.",
     );
   }
 

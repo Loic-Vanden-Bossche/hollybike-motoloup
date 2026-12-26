@@ -1,3 +1,9 @@
+import 'dart:io';
+
+import 'package:hollybike/offline/recording.dart';
+import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/event/widgets/event_preview_card/event_preview_card.dart';
+
 import '../visual_helpers.dart';
 
 import 'package:hollybike/profile/types/profile.dart';
@@ -14,6 +20,7 @@ import '../poll_fixture.dart';
 
 import 'package:dio/dio.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/shared/http/downloader.dart';
 
 import 'package:hollybike/theme/holly_theme.dart';
 
@@ -83,6 +90,24 @@ class _EventsApi extends Fake implements EventApi {
       totalItems: items.length,
       items: items,
     );
+  }
+}
+
+class _Offline extends OfflineLibrary {
+  _Offline(PollAccount account)
+    : super(
+        api: (_, [payload]) => throw UnimplementedError(),
+        directory: () => throw UnimplementedError(),
+        live: () async => false,
+        session: account.user!.key,
+      );
+
+  void pauseRide() {
+    recordings.add(
+      Recording(File('gps-1.open'), {'event': 1, 'name': 'Lac'}, []),
+    );
+    ready = true;
+    notifyListeners();
   }
 }
 
@@ -217,6 +242,198 @@ Future<void> _finishTransition(WidgetTester tester) async {
 void main() {
   group('Aperçu des sorties', () {
     loadVisualFonts();
+    testWidgets(
+      'La dernière sortie reste accessible avec la barre de reprise',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 690);
+        addTearDown(tester.view.reset);
+        final account = PollAccount();
+        final library = _Offline(account)..pauseRide();
+        addTearDown(library.dispose);
+        final api = _EventsApi();
+        await _open(
+          tester,
+          api,
+          library: library,
+          theme: HollyTheme.dark,
+          session: AuthConnected(authSession: account.user!),
+        );
+        api.participations.complete([
+          for (var id = 1; id <= 5; id++)
+            MinimalEvent.empty().copyWith(
+              id: id,
+              name: 'Sortie $id',
+              startDate: DateTime.now().add(Duration(days: id)),
+              registration: EventRegistration.joined,
+            ),
+        ]);
+        await _finishTransition(tester);
+        await _finishTransition(tester);
+        final controller = tester
+            .widget<EventsSectionsList>(find.byType(EventsSectionsList))
+            .controller!;
+        for (var i = 0; i < 3; i++) {
+          controller.jumpTo(controller.position.maxScrollExtent);
+          await _finishTransition(tester);
+        }
+        final last = find.byKey(const ValueKey(5));
+        expect(find.text('Sortie 5').hitTestable(), findsOneWidget);
+        expect(find.text('Reprendre le trajet · Lac'), findsOneWidget);
+        expect(
+          tester.getBottomLeft(last).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.byType(ResumeRideBar)).dy),
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'Brouillon et inscription restent distincts, même sur petit écran',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 760);
+        addTearDown(tester.view.reset);
+        final event = MinimalEvent.empty().copyWith(
+          id: 12,
+          name: 'Lac',
+          startDate: DateTime.now().add(const Duration(days: 1)),
+        );
+        Future<void> show(MinimalEvent item) async {
+          await tester.pumpWidget(
+            BlocProvider<MyPositionBloc>.value(
+              value: _Position(),
+              child: MaterialApp(
+                theme: HollyTheme.dark,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: EventPreviewCard(event: item, onTap: (_) {}),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        await show(
+          event.copyWith(
+            status: EventStatusState.pending,
+            registration: EventRegistration.joined,
+          ),
+        );
+        expect(find.text('Brouillon'), findsOneWidget);
+        expect(find.text('Inscrit'), findsOneWidget);
+        expect(find.text('En attente'), findsNothing);
+        await show(event.copyWith(registration: EventRegistration.waiting));
+        expect(find.text('Liste d’attente'), findsOneWidget);
+        expect(find.text('Inscrit'), findsNothing);
+        await show(
+          event.copyWith(
+            registration: EventRegistration.offered,
+            offerDeadline: DateTime.now()
+                .add(const Duration(seconds: 5))
+                .millisecondsSinceEpoch,
+          ),
+        );
+        expect(find.text('Place à confirmer'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 6));
+        expect(find.text('Place à confirmer'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    test('Une liste de profil ne vaut jamais inscription du lecteur', () async {
+      final account = PollAccount();
+      final client = DioClient(authPersistence: account);
+      addTearDown(client.dio.close);
+      final api = EventApi(
+        client: client,
+        downloader: Downloader(authPersistence: account),
+      );
+      final row = MinimalEvent.empty().toJson()
+        ..['owner'] = MinimalUser.empty().toJson()
+        ..remove('caller_registration');
+      client.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                statusCode: 200,
+                data: {
+                  'page': 0,
+                  'per_page': 10,
+                  'total_data': 1,
+                  'total_page': 1,
+                  'data': [row],
+                },
+              ),
+            );
+          },
+        ),
+      );
+      Future<MinimalEvent> fetch({int? user}) async => (await api.getEvents(
+        'participating',
+        0,
+        10,
+        userId: user,
+      )).items.single;
+      expect((await fetch(user: 32)).registration, isNull);
+      expect((await fetch()).registration, EventRegistration.joined);
+      row['caller_registration'] = 'future_state';
+      expect((await fetch()).registration, isNull);
+      row['caller_registration'] = 'offered';
+      row['offer_deadline'] = 123456;
+      final offer = await fetch(user: 32);
+      expect(offer.registration, EventRegistration.offered);
+      expect(offer.offerDeadline, 123456);
+    });
+
+    test(
+      'Une place confirmée ou retirée met à jour la page déjà chargée',
+      () async {
+        final item = MinimalEvent.empty().copyWith(
+          id: 12,
+          registration: EventRegistration.waiting,
+        );
+        final api = _EventsApi()
+          ..future = [item, MinimalEvent.empty().copyWith(id: 13)];
+        final repository = EventRepository(eventApi: api);
+        final page = StreamIterator(repository.futureStream);
+        addTearDown(page.cancel);
+        // Observe the same subscription as the list, including its initial
+        // seed and the response to the first refresh.
+        expect(await page.moveNext(), isTrue);
+        expect(page.current.value, isEmpty);
+        await repository.refreshEvents('future');
+        expect(await page.moveNext(), isTrue);
+        expect(
+          page.current.value.first.registration,
+          EventRegistration.waiting,
+        );
+        repository.updateRegistration(
+          12,
+          EventRegistration.offered,
+          offerDeadline: 45,
+        );
+        expect(await page.moveNext(), isTrue);
+        var items = page.current.value;
+        expect(items.first.offerDeadline, 45);
+        expect(items.first.registration, EventRegistration.offered);
+        repository.updateRegistration(12, EventRegistration.joined);
+        expect(await page.moveNext(), isTrue);
+        items = page.current.value;
+        expect(items.first.registration, EventRegistration.joined);
+        expect(items.first.offerDeadline, isNull);
+        repository.updateRegistration(12, null);
+        expect(await page.moveNext(), isTrue);
+        items = page.current.value;
+        expect(items.first.registration, isNull);
+        expect(items.last, api.future.last);
+      },
+    );
+
     testWidgets('La cloche synchronise le badge et ouvre le centre', (
       tester,
     ) async {
@@ -253,10 +470,13 @@ void main() {
         ),
       );
       final api = _EventsApi();
+      final library = _Offline(account);
+      addTearDown(library.dispose);
       final key = GlobalKey();
       await _open(
         tester,
         api,
+        library: library,
         alerts: true,
         client: client,
         boundary: key,
@@ -266,6 +486,17 @@ void main() {
       api.participations.complete([]);
       await _finishTransition(tester);
       await _finishTransition(tester);
+      final bell = find.byTooltip('Notifications · 2 à lire');
+      final before = tester.getCenter(bell);
+      expect(find.byTooltip('Sorties hors connexion'), findsNothing);
+      library.pauseRide();
+      await _finishTransition(tester);
+      expect(tester.getCenter(bell), before);
+      expect(
+        tester.getCenter(find.byTooltip('Sorties hors connexion')).dx,
+        lessThan(before.dx),
+      );
+      expect(find.byTooltip('Créer une sortie'), findsOneWidget);
       await capture(tester, key, 'bell');
       await tester.tap(find.byTooltip('Notifications · 2 à lire'));
       await _finishTransition(tester);
@@ -420,7 +651,7 @@ void main() {
       await _finishTransition(tester);
       await _finishTransition(tester);
       expect(find.text('Partir rouler'), findsOneWidget);
-      await tester.tap(find.bySemanticsLabel('Recherche'));
+      await tester.tap(find.bySemanticsLabel('Explorer'));
       await _finishTransition(tester);
       await capture(tester, key, 'recherche-complete');
       final input = find.byType(TextFormField);
@@ -720,7 +951,7 @@ void main() {
         await capture(tester, key, 'sorties-320-$mode');
         await tester.tap(find.byType(Tab).at(1));
         await _finishTransition(tester);
-        expect(find.text('Aucun événement à venir'), findsOneWidget);
+        expect(find.text('Aucune sortie à venir'), findsOneWidget);
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 750));
         await capture(tester, key, 'vide-320-$mode');
@@ -735,10 +966,10 @@ void main() {
       final tabs = await _open(tester, api);
       api.participations.complete([]);
       await _finishTransition(tester);
-      await tester.tap(find.text('Mes évènements'));
+      await tester.tap(find.text('Mes sorties'));
       await _finishTransition(tester);
       expect(tabs.index, EventListTab.user.index);
-      await tester.tap(find.bySemanticsLabel('Recherche'));
+      await tester.tap(find.bySemanticsLabel('Explorer'));
       await _finishTransition(tester);
       expect(find.byType(SearchScreen), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Sorties'));
@@ -760,9 +991,9 @@ void main() {
     api.participations.complete([]);
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.future.index);
-    expect(find.text('Aucun événement à venir'), findsOneWidget);
+    expect(find.text('Aucune sortie à venir'), findsOneWidget);
 
-    await tester.tap(find.text('Mes évènements'));
+    await tester.tap(find.text('Mes sorties'));
     await _finishTransition(tester);
     final repository = tester
         .element(find.byType(EventsScreen))
@@ -770,7 +1001,7 @@ void main() {
     await repository.refreshEvents('participating');
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.user.index);
-    await tester.tap(find.text('Voir les évènements'));
+    await tester.tap(find.text('Voir les sorties du club'));
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.future.index);
   });
@@ -810,7 +1041,7 @@ void main() {
   ) async {
     final api = _EventsApi();
     final tabs = await _open(tester, api);
-    await tester.tap(find.text('Archivés'));
+    await tester.tap(find.text('Archives'));
     await _finishTransition(tester);
     api.participations.complete([]);
     await _finishTransition(tester);
@@ -850,18 +1081,18 @@ void exerciseGlobalTabs(
       await _finishTransition(tester);
       expect(tabs.index, EventListTab.future.index);
       expect(find.text(future.first.name), findsOneWidget);
-      if (scale == 2) {
-        expect(
-          find.descendant(of: find.byType(Tab), matching: find.text('Sorties')),
-          findsOneWidget,
+      for (final label in ['Mes sorties', 'Club', 'Archives']) {
+        final tab = find.descendant(
+          of: find.byType(Tab),
+          matching: find.text(label),
         );
-        expect(find.bySemanticsLabel('Sorties'), findsWidgets);
+        expect(tab.hitTestable(), findsOneWidget);
       }
       await capture(tester, key, 'accueil-$width');
       final source = find.byType(Tab).at(1);
       final destination = find.byType(Tab).last;
       final initial = tester.getSize(source).width;
-      final collapsed = tester.getSize(destination).width;
+      final archiveWidth = tester.getSize(destination).width;
       await tester.tap(destination);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 75));
@@ -871,11 +1102,8 @@ void exerciseGlobalTabs(
       await tester.pump(const Duration(milliseconds: 75));
       await capture(tester, key, 'nav-$width-150');
       await _finishTransition(tester);
-      expect(outgoing, inExclusiveRange(collapsed, initial));
-      expect(
-        incoming,
-        inExclusiveRange(collapsed, tester.getSize(destination).width),
-      );
+      expect(outgoing, closeTo(initial, .01));
+      expect(incoming, closeTo(archiveWidth, .01));
       expect(tabs.index, EventListTab.archived.index);
       expect(find.text(archived.first.name), findsOneWidget);
       await capture(tester, key, 'archives-$width');
@@ -888,22 +1116,19 @@ void exerciseGlobalTabs(
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       await capture(tester, key, 'drag-$width');
-      expect(
-        tester.getSize(source).width,
-        inExclusiveRange(collapsed, initial),
-      );
+      expect(tester.getSize(source).width, closeTo(initial, .01));
       await gesture.moveBy(Offset(-width * .32, 0));
       await tester.pump();
       await gesture.up();
       await _finishTransition(tester);
       expect(tabs.index, EventListTab.archived.index);
-      expect(tester.getSize(source).width, closeTo(collapsed, .01));
+      expect(tester.getSize(source).width, closeTo(initial, .01));
 
-      // Tapping the far tab should never reveal the middle tab's label.
+      // A long jump keeps all three labels and their tap targets fixed.
       await tester.tap(find.byType(Tab).first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.getSize(source).width, closeTo(collapsed, .01));
+      expect(tester.getSize(source).width, closeTo(initial, .01));
       await _finishTransition(tester);
       expect(tabs.index, EventListTab.user.index);
     });

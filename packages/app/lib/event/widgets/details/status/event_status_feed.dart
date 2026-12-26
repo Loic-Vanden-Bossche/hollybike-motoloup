@@ -44,7 +44,7 @@ class EventStatusFeed extends StatelessWidget {
     switch (eventDetails.event.status) {
       case EventStatusState.pending:
         return EventPendingStatus(
-          eventId: eventDetails.event.id,
+          canPublish: canEdit,
           isLoading: isLoading,
         );
       case EventStatusState.canceled:

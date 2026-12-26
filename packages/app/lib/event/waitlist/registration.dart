@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../bloc/event_details_bloc/event_details_bloc.dart';
 import '../bloc/event_details_bloc/event_details_event.dart';
 import '../bloc/event_details_bloc/event_details_state.dart';
+import '../services/event/event_repository.dart';
+import '../types/minimal_event.dart';
 import 'management.dart';
 import 'waitlist.dart';
 
@@ -50,6 +52,20 @@ class RideRegistration extends StatelessWidget {
     return RegistrationPanel(
       key: ValueKey((session, event)),
       request: WaitlistApi(client, session, event).call,
+      onStatus: (status) {
+        final mine = status.mine;
+        context.read<EventRepository?>()?.updateRegistration(
+          event,
+          status.joined
+              ? EventRegistration.joined
+              : mine == null
+              ? null
+              : mine.deadline == null
+              ? EventRegistration.waiting
+              : EventRegistration.offered,
+          offerDeadline: mine?.deadline,
+        );
+      },
       roster: roster,
       join: ({pilot, offer}) async {
         if (bloc.isClosed || bloc.state is EventOperationInProgress) {
@@ -72,11 +88,13 @@ class RideRegistration extends StatelessWidget {
 class RegistrationPanel extends StatefulWidget {
   final WaitRequest request;
   final JoinSeat join;
+  final ValueChanged<WaitStatus>? onStatus;
   final Widget Function(bool managed)? roster;
   const RegistrationPanel({
     super.key,
     required this.request,
     required this.join,
+    this.onStatus,
     this.roster,
   });
   @override
@@ -149,6 +167,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
     try {
       final result = await widget.request(change);
       if (!mounted || request != revision) return;
+      widget.onStatus?.call(result);
       elapsed
         ..reset()
         ..start();
@@ -273,7 +292,6 @@ class _RegistrationPanelState extends State<RegistrationPanel>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        if (!standalone) widget.roster!(managed),
         if (d == null && busy) const LinearProgressIndicator(),
         if (notice != null) Text(notice!, style: TextStyle(color: c.tertiary)),
         if (error != null)
@@ -319,9 +337,9 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                               d.closed && d.enabled
                                   ? 'Inscriptions closes'
                                   : offer
-                                  ? 'Une place pour vous'
+                                  ? 'Place à confirmer'
                                   : mine != null
-                                  ? 'En attente · rang ${mine.position}'
+                                  ? 'Liste d’attente · rang ${mine.position}'
                                   : d.joined
                                   ? 'Inscriptions'
                                   : full
@@ -481,6 +499,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
               ),
             ),
           ),
+        if (!standalone) widget.roster!(managed),
         if (d?.manager == true && !d!.closed)
           OutlinedButton.icon(
             onPressed: busy ? null : _manage,

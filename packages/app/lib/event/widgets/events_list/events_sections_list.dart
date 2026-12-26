@@ -183,11 +183,7 @@ class _EventsSectionsListState extends State<EventsSectionsList>
         ],
 
         SliverToBoxAdapter(
-          child: SizedBox(
-            height:
-                insets.bottom +
-                (widget.header == null ? 0 : RideSpacing.fabClearance),
-          ),
+          child: SizedBox(height: insets.bottom + RideSpacing.gap),
         ),
       ],
     );

@@ -25,7 +25,7 @@ class EmptyJourneyMap extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              'Aucun trajet n\'est renseigné pour cet événement.',
+              'Aucun trajet n\'est renseigné pour cette sortie.',
               style: Theme.of(context).textTheme.bodyLarge,
               textAlign: TextAlign.center,
             ),

@@ -88,7 +88,7 @@ class EventParticipationActionsMenu extends StatelessWidget {
       glassPopupMenuItem(
         value: EventParticipationAction.remove,
         icon: Icons.person_remove_alt_1_rounded,
-        label: "Retirer de l'événement",
+        label: "Retirer de la sortie",
         color: scheme.error,
       ),
     );

@@ -173,7 +173,7 @@ void main() {
       await capture(tester, key, 'signup-$mode');
       await tap(tester, 'Rejoindre la liste d’attente');
       expect(source.changes.single, {'action': 'queue'});
-      expect(find.text('En attente · rang 2'), findsOneWidget);
+      expect(find.text('Liste d’attente · rang 2'), findsOneWidget);
       await capture(tester, key, 'waiting-$mode');
       source.data.addAll({
         'mine': ticket(held: true),
@@ -184,7 +184,11 @@ void main() {
       });
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
-      expect(find.text('Une place pour vous'), findsOneWidget);
+      expect(find.text('Place à confirmer'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Confirmer ma place')).dy,
+        lessThan(tester.getTopLeft(find.text('Participants')).dy),
+      );
       await capture(tester, key, 'offer-$mode');
       await tap(tester, 'Confirmer ma place');
       expect(source.accepted, 52);

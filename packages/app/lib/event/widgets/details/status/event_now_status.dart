@@ -40,7 +40,7 @@ class EventNowStatus extends StatelessWidget {
     final badge = EventDetailsStatusBadge(
       loading: isLoading,
       status: EventStatusState.now,
-      message: 'L’événement est en cours',
+      message: 'Sortie en cours',
       actionText: ride
           ? (isCurrentEvent ? 'Reprendre Ride' : 'Ouvrir le mode Ride')
           : 'Terminer mon trajet',

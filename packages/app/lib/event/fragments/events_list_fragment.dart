@@ -92,7 +92,10 @@ class _EventsListFragmentState<T extends EventsBloc>
                     discovery: T == FutureEventsBloc,
                     explore: widget.onEmptyActionPressed,
                   )
-                : _buildPlaceholder(context, state);
+                : SafeArea(
+                    top: false,
+                    child: _buildPlaceholder(context, state),
+                  );
 
             return AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
@@ -127,7 +130,7 @@ class _EventsListFragmentState<T extends EventsBloc>
           16,
           MediaQuery.paddingOf(context).top + 8,
           16,
-          MediaQuery.paddingOf(context).bottom + RideSpacing.fabClearance,
+          RideSpacing.gap,
         ),
         children: [
           actions,
@@ -166,7 +169,7 @@ class _EventsListFragmentState<T extends EventsBloc>
                 SizedBox(
                   width: 84,
                   child: LinearProgressIndicator(
-                    semanticsLabel: 'Chargement des évènements',
+                    semanticsLabel: 'Chargement des sorties',
                     borderRadius: BorderRadius.all(Radius.circular(4)),
                   ),
                 ),

@@ -67,7 +67,16 @@ class EventApi {
             ..addAll(query == null ? {} : {"query": query}),
     );
 
-    return PaginatedList.fromJson(response.data, MinimalEvent.fromJson);
+    return PaginatedList.fromJson(response.data, (json) {
+      final event = MinimalEvent.fromJson(json);
+      // Older servers omit the new fields. Only the authenticated member's
+      // own participation endpoint guarantees membership without them.
+      return requestType == 'participating' &&
+              userId == null &&
+              !json.containsKey('caller_registration')
+          ? event.copyWith(registration: EventRegistration.joined)
+          : event;
+    });
   }
 
   Future<EventDetails> getEventDetails(int eventId) async {

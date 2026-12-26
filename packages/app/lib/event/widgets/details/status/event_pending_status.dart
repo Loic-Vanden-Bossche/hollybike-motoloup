@@ -9,12 +9,12 @@ import '../../../types/event_status_state.dart';
 import 'confirm_publication.dart';
 
 class EventPendingStatus extends StatelessWidget {
-  final int eventId;
+  final bool canPublish;
   final bool isLoading;
 
   const EventPendingStatus({
     super.key,
-    required this.eventId,
+    required this.canPublish,
     required this.isLoading,
   });
 
@@ -22,11 +22,9 @@ class EventPendingStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     return EventDetailsStatusBadge(
       status: EventStatusState.pending,
-      message: 'En attente de publication',
+      message: 'Brouillon',
       actionText: 'Publier',
-      onAction: () {
-        confirmPublication(context);
-      },
+      onAction: canPublish ? () => confirmPublication(context) : null,
       loading: isLoading,
     );
   }

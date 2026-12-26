@@ -152,7 +152,7 @@ class EventPositionSwitch extends StatelessWidget {
       message:
           'HollyBike collecte et envoie votre position précise au serveur '
           'de votre association pour enregistrer votre trajet et le partager '
-          'en direct avec les participants de cet événement, même lorsque '
+          'en direct avec les participants de cette sortie, même lorsque '
           'l’application est en arrière-plan ou l’écran éteint. '
           'Le trajet reste sur ce téléphone jusqu’à sa synchronisation. '
           'Vous pouvez arrêter le partage à tout moment.',

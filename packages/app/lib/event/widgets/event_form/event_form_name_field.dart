@@ -22,15 +22,15 @@ class EventFormNameField extends StatelessWidget {
       autovalidateMode: AutovalidateMode.onUserInteraction,
       validator: (value) {
         if (value!.trim().isEmpty) {
-          return "Veuillez entrer un nom pour l'évènement";
+          return "Veuillez entrer un nom pour la sortie";
         }
 
         if (value.trim().length < 3) {
-          return "Le nom de l'évènement doit contenir au moins 3 caractères";
+          return "Le nom de la sortie doit contenir au moins 3 caractères";
         }
 
         if (value.length > 100) {
-          return "Le nom de l'évènement ne peut pas dépasser 100 caractères";
+          return "Le nom de la sortie ne peut pas dépasser 100 caractères";
         }
 
         return null;
@@ -38,7 +38,7 @@ class EventFormNameField extends StatelessWidget {
       style: TextStyle(color: scheme.onPrimary),
       decoration: buildGlassInputDecoration(
         context,
-        labelText: "Nom de l'évènement",
+        labelText: "Nom de la sortie",
       ),
     );
   }

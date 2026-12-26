@@ -24,7 +24,7 @@ class EventCancelledStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     return EventDetailsStatusBadge(
       status: EventStatusState.canceled,
-      message: 'Évènement annulé',
+      message: 'Sortie annulée',
       actionText: 'Republier',
       loading: isLoading,
       onAction:

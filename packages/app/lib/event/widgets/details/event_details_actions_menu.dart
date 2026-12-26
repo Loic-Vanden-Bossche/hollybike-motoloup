@@ -53,7 +53,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
     if (actions.isEmpty) return const SizedBox();
 
     return GlassPopupMenuButton<EventDetailsAction>(
-      tooltip: isOrganizer || isOwner ? 'Organiser' : 'Actions de l’événement',
+      tooltip: isOrganizer || isOwner ? 'Organiser' : 'Actions de la sortie',
       padding: const EdgeInsets.all(14),
       icon: Icon(
         Icons.more_vert_rounded,
@@ -102,7 +102,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
         glassPopupMenuItem(
           value: EventDetailsAction.cancel,
           icon: Icons.cancel,
-          label: "Annuler l'événement",
+          label: "Annuler la sortie",
         ),
       );
     }
@@ -122,7 +122,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
         glassPopupMenuItem(
           value: EventDetailsAction.delete,
           icon: Icons.delete,
-          label: "Supprimer l'événement",
+          label: "Supprimer la sortie",
         ),
       );
     }
@@ -202,7 +202,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
     if (count == null) return;
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: "Annuler l'événement",
+      title: "Annuler la sortie",
       message: "Annuler cette sortie et prévenir les $count inscrit(s) ?",
       cancelLabel: "Revenir en arrière",
       confirmLabel: "Confirmer",
@@ -218,7 +218,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
     if (status == EventStatusState.now) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Impossible de supprimer un événement en cours."),
+          content: Text("Impossible de supprimer une sortie en cours."),
         ),
       );
       return;
@@ -226,8 +226,8 @@ class EventDetailsActionsMenu extends StatelessWidget {
 
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: "Supprimer l'événement",
-      message: "Êtes-vous sûr de vouloir supprimer cet événement ?",
+      title: "Supprimer la sortie",
+      message: "Êtes-vous sûr de vouloir supprimer cette sortie ?",
       cancelLabel: "Annuler",
       confirmLabel: "Supprimer",
       destructiveConfirm: true,

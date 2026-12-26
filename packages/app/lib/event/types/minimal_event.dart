@@ -13,6 +13,8 @@ import 'event_status_state.dart';
 part 'minimal_event.freezed.dart';
 part 'minimal_event.g.dart';
 
+enum EventRegistration { joined, waiting, offered }
+
 @freezed
 sealed class MinimalEvent with _$MinimalEvent {
   const MinimalEvent._();
@@ -32,6 +34,12 @@ sealed class MinimalEvent with _$MinimalEvent {
     int? budget,
     @JsonKey(name: "participants_count") @Default(0) int participantsCount,
     int? distance,
+    @JsonKey(
+      name: 'caller_registration',
+      unknownEnumValue: JsonKey.nullForUndefinedEnumValue,
+    )
+    EventRegistration? registration,
+    @JsonKey(name: 'offer_deadline') int? offerDeadline,
   }) = _MinimalEvent;
 
   factory MinimalEvent.fromJson(JsonMap json) => _$MinimalEventFromJson(json);

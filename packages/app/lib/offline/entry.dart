@@ -228,6 +228,7 @@ class OfflineLink extends StatelessWidget {
     final library = context.watch<OfflineLibrary?>();
     if (library == null) return const SizedBox.shrink();
     final pack = library.packs[event];
+    final days = library.dayPacks.keys.where((key) => key.$1 == event);
     final busy = library.downloading == event && library.downloadingDay == null;
     final stale =
         pack != null &&
@@ -235,17 +236,17 @@ class OfflineLink extends StatelessWidget {
     final saved = pack == null
         ? ''
         : DateFormat('dd/MM · HH:mm').format(pack.saved);
-    return RideAction(
+    final whole = RideAction(
       icon: pack == null
           ? Icons.download_for_offline_outlined
           : Icons.offline_pin_outlined,
       label: busy
           ? library.task
           : pack == null
-          ? 'Télécharger la balade'
+          ? 'Télécharger la sortie'
           : stale
-          ? 'Actualiser la balade'
-          : 'Balade hors connexion',
+          ? 'Actualiser la sortie'
+          : 'Sortie hors connexion',
       detail: busy
           ? LinearProgressIndicator(value: library.progress)
           : Text(
@@ -259,6 +260,24 @@ class OfflineLink extends StatelessWidget {
             ),
       onTap: () => openOffline(context, library, event),
     );
+    if (pack != null || days.isEmpty) return whole;
+    // A saved day is useful offline but does not cover the whole trip.
+    final day = days.length == 1 ? days.first.$2 : null;
+    final copies = RideAction(
+      icon: Icons.offline_pin_outlined,
+      label: day == null
+          ? '${days.length} journées sur ce téléphone'
+          : '1 journée sur ce téléphone',
+      detail: Text(
+        day == null
+            ? 'Voir les téléchargements'
+            : library.dayPacks[days.first]!.title,
+      ),
+      onTap: () =>
+          openOffline(context, library, day == null ? null : event, day),
+    );
+    if (details == null) return copies;
+    return Column(children: [copies, whole]);
   }
 }
 
@@ -268,10 +287,10 @@ class OfflineShortcut extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.watch<OfflineLibrary?>();
     if (l == null) return const SizedBox();
-    return Padding(
-      padding: const EdgeInsets.only(right: 12),
+    return SizedBox.square(
+      dimension: 48,
       child: IconButton.filledTonal(
-        tooltip: 'Balades hors connexion',
+        tooltip: 'Sorties hors connexion',
         onPressed: () => openOffline(context, l),
         icon: Badge(
           isLabelVisible: l.recordings.isNotEmpty || l.downloading != null,

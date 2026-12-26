@@ -138,14 +138,14 @@ void main() {
         ),
       );
       await render(event());
-      await choose('Actions de l’événement', 'Signaler cet événement');
+      await choose('Actions de la sortie', 'Signaler cette sortie');
       await tester.ensureVisible(find.text('Annuler'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Annuler'));
       await tester.pumpAndSettle();
       expect(reports, isEmpty);
       await render(event(joined: true));
-      await choose('Actions de l’événement', 'Signaler cet événement');
+      await choose('Actions de la sortie', 'Signaler cette sortie');
       await send('event', 18);
       await render(event(joined: true, organizer: true));
       await tester.tap(find.byTooltip('Organiser'));

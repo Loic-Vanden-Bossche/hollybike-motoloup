@@ -242,9 +242,16 @@ class EventRepository {
             _userStreamMapper.counters) {
       counter.add(
         counter.value
-            .map((e) => e.id == eventId ? editedEvent.toMinimalEvent().copyWith(
-                participantsCount: e.participantsCount, distance: e.distance,
-              ) : e)
+            .map(
+              (e) => e.id == eventId
+                  ? editedEvent.toMinimalEvent().copyWith(
+                      participantsCount: e.participantsCount,
+                      distance: e.distance,
+                      registration: e.registration,
+                      offerDeadline: e.offerDeadline,
+                    )
+                  : e,
+            )
             .toList(),
       );
     }
@@ -286,6 +293,36 @@ class EventRepository {
     }
   }
 
+  /// Mirror a confirmed change without refreshing or resetting list pages.
+  void updateRegistration(
+    int eventId,
+    EventRegistration? registration, {
+    int? offerDeadline,
+  }) {
+    for (final counter in [
+      _futureEventsStreamCounter,
+      _archivedEventsStreamCounter,
+      _searchEventsStreamCounter,
+      ..._userStreamMapper.counters,
+    ]) {
+      final events = counter.value;
+      final index = events.indexWhere((event) => event.id == eventId);
+      if (index < 0) continue;
+      final before = events[index];
+      if (before.registration == registration &&
+          before.offerDeadline == offerDeadline) {
+        continue;
+      }
+      counter.add(
+        [...events]
+          ..[index] = before.copyWith(
+            registration: registration,
+            offerDeadline: offerDeadline,
+          ),
+      );
+    }
+  }
+
   Future<void> joinEvent(int eventId, {int? pilot, int? offer}) async {
     final participation = await eventApi.joinEvent(
       eventId,
@@ -293,6 +330,7 @@ class EventRepository {
       offer: offer,
     );
 
+    updateRegistration(eventId, EventRegistration.joined);
     final userId = participation.user.id;
 
     final events = _userStreamMapper.get(userId);
@@ -322,6 +360,7 @@ class EventRepository {
         ?.callerParticipation
         ?.userId;
     await eventApi.leaveEvent(eventId);
+    updateRegistration(eventId, null);
 
     // The DELETE is authoritative. A failed list refresh must not turn a
     // confirmed withdrawal into an apparent failure or reset pagination.
