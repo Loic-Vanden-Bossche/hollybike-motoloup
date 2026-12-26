@@ -582,15 +582,28 @@ input[type='checkbox'] {
   padding: 14px 16px;
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
   gap: 10px;
 }
 #cinema strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 20px;
+}
+#flightEco {
+  min-height: 44px;
+  padding: 0 12px;
+  touch-action: manipulation;
+}
+#flightEco[aria-pressed='true'] {
+  background: var(--mint);
+  color: #0a2427;
 }
 progress {
   width: 100%;
-  grid-column: span 2;
+  grid-column: 1 / -1;
   height: 6px;
   accent-color: var(--mint);
 }

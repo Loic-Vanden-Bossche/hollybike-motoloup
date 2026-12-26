@@ -377,6 +377,7 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
                       javaScriptHandlersOriginAllowList: {
                         r'^https://appassets\.androidplatform\.net/?$',
                       },
+                      domStorageEnabled: true,
                       allowFileAccess: false,
                       allowContentAccess: false,
                       useShouldOverrideUrlLoading: true,

@@ -682,16 +682,22 @@ function settings() {
   }
 }
 function economy() {
-  if (reduced || navigator.deviceMemory < 4 || navigator.hardwareConcurrency <= 4) return true;
+  if (reduced) return true;
+  const saved = readMapEconomy();
+  if (saved != null) return saved;
+  if (navigator.deviceMemory < 4 || navigator.hardwareConcurrency <= 4) return true;
   try {
-    if (localStorage.getItem('hollybike.ride.eco') === '1') return true;
     const gl = map.getCanvas().getContext('webgl2');
     if (!gl) return true;
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    return !!info && /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
   } catch {
     return true;
   }
+}
+function clearFlightTerrain() {
+  if (map.getTerrain()) map.setTerrain(null);
+  if (map.getSource('flight-dem')) map.removeSource('flight-dem');
 }
 function stopFlight() {
   if (!flight) return;
@@ -700,9 +706,10 @@ function stopFlight() {
   flight = null;
   $('book').classList.remove('flying');
   $('cinema').hidden = true;
+  $('flightEco').onclick = null;
   map.stop();
-  if (map.getTerrain()) map.setTerrain(null);
-  if (map.getSource('flight-dem')) map.removeSource('flight-dem');
+  clearFlightTerrain();
+  map.setPixelRatio(Math.min(devicePixelRatio, 2));
   map.jumpTo({ pitch: 0, bearing: 0 });
   map.resize();
   fit();
@@ -713,16 +720,7 @@ function fly() {
   $('cinema').hidden = false;
   map.stop();
   map.resize();
-  let light = economy();
-  if (!light) {
-    try {
-      // Keep the hillshade tiles independent from the elevated camera mesh.
-      if (!map.getSource('flight-dem')) map.addSource('flight-dem', { ...map.getStyle().sources.shading });
-      map.setTerrain({ source: 'flight-dem', exaggeration: 1.35 });
-    } catch {
-      /* The pitched camera also works without a terrain mesh. */
-    }
-  }
+  let light;
   const ride = (flight = {
     marker: new maplibregl.Marker({ element: el('div', 'bike') }).setLngLat(plan.line[0]).addTo(map),
   });
@@ -733,9 +731,23 @@ function fly() {
     previous = 0,
     elapsed = 0,
     slow = 0;
-  function overview() {
-    light = true;
-    if (map.getTerrain()) map.setTerrain(null);
+  function quality(eco) {
+    light = eco;
+    slow = 0;
+    last = 0;
+    $('flightEco').setAttribute('aria-pressed', light);
+    map.setPixelRatio(light ? 1 : Math.min(devicePixelRatio, 2));
+    if (!light) {
+      try {
+        // Keep the hillshade tiles independent from the elevated camera mesh.
+        map.addSource('flight-dem', { ...map.getStyle().sources.shading });
+        map.setTerrain({ source: 'flight-dem', exaggeration: 1.35 });
+      } catch {
+        /* The pitched camera also works without a terrain mesh. */
+      }
+      return;
+    }
+    clearFlightTerrain();
     const bounds = plan.line.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds());
     map.fitBounds(bounds, {
       padding: { left: 44, right: 44, top: 65, bottom: 132 },
@@ -750,30 +762,32 @@ function fly() {
     const dt = previous ? now - previous : 0;
     previous = now;
     // Do not jump past the start or skip a stretch after a slow DEM tile.
-    if (!light && dt > 105 && ++slow >= 3) overview();
+    if (!light && dt > 105 && ++slow >= 3) quality(true);
     elapsed += Math.min(100, dt);
     const t = Math.min(1, elapsed / span);
-    const distance = t * total;
-    const i = plan.sections.findIndex((section) => plan.track[section.end][2] >= distance);
-    $('flyingTo').textContent = doc.stops[i + 1].name + ' · ' + km(distance);
-    $('flight').value = t;
-    const point = FuelPlan.at(plan.track, distance);
-    ride.marker.setLngLat(point);
-    if (!light && now - last > 32) {
-      const look = FuelPlan.at(plan.track, Math.min(distance + Math.max(500, total * 0.045), total));
-      const bearing =
-        distance >= total - 1
-          ? angle
-          : (Math.atan2((look[0] - point[0]) * Math.cos((point[1] * Math.PI) / 180), look[1] - point[1]) *
-              180) /
-            Math.PI;
-      angle += (((bearing - angle + 540) % 360) - 180) * (last ? 0.06 : 1);
-      map.jumpTo({
-        center: point,
-        bearing: angle,
-        zoom: Math.min(15, Math.max(10, 17.6 - Math.log2(total / 1000 + 1))) + 0.32 * Math.sin(Math.PI * t),
-        pitch: 48 + 9 * Math.sin(Math.PI * t),
-      });
+    if (!last || now - last >= (light ? 66 : 32) || t === 1) {
+      const distance = t * total;
+      const i = plan.sections.findIndex((section) => plan.track[section.end][2] >= distance);
+      $('flyingTo').textContent = doc.stops[i + 1].name + ' · ' + km(distance);
+      $('flight').value = t;
+      const point = FuelPlan.at(plan.track, distance);
+      ride.marker.setLngLat(point);
+      if (!light) {
+        const look = FuelPlan.at(plan.track, Math.min(distance + Math.max(500, total * 0.045), total));
+        const bearing =
+          distance >= total - 1
+            ? angle
+            : (Math.atan2((look[0] - point[0]) * Math.cos((point[1] * Math.PI) / 180), look[1] - point[1]) *
+                180) /
+              Math.PI;
+        angle += (((bearing - angle + 540) % 360) - 180) * (last ? 0.06 : 1);
+        map.jumpTo({
+          center: point,
+          bearing: angle,
+          zoom: Math.min(15, Math.max(10, 17.6 - Math.log2(total / 1000 + 1))) + 0.32 * Math.sin(Math.PI * t),
+          pitch: 48 + 9 * Math.sin(Math.PI * t),
+        });
+      }
       last = now;
     }
     if (t < 1) ride.frame = requestAnimationFrame(tick);
@@ -782,7 +796,13 @@ function fly() {
         if (flight === ride) stopFlight();
       }, 900);
   }
-  if (light) overview();
+  quality(economy());
+  const ecoButton = $('flightEco');
+  ecoButton.disabled = reduced;
+  ecoButton.onclick = () => {
+    quality(!light);
+    saveMapEconomy(light);
+  };
   ride.frame = requestAnimationFrame(tick);
 }
 function backInRoadbook() {
