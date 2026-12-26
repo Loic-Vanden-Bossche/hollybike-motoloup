@@ -266,11 +266,11 @@ void main() {
     );
     await tester.pump();
     expect(find.text('HORS CONNEXION'), findsOneWidget);
-    expect(find.text('Retour au tracé'), findsNothing);
-    await tester.tap(find.text('Activer la voix'));
+    expect(find.byTooltip('Retour au tracé'), findsNothing);
+    await tester.tap(find.byTooltip('Activer la voix'));
     await tester.pump();
     expect(stream.hasListener, isTrue);
-    expect(find.text('Voix active'), findsOneWidget);
+    expect(find.byTooltip('Désactiver la voix'), findsOneWidget);
     emit(-4, 150);
     emit(-3, 160);
     await tester.pump(const Duration(milliseconds: 500));

@@ -308,7 +308,7 @@ void main() {
       await render(true);
       await t.tap(find.text('Aucun incident signalé'));
       expect(opened, hasLength(3));
-      expect(find.text('Retour au tracé'), findsNothing);
+      expect(find.byTooltip('Retour au tracé'), findsNothing);
     },
   );
 
@@ -525,6 +525,74 @@ void main() {
       await stream.close();
     },
   );
+
+  for (final size in [const Size(320, 590), const Size(720, 340)]) {
+    testWidgets('parked controls have room for enlarged text at $size', (
+      t,
+    ) async {
+      t.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(t.view.reset);
+      final session = GuideSession(route)
+        ..accept(GuideFix(point(60), feed.now, 3, 0, 0), feed.now);
+      final actions = <String>[];
+      final key = GlobalKey();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: size,
+              padding: const EdgeInsets.only(top: 24, bottom: 32),
+              textScaler: const TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: RepaintBoundary(
+              key: key,
+              child: GuidePanel(
+                title: 'Traversée de la Chartreuse',
+                scene: scene(session),
+                session: session,
+                day: false,
+                voice: false,
+                recalculate: false,
+                preparing: false,
+                now: feed.now,
+                onVoice: () => actions.add('Voix'),
+                onSun: () {},
+                onRecalculate: () => actions.add('Recalcul'),
+                onDetails: () => actions.add('Trajet'),
+                retry: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      for (final label in ['Voix', 'Recalcul', 'Trajet', 'Désactivé']) {
+        final text = find.text(label);
+        final button = find.ancestor(
+          of: text,
+          matching: find.byType(TextButton),
+        );
+        final textBox = t.getRect(text);
+        final buttonBox = t.getRect(button);
+        expect(buttonBox.deflate(3).intersect(textBox), textBox);
+        expect(text.hitTestable(), findsOneWidget);
+      }
+      await capture(
+        t,
+        key,
+        size.width < 400 ? 'commandes-gps-compact' : 'commandes-gps-paysage',
+      );
+      for (final label in ['Voix', 'Recalcul', 'Trajet']) {
+        await t.tap(find.text(label));
+      }
+      expect(actions, ['Voix', 'Recalcul', 'Trajet']);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   for (final (name, width, height, scale) in [
     ('jour', 390.0, 815.0, 1.0),

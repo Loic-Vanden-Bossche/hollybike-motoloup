@@ -182,7 +182,7 @@ void main() {
       stream.add(club.myFix());
       await t.pump();
       final trip = find.text('Trajet');
-      final voice = find.text('Activer la voix');
+      final voice = find.byTooltip('Activer la voix');
       final tripRect = t.getRect(trip);
       final cameraInsets = t
           .widget<GuideCanvas>(find.byType(GuideCanvas))

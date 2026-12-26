@@ -362,49 +362,62 @@ class GuidePanel extends StatelessWidget {
       String label,
       VoidCallback? onPressed,
       bool selected, {
+      String? tooltip,
       String? state,
-      int flex = 4,
     }) => Expanded(
-      flex: flex,
-      child: Semantics(
-        selected: selected,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            backgroundColor: selected ? accent : bg,
-            foregroundColor: selected ? bg : ink,
-            disabledForegroundColor: ink.withValues(alpha: .65),
-            disabledBackgroundColor: bg,
-          ),
-          icon: Icon(icon, size: 20),
-          onPressed: onPressed,
-          label: state == null
-              ? fit(
-                  label,
-                  14,
-                  onPressed == null
-                      ? ink.withValues(alpha: .65)
-                      : selected
-                      ? bg
-                      : ink,
-                )
-              : FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      fit(label, 14, selected ? bg : ink),
-                      const SizedBox(height: 2),
-                      fit(
-                        state,
-                        12,
-                        selected ? bg : ink.withValues(alpha: .72),
-                        weight: FontWeight.w600,
-                      ),
-                    ],
+      child: Tooltip(
+        message: tooltip ?? label,
+        child: Semantics(
+          selected: selected,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              backgroundColor: selected ? accent : bg,
+              foregroundColor: selected ? bg : ink,
+              disabledForegroundColor: ink.withValues(alpha: .65),
+              disabledBackgroundColor: bg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onPressed: onPressed,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                Icon(icon, size: 18),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (state != null)
+                          Text(
+                            state,
+                            style: TextStyle(
+                              color: selected ? bg : ink.withValues(alpha: .75),
+                              fontSize: 11,
+                              height: 1.2,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -531,20 +544,21 @@ class GuidePanel extends StatelessWidget {
                 children: [
                   button(
                     voiceIcon,
-                    voiceLabel,
+                    preparing ? 'Voix…' : 'Voix',
                     preparing ? null : onVoice,
                     voice,
+                    tooltip: voice ? 'Désactiver la voix' : voiceLabel,
                   ),
                   if (issue != null)
                     button(Icons.refresh, 'Réessayer', retry, false)
                   else if (onRecalculate != null && !done)
                     button(
                       Icons.alt_route_rounded,
-                      'Retour au tracé',
+                      'Recalcul',
                       locked ? null : onRecalculate,
                       recalculate,
-                      state: recalculate ? 'Auto activé' : 'Désactivé',
-                      flex: 5,
+                      tooltip: 'Retour au tracé',
+                      state: recalculate ? 'Auto' : 'Désactivé',
                     ),
                   if (onDetails != null)
                     button(
@@ -552,7 +566,6 @@ class GuidePanel extends StatelessWidget {
                       'Trajet',
                       locked ? null : onDetails,
                       false,
-                      flex: 3,
                     ),
                 ],
               ),
