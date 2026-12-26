@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -8,15 +9,20 @@ import '../rider/rider_service.dart';
 
 /// One private profile. Drop coordinates and pending requests as soon as their
 /// rows leave the current result set, even if a later search includes them again.
-class JourneyOutlines extends ChangeNotifier {
+class JourneyOutlines {
   JourneyOutlines(this._source);
 
   final RiderSource _source;
   final _cache = <int, JourneyOutline?>{};
+  final _rows = <int, ValueNotifier<JourneyOutline?>>{};
   final _pending = <int, Object>{};
   bool _closed = false;
 
   JourneyOutline? operator [](int id) => _cache[id];
+
+  /// Newly loaded pages shouldn't invalidate every visible preview.
+  ValueListenable<JourneyOutline?> watch(int id) =>
+      _rows.putIfAbsent(id, () => ValueNotifier(_cache[id]));
 
   void update(List<UserJourney> journeys) {
     if (_closed) return;
@@ -25,6 +31,11 @@ class JourneyOutlines extends ChangeNotifier {
         if (j.id > 0) j.id,
     };
     _cache.removeWhere((id, _) => !visible.contains(id));
+    _rows.removeWhere((id, row) {
+      if (visible.contains(id)) return false;
+      row.dispose();
+      return true;
+    });
     _pending.removeWhere((id, _) => !visible.contains(id));
     final missing = [
       for (final id in visible)
@@ -41,15 +52,27 @@ class JourneyOutlines extends ChangeNotifier {
     for (final id in ids) {
       _pending[id] = request;
     }
-    var changed = false;
     try {
       final rows = await _source.outlines(ids);
+      if (_closed || !ids.any((id) => _pending[id] == request)) return;
+      final data = <int, Object?>{};
+      var samples = 0;
+      for (final row in rows) {
+        final id = row['id'];
+        final raw = row['lines'];
+        if (id is! int || _pending[id] != request || raw is! List) continue;
+        data[id] = raw;
+        for (final leg in raw.whereType<List>()) {
+          samples += leg.length;
+        }
+      }
+      // A full page can contain thousands of coordinate pairs. Transfer
+      // the result once, keeping small updates synchronous and cheap.
+      final parsed = samples > 1000 ? await _parsePage(data) : _parse(data);
       for (final id in ids) {
         if (_pending[id] != request) continue;
-        final row = rows.where((r) => r['id'] == id).firstOrNull;
-        final outline = JourneyOutline.parse(row?['lines']);
-        _cache[id] = outline;
-        if (outline != null) changed = true;
+        _cache[id] = parsed[id];
+        _rows[id]?.value = parsed[id];
       }
     } catch (_) {
       // The list remains usable. A later refresh can retry unavailable files.
@@ -58,16 +81,23 @@ class JourneyOutlines extends ChangeNotifier {
         if (_pending[id] == request) _pending.remove(id);
       }
     }
-    if (!_closed && changed) notifyListeners();
   }
 
-  @override
+  static Map<int, JourneyOutline?> _parse(Map<int, Object?> data) =>
+      data.map((id, value) => MapEntry(id, JourneyOutline.parse(value)));
+
+  static Future<Map<int, JourneyOutline?>> _parsePage(Map<int, Object?> data) =>
+      Isolate.run(() => _parse(data));
+
   void dispose() {
     _closed = true;
     _pending.clear();
     _cache.clear();
     _source.close();
-    super.dispose();
+    for (final row in _rows.values) {
+      row.dispose();
+    }
+    _rows.clear();
   }
 }
 

@@ -4,8 +4,11 @@ import '../type/user_journey.dart';
 
 typedef RideData = Map<String, dynamic>;
 
+final _whole = NumberFormat('#,##0', 'fr_FR');
+final _fraction = NumberFormat('#,##0.#', 'fr_FR');
+
 String rideNumber(num n, {int decimals = 1}) =>
-    NumberFormat(decimals == 0 ? '#,##0' : '#,##0.#', 'fr_FR').format(n);
+    (decimals == 0 ? _whole : _fraction).format(n);
 
 String rideDistance(num meters) => meters.abs() < 1000
     ? '${rideNumber(meters, decimals: 0)} m'

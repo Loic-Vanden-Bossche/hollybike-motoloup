@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/glass_backdrop.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassBottomModal extends StatelessWidget {
@@ -9,6 +10,7 @@ class GlassBottomModal extends StatelessWidget {
   final EdgeInsets margin;
   final EdgeInsets contentPadding;
   final bool showGrabber;
+  final bool blur;
 
   const GlassBottomModal({
     super.key,
@@ -25,6 +27,7 @@ class GlassBottomModal extends StatelessWidget {
       vertical: RideSpacing.gap,
     ),
     this.showGrabber = true,
+    this.blur = true,
   });
 
   static const _kTopRadius = 32.0;
@@ -42,56 +45,58 @@ class GlassBottomModal extends StatelessWidget {
         ),
         child: Stack(
           children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      scheme.primaryContainer.withValues(alpha: .97),
-                      scheme.primaryContainer.withValues(alpha: .94),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              top: -70,
-              left: -50,
-              child: IgnorePointer(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                  child: Container(
-                    width: 170,
-                    height: 170,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scheme.secondary.withValues(alpha: 0.09),
+            if (blur) ...[
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        scheme.primaryContainer.withValues(alpha: .97),
+                        scheme.primaryContainer.withValues(alpha: .94),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              bottom: -60,
-              right: -30,
-              child: IgnorePointer(
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-                  child: Container(
-                    width: 180,
-                    height: 180,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scheme.tertiary.withValues(alpha: 0.10),
+              Positioned(
+                top: -70,
+                left: -50,
+                child: IgnorePointer(
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                    child: Container(
+                      width: 170,
+                      height: 170,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.secondary.withValues(alpha: 0.09),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              Positioned(
+                bottom: -60,
+                right: -30,
+                child: IgnorePointer(
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+                    child: Container(
+                      width: 180,
+                      height: 180,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.tertiary.withValues(alpha: 0.10),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            GlassBackdrop(
+              sigma: blur ? 22 : null,
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: const BorderRadius.only(
@@ -112,7 +117,9 @@ class GlassBottomModal extends StatelessWidget {
                       width: 1,
                     ),
                   ),
-                  color: scheme.primaryContainer.withValues(alpha: .5),
+                  color: blur
+                      ? scheme.primaryContainer.withValues(alpha: .5)
+                      : null,
                 ),
                 child: Padding(
                   padding: contentPadding,

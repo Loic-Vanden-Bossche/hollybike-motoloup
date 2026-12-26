@@ -120,6 +120,7 @@ class _ProfilePageState extends State<ProfilePage> {
           PinnedTabHeader(
             topInset: statusBarInset,
             child: GlassTabBar(
+              blur: false,
               compactIndex:
                   MediaQuery.sizeOf(context).width <
                       MediaQuery.textScalerOf(context).scale(440)

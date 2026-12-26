@@ -2,9 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:ui';
-
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/glass_backdrop.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -63,6 +62,7 @@ class _BottomBarState extends State<BottomBar> {
         final scheme = Theme.of(context).colorScheme;
         final selectedColor = scheme.secondary;
         final unselectedColor = scheme.onPrimaryContainer;
+        final blur = _routes[_currentIndex].routeName != MeRoute.name;
         const iconSize = 24.0;
 
         return SafeArea(
@@ -73,13 +73,15 @@ class _BottomBarState extends State<BottomBar> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(28),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: GlassBackdrop(
+                sigma: blur ? 24 : null,
                 child: Container(
                   height: 60,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(28),
-                    color: scheme.primaryContainer.withValues(alpha: .90),
+                    color: blur
+                        ? scheme.primaryContainer.withValues(alpha: .90)
+                        : null,
                     border: Border.all(
                       color: scheme.onPrimary.withValues(alpha: 0.1),
                       width: 1,

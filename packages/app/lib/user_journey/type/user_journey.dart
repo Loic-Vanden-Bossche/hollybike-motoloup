@@ -47,15 +47,9 @@ sealed class UserJourney with _$UserJourney {
   String get avgGForceLabel => _gForceLabel(avgGForce);
   String get maxGForceLabel => _gForceLabel(maxGForce);
 
-  String get dateLabel {
-    DateFormat dateFormat = DateFormat('d MMMM yyyy', 'fr_FR');
-    DateFormat timeFormat = DateFormat('HH\'h\'mm', 'fr_FR');
+  static final _date = DateFormat("d MMMM yyyy 'à' HH'h'mm", 'fr_FR');
 
-    String formattedDate = dateFormat.format(createdAt.toLocal());
-    String formattedTime = timeFormat.format(createdAt.toLocal());
-
-    return '$formattedDate à $formattedTime';
-  }
+  String get dateLabel => _date.format(createdAt.toLocal());
 
   String get totalTimeLabel {
     if (totalTime == null) {

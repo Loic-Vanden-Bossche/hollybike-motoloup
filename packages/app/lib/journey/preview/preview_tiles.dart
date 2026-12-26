@@ -9,7 +9,7 @@ class PreviewTiles {
   PreviewTiles({Fetch? fetch}) : _fetch = fetch ?? PublicFiles().read;
 
   final _lru = <PreviewTileKey, _Tile>{};
-  final _jobs = <PreviewTileKey, Completer<_Tile?>>{};
+  final _jobs = <PreviewTileKey, _TileJob>{};
   final _queue = Queue<PreviewTileKey>();
   int _workers = 0, _vertices = 0;
   Future<String>? _source;
@@ -30,26 +30,30 @@ class PreviewTiles {
       if (_lru.remove(k) case final tile?) k: _lru[k] = tile,
   };
 
-  Future<Map<PreviewTileKey, _Tile>> _load(List<PreviewTileKey> keys) async {
+  Future<Map<PreviewTileKey, _Tile>> _load(
+    List<PreviewTileKey> keys, {
+    bool Function()? wanted,
+  }) async {
     final results = _cached(keys);
     await Future.wait(
       keys.where((k) => !results.containsKey(k)).map((k) async {
-        final tile = await _request(k);
+        final tile = await _request(k, wanted);
         if (tile != null) results[k] = tile;
       }),
     );
     return results;
   }
 
-  Future<_Tile?> _request(PreviewTileKey k) {
+  Future<_Tile?> _request(PreviewTileKey k, bool Function()? wanted) {
     final job = _jobs[k];
-    if (job != null) return job.future;
+    if (job != null) return job.listen(wanted);
     // Keep only the most recent screenful of requests during fast scrolling.
     if (_queue.length >= 16) _jobs.remove(_queue.removeFirst())!.complete(null);
-    final next = _jobs[k] = Completer<_Tile?>();
+    final next = _jobs[k] = _TileJob();
+    final future = next.listen(wanted);
     _queue.addLast(k);
     if (_workers < 2) unawaited(_work());
-    return next.future;
+    return future;
   }
 
   Future<String> _template() async {
@@ -67,9 +71,11 @@ class PreviewTiles {
     _workers++;
     while (_queue.isNotEmpty) {
       final k = _queue.removeFirst();
+      final job = _jobs[k]!;
       _Tile? result;
       var hasSource = false;
       try {
+        if (!job.wanted) continue;
         final now = DateTime.now();
         if (_expires == null || !now.isBefore(_expires!)) {
           _expires = now.add(const Duration(hours: 6));
@@ -77,11 +83,13 @@ class PreviewTiles {
         }
         final template = await _source!;
         hasSource = true;
+        if (!job.wanted) continue;
         final path = template.replaceFirst(
           '{z}/{x}/{y}',
           '${k.z}/${k.x}/${k.y}',
         );
         final data = await _fetch(Uri.parse(path), 1500000);
+        if (!job.wanted) continue;
         final tile = await compute(_decodeTile, data);
         result = tile;
         _lru[k] = tile;
@@ -98,11 +106,26 @@ class PreviewTiles {
             _jobs.remove(_queue.removeFirst())!.complete(null);
           }
         }
+      } finally {
+        _jobs.remove(k)!.complete(result);
       }
-      _jobs.remove(k)!.complete(result);
     }
     _workers--;
   }
+}
+
+// A shared request survives when any consumer still needs its tile.
+class _TileJob {
+  final _result = Completer<_Tile?>();
+  final _listeners = <bool Function()?>[];
+
+  Future<_Tile?> listen(bool Function()? wanted) {
+    _listeners.add(wanted);
+    return _result.future;
+  }
+
+  bool get wanted => _listeners.any((test) => test == null || test());
+  void complete(_Tile? tile) => _result.complete(tile);
 }
 
 enum _Layer { wood, town, river, water, street, secondary, arterial }
@@ -115,22 +138,42 @@ class _Tile {
   final int vertices;
   _Tile(this.geometry, this.labels, this.vertices);
 
-  // Only materialise native paths on the UI isolate, once per public tile.
-  late final paths = geometry.map((layer, data) {
-    final path = Path();
-    var move = true;
-    for (var i = 0; i < data.length; i += 2) {
-      if (data[i].isNaN) {
-        move = true;
-      } else if (move) {
-        path.moveTo(data[i], data[i + 1]);
-        move = false;
-      } else {
-        path.lineTo(data[i], data[i + 1]);
+  // Paths must be created on the UI isolate. Split large tiles into batches
+  // so list previews can yield without throwing away partially built paths.
+  final _paths = <_Layer, Path>{};
+  late final _batches = _buildPaths().iterator;
+
+  bool prepareBatch() => _batches.moveNext();
+
+  Map<_Layer, Path> get paths {
+    while (prepareBatch()) {}
+    return _paths;
+  }
+
+  Iterable<void> _buildPaths() sync* {
+    var count = 0;
+    for (final entry in geometry.entries) {
+      final data = entry.value;
+      final path = Path();
+      var move = true;
+      for (var i = 0; i < data.length; i += 2) {
+        if (data[i].isNaN) {
+          move = true;
+        } else if (move) {
+          path.moveTo(data[i], data[i + 1]);
+          move = false;
+        } else {
+          path.lineTo(data[i], data[i + 1]);
+        }
+        if (++count == 2048) {
+          count = 0;
+          yield null;
+        }
       }
+      _paths[entry.key] = path;
     }
-    return MapEntry(layer, path);
-  });
+    geometry.clear();
+  }
 }
 
 /// Decode, select and simplify off the main isolate. Store coordinates in a

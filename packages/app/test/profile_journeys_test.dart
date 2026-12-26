@@ -310,6 +310,7 @@ class _History {
                               const PinnedTabHeader(
                                 topInset: 0,
                                 child: GlassTabBar(
+                                  blur: false,
                                   margin: EdgeInsets.zero,
                                   compactIndex: 2,
                                   items: [
@@ -359,6 +360,13 @@ void main() {
     testWidgets('Trajets du profil · $mode', (t) async {
       final demo = _History();
       await demo.render(t, width: width, scale: scale, dark: mode == 'nuit');
+      expect(
+        find.descendant(
+          of: find.byType(GlassTabBar),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
       expect(find.text('Lumières de Chambéry'), findsOneWidget);
       expect(find.text('Décembre 2026'), findsOneWidget);
       expect(find.text('11 km'), findsOneWidget);
@@ -511,6 +519,14 @@ void main() {
     await demo.render(t, picker: true, width: 320);
     await t.tap(find.text('Importer'));
     await t.pumpAndSettle();
+    final picker = find.byType(UserJourneyListModal);
+    expect(picker, findsOneWidget);
+    for (final filter in [BackdropFilter, ImageFiltered]) {
+      expect(
+        find.descendant(of: picker, matching: find.byType(filter)),
+        findsNothing,
+      );
+    }
     await capture(t, demo.key, 'import');
     await t.drag(find.byType(JourneyHistoryCard).first, const Offset(0, -242));
     await t.pumpAndSettle();

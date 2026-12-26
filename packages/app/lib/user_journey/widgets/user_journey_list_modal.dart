@@ -23,6 +23,7 @@ class UserJourneyListModal extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: GlassBottomModal(
+        blur: false,
         maxContentHeight: 540,
         child: Column(
           mainAxisSize: MainAxisSize.min,

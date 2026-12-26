@@ -116,10 +116,11 @@ void main() {
       final source = _Source();
       final outlines = JourneyOutlines(source);
       var changes = 0;
-      outlines.addListener(() => changes++);
       outlines.update([_ride(1)]);
+      outlines.watch(1).addListener(() => changes++);
       outlines.update([_ride(2)]);
       outlines.update([_ride(1)]);
+      outlines.watch(1).addListener(() => changes++);
       source.requests.first.complete([_row(1)]);
       await Future<void>.delayed(Duration.zero);
       expect(outlines[1], isNull);
@@ -136,4 +137,30 @@ void main() {
       expect(outlines[2], isNull);
     },
   );
+
+  test('large responses only update listeners for their own rows', () async {
+    final source = _Source();
+    final outlines = JourneyOutlines(source);
+    addTearDown(outlines.dispose);
+    outlines.update([_ride(1)]);
+    var first = 0;
+    outlines.watch(1).addListener(() => first++);
+    source.requests.single.complete([_row(1)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(first, 1);
+    outlines.update([_ride(1), _ride(2)]);
+    final ready = Completer<void>();
+    outlines.watch(2).addListener(() => ready.complete());
+    source.requests.last.complete([
+      {
+        'id': 2,
+        'lines': [
+          List.generate(1200, (i) => [5.0, 45 + i / 10000]),
+        ],
+      },
+    ]);
+    await ready.future;
+    expect(outlines[2]?.lines.single.length, 1200);
+    expect(first, 1);
+  });
 }

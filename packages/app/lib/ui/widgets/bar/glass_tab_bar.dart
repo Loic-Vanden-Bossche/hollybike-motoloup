@@ -2,9 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:ui';
-
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/glass_backdrop.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassTabItem {
@@ -24,6 +23,7 @@ class GlassTabBar extends StatelessWidget {
   final List<GlassTabItem> items;
   final int? compactIndex;
   final bool showCompactLabels;
+  final bool blur;
   final EdgeInsetsGeometry margin;
   final EdgeInsetsGeometry tabBarPadding;
 
@@ -32,6 +32,7 @@ class GlassTabBar extends StatelessWidget {
     this.controller,
     this.compactIndex,
     this.showCompactLabels = false,
+    this.blur = true,
     required this.items,
     this.margin = const EdgeInsets.symmetric(
       horizontal: RideSpacing.inset,
@@ -50,12 +51,14 @@ class GlassTabBar extends StatelessWidget {
       padding: margin,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(50),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: GlassBackdrop(
+          sigma: blur ? 20 : null,
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(50),
-              color: scheme.primaryContainer.withValues(alpha: .92),
+              color: blur
+                  ? scheme.primaryContainer.withValues(alpha: .92)
+                  : null,
               border: Border.all(
                 color: scheme.onPrimary.withValues(alpha: 0.10),
                 width: 1,

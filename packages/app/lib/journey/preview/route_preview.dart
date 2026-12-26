@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:hollybike/offline/tiles.dart' show Fetch, PublicFiles, tileHost;
@@ -11,6 +12,7 @@ import 'package:vector_tile/vector_tile.dart'
 
 import '../film/film_path.dart' show world;
 
+part 'preview_gallery.dart';
 part 'preview_tiles.dart';
 part 'preview_painter.dart';
 
@@ -38,7 +40,27 @@ class RoutePreview extends StatelessWidget {
     builder: (context, box) {
       final size = box.biggest;
       if (size.isEmpty || !size.isFinite) return const SizedBox.shrink();
-      return _View(this, size, tiles ?? PreviewTiles.shared);
+      final source = tiles ?? PreviewTiles.shared;
+      if (compact) {
+        final scale = math.min(
+          MediaQuery.devicePixelRatioOf(context),
+          384 / size.longestSide,
+        );
+        return _Thumbnail(
+          (
+            lines: lines,
+            plan: plan,
+            size: size,
+            tiles: source,
+            day: Theme.of(context).brightness == Brightness.light,
+            scale: scale,
+          ),
+          scroll: Scrollable.maybeOf(context)?.position.isScrollingNotifier,
+          gallery: context.findAncestorStateOfType<_PreviewGalleryState>(),
+          active: TickerMode.valuesOf(context).enabled,
+        );
+      }
+      return _View(this, size, source);
     },
   );
 }

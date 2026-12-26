@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/profile/bloc/profile_journeys_bloc/profile_journeys_event.dart';
 import 'package:hollybike/profile/bloc/profile_journeys_bloc/profile_journeys_state.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
@@ -16,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import '../type/journey_order.dart';
 import '../type/user_journey.dart';
 import 'journey_history_card.dart';
+import 'ride_history_section.dart';
 
 class UserJourneyList extends StatefulWidget {
   final ProfileJourneysState state;
@@ -42,6 +44,7 @@ class UserJourneyList extends StatefulWidget {
 }
 
 class _UserJourneyListState extends State<UserJourneyList> {
+  static final _month = DateFormat('MMMM yyyy', 'fr_FR');
   late final _input = TextEditingController(text: widget.state.query);
   final _focus = FocusNode();
   late bool _searching = widget.state.query.isNotEmpty;
@@ -258,7 +261,7 @@ class _UserJourneyListState extends State<UserJourneyList> {
                     (previous?.month != date.month ||
                         previous?.year != date.year);
                 final caption = month
-                    ? capitalize(DateFormat('MMMM yyyy', 'fr_FR').format(date))
+                    ? capitalize(_month.format(date))
                     : index == 0 && !state.order.chronological
                     ? state.order.description
                     : null;
@@ -266,7 +269,8 @@ class _UserJourneyListState extends State<UserJourneyList> {
                   key: ValueKey(ride.id),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (caption != null) _Section(caption, first: index == 0),
+                    if (caption != null)
+                      RideHistorySection(caption, first: index == 0),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: JourneyHistoryCard(
@@ -317,7 +321,13 @@ class _UserJourneyListState extends State<UserJourneyList> {
       ],
     );
     // Keep the search field and existing results stable during pagination.
-    return ContentReveal(ready: _searching || rows.isNotEmpty, child: list);
+    return ContentReveal(
+      ready: _searching || rows.isNotEmpty,
+      child: PreviewGallery(
+        revision: (widget.outlines, state.query, state.order),
+        child: list,
+      ),
+    );
   }
 
   Widget _retry({required bool refresh}) => Center(
@@ -367,41 +377,6 @@ class _UserJourneyListState extends State<UserJourneyList> {
       onAction: own
           ? () => RiderEntry.open(context, owner: widget.user.id)
           : null,
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  final String label;
-  final bool first;
-  const _Section(this.label, {required this.first});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.only(top: first ? 4 : 12, bottom: 10),
-      child: LayoutBuilder(
-        builder: (_, box) => Row(
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: box.maxWidth * .92),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(color: c.onPrimaryContainer),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Divider(color: c.outlineVariant.withValues(alpha: .44)),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

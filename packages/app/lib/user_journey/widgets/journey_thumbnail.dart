@@ -18,6 +18,11 @@ class JourneyThumbnail extends StatelessWidget {
     required this.onTap,
   });
 
+  Widget _placeholder(ColorScheme colors) => ColoredBox(
+    color: colors.secondaryContainer,
+    child: Icon(Icons.map_outlined, color: colors.secondary, size: 32),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -31,22 +36,16 @@ class JourneyThumbnail extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ListenableBuilder(
-                listenable: outlines ?? kAlwaysCompleteAnimation,
-                builder: (_, _) {
-                  final shape = outlines?[id];
-                  return shape == null
-                      ? ColoredBox(
-                          color: colors.secondaryContainer,
-                          child: Icon(
-                            Icons.map_outlined,
-                            color: colors.secondary,
-                            size: 32,
-                          ),
-                        )
-                      : RoutePreview(lines: shape.lines, compact: true);
-                },
-              ),
+              if (outlines == null)
+                _placeholder(colors)
+              else
+                ValueListenableBuilder<JourneyOutline?>(
+                  valueListenable: outlines!.watch(id),
+                  builder: (_, shape, placeholder) => shape == null
+                      ? placeholder!
+                      : RoutePreview(lines: shape.lines, compact: true),
+                  child: _placeholder(colors),
+                ),
               Positioned(
                 right: 4,
                 bottom: 4,

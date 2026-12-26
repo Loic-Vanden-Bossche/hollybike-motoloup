@@ -60,8 +60,9 @@ class _PreviewPainter extends CustomPainter {
     final paint = Paint()
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
+    final paths = tile.paths;
     void layer(_Layer type, int light, int dark, [double width = 0]) {
-      final path = tile.paths[type];
+      final path = paths[type];
       if (path == null) return;
       paint
         ..color = Color(day ? light : dark)
@@ -205,13 +206,21 @@ class _PreviewPainter extends CustomPainter {
           math.min(distance, (a.point - bounds.center).distance);
     }
 
-    final labels = all.where((l) => bounds.contains(l.point)).toList()
-      ..sort((a, b) => score(a).compareTo(score(b)));
+    final visible = all.where((l) => bounds.contains(l.point));
     if (small) {
-      if (labels.isNotEmpty) {
+      _Label? closest;
+      var best = double.infinity;
+      for (final item in visible) {
+        final weight = score(item);
+        if (weight < best) {
+          best = weight;
+          closest = item;
+        }
+      }
+      if (closest != null) {
         _caption(
           canvas,
-          labels.first.name,
+          closest.name,
           10.5,
           Offset(size.width / 2, 11),
           bold: true,
@@ -221,6 +230,8 @@ class _PreviewPainter extends CustomPainter {
       return;
     }
 
+    final labels = visible.toList()
+      ..sort((a, b) => score(a).compareTo(score(b)));
     final taken = <Rect>[
       Rect.fromLTWH(size.width - 52, 0, 52, 52),
       Rect.fromLTWH(0, size.height - 24, size.width, 24),
