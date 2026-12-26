@@ -232,6 +232,7 @@ class _GuidancePageState extends State<GuidancePage>
   bool get _visible => _current && _foreground;
 
   late bool _map = widget.onlineMap;
+  GuideSection? _focus;
   bool _details = false, _weather = false, _radar = false;
   bool _exiting = false, _saving = false;
   String? _saveError;
@@ -752,8 +753,8 @@ class _GuidancePageState extends State<GuidancePage>
     }
     final ok = await showGlassConfirmationDialog(
       context: context,
-      title: 'Rejoindre le tracé ?',
-      message: 'En cas d’écart confirmé, HollyBike transmettra votre position et un point de retour au calculateur routier via votre serveur. Aucune diffusion au groupe. Une connexion est nécessaire. Ce choix vaut pour ce guidage.',
+      title: 'Activer le retour au tracé ?',
+      message: 'Le calcul nécessite une connexion. En cas d’écart confirmé, HollyBike transmettra votre position et un point de retour au calculateur routier via votre serveur. Aucune diffusion au groupe. Ce choix vaut pour ce guidage.',
       confirmLabel: 'Activer',
     );
     if (!mounted || ok != true || _locked) return;
@@ -933,6 +934,7 @@ class _GuidancePageState extends State<GuidancePage>
               callback();
             };
       details = GuideDetails(
+        focus: _focus,
         scene: scene,
         session: _session,
         day: day,
@@ -970,6 +972,14 @@ class _GuidancePageState extends State<GuidancePage>
         onGroup: action(widget.onGroup),
       );
     }
+    void openDetails([GuideSection? section]) {
+      if (_locked || !_active || !_visible) return;
+      setState(() {
+        _focus = section;
+        _details = true;
+      });
+    }
+
     final panel = GuidePanel(
       title: widget.title,
       scene: scene,
@@ -989,9 +999,8 @@ class _GuidancePageState extends State<GuidancePage>
                 widget.onArrival!();
               }
             },
-      onDetails: () {
-        if (!_locked && _active) setState(() => _details = true);
-      },
+      onDetails: openDetails,
+      onSection: openDetails,
       session: _session,
       day: day,
       issue: _issue,

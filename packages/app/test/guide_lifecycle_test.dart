@@ -198,11 +198,13 @@ void main() {
       (t) async {
         final router = _Router();
         await _open(t, router: () => router);
-        await t.tap(find.text('Recalcul'));
+        expect(find.text('Désactivé'), findsOneWidget);
+        await t.tap(find.text('Retour au tracé'));
         await t.pumpAndSettle();
+        expect(find.textContaining('connexion'), findsOneWidget);
         await t.tap(find.text('Activer'));
         await t.pumpAndSettle();
-        expect(find.text('Liaison auto'), findsOneWidget);
+        expect(find.text('Auto activé'), findsOneWidget);
         expect(router.requests, 0);
         gps.sample(80, age: 8);
         gps.sample(90, east: 90, age: 6);

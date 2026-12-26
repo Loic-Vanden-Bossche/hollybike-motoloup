@@ -3,12 +3,16 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'guide_audio.dart';
+import 'guide_conditions.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
+
+enum GuideSection { group, weather, traffic, fuel, stops }
 
 /// Part of the active guidance page, so GPS keeps running and a new moving
 /// fix can immediately return the rider to the next instruction.
 class GuideDetails extends StatelessWidget {
+  final GuideSection? focus;
   final GuideScene scene;
   final GuideSession session;
   final bool day, online, onlineMap;
@@ -26,6 +30,7 @@ class GuideDetails extends StatelessWidget {
 
   const GuideDetails({
     super.key,
+    this.focus,
     required this.scene,
     required this.session,
     required this.day,
@@ -52,6 +57,17 @@ class GuideDetails extends StatelessWidget {
     final theme = day ? HollyTheme.light : HollyTheme.dark;
     final c = theme.colorScheme;
     final weather = scene.weather;
+    bool show(GuideSection section) => focus == null || focus == section;
+    final group = onGroup != null && show(GuideSection.group);
+    final fuel = onFuel != null && show(GuideSection.fuel);
+    final title = switch (focus) {
+      GuideSection.group => 'Groupe',
+      GuideSection.weather => 'Météo',
+      GuideSection.traffic => 'Trafic',
+      GuideSection.fuel => 'Carburant',
+      GuideSection.stops => 'Étapes',
+      null => 'Mon trajet',
+    };
     final signals = {for (final m in scene.signals) m.id: m};
     final here = session.fresh(DateTime.now().millisecondsSinceEpoch)
         ? session.fix?.point
@@ -94,6 +110,16 @@ class GuideDetails extends StatelessWidget {
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: detail.isEmpty ? null : Text(detail, style: info),
     );
+    Widget hazard(GuideHazard h) => line(
+      h.weather ? Icons.thunderstorm_rounded : Icons.warning_amber_rounded,
+      '${h.title} · ${h.distance < 30 ? 'ici' : guideDistance(h.distance)}',
+      [
+        if (h.place.isNotEmpty) h.place,
+        if (h.details.isNotEmpty) h.details,
+        '${h.weather ? 'Open-Meteo' : 'Bison Futé'} · passage estimé à ${guideClock(h.passage)}',
+      ].join(' · '),
+      urgent: h.serious,
+    );
     final crewIds = {for (final r in scene.riders) r.member.id};
     final status = <String>[
       if (weather?.gust != null) 'Rafales ${weather!.gust!.round()} km/h',
@@ -114,9 +140,11 @@ class GuideDetails extends StatelessWidget {
               onPressed: onClose,
               icon: const Icon(Icons.arrow_back_rounded),
             ),
-            title: const FittedBox(child: Text('Mon trajet')),
+            title: FittedBox(child: Text(title)),
             actions: [
-              if (online && !session.arrived)
+              if (online &&
+                  !session.arrived &&
+                  (show(GuideSection.weather) || show(GuideSection.traffic)))
                 IconButton(
                   tooltip: 'Actualiser les conditions',
                   onPressed: scene.loading ? null : onRefresh,
@@ -128,7 +156,9 @@ class GuideDetails extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
-                if (backgroundIssue != null && !session.arrived)
+                if (focus == null &&
+                    backgroundIssue != null &&
+                    !session.arrived)
                   Semantics(
                     liveRegion: true,
                     child: Container(
@@ -158,18 +188,18 @@ class GuideDetails extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (onGroup != null || onFuel != null)
+                if (group || fuel)
                   Wrap(
                     spacing: 10,
                     runSpacing: 8,
                     children: [
-                      if (onGroup != null)
+                      if (group)
                         FilledButton.icon(
                           onPressed: onGroup,
                           icon: const Icon(Icons.groups_rounded),
                           label: const Text('Mon groupe'),
                         ),
-                      if (onFuel != null)
+                      if (fuel)
                         FilledButton.tonalIcon(
                           onPressed: onFuel,
                           icon: const Icon(Icons.local_gas_station_rounded),
@@ -177,7 +207,7 @@ class GuideDetails extends StatelessWidget {
                         ),
                     ],
                   ),
-                if (scene.range != null)
+                if (show(GuideSection.fuel) && scene.range != null)
                   line(
                     Icons.local_gas_station_rounded,
                     'Autonomie estimée · ${guideDistance(scene.range!)}',
@@ -186,7 +216,7 @@ class GuideDetails extends StatelessWidget {
                         : '${guideDistance(scene.beforeReserve!)} avant réserve selon votre dernière saisie, hors détours.',
                     urgent: scene.beforeReserve! <= 0,
                   ),
-                if (online)
+                if (online && show(GuideSection.weather))
                   section('Carte et météo', [
                     SwitchListTile(
                       value: onlineMap,
@@ -218,6 +248,8 @@ class GuideDetails extends StatelessWidget {
                                 : 'Météo indisponible'),
                         status.join(' · '),
                       ),
+                    for (final h in scene.hazards.where((h) => h.weather))
+                      hazard(h),
                     if (onRadar != null && !session.arrived)
                       SwitchListTile(
                         value: radar,
@@ -235,7 +267,7 @@ class GuideDetails extends StatelessWidget {
                         ),
                       ),
                   ]),
-                if (!session.arrived && onOptions != null)
+                if (focus == null && !session.arrived && onOptions != null)
                   section('Guidage', [
                     _GuideSettings(
                       options: options,
@@ -253,7 +285,7 @@ class GuideDetails extends StatelessWidget {
                       info: info,
                     ),
                   ]),
-                if (scene.hasCrew)
+                if (scene.hasCrew && show(GuideSection.group))
                   section('Mon groupe de rythme', [
                     if (!scene.connected)
                       line(
@@ -293,8 +325,8 @@ class GuideDetails extends StatelessWidget {
                     ))
                       line(a.icon, a.title, a.detail, urgent: true),
                   ]),
-                if (online && !session.arrived)
-                  section('Trafic et risques à venir', [
+                if (online && !session.arrived && show(GuideSection.traffic))
+                  section('Trafic routier', [
                     if (scene.loading) const LinearProgressIndicator(),
                     line(
                       Icons.traffic_rounded,
@@ -317,63 +349,56 @@ class GuideDetails extends StatelessWidget {
                         'Alertes du trajet en attente',
                         'Le guidage doit retrouver votre position sur le tracé.',
                       )
-                    else if (scene.trafficAvailable && scene.hazards.isEmpty)
+                    else if (scene.trafficAvailable &&
+                        !scene.hazards.any((h) => !h.weather))
                       line(
                         Icons.info_outline_rounded,
-                        'Aucun avis détecté à proximité du tracé',
+                        'Aucun incident signalé',
                         'Horizon de 30 km au maximum, selon les données disponibles.',
                       ),
-                    for (final h in scene.hazards)
-                      line(
-                        h.weather
-                            ? Icons.thunderstorm_rounded
-                            : Icons.warning_amber_rounded,
-                        '${h.title} · ${h.distance < 30 ? 'ici' : guideDistance(h.distance)}',
-                        [
-                          if (h.place.isNotEmpty) h.place,
-                          if (h.details.isNotEmpty) h.details,
-                          '${h.weather ? 'Open-Meteo' : 'Bison Futé'} · passage estimé à ${guideClock(h.passage)}',
-                        ].join(' · '),
-                        urgent: h.serious,
-                      ),
+                    for (final h in scene.hazards.where((h) => !h.weather))
+                      hazard(h),
                   ]),
-                section('Feuille de route', [
-                  if (scene.eta != null)
+                if (show(GuideSection.stops))
+                  section('Feuille de route', [
+                    if (scene.eta != null)
+                      line(
+                        Icons.schedule_rounded,
+                        'Arrivée estimée à ${guideClock(scene.eta!)}',
+                        'Pauses prévues incluses, hors trafic. Les portions sans horaire sont estimées à 50 km/h.',
+                      ),
+                    for (final s in session.upcomingStops)
+                      line(
+                        s.kind == 'fuel'
+                            ? Icons.local_gas_station_rounded
+                            : Icons.local_cafe_rounded,
+                        s.label,
+                        [
+                          if (!session.off &&
+                              !session.checkingDirection &&
+                              here != null)
+                            guideDistance(
+                              session.remaining -
+                                  session.original.length +
+                                  s.at,
+                            ),
+                          if (s.pause > 0) 'Pause de ${s.pause} min',
+                        ].join(' · '),
+                      ),
                     line(
-                      Icons.schedule_rounded,
-                      'Arrivée estimée à ${guideClock(scene.eta!)}',
-                      'Pauses prévues incluses, hors trafic. Les portions sans horaire sont estimées à 50 km/h.',
+                      Icons.flag_rounded,
+                      'Arrivée',
+                      session.arrived
+                          ? 'Destination atteinte'
+                          : here == null || session.checkingDirection
+                          ? 'Position en attente'
+                          : session.approachingStart
+                          ? 'En attente du départ'
+                          : session.off
+                          ? 'Hors du tracé'
+                          : guideDistance(session.remaining),
                     ),
-                  for (final s in session.upcomingStops)
-                    line(
-                      s.kind == 'fuel'
-                          ? Icons.local_gas_station_rounded
-                          : Icons.local_cafe_rounded,
-                      s.label,
-                      [
-                        if (!session.off &&
-                            !session.checkingDirection &&
-                            here != null)
-                          guideDistance(
-                            session.remaining - session.original.length + s.at,
-                          ),
-                        if (s.pause > 0) 'Pause de ${s.pause} min',
-                      ].join(' · '),
-                    ),
-                  line(
-                    Icons.flag_rounded,
-                    'Arrivée',
-                    session.arrived
-                        ? 'Destination atteinte'
-                        : here == null || session.checkingDirection
-                        ? 'Position en attente'
-                        : session.approachingStart
-                        ? 'En attente du départ'
-                        : session.off
-                        ? 'Hors du tracé'
-                        : guideDistance(session.remaining),
-                  ),
-                ]),
+                  ]),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   onPressed: onClose,

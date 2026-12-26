@@ -266,7 +266,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('HORS CONNEXION'), findsOneWidget);
-    expect(find.text('Recalcul'), findsNothing);
+    expect(find.text('Retour au tracé'), findsNothing);
     await tester.tap(find.text('Activer la voix'));
     await tester.pump();
     expect(stream.hasListener, isTrue);

@@ -232,6 +232,58 @@ void main() {
     },
   );
 
+  testWidgets(
+    'each parked shortcut has its own destination and locks on movement',
+    (t) async {
+      final session = GuideSession(route);
+      final opened = <GuideSection>[];
+      Future<void> render(bool available) async {
+        await t.pumpWidget(
+          MaterialApp(
+            home: GuidePanel(
+              title: 'Tour du massif',
+              scene: GuideScene(
+                hasCrew: true,
+                connected: true,
+                trafficAvailable: available,
+              ),
+              session: session,
+              now: feed.now,
+              online: true,
+              day: true,
+              voice: false,
+              preparing: false,
+              recalculate: false,
+              onVoice: () {},
+              onSun: () {},
+              retry: () {},
+              onRecalculate: () {},
+              onSection: opened.add,
+            ),
+          ),
+        );
+      }
+
+      await render(false);
+      for (final label in ['0 pilote', 'Météo +', 'Trafic indisponible']) {
+        await t.tap(find.text(label));
+      }
+      expect(opened, [
+        GuideSection.group,
+        GuideSection.weather,
+        GuideSection.traffic,
+      ]);
+      await render(true);
+      expect(find.text('Aucun incident signalé'), findsOneWidget);
+      expect(find.text('Trafic indisponible'), findsNothing);
+      session.accept(GuideFix(point(60), feed.now, 3, 14, 0), feed.now);
+      await render(true);
+      await t.tap(find.text('Aucun incident signalé'));
+      expect(opened, hasLength(3));
+      expect(find.text('Retour au tracé'), findsNothing);
+    },
+  );
+
   testWidgets('radar depends on the map, never on forecasting or GPS uploads', (
     t,
   ) async {
@@ -259,7 +311,13 @@ void main() {
       await t.pump();
     }
 
-    await tap('Trajet');
+    await tap('Trafic…');
+    expect(find.text('Trafic routier'), findsOneWidget);
+    expect(find.text('Météo sur le trajet'), findsNothing);
+    await t.tap(find.byTooltip('Retour au guidage'));
+    await t.pump();
+    await tap('Météo +');
+    expect(find.text('Trafic routier'), findsNothing);
     await tap('Radar des précipitations');
     expect(source.weatherRequested, isFalse);
     expect(t.widget<GuideDetails>(find.byType(GuideDetails)).radar, isTrue);

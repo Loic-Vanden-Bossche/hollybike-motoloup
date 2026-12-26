@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'guide_audio.dart';
 import 'guide_canvas.dart';
+import 'guide_details.dart';
 import 'guide_icon.dart';
 import 'guide_map.dart';
 import 'guide_scene.dart';
@@ -16,6 +18,7 @@ class GuidePanel extends StatelessWidget {
   final bool mapUnavailable;
   final ValueChanged<bool>? onMapUnavailable;
   final VoidCallback? onDetails, onArrival;
+  final ValueChanged<GuideSection>? onSection;
   final GuideSession session;
   final int now;
   final String? issue;
@@ -33,6 +36,7 @@ class GuidePanel extends StatelessWidget {
     this.onMapUnavailable,
     this.online = false,
     this.onDetails,
+    this.onSection,
     this.onArrival,
     required this.session,
     required this.now,
@@ -348,8 +352,11 @@ class GuidePanel extends StatelessWidget {
       IconData icon,
       String label,
       VoidCallback? onPressed,
-      bool selected,
-    ) => Expanded(
+      bool selected, {
+      String? state,
+      int flex = 4,
+    }) => Expanded(
+      flex: flex,
       child: Semantics(
         selected: selected,
         child: TextButton.icon(
@@ -363,15 +370,32 @@ class GuidePanel extends StatelessWidget {
           ),
           icon: Icon(icon, size: 20),
           onPressed: onPressed,
-          label: fit(
-            label,
-            14,
-            onPressed == null
-                ? ink.withValues(alpha: .65)
-                : selected
-                ? bg
-                : ink,
-          ),
+          label: state == null
+              ? fit(
+                  label,
+                  14,
+                  onPressed == null
+                      ? ink.withValues(alpha: .65)
+                      : selected
+                      ? bg
+                      : ink,
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      fit(label, 14, selected ? bg : ink),
+                      const SizedBox(height: 2),
+                      fit(
+                        state,
+                        12,
+                        selected ? bg : ink.withValues(alpha: .72),
+                        weight: FontWeight.w600,
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
@@ -507,9 +531,11 @@ class GuidePanel extends StatelessWidget {
                   else if (onRecalculate != null && !done)
                     button(
                       Icons.alt_route_rounded,
-                      recalculate ? 'Liaison auto' : 'Recalcul',
+                      'Retour au tracé',
                       locked ? null : onRecalculate,
                       recalculate,
+                      state: recalculate ? 'Auto activé' : 'Désactivé',
+                      flex: 5,
                     ),
                   if (onDetails != null)
                     button(
@@ -517,6 +543,7 @@ class GuidePanel extends StatelessWidget {
                       'Trajet',
                       locked ? null : onDetails,
                       false,
+                      flex: 3,
                     ),
                 ],
               ),
@@ -529,13 +556,18 @@ class GuidePanel extends StatelessWidget {
     );
     final alert = scene.alerts.firstOrNull;
     final showStrip = !done && (online || scene.hasCrew);
+    VoidCallback? shortcut(GuideSection section) {
+      if (locked) return null;
+      return onSection == null ? onDetails : () => onSection!(section);
+    }
+
     final strip = _RideStrip(
       scene: scene,
       online: online,
       panel: panel,
       accent: accent,
       ink: ink,
-      onTap: locked ? null : onDetails,
+      shortcut: shortcut,
     );
     final warning =
         banner ??
@@ -545,7 +577,17 @@ class GuidePanel extends StatelessWidget {
                 alert: alert,
                 day: day,
                 more: scene.alerts.length - 1,
-                onTap: locked ? null : onDetails,
+                onTap: shortcut(switch (alert.sound) {
+                  GuideSound.group => GuideSection.group,
+                  GuideSound.weather => GuideSection.weather,
+                  GuideSound.fuel =>
+                    scene.range != null && alert.id.startsWith('fuel-')
+                        ? GuideSection.fuel
+                        : GuideSection.stops,
+                  GuideSound.stop => GuideSection.stops,
+                  GuideSound.traffic ||
+                  GuideSound.danger => GuideSection.traffic,
+                }),
               ));
 
     return Scaffold(
@@ -562,7 +604,7 @@ class GuidePanel extends StatelessWidget {
           final width = (wide ? room.width * .46 : room.width - margin * 2)
               .clamp(0.0, wide ? 374.0 : 490.0);
           final signHeight = compact ? 86.0 : 102.0;
-          final topHeight = signHeight + (showStrip ? gap + 44 : 0);
+          final topHeight = signHeight + (showStrip ? gap + 48 : 0);
           final speedSize = compact ? 60.0 : 70.0;
           final dockHeight =
               (compact ? 120.0 : 124.0) - (compactControls ? 56.0 : 0);
@@ -646,7 +688,7 @@ class GuidePanel extends StatelessWidget {
                                 horizontal: compact ? 4 : 12,
                               ),
                               child: SizedBox(
-                                height: 44,
+                                height: 48,
                                 child: floating(strip, 16),
                               ),
                             ),
@@ -838,108 +880,129 @@ class _RideStrip extends StatelessWidget {
   final GuideScene scene;
   final bool online;
   final Color ink, panel, accent;
-  final VoidCallback? onTap;
+  final VoidCallback? Function(GuideSection) shortcut;
   const _RideStrip({
     required this.scene,
     required this.online,
     required this.ink,
     required this.panel,
     required this.accent,
-    this.onTap,
+    required this.shortcut,
   });
   @override
   Widget build(BuildContext context) {
     final count = scene.riders.length;
     final traffic = scene.hazards.where((h) => !h.weather).length;
     final weather = scene.weather;
-    Widget item(IconData icon, String label, {bool muted = false}) => Expanded(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: muted ? ink.withValues(alpha: .62) : accent,
-            ),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: ink,
+    Widget item(
+      GuideSection section,
+      IconData icon,
+      String label, {
+      bool muted = false,
+    }) {
+      final tap = shortcut(section);
+      final name = switch (section) {
+        GuideSection.group => 'Groupe',
+        GuideSection.weather => 'Météo',
+        _ => 'Trafic',
+      };
+      return Expanded(
+        child: Semantics(
+          label: label.startsWith(name) ? label : '$name · $label',
+          button: tap != null,
+          onTap: tap,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: tap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 20,
+                        color: muted ? ink.withValues(alpha: .62) : accent,
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 112),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.12,
+                            fontWeight: FontWeight.w800,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ],
+          ),
         ),
-      ),
-    );
-    final divider = Container(
-      width: 1,
-      height: 20,
-      color: ink.withValues(alpha: .15),
+      );
+    }
+
+    final divider = Center(
+      child: Container(width: 1, height: 20, color: ink.withValues(alpha: .15)),
     );
     return Material(
       borderRadius: BorderRadius.circular(16),
       color: panel,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 44,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              spacing: 8,
-              children: [
-                if (scene.hasCrew)
-                  item(
-                    Icons.groups_rounded,
-                    scene.connected
-                        ? '$count pilote${count > 1 ? 's' : ''}'
-                        : 'Hors ligne',
-                    muted: !scene.connected,
-                  ),
-                if (scene.hasCrew && online) divider,
-                if (online) ...[
-                  item(
-                    switch (weather?.code) {
-                      0 || 1 => Icons.wb_sunny_rounded,
-                      95 || 96 || 99 => Icons.thunderstorm_rounded,
-                      61 ||
-                      63 ||
-                      65 ||
-                      80 ||
-                      81 ||
-                      82 => Icons.water_drop_rounded,
-                      71 || 73 || 75 || 77 || 85 || 86 => Icons.ac_unit_rounded,
-                      _ => Icons.cloud_outlined,
-                    },
-                    !scene.weatherEnabled
-                        ? 'Météo +'
-                        : weather?.temperature != null
-                        ? '${weather!.temperature!.round()} °C'
-                        : weather?.summary ??
-                              (scene.loading ? 'Météo…' : 'Météo —'),
-                    muted: weather == null,
-                  ),
-                  divider,
-                  item(
-                    Icons.traffic_rounded,
-                    scene.trafficAvailable
-                        ? 'Trafic · $traffic'
-                        : scene.loading
-                        ? 'Trafic…'
-                        : 'Trafic —',
-                    muted: !scene.trafficAvailable,
-                  ),
-                ],
-              ],
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (scene.hasCrew)
+            item(
+              GuideSection.group,
+              Icons.groups_rounded,
+              scene.connected
+                  ? '$count pilote${count > 1 ? 's' : ''}'
+                  : 'Hors ligne',
+              muted: !scene.connected,
             ),
-          ),
-        ),
+          if (scene.hasCrew && online) divider,
+          if (online) ...[
+            item(
+              GuideSection.weather,
+              switch (weather?.code) {
+                0 || 1 => Icons.wb_sunny_rounded,
+                95 || 96 || 99 => Icons.thunderstorm_rounded,
+                61 || 63 || 65 || 80 || 81 || 82 => Icons.water_drop_rounded,
+                71 || 73 || 75 || 77 || 85 || 86 => Icons.ac_unit_rounded,
+                _ => Icons.cloud_outlined,
+              },
+              !scene.weatherEnabled
+                  ? 'Météo +'
+                  : weather?.temperature != null
+                  ? '${weather!.temperature!.round()} °C'
+                  : weather?.summary ?? (scene.loading ? 'Météo…' : 'Météo —'),
+              muted: weather == null,
+            ),
+            divider,
+            item(
+              GuideSection.traffic,
+              Icons.traffic_rounded,
+              scene.trafficAvailable
+                  ? traffic == 0
+                        ? 'Aucun incident signalé'
+                        : 'Trafic · $traffic'
+                  : scene.loading
+                  ? 'Trafic…'
+                  : 'Trafic indisponible',
+              muted: !scene.trafficAvailable,
+            ),
+          ],
+        ],
       ),
     );
   }
