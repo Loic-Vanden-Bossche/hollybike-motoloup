@@ -285,7 +285,7 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
     'https://openfreemap.org/',
     'https://openmaptiles.org/',
     'https://www.openstreetmap.org/copyright',
-    'https://www.mapzen.com/',
+    'https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     'https://www.rainviewer.com/',
   };
   InAppWebViewController? _web;

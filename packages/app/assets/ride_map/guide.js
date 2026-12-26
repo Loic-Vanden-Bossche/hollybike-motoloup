@@ -133,8 +133,8 @@ function measureGuide() {
   controls.style.top = top + 6 + 'px';
   controls.style.right = r * sx + 8 + 'px';
   footer.style.bottom = b * sy + 'px';
-  footer.style.right = r * sx + 'px';
-  footer.style.maxWidth = right - left + 'px';
+  footer.style.right = r * sx + 8 + 'px';
+  footer.style.maxWidth = Math.max(0, right - left - 16) + 'px';
   const bottom = height - b * sy - footer.offsetHeight;
   viewport = {key, width, height, left, top, right, bottom};
   return true;

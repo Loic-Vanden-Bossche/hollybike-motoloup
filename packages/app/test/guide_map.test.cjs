@@ -448,7 +448,7 @@ test('Camera, credits and riders share the clear part of the full-screen map', (
   assert.equal(moves.length, 2);
   assert.ok(moves.at(-1).zoom < initialZoom);
   assert.equal(moves.at(-1).duration, 0);
-  assert.deepEqual(footer.style, {bottom: '40px', right: '10px', maxWidth: '260px'});
+  assert.deepEqual(footer.style, {bottom: '40px', right: '18px', maxWidth: '244px'});
   const me = circles.find(p => p.radius === 30);
   assert.equal(me.x, 220);
   assert.ok(Math.abs(me.y - (60 + .68 * 168)) < .001);
@@ -462,7 +462,7 @@ test('Camera, credits and riders share the clear part of the full-screen map', (
   canvas.clientWidth = 780;
   canvas.clientHeight = 360;
   events.resize();
-  assert.equal(footer.style.maxWidth, '680px');
+  assert.equal(footer.style.maxWidth, '664px');
   assert.equal(circles.find(p => p.radius === 30).x, 430);
   // Compact portrait leaves only 106 pixels between the two panels.
   canvas.clientWidth = 320;

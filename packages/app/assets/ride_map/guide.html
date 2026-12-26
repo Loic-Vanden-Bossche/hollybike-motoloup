@@ -22,12 +22,19 @@
       <button id="guideEco" type="button" aria-label="Mode Éco" aria-pressed="false">Éco</button>
       <button id="guideFollow" type="button" aria-label="Recentrer la carte">Recentrer</button>
     </div>
-    <footer>
+    <footer aria-label="Sources de la carte">
       <span id="radarStatus" hidden><b></b> · <a href="https://www.rainviewer.com/">RainViewer</a> · Gris hors couverture</span>
-      <a href="https://openfreemap.org/">OpenFreeMap</a> ·
-      ©&nbsp;<a href="https://openmaptiles.org/">OpenMapTiles</a> ·
-      ©&nbsp;<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> ·
-      <a href="https://www.mapzen.com/">Mapzen</a>
+      <div class="guide-credits">
+        <a href="https://openmaptiles.org/">© OpenMapTiles</a>
+        <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>
+        <details>
+          <summary aria-label="Autres informations sur la carte">ⓘ</summary>
+          <div class="guide-credit-details">
+            <a href="https://openfreemap.org/">Fond de carte · OpenFreeMap</a>
+            <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Relief · Mapzen</a>
+          </div>
+        </details>
+      </div>
     </footer>
     <script src="guide.js"></script>
   </body>

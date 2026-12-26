@@ -14,7 +14,72 @@ body { margin: 0; background: #0a151c; overflow: hidden }
 #guideTools button[aria-pressed="true"], #guideTools.exploring #guideFollow {
   background: #61f4d0; color: #03171e; border-color: #005c4c40;
 }
-footer { position: absolute; bottom: 0; right: 0; width: max-content; box-sizing: border-box;
-  padding: 3px 6px; border-radius: 8px; -webkit-text-size-adjust: 100%;
-  color: #e6f4f3; background: #061117db; font: 10px/1.3 sans-serif; text-align: center }
-a { color: inherit; white-space: nowrap }
+footer {
+  --credit-bg: #142630ce;
+  --credit-ink: #e1ecec;
+  position: absolute;
+  bottom: 0;
+  right: 8px;
+  width: max-content;
+  color: var(--credit-ink);
+  font: 10px/1.3 system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-align: right;
+  pointer-events: none;
+}
+.day footer { --credit-bg: #f2f8f6df; --credit-ink: #17343a }
+.guide-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 6px;
+  padding: 0 4px 0 6px;
+}
+.guide-credits, .guide-credit-details {
+  background: var(--credit-bg);
+  border-radius: 6px;
+}
+footer a, footer summary {
+  color: inherit;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.guide-credits > a, footer summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+footer a:hover, footer a:focus-visible { text-decoration: underline }
+footer summary {
+  justify-content: center;
+  min-width: 24px;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+footer summary::-webkit-details-marker { display: none }
+.guide-credit-details {
+  box-sizing: border-box;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  max-width: 100%;
+  padding: 6px 9px;
+  font-size: 12px;
+  text-align: left;
+}
+.guide-credit-details a {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+footer #radarStatus:not([hidden]) {
+  margin: 0 0 2px auto;
+  background: var(--credit-bg);
+  color: var(--credit-ink);
+  font-size: 10px;
+}
+.day footer #radarStatus b { color: #005c4c }
