@@ -67,6 +67,69 @@ void main() {
     },
   );
 
+  testWidgets('Sortie, la croix et le retour protègent le même brouillon', (
+    t,
+  ) async {
+    final sent = <EventFormData>[];
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                enableDrag: false,
+                isDismissible: false,
+                builder: (_) => EventFormModal(
+                  onSubmit: (data) async {
+                    sent.add(data);
+                    return true;
+                  },
+                  submitButtonText: 'Créer',
+                  canEditDates: false,
+                  initialData: EventFormData(
+                    name: 'Vercors',
+                    description: null,
+                    startDate: DateTime(2027, 3, 7),
+                    endDate: null,
+                  ),
+                ),
+              ),
+              child: const Text('Modifier'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(Finder item) async {
+      await t.tap(item);
+      await t.pumpAndSettle();
+    }
+
+    final open = find.text('Modifier');
+    final close = find.byTooltip('Fermer');
+    final name = find.byType(TextFormField).first;
+    await tap(open);
+    await t.enterText(name, 'Alpes');
+    await t.enterText(name, 'Vercors');
+    await tap(close);
+    expect(find.byType(EventFormModal), findsNothing);
+    await tap(open);
+    await t.enterText(name, 'Alpes');
+    await tap(close);
+    expect(find.text('Continuer la saisie'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Alpes'), findsOneWidget);
+    expect(sent, isEmpty);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tap(find.text('Enregistrer'));
+    expect(sent.single.name, 'Alpes');
+    expect(find.byType(EventFormModal), findsNothing);
+  });
+
   testWidgets(
     'Le formulaire conserve la saisie après une erreur et refuse un double envoi',
     (tester) async {

@@ -241,17 +241,11 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     if (_settings) {
-      return PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped) _settingsVisible(false);
-        },
-        child: AlertSettingsScreen(
-          api: widget.api,
-          initial: _page!,
-          onPermissionGranted: widget.onPermissionGranted,
-          onClose: () => _settingsVisible(false),
-        ),
+      return AlertSettingsScreen(
+        api: widget.api,
+        initial: _page!,
+        onPermissionGranted: widget.onPermissionGranted,
+        onClose: () => _settingsVisible(false),
       );
     }
     final empty = _items.isEmpty;

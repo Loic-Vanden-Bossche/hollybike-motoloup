@@ -5,6 +5,7 @@
 
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
@@ -18,10 +19,7 @@ import 'event_form_name_field.dart';
 import 'event_time_input.dart';
 
 class EventForm extends StatefulWidget {
-  final void Function(EventFormData) onSubmit;
-
-  final void Function() onClose;
-  final void Function() onTouched;
+  final Future<bool> Function(EventFormData) onSubmit;
 
   final String submitButtonText;
   final void Function(String title, String note)? onPoll;
@@ -31,9 +29,7 @@ class EventForm extends StatefulWidget {
 
   const EventForm({
     super.key,
-    required this.onTouched,
     required this.onSubmit,
-    required this.onClose,
     required this.submitButtonText,
     required this.canEditDates,
     this.enforceNoPastDates = false,
@@ -59,7 +55,20 @@ class _EventFormState extends State<EventForm> {
   var _endTime = TimeOfDay.now();
   var _selectEndDate = false;
 
-  var touched = false;
+  bool _saving = false;
+  bool _failed = false;
+  late final (String, String, DateTime, TimeOfDay, DateTime?, TimeOfDay?)
+  _original;
+
+  // Compare only editable values, not the focus, cursor or hidden end time.
+  (String, String, DateTime, TimeOfDay, DateTime?, TimeOfDay?) get _values => (
+    _nameController.text,
+    _descriptionController.text,
+    DateUtils.dateOnly(_dateRange.start),
+    _startTime,
+    _selectEndDate ? DateUtils.dateOnly(_dateRange.end) : null,
+    _selectEndDate ? _endTime : null,
+  );
 
   @override
   void dispose() {
@@ -79,12 +88,18 @@ class _EventFormState extends State<EventForm> {
       _initDefaultValues();
     }
 
-    _nameController.addListener(_onTouch);
-    _descriptionController.addListener(_onTouch);
+    _original = _values;
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedChanges(
+    isDirty: () => _values != _original,
+    busy: _saving,
+    onSave: _onSubmit,
+    child: AbsorbPointer(absorbing: _saving, child: _form(context)),
+  );
+
+  Widget _form(BuildContext context) {
     final creating = widget.initialData == null;
     final theme = Theme.of(context);
     return SingleChildScrollView(
@@ -109,7 +124,9 @@ class _EventFormState extends State<EventForm> {
                 IconButton(
                   tooltip: 'Fermer',
                   icon: const Icon(Icons.close),
-                  onPressed: widget.onClose,
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
                 ),
               ],
             ),
@@ -128,9 +145,25 @@ class _EventFormState extends State<EventForm> {
             ),
             ..._buildDatesRelatedFields(),
             const SizedBox(height: RideSpacing.inset),
+            if (_failed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: RideSpacing.gap),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    'Enregistrement impossible. Votre saisie est conservée. Réessayez.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
             FilledButton(
-              onPressed: _onSubmit,
-              child: Text(widget.submitButtonText, textAlign: TextAlign.center),
+              onPressed: _saving ? null : _onSubmit,
+              child: Text(
+                _saving ? 'Enregistrement…' : widget.submitButtonText,
+                textAlign: TextAlign.center,
+              ),
             ),
             if (widget.onPoll case final poll?) ...[
               const SizedBox(height: RideSpacing.gap),
@@ -163,15 +196,16 @@ class _EventFormState extends State<EventForm> {
         },
       ),
       const SizedBox(height: RideSpacing.inset),
-      AnimatedSize(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        onEnd: _showDates,
-        child: buildDatesInputs(),
-      ),
+      if (MediaQuery.disableAnimationsOf(context))
+        buildDatesInputs()
+      else
+        AnimatedSize(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          onEnd: _showDates,
+          child: buildDatesInputs(),
+        ),
     ];
   }
 
@@ -208,16 +242,7 @@ class _EventFormState extends State<EventForm> {
     _dateRange = DateTimeRange(start: now, end: oneHourLater);
   }
 
-  void _onTouch() {
-    if (!touched) {
-      touched = true;
-      widget.onTouched();
-    }
-  }
-
   void _onDateRangeChanged(DateTimeRange dateRange) {
-    _onTouch();
-
     setState(() {
       _dateRange = dateRange;
       _date = _dateRange.start;
@@ -225,8 +250,6 @@ class _EventFormState extends State<EventForm> {
   }
 
   void _onDateChanged(DateTime date) {
-    _onTouch();
-
     setState(() {
       _date = date;
       _dateRange = DateTimeRange(start: date, end: date);
@@ -253,8 +276,6 @@ class _EventFormState extends State<EventForm> {
       }
     }
 
-    _onTouch();
-
     setState(() {
       _startTime = time;
     });
@@ -272,7 +293,6 @@ class _EventFormState extends State<EventForm> {
       }
     }
 
-    _onTouch();
     setState(() {
       _endTime = time;
     });
@@ -299,87 +319,102 @@ class _EventFormState extends State<EventForm> {
     if (value && MediaQuery.disableAnimationsOf(context)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showDates());
     }
-    _onTouch();
 
     setState(() {
       _selectEndDate = value;
     });
   }
 
-  void _onSubmit() {
-    if (_formKey.currentState!.validate()) {
-      final description = _descriptionController.text.trim().isNotEmpty
-          ? _descriptionController.text
+  Future<void> _onSubmit() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    final description = _descriptionController.text.trim().isNotEmpty
+        ? _descriptionController.text
+        : null;
+
+    final initialData = widget.initialData;
+
+    final DateTime startDate;
+    final DateTime? endDate;
+    if (widget.canEditDates) {
+      startDate = _dateRange.start.copyWith(
+        hour: _startTime.hour,
+        minute: _startTime.minute,
+      );
+
+      endDate = _selectEndDate
+          ? _dateRange.end.copyWith(
+              hour: _endTime.hour,
+              minute: _endTime.minute,
+            )
           : null;
 
-      final initialData = widget.initialData;
-
-      if (widget.canEditDates) {
-        final startDate = _dateRange.start.copyWith(
-          hour: _startTime.hour,
-          minute: _startTime.minute,
+      if (startDate.hour != _startTime.hour ||
+          startDate.minute != _startTime.minute ||
+          (endDate != null &&
+              (endDate.hour != _endTime.hour ||
+                  endDate.minute != _endTime.minute))) {
+        showEventDateWarningDialog(
+          context,
+          "Cette heure locale n'existe pas. Choisissez une autre heure.",
         );
-
-        final endDate = _selectEndDate
-            ? _dateRange.end.copyWith(
-                hour: _endTime.hour,
-                minute: _endTime.minute,
-              )
-            : null;
-
-        if (startDate.hour != _startTime.hour ||
-            startDate.minute != _startTime.minute ||
-            (endDate != null &&
-                (endDate.hour != _endTime.hour ||
-                    endDate.minute != _endTime.minute))) {
-          showEventDateWarningDialog(
-            context,
-            "Cette heure locale n'existe pas. Choisissez une autre heure.",
-          );
-          return;
-        }
-        if (widget.enforceNoPastDates &&
-            (initialData == null ||
-                !startDate.isAtSameMomentAs(initialData.startDate) ||
-                endDate?.toUtc() != initialData.endDate?.toUtc())) {
-          final now = DateTime.now();
-          if (startDate.isBefore(now) ||
-              (endDate != null && endDate.isBefore(now))) {
-            showEventDateWarningDialog(
-              context,
-              "Pour une sortie terminée, les dates modifiées ne peuvent pas être dans le passé.",
-            );
-            return;
-          }
-        }
-
-        if (endDate != null && !endDate.isAfter(startDate)) {
-          showEventDateWarningDialog(
-            context,
-            "La date de fin doit être postérieure à la date de début.",
-          );
-          return;
-        }
-
-        widget.onSubmit(
-          EventFormData(
-            name: _nameController.text.trim(),
-            description: description,
-            startDate: startDate,
-            endDate: endDate,
-          ),
-        );
-      } else if (initialData != null) {
-        widget.onSubmit(
-          EventFormData(
-            name: _nameController.text.trim(),
-            description: description,
-            startDate: initialData.startDate,
-            endDate: initialData.endDate,
-          ),
-        );
+        return;
       }
+      if (widget.enforceNoPastDates &&
+          (initialData == null ||
+              !startDate.isAtSameMomentAs(initialData.startDate) ||
+              endDate?.toUtc() != initialData.endDate?.toUtc())) {
+        final now = DateTime.now();
+        if (startDate.isBefore(now) ||
+            (endDate != null && endDate.isBefore(now))) {
+          showEventDateWarningDialog(
+            context,
+            "Pour une sortie terminée, les dates modifiées ne peuvent pas être dans le passé.",
+          );
+          return;
+        }
+      }
+
+      if (endDate != null && !endDate.isAfter(startDate)) {
+        showEventDateWarningDialog(
+          context,
+          "La date de fin doit être postérieure à la date de début.",
+        );
+        return;
+      }
+    } else if (initialData != null) {
+      startDate = initialData.startDate;
+      endDate = initialData.endDate;
+    } else {
+      return;
     }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _failed = false;
+    });
+    var success = false;
+    try {
+      success = await widget.onSubmit(
+        EventFormData(
+          name: _nameController.text.trim(),
+          description: description,
+          startDate: startDate,
+          endDate: endDate,
+        ),
+      );
+    } catch (_) {
+      // The account or event may disappear during submission.
+    }
+    if (!mounted) return;
+    if (success) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _failed = true;
+    });
   }
 
   Widget buildDatesInputs() {

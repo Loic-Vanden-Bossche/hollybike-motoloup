@@ -141,13 +141,16 @@ RiderJson _data(DateTime now) => {
 class _Source implements MaintenanceSource {
   final data = _data(DateTime.now());
   RiderJson? last;
+  bool offline = false;
 
   @override
   Future<MaintenanceBook> maintenance([int? bike, RiderJson? change]) async {
     if (change != null) {
-      expect(bike, 7);
-      expect(change['revision'], data['revision']);
       last = change;
+      if (bike != 7 || change['revision'] != data['revision']) {
+        throw StateError('Mauvais carnet ou mauvaise révision');
+      }
+      if (offline) throw StateError('offline');
       data['revision']++;
       if (change['action'] == 'counter') {
         data['reading'] = change['reading'];
@@ -371,6 +374,69 @@ void main() {
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(base64Decode(source.last!['invoice']), picker.payload);
+    },
+  );
+
+  testWidgets(
+    'Une nouvelle facture reste jointe après une panne et peut être renvoyée sans la rouvrir',
+    (t) async {
+      final original = FilePickerPlatform.instance;
+      final picker = _Picker()
+        ..payload = utf8.encode('%PDF-1.6\nEntretien\n%%EOF');
+      FilePickerPlatform.instance = picker;
+      addTearDown(() => FilePickerPlatform.instance = original);
+      final source = _Source();
+      await _mount(t, MaintenancePage(source: source, bike: 7));
+      Future<void> tap(Finder item) async {
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      await tap(find.text('Ajouter'));
+      await tap(find.text('Joindre une facture'));
+      expect(find.text('Remplacer le PDF'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Continuer la saisie'), findsOneWidget);
+      source.offline = true;
+      await tap(find.text('Enregistrer').hitTestable());
+      expect(find.textContaining('Connexion interrompue'), findsOneWidget);
+      final failed = source.last;
+      expect(base64Decode(failed!['invoice']), picker.payload);
+      expect(find.text('Remplacer le PDF'), findsOneWidget);
+      await tap(find.byType(BackButton));
+      await tap(find.text('Continuer la saisie'));
+      picker.payload = Uint8List(0);
+      source.offline = false;
+      await tap(find.byType(BackButton));
+      await tap(find.text('Enregistrer').hitTestable());
+      expect(source.last, failed);
+      expect(identical(source.last, failed), isFalse);
+      expect(find.text('Ajouter'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Le relevé garde son kilométrage après échec et protège le retour',
+    (t) async {
+      final source = _Source();
+      await _mount(t, MaintenancePage(source: source, bike: 7));
+      Future<void> tap(String text) async {
+        await t.tap(find.text(text));
+        await t.pumpAndSettle();
+      }
+
+      await tap('Corriger le compteur');
+      await t.enterText(find.byType(TextField), '19670');
+      await tap('Annuler');
+      source.offline = true;
+      await tap('Enregistrer');
+      expect(find.text('19670'), findsOneWidget);
+      expect(find.textContaining('Connexion interrompue'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap('Abandonner');
+      expect(find.text('Relevé du compteur'), findsNothing);
     },
   );
 

@@ -3,6 +3,7 @@ import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/types/event_summary.dart' show formatEventMoney;
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../logbook.dart';
@@ -66,12 +67,15 @@ class _MaintenancePageState extends State<MaintenancePage> {
   }
 
   Future<void> _counter() async {
-    final reading = await showDialog<int>(
+    final updated = await showDialog<MaintenanceBook>(
       context: context,
-      builder: (_) => _ReadingDialog(book: book!),
+      builder: (_) => _ReadingDialog(book: book!, source: widget.source),
     );
-    if (mounted && reading != null) {
-      await _load({'action': 'counter', 'reading': reading});
+    if (mounted && updated != null) {
+      setState(() {
+        book = updated;
+        error = null;
+      });
     }
   }
 
@@ -469,13 +473,42 @@ class _Mileage extends StatelessWidget {
 
 class _ReadingDialog extends StatefulWidget {
   final MaintenanceBook book;
-  const _ReadingDialog({required this.book});
+  final MaintenanceSource source;
+  const _ReadingDialog({required this.book, required this.source});
   @override
   State<_ReadingDialog> createState() => _ReadingDialogState();
 }
 
 class _ReadingDialogState extends State<_ReadingDialog> {
   final controller = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  Future<void> _save() async {
+    final reading = int.tryParse(controller.text);
+    if (reading == null || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final result = await widget.source.maintenance(widget.book.bike, {
+        'revision': widget.book.revision,
+        'action': 'counter',
+        'reading': reading,
+      });
+      if (result == null) throw StateError('Moto introuvable');
+      if (mounted) Navigator.pop(context, result);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = maintenanceError(e);
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     controller.dispose();
@@ -483,35 +516,52 @@ class _ReadingDialogState extends State<_ReadingDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('Relevé du compteur'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(widget.book.name, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 12),
-        const Text(
-          'Saisissez le kilométrage affiché aujourd’hui. Seuls les nouveaux trajets de cette moto s’y ajouteront. Les balades privées comptent sur ce téléphone.',
+  Widget build(BuildContext context) => UnsavedChanges(
+    isDirty: () => controller.text.isNotEmpty,
+    busy: busy,
+    onSave: _save,
+    child: AlertDialog(
+      scrollable: true,
+      title: const Text('Relevé du compteur'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.book.name, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 12),
+          const Text(
+            'Saisissez le kilométrage affiché aujourd’hui. Seuls les nouveaux trajets de cette moto s’y ajouteront. Les balades privées comptent sur ce téléphone.',
+          ),
+          const SizedBox(height: 18),
+          AbsorbPointer(
+            absorbing: busy,
+            child: KilometerInput(
+              controller: controller,
+              label: 'Compteur réel',
+            ),
+          ),
+          if (error != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.maybePop(context),
+          child: const Text('Annuler'),
         ),
-        const SizedBox(height: 18),
-        KilometerInput(controller: controller, label: 'Compteur réel'),
+        ValueListenableBuilder(
+          valueListenable: controller,
+          builder: (_, value, _) => TextButton(
+            onPressed: busy || value.text.isEmpty ? null : _save,
+            child: Text(busy ? 'Enregistrement…' : 'Confirmer'),
+          ),
+        ),
       ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annuler'),
-      ),
-      ValueListenableBuilder(
-        valueListenable: controller,
-        builder: (_, value, _) => TextButton(
-          onPressed: value.text.isEmpty
-              ? null
-              : () => Navigator.pop(context, int.parse(value.text)),
-          child: const Text('Confirmer'),
-        ),
-      ),
-    ],
   );
 }

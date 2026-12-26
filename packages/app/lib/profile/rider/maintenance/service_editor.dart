@@ -8,6 +8,7 @@ import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/widgets/expenses/currency_input.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'maintenance.dart';
@@ -66,6 +67,17 @@ class _ServiceEditorState extends State<ServiceEditor> {
   final nextKm = TextEditingController();
   String? attachment;
   late String? format = entry?.invoice;
+
+  (ServiceKind, String?, String, String, String, String?, String) get _values =>
+      (kind, day, km.text, note.text, price.text, nextDay, nextKm.text);
+  late final (ServiceKind, String?, String, String, String, String?, String)
+  _original;
+
+  @override
+  void initState() {
+    super.initState();
+    _original = _values;
+  }
 
   @override
   void dispose() {
@@ -170,6 +182,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
             'km': next,
           },
       });
+      if (result == null) throw StateError('Moto introuvable');
       if (mounted) Navigator.pop(context, result);
     } catch (e) {
       if (mounted) {
@@ -244,7 +257,14 @@ class _ServiceEditorState extends State<ServiceEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedChanges(
+    isDirty: () => _original != _values || attachment != null,
+    busy: busy,
+    onSave: _save,
+    child: _editor(context),
+  );
+
+  Widget _editor(BuildContext context) {
     final theme = Theme.of(context), c = theme.colorScheme;
     final title = completing
         ? 'Entretien réalisé'
@@ -362,7 +382,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
                       IconButton(
                         onPressed: () => setState(() {
                           format = null;
-                          attachment = '';
+                          attachment = entry?.invoice == null ? null : '';
                         }),
                         tooltip: 'Retirer la facture',
                         icon: const Icon(Icons.close),

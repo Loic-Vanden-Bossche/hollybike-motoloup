@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -25,7 +27,7 @@ class AlertSettingsScreen extends StatefulWidget {
 
 class _AlertSettingsScreenState extends State<AlertSettingsScreen>
     with WidgetsBindingObserver {
-  late final InboxJson _values = {
+  late final InboxJson _original = {
     'enabled': true,
     'quiet': false,
     'discreet': false,
@@ -34,7 +36,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
     'zone': 'Europe/Paris',
     ...widget.initial.settings,
   };
-  late final _muted = Set<String>.from(_values['muted'] ?? const []);
+  late final InboxJson _values = {..._original};
+  late final _originalMuted = Set<String>.from(_original['muted'] ?? const []);
+  late final _muted = {..._originalMuted};
+
+  bool _dirty() =>
+      !setEquals(_muted, _originalMuted) ||
+      _original.keys.any((key) => _original[key] != _values[key]);
   bool _saving = false;
   bool _requesting = false;
   bool? _granted;
@@ -82,7 +90,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
       if (mounted && zone != null) {
         setState(() {
           _zone = zone;
-          if (!_values['quiet']) _values['zone'] = zone;
+          // Discovering the device zone is not a user edit.
+          if (!_values['quiet'] && _values['zone'] == _original['zone']) {
+            _original['zone'] = _values['zone'] = zone;
+          }
         });
       }
     } catch (_) {
@@ -137,6 +148,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
       '${(value ~/ 60).toString().padLeft(2, '0')}:${(value % 60).toString().padLeft(2, '0')}';
 
   Future<void> _save() async {
+    if (_saving) return;
     if (_values['quiet'] && _values['from'] == _values['until']) {
       setState(() => _error = 'Choisissez deux horaires différents.');
       return;
@@ -162,7 +174,15 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedChanges(
+    isDirty: _dirty,
+    busy: _saving || _requesting,
+    onSave: _save,
+    onLeave: widget.onClose,
+    child: _settings(context),
+  );
+
+  Widget _settings(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final compact =
         MediaQuery.sizeOf(context).width <
@@ -195,7 +215,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
     return Scaffold(
       backgroundColor: c.primary,
       appBar: AppBar(
-        leading: BackButton(onPressed: widget.onClose),
+        leading: const BackButton(),
         title: const FittedBox(child: Text('Mes alertes')),
       ),
       body: SafeArea(

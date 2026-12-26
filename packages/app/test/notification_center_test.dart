@@ -214,6 +214,47 @@ void main() {
     await bloc.close();
     expect(registration.calls, ['one', 'stop', 'two', 'close']);
   });
+  testWidgets(
+    'Mes alertes conserve les réglages, vérifie les changements réels et revient à la boîte',
+    (t) async {
+      final demo = _Fixture();
+      await t.pumpWidget(
+        MaterialApp(theme: HollyTheme.dark, home: demo.screen()),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(Finder item) async {
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      final settings = find.byTooltip('Réglages des alertes');
+      final toggle = find.text('Alertes sur le téléphone');
+      await tap(settings);
+      await tap(toggle);
+      await tap(toggle);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(settings, findsOneWidget);
+      await tap(settings);
+      await tap(toggle);
+      await tap(find.byType(BackButton));
+      await tap(find.text('Continuer la saisie'));
+      expect(find.text('Mes sorties'), findsNothing);
+      demo.offline = true;
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap(find.text('Enregistrer').last);
+      expect(find.textContaining('Réglages non enregistrés'), findsOneWidget);
+      expect(demo.actions, isEmpty);
+      demo.offline = false;
+      await tap(find.byType(BackButton));
+      await tap(find.text('Enregistrer').last);
+      expect(demo.actions.single['settings']['enabled'], isFalse);
+      expect(settings, findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final mode in ['dark', 'light', 'compact']) {
     testWidgets('Inbox, reading, filters and settings · $mode', (t) async {
       final demo = _Fixture();
