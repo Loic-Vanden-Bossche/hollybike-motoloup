@@ -40,8 +40,8 @@ class AuthPersistence {
       _store.transaction((all) => _store.signedOut ? null : all.firstOrNull);
   bool get isDisconnected => !_connected;
 
-  Future<AuthSession?> restore() async {
-    final saved = await currentSession;
+  Future<AuthSession?> restore({bool reconnect = false}) async {
+    final saved = await _store.restore(reconnect: reconnect && !background);
     _connected = saved != null;
     return saved;
   }

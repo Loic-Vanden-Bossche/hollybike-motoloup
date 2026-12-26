@@ -8,6 +8,7 @@ import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/auth/services/auth_repository.dart';
+import 'package:hollybike/auth/services/session_store.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/types/login_dto.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
@@ -25,6 +26,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final ProfileRepository profileRepository;
 
   late final StreamSubscription<AuthSession> _expired;
+  bool _restoring = false;
 
   AuthBloc({
     required this.authRepository,
@@ -54,10 +56,19 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   Future<void> _restore(AuthRestore event, Emitter<AuthState> emit) async {
-    if (state is! AuthInitial && state is! AuthStorageUnavailable) return;
+    final previous = state;
+    if (_restoring ||
+        (previous is! AuthInitial && previous is! AuthStorageUnavailable)) {
+      return;
+    }
+    if (event.reconnect &&
+        !(previous is AuthStorageUnavailable && previous.canReconnect)) {
+      return;
+    }
+    _restoring = true;
     emit(const AuthInitial());
     try {
-      final session = await authRepository.restore();
+      final session = await authRepository.restore(reconnect: event.reconnect);
       if (state is AuthInitial) {
         emit(
           session == null
@@ -65,8 +76,14 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
               : AuthConnected(authSession: session),
         );
       }
+    } on UnreadableSession {
+      if (state is AuthInitial) {
+        emit(const AuthStorageUnavailable(canReconnect: true));
+      }
     } catch (_) {
-      emit(const AuthStorageUnavailable());
+      if (state is AuthInitial) emit(const AuthStorageUnavailable());
+    } finally {
+      _restoring = false;
     }
   }
 

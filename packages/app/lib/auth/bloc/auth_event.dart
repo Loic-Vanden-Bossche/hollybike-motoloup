@@ -7,7 +7,12 @@ part of 'auth_bloc.dart';
 @immutable
 abstract class AuthEvent {}
 
-final class AuthRestore extends AuthEvent {}
+final class AuthRestore extends AuthEvent {
+  final bool reconnect;
+
+  AuthRestore() : reconnect = false;
+  AuthRestore.reconnect() : reconnect = true;
+}
 
 final class _SessionRevoked extends AuthEvent {
   final AuthSession session;

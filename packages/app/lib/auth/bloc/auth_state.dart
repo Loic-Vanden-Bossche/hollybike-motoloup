@@ -31,5 +31,8 @@ class AuthFailure extends AuthState {
 }
 
 class AuthStorageUnavailable extends AuthState {
-  const AuthStorageUnavailable() : super(authSession: null);
+  final bool canReconnect;
+
+  const AuthStorageUnavailable({this.canReconnect = false})
+    : super(authSession: null);
 }

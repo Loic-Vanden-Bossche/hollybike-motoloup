@@ -48,6 +48,40 @@ class _Storage extends Fake implements FlutterSecureStorage {
   String? value;
   int blockedReads = 0;
   bool blockWrites = false;
+  PlatformException? brokenKey;
+  int resets = 0;
+  SecureStorageUpgradeStatus report = const SecureStorageUpgradeStatus(
+    state: SecureStorageUpgradeState.ok,
+  );
+
+  @override
+  Future<SecureStorageUpgradeStatus> checkUpgradeStatus({
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => report;
+
+  @override
+  Future<bool> containsKey({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    expect(key, 'sessions-store');
+    expect(aOptions?.toMap()['resetOnError'], 'true');
+    expect(aOptions?.preferencesKeyPrefix, 'hollybike_recovery');
+    expect(aOptions?.storageNamespace, isNull);
+    resets++;
+    brokenKey = null;
+    return false;
+  }
 
   @override
   Future<String?> read({
@@ -59,7 +93,9 @@ class _Storage extends Fake implements FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    expect(aOptions?.toMap()['resetOnError'], isNot('true'));
     if (blockedReads-- > 0) throw PlatformException(code: 'locked');
+    if (brokenKey != null) throw brokenKey!;
     return value;
   }
 
@@ -75,6 +111,8 @@ class _Storage extends Fake implements FlutterSecureStorage {
     WindowsOptions? wOptions,
   }) async {
     if (blockWrites) throw PlatformException(code: 'locked');
+    expect(aOptions?.toMap()['resetOnError'], isNot('true'));
+    if (brokenKey != null) throw brokenKey!;
     this.value = value;
   }
 }
@@ -193,10 +231,136 @@ void main() {
       storage.blockedReads = 2;
       final auth = bloc();
       await auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+      expect((auth.state as AuthStorageUnavailable).canReconnect, isFalse);
       final connected = auth.stream.firstWhere((s) => s is AuthConnected);
       auth.add(AuthRestore());
       expect((await connected).authSession, alice);
       expect(persistence.isDisconnected, isFalse);
+      expect(storage.resets, 0);
+    },
+  );
+
+  void orphanKey() {
+    storage.brokenKey = PlatformException(code: 'Exception encountered');
+    storage.report = const SecureStorageUpgradeStatus(
+      state: SecureStorageUpgradeState.legacyDataUnreadable,
+      reason: SecureStorageUpgradeReason.decryptFailed,
+      entryCount: 1,
+    );
+  }
+
+  test('a malformed legacy value cannot block a fresh sign-in', () async {
+    storage.value = null;
+    SharedPreferences.setMockInitialValues({'sessions-store': 'damaged'});
+    expect(await persistence.restore(), isNull);
+    await persistence.signIn(bob);
+    expect(await engine().restore(), bob);
+  });
+
+  test('an orphaned wrapping key can remain even without a session', () async {
+    storage.value = null;
+    storage.brokenKey = PlatformException(
+      code: 'Exception encountered',
+      message: 'Migration failed after algorithm change (Invalid key)',
+    );
+    await expectLater(persistence.restore(), throwsA(isA<UnreadableSession>()));
+    expect(storage.resets, 0);
+    expect(await persistence.restore(reconnect: true), isNull);
+    expect(storage.resets, 1);
+  });
+
+  test('missing markers alone never authorize recovery', () async {
+    storage.report = const SecureStorageUpgradeStatus(
+      state: SecureStorageUpgradeState.legacyDataUnreadable,
+      reason: SecureStorageUpgradeReason.missingAlgorithmMarkers,
+      entryCount: 1,
+    );
+    storage.brokenKey = PlatformException(code: 'locked');
+    await expectLater(
+      persistence.restore(reconnect: true),
+      throwsA(isA<PlatformException>()),
+    );
+    storage.brokenKey = PlatformException(
+      code: 'Exception encountered',
+      details: 'javax.crypto.AEADBadTagException',
+    );
+    await expectLater(persistence.restore(), throwsA(isA<UnreadableSession>()));
+    expect(storage.resets, 0);
+  });
+
+  test('a phone locked again before confirmation keeps its sessions', () async {
+    orphanKey();
+    final auth = bloc();
+    await auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+    storage.report = const SecureStorageUpgradeStatus(
+      state: SecureStorageUpgradeState.unknown,
+      reason: SecureStorageUpgradeReason.authenticationRequired,
+    );
+    final failed = auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+    auth.add(AuthRestore.reconnect());
+    expect((await failed as AuthStorageUnavailable).canReconnect, isFalse);
+    expect(storage.resets, 0);
+  });
+
+  test('recovery rechecks the key and keeps any readable sessions', () async {
+    await persistence.signIn(bob);
+    orphanKey();
+    final auth = bloc();
+    await auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+    storage.brokenKey = null;
+    final connected = auth.stream.firstWhere((s) => s is AuthConnected);
+    auth.add(AuthRestore.reconnect());
+    expect((await connected).authSession, bob);
+    expect(await engine().sessions, [bob, alice]);
+    expect(storage.resets, 0);
+  });
+
+  test('a background engine cannot reset a broken session store', () async {
+    orphanKey();
+    await expectLater(
+      engine(background: true).restore(reconnect: true),
+      throwsA(isA<UnreadableSession>()),
+    );
+    expect(storage.resets, 0);
+  });
+
+  test('failed recovery never advances past the startup guard', () async {
+    orphanKey();
+    final auth = bloc();
+    await auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+    storage.blockWrites = true;
+    final failed = auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+    auth.add(AuthRestore.reconnect());
+    expect((await failed as AuthStorageUnavailable).canReconnect, isFalse);
+    expect(storage.resets, 1);
+    expect(await engine().restore(), alice);
+  });
+
+  test(
+    'a confirmed reconnect only clears sessions and survives restart',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'sessions-store': [bob.toJson()],
+        'theme': 'dark',
+      });
+      orphanKey();
+      final auth = bloc();
+      await auth.stream.firstWhere((s) => s is AuthStorageUnavailable);
+      expect((auth.state as AuthStorageUnavailable).canReconnect, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('sessions-store'), isTrue);
+      expect(storage.resets, 0);
+      final disconnected = auth.stream.firstWhere((s) => s is AuthDisconnected);
+      auth.add(AuthRestore.reconnect());
+      await disconnected;
+      expect(persistence.isDisconnected, isTrue);
+      expect(storage.resets, 1);
+      expect(prefs.containsKey('sessions-store'), isFalse);
+      expect(prefs.getString('theme'), 'dark');
+      expect(await engine().restore(), isNull);
+      await persistence.signIn(alice);
+      expect(await engine().restore(), alice);
+      expect(storage.resets, 1);
     },
   );
 

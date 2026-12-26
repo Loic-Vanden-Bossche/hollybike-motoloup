@@ -1,5 +1,7 @@
 package com.hollybike.hollybike
 
+import android.app.KeyguardManager
+import android.os.UserManager
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
@@ -19,6 +21,14 @@ class SessionStoreLock : FlutterPlugin {
 		channel = MethodChannel(binding.binaryMessenger, "com.hollybike/session_store")
 		channel.setMethodCallHandler { call, result ->
 			when (call.method) {
+				"canRecover" -> {
+					val context = binding.applicationContext
+					result.success(
+						owner === this &&
+							context.getSystemService(UserManager::class.java)?.isUserUnlocked == true &&
+							context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == false
+					)
+				}
 				"acquire" -> {
 					if (owner == null) {
 						owner = this

@@ -22,6 +22,7 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/guards/auth_stream.dart';
+import 'package:hollybike/auth/widgets/session_recovery.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/notification/background/notification_nav_intent.dart';
 import 'package:hollybike/notification/inbox_bell.dart';
@@ -270,27 +271,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               home: Scaffold(
                 body: SafeArea(
                   child: Center(
-                    child: auth is AuthInitial
-                        ? const CircularProgressIndicator()
-                        : Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text(
-                                  'Impossible de lire la session sur cet appareil. Déverrouillez-le et réessayez.',
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: 16),
-                                FilledButton(
-                                  onPressed: () => context.read<AuthBloc>().add(
-                                    AuthRestore(),
-                                  ),
-                                  child: const Text('Réessayer'),
-                                ),
-                              ],
-                            ),
-                          ),
+                    child: auth is AuthStorageUnavailable
+                        ? SessionRecovery(canReconnect: auth.canReconnect)
+                        : const CircularProgressIndicator(),
                   ),
                 ),
               ),

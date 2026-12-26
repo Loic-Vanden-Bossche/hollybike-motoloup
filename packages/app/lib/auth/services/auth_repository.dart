@@ -19,7 +19,8 @@ class AuthRepository {
   Stream<AuthSession> get expired =>
       _authPersistence.currentSessionExpiredStream;
 
-  Future<AuthSession?> restore() => _authPersistence.restore();
+  Future<AuthSession?> restore({bool reconnect = false}) =>
+      _authPersistence.restore(reconnect: reconnect);
 
   Future<AuthSession> select(AuthSession session) =>
       _authPersistence.select(session);
