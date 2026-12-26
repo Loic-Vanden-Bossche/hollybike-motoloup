@@ -436,20 +436,10 @@ class JourneyPreviewCard extends StatelessWidget {
   }
 
   Future<void> _onAddStep(BuildContext context) async {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final position = box.localToGlobal(Offset.zero);
-
     final type = await showUploadJourneyMenu(
       context,
-      position: RelativeRect.fromLTRB(
-        position.dx + box.size.width,
-        position.dy + 12,
-        position.dx,
-        position.dy,
-      ),
+      eventName: eventDetails.event.name,
     );
-
     if (type == null || !context.mounted) return;
 
     journeyImportModalFromType(context, type, eventDetails.event);

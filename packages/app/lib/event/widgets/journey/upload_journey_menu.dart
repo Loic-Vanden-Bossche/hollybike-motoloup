@@ -1,51 +1,121 @@
-/*
-  Hollybike Mobile Flutter application
-  Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
-*/
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
+
 import '../../types/event.dart';
 
-enum NewJourneyType { roadbook, generator, library, file, userJourney, external }
+enum NewJourneyType {
+  roadbook,
+  generator,
+  library,
+  file,
+  userJourney,
+  external,
+}
+
+enum _Source { create, reuse, fromFile }
 
 Future<NewJourneyType?> showUploadJourneyMenu(
   BuildContext context, {
   bool includeLibrary = true,
-  required RelativeRect position,
-}) async {
-  final value = await showGlassPopupMenu(
+  String? eventName,
+}) {
+  _Source? source;
+  return showRideSheet<NewJourneyType>(
     context: context,
-    position: position,
-    items: [
-      glassPopupMenuItem(
-        value: NewJourneyType.roadbook,
-        label: 'Créer un roadbook',
-      ),
-      glassPopupMenuItem(
-        value: NewJourneyType.generator,
-        label: 'Générer un parcours',
-      ),
-      if (includeLibrary)
-        glassPopupMenuItem(
-          value: NewJourneyType.library,
-          label: 'Depuis un parcours existant',
-        ),
-      glassPopupMenuItem(
-        value: NewJourneyType.userJourney,
-        label: 'Depuis un trajet précédent',
-      ),
-      glassPopupMenuItem(
-        value: NewJourneyType.external,
-        label: 'Depuis un outil externe',
-      ),
-      glassPopupMenuItem(
-        value: NewJourneyType.file,
-        label: 'Depuis un fichier GPX/GEOJSON',
-      ),
-    ],
-  );
+    builder: (_) => StatefulBuilder(
+      builder: (context, update) {
+        void select(_Source? next) => update(() => source = next);
+        void choose(NewJourneyType type) => Navigator.pop(context, type);
 
-  return value;
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              RideSheetHeader(
+                title: switch (source) {
+                  null => 'Ajouter un parcours',
+                  _Source.create => 'Créer un parcours',
+                  _Source.reuse => 'Réutiliser un parcours',
+                  _Source.fromFile => 'Importer un parcours',
+                },
+                subtitle: eventName,
+                icon: Icons.route_rounded,
+              ),
+              if (source == null) ...[
+                RideSheetOption(
+                  title: 'Créer',
+                  subtitle: 'Tracer le roadbook ou générer un itinéraire',
+                  icon: Icons.edit_road_rounded,
+                  onTap: () => select(_Source.create),
+                ),
+                RideSheetOption(
+                  title: 'Réutiliser',
+                  subtitle: includeLibrary
+                      ? 'Bibliothèque ou trajet enregistré'
+                      : 'Trajet enregistré',
+                  icon: Icons.history_rounded,
+                  onTap: () => includeLibrary
+                      ? select(_Source.reuse)
+                      : choose(NewJourneyType.userJourney),
+                ),
+                RideSheetOption(
+                  title: 'Importer',
+                  subtitle: 'Fichier GPX, GeoJSON ou outil externe',
+                  icon: Icons.file_upload_outlined,
+                  onTap: () => select(_Source.fromFile),
+                ),
+              ],
+              if (source == _Source.create) ...[
+                RideSheetOption(
+                  title: 'Créer un roadbook',
+                  subtitle: 'Placer les étapes sur la carte',
+                  icon: Icons.add_location_alt_outlined,
+                  onTap: () => choose(NewJourneyType.roadbook),
+                ),
+                RideSheetOption(
+                  title: 'Générer un parcours',
+                  icon: Icons.auto_awesome_outlined,
+                  onTap: () => choose(NewJourneyType.generator),
+                ),
+              ],
+              if (source == _Source.reuse) ...[
+                if (includeLibrary)
+                  RideSheetOption(
+                    title: 'Bibliothèque de parcours',
+                    icon: Icons.collections_bookmark_outlined,
+                    onTap: () => choose(NewJourneyType.library),
+                  ),
+                RideSheetOption(
+                  title: 'Mes trajets enregistrés',
+                  icon: Icons.two_wheeler_rounded,
+                  onTap: () => choose(NewJourneyType.userJourney),
+                ),
+              ],
+              if (source == _Source.fromFile) ...[
+                RideSheetOption(
+                  title: 'Fichier GPX ou GeoJSON',
+                  subtitle: 'Vérifier le tracé avant l’envoi',
+                  icon: Icons.folder_open_rounded,
+                  onTap: () => choose(NewJourneyType.file),
+                ),
+                RideSheetOption(
+                  title: 'Depuis un outil externe',
+                  icon: Icons.open_in_new_rounded,
+                  onTap: () => choose(NewJourneyType.external),
+                ),
+              ],
+              if (source != null)
+                TextButton.icon(
+                  onPressed: () => select(null),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Changer de source'),
+                ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class UploadJourneyMenu extends StatelessWidget {
@@ -70,23 +140,21 @@ class UploadJourneyMenu extends StatelessWidget {
         Positioned.fill(
           child: Material(
             color: Colors.transparent,
-            child: InkWell(
-              onTapDown: (details) async {
-                final value = await showUploadJourneyMenu(
-                  context,
-                  includeLibrary: includeLibrary,
-                  position: RelativeRect.fromLTRB(
-                    details.globalPosition.dx,
-                    details.globalPosition.dy,
-                    details.globalPosition.dx,
-                    details.globalPosition.dy,
-                  ),
-                );
-
-                if (value != null) {
-                  onSelection?.call(value);
-                }
-              },
+            child: Semantics(
+              button: true,
+              label: 'Ajouter un parcours',
+              child: InkWell(
+                onTap: () async {
+                  final value = await showUploadJourneyMenu(
+                    context,
+                    includeLibrary: includeLibrary,
+                    eventName: event.name,
+                  );
+                  if (value != null && context.mounted) {
+                    onSelection?.call(value);
+                  }
+                },
+              ),
             ),
           ),
         ),

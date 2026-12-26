@@ -9,7 +9,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/bloc/event_journey_bloc/event_journey_bloc.dart';
 import 'package:hollybike/event/types/event.dart';
+import 'package:hollybike/event/widgets/journey/journey_import_review.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_menu.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_modal.dart';
 import 'package:hollybike/journey/widgets/journey_tools_modal.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -36,10 +38,15 @@ void journeyImportModalFromType(
   Event event, {
   void Function()? selected,
 }) async {
+  final auth = context.read<AuthBloc>();
+  final sessionAtStart = auth.state.authSession?.key;
+
   Future<File> downloadFile(String url) async {
     final response = await http.get(Uri.parse(url));
 
-    if (response.statusCode != 200) throw const HttpException('Téléchargement impossible');
+    if (response.statusCode != 200) {
+      throw const HttpException('Téléchargement impossible');
+    }
     final tempDir = Directory.systemTemp;
     final filePath = path.join(
       tempDir.path,
@@ -52,7 +59,9 @@ void journeyImportModalFromType(
   }
 
   Future<void> uploadJourneyFile(File file) async {
-    if (!context.mounted) return;
+    if (!context.mounted || auth.state.authSession?.key != sessionAtStart) {
+      return;
+    }
     final bloc = context.read<EventJourneyBloc>();
     final imported = await showDialog<bool>(
       barrierDismissible: false,
@@ -73,6 +82,17 @@ void journeyImportModalFromType(
       Toast.showSuccessToast(context, 'Parcours ajouté à la sortie');
       selected?.call();
     }
+  }
+
+  Future<void> preview(File file) async {
+    if (!context.mounted || auth.state.authSession?.key != sessionAtStart) {
+      return;
+    }
+    final reviewed = await showRideSheet<File>(
+      context: context,
+      builder: (_) => JourneyImportReview(initial: file, eventName: event.name),
+    );
+    if (reviewed != null) await uploadJourneyFile(reviewed);
   }
 
   switch (type) {
@@ -97,12 +117,11 @@ void journeyImportModalFromType(
           return BlocProvider.value(
             value: BlocProvider.of<EventJourneyBloc>(context),
             child: BlocProvider<JourneysLibraryBloc>(
-              create:
-                  (context) => JourneysLibraryBloc(
-                    journeyRepository: RepositoryProvider.of<JourneyRepository>(
-                      context,
-                    ),
-                  ),
+              create: (context) => JourneysLibraryBloc(
+                journeyRepository: RepositoryProvider.of<JourneyRepository>(
+                  context,
+                ),
+              ),
               child: JourneyLibraryModal(
                 event: event,
                 onJourneyAdded: () {
@@ -119,13 +138,11 @@ void journeyImportModalFromType(
 
       final currentProfileEvent = profileBloc.currentProfile;
 
-      final currentProfile =
-          currentProfileEvent is ProfileLoadSuccessEvent
-              ? currentProfileEvent.profile
-              : null;
+      final currentProfile = currentProfileEvent is ProfileLoadSuccessEvent
+          ? currentProfileEvent.profile
+          : null;
 
       final session = profileBloc.state.currentSession?.key;
-      final auth = context.read<AuthBloc>();
       if (currentProfile == null ||
           session == null ||
           auth.state.authSession?.key != session) {
@@ -138,12 +155,11 @@ void journeyImportModalFromType(
         isScrollControlled: true,
         builder: (_) {
           return BlocProvider<ProfileJourneysBloc>(
-            create:
-                (context) => ProfileJourneysBloc(
-                  userJourneyRepository:
-                      RepositoryProvider.of<UserJourneyRepository>(context),
-                  userId: currentProfile.id,
-                ),
+            create: (context) => ProfileJourneysBloc(
+              userJourneyRepository:
+                  RepositoryProvider.of<UserJourneyRepository>(context),
+              userId: currentProfile.id,
+            ),
             child: UserJourneyListModal(
               session: session,
               fileSelected: (url) async {
@@ -153,7 +169,10 @@ void journeyImportModalFromType(
                   await uploadJourneyFile(file);
                 } catch (_) {
                   if (context.mounted) {
-                    Toast.showErrorToast(context, 'Téléchargement impossible. Réessayez.');
+                    Toast.showErrorToast(
+                      context,
+                      'Téléchargement impossible. Réessayez.',
+                    );
                   }
                 }
               },
@@ -164,14 +183,13 @@ void journeyImportModalFromType(
       );
       break;
     case NewJourneyType.file:
-      final platformFile = await getJourneyFile(context, event);
-
-      final filePath = platformFile?.path;
-
-      if (filePath != null) {
-        final file = File(filePath);
-
-        await uploadJourneyFile(file);
+      try {
+        final file = await getJourneyFile();
+        if (file != null) await preview(file);
+      } catch (_) {
+        if (context.mounted) {
+          Toast.showErrorToast(context, 'Fichier inaccessible. Réessayez.');
+        }
       }
       break;
     case NewJourneyType.external:
@@ -187,7 +205,7 @@ void journeyImportModalFromType(
               await handleExternalGpxDownloadedOnce(
                 guard: externalUploadGuard,
                 file: file,
-                uploadJourneyFile: uploadJourneyFile,
+                uploadJourneyFile: preview,
               );
             },
           );

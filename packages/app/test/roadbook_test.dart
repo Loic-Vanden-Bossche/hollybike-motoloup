@@ -165,10 +165,7 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  selected = await showUploadJourneyMenu(
-                    context,
-                    position: const RelativeRect.fromLTRB(160, 170, 160, 50),
-                  );
+                  selected = await showUploadJourneyMenu(context);
                 },
                 child: const Text('Ajouter'),
               ),
@@ -176,17 +173,23 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('Ajouter'));
-      await tester.pumpAndSettle();
-      expect(find.text('Depuis un fichier GPX/GEOJSON'), findsOneWidget);
-      await tester.tap(find.text('Créer un roadbook'));
-      await tester.pumpAndSettle();
-      expect(selected, NewJourneyType.roadbook);
-      await tester.tap(find.text('Ajouter'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Générer un parcours'));
-      await tester.pumpAndSettle();
-      expect(selected, NewJourneyType.generator);
+      for (final (category, option, type) in [
+        ('Créer', 'Créer un roadbook', NewJourneyType.roadbook),
+        ('Créer', 'Générer un parcours', NewJourneyType.generator),
+        ('Réutiliser', 'Bibliothèque de parcours', NewJourneyType.library),
+        ('Réutiliser', 'Mes trajets enregistrés', NewJourneyType.userJourney),
+        ('Importer', 'Fichier GPX ou GeoJSON', NewJourneyType.file),
+        ('Importer', 'Depuis un outil externe', NewJourneyType.external),
+      ]) {
+        await tester.tap(find.text('Ajouter'));
+        await tester.pumpAndSettle();
+        expect(find.text(option), findsNothing);
+        await tester.tap(find.text(category));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(option));
+        await tester.pumpAndSettle();
+        expect(selected, type);
+      }
     },
   );
 }
