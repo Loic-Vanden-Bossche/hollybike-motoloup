@@ -54,6 +54,7 @@ module "action_runners" {
   repository_name      = var.repository_name
   image                = var.action_runner_image
   chart_version        = var.action_runner_chart_version
+  controller           = var.action_runner_controller
   github_config_secret = var.action_runner_github_config_secret
   docker_secret_name   = var.action_runner_docker_secret
 }

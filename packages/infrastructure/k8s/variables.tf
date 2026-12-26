@@ -129,9 +129,18 @@ variable "action_runner_image" {
 }
 
 variable "action_runner_chart_version" {
-  description = "Version of the GitHub Actions runner scale-set Helm chart"
+  description = "Override the runner chart version. The current chart stays in use until an external ARC controller is specified."
   type        = string
-  default     = "0.14.2"
+  default     = null
+}
+
+variable "action_runner_controller" {
+  description = "External ARC controller Deployment to verify before migrating the runner scale set"
+  type = object({
+    namespace = string
+    name      = string
+  })
+  default = null
 }
 
 variable "action_runner_github_config_secret" {

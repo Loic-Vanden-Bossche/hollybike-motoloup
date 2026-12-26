@@ -11,6 +11,16 @@ variable "image" {
 variable "chart_version" {
   description = "Version of the GitHub Actions runner scale-set Helm chart"
   type        = string
+  default     = null
+}
+
+variable "controller" {
+  description = "External ARC controller Deployment managing this runner namespace"
+  type = object({
+    namespace = string
+    name      = string
+  })
+  default = null
 }
 
 variable "github_config_secret" {
