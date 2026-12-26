@@ -302,8 +302,8 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
   void _onResetJourney(BuildContext context) async {
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: 'Réinitialiser le parcours',
-      message: 'Le parcours sera dissocié de l\'événement, mais restera disponible dans votre historique.',
+      title: 'Dissocier le trajet',
+      message: 'Le trajet sera retiré de cette sortie et restera disponible dans votre historique.',
       cancelLabel: 'Annuler',
       confirmLabel: 'Confirmer',
     );
@@ -318,8 +318,8 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
   void _onDeleteJourney(BuildContext context) async {
     final confirmed = await showGlassConfirmationDialog(
       context: context,
-      title: 'Supprimer le parcours',
-      message: 'Le parcours sera définitivement supprimé.',
+      title: 'Supprimer le trajet',
+      message: 'Le trajet sera définitivement supprimé.',
       cancelLabel: 'Annuler',
       confirmLabel: 'Confirmer',
       destructiveConfirm: true,
@@ -345,7 +345,7 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
         glassPopupMenuItem(
           value: JourneyModalAction.resetJourney,
           icon: Icons.restart_alt_rounded,
-          label: 'Réinitialiser le parcours',
+          label: 'Dissocier le trajet',
         ),
       );
     } else {
@@ -353,7 +353,7 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
         glassPopupMenuItem(
           value: JourneyModalAction.deleteJourney,
           icon: Icons.delete_rounded,
-          label: 'Supprimer le parcours',
+          label: 'Supprimer le trajet',
         ),
       );
     }
@@ -375,7 +375,7 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
       glassPopupMenuItem(
         value: JourneyModalAction.downloadJourney,
         icon: Icons.download_rounded,
-        label: 'Télécharger le parcours',
+        label: 'Télécharger le trajet',
       ),
       ...actions,
     ];

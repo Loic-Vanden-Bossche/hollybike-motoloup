@@ -219,7 +219,7 @@ class NoticeCard extends StatelessWidget {
         'L’heure de départ est passée.',
       'hour' when upcoming =>
         'Retrouvez le point de rendez-vous et votre groupe.',
-      'day' when upcoming => 'Pensez à télécharger la balade avant le départ.',
+      'day' when upcoming => 'Pensez à télécharger la sortie avant le départ.',
       _ => item.body,
     };
     final color = item.seen

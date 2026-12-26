@@ -19,17 +19,17 @@ const _labels = {
   'registration': 'Inscription',
   'changes': 'Programme',
   'club': 'Nouvelle sortie',
-  'day': 'Préparer la balade',
+  'day': 'Préparer la sortie',
   'hour': 'Départ imminent',
   'weather': 'Alerte météo',
-  'recap': 'Après la balade',
+  'recap': 'Après la sortie',
 };
 
 const _descriptions = {
   'registration':
       'Places libérées, confirmations et changements de participation',
   'changes': 'Changements de programme, annulations et départs',
-  'club': 'Balades proposées par votre club',
+  'club': 'Sorties proposées par votre club',
   'day': 'Le parcours et les préparatifs du lendemain',
   'hour': 'Heure et point de rendez-vous avant le départ',
   'weather': 'Conditions météo difficiles prévues avant une sortie du club',

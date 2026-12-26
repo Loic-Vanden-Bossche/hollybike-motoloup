@@ -85,7 +85,7 @@ class DownloadsPage extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               Text(
-                'Mes balades',
+                'Mes sorties',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
@@ -151,7 +151,7 @@ class DownloadsPage extends StatelessWidget {
                   l.dayPacks.isEmpty &&
                   l.downloading == null)
                 const Text(
-                  'Depuis une sortie à laquelle vous participez, choisissez « Télécharger la balade ».',
+                  'Depuis une sortie à laquelle vous participez, choisissez « Télécharger la sortie ».',
                 ),
               if (l.message != null) Text(l.message!),
             ],
@@ -200,7 +200,7 @@ class OfflinePage extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Terminez et synchronisez le GPS ou retirez le tracé local avant de supprimer la balade.',
+                            'Terminez et synchronisez le trajet ou retirez le tracé local avant de supprimer la copie de la sortie.',
                           ),
                         ),
                       );
@@ -208,7 +208,7 @@ class OfflinePage extends StatelessWidget {
                     }
                     if (await _confirm(
                       context,
-                      'Retirer la balade ?',
+                      'Retirer la copie de la sortie ?',
                       'Seule la copie sur ce téléphone sera supprimée.',
                       'Retirer',
                     )) {
@@ -268,7 +268,7 @@ class OfflinePage extends StatelessWidget {
                     leading: Icon(Icons.cloud_done_outlined),
                     title: Text('Trajet synchronisé'),
                     subtitle: Text(
-                      'Retrouvez votre parcours dans le carnet de route.',
+                      'Retrouvez votre trajet dans le carnet de route.',
                     ),
                   ),
                 ] else if (pack == null) ...[
@@ -286,7 +286,7 @@ class OfflinePage extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     day == null
-                        ? 'Gardez la balade sur votre téléphone et enregistrez votre propre parcours sans réseau.'
+                        ? 'Gardez la sortie sur votre téléphone et enregistrez votre trajet sans réseau.'
                         : 'Seule cette journée sera téléchargée, sans remplacer vos autres copies.',
                   ),
                   const SizedBox(height: 14),
@@ -340,7 +340,7 @@ class OfflinePage extends StatelessWidget {
                       icon: const Icon(Icons.download_rounded),
                       label: Text(
                         day == null
-                            ? 'Télécharger la balade'
+                            ? 'Télécharger la sortie'
                             : 'Télécharger la journée',
                       ),
                     ),

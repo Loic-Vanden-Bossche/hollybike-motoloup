@@ -336,10 +336,12 @@ class _History {
                                   blur: false,
                                   margin: EdgeInsets.zero,
                                   compactIndex: 2,
+                                  showCompactLabels: true,
+                                  keepLabelsVisible: true,
                                   items: [
                                     GlassTabItem(
                                       icon: Icons.event_rounded,
-                                      label: 'Évènements',
+                                      label: 'Sorties',
                                     ),
                                     GlassTabItem(
                                       icon: Icons.image_rounded,
