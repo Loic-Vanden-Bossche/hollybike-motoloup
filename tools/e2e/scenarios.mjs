@@ -124,6 +124,8 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   gpx.set('file', new Blob(['<?xml version="1.0"?><gpx version="1.1" creator="HollyBike" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="45.19" lon="5.72"/><trkpt lat="45.20" lon="5.73"/><trkpt lat="45.21" lon="5.74"/></trkseg></trk></gpx>'], {type: 'application/gpx+xml'}), 'ride.gpx')
   const uploaded = await request('POST', '/journeys/' + journey.id + '/file', admin, gpx)
   assert.ok(uploaded.file)
+  // In test mode a GPX upload must never queue a remote lookup or leave a pending poll.
+  await request('GET', '/journeys/' + journey.id + '/positions', admin, undefined, [410])
   const steps = await request('POST', base + '/journey-steps', admin, {journey_id: journey.id, name: 'Départ'})
   assert.equal(steps.journey_steps.length, 1)
   await request('POST', base + '/journey-steps', admin, {journey_id: journey.id}, [409])

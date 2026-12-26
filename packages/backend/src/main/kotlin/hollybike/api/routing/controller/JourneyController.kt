@@ -203,7 +203,7 @@ class JourneyController(
 			).onSuccess {
 				println("File uploaded")
 
-				geoJson.start?.let { start ->
+				geoJson.start?.takeIf { positionService.enableGeocoding }?.let { start ->
 					val end = geoJson.end
 					val destination = geoJson.farthestPointFromStart
 

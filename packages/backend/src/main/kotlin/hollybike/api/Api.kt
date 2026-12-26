@@ -41,7 +41,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 		this.level = Level.INFO
 	}
 
-	val positionService = PositionService(db, CoroutineScope(Dispatchers.Default))
+	val positionService = PositionService(db, CoroutineScope(Dispatchers.Default), enableGeocoding = !isTestEnv)
 
 	val mailSender = attributes.conf.smtp?.let {
 		MailSender(it.url, it.port, it.username ?: "", it.password ?: "", it.sender, it.caPem)

@@ -32,7 +32,8 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class PositionService(
 	private val db: Database,
-	private val scope: CoroutineScope
+	private val scope: CoroutineScope,
+	val enableGeocoding: Boolean
 ) {
 	var client: HttpClient = HttpClient(CIO) {
 		install(Logging) {
@@ -50,7 +51,7 @@ class PositionService(
 	private val subscribers = MutableSharedFlow<TPositionResult>(replay = 0)
 
 	init {
-		scope.launch {
+		if (enableGeocoding) scope.launch {
 			while (isActive) {
 				delay(1200L)
 				val message = messageChannel.tryReceive().getOrNull()
@@ -89,7 +90,7 @@ class PositionService(
 		val position = getPositionFromCoordinates(content.latitude, content.longitude)
 
 		if (position == null) {
-			push(topic, identifier, content)
+			if (enableGeocoding) push(topic, identifier, content)
 		} else {
 			scope.launch {
 				try {
