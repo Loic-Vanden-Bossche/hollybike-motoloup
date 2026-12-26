@@ -14,6 +14,8 @@ import 'package:hollybike/profile/widgets/profile_modal/profile_modal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/screens/login_screen.dart';
+import 'package:hollybike/auth/widgets/forgot_password_modal.dart';
+import 'package:hollybike/profile/services/profile_repository.dart';
 import 'package:hollybike/theme/bloc/theme_bloc.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +26,15 @@ import 'event/visual_helpers.dart';
 class _Profile extends Fake implements ProfileBloc {
   @override
   ProfileLoadEvent? get currentProfile => null;
+}
+
+class _Recovery extends Fake implements ProfileRepository {
+  (String, String?)? request;
+
+  @override
+  Future<void> resetPassword(String email, {String? host}) async {
+    request = (email, host);
+  }
 }
 
 class _Persistence extends Fake implements AuthPersistence {
@@ -75,10 +86,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byType(TextFormField).at(1),
+        find.byType(TextFormField).first,
         'demo@example.invalid',
       );
-      await tester.enterText(find.byType(TextFormField).at(2), 'demo');
+      await tester.enterText(find.byType(TextFormField).at(1), 'demo');
       final submit = tester
           .widget<ElevatedButton>(find.byType(ElevatedButton))
           .onPressed!;
@@ -175,6 +186,91 @@ void main() {
       await capture(tester, key, 'profile-$name');
     }
   });
+
+  testWidgets(
+    'Connexion compacte, invitation QR et récupération sur le serveur saisi',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'last-login-host': 'exemple.invalid',
+        'last-login-email': 'ancien@exemple.invalid',
+      });
+      final theme = ThemeBloc(null);
+      addTearDown(theme.close);
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _Recovery();
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: RepositoryProvider<ProfileRepository>.value(
+            value: repo,
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<AuthBloc>.value(value: _Auth()),
+                BlocProvider<ThemeBloc>.value(value: theme),
+              ],
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                theme: HollyTheme.dark,
+                home: LoginScreen(onAuthSuccess: () {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        'ancien@exemple.invalid',
+      );
+      expect(find.text('exemple.invalid'), findsOneWidget);
+      final invite = find.text('J’ai une invitation');
+      await tester.ensureVisible(invite);
+      await tester.tap(invite);
+      await tester.pumpAndSettle();
+      expect(find.text('Scanner un QR code'), findsOneWidget);
+      expect(find.text('Lien d’invitation'), findsOneWidget);
+      await capture(tester, key, 'invitation-qr');
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(fields.first, ' membre@club.invalid ');
+      await tester.ensureVisible(find.text('Modifier'));
+      await tester.tap(find.text('Modifier'));
+      await tester.pumpAndSettle();
+      expect(fields, findsNWidgets(3));
+      await tester.enterText(fields.last, '  ');
+      await tester.tap(find.byTooltip('Valider le serveur'));
+      await tester.pumpAndSettle();
+      expect(find.text('Indiquez le serveur de votre club.'), findsOneWidget);
+      await tester.enterText(fields.last, ' club.invalid ');
+      await tester.tap(find.text('Mot de passe oublié ?'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(ForgotPasswordModal);
+      expect(
+        find.descendant(of: dialog, matching: find.text('membre@club.invalid')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('club.invalid')),
+        findsOneWidget,
+      );
+      await capture(tester, key, 'recuperation-serveur');
+      await tester.tap(find.text('Envoyer'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      expect(repo.request, ('membre@club.invalid', 'https://club.invalid'));
+      expect(dialog, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Connexion, choix persistant et suivi du système', (
     tester,

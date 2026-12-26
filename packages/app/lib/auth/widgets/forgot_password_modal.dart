@@ -1,3 +1,4 @@
+import 'package:hollybike/auth/widgets/auth_server_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_bloc.dart';
@@ -11,7 +12,15 @@ import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
 class ForgotPasswordModal extends StatefulWidget {
   final String Function(String) formatHostFromInput;
 
-  const ForgotPasswordModal({super.key, required this.formatHostFromInput});
+  final String initialHost;
+  final String initialEmail;
+
+  const ForgotPasswordModal({
+    super.key,
+    required this.formatHostFromInput,
+    required this.initialHost,
+    required this.initialEmail,
+  });
 
   @override
   State<ForgotPasswordModal> createState() => _ForgotPasswordModalState();
@@ -21,20 +30,18 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _hostController;
   late final TextEditingController _emailController;
-  final _emailFocus = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    _hostController = TextEditingController(text: 'api.hollybike.chbrx.com');
-    _emailController = TextEditingController();
+    _hostController = TextEditingController(text: widget.initialHost);
+    _emailController = TextEditingController(text: widget.initialEmail);
   }
 
   @override
   void dispose() {
     _hostController.dispose();
     _emailController.dispose();
-    _emailFocus.dispose();
     super.dispose();
   }
 
@@ -42,8 +49,8 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
     if (_formKey.currentState!.validate()) {
       BlocProvider.of<EditProfileBloc>(blocContext).add(
         ResetPassword(
-          email: _emailController.text,
-          host: widget.formatHostFromInput(_hostController.text),
+          email: _emailController.text.trim(),
+          host: widget.formatHostFromInput(_hostController.text.trim()),
         ),
       );
     }
@@ -89,44 +96,18 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Entrez votre adresse email pour recevoir un lien de réinitialisation.',
+                        'Recevez un lien de réinitialisation à cette adresse.',
                         style: TextStyle(
-                          color: scheme.onPrimary.withValues(alpha: 0.55),
+                          color: scheme.onPrimaryContainer,
                           fontSize: 13,
                           fontVariations: const [FontVariation.weight(450)],
                         ),
                       ),
                       const SizedBox(height: 20),
 
-                      // Server field
-                      TextFormField(
-                        controller: _hostController,
-                        keyboardType: TextInputType.url,
-                        autofillHints: const [AutofillHints.url],
-                        textInputAction: TextInputAction.next,
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontSize: 14,
-                          fontVariations: const [FontVariation.weight(500)],
-                        ),
-                        onEditingComplete: () => _emailFocus.requestFocus(),
-                        validator: _inputValidator,
-                        decoration: buildGlassInputDecoration(
-                          context,
-                          labelText: 'Adresse du serveur',
-                          suffixIcon: Icon(
-                            Icons.dns_rounded,
-                            size: 17,
-                            color: scheme.onPrimary.withValues(alpha: 0.30),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
                       // Email field
                       TextFormField(
                         controller: _emailController,
-                        focusNode: _emailFocus,
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.email],
                         textInputAction: TextInputAction.done,
@@ -138,15 +119,23 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
                         onEditingComplete: isLoading
                             ? null
                             : () => _onSubmit(blocContext),
-                        validator: _emailValidator,
+                        validator: (value) => _emailValidator(value?.trim()),
                         decoration: buildGlassInputDecoration(
                           context,
-                          labelText: 'Adresse email',
+                          labelText: 'Adresse e-mail',
                           suffixIcon: Icon(
                             Icons.alternate_email_rounded,
                             size: 17,
                             color: scheme.onPrimary.withValues(alpha: 0.30),
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: AuthServerField(
+                          controller: _hostController,
+                          enabled: !isLoading,
                         ),
                       ),
                     ],
@@ -168,13 +157,6 @@ class _ForgotPasswordModalState extends State<ForgotPasswordModal> {
         },
       ),
     );
-  }
-
-  String? _inputValidator(String? inputText) {
-    if (inputText == null || inputText.isEmpty) {
-      return "Ce champ ne peut pas être vide.";
-    }
-    return null;
   }
 
   String? _emailValidator(String? inputText) {

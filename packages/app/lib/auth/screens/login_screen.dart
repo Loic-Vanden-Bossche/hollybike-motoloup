@@ -13,6 +13,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/login_dto.dart';
+import 'package:hollybike/auth/widgets/auth_server_field.dart';
 import 'package:hollybike/auth/widgets/forgot_password_modal.dart';
 import 'package:hollybike/auth/widgets/signup_link_dialog.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
@@ -47,7 +48,6 @@ class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _hostController;
   late final TextEditingController _emailController;
   late final TextEditingController _passwordController;
-  late final FocusNode _emailFocus;
   late final FocusNode _passwordFocus;
   bool _obscurePassword = true;
 
@@ -59,7 +59,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _hostController = TextEditingController(text: _defaultHost);
     _emailController = TextEditingController();
     _passwordController = TextEditingController();
-    _emailFocus = FocusNode();
     _passwordFocus = FocusNode();
 
     _loadSavedLoginDefaults();
@@ -70,20 +69,25 @@ class _LoginScreenState extends State<LoginScreen> {
     _hostController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _emailFocus.dispose();
     _passwordFocus.dispose();
     super.dispose();
   }
 
   Future<void> _loadSavedLoginDefaults() async {
     final preferences = await SharedPreferences.getInstance();
-    final host = preferences.getString(_lastHostKey);
+    final host = preferences.getString(_lastHostKey)?.trim();
     final email = preferences.getString(_lastEmailKey);
 
     if (!mounted) return;
     setState(() {
-      _hostController.text = host?.isNotEmpty == true ? host! : _defaultHost;
-      _emailController.text = email ?? "";
+      if (_hostController.text == _defaultHost &&
+          host != null &&
+          host.isNotEmpty) {
+        _hostController.text = host;
+      }
+      if (_emailController.text.isEmpty && email != null) {
+        _emailController.text = email;
+      }
     });
   }
 
@@ -101,8 +105,8 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_submitting) return;
     if (_formKey.currentState!.validate()) {
       FocusScope.of(context).unfocus();
-      _pendingHost = _hostController.text;
-      _pendingEmail = _emailController.text;
+      _pendingHost = _hostController.text.trim();
+      _pendingEmail = _emailController.text.trim();
 
       setState(() => _submitting = true);
       final allowed = await prepareSessionChange(context);
@@ -115,7 +119,7 @@ class _LoginScreenState extends State<LoginScreen> {
         AuthLogin(
           host: _formatHostFromInput(_pendingHost!),
           loginDto: LoginDto(
-            email: _emailController.text,
+            email: _pendingEmail!,
             password: _passwordController.text,
           ),
         ),
@@ -247,16 +251,7 @@ class _LoginScreenState extends State<LoginScreen> {
               fontVariations: const [FontVariation.weight(750)],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Entrez vos identifiants pour accéder à la plateforme.',
-            style: TextStyle(
-              color: scheme.onPrimaryContainer,
-              fontSize: 13,
-              fontVariations: const [FontVariation.weight(450)],
-            ),
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: RideSpacing.section),
 
           // ── Error banner ──────────────────────────────────────────────────
           if (error != null) ...[
@@ -264,35 +259,9 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 16),
           ],
 
-          // ── Server field ──────────────────────────────────────────────────
-          TextFormField(
-            controller: _hostController,
-            keyboardType: TextInputType.url,
-            autofillHints: const [AutofillHints.url],
-            textInputAction: TextInputAction.next,
-            style: TextStyle(
-              color: scheme.onPrimary,
-              fontSize: 14,
-              fontVariations: const [FontVariation.weight(500)],
-            ),
-            onEditingComplete: () => _emailFocus.requestFocus(),
-            validator: _inputValidator,
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: 'Adresse du serveur',
-              suffixIcon: Icon(
-                Icons.dns_rounded,
-                size: 17,
-                color: scheme.onPrimaryContainer,
-              ),
-            ),
-          ),
-          const SizedBox(height: RideSpacing.inset),
-
           // ── Email field ───────────────────────────────────────────────────
           TextFormField(
             controller: _emailController,
-            focusNode: _emailFocus,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
             textInputAction: TextInputAction.next,
@@ -302,10 +271,10 @@ class _LoginScreenState extends State<LoginScreen> {
               fontVariations: const [FontVariation.weight(500)],
             ),
             onEditingComplete: () => _passwordFocus.requestFocus(),
-            validator: _inputValidator,
+            validator: (value) => _inputValidator(value?.trim()),
             decoration: buildGlassInputDecoration(
               context,
-              labelText: 'Adresse email',
+              labelText: 'Adresse e-mail',
               suffixIcon: Icon(
                 Icons.alternate_email_rounded,
                 size: 17,
@@ -348,34 +317,39 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
-
-          // ── Forgot password ───────────────────────────────────────────────
           Align(
             alignment: Alignment.centerRight,
-            child: GestureDetector(
-              onTap: () => _showForgotPasswordModal(context),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  'Mot de passe oublié ?',
-                  style: TextStyle(
-                    color: scheme.secondary,
-                    fontSize: 12,
-                    fontVariations: const [FontVariation.weight(600)],
-                  ),
-                ),
+            child: TextButton(
+              onPressed: isLoading
+                  ? null
+                  : () => _showForgotPasswordModal(context),
+              child: const Text('Mot de passe oublié ?'),
+            ),
+          ),
+          const Divider(height: RideSpacing.inset),
+          SizedBox(
+            width: double.infinity,
+            child: AuthServerField(
+              controller: _hostController,
+              enabled: !isLoading,
+            ),
+          ),
+          const SizedBox(height: RideSpacing.inset),
+          _buildSubmitButton(context, isLoading),
+          const SizedBox(height: RideSpacing.gap),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: isLoading
+                  ? null
+                  : () => _signupLinkDialogBuilder(context),
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              label: const Text(
+                'J’ai une invitation',
+                textAlign: TextAlign.center,
               ),
             ),
           ),
-          const SizedBox(height: RideSpacing.section),
-
-          // ── Submit button ─────────────────────────────────────────────────
-          _buildSubmitButton(context, isLoading),
-          const SizedBox(height: RideSpacing.section),
-
-          // ── Sign-up row ───────────────────────────────────────────────────
-          _buildSignupRow(context),
         ],
       ),
     );
@@ -445,43 +419,16 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // ── Sign-up row ───────────────────────────────────────────────────────────
-
-  Widget _buildSignupRow(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Wrap(
-      alignment: WrapAlignment.center,
-      children: [
-        Text(
-          "Pas encore de compte ? ",
-          style: TextStyle(
-            color: scheme.onPrimaryContainer,
-            fontSize: 13,
-            fontVariations: const [FontVariation.weight(450)],
-          ),
-        ),
-        GestureDetector(
-          onTap: () => _signupLinkDialogBuilder(context),
-          child: Text(
-            "S'inscrire",
-            style: TextStyle(
-              color: scheme.secondary,
-              fontSize: 13,
-              fontVariations: const [FontVariation.weight(650)],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   // ── Dialogs ───────────────────────────────────────────────────────────────
 
   void _showForgotPasswordModal(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (_) =>
-          ForgotPasswordModal(formatHostFromInput: _formatHostFromInput),
+      builder: (_) => ForgotPasswordModal(
+        formatHostFromInput: _formatHostFromInput,
+        initialHost: _hostController.text.trim(),
+        initialEmail: _emailController.text.trim(),
+      ),
     );
   }
 
