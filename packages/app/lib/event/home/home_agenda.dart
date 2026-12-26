@@ -4,7 +4,9 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/solo/solo_page.dart';
+import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/positions/background/tracking_nav_intent.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -31,14 +33,100 @@ import 'departure_weather.dart';
 import 'home_card.dart';
 import 'home_plan.dart';
 
+/// Journals belong to a verified account, including when the club is offline.
+/// Select the destination only, so recorded GPS points don't rebuild the list.
+Widget? _recordingAction(BuildContext context, {required bool showSaved}) {
+  final session = context.select((AuthBloc b) => b.state.authSession?.key);
+  final sharing = context.select(
+    (MyPositionBloc b) => b.state.isRunning ? b.state.eventId : null,
+  );
+  final target = context.select((OfflineLibrary? library) {
+    if (session == null ||
+        library == null ||
+        library.session != session ||
+        library.closed ||
+        !library.ready) {
+      return null;
+    }
+    final shared = sharing == null ? null : library.sharedDraft(sharing);
+    final log = shared ?? library.active ?? library.pausedClub;
+    final ride = library.personal;
+    if (ride != null && (log == null || log == ride.journal)) {
+      return (library: library, ride: ride, log: ride.journal, sync: false);
+    }
+    final journal = log ?? library.recordings.firstOrNull;
+    final recent = showSaved && journal == null
+        ? library.soloRides.where((r) => r.saved).firstOrNull
+        : null;
+    // Recording is mutable. A pause can become a pending upload without
+    // changing the identity of the journal selected above.
+    return (
+      library: library,
+      ride: recent,
+      log: journal,
+      sync: journal?.pending == true,
+    );
+  });
+  if (target == null) return null;
+  final (:library, :ride, :log, :sync) = target;
+  if (log == null &&
+      (ride == null ||
+          DateTime.now().difference(ride.date) >= const Duration(days: 7))) {
+    return null;
+  }
+  return RideActions(
+    children: [
+      RideAction(
+        icon: sync
+            ? Icons.sync
+            : log == null
+            ? Icons.route
+            : Icons.gps_fixed,
+        label: sync
+            ? 'Finaliser l’enregistrement'
+            : log == null
+            ? 'Voir mon bilan'
+            : 'Reprendre le GPS',
+        detail: Text(ride?.name ?? log!.name),
+        onTap: () {
+          if (library.closed ||
+              context.read<AuthBloc>().state.authSession?.key != session) {
+            return;
+          }
+          if (ride != null) {
+            openPersonal(context, ride: ride);
+          } else if (log != null && library.recordings.contains(log)) {
+            if (log.event == sharing && log == library.sharedDraft(log.event)) {
+              TrackingNavIntent.resume(log.event);
+            } else {
+              openOffline(context, library, log.event);
+            }
+          }
+        },
+      ),
+    ],
+  );
+}
+
 /// Keep the same actions when the agenda is empty or the network is down.
-/// An active solo ride already has its own persistent resume bar.
-Widget? agendaActions(BuildContext context, {required bool club}) {
+Widget? agendaActions(
+  BuildContext context, {
+  required bool club,
+  bool offline = false,
+}) {
+  if (offline && !club) {
+    final recording = _recordingAction(context, showSaved: true);
+    if (recording != null) return recording;
+  }
   final session = context.select(
     (AuthBloc auth) => auth.state.authSession?.key,
   );
   final solo = context.select<OfflineLibrary?, bool>(
-    (l) => session != null && l?.session == session && l!.personal == null,
+    (l) =>
+        session != null &&
+        l?.session == session &&
+        l!.personal == null &&
+        l.active == null,
   );
   final polls = club && session != null && context.read<DioClient?>() != null;
   if (!polls && !solo) return null;
@@ -107,11 +195,15 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
     final last = _now;
     final local = DateTime.now();
     final stale = local.difference(last) > const Duration(minutes: 5);
+    List<DateTime> boundaries(MinimalEvent e) => [
+      e.startDate,
+      HomePlan.endOf(e),
+      ?HomePlan.offerEnd(e),
+    ];
     final boundary = widget.events.any(
-      (e) => [
-        e.startDate,
-        HomePlan.endOf(e),
-      ].any((date) => date.isAfter(last) && !date.isAfter(local)),
+      (e) =>
+          boundaries(e)
+              .any((date) => date.isAfter(last) && !date.isAfter(local)),
     );
     setState(() => _now = local);
     if (stale || boundary) {
@@ -124,7 +216,7 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
       milliseconds: 60000 - local.second * 1000 - local.millisecond,
     );
     for (final e in widget.events) {
-      for (final at in [e.startDate, HomePlan.endOf(e)]) {
+      for (final at in boundaries(e)) {
         final remaining = at.difference(local);
         if (remaining > Duration.zero && remaining < delay) delay = remaining;
       }
@@ -168,10 +260,26 @@ class _HomeAgendaState extends State<HomeAgenda> with WidgetsBindingObserver {
       );
     }
 
+    final account = context.select((AuthBloc b) => b.state.authSession?.key);
+    if (widget.personal) {
+      final idle = personal.phase == HomePhase.explore;
+      final recording = _recordingAction(context, showSaved: idle);
+      if (recording != null) {
+        return widget.builder(shortcuts(recording), widget.events);
+      }
+      final history = context.select(
+        (OfflineLibrary? l) =>
+            l != null &&
+            l.session == account &&
+            (l.soloRides.isNotEmpty || l.completed.isNotEmpty),
+      );
+      if (idle && actions != null && (widget.events.isNotEmpty || history)) {
+        return widget.builder(actions, widget.events);
+      }
+    }
     if (plan == null) {
       return widget.builder(shortcuts(), widget.events);
     }
-    final account = context.select((AuthBloc b) => b.state.authSession?.key);
     final header = _Spotlight(
       key: ValueKey((account, plan.phase, plan.event?.id)),
       now: _now,
@@ -238,7 +346,12 @@ class _SpotlightState extends State<_Spotlight> {
   Future<void> _load() async {
     final event = widget.plan.event;
     final phase = widget.plan.phase;
-    if (event == null || phase == HomePhase.discover) return;
+    if (event == null ||
+        phase == HomePhase.discover ||
+        phase == HomePhase.waiting ||
+        phase == HomePhase.offered) {
+      return;
+    }
     final version = ++_version;
     final api = context.read<EventRepository>().eventApi;
     // The basic card remains navigable if route, summary or weather is offline.
@@ -336,7 +449,7 @@ class _SpotlightState extends State<_Spotlight> {
         default:
           final landing = switch (action) {
             HomeAction.ride => EventLanding.ride,
-            HomeAction.photos => EventLanding.addPhotos,
+            HomeAction.registration => EventLanding.registration,
             HomeAction.map => EventLanding.map,
             _ => EventLanding.info,
           };

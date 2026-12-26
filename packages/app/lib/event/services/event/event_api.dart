@@ -64,6 +64,8 @@ class EventApi {
               'page': page,
               'per_page': eventsPerPage,
               'sort': 'start_date_time.$sortDirection',
+              if (requestType == 'participating' && userId == null)
+                'include_waitlist': 'true',
             }
             ..addAll(userId == null ? {} : {"participant_id": "eq:$userId"})
             ..addAll(query == null ? {} : {"query": query}),

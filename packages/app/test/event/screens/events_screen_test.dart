@@ -102,6 +102,9 @@ class _Offline extends OfflineLibrary {
         session: account.user!.key,
       );
 
+  @override
+  Future<void> get initialized => Future.value();
+
   void pauseRide() {
     recordings.add(
       Recording(File('gps-1.open'), {'event': 1, 'name': 'Lac'}, []),
@@ -189,7 +192,9 @@ Future<TabController> _open(
         builder: (_, data) {
           final args = data.argsAs<EventDetailsRouteArgs>();
           return Scaffold(
-            body: Text('${args.event?.id ?? args.notificationEventId} · ${args.landing.name}'),
+            body: Text(
+              '${args.event?.id ?? args.notificationEventId} · ${args.landing.name}',
+            ),
           );
         },
       ),
@@ -270,6 +275,7 @@ void main() {
         ]);
         await _finishTransition(tester);
         await _finishTransition(tester);
+        expect(find.text('Reprendre le GPS').hitTestable(), findsOneWidget);
         final controller = tester
             .widget<EventsSectionsList>(find.byType(EventsSectionsList))
             .controller!;
@@ -357,6 +363,11 @@ void main() {
       client.dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (request, handler) {
+            final query = request.queryParameters;
+            final personal =
+                request.path.endsWith('/participating') &&
+                !query.containsKey('participant_id');
+            expect(query['include_waitlist'], personal ? 'true' : null);
             handler.resolve(
               Response(
                 requestOptions: request,
@@ -388,7 +399,42 @@ void main() {
       final offer = await fetch(user: 32);
       expect(offer.registration, EventRegistration.offered);
       expect(offer.offerDeadline, 123456);
+      await api.getEvents('future', 0, 10);
     });
+
+    test(
+      'Une demande apparaît puis disparaît de mon agenda sans rechargement',
+      () async {
+        final item = MinimalEvent.empty().copyWith(id: 12);
+        final api = _EventsApi()..future = [item];
+        final repository = EventRepository(eventApi: api);
+        final club = repository.futureStream.listen((_) {});
+        addTearDown(club.cancel);
+        final mine = StreamIterator(
+          repository.userEventsStream(EventRepository.participatingStreamKey),
+        );
+        addTearDown(mine.cancel);
+        expect(await mine.moveNext(), isTrue);
+        expect(mine.current.value, isEmpty);
+        await repository.refreshEvents('future');
+        repository.updateRegistration(12, EventRegistration.waiting);
+        expect(await mine.moveNext(), isTrue);
+        expect(
+          mine.current.value.single.registration,
+          EventRegistration.waiting,
+        );
+        repository.updateRegistration(
+          12,
+          EventRegistration.offered,
+          offerDeadline: 123,
+        );
+        expect(await mine.moveNext(), isTrue);
+        expect(mine.current.value.single.offerDeadline, 123);
+        repository.updateRegistration(12, null);
+        expect(await mine.moveNext(), isTrue);
+        expect(mine.current.value, isEmpty);
+      },
+    );
 
     test(
       'Une place confirmée ou retirée met à jour la page déjà chargée',
@@ -549,6 +595,8 @@ void main() {
         );
         api.participations.complete([]);
         await _finishTransition(tester);
+        await tester.tap(find.text('Découvrir les sorties'));
+        await _finishTransition(tester);
         await _finishTransition(tester);
         expect(find.text('1 en attente de réponse'), findsOneWidget);
         await capture(tester, key, 'poll-entry');
@@ -623,12 +671,7 @@ void main() {
         profileRepository: _Unavailable(),
       );
       addTearDown(search.close);
-      final library = OfflineLibrary(
-        api: (_, [payload]) => throw UnimplementedError(),
-        directory: () => throw UnimplementedError(),
-        live: () async => false,
-        session: session.key,
-      );
+      final library = _Offline(account)..ready = true;
       addTearDown(library.dispose);
       final profile = ProfileLoadSuccessEvent(session: session, profile: _Me());
       final key = GlobalKey();
@@ -700,6 +743,87 @@ void main() {
       participantsCount: 9,
       distance: 124500,
     );
+    for (final (registration, label, landing) in [
+      (EventRegistration.waiting, 'Consulter ma position sur la liste', 'info'),
+      (EventRegistration.offered, 'Confirmer ma place', 'registration'),
+    ]) {
+      testWidgets('Accueil → $label', (tester) async {
+        final api = _EventsApi();
+        await _open(tester, api);
+        api.participations.complete([
+          demo.copyWith(
+            registration: registration,
+            offerDeadline: registration == EventRegistration.offered
+                ? DateTime.now()
+                      .add(const Duration(minutes: 5))
+                      .millisecondsSinceEpoch
+                : null,
+          ),
+        ]);
+        await _finishTransition(tester);
+        expect(find.text('Préparer mon départ'), findsNothing);
+        expect(find.text(label).hitTestable(), findsOneWidget);
+        await tester.tap(find.text(label));
+        await _finishTransition(tester);
+        expect(find.text('16 · $landing'), findsOneWidget);
+      });
+    }
+
+    testWidgets('Sans sortie prévue, une balade personnelle passe en tête', (
+      tester,
+    ) async {
+      final account = PollAccount();
+      final library = _Offline(account)..ready = true;
+      addTearDown(library.dispose);
+      final api = _EventsApi();
+      await _open(
+        tester,
+        api,
+        library: library,
+        session: AuthConnected(authSession: account.user!),
+      );
+      api.participations.complete([
+        demo.copyWith(
+          status: EventStatusState.finished,
+          startDate: DateTime.now().subtract(const Duration(days: 12)),
+        ),
+      ]);
+      await _finishTransition(tester);
+      expect(find.text('Partir rouler').hitTestable(), findsOneWidget);
+      expect(find.text('Découvrir les sorties'), findsNothing);
+    });
+
+    for (final offline in [true, false]) {
+      testWidgets(
+        'Finaliser le trajet sans sortie prévue · hors ligne $offline',
+        (tester) async {
+          final account = PollAccount();
+          final library = _Offline(account)..ready = true;
+          library.recordings.add(
+            Recording(File('gps-1.ready'), {'event': 1, 'name': 'Lac'}, []),
+          );
+          addTearDown(library.dispose);
+          final api = _EventsApi();
+          await _open(
+            tester,
+            api,
+            library: library,
+            session: AuthConnected(authSession: account.user!),
+          );
+          if (offline) {
+            api.participations.completeError(Exception('offline'));
+          } else {
+            api.participations.complete([]);
+          }
+          await _finishTransition(tester);
+          expect(find.text('Découvrir les sorties'), findsNothing);
+          await tester.tap(find.text('Finaliser l’enregistrement'));
+          await _finishTransition(tester);
+          expect(find.text('Synchroniser'), findsOneWidget);
+        },
+      );
+    }
+
     for (final (action, landing) in [
       (HomeAction.ride, 'ride'),
       (HomeAction.map, 'map'),
@@ -982,13 +1106,17 @@ void main() {
     },
   );
 
-  testWidgets('empty memberships open the global tab only once', (
+  testWidgets('Le nouveau membre ouvre le club depuis la carte de découverte', (
     tester,
   ) async {
     final api = _EventsApi();
     final tabs = await _open(tester, api);
     expect(tabs.index, EventListTab.user.index);
     api.participations.complete([]);
+    await _finishTransition(tester);
+    expect(tabs.index, EventListTab.user.index);
+    expect(find.text('Découvrir les sorties').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Découvrir les sorties'));
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.future.index);
     expect(find.text('Aucune sortie à venir'), findsOneWidget);
@@ -1001,7 +1129,7 @@ void main() {
     await repository.refreshEvents('participating');
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.user.index);
-    await tester.tap(find.text('Voir les sorties du club'));
+    await tester.tap(find.text('Découvrir les sorties'));
     await _finishTransition(tester);
     expect(tabs.index, EventListTab.future.index);
   });
@@ -1078,6 +1206,8 @@ void exerciseGlobalTabs(
       );
       api.participations.complete([]);
       await _finishTransition(tester);
+      await tester.ensureVisible(find.text('Découvrir les sorties'));
+      await tester.tap(find.text('Découvrir les sorties'));
       await _finishTransition(tester);
       expect(tabs.index, EventListTab.future.index);
       expect(find.text(future.first.name), findsOneWidget);

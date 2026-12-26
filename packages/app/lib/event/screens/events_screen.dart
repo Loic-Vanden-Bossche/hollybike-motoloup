@@ -63,47 +63,29 @@ class _EventsScreenState extends State<EventsScreen>
   late final TabController _controller;
 
   int _currentTab = EventListTab.user.index;
-  bool _initialTabPending = true;
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocListener(
-      listeners: [
-        BlocListener<UserEventsBloc, EventsState>(
-          listenWhen: (_, state) => state is EventPageLoadSuccess,
-          listener: (context, state) {
-            if (!_initialTabPending) return;
-            _initialTabPending = false;
-            if (state.events.isEmpty &&
-                _controller.index == EventListTab.user.index &&
-                !_controller.indexIsChanging &&
-                _controller.offset == 0) {
-              _controller.animateTo(EventListTab.future.index);
-            }
-          },
-        ),
-        BlocListener<FutureEventsBloc, EventsState>(
-          listener: (context, state) {
-            if (state is EventCreationSuccess) {
-              Toast.showSuccessToast(context, 'Brouillon enregistré');
+    return BlocListener<FutureEventsBloc, EventsState>(
+      listener: (context, state) {
+        if (state is EventCreationSuccess) {
+          Toast.showSuccessToast(context, 'Brouillon enregistré');
 
-              Future.delayed(const Duration(milliseconds: 50), () {
-                if (!context.mounted) return;
-                context.router.push(
-                  EventDetailsRoute(
-                    event: state.createdEvent.toMinimalEvent(),
-                    animate: false,
-                  ),
-                );
-              });
-            }
+          Future.delayed(const Duration(milliseconds: 50), () {
+            if (!context.mounted) return;
+            context.router.push(
+              EventDetailsRoute(
+                event: state.createdEvent.toMinimalEvent(),
+                animate: false,
+              ),
+            );
+          });
+        }
 
-            if (state is EventCreationFailure) {
-              Toast.showErrorToast(context, state.errorMessage);
-            }
-          },
-        ),
-      ],
+        if (state is EventCreationFailure) {
+          Toast.showErrorToast(context, state.errorMessage);
+        }
+      },
       child: BlocProvidedBuilder<ProfileBloc, ProfileState>(
         builder: (context, bloc, state) {
           final tabs = [
@@ -233,7 +215,6 @@ class _EventsScreenState extends State<EventsScreen>
     final newTab = _controller.animation!.value.round();
 
     if (_currentTab != newTab) {
-      _initialTabPending = false;
       setState(() {
         _currentTab = newTab;
       });

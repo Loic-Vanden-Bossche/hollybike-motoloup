@@ -17,12 +17,12 @@ import 'home_plan.dart';
 
 enum HomeAction {
   details,
+  registration,
   prepare,
   map,
   weather,
   directions,
   ride,
-  photos,
   film,
   explore,
 }
@@ -94,6 +94,7 @@ class HomeCard extends StatelessWidget {
     final tag = switch (phase) {
       HomePhase.discover => 'À découvrir',
       HomePhase.explore => 'À vous de choisir',
+      HomePhase.offered || HomePhase.waiting => plan.countdown(now),
       HomePhase.prepare || HomePhase.today => plan.countdown(now),
       HomePhase.ride => 'En cours',
       HomePhase.memories => 'Retour de sortie',
@@ -144,6 +145,16 @@ class HomeCard extends StatelessWidget {
         Icons.explore_outlined,
         'Découvrir les sorties',
       ),
+      HomePhase.waiting => (
+        HomeAction.details,
+        Icons.hourglass_top_rounded,
+        'Consulter ma position sur la liste',
+      ),
+      HomePhase.offered => (
+        HomeAction.registration,
+        Icons.confirmation_number_outlined,
+        'Confirmer ma place',
+      ),
       HomePhase.today when start != null => (
         HomeAction.directions,
         Icons.near_me_rounded,
@@ -155,18 +166,18 @@ class HomeCard extends StatelessWidget {
         'Mode Ride',
       ),
       HomePhase.memories => (
-        HomeAction.film,
-        Icons.play_arrow_rounded,
-        'Voir le film',
+        HomeAction.details,
+        Icons.route_rounded,
+        'Voir mon bilan',
       ),
       HomePhase.prepare || HomePhase.today => prepare,
       _ => view,
     };
     final _Shortcut? secondary = switch (phase) {
       HomePhase.memories => (
-        HomeAction.photos,
-        Icons.add_a_photo_outlined,
-        'Ajouter',
+        HomeAction.film,
+        Icons.play_arrow_rounded,
+        'Voir le film',
       ),
       HomePhase.today when start != null => (
         HomeAction.prepare,
@@ -195,7 +206,24 @@ class HomeCard extends StatelessWidget {
               children: [
                 Stack(
                   children: [
-                    HomeLandscape(now: now, sky: forecast?.sky ?? Sky.clear),
+                    // Landscape devices need less illustration above the
+                    // action. Crop the panorama without stretching the scene.
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final height = MediaQuery.sizeOf(context).height;
+                        final limit = (height * .22).clamp(84.0, 150.0);
+                        return ClipRect(
+                          child: Align(
+                            heightFactor: (limit / (box.maxWidth * 150 / 360))
+                                .clamp(0.0, 1.0),
+                            child: HomeLandscape(
+                              now: now,
+                              sky: forecast?.sky ?? Sky.clear,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                     if (club?.cover case final url?)
                       Positioned.fill(
                         child: Image(
@@ -399,13 +427,7 @@ class HomeCard extends StatelessWidget {
                     ),
                     onPressed: () => onAction(secondary.$1),
                     icon: Icon(secondary.$2, size: 18),
-                    label: Text(
-                      secondary.$3,
-                      textAlign: TextAlign.center,
-                      semanticsLabel: secondary.$1 == HomeAction.photos
-                          ? 'Ajouter des photos'
-                          : null,
-                    ),
+                    label: Text(secondary.$3, textAlign: TextAlign.center),
                   );
                   if (box.maxWidth <
                       MediaQuery.textScalerOf(context).scale(296)) {

@@ -263,6 +263,31 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Une réponse tardive ne prolonge pas une offre expirée', (
+    tester,
+  ) async {
+    final source = _List();
+    source.data['mine'] = {...ticket(), 'deadline': now + 5000};
+    await _mount(tester, source, fromOffer: true);
+    final pending = Completer<WaitStatus>();
+    source.slow = pending;
+    await tester.tap(find.byTooltip('Actualiser les places'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    pending.complete(WaitStatus(source.data));
+    await tester.pumpAndSettle();
+    expect(find.text('La proposition a expiré'), findsOneWidget);
+    expect(find.text('Confirmer ma place'), findsNothing);
+    expect(find.text('Décliner'), findsNothing);
+    source.data['now'] = now + 6000;
+    source.data['mine'] = {...ticket(held: true), 'id': 59};
+    await tester.tap(find.byTooltip('Actualiser les places'));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Confirmer ma place');
+    expect(source.accepted, 59);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Décliner une offre expirée ne retire pas la demande suivante', (
     tester,
   ) async {

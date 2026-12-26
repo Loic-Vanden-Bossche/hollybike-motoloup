@@ -172,8 +172,18 @@ class _RegistrationPanelState extends State<RegistrationPanel>
   // Use the server clock. Even a failed refresh or a dialog on top must
   // not leave confirmation enabled after the deadline.
   void _watchDeadline(WaitStatus status) {
-    expiration?.cancel();
     final deadline = status.mine?.deadline;
+    // A reply sent before the deadline can arrive after it. Keep the original
+    // timer (or its expired state) while the same offer is still reported.
+    if (deadline != null &&
+        deadline == data?.mine?.deadline &&
+        status.mine?.id == data?.mine?.id &&
+        status.start == data?.start &&
+        status.now < deadline &&
+        !status.closed) {
+      return;
+    }
+    expiration?.cancel();
     expired = false;
     if (deadline == null) return;
     final remaining =

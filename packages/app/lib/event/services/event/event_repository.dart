@@ -110,10 +110,12 @@ class EventRepository {
       return pageResult;
     }
     if (streamKey != null && _userStreamMapper.containsKey(streamKey)) {
-      _userStreamMapper.add(
-        streamKey,
-        _userStreamMapper.get(streamKey)! + pageResult.items,
-      );
+      final loaded = _userStreamMapper.get(streamKey)!;
+      final ids = loaded.map((event) => event.id).toSet();
+      _userStreamMapper.add(streamKey, [
+        ...loaded,
+        ...pageResult.items.where((event) => ids.add(event.id)),
+      ]);
 
       return pageResult;
     }
@@ -300,6 +302,40 @@ class EventRepository {
     EventRegistration? registration, {
     int? offerDeadline,
   }) {
+    // A request made from the club, search or a notification may not yet be
+    // in the personal agenda. Never add it to another member's profile.
+    final personal = _userStreamMapper.get(participatingStreamKey);
+    if (personal != null) {
+      final previous = personal.where((e) => e.id == eventId).firstOrNull;
+      if (previous == null &&
+          (registration == EventRegistration.waiting ||
+              registration == EventRegistration.offered)) {
+        final item =
+            _eventDetailsStreamMapper.get(eventId)?.event.toMinimalEvent() ??
+            _futureEventsStreamCounter.value
+                .where((e) => e.id == eventId)
+                .firstOrNull ??
+            _searchEventsStreamCounter.value
+                .where((e) => e.id == eventId)
+                .firstOrNull;
+        if (item != null) {
+          _userStreamMapper.add(participatingStreamKey, [
+            item.copyWith(
+              registration: registration,
+              offerDeadline: offerDeadline,
+            ),
+            ...personal,
+          ]);
+        }
+      } else if (registration == null &&
+          (previous?.registration == EventRegistration.waiting ||
+              previous?.registration == EventRegistration.offered)) {
+        _userStreamMapper.add(
+          participatingStreamKey,
+          personal.where((e) => e.id != eventId).toList(),
+        );
+      }
+    }
     for (final counter in [
       _futureEventsStreamCounter,
       _archivedEventsStreamCounter,

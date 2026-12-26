@@ -78,7 +78,10 @@ class _EventsListFragmentState<T extends EventsBloc>
         displacement: 28,
         child: BlocBuilder<T, EventsState>(
           builder: (context, state) {
-            final isListVisible = state.events.isNotEmpty;
+            final isListVisible =
+                state.events.isNotEmpty ||
+                (widget.prioritizeUpcomingFirst &&
+                    state.status == EventStatus.success);
             final viewKey = isListVisible
                 ? 'list'
                 : 'placeholder-${state.status.name}';
@@ -119,7 +122,11 @@ class _EventsListFragmentState<T extends EventsBloc>
 
   Widget _buildPlaceholder(BuildContext context, EventsState state) {
     final actions = widget.prioritizeUpcomingFirst || T == FutureEventsBloc
-        ? agendaActions(context, club: T == FutureEventsBloc)
+        ? agendaActions(
+            context,
+            club: T == FutureEventsBloc,
+            offline: state.status == EventStatus.error,
+          )
         : null;
     if (actions != null &&
         (state.status == EventStatus.error ||

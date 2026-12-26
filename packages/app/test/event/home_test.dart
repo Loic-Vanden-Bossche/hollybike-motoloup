@@ -171,6 +171,54 @@ void main() {
       );
     },
   );
+  test('Une demande n’est jamais une participation, même après le départ', () {
+    final now = start.subtract(const Duration(hours: 1));
+    final waiting = event.copyWith(
+      id: 2,
+      registration: EventRegistration.waiting,
+    );
+    final offer = event.copyWith(
+      id: 3,
+      registration: EventRegistration.offered,
+      offerDeadline: now.add(const Duration(minutes: 5)).millisecondsSinceEpoch,
+    );
+    final other = offer.copyWith(
+      id: 4,
+      offerDeadline: start.millisecondsSinceEpoch,
+    );
+    expect(HomePlan.personal([waiting], now).phase, HomePhase.waiting);
+    expect(HomePlan.personal([waiting, event], now).phase, HomePhase.today);
+    final urgent = HomePlan.personal([event, other, offer], now);
+    expect(urgent.event, offer);
+    expect(urgent.countdown(now), 'Encore 5 min');
+    expect(
+      urgent.countdown(now.add(const Duration(minutes: 5))),
+      'Offre expirée',
+    );
+    expect(HomePlan.discover([waiting, offer], now)?.phase, HomePhase.offered);
+    expect(
+      HomePlan.personal([
+        waiting,
+        offer,
+      ], now.add(const Duration(minutes: 5))).event,
+      waiting,
+    );
+    expect(
+      HomePlan.personal([waiting, other, offer], start).phase,
+      HomePhase.explore,
+    );
+    expect(
+      HomePlan.personal([
+        waiting,
+        offer,
+      ], start.add(const Duration(days: 1))).event,
+      isNull,
+    );
+    expect(
+      HomePlan.personal([offer.copyWith(offerDeadline: null)], now).event,
+      isNull,
+    );
+  });
   test(
     'Météo du créneau de départ près de minuit UTC, sans compte ni GPS',
     () async {
@@ -480,7 +528,7 @@ void main() {
         DateTime(2026, 12, 12, 21),
         DateTime(2026, 12, 12, 10),
         null,
-        [HomeAction.film, HomeAction.photos],
+        [HomeAction.details, HomeAction.film],
       ),
     ]) {
       testWidgets('Raccourcis, thème et accessibilité · ${phase.name}', (
@@ -548,6 +596,7 @@ void main() {
         expect(tester.takeException(), isNull);
         if (phase == HomePhase.memories) {
           expect(find.textContaining('18 photos'), findsOneWidget);
+          expect(find.text('Voir mon bilan').hitTestable(), findsOneWidget);
         }
         if (forecast != null) {
           expect(find.text('${forecast.degrees} °C'), findsOneWidget);
