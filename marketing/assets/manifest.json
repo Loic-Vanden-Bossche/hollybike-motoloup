@@ -1,16 +1,99 @@
 {
-  "version": 1,
+  "version": 2,
   "generativeAI": false,
   "audio": false,
   "sources": [
-    {"name":"HollyBike", "owner":"HollyBike", "rights":"Ressources du projet pour sa propre fiche", "files":["packages/app/assets/icon/icon.png","packages/app/assets/icon/brand.png"], "origin":"packages/app/tool/render_brand.dart"},
-    {"name":"Inter", "owner":"The Inter Project Authors", "rights":"SIL Open Font License 1.1", "files":["packages/app/fonts/Inter-Variable.ttf"], "origin":"https://rsms.me/inter/"},
-    {"name":"Paysage et moto", "owner":"HollyBike", "rights":"Illustration de l’application", "files":["marketing/assets/landscape.png"], "origin":"packages/app/lib/event/home/home_landscape.dart via packages/app/tool/studio/export.dart"},
-    {"name":"Atlas local", "owner":"Etalab / IGN, Natural Earth, Wikidata", "rights":"Licence Ouverte 2.0 (contours 2025), domaine public, CC0", "files":["packages/app/assets/ride_map/atlas.json.gz"], "origin":"packages/app/tool/build_rider_atlas.py", "retrieved":"2026-12-18", "attribution":"Etalab / IGN 2025"},
-    {"name":"Relief, tracé décoratif, châssis et couvertures", "owner":"HollyBike", "rights":"Dessin procédural original livré dans ce dépôt", "files":["marketing/src/art.ts","packages/app/tool/studio/main.dart"], "origin":"Canvas et Dart"},
-    {"name":"Application", "owner":"HollyBike", "rights":"Captures originales sur émulateur, données fictives", "files":["packages/app/tool/studio/fixtures.dart","marketing/src/capture.ts"], "origin":"marketing/output/sources/fr-FR/captures.json"}
+    {
+      "name": "HollyBike",
+      "owner": "HollyBike",
+      "rights": "Ressources du projet pour sa propre fiche",
+      "files": [
+        "packages/app/assets/icon/icon.png",
+        "packages/app/assets/icon/brand.png"
+      ],
+      "origin": "packages/app/tool/render_brand.dart"
+    },
+    {
+      "name": "Inter",
+      "owner": "The Inter Project Authors",
+      "rights": "SIL Open Font License 1.1",
+      "files": [
+        "packages/app/fonts/Inter-Variable.ttf"
+      ],
+      "origin": "https://rsms.me/inter/"
+    },
+    {
+      "name": "Application, habillage, tracé décoratif et châssis",
+      "owner": "HollyBike",
+      "rights": "Captures Android, données fictives créées pour la démonstration et dessin procédural",
+      "files": [
+        "packages/app/tool/studio/fixtures.dart",
+        "packages/app/tool/studio/pass.dart",
+        "marketing/src/art.ts",
+        "marketing/src/capture.ts",
+        "marketing/src/webview.ts"
+      ],
+      "origin": "marketing/output/sources/fr-FR/captures.json"
+    },
+    {
+      "name": "Tracé du Galibier",
+      "owner": "© contributeurs OpenStreetMap",
+      "rights": "ODbL 1.0, ligne dérivée fournie sous la même licence. Calcul OSRM. https://www.openstreetmap.org/copyright",
+      "files": [
+        "packages/app/tool/studio/data/galibier.json"
+      ],
+      "origin": "https://router.project-osrm.org/route/v1/driving/6.0310,45.0554;6.3048,45.0454;6.4076,45.0643;6.4291,45.1650?overview=full&geometries=geojson&steps=true"
+    },
+    {
+      "name": "Tuiles du fond de carte",
+      "owner": "OpenFreeMap · © OpenMapTiles · © contributeurs OpenStreetMap",
+      "rights": "OSM ODbL 1.0. Attributions visibles dans les rendus. Pas de redistribution de tuiles.",
+      "files": [
+        "packages/app/assets/ride_map/cartography.js"
+      ],
+      "origin": "https://openfreemap.org/"
+    },
+    {
+      "name": "Relief et altimétrie",
+      "owner": "Mapzen / Tilezen et fournisseurs du modèle de terrain",
+      "rights": "Attribution Mapzen. Échantillonnage et lissage du modèle Terrarium pour la démonstration.",
+      "files": [
+        "packages/app/tool/studio/data/galibier.json"
+      ],
+      "origin": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+    },
+    {
+      "name": "Col_du_Galibier,_France_(7956727872).jpg",
+      "origin": "https://commons.wikimedia.org/wiki/File:Col_du_Galibier,_France_(7956727872).jpg",
+      "owner": "Robbie Shade",
+      "rights": "CC BY 2.0 https://creativecommons.org/licenses/by/2.0/",
+      "files": [
+        "packages/app/tool/studio/data/galibier.jpg"
+      ],
+      "changes": "Redimensionnement JPEG, métadonnées retirées, recadrage et voile coloré sur les fonds."
+    },
+    {
+      "name": "20190625_10_Col_du_Galibier_(48127375947).jpg",
+      "origin": "https://commons.wikimedia.org/wiki/File:20190625_10_Col_du_Galibier_(48127375947).jpg",
+      "owner": "Sjaak Kempe",
+      "rights": "CC BY 2.0 https://creativecommons.org/licenses/by/2.0/",
+      "files": [
+        "packages/app/tool/studio/data/alpages.jpg"
+      ],
+      "changes": "Redimensionnement JPEG, métadonnées retirées, recadrage et voile coloré sur les fonds."
+    },
+    {
+      "name": "La_Grave_-531.jpg",
+      "origin": "https://commons.wikimedia.org/wiki/File:La_Grave_-531.jpg",
+      "owner": "MOSSOT",
+      "rights": "CC BY 3.0 https://creativecommons.org/licenses/by/3.0/",
+      "files": [
+        "packages/app/tool/studio/data/grave.jpg"
+      ],
+      "changes": "Redimensionnement JPEG, métadonnées retirées, recadrage et voile coloré sur les fonds."
+    }
   ],
-  "exports":"marketing/output/fr-FR/listing-assets.json",
-  "proofs":"marketing/output/fr-FR/qa/",
-  "reports":"marketing/output/fr-FR/qa/validation.json"
+  "exports": "marketing/output/fr-FR/listing-assets.json",
+  "proofs": "marketing/output/fr-FR/qa/",
+  "reports": "marketing/output/fr-FR/qa/validation.json"
 }

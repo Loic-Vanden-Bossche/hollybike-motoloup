@@ -2,7 +2,18 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
+
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/image/services/image_repository.dart';
+import 'package:hollybike/journey/navigation/guide_conditions.dart';
+import 'package:hollybike/journey/roadbook/roadbook_screen.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/user_journey/screens/user_journey_map.dart';
+import 'package:hollybike/weather/widgets/route_weather_screen.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'pass.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
@@ -22,7 +33,6 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
-import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
 import 'package:hollybike/solo/solo_page.dart';
@@ -72,7 +82,12 @@ final library = OfflineLibrary(
   live: () async => false,
   session: account.key,
 );
-final reports = Reports();
+late final Pass reports;
+late final Crew crew;
+final liveKey = GlobalKey<RideMapState>();
+bool liveReady = false;
+double? drivingStart;
+
 final theme = ValueNotifier(ThemeMode.dark);
 final router = RootStackRouter.build(
   routes: [
@@ -85,27 +100,43 @@ final router = RootStackRouter.build(
 );
 NavigatorState get nav => router.navigatorKey.currentState!;
 final gps = StreamController<Position>.broadcast();
-final route = guideRoute();
-final clock = DateTime(2026, 9, 20, 9, 30);
 int tick = 0;
 Timer? driving;
-DateTime get now => clock.add(Duration(milliseconds: tick * 500));
-void fix() {
-  final point = route.point(76 + tick * 5.0);
+DateTime get now => DateTime.now()
+    .copyWith(hour: 10, minute: 36, second: 0, millisecond: 0, microsecond: 0)
+    .add(Duration(milliseconds: tick * 500));
+void fix({bool parked = false}) {
+  final m =
+      (drivingStart ?? reports.guideStart) + tick * 5 - tick * tick * 0.019;
+  final speed = parked ? 0.0 : 10 - tick * .076;
+  final point = reports.route.point(m);
+  final heading = reports.heading(m);
   gps.add(
     Position(
       longitude: point.x,
       latitude: point.y,
       timestamp: now,
       accuracy: 3,
-      altitude: 485,
+      altitude: reports.altitude(m),
       altitudeAccuracy: 3,
-      heading: 0,
+      heading: heading,
       headingAccuracy: 1,
-      speed: 10,
+      speed: speed,
       speedAccuracy: 1,
     ),
   );
+  if (liveReady) {
+    crew.publish(m);
+    unawaited(
+      liveKey.currentState?.liveFix({
+        'point': point.coordinates,
+        'time': DateTime.now().millisecondsSinceEpoch,
+        'accuracy': 3,
+        'speed': speed,
+        'heading': heading,
+      }),
+    );
+  }
 }
 
 Iterable<Element> elements(Element root) sync* {
@@ -153,21 +184,79 @@ Future<void> action(String name) async {
       theme.value = name == 'night' ? ThemeMode.dark : ThemeMode.light;
     case 'home':
       driving?.cancel();
+      liveReady = false;
+      drivingStart = null;
       nav.popUntil((r) => r.isFirst);
     case 'ride':
       push(SoloPage(library: library, owner: 1));
+    case 'book':
+      push(
+        Scaffold(
+          body: Center(child: PublishedRoadbook(url: reports.journey.file)),
+        ),
+      );
+    case 'weather':
+      push(
+        RouteWeatherScreen(
+          details: await reports.details(),
+          service: PassWeather(reports),
+        ),
+      );
+    case 'replay':
+      push(
+        UserJourneyMapScreen(
+          fileUrl: reports.journey.file,
+          title: title,
+          eventId: 1,
+          journeyId: 31,
+        ),
+      );
+    case 'live':
+      tick = 0;
+      drivingStart = 41360;
+      final stage = RideStage.current(await reports.details())!;
+      crew.publish(drivingStart!);
+      push(
+        Scaffold(
+          body: SafeArea(
+            child: RideMap(
+              key: liveKey,
+              fileUrl: stage.file,
+              title: title,
+              live: stage,
+              positions: crew,
+              event: true,
+              onReady: () {
+                liveReady = true;
+                fix(parked: true);
+              },
+              onFallback: () {
+                liveReady = false;
+              },
+            ),
+          ),
+        ),
+      );
     case 'guide':
       tick = 0;
       push(
         GuidancePage(
-          title: 'Le tour du lac',
-          route: route,
+          title: title,
+          route: reports.route,
+          onlineMap: true,
+          conditions: () => GuideConditionsService(
+            LocalBulletin(reports, now),
+            client: forecastClient(),
+          ),
           positions: gps.stream,
           clock: () => now,
           options: const GuideOptions(background: false),
         ),
       );
+    case 'park':
+      fix(parked: true);
     case 'fix':
+      tick++;
       fix();
     case 'drive':
       driving?.cancel();
@@ -176,8 +265,6 @@ Future<void> action(String name) async {
         fix();
         if (tick >= 24) timer.cancel();
       });
-    case 'journal':
-      push(RiderScreen(source: GarageData()));
     case 'report':
       unawaited(
         UserJourneyModal(
@@ -196,7 +283,11 @@ Future<void> action(String name) async {
                 s.position.axis == Axis.vertical &&
                 s.position.maxScrollExtent > 50,
           );
-      final pos = scrolls.last.position;
+      final profiles = elements(WidgetsBinding.instance.rootElement!)
+          .where((e) => e.widget.runtimeType.toString() == 'TurnProfile');
+      final pos = profiles.isEmpty
+          ? scrolls.last.position
+          : Scrollable.of(profiles.first).position;
       await pos.animateTo(
         (pos.pixels + 270).clamp(0, pos.maxScrollExtent),
         duration: const Duration(milliseconds: 1420),
@@ -208,51 +299,13 @@ Future<void> action(String name) async {
   }
 }
 
-// Original geometric club covers, delivered like event uploads on loopback.
-Future<Uint8List> cover(int index) async {
-  final r = ui.PictureRecorder(), canvas = Canvas(r);
-  const bounds = Rect.fromLTWH(0, 0, 640, 640);
-  final c = HollyTheme.dark.colorScheme;
-  canvas.drawRect(
-    bounds,
-    Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [c.primaryContainer, c.secondary],
-      ).createShader(bounds),
-  );
-  canvas.drawCircle(
-    Offset(420 - index % 3 * 80, 218),
-    115,
-    Paint()..color = c.secondaryFixed,
-  );
-  for (var i = 0; i < 4; i++) {
-    final h = 210.0 + i * 83;
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, h + 116)
-        ..lineTo(126, h)
-        ..lineTo(390, h + 93)
-        ..lineTo(540, h - 42)
-        ..lineTo(640, h + 34)
-        ..lineTo(640, 640)
-        ..lineTo(0, 640)
-        ..close(),
-      Paint()..color = Color.lerp(c.secondary, c.primary, .24 + i * .23)!,
-    );
-  }
-  final picture = r.endRecording();
-  final frame = await picture.toImage(640, 640);
-  final bytes = await frame.toByteData(format: ui.ImageByteFormat.png);
-  frame.dispose();
-  picture.dispose();
-  return bytes!.buffer.asUint8List();
-}
-
 Future<void> main() async {
   if (!kDebugMode) throw UnsupportedError('Debug only');
   WidgetsFlutterBinding.ensureInitialized();
+  await InAppWebViewController.setWebContentsDebuggingEnabled(true);
+  final files = '${(await getApplicationSupportDirectory()).path}/studio';
+  reports = Pass(await File('$files/galibier.json').readAsString());
+  crew = Crew(reports);
   await initializeDateFormatting('fr_FR');
   Intl.defaultLocale = 'fr_FR';
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -270,8 +323,14 @@ Future<void> main() async {
     final response = request.response;
     try {
       if (path.first == 'cover') {
-        response.headers.contentType = ContentType('image', 'png');
-        response.add(await cover(int.parse(path.last)));
+        response.headers.contentType = ContentType('image', 'jpeg');
+        response.add(
+          await File('$files/${covers[int.parse(path.last)]}.jpg')
+              .readAsBytes(),
+        );
+      } else if (path.first == 'trace') {
+        response.headers.contentType = ContentType.json;
+        response.write(reports.recording(int.parse(path.last)));
       } else if (path.first == 'state') {
         await WidgetsBinding.instance.endOfFrame;
         final all = elements(WidgetsBinding.instance.rootElement!).toList();
@@ -283,6 +342,9 @@ Future<void> main() async {
                 .toSet()
                 .toList(),
             'errors': errors,
+            'web': liveReady,
+            'distance': reports.route.length,
+            'turn': reports.turnAt,
             'images': PaintingBinding.instance.imageCache.pendingImageCount,
           }),
         );
@@ -307,7 +369,10 @@ Future<void> main() async {
           create: (_) => EventRepository(eventApi: Club(DateTime.now())),
         ),
         RepositoryProvider<EventParticipationRepository>.value(
-          value: Members(),
+          value: EventParticipationRepository(eventParticipationsApi: reports),
+        ),
+        RepositoryProvider<ImageRepository>.value(
+          value: ImageRepository(imageApi: reports),
         ),
         RepositoryProvider<UserJourneyRepository>.value(value: reports),
         ListenableProvider<OfflineLibrary?>.value(value: library),
