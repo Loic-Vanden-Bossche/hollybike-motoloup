@@ -11,10 +11,13 @@ services:
     volumes:
       - db:/var/lib/postgresql/data
   minio:
-    image: 'minio/minio:RELEASE.2025-04-22T22-12-26Z'
+    build: ./packages/infrastructure/minio
+    image: hollybike/minio:RELEASE.2025-10-15T17-29-55Z
+    pull_policy: build
+    mem_limit: 1g
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
     environment:
       - MINIO_ROOT_USER=minio-root-user
       - MINIO_ROOT_PASSWORD=minio-root-password
@@ -22,6 +25,6 @@ services:
       - MINIO_CONSOLE_ADDRESS=:9001
       - BUCKET_NAME=hollybike
     entrypoint: sh
-    command: -c 'mkdir -p /data/hollybike && /usr/bin/minio server /data'
+    command: -c 'mkdir -p /data/hollybike && exec /usr/bin/minio server /data'
 volumes:
   db:

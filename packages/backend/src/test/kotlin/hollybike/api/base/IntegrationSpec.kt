@@ -26,6 +26,7 @@ import org.testcontainers.containers.FixedHostPortGenericContainer
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.images.builder.ImageFromDockerfile
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.utility.DockerImageName
@@ -58,7 +59,9 @@ abstract class IntegrationSpec(body: FunSpec.() -> Unit = {}) : FunSpec({
 
 		@Container
 		val minio: GenericContainer<*> =
-			GenericContainer("bitnamilegacy/minio:2025.4.22@sha256:50cec18ac4184af4671a78aedd5554942c8ae105d51a465fa82037949046da01")
+			GenericContainer(
+				ImageFromDockerfile().withFileFromClasspath("Dockerfile", "minio/Dockerfile")
+			)
 				.withEnv("MINIO_ROOT_USER", "minio-test-user")
 				.withEnv("MINIO_ROOT_PASSWORD", "minio-test-password")
 				.withEnv("MINIO_DEFAULT_BUCKETS", "hollybike")

@@ -175,6 +175,10 @@ liquibase {
 	runList = "main"
 }
 
+tasks.processTestResources {
+	from("../infrastructure/minio/Dockerfile") { into("minio") }
+}
+
 tasks.withType<Test>().configureEach {
 	useJUnitPlatform()
 	systemProperty("java.util.logging.config.file", file("src/test/resources/logging.properties").absolutePath)
