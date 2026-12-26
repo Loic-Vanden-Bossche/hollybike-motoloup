@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/journey/navigation/directions.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
@@ -50,17 +53,77 @@ class TripLink extends StatelessWidget {
 class TripPage extends StatefulWidget {
   final EventDetails details;
   final OfflineLibrary library;
-  const TripPage({super.key, required this.details, required this.library});
+  final DateTime Function() clock;
+  const TripPage({
+    super.key,
+    required this.details,
+    required this.library,
+    this.clock = DateTime.now,
+  });
   @override
   State<TripPage> createState() => _TripPageState();
 }
 
-class _TripPageState extends State<TripPage> {
+class _TripPageState extends State<TripPage> with WidgetsBindingObserver {
   EventDetails get details => widget.details;
   late Future<TripPlan> plan = _request();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  Timer? _midnight;
+  int? _today;
+  bool _manual = false;
+  int _focus = 0;
   String? expanded;
   Future<TripPlan> _request([Object? payload]) =>
       widget.library.tripFor(details, payload);
+
+  void _refresh() {
+    final request = _request();
+    setState(() {
+      plan = request;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _updateDay();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _midnight?.cancel();
+    if (state == AppLifecycleState.resumed) setState(_updateDay);
+  }
+
+  void _updateDay() {
+    final now = widget.clock().toLocal();
+    _today = tripDayNumber(details.event, now);
+    if (!_manual) {
+      _focus = _today ?? 0;
+      expanded = _today == null ? null : tripDate(now);
+    }
+    // A local calendar day can last 23 or 25 hours.
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight?.cancel();
+    _midnight = Timer(next.difference(now), () => setState(_updateDay));
+  }
+
+  void _showToday() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _manual = false;
+      _updateDay();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _edit(TripPlan current, String date) async {
     String? open;
@@ -84,7 +147,11 @@ class _TripPageState extends State<TripPage> {
     );
     if (mounted && result != null) {
       setState(() {
+        _manual = true;
         expanded = open;
+        if (open != null) {
+          _focus = tripDayNumber(details.event, DateTime.parse(open!)) ?? 0;
+        }
         plan = Future.value(result);
       });
     }
@@ -95,9 +162,15 @@ class _TripPageState extends State<TripPage> {
     appBar: AppBar(
       title: const Text('Mon voyage'),
       actions: [
+        if (_today != null)
+          IconButton(
+            tooltip: 'Revenir à aujourd’hui',
+            onPressed: _showToday,
+            icon: const Icon(Icons.today_rounded),
+          ),
         IconButton(
           tooltip: 'Actualiser le programme',
-          onPressed: () => setState(() => plan = _request()),
+          onPressed: _refresh,
           icon: const Icon(Icons.refresh),
         ),
       ],
@@ -119,7 +192,7 @@ class _TripPageState extends State<TripPage> {
                       textAlign: TextAlign.center,
                     ),
                     FilledButton(
-                      onPressed: () => setState(() => plan = _request()),
+                      onPressed: _refresh,
                       child: const Text('Réessayer'),
                     ),
                     OutlinedButton(
@@ -143,18 +216,22 @@ class _TripPageState extends State<TripPage> {
                 (d) => d.date.compareTo(from) < 0 || d.date.compareTo(to) > 0,
               )
               .toList();
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
-            itemCount: count + previous.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, index) {
-              if (index == 0) return _Summary(plan: current, details: details);
-              final date = index > count
-                  ? previous[index - count - 1].date
-                  : tripDate(tripDateAt(event, index - 1));
-              final entry = current.on(date);
-              final edit = current.manager && details.canEditJourney;
-              return _DayCard(
+          final last = count + previous.length;
+          Widget item(int index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                child: _Summary(plan: current, details: details),
+              );
+            }
+            final date = index > count
+                ? previous[index - count - 1].date
+                : tripDate(tripDateAt(event, index - 1));
+            final entry = current.on(date);
+            final edit = current.manager && details.canEditJourney;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, index == last ? 40 : 12),
+              child: _DayCard(
                 key: ValueKey(date),
                 index: index,
                 details: details,
@@ -162,12 +239,39 @@ class _TripPageState extends State<TripPage> {
                 library: widget.library,
                 date: date,
                 day: entry,
+                today: index == _today,
                 open: entry != null && date == expanded,
-                toggle: () =>
-                    setState(() => expanded = date == expanded ? null : date),
+                toggle: () => setState(() {
+                  _manual = true;
+                  expanded = date == expanded ? null : date;
+                  if (expanded != null) _focus = index;
+                }),
                 edit: edit ? () => _edit(current, date) : null,
-              );
-            },
+              ),
+            );
+          }
+
+          // Start at the selected day, even for long trips with variable
+          // card heights. Earlier dates and the summary grow upwards.
+          final focus = _focus <= last ? _focus : 0;
+          const center = ValueKey('trip-days');
+          return CustomScrollView(
+            key: ValueKey(focus),
+            controller: _scroll,
+            center: center,
+            anchor: focus == 0 ? 0 : .12,
+            slivers: [
+              if (focus > 0)
+                SliverList.builder(
+                  itemCount: focus,
+                  itemBuilder: (_, i) => item(focus - i - 1),
+                ),
+              SliverList.builder(
+                key: center,
+                itemCount: last - focus + 1,
+                itemBuilder: (_, i) => item(focus + i),
+              ),
+            ],
           );
         },
       ),
@@ -361,6 +465,7 @@ class _DayCard extends StatelessWidget {
   final TripDay? day;
   final int index;
   final String date;
+  final bool today;
   final bool open;
   final VoidCallback toggle;
   final VoidCallback? edit;
@@ -372,6 +477,7 @@ class _DayCard extends StatelessWidget {
     required this.day,
     required this.index,
     required this.date,
+    required this.today,
     required this.open,
     required this.toggle,
     this.edit,
@@ -381,7 +487,6 @@ class _DayCard extends StatelessWidget {
     final theme = Theme.of(context), c = theme.colorScheme;
     final d = day;
     final valid = d?.within(details.event) ?? true;
-    final today = tripDate(DateTime.now()) == date;
     final totals = d == null ? null : TripTotals(plan, details, day: d);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -478,24 +583,12 @@ class _DayCard extends StatelessWidget {
                       spacing: 12,
                       children: [
                         const Divider(height: 1),
-                        for (final s in d.routes(details))
-                          Material(
-                            color: c.secondary.withValues(alpha: .08),
-                            borderRadius: BorderRadius.circular(16),
-                            child: ListTile(
-                              leading: Icon(
-                                Icons.route_outlined,
-                                color: c.secondary,
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              title: Text(s.name ?? 'Étape ${s.position + 1}'),
-                              subtitle: Text(s.journey.distanceLabel),
-                              trailing: const Icon(Icons.map_outlined),
-                              onTap: () => Navigator.pop(context, s.id),
-                            ),
-                          ),
+                        _DayRoutes(
+                          day: d,
+                          details: details,
+                          library: library,
+                          today: today,
+                        ),
                         if (d.bookings.isNotEmpty)
                           TripAgenda(day: d, plan: plan),
                         if (d.budget != null)
@@ -511,46 +604,6 @@ class _DayCard extends StatelessWidget {
                             details.event.status != EventStatusState.finished &&
                             WeatherForecastCard.canShow(d.forDay(details)))
                           WeatherForecastCard(eventDetails: d.forDay(details)),
-                        if (valid &&
-                            [
-                              EventStatusState.now,
-                              EventStatusState.scheduled,
-                            ].contains(details.event.status))
-                          ListenableBuilder(
-                            listenable: library,
-                            builder: (ctx, _) {
-                              final pack = library.copyOf(
-                                details.event.id,
-                                date,
-                              );
-                              final stale =
-                                  pack != null &&
-                                  (library.outdatedTrip(pack) ||
-                                      pack.stale(details));
-                              return OutlinedButton.icon(
-                                icon: Icon(
-                                  pack == null
-                                      ? Icons.download_outlined
-                                      : Icons.offline_pin_outlined,
-                                ),
-                                label: Text(
-                                  pack == null
-                                      ? 'Télécharger la journée'
-                                      : stale
-                                      ? 'Copie à actualiser'
-                                      : pack.complete
-                                      ? 'Voir hors connexion'
-                                      : 'Copie partielle',
-                                ),
-                                onPressed: () => openOffline(
-                                  context,
-                                  library,
-                                  details.event.id,
-                                  date,
-                                ),
-                              );
-                            },
-                          ),
                         if (edit != null)
                           FilledButton.icon(
                             onPressed: edit,
@@ -564,6 +617,111 @@ class _DayCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DayRoutes extends StatelessWidget {
+  final EventDetails details;
+  final TripDay day;
+  final OfflineLibrary library;
+  final bool today;
+  const _DayRoutes({
+    required this.today,
+    required this.day,
+    required this.details,
+    required this.library,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final event = details.event;
+    final active =
+        day.within(event) &&
+        (event.status == EventStatusState.now ||
+            event.status == EventStatusState.scheduled);
+    final steps = day.routes(details);
+    final next = active && today ? day.nextStep(details) : null;
+    final start = steps.firstOrNull?.journey.start;
+    final meeting =
+        start != null &&
+            start.latitude.abs() <= 90 &&
+            start.longitude.abs() <= 180
+        ? RideDestination.start(start)
+        : null;
+    final time = tripClock(day.start);
+    return RideActions(
+      children: [
+        if (next != null)
+          RideAction(
+            icon: Icons.route_rounded,
+            label: 'Prochaine étape',
+            detail: Text(
+              [
+                next.name ?? 'Étape ${next.position + 1}',
+                if (next.journey.distanceLabel.isNotEmpty)
+                  next.journey.distanceLabel,
+              ].join(' · '),
+            ),
+            trailing: const Icon(Icons.map_outlined),
+            onTap: () => Navigator.pop(context, next.id),
+          ),
+        if (active) ...[
+          if (meeting != null)
+            RideAction(
+              icon: Icons.near_me_rounded,
+              label: 'Rendez-vous · $time',
+              detail: Text(meeting.name),
+              onTap: () => meeting.open(context),
+            )
+          else if (steps.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('Rendez-vous · $time · Lieu à préciser'),
+            ),
+          ListenableBuilder(
+            listenable: library,
+            builder: (context, _) {
+              final pack = library.copyOf(event.id, day.date);
+              final busy =
+                  library.downloading == event.id &&
+                  library.downloadingDay == day.date;
+              final stale =
+                  pack != null &&
+                  (library.outdatedTrip(pack) || pack.stale(details));
+              return RideAction(
+                icon: pack == null
+                    ? Icons.download_outlined
+                    : Icons.offline_pin_outlined,
+                label: busy
+                    ? library.task
+                    : pack == null
+                    ? 'Télécharger la journée'
+                    : stale
+                    ? 'Copie à actualiser'
+                    : pack.complete
+                    ? 'Voir hors connexion'
+                    : 'Copie partielle',
+                detail: busy
+                    ? LinearProgressIndicator(value: library.progress)
+                    : null,
+                onTap: () => openOffline(context, library, event.id, day.date),
+              );
+            },
+          ),
+        ],
+        for (final step in steps)
+          if (step.id != next?.id)
+            RideAction(
+              icon: Icons.route_outlined,
+              label: step.name ?? 'Étape ${step.position + 1}',
+              detail: step.journey.totalDistance == null
+                  ? null
+                  : Text(step.journey.distanceLabel),
+              trailing: const Icon(Icons.map_outlined),
+              onTap: () => Navigator.pop(context, step.id),
+            ),
+      ],
     );
   }
 }

@@ -7,10 +7,12 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation_step_journey.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/user_journey/type/user_journey.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
@@ -114,6 +116,10 @@ void main() {
   test('Jours calendaires, changements d’heure et bilan en centimes', () {
     final d = details(), p = sample();
     expect(multiDay(d.event), true);
+    expect(tripDayNumber(d.event, DateTime(2027, 6, 17)), isNull);
+    expect(tripDayNumber(d.event, DateTime(2027, 6, 18)), 1);
+    expect(tripDayNumber(d.event, DateTime(2027, 6, 20, 23)), 3);
+    expect(tripDayNumber(d.event, DateTime(2027, 6, 21)), isNull);
     expect(
       dayCount(
         d.event.copyWith(
@@ -159,6 +165,111 @@ void main() {
     }
   });
 
+  test('Étape du groupe, étapes terminées et changement de journée', () {
+    final d = details().copyWith(currentStepId: 82);
+    final full = TripDay.fromJson({
+      ...day(1).toJson(),
+      'steps': [83, 82, 81],
+    });
+    expect(full.nextStep(d)?.id, 82);
+    expect(day(2).nextStep(d)?.id, 83);
+    final recorded = d.copyWith(
+      callerParticipation: d.callerParticipation!.copyWith(
+        stepJourneys: [
+          EventCallerParticipationStepJourney(
+            stepId: 82,
+            hasRecordedPositions: true,
+            journey: UserJourney.fromJson({
+              'id': 42,
+              'file': 'trace.gpx',
+              'created_at': '2027-06-19T13:00:00Z',
+            }),
+          ),
+        ],
+      ),
+    );
+    expect(full.nextStep(recorded)?.id, 83);
+    expect(day(1).nextStep(recorded), isNull);
+  });
+
+  testWidgets(
+    'Jour centré, suivi à minuit et choix conservé après actualisation et reprise',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 760);
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      var now = DateTime(2027, 6, 18, 23, 59, 55);
+      final d = details();
+      final library = OfflineLibrary(
+        directory: () async => Directory.systemTemp,
+        live: () async => false,
+        api: (path, [data]) async => sample().snapshot(null),
+      );
+      addTearDown(library.dispose);
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: HollyTheme.dark,
+            debugShowCheckedModeBanner: false,
+            home: TripPage(
+              details: d.copyWith(
+                event: d.event.copyWith(startDate: DateTime(2027, 5, 1)),
+              ),
+              library: library,
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      void visible(int index) {
+        expect(find.text(titles[index]).hitTestable(), findsOneWidget);
+        final card = find.byKey(ValueKey(day(index).date));
+        for (final text in [
+          if (tripDate(now) == day(index).date) 'Prochaine étape',
+          'Rendez-vous · 09:00 · Lieu à préciser',
+          'Télécharger la journée',
+        ]) {
+          expect(
+            find.descendant(of: card, matching: find.text(text)).hitTestable(),
+            findsOneWidget,
+          );
+        }
+      }
+
+      visible(0);
+      now = DateTime(2027, 6, 19);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      visible(1);
+      await capture(tester, key, 'trip-today');
+      final first = find.text(titles.first);
+      await tester.ensureVisible(first);
+      await tester.pumpAndSettle();
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      visible(0);
+      await tester.tap(find.byTooltip('Actualiser le programme'));
+      await tester.pumpAndSettle();
+      visible(0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      now = DateTime(2027, 6, 20);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      visible(0);
+      await tester.tap(find.byTooltip('Revenir à aujourd’hui'));
+      await tester.pumpAndSettle();
+      visible(2);
+      await tester.tap(find.text(titles.last));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Actualiser le programme'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prochaine étape'), findsNothing);
+    },
+  );
+
   testWidgets(
     'Création, réservation, répartition, suppression puis conservation des étapes',
     (tester) async {
@@ -191,7 +302,11 @@ void main() {
               data: MediaQuery.of(context).copyWith(disableAnimations: true),
               child: child!,
             ),
-            home: TripPage(details: details(), library: library),
+            home: TripPage(
+              details: details(),
+              library: library,
+              clock: () => DateTime(2027, 6, 17),
+            ),
           ),
         ),
       );
@@ -275,7 +390,11 @@ void main() {
               ),
               child: child!,
             ),
-            home: TripPage(details: details(), library: library),
+            home: TripPage(
+              details: details(),
+              library: library,
+              clock: () => DateTime(2027, 6, 17),
+            ),
           ),
         ),
       );

@@ -18,16 +18,20 @@ bool multiDay(Event event) =>
     event.endDate!.isAfter(event.startDate);
 
 // Count calendar dates, not 24-hour intervals across a change of clocks.
-int dayCount(Event event) {
-  DateTime civil(DateTime date) {
-    final t = date.toLocal();
-    return DateTime.utc(t.year, t.month, t.day);
-  }
+DateTime _civil(DateTime date) {
+  final t = date.toLocal();
+  return DateTime.utc(t.year, t.month, t.day);
+}
 
-  return civil(event.endDate ?? event.startDate)
-          .difference(civil(event.startDate))
-          .inDays +
-      1;
+int dayCount(Event event) =>
+    _civil(event.endDate ?? event.startDate)
+        .difference(_civil(event.startDate))
+        .inDays +
+    1;
+
+int? tripDayNumber(Event event, DateTime date) {
+  final day = _civil(date).difference(_civil(event.startDate)).inDays + 1;
+  return day >= 1 && day <= dayCount(event) ? day : null;
 }
 
 DateTime tripDateAt(Event event, int index) {
@@ -124,6 +128,23 @@ class TripDay {
     for (final step in details.journeySteps)
       if (steps.contains(step.id)) step,
   ]..sort((a, b) => a.position.compareTo(b.position));
+
+  EventJourneyStep? nextStep(EventDetails details) {
+    final ordered = routes(details);
+    final current =
+        details.currentStepId ??
+        ordered.where((step) => step.isCurrent).firstOrNull?.id;
+    final index = ordered.indexWhere((step) => step.id == current);
+    final done = <int>{
+      for (final step in details.callerParticipation?.stepJourneys ?? [])
+        if (step.journey != null) step.stepId,
+    };
+    // The club's current step can still belong to yesterday.
+    return ordered
+        .skip(index < 0 ? 0 : index)
+        .where((step) => !done.contains(step.id))
+        .firstOrNull;
+  }
 
   EventDetails forDay(EventDetails details) {
     final ordered = routes(details);
