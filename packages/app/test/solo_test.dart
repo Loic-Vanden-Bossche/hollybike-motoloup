@@ -2,24 +2,69 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart' show FormData;
+import 'package:dio/dio.dart' show FormData, InterceptorsWrapper, Response;
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart' as gps;
+import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
+import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/recording.dart' show personalRoot;
+import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/club_copy.dart';
 import 'package:hollybike/solo/solo_club.dart';
 import 'package:hollybike/solo/solo_detail.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/solo/solo_ride.dart';
+import 'package:hollybike/solo/solo_trace.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
+
+class _Account extends Fake implements AuthPersistence {
+  final session = AuthSession(
+    host: 'https://demo.invalid',
+    email: 'rider@example.invalid',
+    deviceId: 'demo',
+    token: '',
+    refreshToken: '',
+  );
+
+  @override
+  Future<AuthSession?> get currentSession async => session;
+  @override
+  Future<AuthSession?> find(SessionKey key) async => session;
+  @override
+  Future<AuthSession> fresh(AuthSession session) async => session;
+}
+
+class _Start extends gps.GeolocatorPlatform {
+  int fixes = 0;
+  @override
+  Future<gps.Position> getCurrentPosition({
+    gps.LocationSettings? locationSettings,
+  }) async {
+    fixes++;
+    return gps.Position(
+      longitude: 5.9,
+      latitude: 45.55,
+      timestamp: DateTime.now(),
+      altitude: 300,
+      accuracy: 5,
+      altitudeAccuracy: 1,
+      heading: 0,
+      headingAccuracy: 1,
+      speed: 0,
+      speedAccuracy: 1,
+    );
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -376,18 +421,43 @@ void main() {
         },
         (centers) async => {
           'stations': [
-            for (final p in centers) {'point': p},
+            for (final p in centers) {'point': p, 'ville': 'Aix-les-Bains'},
           ],
         },
       );
       final plan = await planner.loop([5.9, 45.55], 80, 0);
       expect(legs, hasLength(4));
       expect(plan.meters, 75000);
+      expect(plan.targetKm, 80);
+      expect(plan.via, 'Aix-les-Bains');
+      expect(SoloPlan.read(plan.toJson()).via, plan.via);
+      final previous = plan.toJson()
+        ..remove('profile')
+        ..remove('avoidTolls')
+        ..remove('avoidHighways');
+      expect(SoloPlan.read(previous).options.avoidTolls, isTrue);
       expect(plan.seconds, 5100);
       expect(plan.path.last, plan.path.first);
       expect(legs.last['avoidTolls'], isTrue);
       final dest = await planner.destination([5.9, 45.55], [5.81, 45.7], 'Lac');
       expect(legs.last['profile'], 'fast');
+      expect(legs.last['avoidTolls'], isFalse);
+      final scenic = await planner.destination(
+        [5.9, 45.55],
+        [5.81, 45.7],
+        'Lac',
+        options: const SoloRouteOptions(winding: true, avoidTolls: true),
+      );
+      expect(legs.last['profile'], 'winding');
+      expect(legs.last['avoidHighways'], isFalse);
+      expect(legs.last['avoidTolls'], isTrue);
+      final restored = SoloPlan.read(scenic.toJson());
+      expect(restored.options.winding, isTrue);
+      expect(
+        jsonDecode(restored.route)['properties']['avoidHighways'],
+        isFalse,
+      );
+      expect(jsonDecode(restored.route)['properties']['avoidTolls'], isTrue);
       expect(dest.title, 'Lac');
       expect(SoloPlan.read(dest.toJson()).path, dest.path);
       await expectLater(
@@ -414,6 +484,155 @@ void main() {
         throwsFormatException,
       );
     },
+  );
+
+  testWidgets(
+    'the loop shortcut compares three plans and restores without GPS, routing or tiles',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 1400);
+      addTearDown(tester.view.reset);
+      final oldGps = gps.GeolocatorPlatform.instance;
+      final start = _Start();
+      gps.GeolocatorPlatform.instance = start;
+      addTearDown(() => gps.GeolocatorPlatform.instance = oldGps);
+      final oldTiles = PreviewTiles.shared;
+      var tiles = 0, searches = 0, legs = 0;
+      PreviewTiles.shared = PreviewTiles(
+        fetch: (_, _) async {
+          tiles++;
+          throw const SocketException('No tiles');
+        },
+      );
+      addTearDown(() => PreviewTiles.shared = oldTiles);
+      final account = _Account();
+      final client = DioClient(authPersistence: account);
+      addTearDown(client.dio.close);
+      client.addInterceptor(
+        InterceptorsWrapper(
+          onRequest: (request, handler) {
+            final total = [75000, 80500, 80000, 82000][legs ~/ 3];
+            final meters = total ~/ 3 + (legs % 3 == 0 ? total % 3 : 0);
+            legs++;
+            handler.resolve(
+              Response(
+                requestOptions: request,
+                statusCode: 200,
+                data: <String, dynamic>{
+                  'shape': [request.data['start'], request.data['end']],
+                  'meters': meters,
+                  'seconds': 1800,
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final planner = OfflineLibrary(
+        session: account.session.key,
+        live: () async => false,
+        directory: () async => root,
+        api: (url, [body]) async {
+          expect(url, '/fuel/stations');
+          final name = [
+            'Chambéry',
+            'Aix-les-Bains',
+            'Annecy',
+            'Culoz',
+          ][searches++];
+          return {
+            'stations': [
+              for (final p in (body as Map)['centers'])
+                {'point': p, 'ville': name},
+            ],
+          };
+        },
+      );
+      addTearDown(planner.dispose);
+      await tester.pumpWidget(
+        RepositoryProvider.value(
+          value: client,
+          child: MaterialApp(
+            home: SoloPage(
+              library: planner,
+              owner: 7,
+              initialMode: SoloMode.loop,
+            ),
+          ),
+        ),
+      );
+      Future<void> choose(String text) async {
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Environ 80 km'), findsOneWidget);
+      expect(find.text('Démarrer avec guidage'), findsNothing);
+      expect(find.text('Enregistrer uniquement'), findsNothing);
+      expect(start.fixes, 0);
+      await choose('Proposer une boucle');
+      final first = tester.widget<SoloTrace>(find.byType(SoloTrace));
+      expect(find.text('Démarrer avec guidage'), findsOneWidget);
+      expect(find.text('Enregistrer uniquement'), findsOneWidget);
+      await choose('Autre boucle');
+      await choose('Autre boucle');
+      expect(find.textContaining('75 km · 1 h 30 min'), findsOneWidget);
+      expect(find.textContaining('−5 km · Objectif 80 km'), findsOneWidget);
+      expect(find.textContaining('+500 m · Objectif 80 km'), findsOneWidget);
+      expect(find.textContaining('Objectif atteint'), findsOneWidget);
+      final before = tiles;
+      await choose('Via Chambéry');
+      final restored = tester.widget<SoloTrace>(find.byType(SoloTrace));
+      expect(restored.path, same(first.path));
+      expect((start.fixes, searches, legs, tiles), (3, 3, 9, before));
+      await choose('Autre boucle');
+      expect(find.text('Via Chambéry'), findsNothing);
+      expect(find.text('Via Culoz'), findsOneWidget);
+      expect(planner.personal, isNull);
+    },
+  );
+
+  Future<void> waitFor(WidgetTester tester, bool Function() done) async {
+    // The GPS journal deliberately uses durable file writes. Give real I/O
+    // a turn between frames while Flutter's animation clock remains fake.
+    for (int i = 0; i < 120 && !done(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(done(), isTrue);
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  testWidgets(
+    'one tap starts the private log and opens Ride until the rider returns',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          home: SoloPage(library: library, owner: 7),
+        ),
+      );
+      final primary = find.text('Rouler en mode Ride');
+      await tester.ensureVisible(primary);
+      await tester.pumpAndSettle();
+      await tester.tap(primary);
+      await waitFor(tester, () => find.byType(RideMode).evaluate().isNotEmpty);
+      final ride = library.personal!;
+      expect(library.active, same(ride.journal));
+      expect(library.soloRides, hasLength(1));
+      expect(ride.mode, SoloMode.free);
+      expect(requests, isEmpty);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(SoloDetail), findsOneWidget);
+      expect(find.byType(RideMode), findsNothing);
+      expect(library.active, same(ride.journal));
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => library.pausePersonal(ride));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
   testWidgets(
@@ -473,19 +692,6 @@ void main() {
         home: SoloPage(library: library, owner: 7),
       ),
     );
-    Future<void> waitFor(bool Function() done) async {
-      // The GPS journal deliberately uses durable file writes. Give real I/O
-      // a turn between frames while Flutter's animation clock remains fake.
-      for (int i = 0; i < 120 && !done(); i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(done(), isTrue);
-      await tester.pump(const Duration(milliseconds: 500));
-    }
-
     Future<void> tap(String label) async {
       final item = find.text(label);
       await tester.ensureVisible(item);
@@ -496,8 +702,9 @@ void main() {
     }
 
     expect(find.text('Radar des précipitations'), findsOneWidget);
-    await tap('Démarrer le GPS');
+    await tap('Enregistrer uniquement');
     await waitFor(
+      tester,
       () =>
           library.active != null &&
           find.text('Mettre en pause').evaluate().isNotEmpty,
@@ -507,14 +714,15 @@ void main() {
     for (final i in [0, 5, 10, 15, 20, 25, 30, 35]) {
       fix(i);
     }
-    await waitFor(() => library.personal?.count == 8);
+    await waitFor(tester, () => library.personal?.count == 8);
     await tap('Mettre en pause');
-    await waitFor(() => library.active == null && !library.starting);
+    await waitFor(tester, () => library.active == null && !library.starting);
     expect(find.text('GPS en mode Ride'), findsNothing);
     await tap('Terminer la balade');
     await tester.enterText(find.byType(TextFormField), 'Crêtes de Chartreuse');
     await tap('Enregistrer');
     await waitFor(
+      tester,
       () =>
           library.soloRides.single.saved &&
           find.text('Créer une sortie du club').evaluate().isNotEmpty &&
@@ -524,7 +732,7 @@ void main() {
     expect(find.text('GPS en mode Ride'), findsNothing);
     await capture(tester, key, 'saved-night');
     await tap('Créer une sortie du club');
-    await waitFor(() => find.text('Continuer').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('Continuer').evaluate().isNotEmpty);
     await tap('Annuler');
     expect(requests, isEmpty);
     await tester.pumpWidget(const SizedBox());
@@ -605,7 +813,8 @@ void main() {
       }
 
       await render(SoloPage(library: library, owner: 7));
-      expect(find.text('Démarrer le GPS'), findsOneWidget);
+      expect(find.text('Rouler en mode Ride'), findsOneWidget);
+      expect(find.text('Enregistrer uniquement'), findsOneWidget);
       await capture(tester, key, 'solo-$name');
       await tester.tap(find.text('Boucle'));
       await tester.pumpAndSettle();

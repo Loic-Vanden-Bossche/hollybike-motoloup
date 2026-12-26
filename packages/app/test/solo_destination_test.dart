@@ -105,6 +105,35 @@ void main() {
     },
   );
 
+  testWidgets('a destination chosen at a stop respects the riding profile', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text('Sinueux'));
+    expect(requests, isEmpty);
+    fix(-4);
+    fix(-1);
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Rapide'))
+          .selected,
+      isTrue,
+    );
+    for (final option in ['Sinueux', 'Sans péage', 'Sans autoroute']) {
+      await tester.tap(find.text(option));
+      await tester.pump();
+    }
+    expect(requests, isEmpty);
+    await tester.tap(find.text('Retour au départ'));
+    await tester.pumpAndSettle();
+    final leg = requests.single;
+    expect(leg['profile'], 'winding');
+    expect(leg['avoidTolls'], isTrue);
+    expect(leg['avoidHighways'], isTrue);
+    expect(result?.options.winding, isTrue);
+  });
+
   testWidgets(
     'moving, unavailable and stale GPS disable routing even with a late reply',
     (tester) async {
@@ -217,6 +246,14 @@ void main() {
       await tester.tap(find.text('Destination'));
       await tester.pumpAndSettle();
       expect(find.byType(SoloPlaceSearch), findsOneWidget);
+      for (final option in [
+        'Rapide',
+        'Sinueux',
+        'Sans péage',
+        'Sans autoroute',
+      ]) {
+        expect(find.text(option), findsOneWidget);
+      }
       await tester.enterText(find.byType(TextField), 'Le');
       await tester.tap(find.byTooltip('Rechercher'));
       await tester.pumpAndSettle();
@@ -224,7 +261,8 @@ void main() {
       await tester.tap(find.text('Libre'));
       await tester.pumpAndSettle();
       expect(find.byType(SoloPlaceSearch), findsNothing);
-      expect(find.text('Démarrer le GPS'), findsOneWidget);
+      expect(find.text('Rouler en mode Ride'), findsOneWidget);
+      expect(find.text('Enregistrer uniquement'), findsOneWidget);
     },
   );
 }

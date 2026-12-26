@@ -35,7 +35,13 @@ import 'solo_trace.dart';
 class SoloDetail extends StatefulWidget {
   final OfflineLibrary library;
   final SoloRide ride;
-  const SoloDetail({super.key, required this.library, required this.ride});
+  final bool startInMap;
+  const SoloDetail({
+    super.key,
+    required this.library,
+    required this.ride,
+    this.startInMap = false,
+  });
 
   @override
   State<SoloDetail> createState() => _SoloDetailState();
@@ -48,6 +54,7 @@ class _SoloDetailState extends State<SoloDetail> {
   bool get valid =>
       mounted && !library.closed && library.soloRides.contains(ride);
   bool _busy = false;
+  late bool _openingMap = widget.startInMap;
   String? _error;
   List<Point>? _trace;
   late final _transfer = SoloClub(ride, library.api);
@@ -63,6 +70,17 @@ class _SoloDetailState extends State<SoloDetail> {
   void initState() {
     super.initState();
     if (ride.saved) unawaited(_load());
+    // Leave the active journal under the map. Returning from Ride or
+    // guidance must not restart the GPS or push a second map.
+    if (_openingMap) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!valid) return;
+        if (running && ModalRoute.isCurrentOf(context) == true) {
+          await _run(ride.mode == SoloMode.free ? _openRide : _openGuidance);
+        }
+        if (mounted) setState(() => _openingMap = false);
+      });
+    }
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted && running && ModalRoute.isCurrentOf(context) == true) {
         setState(() {});
@@ -328,6 +346,19 @@ class _SoloDetailState extends State<SoloDetail> {
     );
   }
 
+  Future<void> _openGuidance() async {
+    final plan = ride.plan;
+    if (!running || plan == null) return;
+    await openGuidance(
+      context,
+      title: ride.name,
+      ride: ride,
+      track: compute(prepareReplay, plan.route),
+      positions: library.personalPositions,
+    );
+    if (valid && ride.saved) await _load();
+  }
+
   Future<void> _openRide() async {
     if (!running || moving) return;
     final plan = ride.plan;
@@ -369,6 +400,9 @@ class _SoloDetailState extends State<SoloDetail> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
     builder: (context, _) {
+      if (_openingMap) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
       const actionGap = SizedBox(height: RideSpacing.gap);
       final c = Theme.of(context).colorScheme;
       final plan = ride.plan;
@@ -507,18 +541,7 @@ class _SoloDetailState extends State<SoloDetail> {
                   FilledButton.icon(
                     icon: const Icon(Icons.navigation_rounded),
                     label: const Text('Guidage GPS'),
-                    onPressed: canTap
-                        ? () => _run(() async {
-                            await openGuidance(
-                              context,
-                              title: ride.name,
-                              ride: ride,
-                              track: compute(prepareReplay, plan.route),
-                              positions: library.personalPositions,
-                            );
-                            if (valid && ride.saved) await _load();
-                          })
-                        : null,
+                    onPressed: canTap ? () => _run(_openGuidance) : null,
                   ),
                   actionGap,
                   OutlinedButton.icon(
@@ -627,8 +650,14 @@ class _SoloDetailState extends State<SoloDetail> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Photos', style: Theme.of(context).textTheme.titleMedium),
-                      Text('Sur ce téléphone', style: Theme.of(context).textTheme.bodySmall),
+                      Text(
+                        'Photos',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        'Sur ce téléphone',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ],
                   ),
                   TextButton.icon(

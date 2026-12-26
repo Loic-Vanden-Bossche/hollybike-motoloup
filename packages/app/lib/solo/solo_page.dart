@@ -6,6 +6,7 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/journey/conditions/road_check_button.dart';
+import 'package:hollybike/journey/navigation/departure_access.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -20,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'solo_destination.dart';
 import 'solo_detail.dart';
 import 'solo_history.dart';
+import 'solo_options.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
 import 'solo_trace.dart';
@@ -30,6 +32,7 @@ Future<void> openPersonal(
   BuildContext context, {
   SoloRide? ride,
   bool history = false,
+  SoloMode initialMode = SoloMode.free,
 }) async {
   final library = context.read<OfflineLibrary?>();
   if (library == null || library.closed || library.session == null) return;
@@ -70,7 +73,12 @@ Future<void> openPersonal(
         listenWhen: (_, state) => state.authSession?.key != library.session,
         listener: (_, _) => nav.popUntil((r) => r == origin || r.isFirst),
         child: current == null
-            ? SoloPage(library: library, owner: verifiedOwner, history: history)
+            ? SoloPage(
+                library: library,
+                owner: verifiedOwner,
+                history: history,
+                initialMode: initialMode,
+              )
             : SoloDetail(library: library, ride: current),
       ),
     ),
@@ -116,21 +124,28 @@ class SoloPage extends StatefulWidget {
   final OfflineLibrary library;
   final int owner;
   final bool history;
+  final SoloMode initialMode;
   const SoloPage({
     super.key,
     required this.library,
     required this.owner,
     this.history = false,
+    this.initialMode = SoloMode.free,
   });
   @override
   State<SoloPage> createState() => _SoloPageState();
 }
 
 class _SoloPageState extends State<SoloPage> {
-  SoloMode _mode = SoloMode.free;
+  late SoloMode _mode = widget.initialMode;
+  final _scroll = ScrollController();
+  List<SoloPlan> _loops = const [];
+  bool _restoredLoop = false;
+  (String, Point)? _destination;
+  var _options = const SoloRouteOptions();
   SoloPlan? _plan;
   int _km = 80, _variant = 0;
-  bool _busy = false;
+  bool _busy = false, _launching = false;
   String? _error;
   late bool _history = widget.history;
   RoadbookService? _service;
@@ -141,6 +156,7 @@ class _SoloPageState extends State<SoloPage> {
   void dispose() {
     _request++;
     _service?.close();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -162,16 +178,24 @@ class _SoloPageState extends State<SoloPage> {
             : 'Impossible de préparer le trajet. Vérifiez le réseau et le GPS.';
       }
     } finally {
-      if (_valid(id)) setState(() => _busy = false);
+      if (_valid(id)) {
+        setState(() {
+          _busy = false;
+          _launching = false;
+        });
+      }
     }
   }
 
   bool _valid(int id) => mounted && !library.closed && _request == id;
 
   void _reset(SoloMode mode) {
+    if (_launching) return;
     _request++;
     _service?.close();
     _service = null;
+    _destination = null;
+    _restoredLoop = false;
     setState(() {
       _busy = false;
       _mode = mode;
@@ -180,23 +204,33 @@ class _SoloPageState extends State<SoloPage> {
     });
   }
 
-  Future<void> _calculate(int id, [(String, Point)? destination]) async {
-    final client = context.read<DioClient>();
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      throw const FormatException('Activez le GPS pour calculer le départ.');
-    }
-    if (!_valid(id)) return;
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied && _valid(id)) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission != LocationPermission.always &&
-        permission != LocationPermission.whileInUse) {
-      throw const FormatException(
-        'Autorisez la localisation dans les réglages pour préparer le départ.',
+  void _showPreview() {
+    if (!_scroll.hasClients || _scroll.offset <= 0) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
       );
     }
-    if (!_valid(id)) return;
+  }
+
+  void _restoreLoop(SoloPlan plan) {
+    setState(() {
+      _plan = plan;
+      _km = plan.targetKm!;
+      _restoredLoop = true;
+      _error = null;
+    });
+    _showPreview();
+  }
+
+  Future<void> _calculate(int id) async {
+    final destination = _destination;
+    final client = context.read<DioClient>();
+    if (!await ensureRideAccess(context) || !_valid(id)) return;
     final p = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
@@ -217,13 +251,33 @@ class _SoloPageState extends State<SoloPage> {
     );
     final next = destination == null
         ? await planner.loop(start, _km, _variant++)
-        : await planner.destination(start, destination.$2, destination.$1);
-    if (_valid(id)) {
-      _plan = next;
-    }
+        : await planner.destination(
+            start,
+            destination.$2,
+            destination.$1,
+            options: _options,
+          );
+    if (!_valid(id)) return;
+    // Only successful calculations evict a variant. Selecting an older one
+    // restores its original target, route and preview without a network call.
+    if (next.mode == SoloMode.loop) _loops = [next, ..._loops.take(2)];
+    _restoredLoop = false;
+    _plan = next;
+    _showPreview();
   }
 
-  Future<void> _launch(int id) async {
+  Future<void> _launch(int id, {required bool withMap}) async {
+    if (_mode != SoloMode.free && _plan == null) return;
+    _launching = true;
+    if (!await ensureRideAccess(context, recording: true) || !_valid(id)) {
+      return;
+    }
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    if (library.personal != null ||
+        library.active != null ||
+        library.starting) {
+      return;
+    }
     final plan = _plan ?? const SoloPlan.free();
     final name = plan.mode == SoloMode.free
         ? 'Balade du ${DateFormat('d MMMM', 'fr_FR').format(DateTime.now())}'
@@ -238,14 +292,20 @@ class _SoloPageState extends State<SoloPage> {
         library.message ?? 'Un autre enregistrement est en cours.',
       );
     }
-    if (!mounted) return;
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
     final nav = Navigator.of(context);
     await nav.push<void>(
       MaterialPageRoute(
-        builder: (_) => SoloDetail(library: library, ride: ride),
+        builder: (_) =>
+            SoloDetail(library: library, ride: ride, startInMap: withMap),
       ),
     );
-    if (_valid(id) && nav.canPop()) nav.pop();
+    if (mounted &&
+        _valid(id) &&
+        ModalRoute.isCurrentOf(context) == true &&
+        nav.canPop()) {
+      nav.pop();
+    }
   }
 
   Future<void> _openRide(SoloRide ride) async {
@@ -274,6 +334,8 @@ class _SoloPageState extends State<SoloPage> {
           library.personal != null ||
           library.starting;
       final plan = _plan;
+      final destination = _destination;
+      final free = _mode == SoloMode.free;
       return Scaffold(
         appBar: AppBar(
           title: Text(_history ? 'Mes balades' : 'Partir rouler'),
@@ -282,7 +344,7 @@ class _SoloPageState extends State<SoloPage> {
               IconButton(
                 tooltip: 'Mes balades privées',
                 icon: const Icon(Icons.history_rounded),
-                onPressed: () => setState(() => _history = true),
+                onPressed: _busy ? null : () => setState(() => _history = true),
               ),
           ],
         ),
@@ -298,6 +360,9 @@ class _SoloPageState extends State<SoloPage> {
                       : null,
                 )
               : ListView(
+                  controller: _scroll,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                   children: [
                     if (plan == null)
@@ -311,6 +376,7 @@ class _SoloPageState extends State<SoloPage> {
                     else
                       SoloTrace(
                         path: plan.path,
+                        cacheOnly: _restoredLoop,
                         recorded: const [],
                         title: plan.title,
                       ),
@@ -321,10 +387,13 @@ class _SoloPageState extends State<SoloPage> {
                     ),
                     const SizedBox(height: 5),
                     const Text(
-                      'Votre tracé et vos photos restent sur ce téléphone. Aucun partage automatique avec le club.',
+                      'Tracé et photos enregistrés sur ce téléphone. Personne dans le club ne suivra votre position.',
                     ),
                     const SizedBox(height: 18),
-                    _Modes(value: _mode, select: _reset),
+                    AbsorbPointer(
+                      absorbing: _launching,
+                      child: _Modes(value: _mode, select: _reset),
+                    ),
                     const SizedBox(height: 18),
                     ContentReveal(
                       revision: (_mode, plan),
@@ -332,81 +401,103 @@ class _SoloPageState extends State<SoloPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (_mode == SoloMode.free)
+                          if (free)
                             const Text(
-                              'Roulez à votre rythme, sans itinéraire imposé. Le GPS fonctionne aussi sans réseau.',
+                              'Sans itinéraire imposé, même hors connexion.',
                             ),
-                          if (_mode == SoloMode.destination && plan == null)
-                            SoloPlaceSearch(
-                              enabled: !_busy,
-                              onSelect: (place) =>
-                                  _execute((id) => _calculate(id, place)),
-                            ),
-                          if (_mode == SoloMode.loop && plan == null) ...[
-                            Text(
-                              'Environ $_km km',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            Slider(
-                              activeColor: c.secondary,
-                              inactiveColor: c.outlineVariant,
-                              value: _km.toDouble(),
-                              min: 30,
-                              max: 180,
-                              divisions: 15,
-                              label: '$_km km',
+                          if (_mode == SoloMode.destination) ...[
+                            if (destination != null) ...[
+                              Text(
+                                destination.$1,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              if (plan != null)
+                                Text(
+                                  '${kilometers(plan.meters)} · ${soloDuration(plan.seconds)} estimées',
+                                ),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton(
+                                  onPressed: _busy ? null : () => _reset(_mode),
+                                  child: const Text('Changer de destination'),
+                                ),
+                              ),
+                            ],
+                            SoloRouteSettings(
+                              options: _options,
                               onChanged: _busy
                                   ? null
-                                  : (v) => setState(() => _km = v.round()),
+                                  : (options) => setState(() {
+                                      _options = options;
+                                      _plan = null;
+                                      _error = null;
+                                    }),
                             ),
-                            const Text(
-                              'Routes sinueuses avec retour au départ, en évitant les péages et autoroutes.',
-                            ),
-                          ],
-                          if (plan != null) ...[
-                            Text(
-                              plan.title,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            Text(
-                              '${kilometers(plan.meters)} · ${soloDuration(plan.seconds)} estimées',
-                            ),
-                          ],
-                          if (plan != null || _mode == SoloMode.free) ...[
                             const SizedBox(height: 12),
-                            AbsorbPointer(
-                              absorbing: _busy,
-                              child: RideActions(
-                                children: [
-                                  if (plan != null)
-                                    RoadCheckButton.personal(plan),
-                                  RideAction(
-                                    icon: Icons.radar_rounded,
-                                    label: 'Radar des précipitations',
-                                    detail: const Text(
-                                      'Pluie et neige observées · RainViewer',
-                                    ),
-                                    onTap: () => openRadar(
-                                      context,
-                                      title: plan?.title ?? 'Balade libre',
-                                      lines: [if (plan != null) plan.path],
-                                    ),
-                                  ),
-                                ],
+                            if (destination == null)
+                              SoloPlaceSearch(
+                                enabled: !_busy,
+                                onSelect: (place) {
+                                  _destination = place;
+                                  _execute(_calculate);
+                                },
+                              )
+                            else if (plan == null)
+                              FilledButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _execute(_calculate),
+                                icon: const Icon(Icons.route_rounded),
+                                label: const Text('Calculer le trajet'),
+                              ),
+                          ],
+                          if (_mode == SoloMode.loop) ...[
+                            if (plan == null) ...[
+                              Text(
+                                'Environ $_km km',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Slider(
+                                activeColor: c.secondary,
+                                inactiveColor: c.outlineVariant,
+                                value: _km.toDouble(),
+                                min: 30,
+                                max: 180,
+                                divisions: 15,
+                                label: '$_km km',
+                                onChanged: _busy
+                                    ? null
+                                    : (v) => setState(() => _km = v.round()),
+                              ),
+                              const Text(
+                                'Retour au départ par des routes sinueuses, sans péage ni autoroute.',
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            if (_loops.isNotEmpty)
+                              SoloLoopChoices(
+                                plans: _loops,
+                                selected: plan,
+                                onSelect: _busy ? null : _restoreLoop,
+                              ),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _execute(_calculate),
+                              icon: const Icon(Icons.alt_route_rounded),
+                              label: Text(
+                                plan == null
+                                    ? 'Proposer une boucle'
+                                    : 'Autre boucle',
                               ),
                             ),
-                          ],
-                          if (plan != null) ...[
-                            TextButton(
-                              onPressed: _busy ? null : () => _reset(_mode),
-                              child: Text(
-                                _mode == SoloMode.loop
-                                    ? 'Changer la distance'
-                                    : 'Changer de destination',
+                            if (plan != null)
+                              TextButton(
+                                onPressed: _busy ? null : () => _reset(_mode),
+                                child: const Text('Changer la distance'),
                               ),
-                            ),
                           ],
-                          if (_mode != SoloMode.free)
+                          if (!free)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               child: Text(
@@ -429,35 +520,69 @@ class _SoloPageState extends State<SoloPage> {
                               padding: EdgeInsets.only(top: 14),
                               child: LinearProgressIndicator(),
                             ),
-                          if (_mode == SoloMode.loop)
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _execute(_calculate),
-                              icon: const Icon(Icons.alt_route_rounded),
-                              label: Text(
-                                plan == null
-                                    ? 'Proposer une boucle'
-                                    : 'Autre boucle',
-                              ),
+                          if (free || plan != null) ...[
+                            const SizedBox(height: 12),
+                            AbsorbPointer(
+                              absorbing: _busy,
+                              child: const DepartureAudioCheck(),
                             ),
-                          if (_mode == SoloMode.free || plan != null) ...[
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 12),
                             if (blocked)
                               const Text(
                                 'Terminez le suivi en cours avant de repartir.',
                               ),
-                            const Text(
-                              'Enregistrement GPS précis, même écran éteint, jusqu’à la pause ou la fin.',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                            const SizedBox(height: 12),
                             FilledButton.icon(
                               onPressed: _busy || blocked
                                   ? null
-                                  : () => _execute(_launch),
-                              icon: const Icon(Icons.play_arrow_rounded),
-                              label: const Text('Démarrer le GPS'),
+                                  : () => _execute(
+                                      (id) => _launch(id, withMap: true),
+                                    ),
+                              icon: Icon(
+                                free
+                                    ? Icons.explore_rounded
+                                    : Icons.navigation_rounded,
+                              ),
+                              label: Text(
+                                free
+                                    ? 'Rouler en mode Ride'
+                                    : 'Démarrer avec guidage',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _busy || blocked
+                                  ? null
+                                  : () => _execute(
+                                      (id) => _launch(id, withMap: false),
+                                    ),
+                              icon: const Icon(Icons.gps_fixed_rounded),
+                              label: const Text(
+                                'Enregistrer uniquement',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            AbsorbPointer(
+                              absorbing: _busy,
+                              child: RideActions(
+                                children: [
+                                  if (plan != null)
+                                    RoadCheckButton.personal(plan),
+                                  RideAction(
+                                    icon: Icons.radar_rounded,
+                                    label: 'Radar des précipitations',
+                                    detail: const Text(
+                                      'Pluie et neige observées · RainViewer',
+                                    ),
+                                    onTap: () => openRadar(
+                                      context,
+                                      title: plan?.title ?? 'Balade libre',
+                                      lines: [if (plan != null) plan.path],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ],

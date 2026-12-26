@@ -12,6 +12,7 @@ import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import 'solo_options.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
 
@@ -154,13 +155,10 @@ Future<SoloPlan?> chooseRideDestination(
   try {
     return await showRideSheet<SoloPlan>(
       context: context,
-      builder: (context) => SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: RideDestinationSheet(
-          fixes: fixes,
-          start: ride.path.firstOrNull,
-          route: service.route,
-        ),
+      builder: (context) => RideDestinationSheet(
+        fixes: fixes,
+        start: ride.path.firstOrNull,
+        route: service.route,
       ),
     );
   } finally {
@@ -188,6 +186,7 @@ class RideDestinationSheet extends StatefulWidget {
 class _RideDestinationSheetState extends State<RideDestinationSheet>
     with WidgetsBindingObserver {
   final _stop = StopCheck();
+  var _options = const SoloRouteOptions();
   late final StreamSubscription<Position> _gps;
   Timer? _timeout;
   Position? _last;
@@ -299,6 +298,7 @@ class _RideDestinationSheetState extends State<RideDestinationSheet>
         [p.longitude, p.latitude],
         place.$2,
         place.$1,
+        options: _options,
       );
       if (mounted &&
           id == _revision &&
@@ -322,60 +322,72 @@ class _RideDestinationSheetState extends State<RideDestinationSheet>
     final enabled = _ready && !_busy;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
-      children: [
-        const RideSheetHeader(
-          title: 'Où aller ?',
-          subtitle: 'La balade libre continue.',
-          icon: Icons.navigation_rounded,
-        ),
-        if (_status case final status?)
-          Semantics(
-            liveRegion: true,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.secondaryContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    Icon(Icons.gps_fixed_rounded, color: colors.secondary),
-                    Expanded(
-                      child: Text(status, style: theme.textTheme.titleSmall),
-                    ),
-                  ],
+    return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          const RideSheetHeader(
+            title: 'Où aller ?',
+            subtitle: 'La balade libre continue.',
+            icon: Icons.navigation_rounded,
+          ),
+          if (_status case final status?)
+            Semantics(
+              liveRegion: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      Icon(Icons.gps_fixed_rounded, color: colors.secondary),
+                      Expanded(
+                        child: Text(status, style: theme.textTheme.titleSmall),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        if (widget.start case final start?)
-          OutlinedButton.icon(
-            icon: const Icon(Icons.flag_rounded),
-            onPressed: enabled
-                ? () => _route(('Retour au départ', start))
+          SoloRouteSettings(
+            options: _options,
+            onChanged: enabled
+                ? (options) => setState(() {
+                    _options = options;
+                    _error = null;
+                  })
                 : null,
-            label: const Text('Retour au départ'),
           ),
-        SoloPlaceSearch(enabled: enabled, onSelect: _route),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error case final error?)
-          Text(error, style: TextStyle(color: colors.error)),
-        Text(
-          'La recherche utilise l’IGN en France. Le calcul en ligne utilise votre position et la destination choisie.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onPrimaryContainer,
+          if (widget.start case final start?)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.flag_rounded),
+              onPressed: enabled
+                  ? () => _route(('Retour au départ', start))
+                  : null,
+              label: const Text('Retour au départ'),
+            ),
+          SoloPlaceSearch(enabled: enabled, onSelect: _route),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error case final error?)
+            Text(error, style: TextStyle(color: colors.error)),
+          Text(
+            'La recherche utilise l’IGN en France. Le calcul en ligne utilise votre position et la destination choisie.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onPrimaryContainer,
+            ),
           ),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Annuler'),
-        ),
-      ],
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+        ],
+      ),
     );
   }
 }

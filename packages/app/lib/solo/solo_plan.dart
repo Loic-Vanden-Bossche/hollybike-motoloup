@@ -58,29 +58,54 @@ List<List<Point>> sections(List<Point> path, List<int> breaks) {
 
 enum SoloMode { free, destination, loop }
 
+class SoloRouteOptions {
+  final bool winding, avoidHighways, avoidTolls;
+  const SoloRouteOptions({
+    this.winding = false,
+    this.avoidHighways = false,
+    this.avoidTolls = false,
+  });
+
+  static const loop = SoloRouteOptions(
+    winding: true,
+    avoidHighways: true,
+    avoidTolls: true,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'profile': winding ? 'winding' : 'fast',
+    'avoidHighways': avoidHighways,
+    'avoidTolls': avoidTolls,
+  };
+}
+
 class SoloPlan {
   final SoloMode mode;
   final String title;
   final List<Point> path;
   final int meters, seconds;
   final List junctions;
+  final SoloRouteOptions options;
+  final int? targetKm;
+  final String? via;
   const SoloPlan(
     this.mode,
     this.title,
     this.path,
     this.meters,
-    this.seconds, [
+    this.seconds, {
     this.junctions = const [],
-  ]);
+    this.targetKm,
+    this.via,
+    SoloRouteOptions? options,
+  }) : options =
+           options ??
+           (mode == SoloMode.loop
+               ? SoloRouteOptions.loop
+               : const SoloRouteOptions());
 
-  String get route => geometry(
-    path,
-    properties: {
-      'junctions': junctions,
-      'avoidHighways': mode == SoloMode.loop,
-      'avoidTolls': mode == SoloMode.loop,
-    },
-  );
+  String get route =>
+      geometry(path, properties: {'junctions': junctions, ...options.toJson()});
   const SoloPlan.free() : this(SoloMode.free, 'Balade libre', const [], 0, 0);
 
   Map<String, dynamic> toJson() => {
@@ -90,6 +115,9 @@ class SoloPlan {
     'meters': meters,
     'seconds': seconds,
     'junctions': junctions,
+    ...options.toJson(),
+    if (targetKm != null) 'targetKm': targetKm,
+    if (via != null) 'via': via,
   };
 
   factory SoloPlan.read(Map data) => SoloPlan(
@@ -98,7 +126,16 @@ class SoloPlan {
     [for (final p in data['path']) coordinates(p)!],
     data['meters'],
     data['seconds'],
-    data['junctions'] ?? const [],
+    junctions: data['junctions'] ?? const [],
+    targetKm: data['targetKm'],
+    via: data['via'],
+    options: data['profile'] == null
+        ? null
+        : SoloRouteOptions(
+            winding: data['profile'] == 'winding',
+            avoidHighways: data['avoidHighways'] == true,
+            avoidTolls: data['avoidTolls'] == true,
+          ),
   );
 }
 
@@ -107,8 +144,12 @@ class SoloPlanner {
   final Stations stations;
   const SoloPlanner(this.route, this.stations);
 
-  Future<SoloPlan> destination(Point from, Point to, String name) =>
-      _calculate([from, to], name, false);
+  Future<SoloPlan> destination(
+    Point from,
+    Point to,
+    String name, {
+    SoloRouteOptions options = const SoloRouteOptions(),
+  }) => _calculate([from, to], name, options);
 
   // The station catalogue supplies waypoints on accessible roads instead of
   // guessing a destination in a field. No stop or fill-up is imposed.
@@ -131,14 +172,22 @@ class SoloPlanner {
         'Les points de passage sont indisponibles. Vérifiez la connexion.',
       );
     }
-    final points = <Point>[
-      for (final s in result['stations'] as List)
-        if (s['highway'] != true) ?coordinates(s['point']),
-    ];
-    final candidates = points.where((p) {
+    final markers = <Point, String>{};
+    for (final station in (result['stations'] as List).whereType<Map>()) {
+      if (station['highway'] == true) continue;
+      final p = coordinates(station['point']);
+      if (p == null) continue;
       final d = metersBetween(from, p);
-      return d >= side * .48 && d <= side * 1.65;
-    }).toList();
+      if (d < side * .48 || d > side * 1.65) continue;
+      markers[p] =
+          [station['ville'], station['adresse']]
+              .whereType<String>()
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .firstOrNull ??
+          '${p[1].toStringAsFixed(3)}°, ${p[0].toStringAsFixed(3)}°';
+    }
+    final candidates = markers.keys;
     for (final i in [0, 4, 8]) {
       final a = _nearest(candidates, ring[i], side * .7);
       if (a == null) continue;
@@ -152,17 +201,12 @@ class SoloPlanner {
         final plan = await _calculate(
           [from, a, b, from],
           'Boucle de $km km',
-          true,
+          SoloRouteOptions.loop,
+          targetKm: km,
+          via: {markers[a]!, markers[b]!}.join(' · '),
         );
         if (plan.meters > km * 1600 || plan.meters < km * 550) continue;
-        return SoloPlan(
-          SoloMode.loop,
-          'Boucle de ${(plan.meters / 1000).round()} km',
-          plan.path,
-          plan.meters,
-          plan.seconds,
-          plan.junctions,
-        );
+        return plan;
       } on _Unroutable {
         continue;
       }
@@ -184,7 +228,14 @@ class SoloPlanner {
     return best;
   }
 
-  Future<SoloPlan> _calculate(List<Point> stops, String name, bool loop) async {
+  Future<SoloPlan> _calculate(
+    List<Point> stops,
+    String name,
+    SoloRouteOptions options, {
+    int? targetKm,
+    String? via,
+  }) async {
+    final loop = targetKm != null;
     final path = <Point>[];
     final junctions = <Map<String, dynamic>>[];
     int meters = 0, seconds = 0;
@@ -200,9 +251,7 @@ class SoloPlanner {
       final data = await route({
         'start': start,
         'end': end,
-        'profile': loop ? 'winding' : 'fast',
-        'avoidHighways': loop,
-        'avoidTolls': loop,
+        ...options.toJson(),
       });
       if (data['error'] != null) {
         if (data['unroutable'] == true) throw _Unroutable(data['error']);
@@ -242,11 +291,14 @@ class SoloPlanner {
     }
     return SoloPlan(
       loop ? SoloMode.loop : SoloMode.destination,
-      name,
+      loop ? 'Boucle de ${(meters / 1000).round()} km' : name,
       path,
       meters,
       seconds,
-      junctions,
+      junctions: junctions,
+      options: options,
+      targetKm: targetKm,
+      via: via,
     );
   }
 }

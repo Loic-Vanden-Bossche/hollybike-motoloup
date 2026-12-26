@@ -19,12 +19,14 @@ class SoloTrace extends StatelessWidget {
   final List<Point> path, recorded;
   final List<int> breaks;
   final String title;
+  final bool cacheOnly;
   const SoloTrace({
     super.key,
     required this.path,
     required this.recorded,
     required this.title,
     this.breaks = const [],
+    this.cacheOnly = false,
   });
 
   Future<void> _map(BuildContext context, List<Point> track) async {
@@ -102,6 +104,7 @@ class SoloTrace extends StatelessWidget {
                       height: 208,
                       child: RoutePreview(
                         lines: lines,
+                        cacheOnly: cacheOnly,
                         plan: hasRide && path.length >= 2 ? [path] : const [],
                       ),
                     ),

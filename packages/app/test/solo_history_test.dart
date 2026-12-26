@@ -171,7 +171,8 @@ void main() {
       await t.tap(find.text('Nouvelle balade'));
       await t.pumpAndSettle();
       expect(find.text('Partir rouler'), findsOneWidget);
-      expect(find.text('Démarrer le GPS'), findsOneWidget);
+      expect(find.text('Rouler en mode Ride'), findsOneWidget);
+      expect(find.text('Enregistrer uniquement'), findsOneWidget);
     },
   );
 
