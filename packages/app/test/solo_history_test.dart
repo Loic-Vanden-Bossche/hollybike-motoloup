@@ -8,6 +8,7 @@ import 'package:hollybike/solo/solo_detail.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/solo/solo_ride.dart';
+import 'package:hollybike/solo/solo_trace.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/user_journey/widgets/ride_history_tile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -239,6 +240,18 @@ void main() {
     await t.tap(find.text(ride.name));
     await t.pumpAndSettle();
     expect(t.widget<SoloDetail>(find.byType(SoloDetail)).ride, same(ride));
+    final trace = find.byType(SoloTrace);
+    for (
+      var i = 0;
+      i < 120 && t.widget<SoloTrace>(trace).recorded.isEmpty;
+      i++
+    ) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    expect(t.widget<SoloTrace>(trace).recorded, hasLength(10));
     await t.pageBack();
     await t.pumpAndSettle();
     expect(find.text('Mes balades'), findsOneWidget);

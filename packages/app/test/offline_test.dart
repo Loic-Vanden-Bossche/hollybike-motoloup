@@ -21,6 +21,7 @@ import 'package:hollybike/offline/tiles.dart';
 import 'package:hollybike/shared/types/position.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import 'event/visual_helpers.dart';
 
@@ -434,7 +435,10 @@ void main() {
     library = fake.shelf(dir);
     await library.restore();
     expect(library.dayPacks, hasLength(3));
-    expect(library.packs[19]!.dir.path, whole.dir.path);
+    expect(
+      p.normalize(library.packs[19]!.dir.path),
+      p.normalize(whole.dir.path),
+    );
     expect(await library.copyOf(19, '2027-05-17')!.lines(0), isNotEmpty);
     await library.remove(library.copyOf(19, '2027-05-16')!);
     expect(library.dayPacks, hasLength(2));
@@ -470,7 +474,7 @@ void main() {
     library = reopen();
     await library.restore();
     final resumed = await library.prepareLive(d);
-    expect(resumed.file.path, r.file.path);
+    expect(p.normalize(resumed.file.path), p.normalize(r.file.path));
     expect(resumed.meta['revision'], d.event.updatedAt.millisecondsSinceEpoch);
     await expectLater(
       library.prepareLive(d.copyWith(currentStepId: 72)),
