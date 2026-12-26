@@ -422,15 +422,15 @@ function createClubLocations({
       'directions',
       async () => {
         try {
-          await request('directions', { point: item.point });
+          await request('directions', { point: item.point, name: item.name });
         } catch {
           if (isHere(row)) alertIn(form, 'Itinéraire indisponible sur cet appareil.');
         }
       },
       standalone ? 'copper' : 'soft',
     );
-    directions.setAttribute('aria-label', 'Y aller avec Google Maps');
-    directions.title = 'Ouvrir dans Google Maps';
+    directions.setAttribute('aria-label', 'Choisir le guidage vers ce lieu');
+    directions.title = 'Choisir le guidage';
     row.append(directions);
     if (loaded)
       row.append(

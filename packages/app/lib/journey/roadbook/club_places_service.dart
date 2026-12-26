@@ -6,7 +6,6 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// The local map never receives a credential or a URL to a private image.
 class ClubPlacesService {
@@ -24,6 +23,7 @@ class ClubPlacesService {
   Future<Object?> perform(
     Map input, {
     Future<File?> Function()? pickImage,
+    Future<bool> Function()? directions,
   }) async {
     const changed = {'error': 'Compte modifié. Rouvrez la carte.'};
     try {
@@ -42,19 +42,7 @@ class ClubPlacesService {
             cancelToken: _cancel,
           )).data;
         case 'directions':
-          final point = input['point'];
-          if (point is! List ||
-              point.length != 2 ||
-              !point.every((v) => v is num && v.isFinite) ||
-              (point[0] as num).abs() > 180 ||
-              (point[1] as num).abs() > 85) {
-            return null;
-          }
-          final url = Uri.https('www.google.com', '/maps/dir/', {
-            'api': '1',
-            'destination': '${point[1]},${point[0]}',
-          });
-          return await launchUrl(url, mode: LaunchMode.externalApplication);
+          return await directions?.call();
         case 'list':
           final cursor = input['after'];
           if (cursor is! int || cursor < 0) return null;

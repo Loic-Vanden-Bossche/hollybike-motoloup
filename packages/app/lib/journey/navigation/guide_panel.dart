@@ -15,7 +15,7 @@ class GuidePanel extends StatelessWidget {
   final bool onlineMap, online, radar;
   final bool mapUnavailable;
   final ValueChanged<bool>? onMapUnavailable;
-  final VoidCallback? onDetails;
+  final VoidCallback? onDetails, onArrival;
   final GuideSession session;
   final int now;
   final String? issue;
@@ -33,6 +33,7 @@ class GuidePanel extends StatelessWidget {
     this.onMapUnavailable,
     this.online = false,
     this.onDetails,
+    this.onArrival,
     required this.session,
     required this.now,
     required this.day,
@@ -397,59 +398,77 @@ class GuidePanel extends StatelessWidget {
                     'Quitter le guidage',
                     () => Navigator.of(context).maybePop(),
                   ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            spacing: 5,
-                            children: [
-                              metric(
-                                approaching ? 'PARCOURS' : 'RESTANT',
-                                approaching
-                                    ? guideDistance(session.original.length)
-                                    : lost
-                                    ? '– km'
-                                    : done
-                                    ? '0 km'
-                                    : guideDistance(session.remaining),
-                                ink,
-                              ),
-                              Container(
-                                width: 1,
-                                height: 25,
-                                color: ink.withValues(alpha: .13),
-                              ),
-                              metric(
-                                approaching ? 'PRÉCISION GPS' : 'ARRIVÉE EST.',
-                                approaching
-                                    ? accuracy > 0
-                                          ? '± $accuracy m'
-                                          : '–'
-                                    : scene.eta == null || lost
-                                    ? '– – : – –'
-                                    : guideClock(scene.eta!),
-                                focus,
-                              ),
-                            ],
-                          ),
+                  if (done && onArrival != null)
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: panel,
                         ),
-                        const SizedBox(height: 3),
-                        LinearProgressIndicator(
-                          value: done
-                              ? 1
-                              : (session.at / session.current.length).clamp(
-                                  0,
-                                  1,
+                        onPressed: onArrival,
+                        icon: const Icon(Icons.event_rounded),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Ouvrir la sortie'),
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Row(
+                              spacing: 5,
+                              children: [
+                                metric(
+                                  approaching ? 'PARCOURS' : 'RESTANT',
+                                  approaching
+                                      ? guideDistance(session.original.length)
+                                      : lost
+                                      ? '– km'
+                                      : done
+                                      ? '0 km'
+                                      : guideDistance(session.remaining),
+                                  ink,
                                 ),
-                          color: focus,
-                          backgroundColor: ink.withValues(alpha: .14),
-                          minHeight: 4,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ],
+                                Container(
+                                  width: 1,
+                                  height: 25,
+                                  color: ink.withValues(alpha: .13),
+                                ),
+                                metric(
+                                  approaching
+                                      ? 'PRÉCISION GPS'
+                                      : 'ARRIVÉE EST.',
+                                  approaching
+                                      ? accuracy > 0
+                                            ? '± $accuracy m'
+                                            : '–'
+                                      : scene.eta == null || lost
+                                      ? '– – : – –'
+                                      : guideClock(scene.eta!),
+                                  focus,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          LinearProgressIndicator(
+                            value: done
+                                ? 1
+                                : (session.at / session.current.length).clamp(
+                                    0,
+                                    1,
+                                  ),
+                            color: focus,
+                            backgroundColor: ink.withValues(alpha: .14),
+                            minHeight: 4,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                   if (done)
                     const SizedBox(width: 48)
                   else if (compactControls)

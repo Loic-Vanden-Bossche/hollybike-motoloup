@@ -17,6 +17,7 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/journey/navigation/directions.dart';
 import 'package:hollybike/event/widgets/journey/upload_journey_modal.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -213,12 +214,26 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
       switch (call.args.first) {
         case 'places':
           if (data is! Map || widget.places == null) return null;
-          if (data['op'] != 'pick') return await widget.places!.perform(data);
+          if (data['op'] != 'pick' && data['op'] != 'directions') {
+            return await widget.places!.perform(data);
+          }
           if (_busy) return null;
           _busy = true;
           try {
             return await widget.places!.perform(
               data,
+              directions: () async {
+                final target = RideDestination.club(data);
+                if (target == null ||
+                    !mounted ||
+                    ModalRoute.isCurrentOf(context) != true ||
+                    context.read<AuthBloc>().state.authSession?.key !=
+                        widget.places!.session) {
+                  return false;
+                }
+                await target.open(context);
+                return true;
+              },
               pickImage: () async {
                 if (!mounted || ModalRoute.isCurrentOf(context) != true) {
                   return null;
@@ -316,7 +331,19 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope<bool>(
+  Widget build(BuildContext context) => BlocListener<AuthBloc, AuthState>(
+    listenWhen: (_, state) => state.authSession?.key != widget.places?.session,
+    listener: (context, _) {
+      final route = ModalRoute.of(context);
+      if (route?.isActive != true) return;
+      final nav = Navigator.of(context);
+      nav.popUntil((r) => r == route);
+      if (route!.isCurrent) nav.pop();
+    },
+    child: _map(),
+  );
+
+  Widget _map() => PopScope<bool>(
     canPop: false,
     onPopInvokedWithResult: (popped, result) {
       if (!popped) _back();

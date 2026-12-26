@@ -10,10 +10,16 @@ import 'ride_group.dart';
 class SignalSheet extends StatefulWidget {
   final String? current;
   final String? meeting;
-  const SignalSheet({super.key, required this.current}) : meeting = null;
-  const SignalSheet.regroup({super.key, required String destination})
-    : meeting = destination,
-      current = null;
+  final String? approachTitle;
+  const SignalSheet({super.key, required this.current})
+    : meeting = null,
+      approachTitle = null;
+  const SignalSheet.regroup({
+    super.key,
+    required String destination,
+    this.approachTitle,
+  }) : meeting = destination,
+       current = null;
   @override
   State<SignalSheet> createState() => _SignalSheetState();
 }
@@ -170,9 +176,11 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          const RideSheetHeader(
-            title: 'Rejoindre le groupe',
-            icon: Icons.groups_rounded,
+          RideSheetHeader(
+            title: widget.approachTitle ?? 'Rejoindre le groupe',
+            icon: widget.approachTitle == null
+                ? Icons.groups_rounded
+                : Icons.navigation_rounded,
           ),
           Row(
             spacing: 10,
@@ -186,8 +194,10 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
               ),
             ],
           ),
-          const Text(
-            'Vérifiez que le groupe vous attend à ce point. Le calcul en ligne transmet votre position et cette destination au calculateur routier via HollyBike. Votre partage de position reste inchangé.',
+          Text(
+            widget.approachTitle != null
+                ? 'Le calcul en ligne transmet votre position et cette destination au calculateur routier via HollyBike. Ce guidage ne démarre ni enregistrement ni partage de position.'
+                : 'Vérifiez que le groupe vous attend à ce point. Le calcul en ligne transmet votre position et cette destination au calculateur routier via HollyBike. Votre partage de position reste inchangé.',
           ),
           if (!ready) Text(message),
           if (_error != null)

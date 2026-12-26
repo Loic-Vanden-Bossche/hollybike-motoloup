@@ -553,6 +553,15 @@ function createClubPlaces(standalone) {
       form.append(add);
     }
     const row = el('div', 'row');
+    const directions = button('Y aller', async () => {
+      try {
+        await request('directions', { point: item.point, name: item.name });
+      } catch {
+        if (isHere(row)) alertIn(form, 'Itinéraire indisponible sur cet appareil.');
+      }
+    });
+    directions.prepend(icon('directions'));
+    row.append(directions);
     if (loaded) {
       const locate = button('Voir sur la carte', () => {
         $('sheet').close();

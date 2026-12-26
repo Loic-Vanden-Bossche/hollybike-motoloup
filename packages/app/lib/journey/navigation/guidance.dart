@@ -20,7 +20,6 @@ import 'package:hollybike/solo/solo_ride.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'guide_audio.dart';
 import 'guide_conditions.dart';
@@ -29,6 +28,7 @@ import 'guide_exit.dart';
 import 'guide_fuel.dart';
 import 'guide_notification.dart';
 import 'guide_panel.dart';
+import 'guide_preferences.dart';
 import 'guide_route.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
@@ -47,18 +47,6 @@ GuideRoute _readLink(Map<String, dynamic> response) {
     'properties': {'junctions': response['junctions']},
   });
   return GuideRoute.read(jsonDecode(prepareReplay(raw)), connector: true);
-}
-
-const _optionsKey = 'guidance.options.v1';
-
-Future<GuideOptions> _preferences() async {
-  try {
-    final raw = (await SharedPreferences.getInstance()).getString(_optionsKey);
-    if (raw != null) return GuideOptions.read(jsonDecode(raw) as Map);
-  } catch (_) {
-    // Guidance also works without a preference store.
-  }
-  return const GuideOptions();
 }
 
 Future<bool> _authorize(bool ask) async {
@@ -81,6 +69,7 @@ Future<bool> openGuidance(
   bool regrouping = false,
   bool onlineMap = true,
   VoidCallback? onGroup,
+  VoidCallback? onArrival,
 }) async {
   final auth = context.read<AuthBloc>();
   final session = auth.state.authSession?.key;
@@ -112,7 +101,7 @@ Future<bool> openGuidance(
     }
     return false;
   }
-  final options = await _preferences();
+  final options = await readGuideOptions();
   if (!context.mounted ||
       auth.state.authSession?.key != session ||
       library?.closed == true ||
@@ -124,6 +113,7 @@ Future<bool> openGuidance(
       positions ?? (library?.active == null ? null : library!.localPositions);
   final client = context.read<DioClient>();
   final preferences = offline ? null : FuelPreferences.current(context);
+  var openEvent = false;
   final finished = await nav.push<bool>(
     MaterialPageRoute(
       builder: (page) => BlocListener<AuthBloc, AuthState>(
@@ -134,6 +124,12 @@ Future<bool> openGuidance(
         },
         child: GuidancePage(
           title: title,
+          onArrival: onArrival == null
+              ? null
+              : () {
+                  openEvent = true;
+                  nav.pop();
+                },
           options: options,
           authorize: Platform.isAndroid ? _authorize : null,
           crew: offline ? null : crew,
@@ -172,6 +168,12 @@ Future<bool> openGuidance(
       ),
     ),
   );
+  if (openEvent &&
+      context.mounted &&
+      auth.state.authSession?.key == session &&
+      origin?.isCurrent == true) {
+    onArrival?.call();
+  }
   return finished == true;
 }
 
@@ -179,7 +181,7 @@ class GuidancePage extends StatefulWidget {
   final String title;
   final CrewWatch? crew;
   final GuideConditionsSource Function()? conditions;
-  final VoidCallback? onGroup;
+  final VoidCallback? onGroup, onArrival;
   final ValueChanged<double?>? onFuel;
   final Future<GuideFuel?> Function()? readFuel;
   final bool onlineMap;
@@ -199,6 +201,7 @@ class GuidancePage extends StatefulWidget {
     this.crew,
     this.conditions,
     this.onGroup,
+    this.onArrival,
     this.onFuel,
     this.readFuel,
     this.onlineMap = false,
@@ -368,12 +371,7 @@ class _GuidancePageState extends State<GuidancePage>
     }
     _refresh();
     unawaited(_awake(options.keepAwake));
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_optionsKey, jsonEncode(_options.toJson()));
-    } catch (_) {
-      // The new settings still apply for the rest of this ride.
-    }
+    await saveGuideOptions(options);
   }
 
   // Returning from the station finder can change the stored tank reading.
@@ -984,6 +982,13 @@ class _GuidancePageState extends State<GuidancePage>
           setState(() => _mapUnavailable = value);
         }
       },
+      onArrival: widget.onArrival == null || _exitLocked
+          ? null
+          : () {
+              if (_visible && _session.arrived && !_exitLocked && !_exiting) {
+                widget.onArrival!();
+              }
+            },
       onDetails: () {
         if (!_locked && _active) setState(() => _details = true);
       },
