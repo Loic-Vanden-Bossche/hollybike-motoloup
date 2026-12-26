@@ -1,5 +1,7 @@
 # Validation du guidage moto
 
+Voir aussi la [matrice des notifications Android](notifications-android.md) pour les rendus, la reprise après destruction de l’activité et les essais sur téléphone.
+
 ## Scénarios reproductibles
 
 Depuis `packages/app`, les commandes suivantes utilisent des positions, des groupes et des bulletins simulés. Les tests Flutter remplacent les services Android et les tests JavaScript simulent les événements de la carte.
