@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/offline/guide_pack.dart';
@@ -403,6 +405,7 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
       webViewAssetLoader: WebViewAssetLoader(
         pathHandlers: [AssetsPathHandler(path: '/assets/')],
       ),
+      domStorageEnabled: true,
       javaScriptBridgeEnabled: _offline,
       javaScriptBridgeOriginAllowList: {
         'https://appassets.androidplatform.net',
@@ -418,6 +421,9 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
       supportZoom: false,
       disableContextMenu: true,
     ),
+    gestureRecognizers: {
+      Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+    },
     onWebViewCreated: (controller) {
       if (!_offline) return;
       controller.addJavaScriptHandler(

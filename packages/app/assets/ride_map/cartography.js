@@ -538,6 +538,25 @@ function rideBuildings(style, light) {
   };
 }
 
+const mapEconomyKey = 'hollybike.ride.eco';
+
+function readMapEconomy(unavailable = null) {
+  try {
+    const preference = localStorage.getItem(mapEconomyKey);
+    return preference === null ? null : preference === '1';
+  } catch {
+    return unavailable;
+  }
+}
+
+function saveMapEconomy(eco) {
+  try {
+    localStorage.setItem(mapEconomyKey, eco ? '1' : '0');
+  } catch {
+    // Keep using the selected quality for this view.
+  }
+}
+
 function rideStyle(light, points) {
   return {
     version: 8,

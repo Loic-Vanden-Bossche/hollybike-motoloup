@@ -18,6 +18,10 @@
   <body>
     <div id="map" aria-label="Parcours et position du groupe"></div>
     <canvas id="markers" aria-hidden="true"></canvas>
+    <div id="guideTools" role="group" aria-label="Commandes de la carte" hidden>
+      <button id="guideEco" type="button" aria-label="Mode Éco" aria-pressed="false">Éco</button>
+      <button id="guideFollow" type="button" aria-label="Recentrer la carte">Recentrer</button>
+    </div>
     <footer>
       <span id="radarStatus" hidden><b></b> · <a href="https://www.rainviewer.com/">RainViewer</a> · Gris hors couverture</span>
       <a href="https://openfreemap.org/">OpenFreeMap</a> ·

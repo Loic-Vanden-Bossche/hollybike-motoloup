@@ -9,10 +9,17 @@ const frame = {
   progress: 0, range: 300, link: false, pins: [],
 };
 
-function map(pixelsPerDegree = 10000, saved) {
+function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
   const protocol = {}, requests = [];
   const events = {}, sources = {}, messages = [], moves = [], paints = [], labels = [];
   const footer = {offsetHeight: 20, style: {}}, circles = [], icons = [];
+  const node = () => ({
+    style: {}, attributes: {}, classList: new Set(),
+    setAttribute(name, value) { this.attributes[name] = value; },
+  });
+  const tools = node(), eco = node(), follow = node(), layers = new Map(), timers = new Map();
+  tools.classList.remove = name => tools.classList.delete(name);
+  let settings, ratio, maxPitch, nextTimer = 0, moving = false;
   let arrow = false, tip;
   const drawing = {
     setTransform() {}, beginPath() {}, fill() {}, fillRect() {}, save() {}, restore() {},
@@ -26,11 +33,29 @@ function map(pixelsPerDegree = 10000, saved) {
   };
   const canvas = {clientWidth: 360, clientHeight: 300, getContext: () => drawing};
   class MapView {
-    constructor({style}) { Object.assign(sources, style.sources); }
+    constructor(options) {
+      settings = options;
+      ratio = options.pixelRatio;
+      maxPitch = options.maxPitch;
+      Object.assign(sources, options.style.sources);
+      for (const layer of options.style.layers) layers.set(layer.id, layer);
+    }
     on(event, cb) { events[event] = cb; }
     addImage() {}
     getCanvas() { return canvas; }
     getSource(key) { return {setData: data => { sources[key].data = data; }}; }
+    getLayer(id) { return layers.get(id); }
+    removeLayer(id) { layers.delete(id); }
+    addLayer(layer) { layers.set(layer.id, layer); }
+    setLight() {}
+    setLayoutProperty(id, name, value) {
+      layers.get(id).layout = {...layers.get(id).layout, [name]: value};
+    }
+    setPixelRatio(value) { ratio = value; }
+    setMaxPitch(value) { maxPitch = value; }
+    getBearing() { return moves.at(-1).bearing; }
+    isMoving() { return moving; }
+    stop() {}
     setPaintProperty(id, name, value) { paints.push(value); }
     easeTo(options) { moves.push(options); }
     getCenter() {
@@ -52,6 +77,15 @@ function map(pixelsPerDegree = 10000, saved) {
     atob, devicePixelRatio: 2, ImageData: class {},
     Path2D: class { constructor(data) { this.data = data; } },
     console: {info: message => messages.push(message)},
+    setTimeout(cb, delay) {
+      timers.set(++nextTimer, {cb, delay});
+      return nextTimer;
+    },
+    clearTimeout(id) { timers.delete(id); },
+    localStorage: {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
     window: {
       addEventListener: (event, cb) => { events[event] = cb; },
       flutter_inappwebview: {callHandler: async (method, key) => {
@@ -59,7 +93,11 @@ function map(pixelsPerDegree = 10000, saved) {
         return key === 'v-12-2104-1473' ? 'AQID' : null;
       }},
     },
-    document: {getElementById: () => canvas, querySelector: () => footer},
+    document: {
+      getElementById: id => ({guideTools: tools, guideEco: eco, guideFollow: follow})[id] ?? canvas,
+      querySelector: () => footer,
+      documentElement: {classList: {toggle() {}}},
+    },
   });
   for (const asset of ['cartography', ...(saved ? ['saved_tiles'] : []), 'guide']) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
@@ -67,8 +105,15 @@ function map(pixelsPerDegree = 10000, saved) {
   context.ripples = () => ({});
   const update = changes => context.guideUpdate({...frame, saved, ...changes});
   assert.equal(update({route, resume: []}), true);
+  const ready = () => {
+    events['style.load']();
+    events.sourcedata({sourceId: 'land', tile: {state: 'loaded'}});
+    events.sourcedata({sourceId: 'route', sourceDataType: 'content'});
+  };
   return {protocol, requests, events, sources, messages, moves, paints, labels, update, canvas, footer,
-    circles, icons, arrow: () => arrow, tip: () => arrow && tip, edge: context.guideEdge};
+    circles, icons, arrow: () => arrow, tip: () => arrow && tip, edge: context.guideEdge,
+    tools, eco, follow, timers, layers, settings, ready, ratio: () => ratio, pitch: () => maxPitch,
+    setMoving(value) { moving = value; }};
 }
 
 test('Guidance waits for a real street tile and keeps fixes arriving before the style', () => {
@@ -121,6 +166,76 @@ test('Camera eases fresh fixes only and stale GPS removes the arrow', () => {
   update({valid: false});
   assert.equal(arrow(), false);
   assert.equal(moves.at(-1).duration, 0);
+});
+
+test('Exploration keeps GPS on its coordinates and returns after the gesture ends', () => {
+  const {events, moves, update, ready, tools, follow, timers, circles, setMoving} = map();
+  ready();
+  assert.equal(tools.hidden, false);
+  events.movestart({});
+  assert.equal(tools.classList.has('exploring'), false);
+
+  const gesture = {originalEvent: {}};
+  events.movestart(gesture);
+  const panned = {...moves.at(-1), center: [4.993, 45], bearing: 0};
+  moves.push(panned); // Move the real map camera independently of incoming fixes.
+  events.move(gesture);
+  assert.equal(tools.classList.has('exploring'), true);
+
+  const position = [5.001, 45];
+  update({center: position, heading: 90, progress: .5});
+  assert.equal(moves.at(-1), panned);
+  assert.ok(Math.abs(circles.find(p => p.radius === 30).x - 260) < .001);
+  setMoving(true);
+  assert.equal([...timers.values()][0].delay, 8000);
+  [...timers.values()][0].cb();
+  assert.equal(moves.at(-1), panned);
+  setMoving(false);
+  events.moveend(gesture);
+  [...timers.values()][0].cb();
+  assert.deepEqual(moves.at(-1).center, position);
+  assert.equal(moves.at(-1).bearing, 90);
+  assert.equal(tools.classList.has('exploring'), false);
+  events.moveend();
+
+  events.movestart(gesture);
+  moves.push({...panned, center: [4, 45]});
+  events.move(gesture);
+  assert.equal(circles.some(p => p.radius === 30), false);
+  follow.onclick();
+  assert.deepEqual(moves.at(-1).center, position);
+  assert.equal(timers.size, 0);
+});
+
+test('Éco changes map quality in place and persists for the next document', () => {
+  const storage = new Map(), key = 'hollybike.ride.eco';
+  const {eco, ready, ratio, pitch, layers, sources, moves, settings} = map(10000, undefined, storage);
+  ready();
+  assert.notEqual(settings.interactive, false);
+  assert.equal(layers.get('blocks').type, 'fill-extrusion');
+  const road = sources.route.data;
+
+  eco.onclick();
+  assert.equal(storage.get(key), '1');
+  assert.equal(eco.attributes['aria-pressed'], true);
+  assert.equal(ratio(), 1);
+  assert.equal(pitch(), 0);
+  assert.equal(moves.at(-1).pitch, 0);
+  assert.equal(layers.get('blocks').type, 'fill');
+  assert.equal(layers.get('shadows').layout.visibility, 'none');
+  assert.equal(sources.route.data, road);
+
+  const restored = map(10000, undefined, storage);
+  restored.ready();
+  assert.equal(restored.eco.attributes['aria-pressed'], true);
+  assert.equal(restored.ratio(), 1);
+  restored.eco.onclick();
+  assert.equal(storage.get(key), '0');
+  assert.equal(restored.ratio(), 1.5);
+  assert.equal(restored.pitch(), 60);
+  assert.equal(restored.moves.at(-1).pitch, 43);
+  assert.equal(restored.layers.get('blocks').type, 'fill-extrusion');
+  assert.equal(restored.layers.get('shadows').layout.visibility, 'visible');
 });
 
 test('A snapped start has its arrow on the route and leaves the turn visible', () => {

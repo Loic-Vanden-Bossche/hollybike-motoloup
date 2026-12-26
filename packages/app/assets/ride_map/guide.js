@@ -3,11 +3,15 @@
 let guideMap, frame, routeWindow, lastCamera, lastProgress, lastLink, viewport;
 let styled = false, streets = false, trackReady = false, ready = false, failed = false;
 let streetErrors = 0;
+let economy = readMapEconomy(true) ?? false;
+let following = true, returning = false, followTimer;
+const followDelay = 8000;
+const reliefLayers = ['altitude', 'shadows', 'block-shadows'];
 const empty = {type: 'FeatureCollection', features: []};
 const line = points => points.length ? {type: 'LineString', coordinates: points} : empty;
 const priority = {traffic: 0, weather: 0, help: 0, stop: 1, fuel: 1, lead: 2, sweep: 2, rider: 2, station: 3};
 
-function guideStyle(day, reduced, saved) {
+function guideStyle(day, reduced, saved, eco = readMapEconomy(true) ?? false) {
   const style = rideStyle(day, []);
   if (saved) savedStyle(style, saved.vector, saved.terrain);
   style.sources.route.lineMetrics = true;
@@ -22,20 +26,70 @@ function guideStyle(day, reduced, saved) {
   paint('routeShade')['line-width'] = 22;
   paint('outline')['line-width'] = 13;
   paint('path')['line-width'] = 8;
-  // The guidance view shares the live map's energy preference. On constrained
-  // devices leave footprints flat and avoid building vertex buffers entirely.
-  if (saved || reduced) return style;
-  try {
-    if (localStorage.getItem('hollybike.ride.eco') === '1') return style;
-  } catch {
-    return style;
+  if (eco) {
+    for (const layer of style.layers) {
+      if (reliefLayers.includes(layer.id)) {
+        layer.layout = {...layer.layout, visibility: 'none'};
+      }
+    }
   }
-  return rideBuildings(style, day);
+  return saved || reduced || eco ? style : rideBuildings(style, day);
+}
+
+function updateGuideQuality() {
+  const style = guideStyle(frame.day, frame.reduced, frame.saved, economy);
+  const index = style.layers.findIndex(layer => layer.id === 'blocks');
+  const buildings = style.layers[index];
+  if (guideMap.getLayer('blocks').type !== buildings.type) {
+    guideMap.removeLayer('blocks');
+    guideMap.addLayer(buildings, style.layers[index + 1]?.id);
+    if (style.light) guideMap.setLight(style.light);
+  }
+  for (const layer of style.layers) {
+    if (reliefLayers.includes(layer.id)) {
+      guideMap.setLayoutProperty(layer.id, 'visibility', layer.layout?.visibility ?? 'visible');
+    }
+  }
+  guideMap.setMaxPitch(economy ? 0 : 60);
+  guideMap.setPixelRatio(economy ? 1 : Math.min(devicePixelRatio, 1.5));
+  document.getElementById('guideEco').setAttribute('aria-pressed', economy);
+  updateGuide(true);
+}
+
+function scheduleGuideFollow() {
+  clearTimeout(followTimer);
+  if (!following) {
+    followTimer = setTimeout(() => {
+      if (guideMap.isMoving()) scheduleGuideFollow();
+      else recenterGuide();
+    }, followDelay);
+  }
+}
+
+function exploreGuide(event) {
+  if ((!following && !returning) || !event?.originalEvent || !ready || failed) return;
+  following = returning = false;
+  document.getElementById('guideTools').classList.add('exploring');
+  scheduleGuideFollow();
+}
+
+function recenterGuide() {
+  if (!ready || failed) return;
+  clearTimeout(followTimer);
+  following = true;
+  returning = false;
+  guideMap.stop();
+  returning = !economy && !frame.reduced && !document.hidden;
+  document.getElementById('guideTools').classList.remove('exploring');
+  lastCamera = frame;
+  guideMap.easeTo({...cameraPosition(frame), duration: returning ? 420 : 0});
+  redrawGuide(false);
 }
 
 function guideFail() {
   if (failed) return;
   failed = true;
+  clearTimeout(followTimer);
   console.info('guide:failed');
 }
 
@@ -43,6 +97,17 @@ function guideReady() {
   // Cached street tiles may finish before the worker has parsed the GPX.
   if (styled && streets && trackReady && !ready && !failed) {
     ready = true;
+    document.documentElement.classList.toggle('day', frame.day);
+    const controls = document.getElementById('guideTools');
+    controls.hidden = false;
+    document.getElementById('guideFollow').onclick = recenterGuide;
+    const eco = document.getElementById('guideEco');
+    eco.setAttribute('aria-pressed', economy);
+    eco.onclick = () => {
+      economy = !economy;
+      saveMapEconomy(economy);
+      try { updateGuideQuality(); } catch { guideFail(); }
+    };
     window.bindDriveRadar?.(guideMap, () => {
       // Refit once when the radar credit changes the clear map area.
       viewport = null;
@@ -64,6 +129,9 @@ function measureGuide() {
   const sy = Math.min(1, Math.max(0, height - 90) / Math.max(1, t + b));
   const left = l * sx, right = width - r * sx, top = t * sy;
   const footer = document.querySelector('footer');
+  const controls = document.getElementById('guideTools');
+  controls.style.top = top + 6 + 'px';
+  controls.style.right = r * sx + 8 + 'px';
   footer.style.bottom = b * sy + 'px';
   footer.style.right = r * sx + 'px';
   footer.style.maxWidth = right - left + 'px';
@@ -85,7 +153,7 @@ function cameraPosition(f) {
   }
   const zoom = Math.log2(meters * pixelsPerMeter);
   return {
-    center: f.center, bearing: f.heading, pitch: 43,
+    center: f.center, bearing: f.heading, pitch: economy ? 0 : 43,
     zoom: Math.min(17.4, Math.max(10, zoom)),
     padding: {top: top + clear * .36, bottom: height - bottom, left, right: width - right},
   };
@@ -94,7 +162,7 @@ function cameraPosition(f) {
 // Match the native camera. A tween across a turn, a GPS correction or the
 // start of a return leg would briefly put the arrow on a different street.
 function canEaseGuide(prev, next) {
-  if (!prev?.valid || !next.valid || next.reduced || prev.approach || next.approach ||
+  if (!prev?.valid || !next.valid || economy || next.reduced || prev.approach || next.approach ||
       prev.aligned !== next.aligned || prev.link !== next.link) return false;
   const turn = Math.abs((next.heading - prev.heading) % 360);
   const east = (next.center[0] - prev.center[0]) * Math.cos(prev.center[1] * Math.PI / 180);
@@ -126,11 +194,12 @@ function updateGuide(first = false) {
   const [x, y] = frame.center;
   // A pin refresh must not restart a camera animation. A change of alignment
   // must cancel it even when the new fix happens to have the same coordinates.
-  if (first || layoutChanged || !prev || prev.valid !== frame.valid || prev.range !== frame.range ||
+  const cameraChanged = first || layoutChanged || !prev || prev.valid !== frame.valid || prev.range !== frame.range ||
       prev.aligned !== frame.aligned || prev.link !== frame.link ||
       Boolean(prev.approach) !== Boolean(frame.approach) ||
       frame.reduced && !prev.reduced ||
-      prev.heading !== frame.heading || x !== prev.center[0] || y !== prev.center[1]) {
+      prev.heading !== frame.heading || x !== prev.center[0] || y !== prev.center[1];
+  if (following && !returning && cameraChanged) {
     const ease = !first && !layoutChanged && canEaseGuide(prev, frame);
     guideMap.easeTo({
       ...cameraPosition(frame),
@@ -168,10 +237,10 @@ function guideUpdate(data) {
     measureGuide();
     const container = document.getElementById('map');
     guideMap = new maplibregl.Map({
-      container, style: guideStyle(frame.day, frame.reduced, frame.saved),
+      container, style: guideStyle(frame.day, frame.reduced, frame.saved, economy),
       ...cameraPosition(frame),
-      interactive: false, attributionControl: false, renderWorldCopies: false,
-      pixelRatio: Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
+      attributionControl: false, renderWorldCopies: false, maxPitch: economy ? 0 : 60,
+      pixelRatio: economy ? 1 : Math.min(devicePixelRatio, 1.5), fadeDuration: 0,
     });
     guideMap.on('style.load', () => {
       if (failed) return;
@@ -193,13 +262,23 @@ function guideUpdate(data) {
         guideReady();
       }
     });
-    guideMap.on('move', () => redrawGuide(false));
+    guideMap.on('movestart', exploreGuide);
+    guideMap.on('move', event => {
+      exploreGuide(event);
+      redrawGuide(false);
+    });
+    guideMap.on('moveend', () => {
+      if (returning) {
+        returning = false;
+        redrawGuide(true);
+      } else if (!following) scheduleGuideFollow();
+    });
     guideMap.on('resize', () => redrawGuide(true));
     guideMap.on('webglcontextlost', guideFail);
     guideMap.on('error', e => {
       // One unavailable peripheral tile should not take down a healthy map.
       // Fail immediately for a broken source or an unreadable route.
-      if (e.sourceId === 'land' && e.tile && ++streetErrors < 3) return;
+      if (e.sourceId === 'land' && e.tile && (!following || ++streetErrors < 3)) return;
       if (e.sourceId === 'land' || e.sourceId === 'route' || e.sourceId === 'resume') guideFail();
     });
     if (!frame.saved) window.addEventListener('offline', guideFail);
@@ -257,7 +336,7 @@ function drawGuide() {
   if (failed || !styled) return;
   const canvas = document.getElementById('markers');
   const {width: w, height: h, left, top, right, bottom} = viewport;
-  const scale = Math.min(2, devicePixelRatio);
+  const scale = economy ? 1 : Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.round(w * scale) || canvas.height !== Math.round(h * scale)) {
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
@@ -268,7 +347,8 @@ function drawGuide() {
   if (!frame.valid) return;
   ctx.lineJoin = ctx.lineCap = 'round';
   const ink = '#09202a', white = '#faffff', copper = '#ffa361';
-  const me = guideMap.project(guideMap.getCenter());
+  const freeCamera = !following || returning;
+  const me = guideMap.project(freeCamera ? frame.center : guideMap.getCenter());
   // Before joining, the camera follows the start. Keep the actual GPS fix
   // at its own coordinates, even if it is close to the edge of the viewport.
   const gps = frame.approach ? guideMap.project(frame.approach) : null;
@@ -397,7 +477,7 @@ function drawGuide() {
   }
   // Help first, then nearest riders in the order supplied by Flutter.
   let visible = 0;
-  for (const {location, kind, initials} of outside) {
+  for (const {location, kind, initials} of inside(me.x, me.y) ? outside : []) {
     const edge = guideEdge(location, me, right, bottom, left, top);
     if (!edge) continue;
     const overlaps = p => Math.hypot(p.x - edge.x, p.y - edge.y) < 44;
@@ -440,20 +520,28 @@ function drawGuide() {
     }
   }
   if (gps) {
-    dot(me.x, me.y, 11, white);
-    dot(me.x, me.y, 9, '#006052');
-    dot(me.x, me.y, 3, white);
-    dot(gps.x, gps.y, 16, '#1673e640');
-    dot(gps.x, gps.y, 9, white);
-    dot(gps.x, gps.y, 7, '#1673e6');
+    if (inside(me.x, me.y)) {
+      dot(me.x, me.y, 11, white);
+      dot(me.x, me.y, 9, '#006052');
+      dot(me.x, me.y, 3, white);
+    }
+    if (inside(gps.x, gps.y)) {
+      dot(gps.x, gps.y, 16, '#1673e640');
+      dot(gps.x, gps.y, 9, white);
+      dot(gps.x, gps.y, 7, '#1673e6');
+    }
     return;
   }
+  if (!inside(me.x, me.y)) return;
+  const angle = freeCamera ? (frame.heading - guideMap.getBearing()) * Math.PI / 180 : 0;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const point = (x, y) => [me.x + x * cos - y * sin, me.y + x * sin + y * cos];
   dot(me.x, me.y, 30, '#ff9d5040');
   ctx.beginPath();
-  ctx.moveTo(me.x, me.y - 20);
-  ctx.lineTo(me.x + 15, me.y + 15);
-  ctx.lineTo(me.x, me.y + 9);
-  ctx.lineTo(me.x - 15, me.y + 15);
+  ctx.moveTo(...point(0, -20));
+  ctx.lineTo(...point(15, 15));
+  ctx.lineTo(...point(0, 9));
+  ctx.lineTo(...point(-15, 15));
   ctx.closePath();
   ctx.lineWidth = 9;
   ctx.strokeStyle = white;
