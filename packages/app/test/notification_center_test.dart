@@ -30,6 +30,7 @@ class _Fixture {
   NoticeTarget? destination;
   List<InboxJson>? entries;
   bool offline = false;
+  bool weatherAlerts = false;
   final now = DateTime.now();
   late final api = InboxApi(dio, owner);
 
@@ -124,6 +125,7 @@ class _Fixture {
                 'through': 4,
                 'settings': <String, dynamic>{},
                 'push': true,
+                if (weatherAlerts) 'weatherAlerts': true,
               },
             ),
           );
@@ -301,6 +303,62 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets(
+    'Le rappel et le risque météo de la même sortie restent accessibles',
+    (t) async {
+      final demo = _Fixture()..weatherAlerts = true;
+      final bulletin = demo.notice(
+        3,
+        'weather',
+        'Le tour du lac',
+        'Départ · fortes rafales. Prévisions Open-Meteo.',
+      );
+      final hour = demo.notice(5, 'hour', 'Le tour du lac', 'Départ dans 1 h.');
+      hour['notice']['event'] = 3;
+      hour['notice']['departure'] = bulletin['notice']['departure'];
+      demo.entries = [hour, bulletin];
+      final key = GlobalKey();
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: HollyTheme.dark,
+            home: demo.screen(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining('fortes rafales'), findsOneWidget);
+      expect(find.text('Carte'), findsOneWidget);
+      await capture(t, key, 'radar-alertes');
+      await t.tap(find.text('Radar'));
+      await t.pumpAndSettle();
+      expect(demo.selected, 3);
+      expect(demo.destination, NoticeTarget.radar);
+      await t.tap(find.text('Prévisions'));
+      await t.pumpAndSettle();
+      expect(demo.destination, NoticeTarget.weather);
+      await t.tap(find.byTooltip('Réglages des alertes'));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('Météo de mes sorties').hitTestable(),
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Météo de mes sorties'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Enregistrer'));
+      await t.pumpAndSettle();
+      expect(demo.actions.last['settings']['muted'], ['weather']);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('La priorité revient à la prochaine échéance encore utile', (
     t,

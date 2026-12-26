@@ -91,7 +91,9 @@ class NotificationService(
 		return FirebaseMessaging.getInstance(app)
 	}
 
-	internal val inbox = Inbox(db, pushTransport.isEnabled)
+	// On-premise hosts opt in to sharing approximate club meeting points with Open-Meteo.
+	internal val weather = if (System.getenv("HOLLYBIKE_WEATHER_ALERTS")?.toBoolean() ?: isCloud) WeatherWatch(db) else null
+	internal val inbox = Inbox(db, pushTransport.isEnabled, weather != null)
 	internal val delivery = Delivery(db)
 
 	internal fun deliverNext() = pushTransport.isEnabled && delivery.deliver(send = pushTransport::send)

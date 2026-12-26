@@ -1,6 +1,6 @@
 import 'dart:async';
 
-enum NoticeTarget { info, group, map, photos }
+enum NoticeTarget { info, group, map, photos, weather, radar }
 
 typedef NoticeDestination = ({int? event, NoticeTarget target});
 

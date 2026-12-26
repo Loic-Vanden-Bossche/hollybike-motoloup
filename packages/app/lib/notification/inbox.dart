@@ -40,6 +40,7 @@ class InboxPage {
   final int through;
   final int? next;
   final bool push;
+  final bool weatherAlerts;
   final List<InboxEntry> items;
   final InboxJson settings;
 
@@ -48,6 +49,7 @@ class InboxPage {
       through = json['through'],
       next = json['next'],
       push = json['push'],
+      weatherAlerts = json['weatherAlerts'] == true,
       settings = json['settings'],
       items = [for (final item in json['items']) InboxEntry.fromJson(item)];
 }

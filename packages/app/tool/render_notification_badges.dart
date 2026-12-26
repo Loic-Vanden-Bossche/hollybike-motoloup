@@ -24,8 +24,11 @@ void main() {
       ('changes', Icons.edit_calendar_rounded),
       ('day', Icons.download_rounded),
       ('hour', Icons.alarm_rounded),
+      ('weather', Icons.thunderstorm_rounded),
       ('recap', Icons.photo_library_rounded),
     ]) {
+      const filter = String.fromEnvironment('BADGE');
+      if (filter.isNotEmpty && filter != name) continue;
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       canvas.scale(3);
@@ -33,7 +36,7 @@ void main() {
       if (glyph != null) {
         const center = Offset(51, 49);
         const ink = Color(0xff09212d);
-        final urgent = name == 'hour' || name == 'offer';
+        final urgent = name == 'hour' || name == 'offer' || name == 'weather';
         canvas.drawCircle(center, 16, Paint()..color = ink);
         canvas.drawCircle(
           center,

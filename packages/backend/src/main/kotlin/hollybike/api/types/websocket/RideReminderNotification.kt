@@ -5,5 +5,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 @SerialName("RideReminderNotification")
-data class RideReminderNotification(val id: Int, val name: String, val kind: String, val at: Long) :
-    NotificationBody(0)
+data class RideReminderNotification(
+    val id: Int,
+    val name: String,
+    val kind: String,
+    val at: Long,
+    val forecast: String? = null,
+) : NotificationBody(0)

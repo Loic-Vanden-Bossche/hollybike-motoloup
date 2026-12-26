@@ -237,14 +237,20 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     }
     final empty = _items.isEmpty;
     final now = DateTime.now();
-    final latest = <int, int>{
-      for (final item in _items.reversed)
-        if (item.event != null) item.event!: item.id,
-    };
-    final first = nextRideAlert(
-      _items.where((item) => latest[item.event] == item.id),
-      now,
-    );
+    // A routine departure reminder must not hide a weather warning (or vice
+    // versa). Changes to the outing still invalidate the earlier bulletin.
+    final latest = <(int, bool), int>{};
+    for (final item in _items.reversed) {
+      final event = item.event;
+      if (event == null) continue;
+      latest[(event, item.category == 'weather')] = item.id;
+      if (const {'changes', 'recap', 'registration'}.contains(item.category)) {
+        latest[(event, true)] = item.id;
+      }
+    }
+    bool current(InboxEntry item) =>
+        latest[(item.event, item.category == 'weather')] == item.id;
+    final first = nextRideAlert(_items.where(current), now);
     final ordered = first == null
         ? _items
         : [
@@ -435,9 +441,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                               item: item,
                               now: now,
                               featured: featured,
-                              superseded:
-                                  item.event != null &&
-                                  latest[item.event] != item.id,
+                              superseded: item.event != null && !current(item),
                               onToggle: () => _mark(item: item),
                               onOpen: (target) =>
                                   _mark(item: item, target: target),

@@ -77,6 +77,20 @@ class PushNotificationTest : FunSpec({
         hour.containsKey("due") shouldBe false
     }
 
+    test("weather uses a distinct channel, the scheduled ride and the same private presentation") {
+        val weather = reminder.copy(kind = "weather", forecast = "Départ · orage. Prévisions Open-Meteo.")
+        val message = wire(weather)
+        val data = message.obj("data")
+        data.text("type") shouldBe "RideReminderNotification"
+        data.text("category") shouldBe "weather"
+        data.text("body") shouldBe weather.forecast
+        data.text("event_id") shouldBe "8"
+        data.text("departure") shouldBe at.toString()
+        message.obj("android").text("priority") shouldBe "high"
+        wire(weather, null).obj("android").obj("notification").text("channel_id") shouldBe "rides_weather"
+        wire(weather, discreet = true).toString().contains("orage") shouldBe false
+    }
+
     test("discreet delivery hides ride, deadlines and exact type in both rendering modes") {
         for (source in listOf(offer, reminder)) {
             for (id in listOf(null, presentation)) {

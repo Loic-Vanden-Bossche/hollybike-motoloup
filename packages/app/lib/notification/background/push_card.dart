@@ -11,6 +11,7 @@ const alertCategories = {
   'club': 'Nouvelles sorties',
   'day': 'La veille du départ',
   'hour': 'Une heure avant le départ',
+  'weather': 'Météo de mes sorties',
   'recap': 'Bilans et souvenirs',
 };
 
@@ -20,6 +21,7 @@ const _labels = {
   'club': 'Nouvelle sortie',
   'day': 'Préparer la balade',
   'hour': 'Départ imminent',
+  'weather': 'Alerte météo',
   'recap': 'Après la balade',
 };
 
@@ -30,6 +32,7 @@ const _descriptions = {
   'club': 'Balades proposées par votre club',
   'day': 'Le parcours et les préparatifs du lendemain',
   'hour': 'Heure et point de rendez-vous avant le départ',
+  'weather': 'Conditions météo difficiles prévues avant une sortie du club',
   'recap': 'Trajets du groupe, photos et film souvenir',
 };
 
@@ -41,7 +44,13 @@ AndroidNotificationChannel pushChannel(String category) =>
       alertCategories[category]!,
       groupId: pushGroup,
       description: _descriptions[category],
-      importance: const {'registration', 'changes', 'hour'}.contains(category)
+      importance:
+          const {
+            'registration',
+            'changes',
+            'hour',
+            'weather',
+          }.contains(category)
           ? Importance.high
           : Importance.defaultImportance,
     );
@@ -54,7 +63,11 @@ class PushTap {
   final String receipt;
   final NoticeTarget target;
 
-  String get payload => jsonEncode({'notification_id': id, 'receipt': receipt});
+  String get payload => jsonEncode({
+    'notification_id': id,
+    'receipt': receipt,
+    if (target == NoticeTarget.weather) 'screen': 'weather',
+  });
 
   static PushTap? parse(Map<String, dynamic> data, [String? action]) {
     final id = int.tryParse('${data['notification_id']}');
@@ -71,7 +84,10 @@ class PushTap {
       id,
       receipt,
       NoticeTarget.values.where((t) => t.name == action).firstOrNull ??
-          NoticeTarget.info,
+          (action == null &&
+                  (data['screen'] == 'weather' || data['category'] == 'weather')
+              ? NoticeTarget.weather
+              : NoticeTarget.info),
     );
   }
 
@@ -125,12 +141,13 @@ class PushCard {
         !hidden &&
         category == 'registration' &&
         data['type'] == 'WaitlistNotification';
+    final weather = category == 'weather';
     final reminder = category == 'hour' || category == 'day';
     final due = offer ? _date(data['due']) : null;
     final start = hidden ? null : _date(data['departure']);
     final expires = category == 'day'
         ? start?.subtract(const Duration(hours: 1))
-        : due ?? (reminder || category == 'club' ? start : null);
+        : due ?? (reminder || weather || category == 'club' ? start : null);
     if (expires != null && !expires.isAfter(now)) return null;
     final countdown = due ?? (category == 'hour' ? start : null);
     final label = hidden
@@ -155,6 +172,10 @@ class PushCard {
     final actions = <AndroidNotificationAction>[
       if (linked)
         ...switch (category) {
+          'weather' => [
+            _action(NoticeTarget.weather, 'Prévisions'),
+            _action(NoticeTarget.radar, 'Radar'),
+          ],
           'recap' => [
             _action(NoticeTarget.group, 'Bilan du groupe'),
             _action(NoticeTarget.photos, 'Souvenirs'),
@@ -170,14 +191,14 @@ class PushCard {
           _ => [_action(NoticeTarget.info, 'Voir la sortie')],
         },
     ];
-    final urgent = offer || category == 'hour';
+    final urgent = offer || category == 'hour' || weather;
     final badge = hidden
         ? 'private'
         : offer
         ? 'offer'
         : category;
     return PushCard._(
-      tap,
+      hidden && weather ? PushTap(tap.id, tap.receipt, NoticeTarget.info) : tap,
       title,
       body,
       AndroidNotificationDetails(

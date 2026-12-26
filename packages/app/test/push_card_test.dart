@@ -28,39 +28,35 @@ void main() {
   };
   final hour = {...data('hour'), 'departure': '$time'};
 
-  test(
-    'all six channels use a HollyBike badge and keep their original ids',
-    () {
-      final icons = <Object>{};
-      for (final key in alertCategories.keys) {
-        final card = PushCard.from(data(key), now: now)!;
-        final android = card.android;
-        expect(android.channelId, 'rides_$key');
-        expect(android.icon, 'ic_stat_hollybike');
-        expect(android.visibility, NotificationVisibility.private);
-        expect(android.onlyAlertOnce, isTrue);
-        expect(android.tag, 'ride_444');
-        expect(android.subText, isNotEmpty);
-        expect(android.actions!.every((a) => a.showsUserInterface), isTrue);
-        icons.add(android.largeIcon!.data);
-        expect(card.title, base['title']);
-        expect(card.tap.payload, isNot(contains('event_id')));
-        expect(card.tap.payload, isNot(contains('col du Chat')));
-      }
-      icons.add(PushCard.from(offer, now: now)!.android.largeIcon!.data);
-      icons.add(
-        PushCard.from(hour, now: now, discreet: true)!.android.largeIcon!.data,
+  test('all channels use a HollyBike badge and keep their original ids', () {
+    final icons = <Object>{};
+    for (final key in alertCategories.keys) {
+      final card = PushCard.from(data(key), now: now)!;
+      final android = card.android;
+      expect(android.channelId, 'rides_$key');
+      expect(android.icon, 'ic_stat_hollybike');
+      expect(android.visibility, NotificationVisibility.private);
+      expect(android.onlyAlertOnce, isTrue);
+      expect(android.tag, 'ride_444');
+      expect(android.subText, isNotEmpty);
+      expect(android.actions!.every((a) => a.showsUserInterface), isTrue);
+      icons.add(android.largeIcon!.data);
+      expect(card.title, base['title']);
+      expect(card.tap.payload, isNot(contains('event_id')));
+      expect(card.tap.payload, isNot(contains('col du Chat')));
+    }
+    icons.add(PushCard.from(offer, now: now)!.android.largeIcon!.data);
+    icons.add(
+      PushCard.from(hour, now: now, discreet: true)!.android.largeIcon!.data,
+    );
+    expect(icons.length, 9);
+    for (final icon in icons) {
+      expect(
+        File('android/app/src/main/res/drawable-nodpi/$icon.png').existsSync(),
+        isTrue,
       );
-      expect(icons.length, 8);
-      for (final icon in icons) {
-        expect(
-          File('android/app/src/main/res/drawable-nodpi/$icon.png')
-              .existsSync(),
-          isTrue,
-        );
-      }
-    },
-  );
+    }
+  });
 
   test(
     'H-1 and waitlist have a native countdown, no late or negative countdown',
@@ -173,6 +169,46 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'Weather notices expire at departure and open only verified targets',
+    () {
+      final payload = {
+        ...data('weather'),
+        'departure': '$time',
+        'body': 'Départ · fortes rafales.',
+      };
+      final card = PushCard.from(payload, now: now)!;
+      expect(card.body, contains('fortes rafales'));
+      expect(card.android.timeoutAfter, 1800000);
+      expect(card.android.actions!.map((a) => a.id), ['weather', 'radar']);
+      expect(card.tap.target, NoticeTarget.weather);
+      for (final action in [null, 'radar']) {
+        final tap = PushTap.local(
+          NotificationResponse(
+            notificationResponseType: action == null
+                ? NotificationResponseType.selectedNotification
+                : NotificationResponseType.selectedNotificationAction,
+            actionId: action,
+            payload: card.tap.payload,
+          ),
+        )!;
+        expect(
+          tap.target,
+          action == null ? NoticeTarget.weather : NoticeTarget.radar,
+        );
+        expect(tap.payload, isNot(contains('event_id')));
+      }
+      expect(
+        PushCard.from(payload, now: DateTime.fromMillisecondsSinceEpoch(time)),
+        isNull,
+      );
+      final discreet = PushCard.from(payload, now: now, discreet: true)!;
+      expect(discreet.android.actions, isEmpty);
+      expect(discreet.tap.payload, isNot(contains('weather')));
+      expect(discreet.body, isNot(contains('rafales')));
+    },
+  );
 
   test('invalid or unrecognized messages never create a card', () {
     for (final bad in [

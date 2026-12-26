@@ -10,6 +10,7 @@ import 'inbox.dart';
 IconData alertIcon(String category) => switch (category) {
   'registration' => Icons.how_to_reg_rounded,
   'changes' => Icons.edit_calendar_rounded,
+  'weather' => Icons.thunderstorm_rounded,
   'day' => Icons.event_available_rounded,
   'hour' => Icons.alarm_rounded,
   'recap' => Icons.photo_library_outlined,
@@ -20,14 +21,14 @@ IconData alertIcon(String category) => switch (category) {
 Color alertAccent(ColorScheme c, String category) => switch (category) {
   'changes' => c.tertiary,
   'recap' => HollyTheme.gallery(c.brightness),
-  'hour' => c.copper,
+  'hour' || 'weather' => c.copper,
   'day' => HollyTheme.scheduled(c.brightness),
   _ => c.secondary,
 };
 
 DateTime? _deadline(InboxEntry item) => switch (item.category) {
   'registration' => item.due,
-  'day' || 'hour' => item.departure,
+  'day' || 'hour' || 'weather' => item.departure,
   _ => null,
 };
 
@@ -131,6 +132,7 @@ class NoticeCard extends StatelessWidget {
         upcoming ? 'Place proposée' : 'Liste d’attente',
       'registration' => 'Inscription',
       'changes' => 'Mise à jour',
+      'weather' => 'Alerte météo',
       'recap' => 'Bilan de la sortie',
       'day' || 'hour' => 'Départ',
       'club' => 'Nouvelle sortie',
@@ -142,6 +144,8 @@ class NoticeCard extends StatelessWidget {
         'Une notification plus récente concerne cette sortie.',
       'registration' when offer && !upcoming =>
         'Le délai de confirmation est passé.',
+      'weather' when deadline != null && !upcoming =>
+        'Prévision archivée. Consultez la météo actualisée de la sortie.',
       'hour' || 'day' when deadline != null && !upcoming =>
         'L’heure de départ est passée.',
       'hour' when upcoming =>
@@ -163,6 +167,10 @@ class NoticeCard extends StatelessWidget {
           !offer &&
           !superseded)
         (NoticeTarget.group, Icons.groups_rounded, 'Voir le groupe'),
+      if (item.category == 'weather' && upcoming) ...[
+        (NoticeTarget.weather, Icons.cloud_outlined, 'Prévisions'),
+        (NoticeTarget.radar, Icons.radar_rounded, 'Radar'),
+      ],
       if (reminder && upcoming) ...[
         (NoticeTarget.map, Icons.map_outlined, 'Carte'),
         (NoticeTarget.group, Icons.groups_rounded, 'Groupe'),
@@ -202,7 +210,11 @@ class NoticeCard extends StatelessWidget {
               : null,
           child: InkWell(
             onTap: actionable || !item.seen
-                ? () => onOpen(NoticeTarget.info)
+                ? () => onOpen(
+                    item.category == 'weather' && upcoming
+                        ? NoticeTarget.weather
+                        : NoticeTarget.info,
+                  )
                 : null,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 5, 6, 14),
@@ -214,7 +226,10 @@ class NoticeCard extends StatelessWidget {
                       if (selected && !compact)
                         NoticeMark(
                           icon: icon,
-                          urgent: offer || item.category == 'hour',
+                          urgent:
+                              offer ||
+                              item.category == 'hour' ||
+                              item.category == 'weather',
                         )
                       else
                         Icon(icon, color: color, size: 20),

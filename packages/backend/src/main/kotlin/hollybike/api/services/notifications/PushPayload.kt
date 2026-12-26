@@ -40,7 +40,7 @@ internal class PushPayload(
             EEventStatus.Pending, EEventStatus.Cancelled, EEventStatus.Now,
         )
         is UpdateEventNotification -> source.start.toEpochMilliseconds() <= now.plusSeconds(86400).toEpochMilli()
-        is RideReminderNotification -> category == "hour"
+        is RideReminderNotification -> category == "hour" || category == "weather"
         else -> false
     }
 

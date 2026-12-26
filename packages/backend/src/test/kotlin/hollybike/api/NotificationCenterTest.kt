@@ -112,6 +112,48 @@ class NotificationCenterTest : IntegrationSpec({
         }
     }
 
+    test("weather scan ignores a cancelled ride, respects late changes and deduplicates by departure") {
+        onPremiseTestApp { client ->
+            client.get(path) { auth(UserStore.user1) }.status shouldBe HttpStatusCode.OK
+            val now = Instant.parse("2026-03-20T08:00:00Z")
+            val db = transaction {
+                exec("""UPDATE events SET status=2, start_date_time='2026-03-20 10:00:00',
+                    end_date_time='2026-03-20 14:00:00' WHERE id_event=1""")
+                exec("""WITH waypoint AS (
+                    INSERT INTO positions (latitude,longitude,place_type) VALUES (45.5731,5.9217,'city') RETURNING id_position
+                ), ride AS (
+                    INSERT INTO journeys (association,creator,name,start,"end")
+                    SELECT e.association,e.owner,'Boucle test',id_position,id_position
+                    FROM waypoint, events e WHERE e.id_event=1 RETURNING id_journey
+                ) INSERT INTO event_journey_steps (event,journey,position) SELECT 1,id_journey,1 FROM ride""")
+                db
+            }
+            val inbox = Inbox(db, true, true)
+            var requests = 0
+            val watch = WeatherWatch(db, fetch = { points ->
+                requests++
+                points.size shouldBe 1
+                if (requests == 1) transaction { exec("UPDATE events SET status=3 WHERE id_event=1") }
+                RideForecast.decode(points, """{"hourly":{
+                    "time":[${now.epochSecond+7200},${now.epochSecond+21600}],"weather_code":[95,0]
+                }}""")
+            }, clock = { now })
+            repeat(2) { watch.scan() }
+            requests shouldBe 1
+            inbox.page(2, null, false, false).items shouldBe emptyList<InboxItem>()
+            transaction { exec("UPDATE events SET status=2 WHERE id_event=1") }
+            repeat(2) { watch.scan() }
+            requests shouldBe 2
+            val page = inbox.page(2, null, false, false)
+            page.weatherAlerts shouldBe true
+            page.items.single().notice.body shouldBe "Départ · orage. Prévisions Open-Meteo."
+            inbox.page(3, null, false, false).unread shouldBe 0
+            transaction { exec("UPDATE events SET start_date_time='2026-03-20 10:30:00' WHERE id_event=1") }
+            watch.scan()
+            inbox.page(2, null, false, false).items.size shouldBe 2
+        }
+    }
+
     test("Europe/Paris quiet hours straddle midnight and adjust for summer time") {
         val prefs = AlertSettings(quiet = true)
         prefs.allows("club", Instant.parse("2026-07-14T20:00:00Z")) shouldBe false

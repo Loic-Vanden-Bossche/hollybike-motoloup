@@ -12,6 +12,9 @@ import '../../offline/entry.dart';
 import '../../offline/library.dart';
 import '../../journey/film/film_screen.dart';
 import '../types/event_status_state.dart';
+import '../../weather/types/weather_trip.dart';
+import '../../weather/widgets/radar_screen.dart';
+import '../../weather/widgets/weather_forecast_card.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,7 +67,7 @@ import '../widgets/images/show_event_images_picker.dart';
 
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
-enum EventLanding { info, map, group, photos, ride, addPhotos }
+enum EventLanding { info, map, group, photos, ride, addPhotos, weather, radar }
 
 enum EventDetailsTab { info, map, group, photos }
 
@@ -145,7 +148,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   // is below the event's existing images and live positions providers.
   void _handleLanding(BuildContext inner, EventDetails details) {
     if (_landingHandled ||
-        (widget.landing != EventLanding.ride &&
+        (widget.landing != EventLanding.weather &&
+            widget.landing != EventLanding.radar &&
+            widget.landing != EventLanding.ride &&
             widget.landing != EventLanding.addPhotos)) {
       return;
     }
@@ -154,7 +159,12 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       if (!mounted || !inner.mounted || ModalRoute.isCurrentOf(inner) != true) {
         return;
       }
-      if (widget.landing == EventLanding.ride) {
+      if (widget.landing == EventLanding.weather) {
+        WeatherForecastCard.open(inner, details);
+      } else if (widget.landing == EventLanding.radar) {
+        final trip = WeatherTrip(details);
+        if (trip.visible) openEventRadar(inner, trip);
+      } else if (widget.landing == EventLanding.ride) {
         if (RideMap.supported && RideStage.current(details) != null) {
           RideMode.open(inner);
         }

@@ -52,6 +52,21 @@ internal fun Application.inboxController(service: NotificationService, runTimer:
             delay(60_000)
         }
     }
+    service.weather?.let { watch ->
+        launch(Dispatchers.IO) {
+            while (isActive) {
+                try {
+                    watch.scan()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Neither the forecast URL nor event details belong in logs.
+                    log.warn("Ride weather scan failed ({})", e.javaClass.simpleName)
+                }
+                delay(15 * 60_000L)
+            }
+        }
+    }
     // Bound Firebase concurrency without holding up urgent alerts behind a slow device.
     repeat(3) {
         launch(Dispatchers.IO) {

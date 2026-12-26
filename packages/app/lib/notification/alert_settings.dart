@@ -246,25 +246,32 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                             _heading(context, 'Mes sorties'),
                             panel([
                               for (final entry in alertCategories.entries)
-                                SwitchListTile(
-                                  secondary: compact
-                                      ? null
-                                      : Icon(
-                                          alertIcon(entry.key),
-                                          color: _muted.contains(entry.key)
-                                              ? c.outline
-                                              : alertAccent(c, entry.key),
-                                        ),
-                                  title: Text(entry.value),
-                                  value: !_muted.contains(entry.key),
-                                  onChanged: (v) => setState(() {
-                                    if (v) {
-                                      _muted.remove(entry.key);
-                                    } else {
-                                      _muted.add(entry.key);
-                                    }
-                                  }),
-                                ),
+                                if (entry.key != 'weather' ||
+                                    widget.initial.weatherAlerts)
+                                  SwitchListTile(
+                                    secondary: compact
+                                        ? null
+                                        : Icon(
+                                            alertIcon(entry.key),
+                                            color: _muted.contains(entry.key)
+                                                ? c.outline
+                                                : alertAccent(c, entry.key),
+                                          ),
+                                    title: Text(entry.value),
+                                    subtitle: entry.key == 'weather'
+                                        ? const Text(
+                                            'Dans les 3 h avant le départ, si un risque est prévu au départ ou à l’arrivée.',
+                                          )
+                                        : null,
+                                    value: !_muted.contains(entry.key),
+                                    onChanged: (v) => setState(() {
+                                      if (v) {
+                                        _muted.remove(entry.key);
+                                      } else {
+                                        _muted.add(entry.key);
+                                      }
+                                    }),
+                                  ),
                             ]),
                             _heading(context, 'Discrétion'),
                             panel([
@@ -321,6 +328,12 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                         panel([
                           for (final (label, icon, key) in [
                             ('Réglages Android', Icons.tune_rounded, null),
+                            if (push && widget.initial.weatherAlerts)
+                              (
+                                'Canal météo',
+                                Icons.thunderstorm_outlined,
+                                'rides_weather',
+                              ),
                             (
                               'Guidage moto',
                               Icons.navigation_outlined,

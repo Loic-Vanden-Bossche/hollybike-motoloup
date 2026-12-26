@@ -93,7 +93,7 @@ internal class Delivery(private val db: Database) {
         val notice = body.describe()
         if (!settings.allows(notice.category, created) || !settings.allows(notice.category, now)) return null
         val lifetime = when (notice.category) {
-            "hour", "day" -> 900L
+            "hour", "day", "weather" -> 900L
             "registration" -> 3600L
             else -> 86400L
         }

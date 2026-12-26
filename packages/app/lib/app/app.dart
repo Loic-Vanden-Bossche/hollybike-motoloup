@@ -339,6 +339,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       tracking: false,
       landing: switch (destination.target) {
         NoticeTarget.info => EventLanding.info,
+        NoticeTarget.weather => EventLanding.weather,
+        NoticeTarget.radar => EventLanding.radar,
         NoticeTarget.map => EventLanding.map,
         NoticeTarget.group => EventLanding.group,
         NoticeTarget.photos => EventLanding.photos,

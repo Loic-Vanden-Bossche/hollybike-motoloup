@@ -23,7 +23,7 @@ internal data class AlertSettings(
     fun validate() {
         require(zone in ZoneId.getAvailableZoneIds() || zone == "UTC")
         require(from in 0..1439 && until in 0..1439 && (!quiet || from != until))
-        require(muted.all { it in setOf("club", "changes", "registration", "day", "hour", "recap") })
+        require(muted.all { it in setOf("club", "changes", "registration", "day", "hour", "recap", "weather") })
     }
 
     fun allows(category: String, instant: Instant): Boolean {
@@ -60,6 +60,7 @@ internal fun NotificationBody.describe(): Notice = when (this) {
     }, id.takeUnless { status == EEventStatus.Pending })
     is RideReminderNotification -> when (kind) {
         "recap" -> Notice(kind, name, "Retrouvez le bilan et partagez vos photos de la balade.", id)
+        "weather" -> Notice(kind, name, requireNotNull(forecast), id, departure = at)
         "day" -> Notice(kind, name, "Départ dans 24 h. Pensez à télécharger la balade.", id, departure = at)
         else -> Notice(kind, name, "Départ dans 1 h. Retrouvez le point de rendez-vous.", id, departure = at)
     }
@@ -76,6 +77,7 @@ internal data class InboxPage(
     val next: Int?,
     val settings: AlertSettings,
     val push: Boolean,
+    val weatherAlerts: Boolean,
 )
 
 @Serializable
@@ -116,7 +118,7 @@ internal fun Connection.insertNotice(member: Int, body: NotificationBody, key: S
 
 internal fun String?.settings() = this?.let { json.decodeFromString<AlertSettings>(it) } ?: AlertSettings()
 
-internal class Inbox(private val db: Database, private val push: Boolean) {
+internal class Inbox(private val db: Database, private val push: Boolean, private val weatherAlerts: Boolean = false) {
     fun page(member: Int, before: Int?, unreadOnly: Boolean, summary: Boolean): InboxPage = transaction(db) {
         val sql = connection.connection as Connection
         val (unread, through, settings) = sql.prepareStatement("""
@@ -142,7 +144,7 @@ internal class Inbox(private val db: Database, private val push: Boolean) {
                 ))
             } }
         }
-        InboxPage(items.take(30), unread, through, if (items.size > 30) items[29].id else null, settings, push)
+        InboxPage(items.take(30), unread, through, if (items.size > 30) items[29].id else null, settings, push, weatherAlerts)
     }
 
     fun change(member: Int, change: InboxChange): InboxResult? = transaction(db) {
