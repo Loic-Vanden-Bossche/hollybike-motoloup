@@ -29,6 +29,7 @@ import 'package:hollybike/user_journey/widgets/user_journey_modal.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
+import 'preview_test_store.dart';
 
 final _session = AuthSession(
   deviceId: 'demo',
@@ -352,6 +353,10 @@ class _History {
 
 void main() {
   loadVisualFonts();
+  late TestPreviewStore store;
+  setUp(() {
+    store = TestPreviewStore()..install();
+  });
   for (final (mode, width, scale) in [
     ('jour', 390.0, 1.0),
     ('nuit', 360.0, 1.0),
@@ -382,6 +387,34 @@ void main() {
       }
     });
   }
+  testWidgets(
+    'La sélection récupère la miniature du profil sans appeler les tracés',
+    (t) async {
+      final profile = _History().._items.removeRange(1, 4);
+      await profile.render(t);
+      expect(profile.outlines, ['1']);
+      store.seed(store.reads.single);
+      await t.pumpWidget(const SizedBox.shrink());
+      t.binding.handleMemoryPressure();
+
+      final picker = _History().._items.removeRange(1, 4);
+      picker._items.first['file'] = 'trace-1?signature=renewed';
+      await picker.render(t, picker: true, width: 320);
+      await t.tap(find.text('Importer'));
+      await t.pumpAndSettle();
+      expect(picker.outlines, isEmpty);
+      expect(store.reads, hasLength(2));
+      expect(store.reads.last, store.reads.first);
+      expect(
+        find.descendant(
+          of: find.byType(JourneyHistoryCard),
+          matching: find.byType(RawImage),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('Recherche différée, tri sur le serveur et retour aux trajets', (
     t,
   ) async {

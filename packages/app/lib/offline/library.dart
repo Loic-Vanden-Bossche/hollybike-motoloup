@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/positions/background/background_location_facade.dart';
 import 'package:hollybike/positions/background/recording_progress.dart';
 import 'package:hollybike/positions/background/ride_service.dart';
@@ -533,6 +534,9 @@ class OfflineLibrary extends ChangeNotifier {
     try {
       if (!ride.saved && active == ride.journal) await _stop();
       await ride.dir.delete(recursive: true);
+      if (ride.saved) {
+        unawaited(PreviewCache.shared.forget(ride.previewIdentity));
+      }
       soloRides.remove(ride);
     } finally {
       starting = false;

@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/offline/pack.dart' show accountFolder;
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
@@ -43,12 +44,24 @@ class _ProfileJourneysState extends State<ProfileJourneys> {
       if (session != null) {
         _outlines = JourneyOutlines(
           RiderService(context.read<DioClient>(), session, widget.user.id),
-        )..update(_bloc.state.userJourneys);
+          scope: '${accountFolder(session)}:${widget.user.id}',
+        );
       }
     }
     if (_bloc.state.status == ProfileJourneysStatus.initial) {
       _bloc.add(RefreshProfileJourneys());
     }
+  }
+
+  bool? _day;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final day = Theme.of(context).brightness == Brightness.light;
+    if (_day == day) return;
+    _day = day;
+    _outlines?.update(_bloc.state.userJourneys, day: day);
   }
 
   @override
@@ -85,7 +98,7 @@ class _ProfileJourneysState extends State<ProfileJourneys> {
         if (state.status == ProfileJourneysStatus.success ||
             (state.status == ProfileJourneysStatus.error &&
                 state.userJourneys.isEmpty)) {
-          _outlines?.update(state.userJourneys);
+          _outlines?.update(state.userJourneys, day: _day!);
         }
       },
       builder: (context, state) => ThemedRefreshIndicator(

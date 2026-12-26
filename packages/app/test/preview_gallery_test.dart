@@ -2,14 +2,143 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'preview_basemap_test.dart' show route, source, tile;
+import 'preview_test_store.dart';
 
 const _size = Size.square(100);
 
 void main() {
+  testWidgets(
+    'Sketch stays visible during the fade. RAM skips it, disk bypasses GPS and tiles after restart',
+    (t) async {
+      final store = TestPreviewStore()..install();
+      var requests = 0;
+      var builds = 0;
+      final tiles = PreviewTiles(
+        fetch: (url, _) async {
+          requests++;
+          return url.path == '/planet' ? source(url.host) : tile();
+        },
+      );
+      await t.runAsync(() => tiles.warm(route, _size, compact: true));
+      final warm = requests;
+      Widget gallery({bool reduced = false}) => MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: Center(
+            child: SizedBox.fromSize(
+              size: _size,
+              child: SavedPreview(
+                identity: 'private-a',
+                placeholder: const Icon(Icons.map_outlined),
+                builder: (key) {
+                  builds++;
+                  return RoutePreview(
+                    lines: route,
+                    compact: true,
+                    tiles: tiles,
+                    cacheKey: key,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      Finder inside(Type type) => find.descendant(
+        of: find.byType(SavedPreview),
+        matching: find.byType(type),
+      );
+      await t.pumpWidget(gallery());
+      for (int i = 0; i < 50 && inside(RawImage).evaluate().isEmpty; i++) {
+        await t.pump();
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 4)),
+        );
+      }
+      expect(inside(RawImage), findsOneWidget);
+      expect(inside(CustomPaint), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 90));
+      expect(
+        t.widget<Opacity>(inside(Opacity)).opacity,
+        inExclusiveRange(0, 1),
+      );
+      await t.pumpAndSettle();
+      expect(inside(CustomPaint), findsNothing);
+      expect(store.writes, 1);
+      expect(store.reads, hasLength(1));
+      final first = builds;
+      expect(first, greaterThan(0));
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(gallery());
+      expect(inside(RawImage), findsOneWidget);
+      expect(inside(Opacity), findsNothing);
+      expect(store.reads, hasLength(1));
+
+      for (final reduced in [false, true]) {
+        await t.pumpWidget(const SizedBox.shrink());
+        t.binding.handleMemoryPressure();
+        PreviewCache.shared = PreviewCache(disk: store);
+        await t.pumpWidget(gallery(reduced: reduced));
+        await t.pump();
+        expect(inside(RawImage), findsOneWidget);
+        expect(inside(Opacity), reduced ? findsNothing : findsOneWidget);
+        await t.pumpAndSettle();
+        expect(find.byIcon(Icons.map_outlined), findsNothing);
+        expect(inside(RoutePreview), findsNothing);
+      }
+      expect(store.reads, hasLength(3));
+      expect(store.writes, 1);
+      expect(requests, warm);
+      expect(builds, first);
+      await t.pumpWidget(const SizedBox.shrink());
+      await PreviewCache.shared.forget('private-a');
+      expect(store.images, isEmpty);
+      expect(
+        PreviewCache.shared.peek(PreviewCache.key('private-a', true)),
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'Hidden lists defer reads and a resumed tab never replays the fade',
+    (t) async {
+      final store = TestPreviewStore()..install();
+      store.seed(PreviewCache.key('cached', true));
+      Widget tab(bool active) => MaterialApp(
+        home: TickerMode(
+          enabled: active,
+          child: Center(
+            child: SizedBox.fromSize(
+              size: _size,
+              child: SavedPreview(
+                identity: 'cached',
+                placeholder: const Icon(Icons.map_outlined),
+                builder: (_) => fail('The stored thumbnail needs no GPS data'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpWidget(tab(false));
+      await t.pump();
+      expect(store.reads, isEmpty);
+      await t.pumpWidget(tab(true));
+      await t.pump();
+      expect(find.byIcon(Icons.map_outlined), findsOneWidget);
+      await t.pump(const Duration(milliseconds: 45));
+      await t.pumpWidget(tab(false));
+      await t.pumpWidget(tab(true));
+      expect(find.byIcon(Icons.map_outlined), findsNothing);
+      expect(store.reads, hasLength(1));
+    },
+  );
+
   testWidgets(
     'List reuses the actual bitmap across rows and discards it on memory pressure',
     (t) async {

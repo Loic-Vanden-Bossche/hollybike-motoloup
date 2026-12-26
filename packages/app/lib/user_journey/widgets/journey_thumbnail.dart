@@ -23,6 +23,27 @@ class JourneyThumbnail extends StatelessWidget {
     child: Icon(Icons.map_outlined, color: colors.secondary, size: 32),
   );
 
+  Widget _map(ColorScheme colors) {
+    final source = outlines;
+    final placeholder = _placeholder(colors);
+    if (source == null) return placeholder;
+    Widget sketch(String? key) => ValueListenableBuilder<JourneyOutline?>(
+      valueListenable: source.watch(id),
+      builder: (_, shape, child) => shape == null
+          ? child!
+          : RoutePreview(lines: shape.lines, compact: true, cacheKey: key),
+      child: placeholder,
+    );
+    final identity = source.identity(id);
+    return identity == null
+        ? sketch(null)
+        : SavedPreview(
+            identity: identity,
+            placeholder: placeholder,
+            builder: sketch,
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -36,16 +57,7 @@ class JourneyThumbnail extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (outlines == null)
-                _placeholder(colors)
-              else
-                ValueListenableBuilder<JourneyOutline?>(
-                  valueListenable: outlines!.watch(id),
-                  builder: (_, shape, placeholder) => shape == null
-                      ? placeholder!
-                      : RoutePreview(lines: shape.lines, compact: true),
-                  child: _placeholder(colors),
-                ),
+              _map(colors),
               Positioned(
                 right: 4,
                 bottom: 4,

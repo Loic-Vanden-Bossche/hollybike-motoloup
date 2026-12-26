@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/offline/recording.dart';
 
 import 'solo_plan.dart';
@@ -41,6 +42,18 @@ class SoloRide {
     this._log,
     this._plan,
   );
+
+  // The personal directory is already scoped by server and owner. A rename,
+  // photo or bike assignment does not change the recorded route.
+  late final String previewIdentity = PreviewCache.identity([
+    'solo',
+    dir.path,
+    owner,
+    id,
+    meters,
+    seconds,
+    ascent,
+  ]);
 
   DateTime get date => DateTime.fromMicrosecondsSinceEpoch(id);
   bool get saved => _log == null;

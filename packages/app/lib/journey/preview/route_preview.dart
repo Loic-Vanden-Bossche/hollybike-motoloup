@@ -11,6 +11,7 @@ import 'package:vector_tile/vector_tile.dart'
     show VectorTile, VectorTileGeomType;
 
 import '../film/film_path.dart' show world;
+import 'preview_cache.dart';
 
 part 'preview_gallery.dart';
 part 'preview_tiles.dart';
@@ -26,6 +27,7 @@ class RoutePreview extends StatelessWidget {
   final PreviewLines plan;
   final bool compact;
   final PreviewTiles? tiles;
+  final String? cacheKey;
 
   const RoutePreview({
     super.key,
@@ -33,6 +35,7 @@ class RoutePreview extends StatelessWidget {
     this.plan = const [],
     this.compact = false,
     this.tiles,
+    this.cacheKey,
   });
 
   @override
@@ -55,6 +58,7 @@ class RoutePreview extends StatelessWidget {
             day: Theme.of(context).brightness == Brightness.light,
             scale: scale,
           ),
+          cacheKey: cacheKey,
           scroll: Scrollable.maybeOf(context)?.position.isScrollingNotifier,
           gallery: context.findAncestorStateOfType<_PreviewGalleryState>(),
           active: TickerMode.valuesOf(context).enabled,

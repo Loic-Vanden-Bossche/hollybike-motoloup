@@ -87,9 +87,16 @@ class SoloHistory extends StatelessWidget {
                             : 'En pause',
                         meters: ride.meters,
                         seconds: ride.seconds,
-                        preview: _Preview(
-                          ride,
-                          key: ValueKey(ride.saved ? -1 : ride.count),
+                        preview: ClipRRect(
+                          borderRadius: BorderRadius.circular(15),
+                          child: ride.saved
+                              ? SavedPreview(
+                                  identity: ride.previewIdentity,
+                                  placeholder: _placeholder(context, ride),
+                                  builder: (key) =>
+                                      _Preview(ride, cacheKey: key),
+                                )
+                              : _Preview(ride, key: ValueKey(ride.count)),
                         ),
                         onTap: () => onOpen(ride),
                         details: [
@@ -214,11 +221,33 @@ class _Overview extends StatelessWidget {
   }
 }
 
+Widget _placeholder(
+  BuildContext context,
+  SoloRide ride, {
+  bool missing = false,
+}) {
+  final c = Theme.of(context).colorScheme;
+  return ColoredBox(
+    color: c.secondaryContainer,
+    child: Icon(
+      !ride.saved
+          ? Icons.gps_fixed_rounded
+          : missing
+          ? Icons.route_rounded
+          : Icons.map_outlined,
+      color: c.secondary,
+      size: 32,
+      semanticLabel: missing ? 'Tracé indisponible' : null,
+    ),
+  );
+}
+
 /// Reserve the thumbnail's space immediately and leave closed journals on
 /// disk during a fling. Only the cells still mounted when scrolling settles
 /// should start reading their GPS data.
 class _Preview extends StatefulWidget {
-  const _Preview(this.ride, {super.key});
+  const _Preview(this.ride, {super.key, this.cacheKey});
+  final String? cacheKey;
   final SoloRide ride;
 
   @override
@@ -271,27 +300,9 @@ class _PreviewState extends State<_Preview> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
     final lines = _lines;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(15),
-      child: lines == null || lines.isEmpty
-          ? ColoredBox(
-              color: c.secondaryContainer,
-              child: Icon(
-                !widget.ride.saved
-                    ? Icons.gps_fixed_rounded
-                    : lines == null
-                    ? Icons.map_outlined
-                    : Icons.route_rounded,
-                color: c.secondary,
-                size: 32,
-                semanticLabel: lines?.isEmpty == true
-                    ? 'Tracé indisponible'
-                    : null,
-              ),
-            )
-          : RoutePreview(lines: lines, compact: true),
-    );
+    return lines == null || lines.isEmpty
+        ? _placeholder(context, widget.ride, missing: lines?.isEmpty == true)
+        : RoutePreview(lines: lines, compact: true, cacheKey: widget.cacheKey);
   }
 }

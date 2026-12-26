@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/user_journey/type/user_journey.dart';
 
 import '../rider/rider_service.dart';
@@ -10,7 +11,34 @@ import '../rider/rider_service.dart';
 /// One private profile. Drop coordinates and pending requests as soon as their
 /// rows leave the current result set, even if a later search includes them again.
 class JourneyOutlines {
-  JourneyOutlines(this._source);
+  JourneyOutlines(this._source, {this.scope});
+
+  final String? scope;
+  final _rides = <int, UserJourney>{};
+  final _identities = <int, String>{};
+  final _onDisk = <int>{};
+  bool? _day;
+
+  String? identity(int id) => _identities[id];
+
+  // Signatures rotate independently of a recording. Never persist URLs,
+  // query parameters, account identifiers or the GPS geometry.
+  String _identity(UserJourney j) => PreviewCache.identity([
+    'club',
+    scope,
+    j.id,
+    j.createdAt.microsecondsSinceEpoch,
+    Uri.tryParse(j.file)?.path ?? j.file.split('?').first,
+    j.totalDistance,
+    j.totalTime,
+    j.totalElevationGain?.toString(),
+    j.maxElevation?.toString(),
+  ]);
+
+  void forget(int id) {
+    final key = identity(id);
+    if (key != null) unawaited(PreviewCache.shared.forget(key));
+  }
 
   final RiderSource _source;
   final _cache = <int, JourneyOutline?>{};
@@ -21,15 +49,38 @@ class JourneyOutlines {
   JourneyOutline? operator [](int id) => _cache[id];
 
   /// Newly loaded pages shouldn't invalidate every visible preview.
-  ValueListenable<JourneyOutline?> watch(int id) =>
-      _rows.putIfAbsent(id, () => ValueNotifier(_cache[id]));
+  ValueListenable<JourneyOutline?> watch(int id) {
+    // A cached PNG could have been evicted or damaged since the batch check.
+    // Watching is only necessary when the widget could not restore its bitmap.
+    final row = _rows.putIfAbsent(id, () => ValueNotifier(_cache[id]));
+    if (_onDisk.remove(id)) unawaited(_load([id]));
+    return row;
+  }
 
-  void update(List<UserJourney> journeys) {
+  void update(List<UserJourney> journeys, {bool day = true}) {
     if (_closed) return;
-    final visible = {
-      for (final j in journeys)
-        if (j.id > 0) j.id,
-    };
+    if (_day != day) {
+      _day = day;
+      _onDisk.clear();
+    }
+    final visible = <int>{};
+    for (final j in journeys) {
+      final id = j.id;
+      if (id <= 0) continue;
+      visible.add(id);
+      if (scope == null || identical(j, _rides[id])) continue;
+      _rides[id] = j;
+      final key = _identity(j);
+      if (key == _identities[id]) continue;
+      _identities[id] = key;
+      _cache.remove(id);
+      _pending.remove(id);
+      _onDisk.remove(id);
+      _rows.remove(id)?.dispose();
+    }
+    _rides.removeWhere((id, _) => !visible.contains(id));
+    _identities.removeWhere((id, _) => !visible.contains(id));
+    _onDisk.removeWhere((id) => !visible.contains(id));
     _cache.removeWhere((id, _) => !visible.contains(id));
     _rows.removeWhere((id, row) {
       if (visible.contains(id)) return false;
@@ -39,22 +90,50 @@ class JourneyOutlines {
     _pending.removeWhere((id, _) => !visible.contains(id));
     final missing = [
       for (final id in visible)
-        if (!_cache.containsKey(id) && !_pending.containsKey(id)) id,
+        if (!_cache.containsKey(id) &&
+            !_pending.containsKey(id) &&
+            !_onDisk.contains(id))
+          id,
     ];
     const limit = 16; // /rider/outlines
     for (var i = 0; i < missing.length; i += limit) {
-      unawaited(_load(missing.sublist(i, math.min(i + limit, missing.length))));
+      unawaited(
+        _load(
+          missing.sublist(i, math.min(i + limit, missing.length)),
+          day: day,
+        ),
+      );
     }
   }
 
-  Future<void> _load(List<int> ids) async {
+  Future<void> _load(List<int> ids, {bool? day}) async {
     final request = Object();
     for (final id in ids) {
       _pending[id] = request;
     }
     try {
-      final rows = await _source.outlines(ids);
-      if (_closed || !ids.any((id) => _pending[id] == request)) return;
+      var needed = ids;
+      if (scope != null && day != null) {
+        final hits = await Future.wait([
+          for (final id in ids)
+            PreviewCache.shared.contains(
+              PreviewCache.key(_identities[id]!, day),
+            ),
+        ]);
+        if (_closed) return;
+        needed = [];
+        for (final (i, id) in ids.indexed) {
+          if (_pending[id] != request) continue;
+          if (hits[i] && !_rows.containsKey(id)) {
+            _onDisk.add(id);
+          } else {
+            needed.add(id);
+          }
+        }
+        if (needed.isEmpty) return;
+      }
+      final rows = await _source.outlines(needed);
+      if (_closed || !needed.any((id) => _pending[id] == request)) return;
       final data = <int, Object?>{};
       var samples = 0;
       for (final row in rows) {
@@ -69,7 +148,7 @@ class JourneyOutlines {
       // A full page can contain thousands of coordinate pairs. Transfer
       // the result once, keeping small updates synchronous and cheap.
       final parsed = samples > 1000 ? await _parsePage(data) : _parse(data);
-      for (final id in ids) {
+      for (final id in needed) {
         if (_pending[id] != request) continue;
         _cache[id] = parsed[id];
         _rows[id]?.value = parsed[id];
@@ -93,6 +172,9 @@ class JourneyOutlines {
     _closed = true;
     _pending.clear();
     _cache.clear();
+    _rides.clear();
+    _identities.clear();
+    _onDisk.clear();
     _source.close();
     for (final row in _rows.values) {
       row.dispose();

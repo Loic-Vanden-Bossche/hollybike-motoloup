@@ -281,6 +281,7 @@ class _UserJourneyListState extends State<UserJourneyList> {
                         onSelected: widget.onJourneySelected,
                         onDeleted: () {
                           if (mounted) {
+                            widget.outlines?.forget(ride.id);
                             widget.onAction(RefreshProfileJourneys());
                           }
                         },

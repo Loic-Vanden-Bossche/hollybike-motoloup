@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/solo/solo_detail.dart';
@@ -14,12 +15,15 @@ import 'package:hollybike/user_journey/widgets/ride_history_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
+import 'preview_test_store.dart';
 
 class _Ride extends Fake implements SoloRide {
   _Ride(this.index, {this.owner = 7, this.missing = false});
   final int index;
   final bool missing;
   int reads = 0;
+  @override
+  String get previewIdentity => 'test-$owner-$index';
   @override
   final int owner;
   @override
@@ -87,6 +91,10 @@ Future<SoloRide> _savedRide(Directory root, int count) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
+  late TestPreviewStore store;
+  setUp(() {
+    store = TestPreviewStore()..install();
+  });
   late OfflineLibrary library;
   late Directory root;
   late PreviewTiles previous;
@@ -202,6 +210,24 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('A stored private preview never opens the GPS journal', (
+    t,
+  ) async {
+    final ride = _Ride(1);
+    library.soloRides.add(ride);
+    store.seed(PreviewCache.key(ride.previewIdentity, true));
+    await render(t);
+    expect(ride.reads, 0);
+    expect(store.reads, hasLength(1));
+    expect(
+      find.descendant(
+        of: find.byType(SavedPreview),
+        matching: find.byType(RawImage),
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'Do not open GPS journals during a drag or preload the entire list',

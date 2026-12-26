@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
+import 'package:hollybike/journey/preview/preview_disk.dart';
 import 'package:hollybike/profile/rider/logbook.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
@@ -12,10 +16,12 @@ class _Source extends Fake implements RiderSource {
   final calls = <List<int>>[];
   final requests = <Completer<List<RiderJson>>>[];
   bool closed = false;
+  final firstCall = Completer<void>();
 
   @override
   Future<List<RiderJson>> outlines(List<int> ids) {
     calls.add(ids);
+    if (!firstCall.isCompleted) firstCall.complete();
     final request = Completer<List<RiderJson>>();
     requests.add(request);
     return request.future;
@@ -42,6 +48,78 @@ RiderJson _row(int id) => {
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Restart skips existing PNGs in the outline batch, including renewed signed URLs', () async {
+    final dir = await Directory.systemTemp.createTemp('hollybike-outline-');
+    final original = PreviewCache.shared;
+    PreviewCache open() =>
+        PreviewCache(disk: PreviewDisk(directory: () async => dir));
+    addTearDown(() async {
+      TestWidgetsFlutterBinding.instance.handleMemoryPressure();
+      PreviewCache.shared = original;
+      await dir.delete(recursive: true);
+    });
+    final ride = _ride(1).copyWith(file: 'https://test.invalid/a.gpx?v=first');
+    final renewed = ride.copyWith(
+      file: 'https://test.invalid/a.gpx?v=second',
+      name: 'New title',
+    );
+    final source = _Source();
+    PreviewCache.shared = open();
+    final first = JourneyOutlines(source, scope: 'account-a');
+    first.update([ride]);
+    await source.firstCall.future;
+    final id = first.identity(1)!;
+    final key = PreviewCache.key(id, true);
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0xff57f4ce), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(100, 100);
+    picture.dispose();
+    await PreviewCache.shared.save(key, image);
+    image.dispose();
+    first.dispose();
+
+    TestWidgetsFlutterBinding.instance.handleMemoryPressure();
+    PreviewCache.shared = open();
+    final fresh = _Source();
+    final second = JourneyOutlines(fresh, scope: 'account-a');
+    addTearDown(second.dispose);
+    second.update([renewed, _ride(2)]);
+    await fresh.firstCall.future;
+    expect(second.identity(1), id);
+    expect(fresh.calls, [
+      [2],
+    ]);
+    expect(PreviewCache.shared.peek(key), isNull);
+    final restored = await PreviewCache.shared.restore(key);
+    expect(restored?.width, 100);
+    restored!.dispose();
+
+    for (final (scope, day) in [('account-b', true), ('account-a', false)]) {
+      final missing = _Source();
+      final other = JourneyOutlines(missing, scope: scope);
+      addTearDown(other.dispose);
+      other.update([renewed], day: day);
+      await missing.firstCall.future;
+      expect(missing.calls, [
+        [1],
+      ]);
+    }
+
+    // Disk lookup failed after the batch check. Ask only for the affected row.
+    await PreviewCache.shared.forget(id);
+    second.watch(1);
+    expect(fresh.calls.last, [1]);
+    final old = fresh.requests.last;
+    second.update([renewed.copyWith(file: 'new.gpx')]);
+    expect(second.identity(1), isNot(id));
+    old.complete([_row(1)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(second[1], isNull);
+  });
+
   test(
     'projected legs keep aspect, breaks, direction and immutable points',
     () {
