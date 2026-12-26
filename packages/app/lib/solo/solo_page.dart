@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'solo_destination.dart';
 import 'solo_detail.dart';
+import 'solo_history.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
 import 'solo_trace.dart';
@@ -246,6 +247,21 @@ class _SoloPageState extends State<SoloPage> {
     if (_valid(id) && nav.canPop()) nav.pop();
   }
 
+  Future<void> _openRide(SoloRide ride) async {
+    if (library.closed ||
+        ride.owner != widget.owner ||
+        !library.soloRides.contains(ride)) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SoloDetail(library: library, ride: ride),
+      ),
+    );
+    // Photo edits in SoloDetail are local to the ride.
+    if (mounted && !library.closed) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
@@ -270,40 +286,19 @@ class _SoloPageState extends State<SoloPage> {
           ],
         ),
         body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-            children: _history
-                ? [
-                    const Text('Carnet privé · Sur ce téléphone'),
-                    const SizedBox(height: 12),
-                    for (final r in history)
-                      Card(
-                        child: ListTile(
-                          leading: Icon(
-                            r.saved ? Icons.route_rounded : Icons.gps_fixed,
-                            color: c.secondary,
-                          ),
-                          title: Text(r.name),
-                          subtitle: Text(
-                            '${DateFormat('d MMM yyyy', 'fr_FR').format(r.date)} · ${r.saved ? kilometers(r.meters) : 'À reprendre'}',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  SoloDetail(library: library, ride: r),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (library.personal == null)
-                      TextButton.icon(
-                        onPressed: () => setState(() => _history = false),
-                        icon: const Icon(Icons.add_road_rounded),
-                        label: const Text('Nouvelle balade'),
-                      ),
-                  ]
-                : [
+          child: _history
+              ? SoloHistory(
+                  key: ValueKey(widget.owner),
+                  rides: history.toList(growable: false),
+                  active: library.active,
+                  onOpen: _openRide,
+                  onCreate: library.personal == null
+                      ? () => setState(() => _history = false)
+                      : null,
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                  children: [
                     if (plan == null)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(22),
@@ -444,7 +439,7 @@ class _SoloPageState extends State<SoloPage> {
                       ),
                     ),
                   ],
-          ),
+                ),
         ),
       );
     },

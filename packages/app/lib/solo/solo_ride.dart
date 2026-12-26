@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:hollybike/offline/recording.dart';
@@ -261,25 +262,65 @@ class SoloRide {
     'meters': meters,
   };
 
-  Future<Map<String, dynamic>> outline() async {
-    final points = await trace();
+  // The atlas and the private history can ask for the same recording. Keep
+  // its points only while a view still uses them, never in a global cache.
+  WeakReference<List<List<Point>>>? _preview;
+  Future<List<List<Point>>>? _reading;
+
+  List<List<Point>>? get cachedPreview => _preview?.target;
+
+  Future<List<List<Point>>> preview() {
+    if (!saved) {
+      return Future.value(_sample(_path.length, breaks, (i) => _path[i]));
+    }
+    final ready = cachedPreview;
+    if (ready != null) return Future.value(ready);
+    return _reading ??= _readPreview(_track.path, breaks)
+        .then((lines) {
+          _preview = WeakReference(lines);
+          return lines;
+        })
+        .whenComplete(() => _reading = null);
+  }
+
+  // Decode the journal off the UI isolate and only transfer the sampled
+  // geometry. A separate static entry point keeps the full ride out of the
+  // isolate's closure. The original journal stays intact for details/export.
+  static Future<List<List<Point>>> _readPreview(
+    String path,
+    List<int> breaks,
+  ) => Isolate.run(() async {
+    final log = await Recording.read(File(path), repair: false);
+    return _sample(log.fixes.length, breaks, (i) {
+      final p = log.fixes[i];
+      return [p[1] / 1e5, p[2] / 1e5];
+    });
+  });
+
+  static List<List<Point>> _sample(
+    int length,
+    List<int> breaks,
+    Point Function(int) point,
+  ) {
     final steps = [
       0,
-      ...(breaks.where((i) => i < points.length).toSet().toList()..sort()),
-      points.length,
+      ...(breaks.where((i) => i > 0 && i < length).toSet().toList()..sort()),
+      length,
     ];
-    final stride = math.max(1, (points.length / 600).ceil());
-    return {
-      'id': -id,
-      'lines': [
-        for (int s = 1; s < steps.length; s++)
-          if (steps[s] - steps[s - 1] >= 2)
-            [
-              for (int i = steps[s - 1]; i < steps[s] - 1; i += stride)
-                points[i],
-              points[steps[s] - 1],
-            ],
-      ],
-    };
+    final stride = math.max(1, (length / 600).ceil());
+    return List.unmodifiable([
+      for (int s = 1; s < steps.length; s++)
+        if (steps[s] - steps[s - 1] >= 2)
+          List<Point>.unmodifiable([
+            for (int i = steps[s - 1]; i < steps[s] - 1; i += stride)
+              List<double>.unmodifiable(point(i)),
+            List<double>.unmodifiable(point(steps[s] - 1)),
+          ]),
+    ]);
   }
+
+  Future<Map<String, dynamic>> outline() async => {
+    'id': -id,
+    'lines': await preview(),
+  };
 }
