@@ -34,6 +34,11 @@ enum SearchDestination {
     Icons.two_wheeler_rounded,
     'balade personnelle solo enregistrement gps prive reprendre',
   ),
+  radar(
+    'Radar météo',
+    Icons.radar_rounded,
+    'précipitations pluie neige averses météo carte radar',
+  ),
   stations(
     'Stations à proximité',
     Icons.local_gas_station_outlined,
@@ -141,6 +146,7 @@ class SearchDirectory extends StatelessWidget {
             ...section('En route', const [
               SearchDestination.solo,
               SearchDestination.stations,
+              SearchDestination.radar,
               SearchDestination.downloads,
             ]),
             ...section('Mon club', const [

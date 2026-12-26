@@ -72,11 +72,11 @@ Data hours(
   int code = 1,
   int rain = 0,
 }) => {
-  'time': [((time + 3599) ~/ 3600) * 3600],
-  'weather_code': [code],
-  'temperature_2m': [temp],
-  'wind_gusts_10m': [gust],
-  'precipitation': [rain],
+  'time': [time ~/ 3600 * 3600, (time ~/ 3600 + 1) * 3600],
+  'weather_code': [code, code],
+  'temperature_2m': [temp, temp],
+  'wind_gusts_10m': [0, gust],
+  'precipitation': [0, rain],
 };
 
 RoadReport fixture() {
@@ -212,9 +212,9 @@ void main() {
     final plan = journey();
     final List stops = plan['stops'];
     stops[0]['hours'] = hours(now, gust: 60, temp: 2);
-    stops[1]['hours'] = hours(now + 3600, code: 95);
-    stops[2]['hours'] = hours(now + 3600, code: 75)..remove('temperature_2m');
-    stops[3]['hours'] = hours(now + 3600, rain: 8);
+    stops[1]['hours'] = hours(now, code: 95);
+    stops[2]['hours'] = hours(now, code: 75)..remove('temperature_2m');
+    stops[3]['hours'] = hours(now, rain: 8);
     final result = analyzeRoad((plan, feed(), now + 3700));
     expect(result.published, isNull);
     expect(result.forecasts, 3);
@@ -309,11 +309,11 @@ void main() {
             for (final gust in [30, 65, 90, 35])
               {
                 'hourly': {
-                  'time': [hour, hour + 3600],
-                  'weather_code': [0, 0],
-                  'wind_gusts_10m': [gust, gust],
-                  'temperature_2m': [10, 11],
-                  'precipitation': [0, 0],
+                  'time': [hour - 3600, hour, hour + 3600],
+                  'weather_code': [0, 0, 0],
+                  'wind_gusts_10m': [gust, gust, gust],
+                  'temperature_2m': [9, 10, 11],
+                  'precipitation': [0, 0, 0],
                 },
               },
           ]),

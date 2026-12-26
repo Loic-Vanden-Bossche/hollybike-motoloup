@@ -17,6 +17,7 @@ import 'package:hollybike/search/widgets/search_directory.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:hollybike/journey/roadbook/roadbook_screen.dart';
 import 'package:hollybike/notification/inbox_bell.dart';
 import 'package:hollybike/offline/entry.dart';
@@ -92,7 +93,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final actions = [
       for (final item in SearchDestination.values)
         if (switch (item) {
-          SearchDestination.stations => RideMap.supported,
+          SearchDestination.stations ||
+          SearchDestination.radar => RideMap.supported,
           SearchDestination.solo || SearchDestination.downloads => offline,
           SearchDestination.history => saved,
           SearchDestination.journal ||
@@ -408,6 +410,8 @@ class _SearchScreenState extends State<SearchScreen> {
       case SearchDestination.solo:
       case SearchDestination.history:
         openPersonal(context, history: item == SearchDestination.history);
+      case SearchDestination.radar:
+        openRadar(context, title: 'Observations récentes');
       case SearchDestination.stations:
         FuelButton.open(context);
       case SearchDestination.downloads:

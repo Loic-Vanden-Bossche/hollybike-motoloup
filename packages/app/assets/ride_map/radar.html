@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ https://tilecache.rainviewer.com blob:; base-uri 'none'; form-action 'none'" />
+    <title>HollyBike · Radar de précipitations</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <link rel="stylesheet" href="radar.css" />
+    <script src="maplibre-gl.js"></script>
+    <script src="cartography.js"></script>
+    <script src="radar_layer.js"></script>
+  </head>
+  <body>
+    <main id="map" aria-label="Radar de précipitations sur la carte"></main>
+    <div id="status" role="status">
+      <span id="land" hidden>Fond de carte indisponible</span>
+      <span id="busy" hidden>Chargement du radar…</span>
+    </div>
+    <script src="radar.js"></script>
+  </body>
+</html>

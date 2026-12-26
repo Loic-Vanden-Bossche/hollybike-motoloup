@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const symbols = {
+  radar: 'M21 12a9 9 0 1 1-9-9 M17 12a5 5 0 1 1-5-5 M12 12l8-8 M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1',
   gust: 'M4 21V3l16 3v6L4 15M10 5v8M15 6v6',
   back: 'M20 12H4 M11 5l-7 7 7 7',
@@ -285,7 +286,7 @@ function choose(option) {
   rows=data.stops.map((stop,i)=>{
     const time=option.start+stop.seconds;
     const values=WeatherPlan.forecast(stop.hours,time);
-    const warning=stop.warnings?.[Math.ceil(time/3600)*3600];
+    const warning=stop.warnings?.[time];
     const [icon,description]=WeatherPlan.condition(values.code,values.daylight);
     const button=node('button','mini',atTime(time));
     const reading=node('div','');
@@ -347,6 +348,7 @@ function openWeather(plan,options) {
   $('scrub').max=data.duration;
   $('scrub').oninput=e=>{pause();move(+e.target.value);};
   $('play').onclick=play;
+  $('radar').onclick=()=>{pause();console.info('weather:radar:'+index);};
   $('passages').onclick=()=>{pause();console.info('weather:passages:'+selected.offset);};
   $('compare').onclick=()=>{
     compare=WeatherPlan.departures(data, Date.now()/1000);

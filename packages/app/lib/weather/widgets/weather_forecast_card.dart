@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/weather_forecast_api.dart';
 import '../types/weather_trip.dart';
 import 'route_weather_screen.dart';
+import 'radar_screen.dart';
 import 'weather_forecast_card_content.dart';
 import 'weather_forecast_empty_card.dart';
 import 'weather_forecast_modal.dart';
@@ -51,6 +52,7 @@ class WeatherForecastCard extends StatelessWidget {
             trip: trip,
             api: api,
           ),
+        RadarAction(trip: trip),
         if (trip.route) RouteForecastAction(details: eventDetails),
         if (trip.check) RoadCheckButton.event(eventDetails),
       ],

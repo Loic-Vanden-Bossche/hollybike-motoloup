@@ -6,10 +6,11 @@ const WeatherPlan = (() => {
 
   function forecast(hours, time) {
     const times = hours.time || [];
-    const upper = times.indexOf(Math.ceil(time / hour) * hour);
+    const upper = times.indexOf((Math.floor(time / hour) + 1) * hour);
     const lower = times.indexOf(Math.floor(time / hour) * hour);
     function between(series) {
       const a = finite(series?.[lower]), b = finite(series?.[upper]);
+      if (time === times[lower]) return a == null ? null : Math.round(a);
       if (a == null || b == null) return null;
       return Math.round(a + (b - a) * (time - times[lower]) / hour);
     }
@@ -17,13 +18,13 @@ const WeatherPlan = (() => {
     const risk = finite(hours.precipitation_probability?.[upper]);
     const gust = finite(hours.wind_gusts_10m?.[upper]);
     return {
-      daylight: hours.is_day?.[time - times[lower] < 1800 ? lower : upper] !== 0,
+      daylight: hours.is_day?.[lower] !== 0,
       temp: between(hours.temperature_2m),
       gust: gust != null && gust >= 0 ? Math.round(gust) : null,
       wind: between(hours.wind_speed_10m),
       risk: risk != null && risk >= 0 && risk <= 100 ? risk : null,
       mm: finite(hours.precipitation?.[upper]),
-      code: finite(hours.weather_code?.[time - times[lower] < 1800 ? lower : upper]),
+      code: finite(hours.weather_code?.[lower]),
     };
   }
 

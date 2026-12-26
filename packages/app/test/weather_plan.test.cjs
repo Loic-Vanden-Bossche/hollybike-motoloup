@@ -15,10 +15,12 @@ const route = {
 
 test('temperature and wind interpolate, rainfall belongs to the hour ending at the reported time',()=>{
   const at=weather.forecast(series,5400);
-  assert.deepEqual(at,{daylight:true,temp:6,wind:5,gust:61,code:63,risk:45,mm:.4});
-  assert.equal(weather.forecast(series,3600).risk,15);
-  assert.equal(weather.forecast(series,3600).gust,18);
+  assert.deepEqual(at,{daylight:false,temp:6,wind:5,gust:61,code:1,risk:45,mm:.4});
+  assert.equal(weather.forecast(series,3600).risk,45);
+  assert.equal(weather.forecast(series,3600).gust,61);
   assert.equal(weather.forecast(series,10800).gust,null);
+  assert.equal(weather.forecast(series,3600).code,1);
+  assert.equal(weather.forecast(series,3599).gust,18);
   assert.equal(weather.forecast(series,0).daylight,false);
   assert.equal(weather.forecast(series,-1).temp,null);
   assert.equal(weather.forecast(series,11*hour).risk,null);

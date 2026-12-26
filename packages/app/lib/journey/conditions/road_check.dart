@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
-import 'package:hollybike/weather/types/weather_risks.dart';
+import 'package:hollybike/weather/types/weather_passage.dart';
 
 typedef Data = Map<String, dynamic>;
 
@@ -289,19 +289,11 @@ class RoadForecast {
 RoadForecast? roadForecast(Data stop, int time) {
   final hours = stop['hours'];
   if (hours is! Map || hours['time'] is! List) return null;
-  final hour = ((time + 3599) ~/ 3600) * 3600;
-  final i = (hours['time'] as List).indexOf(hour);
-  if (i < 0) return null;
-  double? value(String name) {
-    final values = hours[name];
-    final v = values is List ? values.elementAtOrNull(i) : null;
-    return v is num && v.isFinite ? v.toDouble() : null;
-  }
-
-  final temp = value('temperature_2m'), gust = value('wind_gusts_10m');
-  final rain = value('precipitation'), code = value('weather_code')?.toInt();
+  final weather = WeatherPassage(hours, time);
+  final temp = weather.temperature, gust = weather.gust;
+  final rain = weather.rain, code = weather.code;
   if (temp == null && gust == null && rain == null && code == null) return null;
-  final risks = weatherRisks(code: code, temp: temp, gust: gust, rain: rain);
+  final risks = weather.risks;
   if (risks.isEmpty) return RoadForecast(temp, gust, rain, code, null);
   final detail = [
     if (temp != null) '${temp.toStringAsFixed(1).replaceFirst('.', ',')} °C',
@@ -321,7 +313,7 @@ RoadForecast? roadForecast(Data stop, int time) {
       risks.join(' · '),
       stop['name'] ?? '',
       detail,
-      hour,
+      weather.end,
     ),
   );
 }

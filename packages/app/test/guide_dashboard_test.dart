@@ -111,7 +111,7 @@ void main() {
     );
     expect(frame.stop?.label, 'Station du lac');
     expect(session.upcomingStops, hasLength(1));
-    expect(frame.weather?.temperature, 13.7);
+    expect(frame.weather?.temperature, (14.3 + 13.7) / 2);
     expect(frame.eta, feed.now + (1377 + 900) * 1000);
     final lost = GuideScene.read(
       session,

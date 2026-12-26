@@ -175,10 +175,12 @@ void main() {
       expect(find.text('20 %'), findsOneWidget);
       expect(find.text('Vérifier le parcours'), findsOneWidget);
       expect(find.text('Météo sur l’itinéraire'), findsOneWidget);
+      expect(find.text('Radar des précipitations'), findsOneWidget);
       await capture(t, key, 'meteo-sortie');
       await tap(t, find.text('Prévisions heure par heure'));
       expect(calls, hasLength(1));
       expect(inSheet('Départ · 14:30'), findsOneWidget);
+      expect(inSheet('Radar des précipitations'), findsOneWidget);
       expect(inSheet('16:00 · Fortes rafales'), findsOneWidget);
       expect(inSheet('Coucher 17:00'), findsOneWidget);
       await capture(t, key, 'meteo-heures');

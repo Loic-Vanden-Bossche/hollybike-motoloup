@@ -69,11 +69,11 @@ http.Response weatherResponse(http.Request request, {bool partial = false}) {
       for (var i = 0; i < count; i++)
         {
           'hourly': {
-            'time': [hour + 3600, hour + 7200],
-            'temperature_2m': [13.7, 9.0],
-            'weather_code': [2, 95],
-            if (!partial) 'precipitation': [0.2, 6],
-            'wind_gusts_10m': [i == 1 ? 70 : 21, 40],
+            'time': [hour, hour + 3600, hour + 7200],
+            'temperature_2m': [14.3, 13.7, 9.0],
+            'weather_code': [2, 95, 95],
+            if (!partial) 'precipitation': [0, 0.2, 6],
+            'wind_gusts_10m': [0, i == 1 ? 70 : 21, 40],
           },
         },
     ]),
@@ -233,8 +233,9 @@ void main() {
     final hazards = data.ahead(session, now);
     expect(hazards.map((a) => a.title), ['Fortes rafales', 'Travaux', 'Orage']);
     expect(hazards.first.distance, 5000);
-    expect(hazards.last.distance, 30000);
-    expect(hazards.last.passage, now + 2160000);
+    // The storm starts on the hour, exactly 30 min (25 km) into the route.
+    expect(hazards.last.distance, 25000);
+    expect(hazards.last.passage, now + 1800000);
     expect(hazards.last.weather, isTrue);
     expect(
       data.ahead(session, now, includeWeather: false).single.title,
@@ -322,7 +323,10 @@ void main() {
       expect(kept.ahead(session, retry).every((a) => a.weather), isTrue);
       final failedAgain = await outage.load(session, retry, weather: true);
       final again = failedAgain.retaining(kept, session, retry);
-      expect(again.weatherAt(session, retry)?.temperature, 13.7);
+      expect(
+        again.weatherAt(session, retry)?.temperature,
+        closeTo(13.98, 1e-6),
+      );
       expect(again.weatherAt(session, now + 600000), isNull);
       expect(again.ahead(session, now + 600000), isEmpty);
       session.connector = route();
@@ -353,7 +357,7 @@ void main() {
     final fresh = update.retaining(original, session, later);
     expect(fresh.trafficLoadedAt, later);
     expect(fresh.trafficAt(later), isTrue);
-    expect(fresh.weatherAt(session, later)?.temperature, 13.7);
+    expect(fresh.weatherAt(session, later)?.temperature, closeTo(13.99, 1e-6));
     expect(fresh.ahead(session, later).where((h) => !h.weather), isEmpty);
     final disabled = await service.load(session, later, weather: false);
     final off = disabled.retaining(fresh, session, later);

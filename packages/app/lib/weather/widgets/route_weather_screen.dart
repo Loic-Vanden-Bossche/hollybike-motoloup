@@ -13,8 +13,10 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../types/weather_risks.dart';
+import '../types/weather_passage.dart';
 import 'weather_scenery.dart';
+import 'radar_screen.dart';
+import '../types/weather_trip.dart';
 
 class RouteWeatherScreen extends StatefulWidget {
   final EventDetails details;
@@ -25,27 +27,14 @@ class RouteWeatherScreen extends StatefulWidget {
   State<RouteWeatherScreen> createState() => _RouteWeatherScreenState();
 }
 
-Map<String, String> _warnings(Map hours) {
-  final times = hours['time'];
+Map<String, String> _warnings(Map hours, int passage) {
   final result = <String, String>{};
-  if (times is! List) return result;
-  for (final (i, time) in times.indexed) {
-    if (time is! int) continue;
-    final risks = weatherRisks(
-      code: _sample(hours, 'weather_code', i)?.toInt(),
-      temp: _sample(hours, 'temperature_2m', i),
-      gust: _sample(hours, 'wind_gusts_10m', i),
-      rain: _sample(hours, 'precipitation', i),
-    );
-    if (risks.isNotEmpty) result[time.toString()] = risks.join(' · ');
+  for (int offset = -7200; offset <= 7200; offset += 1800) {
+    final time = passage + offset;
+    final warning = WeatherPassage(hours, time).risks;
+    if (warning.isNotEmpty) result[time.toString()] = warning.join(' · ');
   }
   return result;
-}
-
-double? _sample(Map hours, String name, int index) {
-  final values = hours[name];
-  final v = index >= 0 && values is List ? values.elementAtOrNull(index) : null;
-  return v is num && v.isFinite ? v.toDouble() : null;
 }
 
 enum _View { loading, openingMap, map, passages }
@@ -85,7 +74,12 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
       // departure simulations, without a second weather or traffic request.
       for (final stop in result['stops'] as List) {
         final hours = stop['hours'];
-        if (hours is Map) stop['warnings'] = _warnings(hours);
+        if (hours is Map) {
+          stop['warnings'] = _warnings(
+            hours,
+            result['start'] + stop['seconds'],
+          );
+        }
       }
       _data = result;
       if (RideMap.supported) {
@@ -218,6 +212,20 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                   if (!mounted || version != _version) return;
                   if (message.message == 'weather:leave') {
                     Navigator.of(context).maybePop();
+                  } else if (message.message.startsWith('weather:radar:') &&
+                      _view == _View.map &&
+                      ModalRoute.isCurrentOf(context) == true) {
+                    final index = int.tryParse(message.message.split(':').last);
+                    if (index != null &&
+                        index >= 0 &&
+                        index < (_data!['stops'] as List).length) {
+                      openEventRadar(
+                        context,
+                        WeatherTrip(widget.details),
+                        plan: _data,
+                        stopIndex: index,
+                      );
+                    }
                   } else if (message.message.startsWith('weather:passages:') &&
                       _view == _View.map) {
                     final offset = int.tryParse(
@@ -257,6 +265,18 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                         primary: false,
                         leading: const BackButton(),
                         title: const Text('Météo du parcours'),
+                        actions: [
+                          if (_view == _View.passages || _error != null)
+                            IconButton(
+                              icon: const Icon(Icons.radar_rounded),
+                              tooltip: 'Radar des précipitations',
+                              onPressed: () => openEventRadar(
+                                context,
+                                WeatherTrip(widget.details),
+                                plan: _data,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     Expanded(
@@ -417,32 +437,16 @@ class _Passage extends StatelessWidget {
     final time = start + (stop['seconds'] as int);
     final date = DateTime.fromMillisecondsSinceEpoch(time * 1000);
     final hours = stop['hours'] as Map? ?? {};
-    final times = hours['time'];
-    final lower = times is List ? times.indexOf(time ~/ 3600 * 3600) : -1;
-    final upper = times is List
-        ? times.indexOf((time + 3599) ~/ 3600 * 3600)
-        : -1;
-    double? read(String key, int i) => _sample(hours, key, i);
-    final warning =
-        stop['warnings']?[((time + 3599) ~/ 3600 * 3600).toString()];
-
-    // Same UTC samples as weather_plan.js. Rain and gusts apply to the
-    // preceding hour, whereas temperature and wind are instantaneous.
-    int? interpolate(String key) {
-      final a = read(key, lower), b = read(key, upper);
-      if (a == null || b == null) return null;
-      return (a + (b - a) * (time % 3600) / 3600 + .5).floor();
-    }
-
-    final nearest = time % 3600 < 1800 && lower >= 0 ? lower : upper;
-    final code = read('weather_code', nearest)?.toInt();
+    final weather = WeatherPassage(hours, time);
+    final warning = stop['warnings']?[time.toString()];
+    final code = weather.code;
     final condition = code == null ? null : getWeatherCondition(code);
-    final day = read('is_day', nearest) != 0;
-    final temperature = interpolate('temperature_2m');
-    final risk = read('precipitation_probability', upper);
-    final rain = read('precipitation', upper);
-    final wind = interpolate('wind_speed_10m');
-    final gust = read('wind_gusts_10m', upper);
+    final day = weather.day;
+    final temperature = weather.temperature?.round();
+    final risk = weather.probability;
+    final rain = weather.rain;
+    final wind = weather.wind?.round();
+    final gust = weather.gust;
     final water = [
       if (risk != null && risk >= 0 && risk <= 100) '${risk.round()} %',
       if (rain != null && rain >= 0) '${number.format(rain)} mm',

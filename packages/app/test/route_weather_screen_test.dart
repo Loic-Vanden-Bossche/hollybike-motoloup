@@ -41,12 +41,12 @@ class _Forecast extends Fake implements RouteWeather {
           'meters': 28400,
           'pause': 20,
           'hours': {
-            'time': [hour + 3600],
+            'time': [hour + 3600, hour + 7200],
             'temperature_2m': [3],
             'weather_code': [73],
-            'precipitation_probability': [120],
+            'precipitation_probability': [25, 120],
             'wind_speed_10m': [null],
-            'wind_gusts_10m': [61],
+            'wind_gusts_10m': [25, 61],
           },
         },
         {

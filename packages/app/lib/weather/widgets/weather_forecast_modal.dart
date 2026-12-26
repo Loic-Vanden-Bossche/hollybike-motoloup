@@ -14,6 +14,7 @@ import '../services/weather_forecast_api.dart';
 import '../types/weather_forecast_grouped.dart';
 import '../types/weather_trip.dart';
 import 'route_weather_screen.dart';
+import 'radar_screen.dart';
 import 'weather_forecast_empty_card.dart';
 import 'weather_hours.dart';
 import 'weather_reading.dart';
@@ -26,7 +27,9 @@ class RouteForecastAction extends StatelessWidget {
   Widget build(BuildContext context) => RideAction(
     icon: Icons.route_outlined,
     label: 'Météo sur l’itinéraire',
-    detail: const Text('Carte et horaires de passage'),
+    detail: MediaQuery.textScalerOf(context).scale(14) > 20
+        ? null
+        : const Text('Carte et horaires de passage'),
     onTap: () => Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RouteWeatherScreen(details: details),
@@ -187,15 +190,25 @@ class _WeatherForecastModalState extends State<WeatherForecastModal> {
               child: _forecast(context, result, place),
             ),
           ],
-          if (trip.route) ...[
-            const SizedBox(height: 12),
-            Material(
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              color: c.primary,
-              child: RouteForecastAction(details: trip.details),
+          const SizedBox(height: 12),
+          Material(
+            borderRadius: BorderRadius.circular(16),
+            clipBehavior: Clip.antiAlias,
+            color: c.primary,
+            child: Column(
+              children: [
+                RadarAction(trip: trip, place: _place),
+                if (trip.route) ...[
+                  Divider(
+                    height: 1,
+                    indent: 60,
+                    color: c.onPrimary.withValues(alpha: .1),
+                  ),
+                  RouteForecastAction(details: trip.details),
+                ],
+              ],
             ),
-          ],
+          ),
           if (result != null)
             Padding(
               padding: const EdgeInsets.only(top: 14, bottom: 4),
