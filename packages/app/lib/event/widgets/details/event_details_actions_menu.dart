@@ -3,6 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/app/holly_link.dart';
+import 'package:hollybike/app/share_link.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/widgets/details/event_upload_image_modal.dart';
@@ -17,6 +19,7 @@ import '../../bloc/event_details_bloc/event_details_bloc.dart';
 import '../../bloc/event_details_bloc/event_details_event.dart';
 
 enum EventDetailsAction {
+  share,
   edit,
   leave,
   delete,
@@ -29,6 +32,8 @@ enum EventDetailsAction {
 class EventDetailsActionsMenu extends StatelessWidget {
   final int eventId;
   final String eventName;
+  final String? tab;
+  final int? step;
   final EventStatusState status;
   final bool isOwner;
   final bool isJoined;
@@ -40,6 +45,8 @@ class EventDetailsActionsMenu extends StatelessWidget {
     super.key,
     required this.eventId,
     required this.eventName,
+    this.tab,
+    this.step,
     required this.status,
     required this.isOwner,
     required this.isJoined,
@@ -69,6 +76,16 @@ class EventDetailsActionsMenu extends StatelessWidget {
 
   List<PopupMenuItem<EventDetailsAction>> _buildActions(BuildContext context) {
     final actions = <PopupMenuItem<EventDetailsAction>>[];
+
+    if (canShareLink(context)) {
+      actions.add(
+        glassPopupMenuItem(
+          value: EventDetailsAction.share,
+          icon: Icons.share_outlined,
+          label: 'Partager le lien',
+        ),
+      );
+    }
 
     if (isOrganizer) {
       actions.add(
@@ -140,6 +157,8 @@ class EventDetailsActionsMenu extends StatelessWidget {
 
   void _onSelected(BuildContext context, EventDetailsAction value) {
     switch (value) {
+      case EventDetailsAction.share:
+        shareLink(context, HollyLink.eventUrl(eventId, tab: tab, step: step));
       case EventDetailsAction.edit:
         onEdit();
         break;

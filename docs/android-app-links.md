@@ -16,6 +16,20 @@ curl --silent --show-error --include https://hollybike.chbrx.com/.well-known/ass
 
 Les chemins autorisés figurent dans le [manifeste Android](../packages/app/android/app/src/main/AndroidManifest.xml). Les liens vers une sortie, un profil, un sondage, les notifications, le garage ou un parcours restent soumis aux droits du compte. Les liens web de réinitialisation de mot de passe, de confidentialité et de suppression de compte restent dans le navigateur.
 
+## Destinations prises en charge
+
+| Chemin sur `https://hollybike.chbrx.com` | Ouverture sur Android |
+| --- | --- |
+| `/invite` avec les paramètres signés par le serveur | Inscription au club, même sans session. Pour un serveur indépendant, une confirmation affiche son adresse avant la saisie. |
+| `/events`, `/events/42` | Liste des sorties ou fiche de la sortie. Le paramètre `tab` accepte `info`, `map`, `group`, `photos`, `weather` et `radar`. Pour cibler une étape, utiliser par exemple `/events/42?tab=map&step=7`. |
+| `/users/23`, `/polls`, `/polls/12` | Profil, liste des sondages ou détail d’un sondage. |
+| `/notifications`, `/garage`, `/places` | Notifications, garage du compte actif ou carte des lieux du club. |
+| `/journeys/view/15`, `/user-journey/28` | Tracé de la bibliothèque ou trajet enregistré. L’application demande le fichier à l’API avec les droits du compte. |
+| `/fuel`, `/weather` | Stations ou radar. Ajouter `?event=42` pour ouvrir les stations sur le trajet ou les prévisions de la sortie. |
+| `/roadbook?event=42`, `/conditions?event=42`, `/replay?event=42` | Carte de la sortie, vérification du parcours après confirmation ou film souvenir. Sans référence, l’application propose de choisir une sortie. |
+
+Pour les outils, `?journey=15` ouvre le tracé de la bibliothèque, ou les stations sur ce tracé pour `/fuel`. Les identifiants sont donnés à titre d’exemple. Pour partager depuis l’application, utiliser le menu de la sortie ou du bilan d’un trajet de club, ou l’icône de partage du profil ou du sondage. Le lien ne contient ni fichier signé ni position GPS.
+
 ## Vérifier sur Android
 
 Installer la version signée depuis une piste de test Google Play. Sur un téléphone de test Android 12 ou ultérieur connecté à Internet, [relancer la vérification du domaine](https://developer.android.com/training/app-links/verify-applinks). La première commande réinitialise les choix de liens de HollyBike sur cet appareil.

@@ -6,6 +6,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/app/holly_link.dart';
+import 'package:hollybike/app/share_link.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
@@ -29,6 +31,7 @@ import 'package:intl/intl.dart';
 import '../../event/bloc/event_details_bloc/event_details_bloc.dart';
 
 enum JourneyModalAction {
+  share,
   journal,
   resetJourney,
   deleteJourney,
@@ -267,6 +270,11 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
 
   void _handleModalAction(BuildContext context, JourneyModalAction action) {
     switch (action) {
+      case JourneyModalAction.share:
+        shareLink(
+          context,
+          Uri.https(HollyLink.site, '/user-journey/${widget.journey.id}'),
+        );
       case JourneyModalAction.journal:
         final me = context.read<ProfileBloc>().currentProfile;
         if (me is ProfileLoadSuccessEvent && widget.user?.id == me.profile.id) {
@@ -356,6 +364,13 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
           value: JourneyModalAction.journal,
           icon: Icons.auto_stories_outlined,
           label: 'Ouvrir dans mon carnet',
+        ),
+      if (canShareLink(context) &&
+          (widget.isCurrentEvent || widget.journey.eventId != null))
+        glassPopupMenuItem(
+          value: JourneyModalAction.share,
+          icon: Icons.share_outlined,
+          label: 'Partager le lien du trajet',
         ),
       glassPopupMenuItem(
         value: JourneyModalAction.downloadJourney,

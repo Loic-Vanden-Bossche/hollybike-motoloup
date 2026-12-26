@@ -14,6 +14,8 @@ import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/app/holly_link.dart';
+import 'package:hollybike/app/share_link.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/profile_picture.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
@@ -148,6 +150,18 @@ class ProfileBanner extends StatelessWidget {
                               scheme: scheme,
                             )
                           : const SizedBox(width: 36),
+                      const Spacer(),
+                      if (canShareLink(context)) ...[
+                        _NavButton(
+                          icon: Icons.share_outlined,
+                          onTap: () => shareLink(
+                            context,
+                            Uri.https(HollyLink.site, '/users/${profile.id}'),
+                          ),
+                          scheme: scheme,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       if (onSettings != null)
                         _NavButton(
                           icon: Icons.settings_rounded,
@@ -353,7 +367,11 @@ class _NavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: onTap,
-      tooltip: icon == Icons.settings_rounded ? 'Paramètres' : 'Retour',
+      tooltip: switch (icon) {
+        Icons.settings_rounded => 'Paramètres',
+        Icons.share_outlined => 'Partager le profil',
+        _ => 'Retour',
+      },
       style: IconButton.styleFrom(
         minimumSize: const Size.square(48),
         foregroundColor: scheme.onPrimary,

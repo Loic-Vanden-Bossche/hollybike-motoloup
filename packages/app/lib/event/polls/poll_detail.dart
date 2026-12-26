@@ -1,5 +1,7 @@
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/app/holly_link.dart';
+import 'package:hollybike/app/share_link.dart';
 
 import '../types/event_summary.dart';
 import 'poll_ballot.dart';
@@ -111,6 +113,15 @@ class _PollDetailState extends State<PollDetail> {
       appBar: AppBar(
         title: const FittedBox(child: Text('Sondage du club')),
         actions: [
+          if (canShareLink(context))
+            IconButton(
+              tooltip: 'Partager le sondage',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: () => shareLink(
+                context,
+                Uri.https(HollyLink.site, '/polls/${poll.id}'),
+              ),
+            ),
           IconButton(
             onPressed: busy ? null : () => _act(),
             tooltip: 'Actualiser les votes',
