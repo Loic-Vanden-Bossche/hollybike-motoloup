@@ -1,10 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart' show DioException, InterceptorsWrapper;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/profile/rider/rider_service.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/solo_detail.dart';
 import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/solo/solo_plan.dart';
@@ -17,10 +22,37 @@ import 'package:material_ui/material_ui.dart';
 import 'event/visual_helpers.dart';
 import 'preview_test_store.dart';
 
+class _Account extends Fake implements AuthPersistence {
+  AuthSession? active = AuthSession(
+    host: 'https://test.invalid',
+    email: 'rider@test.invalid',
+    deviceId: 'demo',
+    token: '',
+    refreshToken: '',
+  );
+  @override
+  Future<AuthSession?> get currentSession async => active;
+  @override
+  Future<AuthSession?> find(SessionKey key) async => active;
+  @override
+  Future<AuthSession> fresh(AuthSession session) async => session;
+}
+
 class _Ride extends Fake implements SoloRide {
   _Ride(this.index, {this.owner = 7, this.missing = false});
   final int index;
   final bool missing;
+  @override
+  int get id => date.microsecondsSinceEpoch;
+  @override
+  Map<String, dynamic> get record => {
+    'id': -id,
+    'date': date.millisecondsSinceEpoch,
+    'title': name,
+    'meters': meters,
+    'seconds': seconds,
+    'ascent': ascent,
+  };
   int reads = 0;
   @override
   String get previewIdentity => 'test-$owner-$index';
@@ -49,6 +81,11 @@ class _Ride extends Fake implements SoloRide {
   List<File> get photos => index == 0 ? [File('demo')] : [];
   @override
   PreviewLines? get cachedPreview => null;
+  @override
+  Future<Map<String, dynamic>> outline() async => {
+    'id': -id,
+    'lines': await preview(),
+  };
   @override
   Future<PreviewLines> preview() async {
     reads++;
@@ -142,6 +179,46 @@ void main() {
     await t.pumpAndSettle();
     return key;
   }
+
+  test(
+    'Le compte vérifié conserve ses tracés privés quand le club ne répond pas',
+    () async {
+      final auth = _Account();
+      final session = auth.active!.key;
+      final local = OfflineLibrary(
+        session: session,
+        api: (_, [data]) => fail('Unexpected synchronization'),
+        live: () async => false,
+        directory: () async => Directory('${root.path}/session'),
+      );
+      addTearDown(local.dispose);
+      await local.restore();
+      final client = DioClient(authPersistence: auth);
+      final requests = <String>[];
+      client.addInterceptor(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add('${options.uri.path}?${options.uri.query}');
+            handler.reject(DioException(requestOptions: options));
+          },
+        ),
+      );
+      final service = RiderService(client, session, 7, library: local);
+      addTearDown(service.close);
+      expect(service.verifiedLibrary, isNull);
+      expect(await local.bindProfile(7), isTrue);
+      final own = _Ride(1), other = _Ride(2, owner: 8);
+      local.soloRides.addAll([own, other]);
+      expect((await service.localBook()).records.single.id, -own.id);
+      final traces = await service.outlines([-own.id, -other.id, 49]);
+      expect(traces.single['id'], -own.id);
+      expect(other.reads, 0);
+      expect(requests, ['/api/rider/outlines?ids=49']);
+      auth.active = null;
+      await expectLater(service.localBook(), throwsStateError);
+      await expectLater(service.outlines([-own.id]), throwsStateError);
+    },
+  );
 
   test('Overview reads one immutable sample per ride and preserves breaks and the full recording', () async {
     final ride = await _savedRide(root, 16000);
@@ -238,7 +315,9 @@ void main() {
       await render(t);
       final before = rides.where((r) => r.reads > 0).length;
       expect(before, inInclusiveRange(1, 10));
-      final gesture = await t.startGesture(t.getCenter(find.byType(ListView)));
+      final gesture = await t.startGesture(
+        t.getCenter(find.byType(CustomScrollView)),
+      );
       for (int i = 0; i < 10; i++) {
         await gesture.moveBy(const Offset(0, -180));
         await t.pump(const Duration(milliseconds: 60));

@@ -19,6 +19,7 @@ class SoloRide {
   int meters, seconds, ascent;
   Recording? _log;
   SoloPlan? _plan;
+  String? _destination;
   final List<File> photos;
   final List<int> breaks;
   final _path = <Point>[];
@@ -146,6 +147,7 @@ class SoloRide {
       null,
       null,
     );
+    ride._destination = json['destination'];
     if (!saved) {
       ride._plan = SoloPlan.read(
         jsonDecode(await File('${dir.path}/plan.json').readAsString()),
@@ -165,6 +167,7 @@ class SoloRide {
         'owner': owner,
         'name': name,
         'mode': mode.name,
+        'destination': _destination,
         'bike': bike,
         'meters': meters,
         'seconds': seconds,
@@ -235,6 +238,7 @@ class SoloRide {
       );
     }
     final previous = name;
+    if (mode == SoloMode.destination) _destination = _plan?.title;
     if (title != null && title.trim().isNotEmpty) name = title.trim();
     try {
       await _save(true);
@@ -273,6 +277,9 @@ class SoloRide {
     'title': name,
     'bike': bike,
     'meters': meters,
+    'seconds': seconds,
+    'ascent': ascent,
+    'destination': _destination,
   };
 
   // The atlas and the private history can ask for the same recording. Keep

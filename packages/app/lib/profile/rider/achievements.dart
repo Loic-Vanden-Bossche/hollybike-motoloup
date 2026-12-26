@@ -1,6 +1,7 @@
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'badge_emblem.dart';
@@ -14,6 +15,9 @@ class Achievements extends StatefulWidget {
   final RiderAtlas? atlas;
   final DateTime now;
   final VoidCallback journal, garage;
+  final ValueChanged<PlaceKind>? discoveries;
+  final ValueChanged<int>? maintenance;
+  final bool localOnly;
 
   const Achievements({
     super.key,
@@ -22,6 +26,9 @@ class Achievements extends StatefulWidget {
     required this.now,
     required this.journal,
     required this.garage,
+    this.discoveries,
+    this.maintenance,
+    this.localOnly = false,
   });
 
   @override
@@ -51,14 +58,19 @@ class _AchievementsState extends State<Achievements>
   @override
   bool get wantKeepAlive => true;
 
-  RiderProgress _compute() =>
-      RiderProgress.calculate(widget.book, widget.atlas, widget.now);
+  RiderProgress _compute() => RiderProgress.calculate(
+    widget.book,
+    widget.atlas,
+    widget.now,
+    localOnly: widget.localOnly,
+  );
 
   @override
   void didUpdateWidget(Achievements oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.book != oldWidget.book ||
         widget.atlas != oldWidget.atlas ||
+        widget.localOnly != oldWidget.localOnly ||
         !DateUtils.isSameDay(widget.now, oldWidget.now)) {
       _progress = _compute();
     }
@@ -99,12 +111,34 @@ class _AchievementsState extends State<Achievements>
   }
 
   Future<void> _show(RiderMedal medal) async {
+    final progress = _progress;
     final garage = medal.category == MedalCategory.garage;
+    final place = widget.discoveries == null ? null : medal.place;
+    final bike =
+        medal.unit == MedalUnit.maintenance && widget.maintenance != null
+        ? progress.serviceBike
+        : null;
+    final action = switch (place) {
+      PlaceKind.pass => ('Voir les cols', Icons.terrain_rounded),
+      PlaceKind.department => ('Voir les départements', Icons.map_outlined),
+      PlaceKind.country => ('Voir les pays', Icons.public_rounded),
+      null when bike != null => (
+        'Ouvrir le carnet d’entretien',
+        Icons.build_outlined,
+      ),
+      null when garage => ('Ouvrir le garage', Icons.two_wheeler_rounded),
+      null => ('Ouvrir le carnet', Icons.auto_stories_outlined),
+    };
     final open = await showRideSheet<bool>(
       context: context,
-      builder: (_) => _MedalDetails(medal, _progress),
+      builder: (_) => _MedalDetails(medal, progress, action),
     );
-    if (mounted && open == true) {
+    if (!mounted || open != true) return;
+    if (place != null) {
+      widget.discoveries?.call(place);
+    } else if (bike != null && widget.book.bike(bike.id) != null) {
+      widget.maintenance?.call(bike.id);
+    } else {
       (garage ? widget.garage : widget.journal)();
     }
   }
@@ -137,11 +171,11 @@ class _AchievementsState extends State<Achievements>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   RiderLevel(progress: p),
-                  if (p.partial)
+                  if (p.provisional() case final note?)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: Text(
-                        'Certains tracés sont indisponibles. Le niveau et les badges d’exploration restent provisoires.',
+                        note,
                         style: TextStyle(
                           color: c.onPrimaryContainer,
                           fontSize: 13,
@@ -194,7 +228,7 @@ class _AchievementsState extends State<Achievements>
                         _Filter.earned =>
                           'Aucun badge obtenu dans cette sélection.',
                         _Filter.next when medals.any((m) => m.count == null) =>
-                          'En attente des tracés pour cette sélection.',
+                          'Des données manquent pour cette sélection.',
                         _ =>
                           'Tous les badges de cette sélection sont obtenus !',
                       }, textAlign: TextAlign.center),
@@ -494,7 +528,9 @@ class _MedalCard extends StatelessWidget {
     final status = m.earned
         ? 'Obtenu'
         : m.count == null
-        ? (loading ? 'Calcul en cours…' : 'Tracé indisponible')
+        ? (loading && m.place != null
+              ? 'Calcul en cours…'
+              : 'Données indisponibles')
         : score(m.count!, m.target);
     return Semantics(
       button: true,
@@ -612,9 +648,11 @@ class _MedalCard extends StatelessWidget {
 class _MedalDetails extends StatelessWidget {
   final RiderMedal medal;
   final RiderProgress progress;
-  const _MedalDetails(this.medal, this.progress);
+  final (String, IconData) action;
+  const _MedalDetails(this.medal, this.progress, this.action);
 
   String get _explanation => switch (medal.category) {
+    MedalCategory.garage when medal.unit == MedalUnit.maintenance => 'Chaque intervention et chaque rappel enregistré comptent pour une entrée. Le calcul retient le carnet qui en contient le plus, y compris pour les motos archivées.',
     MedalCategory.rides => 'Les balades du club et les balades privées figurent dans votre carnet. Les étapes d’une même sortie comptent pour une seule balade.',
     MedalCategory.atlas => 'Les lieux sont estimés à partir des tracés GPS disponibles. Les étapes d’une même sortie sont regroupées.',
     MedalCategory.crew => 'Ces badges utilisent les compagnons et les balades du club. Une sortie en plusieurs étapes ne compte qu’une fois.',
@@ -629,7 +667,20 @@ class _MedalDetails extends StatelessWidget {
     final m = medal;
     final tone = _tone(theme, m);
     final series = progress.medals.where((e) => e.series == m.series).toList();
-    final garage = m.category == MedalCategory.garage;
+    final next = progress.nextFor(m);
+    final remaining = next?.remaining;
+    final bike = m.unit == MedalUnit.maintenance ? progress.serviceBike : null;
+    final step = switch (next) {
+      null when progress.nextXp != null =>
+        'Encore ${points(progress.nextXp! - progress.xp)} pour atteindre le niveau ${progress.level + 1}.',
+      null => 'Niveau maximal atteint.',
+      _ when remaining == null =>
+        progress.pending && m.place != null
+            ? 'Décompte en cours pendant l’analyse des tracés.'
+            : 'Actualisez le carnet une fois connecté pour connaître la progression restante.',
+      _ =>
+        'Encore ${NumberFormat.decimalPattern('fr_FR').format(remaining)} ${next.unit.label(remaining)}${next == m ? '' : ' pour « ${next.title} »'}.',
+    };
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -648,16 +699,15 @@ class _MedalDetails extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              '${m.earned ? 'Obtenu' : 'À gagner'} · +${points(m.xp)}',
+              '${m.earned
+                  ? 'Obtenu'
+                  : m.count == null
+                  ? 'En attente'
+                  : 'À gagner'} · +${points(m.xp)}',
               style: theme.textTheme.titleSmall?.copyWith(color: tone),
               textAlign: TextAlign.center,
             ),
-            if (m.count == null)
-              Text(
-                progress.pending ? 'Calcul en cours…' : 'Tracés indisponibles',
-                textAlign: TextAlign.center,
-              )
-            else if (!m.earned) ...[
+            if (m.count != null && !m.earned) ...[
               const SizedBox(height: 12),
               LinearProgressIndicator(
                 value: m.fraction,
@@ -669,7 +719,52 @@ class _MedalDetails extends StatelessWidget {
               const SizedBox(height: 6),
               Text(score(m.count!, m.target), textAlign: TextAlign.center),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: tone.withValues(alpha: .09),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  Text(
+                    next == null && progress.nextXp == null
+                        ? 'Objectif atteint'
+                        : 'Prochaine étape',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  Text(step),
+                  if (bike != null)
+                    Text(
+                      [
+                        bike.title,
+                        if (bike.archived) 'Moto archivée',
+                        if (bike.services case final n?)
+                          '$n entrée${n > 1 ? 's' : ''}',
+                      ].join(' · '),
+                      style: theme.textTheme.titleSmall?.copyWith(color: tone),
+                    ),
+                  if (progress.provisional(m) case final note?)
+                    Text(
+                      note,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: c.onPrimaryContainer,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              icon: Icon(action.$2),
+              label: Text(action.$1, textAlign: TextAlign.center),
+              onPressed: () => Navigator.pop(context, true),
+            ),
+            const SizedBox(height: 14),
             Text(
               _explanation,
               style: TextStyle(fontSize: 13, color: c.onPrimaryContainer),
@@ -735,16 +830,6 @@ class _MedalDetails extends StatelessWidget {
                   ),
                 ),
             ],
-            const SizedBox(height: 18),
-            FilledButton.tonalIcon(
-              icon: Icon(
-                garage
-                    ? Icons.two_wheeler_rounded
-                    : Icons.auto_stories_outlined,
-              ),
-              label: Text(garage ? 'Ouvrir le garage' : 'Ouvrir le carnet'),
-              onPressed: () => Navigator.pop(context, true),
-            ),
           ],
         ),
       ),

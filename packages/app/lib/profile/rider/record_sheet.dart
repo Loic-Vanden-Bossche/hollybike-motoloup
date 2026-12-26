@@ -24,6 +24,9 @@ Future<RecordChoice?> showRecordSheet(
     final theme = Theme.of(sheet);
     final c = theme.colorScheme;
     final personal = record.id < 0;
+    final bikes = book.bikes.where(
+      (bike) => !bike.archived || bike.id == record.bike,
+    );
     final date = DateFormat('d MMM yyyy · HH:mm', 'fr_FR').format(record.date);
     final distance = record.meters == null
         ? null
@@ -83,7 +86,7 @@ Future<RecordChoice?> showRecordSheet(
           spacing: 8,
           children: [
             Text('Moto utilisée', style: theme.textTheme.titleMedium),
-            if (book.bikes.isNotEmpty)
+            if (bikes.isNotEmpty)
               TextButton.icon(
                 onPressed: () => choose(RecordAction.garage),
                 label: const Text('Garage'),
@@ -92,7 +95,7 @@ Future<RecordChoice?> showRecordSheet(
               ),
           ],
         ),
-        if (book.bikes.isEmpty)
+        if (bikes.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: FilledButton.icon(
@@ -115,14 +118,14 @@ Future<RecordChoice?> showRecordSheet(
                 ),
               ),
             ),
-          for (final bike in book.bikes)
+          for (final bike in bikes)
             RideSheetOption(
               leading: _BikePhoto(bike),
               title: bike.title,
               subtitle: [
-                '${bike.year}',
-                '${bike.cc} cm³',
+                if (bike.details.isNotEmpty) bike.details,
                 if (bike.active) 'Moto active',
+                if (bike.archived) 'Moto archivée',
               ].join(' · '),
               selected: record.bike == bike.id,
               trailing: record.bike == bike.id

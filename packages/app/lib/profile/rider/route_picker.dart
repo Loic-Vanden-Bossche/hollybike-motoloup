@@ -35,10 +35,14 @@ class AtlasRide {
   late final keywords = foldSearch(
     [
       record.title,
+      ?record.eventName,
+      ?record.step,
+      ?record.destination,
       ?bike,
       record.id < 0 ? 'privée solo' : 'club',
       date,
       DateFormat('MMMM', 'fr_FR').format(record.date),
+      DateFormat('dd/MM/yyyy', 'fr_FR').format(record.date),
       for (final p in places) p.name,
     ].join(' '),
   );

@@ -103,3 +103,13 @@ test('map and Ride apply the same filters and the reserve starts on the line', (
   assert.equal(assistant.beyond(track, 21000), null);
   assert.deepEqual(assistant.beyond(track, 15000).coordinates, [[5,45.135],[5,45.18]]);
 });
+
+test('an incomplete garage bike never gets tank, consumption or grade from comparison defaults', () => {
+  const bike = { name: 'Honda CB500F', needsConsumption: true, needsFuel: true };
+  const filter = { ...prefs, bike, reading: undefined };
+  assert.deepEqual(assistant.profile(filter), { tank: '', average: '', grade: '' });
+  assert.equal(assistant.range(filter, key, 0, null, now), null);
+  bike.tank = 17.1;
+  assert.equal(assistant.profile(filter).tank, 17.1);
+  assert.deepEqual(assistant.profile(prefs), { tank: 19, average: 5, grade: 'SP98' });
+});

@@ -127,7 +127,7 @@
         </div>
         <form id="motor">
           <label>Modèle <input name="model" placeholder="Ma moto" type="text" maxlength="40" /></label>
-          <label>Carburant<select name="grade"></select></label>
+          <label>Carburant<select name="grade" required><option value="" disabled>À préciser</option></select></label>
           <label>Réservoir (L)<input name="tank" type="number" step=".1" min="1" max="200" required /></label>
           <label>Conso (L/100 km)<input name="average" type="number" step=".1" min=".5" max="40" required /></label>
           <div class="range-reading">

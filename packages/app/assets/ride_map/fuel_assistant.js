@@ -16,6 +16,15 @@ const FuelAssistant = (() => {
     return 'track:' + (hash >>> 0);
   }
 
+  // A station comparison uses fallback values, never a measured tank or average.
+  function profile({ bike, liters, consumption, fuel }) {
+    return {
+      tank: bike ? bike.tank ?? '' : liters,
+      average: bike?.needsConsumption ? '' : consumption,
+      grade: bike?.needsFuel ? '' : fuel,
+    };
+  }
+
   function capacity(tank, consumption) {
     return Math.floor(100 * tank / consumption);
   }
@@ -156,6 +165,6 @@ const FuelAssistant = (() => {
       geo.at(track, reach), ...track.filter(p => p[2] > reach).map(p => p.slice(0,2)),
     ] };
   }
-  return { scope, capacity, range, candidates, compatible, shortlist, cost, plan, beyond };
+  return { scope, profile, capacity, range, candidates, compatible, shortlist, cost, plan, beyond };
 })();
 if (typeof module !== 'undefined') module.exports = FuelAssistant;

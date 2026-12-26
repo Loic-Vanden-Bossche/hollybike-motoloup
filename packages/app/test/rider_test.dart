@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,13 +6,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/profile/rider/achievements.dart';
 import 'package:hollybike/profile/rider/garage.dart';
+import 'package:hollybike/profile/rider/journal_filter.dart';
 import 'package:hollybike/profile/rider/logbook.dart';
 import 'package:hollybike/profile/rider/maintenance/maintenance.dart';
+import 'package:hollybike/profile/rider/maintenance/maintenance_page.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/profile/rider/rider_map.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/user_journey/type/journey_order.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
@@ -30,10 +34,11 @@ RiderJson _data({String? cover}) => {
   'owner': 1,
   'companions': 14,
   'bikes': [
-    {'id': 7, 'active': true, 'spec': _spec, 'photo': cover},
+    {'id': 7, 'active': true, 'services': 0, 'spec': _spec, 'photo': cover},
     {
       'id': 8,
       'active': false,
+      'services': 0,
       'spec': {
         ..._spec,
         'brand': 'Triumph',
@@ -95,6 +100,13 @@ class _Fake implements RiderSource {
     if (offline) throw StateError('offline');
     if (edit != null) {
       changes.add(edit);
+      if (edit['action'] == 'archive' || edit['action'] == 'restore') {
+        final bike = (data['bikes'] as List).firstWhere(
+          (b) => b['id'] == edit['bike'],
+        );
+        bike['archived'] = edit['action'] == 'archive';
+        bike['active'] = false;
+      }
       if (edit['action'] == 'assign') {
         final record = (data['records'] as List).firstWhere(
           (e) => e['id'] == edit['journey'],
@@ -103,6 +115,23 @@ class _Fake implements RiderSource {
       }
     }
     return Logbook.fromJson(data);
+  }
+}
+
+class _DelayedClub extends _Fake implements LocalJournal {
+  _DelayedClub(super.data);
+  final ready = Completer<void>();
+
+  @override
+  Future<Logbook> localBook() async => Logbook.local(
+    1,
+    (data['records'] as List).cast<RiderJson>().where((r) => r['id'] < 0),
+  );
+
+  @override
+  Future<Logbook> load([RiderJson? edit]) async {
+    await ready.future;
+    return super.load(edit);
   }
 }
 
@@ -162,6 +191,42 @@ void main() {
     expect(book.years(DateTime(2026, 9, 17)), 1);
     expect(book.active!.range, 475);
   });
+
+  test(
+    'Recherche combinée par destination, moto et date avec tri des mesures',
+    () {
+      final data = _data();
+      final rows = (data['records'] as List).cast<RiderJson>();
+      rows.first.addAll({
+        'destination': 'Chambéry',
+        'seconds': 15,
+        'ascent': 950,
+      });
+      rows[1].addAll({'step': 'Tour des lacs', 'seconds': 40, 'ascent': 74});
+      final book = Logbook.fromJson(data);
+      final filter = JournalFilter(JournalScope.club);
+      addTearDown(filter.input.dispose);
+      List<int> ids() => filter.select(book, atlas).map((r) => r.id).toList();
+      filter.input.text = 'chambery HONDA septembre 2025';
+      expect(ids(), [1]);
+      filter.input.text = 'lacs';
+      expect(ids(), [2]);
+      filter.input.clear();
+      filter.order = JourneyOrder.duration;
+      expect(ids(), [2, 1, 3, 4]);
+      filter.order = JourneyOrder.climb;
+      expect(ids(), [1, 2, 3, 4]);
+      filter.order = JourneyOrder.distance;
+      expect(ids(), [3, 1, 4, 2]);
+      filter.order = JourneyOrder.oldest;
+      filter.bike = 7;
+      expect(ids(), [2, 1]);
+      filter.month = DateTime(2024, 9);
+      expect(ids(), isEmpty);
+      filter.reset();
+      expect(ids(), [1, 2, 3, 4]);
+    },
+  );
 
   test(
     'Le changement de moto invalide la jauge et conserve les filtres locaux',
@@ -766,11 +831,158 @@ void main() {
     await render(tester, _Fake(_data()), journeyId: 2);
     expect(find.text('Traversée des Bauges'), findsOneWidget);
     expect(find.text('Retour par le Semnoz'), findsNothing);
-    expect(find.text('58,4 km'), findsOneWidget);
+    // Both the selected total and the journey card show this distance.
+    expect(find.text('58,4 km'), findsNWidgets(2));
     await tester.tap(find.text('Traversée des Bauges'));
     await tester.pumpAndSettle();
     expect(find.text('Ouvrir la sortie du club'), findsOneWidget);
   });
+
+  testWidgets(
+    'La recherche, le tri, la moto et le mois restent après la carte',
+    (t) async {
+      final data = _data();
+      data['records'][0]['destination'] = 'Chambéry';
+      await render(t, _Fake(data));
+      Future<void> tap(Finder item) async {
+        if (item.hitTestable().evaluate().isEmpty) {
+          await t.ensureVisible(item);
+          await t.pumpAndSettle();
+        }
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      await tap(find.text('Club'));
+      await tap(find.byTooltip('Rechercher un trajet'));
+      await t.enterText(find.byType(TextField), 'chambery');
+      await t.pumpAndSettle();
+      await tap(find.byTooltip('Trier et filtrer'));
+      await tap(find.text('Distance décroissante'));
+      await tap(find.text('Toutes les motos'));
+      await tap(find.text('Honda CB500F').last);
+      await tap(find.text('Tous les mois'));
+      await tap(find.text('Septembre 2025').last);
+      await tap(find.text('Appliquer'));
+      await tap(find.text('Explorer'));
+      expect(t.widget<RiderMap>(find.byType(RiderMap)).atlas.traces.keys, [1]);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      final position = Scrollable.of(t.element(find.byType(AtlasSketch)))
+          .position;
+      position.jumpTo(position.minScrollExtent);
+      await t.pumpAndSettle();
+      final filter = t
+          .widget<JournalControls>(find.byType(JournalControls))
+          .filter;
+      expect(filter.scope, JournalScope.club);
+      expect(find.text('chambery'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Honda CB500F'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Septembre 2025'), findsOneWidget);
+      expect(find.widgetWithText(InputChip, 'Distance'), findsOneWidget);
+      expect(find.text('1 trajet'), findsOneWidget);
+      expect(find.text('14 compagnons'), findsNothing);
+    },
+    variant: nativeSketch,
+  );
+
+  Future<void> openPending(WidgetTester t, _DelayedClub source) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 950);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.dark,
+        home: RiderScreen(
+          source: source,
+          buildAtlas: (rows, total) async => const RiderAtlas(),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump();
+  }
+
+  testWidgets(
+    'Le carnet permet de lire le privé avant le club, même en cas d’échec',
+    (t) async {
+      final data = _data();
+      (data['records'] as List).add({
+        'id': -1,
+        'title': 'Lac en solo',
+        'meters': 18500,
+        'date': DateTime(2026, 1, 1).millisecondsSinceEpoch,
+      });
+      final source = _DelayedClub(data)..offline = true;
+      await openPending(t, source);
+      expect(find.textContaining('Bilan provisoire'), findsOneWidget);
+      expect(find.text('Lac en solo'), findsOneWidget);
+      expect(find.text('0 compagnon'), findsNothing);
+      await t.tap(find.text('Privés'));
+      await t.pump();
+      source.ready.complete();
+      await t.pumpAndSettle();
+      expect(find.text('Données du club indisponibles'), findsOneWidget);
+      expect(find.text('Lac en solo'), findsOneWidget);
+      source.offline = false;
+      await t.tap(find.text('Réessayer'));
+      await t.pumpAndSettle();
+      expect(find.text('Données du club indisponibles'), findsNothing);
+      expect(
+        t.widget<JournalControls>(find.byType(JournalControls)).filter.scope,
+        JournalScope.solo,
+      );
+      expect(find.text('Lac en solo'), findsOneWidget);
+      expect(find.text('14 compagnons'), findsNothing);
+      await t.tap(find.text('Tous'));
+      await t.pumpAndSettle();
+      expect(find.text('14 compagnons'), findsOneWidget);
+      expect(find.text('4 balades'), findsOneWidget);
+      expect(find.text('268 km'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Les trajets du club rejoignent le carnet sans décaler la balade lue',
+    (t) async {
+      final data = _data();
+      for (var i = 1; i <= 30; i++) {
+        (data['records'] as List).add({
+          'id': -i,
+          'title': 'Balade $i',
+          'meters': 1000 * i,
+          'date': DateTime(2024, 1, i).millisecondsSinceEpoch,
+        });
+      }
+      final source = _DelayedClub(data);
+      await openPending(t, source);
+      final item = find.text('Balade 22');
+      await t.scrollUntilVisible(
+        item,
+        225,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.pump(const Duration(milliseconds: 400));
+      final y = t.getTopLeft(item).dy;
+      source.ready.complete();
+      await t.pumpAndSettle();
+      expect(item.hitTestable(), findsOneWidget);
+      expect(t.getTopLeft(item).dy, closeTo(y, 2));
+      await t.scrollUntilVisible(
+        find.text('Tous'),
+        -320,
+        scrollable: find.byWidget(Scrollable.of(t.element(item)).widget),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('33 balades'), findsOneWidget);
+    },
+  );
 
   testWidgets('Le filtre privé isole les balades locales du club', (
     tester,
@@ -799,7 +1011,7 @@ void main() {
     await tester.tap(find.text('Privés'));
     await tester.pumpAndSettle();
     expect(find.text('Lac en solo'), findsOneWidget);
-    expect(find.text('12 km'), findsOneWidget);
+    expect(find.text('12 km'), findsNWidgets(2));
     expect(find.text('14 compagnons'), findsNothing);
     expect(find.text('Retour par le Semnoz'), findsNothing);
     await capture(tester, key, 'carnet-prive');
@@ -846,6 +1058,52 @@ void main() {
     });
   }
 
+  testWidgets(
+    'Les badges ouvrent les cols comptés et le carnet de la bonne moto',
+    (t) async {
+      final data = _data();
+      data['bikes'][0]['services'] = 0;
+      data['bikes'][1]['services'] = 3;
+      await render(t, _Fake(data), initialTab: RiderTab.badges);
+      Future<void> tap(Finder item) async {
+        await t.ensureVisible(item);
+        await t.pumpAndSettle();
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      Future<void> select(String topic, String name) async {
+        await tap(find.byTooltip('Filtrer par thème'));
+        await tap(find.text(topic).last);
+        final item = find.byKey(ValueKey('badge-$name'));
+        await t.scrollUntilVisible(
+          item,
+          225,
+          scrollable: find
+              .descendant(
+                of: find.byType(Achievements),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await t.pumpAndSettle();
+        await tap(item);
+      }
+
+      await select('Exploration', 'Au sommet');
+      expect(find.text('Prochaine étape'), findsOneWidget);
+      await tap(find.text('Voir les cols'));
+      await tap(find.text('Col du Granier'));
+      expect(t.widget<RiderMap>(find.byType(RiderMap)).atlas.traces.keys, [1]);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await select('Garage', 'Carnet d’entretien');
+      await tap(find.text('Ouvrir le carnet d’entretien'));
+      expect(t.widget<MaintenancePage>(find.byType(MaintenancePage)).bike, 8);
+    },
+    variant: nativeSketch,
+  );
+
   testWidgets('Badges · niveaux, filtres, paliers et accès au garage', (
     t,
   ) async {
@@ -865,14 +1123,14 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    expect(find.textContaining('sur 64 débloqués'), findsOneWidget);
+    expect(find.textContaining('sur 65 débloqués'), findsOneWidget);
     expect(find.byType(Achievements), findsOneWidget);
     await tap(find.byKey(const ValueKey('rider-levels')));
     expect(find.text('Les 20 niveaux'), findsOneWidget);
     await capture(t, key, 'niveaux');
     await dismiss();
     await tap(find.byKey(const ValueKey('next-badge')));
-    expect(find.text('Ouvrir le carnet'), findsOneWidget);
+    expect(find.text('Voir les départements'), findsOneWidget);
     await dismiss();
     await tap(find.text('À gagner'));
     expect(find.text('Premiers tours'), findsNothing);
@@ -905,7 +1163,7 @@ void main() {
       scale: 1.8,
     );
     expect(find.text('Niveau 1'), findsOneWidget);
-    expect(find.text('0 sur 64 débloqués'), findsOneWidget);
+    expect(find.text('0 sur 65 débloqués'), findsOneWidget);
     await t.tap(find.byTooltip('Filtrer par statut'));
     await t.pumpAndSettle();
     expect(find.text('À gagner'), findsOneWidget);
@@ -976,7 +1234,7 @@ void main() {
     },
   );
 
-  testWidgets('Modifier une fiche, annuler un retrait et changer de moto', (
+  testWidgets('Modifier une fiche, annuler un archivage et changer de moto', (
     tester,
   ) async {
     final source = _Fake(_data());
@@ -995,7 +1253,7 @@ void main() {
     await tester.pumpAndSettle();
     final menu = find.byTooltip('Gérer Honda CB500F');
     await tap(menu);
-    await tap(find.text('Retirer du garage'));
+    await tap(find.text('Archiver la moto'));
     await tap(find.text('Annuler'));
     expect(source.changes, isEmpty);
     await tap(menu);
@@ -1009,6 +1267,94 @@ void main() {
     expect(source.changes.last, {'action': 'select', 'bike': 8});
     expect(tester.takeException(), isNull);
   });
+
+  test(
+    'Une fiche partielle ne réutilise jamais l’autonomie de la moto précédente',
+    () {
+      final bike = Bike.fromJson({
+        'id': 42,
+        'active': true,
+        'spec': {'brand': 'Honda', 'model': 'CB500F'},
+      });
+      expect(bike.range, isNull);
+      expect(bike.details, isEmpty);
+      expect(bike.archived, isFalse);
+      final old = fuelForBike(Logbook.fromJson(_data()).active, {
+        'avoid': true,
+      })!;
+      old['reading'] = {'limit': 26000};
+      final prefs = fuelForBike(bike, old)!;
+      for (final k in ['fuel', 'liters', 'consumption', 'reading']) {
+        expect(prefs.containsKey(k), isFalse);
+      }
+      expect(jsonDecode(prefs['garage']).first, 42);
+      expect(prefs['bike'], {
+        'name': bike.title,
+        'needsConsumption': true,
+        'needsFuel': true,
+      });
+      expect(fuelForBike(null, prefs), {'avoid': true});
+    },
+  );
+
+  testWidgets('Marque et modèle suffisent à enregistrer une moto', (
+    tester,
+  ) async {
+    final source = _Fake(_data()..['bikes'] = []);
+    await render(tester, source, initialTab: RiderTab.garage, width: 340);
+    await tester.tap(find.text('Ajouter une moto'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tankDl')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('brand')), ' Honda ');
+    await tester.enterText(find.byKey(const ValueKey('model')), 'CB500F');
+    final submit = find.text('Enregistrer');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(source.changes.single, {
+      'action': 'save',
+      'spec': {'brand': 'Honda', 'model': 'CB500F'},
+    });
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'L’archivage conserve les trajets et la restauration ne réactive pas la moto',
+    (tester) async {
+      final data = _data();
+      data['bikes'] = [
+        {
+          'id': 7,
+          'active': true,
+          'spec': {'brand': 'Honda', 'model': 'CB500F'},
+        },
+      ];
+      final source = _Fake(data);
+      await render(tester, source, initialTab: RiderTab.garage, width: 340);
+      Future<void> tap(Finder control) async {
+        await tester.ensureVisible(control);
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('Renseigner l’autonomie'), findsOneWidget);
+      expect(find.textContaining('Autonomie théorique'), findsNothing);
+      await tap(find.byTooltip('Gérer Honda CB500F'));
+      await tap(find.text('Archiver la moto'));
+      await tap(find.text('Archiver'));
+      expect(source.changes.single, {'action': 'archive', 'bike': 7});
+      final archived = Logbook.fromJson(data);
+      expect(archived.available, isEmpty);
+      expect(archived.distance(7), 123819);
+      expect(find.text('Motos archivées'), findsOneWidget);
+      expect(find.text('Entretien'), findsOneWidget);
+      await tap(find.text('Restaurer'));
+      expect(source.changes.last, {'action': 'restore', 'bike': 7});
+      expect(Logbook.fromJson(data).active, isNull);
+      expect(find.text('Utiliser cette moto'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Création, validation locale et décimales françaises', (
     tester,
@@ -1029,7 +1375,11 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(source.changes, isEmpty);
-    expect(find.text('Champ requis'), findsNWidgets(6));
+    expect(find.text('Champ requis'), findsNWidgets(2));
+    final details = find.text('Caractéristiques facultatives');
+    await tester.ensureVisible(details);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
     for (final field in {
       'brand': 'Moto Guzzi',
       'model': 'V7',

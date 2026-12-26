@@ -25,9 +25,10 @@ const planning = (() => {
   function edit(refill = false) {
     const state = range();
     form.model.value = prefs.bike?.name || '';
-    form.tank.value = prefs.bike?.tank ?? prefs.liters;
-    form.average.value = prefs.consumption;
-    form.grade.value = prefs.fuel;
+    const profile = FuelAssistant.profile(prefs);
+    form.tank.value = profile.tank;
+    form.average.value = profile.average;
+    form.grade.value = profile.grade;
     form.reserve.value = prefs.bike?.reserve ?? 25;
     hint();
     form.available.value = refill ? full() : state ? Math.floor(state.remaining / 1000) : '';
@@ -127,7 +128,8 @@ const planning = (() => {
     tint(active ? state.reach : null);
     recommendation = null;
     if (!state) {
-      label.textContent = prefs.bike ? 'Actualiser mon autonomie' : 'Configurer ma moto';
+      const missing = prefs.bike && Object.values(FuelAssistant.profile(prefs)).includes('');
+      label.textContent = missing ? 'Renseigner l’autonomie' : prefs.bike ? 'Actualiser mon autonomie' : 'Configurer ma moto';
       action.textContent = prefs.bike ? 'Ma moto' : 'Autonomie';
       if ($('planning').open) $('planning').close();
       return;

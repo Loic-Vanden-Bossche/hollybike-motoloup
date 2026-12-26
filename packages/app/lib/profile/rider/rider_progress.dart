@@ -17,12 +17,38 @@ enum MedalCategory {
   final IconData icon;
 }
 
+enum MedalUnit {
+  ride('balade'),
+  km('km'),
+  mode('mode de balade', 'modes de balade'),
+  pass('col'),
+  department('département'),
+  country('pays'),
+  rider('compagnon'),
+  trip('sortie à étapes', 'sorties à étapes'),
+  month('mois'),
+  weekday('jour'),
+  year('an'),
+  season('saison'),
+  bike('moto'),
+  photo('photo'),
+  maintenance('entrée');
+
+  const MedalUnit(this.name, [this.plural]);
+  final String name;
+  final String? plural;
+  String label(int n) =>
+      n <= 1 || name.endsWith('s') || this == km ? name : plural ?? '${name}s';
+}
+
 class RiderMedal {
   final MedalCategory category;
   final String series, title, goal;
   final IconData icon;
   final int tier, target;
   final int? count;
+  final MedalUnit unit;
+  final PlaceKind? place;
 
   const RiderMedal(
     this.category,
@@ -33,8 +59,11 @@ class RiderMedal {
     this.goal,
     this.count,
     this.target,
-  );
+    this.unit, {
+    this.place,
+  });
 
+  int? get remaining => count == null ? null : math.max(0, target - count!);
   int get xp => const [25, 50, 100, 150][tier - 1];
   bool get earned => count != null && count! >= target;
   double get fraction => ((count ?? 0) / target).clamp(0, 1);
@@ -67,8 +96,44 @@ class RiderProgress {
   ];
 
   final List<RiderMedal> medals;
-  final bool pending, partial;
-  RiderProgress._(this.medals, this.pending, this.partial);
+  final Bike? serviceBike;
+  final bool pending, partial, localOnly, missingDistance, missingServices;
+  RiderProgress._(
+    this.medals,
+    this.pending,
+    this.partial,
+    this.localOnly,
+    this.missingDistance,
+    this.missingServices,
+    this.serviceBike,
+  );
+
+  RiderMedal? nextFor(RiderMedal medal) {
+    if (!medal.earned) return medal;
+    return medals
+        .where((other) => other.series == medal.series && !other.earned)
+        .firstOrNull;
+  }
+
+  String? provisional([RiderMedal? medal]) {
+    final reasons = [
+      if (localOnly)
+        'Seules les balades privées de ce téléphone sont disponibles.',
+      if (medal == null || medal.place != null) ...[
+        if (pending)
+          'Les tracés GPS sont en cours d’analyse.'
+        else if (partial)
+          'Certains tracés GPS sont indisponibles.',
+      ],
+      if (missingDistance && (medal == null || medal.unit == MedalUnit.km))
+        'Seules les distances renseignées sont comptées.',
+      if (!localOnly &&
+          missingServices &&
+          (medal == null || medal.unit == MedalUnit.maintenance))
+        'Certaines données d’entretien sont indisponibles.',
+    ];
+    return reasons.isEmpty ? null : 'Calcul provisoire. ${reasons.join(' ')}';
+  }
 
   late final int unlocked = medals.where((m) => m.earned).length;
   late final int xp = medals
@@ -93,8 +158,9 @@ class RiderProgress {
   factory RiderProgress.calculate(
     Logbook book,
     RiderAtlas? atlas,
-    DateTime now,
-  ) {
+    DateTime now, {
+    bool localOnly = false,
+  }) {
     final records = book.records;
     final byId = {for (final r in records) r.id: r.outing};
     final outings = byId.values.toSet();
@@ -144,16 +210,34 @@ class RiderProgress {
     int? best(PlaceKind kind) => geo(most(perRide[kind]?.values ?? const []));
 
     final medals = <RiderMedal>[];
+    int? known(MedalCategory category, int? count) =>
+        localOnly &&
+            (category == MedalCategory.crew || category == MedalCategory.garage)
+        ? null
+        : count;
     void series(
       MedalCategory category,
       String label,
       IconData icon,
       int? count,
-      List<(int, String, String)> milestones,
-    ) {
+      List<(int, String, String)> milestones, {
+      required MedalUnit unit,
+      PlaceKind? place,
+    }) {
       for (final (i, (target, title, goal)) in milestones.indexed) {
         medals.add(
-          RiderMedal(category, label, icon, i + 1, title, goal, count, target),
+          RiderMedal(
+            category,
+            label,
+            icon,
+            i + 1,
+            title,
+            goal,
+            known(category, count),
+            target,
+            unit,
+            place: place,
+          ),
         );
       }
     }
@@ -165,10 +249,23 @@ class RiderProgress {
       String title,
       String goal,
       int? count,
-      int target,
-    ) {
+      int target, {
+      required MedalUnit unit,
+      PlaceKind? place,
+    }) {
       medals.add(
-        RiderMedal(category, title, icon, tier, title, goal, count, target),
+        RiderMedal(
+          category,
+          title,
+          icon,
+          tier,
+          title,
+          goal,
+          known(category, count),
+          target,
+          unit,
+          place: place,
+        ),
       );
     }
 
@@ -184,6 +281,7 @@ class RiderProgress {
         (50, 'Fidèle au poste', 'Enregistrer 50 balades'),
         (150, 'Carnet de légende', 'Enregistrer 150 balades'),
       ],
+      unit: MedalUnit.ride,
     );
     series(
       rides,
@@ -196,6 +294,7 @@ class RiderProgress {
         (5000, 'Au long cours', 'Cumuler 5 000 km'),
         (20000, 'Un demi-tour du monde', 'Cumuler 20 000 km'),
       ],
+      unit: MedalUnit.km,
     );
     series(
       rides,
@@ -208,6 +307,7 @@ class RiderProgress {
         (20, 'Électron libre', 'Faire 20 balades privées'),
         (50, 'Libre comme l’air', 'Faire 50 balades privées'),
       ],
+      unit: MedalUnit.ride,
     );
     special(
       rides,
@@ -217,6 +317,7 @@ class RiderProgress {
       'Rouler en privé et avec le club',
       (private.isEmpty ? 0 : 1) + (club.isEmpty ? 0 : 1),
       2,
+      unit: MedalUnit.mode,
     );
 
     const travel = MedalCategory.atlas;
@@ -231,6 +332,8 @@ class RiderProgress {
         (20, 'De crête en crête', 'Découvrir 20 cols'),
         (50, 'Collection de cimes', 'Découvrir 50 cols'),
       ],
+      unit: MedalUnit.pass,
+      place: PlaceKind.pass,
     );
     series(
       travel,
@@ -243,6 +346,8 @@ class RiderProgress {
         (30, 'Tour des régions', 'Visiter 30 départements'),
         (60, 'Atlas vivant', 'Visiter 60 départements'),
       ],
+      unit: MedalUnit.department,
+      place: PlaceKind.department,
     );
     series(
       travel,
@@ -255,6 +360,8 @@ class RiderProgress {
         (5, 'En terres nouvelles', 'Rouler dans 5 pays'),
         (10, 'Globe-trotter', 'Rouler dans 10 pays'),
       ],
+      unit: MedalUnit.country,
+      place: PlaceKind.country,
     );
     special(
       travel,
@@ -264,6 +371,8 @@ class RiderProgress {
       'Retrouver le même col sur 3 balades',
       geo(returns),
       3,
+      unit: MedalUnit.ride,
+      place: PlaceKind.pass,
     );
     special(
       travel,
@@ -273,6 +382,8 @@ class RiderProgress {
       'Traverser 3 départements en une balade',
       best(PlaceKind.department),
       3,
+      unit: MedalUnit.department,
+      place: PlaceKind.department,
     );
     special(
       travel,
@@ -282,6 +393,8 @@ class RiderProgress {
       'Passer 3 cols en une balade',
       best(PlaceKind.pass),
       3,
+      unit: MedalUnit.pass,
+      place: PlaceKind.pass,
     );
     special(
       travel,
@@ -291,6 +404,8 @@ class RiderProgress {
       'Relier 2 pays en une balade',
       best(PlaceKind.country),
       2,
+      unit: MedalUnit.country,
+      place: PlaceKind.country,
     );
 
     const group = MedalCategory.crew;
@@ -305,6 +420,7 @@ class RiderProgress {
         (25, 'La grande famille', 'Rouler avec 25 compagnons'),
         (50, 'Tout le peloton', 'Rouler avec 50 compagnons'),
       ],
+      unit: MedalUnit.rider,
     );
     series(
       group,
@@ -317,6 +433,7 @@ class RiderProgress {
         (25, 'Esprit d’équipe', 'Faire 25 balades du club'),
         (100, 'Pilier du club', 'Faire 100 balades du club'),
       ],
+      unit: MedalUnit.ride,
     );
     series(
       group,
@@ -329,6 +446,7 @@ class RiderProgress {
         (10, 'La caravane', 'Faire 10 sorties à plusieurs étapes'),
         (25, 'Grande équipée', 'Faire 25 sorties à plusieurs étapes'),
       ],
+      unit: MedalUnit.trip,
     );
 
     const calendar = MedalCategory.calendar;
@@ -343,6 +461,7 @@ class RiderProgress {
         (12, 'Douze chapitres', 'Rouler sur 12 mois distincts'),
         (24, 'Calendrier rempli', 'Rouler sur 24 mois distincts'),
       ],
+      unit: MedalUnit.month,
     );
     series(
       calendar,
@@ -355,6 +474,7 @@ class RiderProgress {
         (6, 'Presque la semaine', 'Rouler 6 jours différents de la semaine'),
         (7, 'Du lundi au dimanche', 'Rouler chaque jour de la semaine'),
       ],
+      unit: MedalUnit.weekday,
     );
     series(
       calendar,
@@ -367,6 +487,7 @@ class RiderProgress {
         (5, 'Beau millésime', '5 ans depuis la première balade'),
         (10, 'Une décennie', '10 ans depuis la première balade'),
       ],
+      unit: MedalUnit.year,
     );
     special(
       calendar,
@@ -376,6 +497,7 @@ class RiderProgress {
       'Rouler à chacune des 4 saisons',
       seasons.length,
       4,
+      unit: MedalUnit.season,
     );
 
     const garage = MedalCategory.garage;
@@ -390,6 +512,7 @@ class RiderProgress {
         (30, 'Inséparables', 'Faire 30 balades sur la même moto'),
         (100, 'Complices à vie', 'Faire 100 balades sur la même moto'),
       ],
+      unit: MedalUnit.ride,
     );
     series(
       garage,
@@ -402,6 +525,7 @@ class RiderProgress {
         (5000, 'Monture de confiance', '5 000 km sur une même moto'),
         (15000, 'La grande histoire', '15 000 km sur une même moto'),
       ],
+      unit: MedalUnit.km,
     );
     special(
       garage,
@@ -411,6 +535,7 @@ class RiderProgress {
       'Ajouter une moto au garage',
       book.bikes.length,
       1,
+      unit: MedalUnit.bike,
     );
     special(
       garage,
@@ -420,7 +545,35 @@ class RiderProgress {
       'Ajouter une photo à une moto',
       book.bikes.where((b) => b.photo?.isNotEmpty == true).length,
       1,
+      unit: MedalUnit.photo,
     );
-    return RiderProgress._(List.unmodifiable(medals), pending, partial);
+    // Keep an archived bike's history. On a tie prefer the active bike.
+    var serviceBike = book.active ?? book.available.firstOrNull;
+    for (final bike in book.bikes) {
+      if ((bike.services ?? 0) > (serviceBike?.services ?? 0)) {
+        serviceBike = bike;
+      }
+    }
+    final missingServices = book.bikes.any((b) => b.services == null);
+    final services = serviceBike?.services ?? 0;
+    special(
+      garage,
+      Icons.build_outlined,
+      1,
+      'Carnet d’entretien',
+      'Ajouter une intervention ou un rappel',
+      missingServices && services == 0 ? null : services,
+      1,
+      unit: MedalUnit.maintenance,
+    );
+    return RiderProgress._(
+      List.unmodifiable(medals),
+      pending,
+      partial,
+      localOnly,
+      records.any((r) => r.meters == null),
+      missingServices,
+      serviceBike,
+    );
   }
 }

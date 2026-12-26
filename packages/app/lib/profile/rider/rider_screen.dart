@@ -12,9 +12,17 @@ import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:hollybike/user/types/minimal_user.dart';
+import 'package:hollybike/user_journey/widgets/user_journey_modal.dart';
+
+import '../../offline/pack.dart' show accountFolder;
+import '../../solo/solo_ride.dart';
+import '../widgets/journey_outlines.dart';
+import 'journal_filter.dart';
 import 'achievements.dart';
 import 'garage.dart';
 import 'logbook.dart';
+import 'maintenance/maintenance_page.dart';
 import '../../offline/library.dart';
 import '../../solo/solo_page.dart';
 import 'rider_atlas.dart';
@@ -50,9 +58,7 @@ class RiderEntry extends StatelessWidget {
       context.read<DioClient>(),
       session,
       owner,
-      privateRides: library?.session == session
-          ? library?.soloRides ?? const []
-          : const [],
+      library: library,
     );
     final navigator = Navigator.of(context);
     final origin = ModalRoute.of(context);
@@ -160,19 +166,42 @@ class RiderEntry extends StatelessWidget {
 }
 
 class RiderScreen extends StatefulWidget {
-  final RiderSource source;
+  final RiderSource? source;
+  final int? owner;
+  final MinimalUser? user;
+  final OfflineLibrary? library;
+  final Future<void> Function(SoloRide)? onOpen;
+  final VoidCallback? onCreate;
+
+  const RiderScreen.history({
+    super.key,
+    required int this.owner,
+    this.user,
+    this.library,
+    this.onOpen,
+    this.onCreate,
+  }) : source = null,
+       initialTab = RiderTab.journal,
+       fromEvent = null,
+       journeyId = null,
+       buildAtlas = RiderAtlas.build;
+
   final RiderTab initialTab;
   final int? fromEvent;
   final int? journeyId;
   final Future<RiderAtlas> Function(List<RiderJson>, int) buildAtlas;
   const RiderScreen({
     super.key,
-    required this.source,
+    required RiderSource this.source,
     this.initialTab = RiderTab.journal,
     this.fromEvent,
     this.journeyId,
     this.buildAtlas = RiderAtlas.build,
-  });
+  }) : owner = null,
+       user = null,
+       library = null,
+       onOpen = null,
+       onCreate = null;
   @override
   State<RiderScreen> createState() => _RiderScreenState();
 }
@@ -186,10 +215,22 @@ class _RiderScreenState extends State<RiderScreen>
   );
   bool _atlasDeferred = false;
   bool _opening = false;
-  late JournalScope _scope =
-      widget.fromEvent == null && widget.journeyId == null
-      ? JournalScope.all
-      : JournalScope.selection;
+  bool get _embedded => widget.owner != null;
+  late final _filter = JournalFilter(
+    widget.fromEvent != null || widget.journeyId != null
+        ? JournalScope.selection
+        : !_embedded
+        ? JournalScope.all
+        : widget.user == null
+        ? JournalScope.solo
+        : JournalScope.club,
+  );
+  late final RiderSource? _source;
+  JourneyOutlines? _outlines;
+  bool _localOnly = false;
+  bool _saving = false;
+  AppLifecycleListener? _lifecycle;
+
   Logbook? _book;
   RiderAtlas? _atlas;
   bool _busy = false, _failed = false;
@@ -200,8 +241,44 @@ class _RiderScreenState extends State<RiderScreen>
   void initState() {
     super.initState();
     _tabs.addListener(_onTab);
+    if (_embedded) {
+      final session = context.read<AuthBloc?>()?.state.authSession?.key;
+      final lib = widget.library ?? context.read<OfflineLibrary?>();
+      if (session == null) {
+        _source = null;
+        // A purely local library has no club API or authenticated session.
+        if (lib != null && lib.session == null && !lib.closed) {
+          _book = _privateBook(lib);
+          _localOnly = true;
+        } else {
+          _failed = true;
+        }
+        return;
+      }
+      _source = RiderService(
+        context.read<DioClient>(),
+        session,
+        widget.owner!,
+        library: lib,
+      );
+      _outlines = JourneyOutlines(_source!, lazy: true);
+    } else {
+      _source = widget.source;
+    }
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (_failed && mounted) unawaited(_load());
+      },
+    );
     _load();
   }
+
+  Logbook _privateBook(OfflineLibrary lib) => Logbook.local(
+    widget.owner!,
+    lib.soloRides
+        .where((r) => r.owner == widget.owner && r.saved)
+        .map((r) => r.record),
+  );
 
   void _onTab() {
     if (!mounted) return;
@@ -215,27 +292,41 @@ class _RiderScreenState extends State<RiderScreen>
   @override
   void dispose() {
     _revision++;
-    widget.source.close();
+    _lifecycle?.dispose();
+    _filter.input.dispose();
+    if (_outlines == null) _source?.close();
+    _outlines?.dispose();
     _tabs.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    if (_busy) return;
-    setState(() {
-      _busy = true;
-      _failed = false;
-    });
+    if (!mounted || _busy) return;
+    final source = _source;
+    if (source == null) {
+      if (widget.library case final lib?
+          when !lib.closed && lib.session == null) {
+        setState(() => _book = _privateBook(lib));
+      }
+      return;
+    }
+    setState(() => _busy = true);
     try {
-      final book = await widget.source.load();
+      if (source is LocalJournal && (_book == null || _localOnly)) {
+        final local = await (source as LocalJournal).localBook();
+        if (!mounted) return;
+        setState(() {
+          _book = local;
+          _localOnly = true;
+        });
+        if (local.records.isNotEmpty && _atlas == null) _updateAtlas(local);
+      }
+      final book = await source.load();
       if (!mounted) return;
       setState(() {
         _book = book;
-        if (_scope != JournalScope.selection &&
-            (!book.records.any((r) => r.id < 0) ||
-                !book.records.any((r) => r.id > 0))) {
-          _scope = JournalScope.all;
-        }
+        _localOnly = false;
+        _failed = false;
       });
       _updateAtlas(book);
     } catch (_) {
@@ -247,6 +338,7 @@ class _RiderScreenState extends State<RiderScreen>
 
   // Garage/maintenance shortcuts don't need to download the whole riding history.
   void _updateAtlas(Logbook book) {
+    if (_embedded) return;
     _atlasDeferred = _tabs.index == RiderTab.garage.index;
     if (!_atlasDeferred) {
       unawaited(_trace(book));
@@ -260,7 +352,7 @@ class _RiderScreenState extends State<RiderScreen>
   Future<void> _trace(Logbook book) async {
     final version = ++_revision;
     setState(() {
-      _atlas = null;
+      _atlas = _atlas?.only(book.records.map((r) => r.id));
       _loaded = 0;
     });
     final paths = <RiderJson>[];
@@ -270,7 +362,7 @@ class _RiderScreenState extends State<RiderScreen>
     const limit = 16;
     Future<List<RiderJson>> batch(int start) async {
       try {
-        return await widget.source.outlines(
+        return await _source!.outlines(
           ids.sublist(start, math.min(start + limit, ids.length)),
         );
       } catch (_) {
@@ -350,9 +442,9 @@ class _RiderScreenState extends State<RiderScreen>
 
   Future<bool> _save(RiderJson edit) async {
     if (!mounted || _busy) return false;
-    setState(() => _busy = true);
+    setState(() => _busy = _saving = true);
     try {
-      final book = await widget.source.load(edit);
+      final book = await _source!.load(edit);
       if (!mounted) return false;
       final old = _book!.records;
       setState(() {
@@ -376,13 +468,156 @@ class _RiderScreenState extends State<RiderScreen>
       }
       return false;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = _saving = false);
     }
+  }
+
+  Future<void> _details(Recording record, {bool map = false}) async {
+    final service = _source;
+    if (_opening || record.id <= 0 || service is! RiderService) return;
+    final origin = ModalRoute.of(context);
+    setState(() => _opening = true);
+    try {
+      final journey = await service.details(record.id);
+      if (!mounted ||
+          origin?.isCurrent != true ||
+          context.read<AuthBloc>().state.authSession?.key != service.session) {
+        return;
+      }
+      if (map && journey.file.isNotEmpty) {
+        unawaited(
+          context.router.push<void>(
+            UserJourneyMapRoute(
+              journeyId: journey.id,
+              fileUrl: journey.file,
+              eventId: journey.eventId,
+              stepId: journey.stepId,
+              title: record.label,
+            ),
+          ),
+        );
+      } else {
+        unawaited(
+          UserJourneyModal(
+            journey: journey,
+            user: widget.user,
+            isCurrentEvent: false,
+            onDeleted: () {
+              if (mounted) unawaited(_load());
+            },
+          ).show(context),
+        );
+      }
+    } catch (_) {
+      if (mounted && origin?.isCurrent == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Trajet du club indisponible.'),
+            action: SnackBarAction(
+              label: 'Réessayer',
+              onPressed: () {
+                if (mounted) _details(record, map: map);
+              },
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _garage() async {
+    if (!_embedded) {
+      _tabs.animateTo(RiderTab.garage.index);
+      return;
+    }
+    await RiderEntry.open(context, owner: widget.owner!, tab: RiderTab.garage);
+    if (mounted) await _load();
   }
 
   @override
   Widget build(BuildContext context) {
     final book = _book;
+    final source = _source;
+    final notice =
+        _failed || _localOnly && _busy && _filter.scope != JournalScope.solo
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _failed
+                        ? 'Données du club indisponibles'
+                        : 'Actualisation du club…',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                if (_failed)
+                  TextButton(
+                    onPressed: _busy ? null : _load,
+                    child: const Text('Réessayer'),
+                  ),
+              ],
+            ),
+          )
+        : null;
+    final status = <Widget>[
+      SizedBox(
+        height: 4,
+        child: _busy || _opening ? const LinearProgressIndicator() : null,
+      ),
+      if (notice != null &&
+          (book == null || !_embedded && _tabs.index != RiderTab.journal.index))
+        notice,
+    ];
+    final journal = book == null
+        ? null
+        : RiderJournal(
+            book: book,
+            atlas: _atlas,
+            loaded: _loaded,
+            save: _save,
+            garage: _garage,
+            fromEvent: widget.fromEvent,
+            journeyId: widget.journeyId,
+            openEvent: _openEvent,
+            filter: _filter,
+            notice: notice,
+            changed: () => setState(() {}),
+            refresh: _load,
+            localOnly: _localOnly,
+            embedded: _embedded,
+            nested: widget.user != null,
+            library: source is RiderService
+                ? source.verifiedLibrary
+                : widget.library,
+            onOpen: widget.onOpen,
+            outlines: _outlines,
+            cacheScope: source is RiderService
+                ? accountFolder(source.session)
+                : null,
+            details: source is RiderService ? _details : null,
+          );
+    if (_embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...status,
+          if (journal != null) Expanded(child: journal),
+          if (widget.onCreate != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+              child: FilledButton.icon(
+                onPressed: widget.onCreate,
+                icon: const Icon(Icons.add_road_rounded),
+                label: const Text('Nouvelle balade'),
+              ),
+            ),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -413,27 +648,8 @@ class _RiderScreenState extends State<RiderScreen>
         top: false,
         child: Column(
           children: [
-            SizedBox(
-              height: 4,
-              child: _busy || _opening ? const LinearProgressIndicator() : null,
-            ),
-            if (_failed)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    const Text(
-                      'Impossible de mettre le carnet à jour.',
-                      textAlign: TextAlign.center,
-                    ),
-                    TextButton(
-                      onPressed: _load,
-                      child: const Text('Réessayer'),
-                    ),
-                  ],
-                ),
-              ),
-            if (book != null) ...[
+            ...status,
+            if (book != null && journal != null && source != null) ...[
               GlassTabBar(
                 controller: _tabs,
                 compactIndex: _tabs.index,
@@ -445,32 +661,47 @@ class _RiderScreenState extends State<RiderScreen>
               ),
               Expanded(
                 child: AbsorbPointer(
-                  absorbing: _busy || _opening,
+                  absorbing: _saving || _opening,
                   child: ContentReveal(
                     animateOnMount: true,
                     child: TabBarView(
                       controller: _tabs,
                       children: [
-                        RiderJournal(
-                          book: book,
-                          atlas: _atlas,
-                          loaded: _loaded,
-                          save: _save,
-                          garage: () => _tabs.animateTo(RiderTab.garage.index),
-                          fromEvent: widget.fromEvent,
-                          journeyId: widget.journeyId,
-                          openEvent: _openEvent,
-                          scope: _scope,
-                          setScope: (scope) => setState(() => _scope = scope),
-                          refresh: _load,
-                        ),
-                        Garage(book: book, save: _save, source: widget.source),
+                        journal,
+                        if (_localOnly)
+                          Center(
+                            child: TextButton.icon(
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('Actualiser le garage'),
+                              onPressed: _busy ? null : _load,
+                            ),
+                          )
+                        else
+                          Garage(
+                            book: book,
+                            save: _save,
+                            source: source,
+                            refresh: _load,
+                          ),
                         Achievements(
                           book: book,
                           atlas: _atlas,
+                          localOnly: _localOnly,
+                          discoveries: _atlas == null
+                              ? null
+                              : (kind) =>
+                                    journal.openPlaces(context, _atlas!, kind),
+                          maintenance: (bike) async {
+                            await openMaintenance(context, source, bike);
+                            if (mounted) await _load();
+                          },
                           now: DateTime.now(),
                           journal: () {
-                            setState(() => _scope = JournalScope.all);
+                            setState(
+                              () => _filter
+                                ..reset()
+                                ..scope = JournalScope.all,
+                            );
                             _tabs.animateTo(RiderTab.journal.index);
                           },
                           garage: () => _tabs.animateTo(RiderTab.garage.index),

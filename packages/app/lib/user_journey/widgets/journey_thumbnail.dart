@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 class JourneyThumbnail extends StatelessWidget {
   final JourneyOutlines? outlines;
   final int id;
+  final String? cacheIdentity;
+  final PreviewLines Function()? lines;
   final String title;
   final VoidCallback onTap;
 
@@ -14,6 +16,8 @@ class JourneyThumbnail extends StatelessWidget {
     super.key,
     required this.outlines,
     required this.id,
+    this.cacheIdentity,
+    this.lines,
     required this.title,
     required this.onTap,
   });
@@ -26,15 +30,21 @@ class JourneyThumbnail extends StatelessWidget {
   Widget _map(ColorScheme colors) {
     final source = outlines;
     final placeholder = _placeholder(colors);
-    if (source == null) return placeholder;
-    Widget sketch(String? key) => ValueListenableBuilder<JourneyOutline?>(
-      valueListenable: source.watch(id),
-      builder: (_, shape, child) => shape == null
-          ? child!
-          : RoutePreview(lines: shape.lines, compact: true, cacheKey: key),
-      child: placeholder,
-    );
-    final identity = source.identity(id);
+    Widget sketch(String? key) {
+      if (lines != null) {
+        return RoutePreview(lines: lines!(), compact: true, cacheKey: key);
+      }
+      if (source == null) return placeholder;
+      return ValueListenableBuilder<JourneyOutline?>(
+        valueListenable: source.watch(id),
+        builder: (_, shape, child) => shape == null
+            ? child!
+            : RoutePreview(lines: shape.lines, compact: true, cacheKey: key),
+        child: placeholder,
+      );
+    }
+
+    final identity = cacheIdentity ?? source?.identity(id);
     return identity == null
         ? sketch(null)
         : SavedPreview(

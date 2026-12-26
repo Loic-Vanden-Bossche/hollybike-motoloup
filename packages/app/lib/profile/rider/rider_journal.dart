@@ -1,10 +1,21 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:hollybike/ui/widgets/content_motion.dart';
-import 'package:intl/intl.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
+import 'package:hollybike/journey/preview/route_preview.dart';
+import 'package:hollybike/user_journey/debrief/ride_summary.dart';
+import 'package:hollybike/user_journey/type/journey_order.dart';
+import 'package:hollybike/user_journey/widgets/journey_thumbnail.dart';
+import 'package:hollybike/user_journey/widgets/ride_history_section.dart';
+import 'package:hollybike/user_journey/widgets/ride_history_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../offline/library.dart';
 import '../../solo/solo_page.dart';
+import '../../solo/solo_history.dart';
+import '../../solo/solo_plan.dart';
+import '../../solo/solo_ride.dart';
+import '../widgets/journey_outlines.dart';
+import 'journal_filter.dart';
 import 'discovery_sheet.dart';
 import 'garage.dart';
 import 'logbook.dart';
@@ -12,15 +23,21 @@ import 'record_sheet.dart';
 import 'rider_atlas.dart';
 import 'rider_map.dart';
 
-enum JournalScope { all, club, solo, selection }
-
 class RiderJournal extends StatelessWidget {
   final Logbook book;
   final int? fromEvent;
   final int? journeyId;
   final ValueChanged<int> openEvent;
-  final JournalScope scope;
-  final ValueChanged<JournalScope> setScope;
+  final JournalFilter filter;
+  final Widget? notice;
+  JournalScope get scope => filter.scope;
+  final VoidCallback changed;
+  final bool localOnly, embedded, nested;
+  final OfflineLibrary? library;
+  final Future<void> Function(SoloRide)? onOpen;
+  final Future<void> Function(Recording, {bool map})? details;
+  final JourneyOutlines? outlines;
+  final String? cacheScope;
   final RiderAtlas? atlas;
   final int loaded;
   final SaveRide save;
@@ -33,8 +50,17 @@ class RiderJournal extends StatelessWidget {
     required this.fromEvent,
     required this.journeyId,
     required this.openEvent,
-    required this.scope,
-    required this.setScope,
+    required this.filter,
+    this.notice,
+    required this.changed,
+    required this.localOnly,
+    required this.embedded,
+    required this.nested,
+    required this.library,
+    required this.onOpen,
+    required this.details,
+    required this.outlines,
+    required this.cacheScope,
     required this.atlas,
     required this.loaded,
     required this.save,
@@ -71,12 +97,15 @@ class RiderJournal extends StatelessWidget {
   }
 
   Future<void> _personal(BuildContext context, Recording record) async {
-    final ride = context
-        .read<OfflineLibrary?>()
-        ?.soloRides
+    final ride = library?.soloRides
         .where((r) => r.id == -record.id && r.owner == book.owner)
         .firstOrNull;
-    if (ride != null) await openPersonal(context, ride: ride);
+    if (ride == null || library?.closed == true) return;
+    if (onOpen != null) {
+      await onOpen!(ride);
+    } else {
+      await openPersonal(context, ride: ride);
+    }
     if (context.mounted) await refresh();
   }
 
@@ -124,7 +153,7 @@ class RiderJournal extends StatelessWidget {
     }
   }
 
-  Future<void> _places(
+  Future<void> openPlaces(
     BuildContext context,
     RiderAtlas track,
     PlaceKind kind,
@@ -151,14 +180,20 @@ class RiderJournal extends StatelessWidget {
   ) {
     final c = Theme.of(context).colorScheme;
     final total = records.length;
-    final all = scope == JournalScope.all;
+    final all = scope == JournalScope.all && !filter.filtered;
+    final outings = records.map((r) => r.outing).toSet().length;
+    final seconds = records.fold<int>(
+      0,
+      (value, r) => value + (r.seconds ?? 0),
+    );
     final caption = all
         ? 'Mes routes'
         : switch (scope) {
             JournalScope.solo => 'Mes balades privées',
             JournalScope.selection =>
               journeyId != null ? 'Mon trajet' : 'Cette sortie',
-            _ => 'Avec le club',
+            JournalScope.club => 'Avec le club',
+            JournalScope.all => 'Ma sélection',
           };
     return Material(
       color: c.primaryContainer,
@@ -170,7 +205,7 @@ class RiderJournal extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (total > 0)
+          if (!embedded && total > 0)
             if (track != null && track.traces.isNotEmpty)
               Semantics(
                 button: true,
@@ -215,13 +250,35 @@ class RiderJournal extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,
               children: [
+                if (scope == JournalScope.solo || localOnly)
+                  Row(
+                    spacing: 6,
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        color: c.secondary,
+                        size: 17,
+                      ),
+                      Expanded(
+                        child: Text(
+                          scope == JournalScope.solo
+                              ? 'Carnet privé · Sur ce téléphone'
+                              : 'Bilan provisoire · Balades privées uniquement',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: c.secondary),
+                        ),
+                      ),
+                    ],
+                  ),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    kilometers(
-                      records.fold<int>(0, (m, r) => m + (r.meters ?? 0)),
-                    ),
+                    records.every((r) => r.meters == null)
+                        ? 'Distance indisponible'
+                        : rideDistance(
+                            records.fold<int>(0, (m, r) => m + (r.meters ?? 0)),
+                          ),
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 32,
@@ -237,11 +294,14 @@ class RiderJournal extends StatelessWidget {
                     for (final (icon, label) in [
                       (
                         Icons.route_rounded,
-                        all
-                            ? '${book.outings} balade${book.outings > 1 ? 's' : ''}'
+                        all || scope == JournalScope.solo
+                            ? '$outings balade${outings > 1 ? 's' : ''}'
                             : '$total trajet${total > 1 ? 's' : ''}',
                       ),
-                      if (all)
+                      if (records.isNotEmpty &&
+                          records.every((r) => r.seconds != null))
+                        (Icons.schedule_rounded, rideTime(seconds)),
+                      if (all && !localOnly)
                         (
                           Icons.groups_rounded,
                           '${book.companions} compagnon${book.companions > 1 ? 's' : ''}',
@@ -265,10 +325,6 @@ class RiderJournal extends StatelessWidget {
                       ),
                   ],
                 ),
-                if (total == 0)
-                  const Text(
-                    'Terminez votre premier trajet avec le suivi GPS pour dessiner vos routes.',
-                  ),
                 if (records.any((r) => r.meters == null))
                   const Text('Les distances manquantes sont exclues du total.'),
                 if ((track?.uncharted ?? 0) > 0)
@@ -306,7 +362,9 @@ class RiderJournal extends StatelessWidget {
                 color: c.outlineVariant.withValues(alpha: .28),
               ),
             InkWell(
-              onTap: track == null ? null : () => _places(context, track, kind),
+              onTap: track == null
+                  ? null
+                  : () => openPlaces(context, track, kind),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -358,31 +416,118 @@ class RiderJournal extends StatelessWidget {
     );
   }
 
+  Widget _tile(BuildContext context, Recording r, SoloRide? ride) {
+    final private = r.id < 0;
+    final bike = book.bike(r.bike);
+    final photos = ride?.photos.length ?? 0;
+    final lines = atlas?.traces[r.id];
+    final label = r.label;
+    final subtitle = [
+      if (private)
+        switch (ride?.mode) {
+          SoloMode.loop => 'Boucle privée',
+          SoloMode.destination => 'Destination privée',
+          _ => 'Balade privée',
+        }
+      else if (r.eventName != null && label != r.eventName)
+        r.eventName!
+      else
+        'Club',
+      if (bike != null) bike.title,
+    ].join(' · ');
+    final debrief = embedded && !private && details != null;
+    return RideHistoryTile(
+      key: ValueKey('record-${r.id}'),
+      date: r.date,
+      title: label,
+      subtitle: subtitle,
+      chronological: filter.order.chronological,
+      durationFirst: filter.order == JourneyOrder.duration,
+      meters: r.meters,
+      seconds: r.seconds,
+      preview: ride != null
+          ? SoloRidePreview(ride)
+          : !private && (lines != null || outlines != null)
+          ? JourneyThumbnail(
+              outlines: outlines,
+              id: r.id,
+              title: label,
+              cacheIdentity: cacheScope == null
+                  ? null
+                  : PreviewCache.identity([
+                      'history',
+                      cacheScope,
+                      book.owner,
+                      r.id,
+                      r.date.millisecondsSinceEpoch,
+                      r.meters,
+                      r.seconds,
+                      r.ascent,
+                      r.summit,
+                    ]),
+              lines: lines == null
+                  ? null
+                  : () => [
+                      for (final line in lines)
+                        [
+                          for (final p in line) [p.$1, p.$2],
+                        ],
+                    ],
+              onTap: () => embedded
+                  ? details?.call(r, map: true)
+                  : _map(context, record: r, routes: atlas?.only([r.id])),
+            )
+          : null,
+      details: [
+        if (r.ascent case final gain? when gain >= 0)
+          RideStat.ascent(gain, accent: filter.order == JourneyOrder.climb),
+        if (r.summit case final peak?)
+          RideStat(
+            icon: Icons.terrain_outlined,
+            text: 'Max. ${rideNumber(peak, decimals: 0)} m',
+            tooltip: 'Altitude maximale',
+          ),
+        if (photos > 0)
+          RideStat(
+            icon: Icons.photo_library_outlined,
+            text: photos == 1 ? '1 photo' : '$photos photos',
+            tooltip: 'Photos sur ce téléphone',
+          ),
+      ],
+      onTap: () {
+        if (private && (embedded || localOnly)) {
+          _personal(context, r);
+        } else if (debrief) {
+          details!(r);
+        } else {
+          _record(context, r);
+        }
+      },
+      actionTooltip: debrief ? 'Bilan moto et comparaison' : null,
+      actionLabel: debrief ? 'Bilan' : 'Détails',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final bike = book.active;
     final focused = scope == JournalScope.selection;
-    final mixed =
-        book.records.any((r) => r.id < 0) && book.records.any((r) => r.id > 0);
-    final records = switch (scope) {
-      JournalScope.selection =>
-        book.records
-            .where(
-              (r) =>
-                  r.id > 0 &&
-                  (journeyId != null
-                      ? r.id == journeyId
-                      : r.event == fromEvent),
-            )
-            .toList(),
-      JournalScope.club => book.records.where((r) => r.id > 0).toList(),
-      JournalScope.solo => book.records.where((r) => r.id < 0).toList(),
-      _ => book.records,
-    };
-    final track = scope == JournalScope.all
+    final records = filter.select(
+      book,
+      atlas,
+      event: fromEvent,
+      journey: journeyId,
+    );
+    final track = scope == JournalScope.all && !filter.filtered
         ? atlas
         : atlas?.only(records.map((r) => r.id));
+    final rides = {
+      if (library != null && !library!.closed)
+        for (final ride in library!.soloRides)
+          if (ride.owner == book.owner) -ride.id: ride,
+    };
+    final current = rides.values.where((r) => !r.saved).firstOrNull;
     Widget title(String text) => Padding(
       padding: const EdgeInsets.only(top: 22, bottom: 12),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
@@ -390,151 +535,297 @@ class RiderJournal extends StatelessWidget {
     return RefreshIndicator(
       color: c.secondary,
       onRefresh: refresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            sliver: SliverList.list(
+      child: PreviewGallery(
+        child: _JournalView(
+          records: records,
+          nested: nested,
+          partial: localOnly,
+          scope: scope,
+          revision: (
+            filter.order,
+            filter.input.text,
+            filter.bike,
+            filter.month,
+          ),
+          header: [
+            ?notice,
+            if (focused)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.auto_stories_outlined),
+                  onPressed: () {
+                    filter.scope = JournalScope.all;
+                    changed();
+                  },
+                  label: const Text('Voir tout le carnet'),
+                ),
+              )
+            else
+              JournalControls(filter: filter, book: book, changed: changed),
+            if (current != null && scope == JournalScope.solo && onOpen != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: CurrentSoloRide(
+                  current,
+                  running: current.journal == library?.active,
+                  onOpen: () async {
+                    await onOpen!(current);
+                    if (context.mounted) await refresh();
+                  },
+                ),
+              ),
+            if (records.isNotEmpty)
+              _overview(context, records, track)
+            else if (filter.filtered)
+              Column(
+                children: [
+                  const Text('Aucun trajet pour cette sélection.'),
+                  TextButton(
+                    onPressed: () {
+                      filter.reset();
+                      changed();
+                    },
+                    child: const Text('Effacer les filtres'),
+                  ),
+                ],
+              )
+            else if (scope == JournalScope.solo &&
+                current == null &&
+                onOpen != null)
+              const EmptySoloHistory()
+            else if (scope != JournalScope.solo || current == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(
+                  children: [
+                    Text(
+                      focused
+                          ? 'Aucun trajet correspondant dans le carnet.'
+                          : localOnly && scope != JournalScope.solo
+                          ? 'Seules les balades privées sont disponibles sur ce téléphone.'
+                          : 'Aucun trajet enregistré dans cette sélection.',
+                    ),
+                    if (!focused && !localOnly && onOpen == null)
+                      TextButton.icon(
+                        onPressed: () async {
+                          await openPersonal(context);
+                          if (context.mounted) await refresh();
+                        },
+                        icon: const Icon(Icons.add_road_rounded),
+                        label: const Text('Partir rouler'),
+                      ),
+                  ],
+                ),
+              ),
+            if (focused && records.isNotEmpty)
+              title(
+                journeyId != null ? 'Moto utilisée' : 'Trajets de cette sortie',
+              ),
+            if (!embedded &&
+                !focused &&
+                !localOnly &&
+                !filter.filtered &&
+                scope == JournalScope.all) ...[
+              const SizedBox(height: 12),
+              Material(
+                color: c.secondaryContainer,
+                borderRadius: BorderRadius.circular(18),
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 3,
+                  ),
+                  leading: Icon(Icons.two_wheeler_rounded, color: c.secondary),
+                  title: Text(
+                    bike?.title ??
+                        (book.bikes.isEmpty
+                            ? 'Ajouter ma moto'
+                            : 'Choisir ma moto'),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    bike == null
+                        ? 'Mon garage'
+                        : 'Moto active · ${kilometers(book.distance(bike.id))}',
+                  ),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: c.secondary,
+                  ),
+                  onTap: garage,
+                ),
+              ),
+            ],
+            if (!embedded && !focused && records.isNotEmpty) ...[
+              title('Mes découvertes'),
+              ContentReveal(
+                ready: track != null,
+                child: _discoveries(context, track),
+              ),
+              title('Trajets enregistrés'),
+            ],
+          ],
+          row: (index) {
+            final r = records[index];
+            return Column(
+              key: ValueKey(r.id),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (focused)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.auto_stories_outlined),
-                      onPressed: () => setScope(JournalScope.all),
-                      label: const Text('Voir tout le carnet'),
-                    ),
-                  )
-                else if (mixed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (filter, name) in const [
-                          (JournalScope.all, 'Tous'),
-                          (JournalScope.club, 'Club'),
-                          (JournalScope.solo, 'Privés'),
-                        ])
-                          ChoiceChip(
-                            label: Text(name),
-                            selected: scope == filter,
-                            onSelected: (_) => setScope(filter),
-                          ),
-                      ],
-                    ),
-                  ),
-                if (focused && records.isEmpty)
-                  const Text('Aucun trajet correspondant dans le carnet.')
-                else
-                  _overview(context, records, track),
-                if (focused && records.isNotEmpty)
-                  title(
-                    journeyId != null
-                        ? 'Moto utilisée'
-                        : 'Trajets de cette sortie',
-                  ),
-                if (!focused && scope == JournalScope.all) ...[
-                  const SizedBox(height: 12),
-                  Material(
-                    color: c.secondaryContainer,
-                    borderRadius: BorderRadius.circular(18),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 3,
-                      ),
-                      leading: Icon(
-                        Icons.two_wheeler_rounded,
-                        color: c.secondary,
-                      ),
-                      title: Text(
-                        bike?.title ??
-                            (book.bikes.isEmpty
-                                ? 'Ajouter ma moto'
-                                : 'Choisir ma moto'),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      subtitle: Text(
-                        bike == null
-                            ? 'Mon garage'
-                            : 'Moto active · ${kilometers(book.distance(bike.id))}',
-                      ),
-                      trailing: Icon(
-                        Icons.chevron_right_rounded,
-                        color: c.secondary,
-                      ),
-                      onTap: garage,
-                    ),
-                  ),
-                ],
-                if (!focused && records.isNotEmpty) ...[
-                  title('Mes découvertes'),
-                  ContentReveal(
-                    ready: track != null,
-                    child: _discoveries(context, track),
-                  ),
-                  title('Trajets enregistrés'),
-                ],
+                if (filter.order.chronological &&
+                    !focused &&
+                    (index == 0 ||
+                        !DateUtils.isSameMonth(
+                          records[index - 1].date,
+                          r.date,
+                        )))
+                  RideHistorySection(journalMonth(r.date), first: index == 0),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _tile(context, r, rides[r.id]),
+                ),
               ],
+            );
+          },
+          footer: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Text(
+              'OpenFreeMap · © OpenMapTiles · © OpenStreetMap',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: c.onSurfaceVariant),
             ),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-            sliver: SliverList.builder(
-              itemCount: records.length,
-              itemBuilder: (_, index) {
-                final r = records[index];
-                final vehicle = book.bike(r.bike);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Material(
-                    color: c.primaryContainer,
-                    borderRadius: BorderRadius.circular(18),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      key: ValueKey('record-${r.id}'),
-                      title: Text(
-                        r.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            [
-                              if (r.id < 0) 'Privée',
-                              DateFormat('d MMM yyyy', 'fr_FR').format(r.date),
-                              if (r.meters != null) kilometers(r.meters!),
-                            ].join(' · '),
-                          ),
-                          Text(
-                            vehicle?.title ?? 'Associer une moto',
-                            style: TextStyle(
-                              color: c.secondary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _record(context, r),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+/// Keep the same visible ride when club recordings are inserted ahead of it.
+/// A sliver on either side of the anchor keeps both directions lazy even if
+/// several years of rides arrive in one response.
+class _JournalView extends StatefulWidget {
+  const _JournalView({
+    required this.records,
+    required this.nested,
+    required this.partial,
+    required this.scope,
+    required this.revision,
+    required this.header,
+    required this.row,
+    required this.footer,
+  });
+  final List<Recording> records;
+  final bool nested, partial;
+  final JournalScope scope;
+  final Object revision;
+  final List<Widget> header;
+  final Widget Function(int) row;
+  final Widget footer;
+
+  @override
+  State<_JournalView> createState() => _JournalViewState();
+}
+
+class _JournalViewState extends State<_JournalView> {
+  final _first = GlobalKey();
+  int? _anchor;
+  double _fraction = 0;
+
+  @override
+  void didUpdateWidget(_JournalView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scope != oldWidget.scope ||
+        widget.revision != oldWidget.revision) {
+      _anchor = null;
+      return;
+    }
+    if (!oldWidget.partial ||
+        widget.partial ||
+        widget.scope != JournalScope.all) {
+      return;
+    }
+    final context = _first.currentContext;
+    final list = context?.findRenderObject();
+    if (context == null ||
+        list is! RenderSliverList ||
+        !list.attached ||
+        list.geometry == null ||
+        list.constraints.scrollOffset <= 0) {
+      return;
+    }
+    final scroll = Scrollable.of(context).position;
+    if (scroll.pixels <= 0 || scroll.viewportDimension <= 0) return;
+    for (
+      var child = list.firstChild;
+      child != null;
+      child = list.childAfter(child)
+    ) {
+      final top = list.childMainAxisPosition(child);
+      if (top < 0) continue;
+      if (top < scroll.viewportDimension * .75) {
+        _anchor = oldWidget.records[list.indexOf(child)].id;
+        _fraction = top / scroll.viewportDimension;
+      }
+      break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final indices = {for (final (i, r) in widget.records.indexed) r.id: i};
+    final split = indices[_anchor];
+    final center = split == null ? null : ValueKey(_anchor);
+    final start = split ?? 0;
+    Widget records({required bool before}) => SliverPadding(
+      key: before ? null : center,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverList.builder(
+        key: widget.partial ? _first : null,
+        itemCount: before ? start : widget.records.length - start,
+        findChildIndexCallback: (key) {
+          final i = key is ValueKey<int> ? indices[key.value] : null;
+          if (i == null || before != (i < start)) return null;
+          return before ? start - i - 1 : i - start;
+        },
+        itemBuilder: (_, index) =>
+            widget.row(before ? start - index - 1 : start + index),
+      ),
+    );
+    return CustomScrollView(
+      key: ValueKey(center),
+      primary: widget.nested,
+      center: center,
+      anchor: center == null ? 0 : _fraction,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (widget.nested)
+          SliverOverlapInjector(
+            handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+          ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          sliver: SliverList.list(
+            children: center == null
+                ? widget.header
+                : widget.header.reversed.toList(),
+          ),
+        ),
+        if (start > 0) records(before: true),
+        records(before: false),
+        if (widget.records.isNotEmpty) SliverToBoxAdapter(child: widget.footer),
+      ],
     );
   }
 }

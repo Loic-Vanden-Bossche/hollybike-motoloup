@@ -11,7 +11,26 @@ import '../rider/rider_service.dart';
 /// One private profile. Drop coordinates and pending requests as soon as their
 /// rows leave the current result set, even if a later search includes them again.
 class JourneyOutlines {
-  JourneyOutlines(this._source, {this.scope});
+  JourneyOutlines(this._source, {this.scope, this.lazy = false});
+
+  // The combined logbook can span many years. Only request a missing
+  // thumbnail after SavedPreview failed to restore a mounted row.
+  final bool lazy;
+  final _queue = <int>{};
+
+  void _enqueue(int id) {
+    if (_queue.isEmpty) {
+      scheduleMicrotask(() {
+        if (_closed) return;
+        final ids = _queue.toList();
+        _queue.clear();
+        for (var i = 0; i < ids.length; i += 16) {
+          unawaited(_load(ids.sublist(i, math.min(i + 16, ids.length))));
+        }
+      });
+    }
+    _queue.add(id);
+  }
 
   final String? scope;
   final _rides = <int, UserJourney>{};
@@ -53,6 +72,9 @@ class JourneyOutlines {
     // A cached PNG could have been evicted or damaged since the batch check.
     // Watching is only necessary when the widget could not restore its bitmap.
     final row = _rows.putIfAbsent(id, () => ValueNotifier(_cache[id]));
+    if (lazy && !_cache.containsKey(id) && !_pending.containsKey(id)) {
+      _enqueue(id);
+    }
     if (_onDisk.remove(id)) unawaited(_load([id]));
     return row;
   }

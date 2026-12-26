@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'solo_destination.dart';
 import 'solo_detail.dart';
-import 'solo_history.dart';
+import '../profile/rider/rider_screen.dart';
 import 'solo_options.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
@@ -350,10 +350,10 @@ class _SoloPageState extends State<SoloPage> {
         ),
         body: SafeArea(
           child: _history
-              ? SoloHistory(
-                  key: ValueKey(widget.owner),
-                  rides: history.toList(growable: false),
-                  active: library.active,
+              ? RiderScreen.history(
+                  key: ValueKey((library.session, widget.owner)),
+                  owner: widget.owner,
+                  library: library,
                   onOpen: _openRide,
                   onCreate: library.personal == null
                       ? () => setState(() => _history = false)

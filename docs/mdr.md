@@ -189,7 +189,9 @@ Pour chaque moto du garage, suivre vidanges, pneus, kit chaîne, freinage, révi
 
 **Implémenté dans l’application Flutter et l’API, à valider sur téléphone.** Dans « Mon espace moto » → « Garage » → « Carnet d’entretien », saisir le compteur réel puis planifier une échéance par date, kilométrage total ou les deux. Le premier seuil atteint déclenche le rappel. Valider un rappel ou ajouter directement une intervention, son coût, une note, une facture PDF ou photo (4 Mo maximum) et la prochaine échéance.
 
-Le compteur estimé ajoute au dernier relevé les trajets ultérieurs attribués à cette moto. Les balades privées ne comptent que sur leur téléphone. Sur la fiche d’une sortie à venir, les inscrits voient pour leur moto active les échéances avant le départ et celles susceptibles de survenir jusqu’au retour. Le calcul utilise les distances connues des étapes et signale les données manquantes. Le carnet nécessite une connexion et reste réservé au propriétaire. Retirer une moto supprime son carnet et ses factures.
+Le compteur estimé ajoute au dernier relevé les trajets ultérieurs attribués à cette moto. Les balades privées ne comptent que sur leur téléphone. Sur la fiche d’une sortie à venir, les inscrits voient pour leur moto active les échéances avant le départ et celles susceptibles de survenir jusqu’au retour. Le calcul utilise les distances connues des étapes et signale les données manquantes. Le carnet nécessite une connexion et reste réservé au propriétaire. La marque et le modèle suffisent pour créer une moto. L’autonomie théorique dépend de la capacité du réservoir et de la consommation renseignées.
+
+« Archiver la moto » conserve sa photo, ses trajets, ses entretiens et ses factures. Pour réutiliser cette moto, choisissez « Restaurer » puis « Utiliser cette moto ». L’action distincte « Supprimer définitivement » efface sa fiche, son carnet d’entretien et ses factures après confirmation.
 
 ### 23. Suivi réel de la consommation
 

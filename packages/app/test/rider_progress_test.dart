@@ -48,10 +48,53 @@ extension on RiderProgress {
 }
 
 void main() {
+  test(
+    'Discovery progress and incomplete local scores explain the next step',
+    () {
+      final local = RiderProgress.calculate(
+        Logbook.local(1, [_ride(-1)]),
+        null,
+        DateTime(2026),
+        localOnly: true,
+      );
+      expect(local.badge('Carnet d’entretien').count, isNull);
+      expect(local.badge('Clés en main').count, isNull);
+      expect(local.provisional(), contains('privées'));
+      expect(
+        local.provisional(local.badge('Grand tourisme')),
+        contains('distances'),
+      );
+      expect(local.badge('Au sommet').place, PlaceKind.pass);
+      expect(local.badge('Col favori').place, PlaceKind.pass);
+      expect(local.badge('Triple sommet').place, PlaceKind.pass);
+      expect(local.nextFor(local.badge('Premiers tours'))?.remaining, 9);
+      expect(local.badge('Premiers tours').remaining, 0);
+    },
+  );
+
+  test('Maintenance uses the most complete log, including a sold bike', () {
+    final p = RiderProgress.calculate(
+      Logbook.fromJson({
+        'owner': 1,
+        'records': [],
+        'companions': 0,
+        'bikes': [
+          {..._bike, 'services': 1},
+          {..._bike, 'id': 8, 'active': false, 'archived': true, 'services': 3},
+        ],
+      }),
+      const RiderAtlas(),
+      DateTime(2026),
+    );
+    final badge = p.badge('Carnet d’entretien');
+    expect((p.serviceBike?.id, badge.count, badge.earned), (8, 3, true));
+    expect(p.provisional(badge), isNull);
+  });
+
   test('Le carnet vide commence au niveau 1 sans badges ni XP', () {
     final p = _progress([], atlas: null);
-    expect(p.medals.map((m) => m.title).toSet(), hasLength(64));
-    expect(p.medals, hasLength(64));
+    expect(p.medals.map((m) => m.title).toSet(), hasLength(65));
+    expect(p.medals, hasLength(65));
     expect((p.level, p.xp, p.unlocked, p.pending), (1, 0, 0, false));
     expect(p.fraction, 0);
     expect(p.nextXp, greaterThan(0));

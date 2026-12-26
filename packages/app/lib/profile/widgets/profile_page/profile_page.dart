@@ -203,11 +203,25 @@ class _ProfilePageState extends State<ProfilePage> {
                 username: widget.profile!.username,
                 scrollController: _scrollController,
               ),
-              ProfileJourneys(
-                key: ValueKey((widget.profile!.id, currentSession?.key, isMe)),
-                isMe: isMe,
-                user: widget.profile!,
-              ),
+              if (widget.isMe &&
+                  isMe &&
+                  currentSession != null &&
+                  currentSession.key == state.currentSession?.key)
+                RiderScreen.history(
+                  key: ValueKey((widget.profile!.id, currentSession.key)),
+                  owner: widget.profile!.id,
+                  user: widget.profile,
+                )
+              else
+                ProfileJourneys(
+                  key: ValueKey((
+                    widget.profile!.id,
+                    currentSession?.key,
+                    isMe,
+                  )),
+                  isMe: false,
+                  user: widget.profile!,
+                ),
             ],
           );
         },

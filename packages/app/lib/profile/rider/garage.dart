@@ -6,6 +6,9 @@ import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'logbook.dart';
@@ -18,12 +21,19 @@ class Garage extends StatelessWidget {
   final Logbook book;
   final SaveRide save;
   final MaintenanceSource source;
+  final Future<void> Function()? refresh;
   const Garage({
     super.key,
     required this.book,
     required this.save,
     required this.source,
+    this.refresh,
   });
+
+  Future<void> _maintenance(BuildContext context, Bike bike) async {
+    await openMaintenance(context, source, bike.id);
+    if (context.mounted) await refresh?.call();
+  }
 
   Future<void> _edit(BuildContext context, [Bike? bike]) async {
     await Navigator.of(context).push(
@@ -33,37 +43,34 @@ class Garage extends StatelessWidget {
     );
   }
 
-  Future<void> _delete(BuildContext context, Bike bike) async {
-    final result = await showDialog<bool>(
+  Future<void> _remove(
+    BuildContext context,
+    Bike bike, {
+    required bool archive,
+  }) async {
+    final confirmed = await showGlassConfirmationDialog(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Retirer ${bike.title} du garage ?'),
-        content: const Text(
-          'La fiche, sa photo, le carnet d’entretien et ses factures seront supprimés. Vos trajets resteront dans le carnet, sans moto associée.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Annuler'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(
-              'Retirer',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        ],
-      ),
+      title: archive ? 'Archiver ${bike.title} ?' : 'Supprimer ${bike.title} ?',
+      message: archive
+          ? [
+              if (bike.active)
+                'Vos prochains trajets seront enregistrés sans moto active.',
+              'Les trajets, la photo, les entretiens et les factures restent dans le carnet. Vous pourrez restaurer cette moto à tout moment.',
+            ].join(' ')
+          : 'Sa photo, son carnet d’entretien et ses factures seront définitivement supprimés. Les trajets resteront sans moto associée. Pour conserver ces données, choisissez plutôt « Archiver la moto ».',
+      confirmLabel: archive ? 'Archiver' : 'Supprimer',
+      destructiveConfirm: !archive,
     );
-    if (result == true && context.mounted) {
-      await save({'action': 'delete', 'bike': bike.id});
+    if (confirmed == true && context.mounted) {
+      await save({'action': archive ? 'archive' : 'delete', 'bike': bike.id});
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
+    final archived = book.bikes.where((bike) => bike.archived);
+    final hasSpace = book.available.length < 12;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: [
@@ -81,17 +88,25 @@ class Garage extends StatelessWidget {
         Padding(
           padding: EdgeInsets.only(top: book.bikes.isEmpty ? 8 : 0, bottom: 16),
           child: Text(
-            'La moto active cumule les kilomètres des nouveaux trajets et configure l’assistant carburant.',
+            book.bikes.isEmpty
+                ? 'Une marque et un modèle suffisent. Votre première moto sera associée à vos prochains trajets.'
+                : book.active == null
+                ? 'Aucune moto active. Choisissez une moto pour vos prochains trajets.'
+                : 'La moto active cumule les kilomètres de vos nouveaux trajets.',
             style: TextStyle(color: c.onPrimaryContainer, height: 1.45),
           ),
         ),
-        if (book.bikes.length < 12)
+        if (hasSpace)
           FilledButton.icon(
             onPressed: () => _edit(context),
             icon: const Icon(Icons.add_rounded),
             label: const Text('Ajouter une moto'),
+          )
+        else
+          const Text(
+            'Garage complet. Archivez une moto pour en ajouter ou en restaurer une autre.',
           ),
-        for (final bike in book.bikes)
+        for (final bike in book.available)
           Padding(
             key: ValueKey(bike.id),
             padding: const EdgeInsets.only(top: 16),
@@ -170,12 +185,13 @@ class Garage extends StatelessWidget {
                                         .textTheme
                                         .titleMedium,
                                   ),
-                                  Text(
-                                    '${bike.year}  ·  ${bike.cc} cm³  ·  ${bike.fuel}',
-                                    style: TextStyle(
-                                      color: c.onPrimaryContainer,
+                                  if (bike.details.isNotEmpty)
+                                    Text(
+                                      bike.details,
+                                      style: TextStyle(
+                                        color: c.onPrimaryContainer,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -184,7 +200,13 @@ class Garage extends StatelessWidget {
                               icon: const Icon(Icons.more_vert),
                               onSelected: (choice) {
                                 if (choice == 'edit') _edit(context, bike);
-                                if (choice == 'delete') _delete(context, bike);
+                                if (choice == 'archive' || choice == 'delete') {
+                                  _remove(
+                                    context,
+                                    bike,
+                                    archive: choice == 'archive',
+                                  );
+                                }
                                 if (choice == 'clear') {
                                   save({'action': 'select'});
                                 }
@@ -200,8 +222,16 @@ class Garage extends StatelessWidget {
                                     child: Text('Désactiver la moto'),
                                   ),
                                 const PopupMenuItem(
+                                  value: 'archive',
+                                  child: Text('Archiver la moto'),
+                                ),
+                                const PopupMenuDivider(),
+                                PopupMenuItem(
                                   value: 'delete',
-                                  child: Text('Retirer du garage'),
+                                  child: Text(
+                                    'Supprimer définitivement',
+                                    style: TextStyle(color: c.error),
+                                  ),
                                 ),
                               ],
                             ),
@@ -217,8 +247,10 @@ class Garage extends StatelessWidget {
                           children: [
                             for (final (label, value) in [
                               ('Parcourus', kilometers(book.distance(bike.id))),
-                              ('Réservoir', '${liters(bike.tankDl)} L'),
-                              ('Conso.', '${liters(bike.consumptionDl)} L/100'),
+                              if (bike.tankDl case final tank?)
+                                ('Réservoir', '${liters(tank)} L'),
+                              if (bike.consumptionDl case final consumption?)
+                                ('Conso.', '${liters(consumption)} L/100'),
                             ])
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,17 +273,23 @@ class Garage extends StatelessWidget {
                               ),
                           ],
                         ),
-                        Text(
-                          'Autonomie théorique · ${bike.range} km',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: c.secondary,
-                            fontWeight: FontWeight.w700,
+                        if (bike.range case final range?)
+                          Text(
+                            'Autonomie théorique · $range km',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: c.secondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          )
+                        else
+                          TextButton.icon(
+                            onPressed: () => _edit(context, bike),
+                            icon: const Icon(Icons.local_gas_station_outlined),
+                            label: const Text('Renseigner l’autonomie'),
                           ),
-                        ),
                         OutlinedButton.icon(
-                          onPressed: () =>
-                              openMaintenance(context, source, bike.id),
+                          onPressed: () => _maintenance(context, bike),
                           icon: const Icon(Icons.build_outlined),
                           label: const Text('Carnet d’entretien'),
                         ),
@@ -269,6 +307,84 @@ class Garage extends StatelessWidget {
               ),
             ),
           ),
+        if (archived.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Motos archivées',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Ces motos restent associées à leurs trajets. Une moto restaurée ne devient pas automatiquement active.',
+          ),
+          for (final bike in archived)
+            Card(
+              key: ValueKey(bike.id),
+              margin: const EdgeInsets.only(top: 12),
+              color: c.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
+                  children: [
+                    Row(
+                      spacing: 12,
+                      children: [
+                        if (bike.photo case final photo?)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(
+                              photo,
+                              width: 66,
+                              height: 66,
+                              cacheWidth: 200,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const Icon(Icons.two_wheeler_rounded),
+                            ),
+                          )
+                        else
+                          Icon(Icons.inventory_2_outlined, color: c.secondary),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                bike.title,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(kilometers(book.distance(bike.id))),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _maintenance(context, bike),
+                          icon: const Icon(Icons.build_outlined),
+                          label: const Text('Entretien'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: hasSpace
+                              ? () =>
+                                    save({'action': 'restore', 'bike': bike.id})
+                              : null,
+                          icon: const Icon(Icons.unarchive_outlined),
+                          label: const Text('Restaurer'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
@@ -284,19 +400,27 @@ class BikeEditor extends StatefulWidget {
 
 class _BikeEditorState extends State<BikeEditor> {
   final _form = GlobalKey<FormState>();
-  late final _values = <String, String>{
+  late final _original = <String, String>{
     'brand': widget.bike?.brand ?? '',
     'model': widget.bike?.model ?? '',
-    'year': widget.bike?.year.toString() ?? '',
-    'cc': widget.bike?.cc.toString() ?? '',
-    'tankDl': widget.bike == null ? '' : liters(widget.bike!.tankDl),
-    'consumptionDl': widget.bike == null
+    'year': widget.bike?.year?.toString() ?? '',
+    'cc': widget.bike?.cc?.toString() ?? '',
+    'tankDl': widget.bike?.tankDl == null ? '' : liters(widget.bike!.tankDl!),
+    'consumptionDl': widget.bike?.consumptionDl == null
         ? ''
-        : liters(widget.bike!.consumptionDl),
+        : liters(widget.bike!.consumptionDl!),
   };
-  late String _fuel = widget.bike?.fuel ?? fuelTypes.first;
+  late final _values = {..._original};
+  late String? _fuel = widget.bike?.fuel;
+  late bool _details = widget.bike != null;
   late Uint8List? _photo = widget.bike?.photo;
-  bool _changed = false, _busy = false;
+  bool _busy = false;
+  bool get _photoChanged => !listEquals(_photo, widget.bike?.photo);
+
+  bool _dirty() =>
+      _fuel != widget.bike?.fuel ||
+      _values.entries.any((e) => e.value.trim() != _original[e.key]) ||
+      _photoChanged;
   String? _error;
 
   Future<void> _pick() async {
@@ -320,7 +444,6 @@ class _BikeEditorState extends State<BikeEditor> {
           if (mounted) {
             setState(() {
               _photo = bytes;
-              _changed = true;
             });
           }
           return;
@@ -373,7 +496,9 @@ class _BikeEditorState extends State<BikeEditor> {
           : TextCapitalization.none,
       decoration: _decoration(label),
       validator: (text) {
-        if (text == null || text.trim().isEmpty) return 'Champ requis';
+        if (text == null || text.trim().isEmpty) {
+          return min == null ? 'Champ requis' : null;
+        }
         if (min == null) {
           return text.contains(RegExp(r'[\x00-\x1F\x7F]'))
               ? 'Texte invalide'
@@ -391,24 +516,30 @@ class _BikeEditorState extends State<BikeEditor> {
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
-    final ok = await widget.save({
-      'action': 'save',
-      if (widget.bike != null) 'bike': widget.bike!.id,
-      if (_changed) 'photo': _photo == null ? '' : base64Encode(_photo!),
-      'spec': {
-        'fuel': _fuel,
-        for (final e in _values.entries)
-          e.key: ['brand', 'model'].contains(e.key)
-              ? e.value.trim()
-              : _number(e.key, e.value),
-      },
-    });
+    var ok = false;
+    try {
+      ok = await widget.save({
+        'action': 'save',
+        if (widget.bike != null) 'bike': widget.bike!.id,
+        if (_photoChanged) 'photo': _photo == null ? '' : base64Encode(_photo!),
+        'spec': {
+          'fuel': ?_fuel,
+          for (final e in _values.entries)
+            if (e.value.trim().isNotEmpty)
+              e.key: ['brand', 'model'].contains(e.key)
+                  ? e.value.trim()
+                  : _number(e.key, e.value),
+        },
+      });
+    } catch (_) {
+      // A transport failure leaves the photo and fields available for retry.
+    }
     if (!mounted) return;
     if (ok) {
       Navigator.pop(context);
@@ -424,8 +555,10 @@ class _BikeEditorState extends State<BikeEditor> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: !_busy,
+    return UnsavedChanges(
+      isDirty: _dirty,
+      busy: _busy,
+      onSave: _submit,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -474,7 +607,6 @@ class _BikeEditorState extends State<BikeEditor> {
                             tooltip: 'Retirer la photo',
                             onPressed: () => setState(() {
                               _photo = null;
-                              _changed = true;
                             }),
                             icon: Icon(Icons.delete_outline, color: c.error),
                           ),
@@ -493,29 +625,53 @@ class _BikeEditorState extends State<BikeEditor> {
                     for (final field in [
                       _field('brand', 'Marque', length: 45),
                       _field('model', 'Modèle', length: 65),
-                      _field(
-                        'year',
-                        'Année',
-                        min: 1885,
-                        max: DateTime.now().year + 1,
-                      ),
-                      _field('cc', 'Cylindrée (cm³)', min: 1, max: 10000),
-                      _field('tankDl', 'Réservoir (L)', min: 10, max: 2000),
-                      _field(
-                        'consumptionDl',
-                        'Consommation (L/100 km)',
-                        min: 5,
-                        max: 400,
-                      ),
-                      DropdownButtonFormField<String>(
-                        initialValue: _fuel,
-                        decoration: _decoration('Carburant'),
-                        items: [
-                          for (final f in fuelTypes)
-                            DropdownMenuItem(value: f, child: Text(f)),
-                        ],
-                        onChanged: (f) => setState(() => _fuel = f!),
-                      ),
+                      if (!_details)
+                        TextButton.icon(
+                          onPressed: () => setState(() => _details = true),
+                          label: const Text('Caractéristiques facultatives'),
+                          icon: const Icon(Icons.add_rounded),
+                        )
+                      else ...[
+                        Text(
+                          'Autonomie · facultative',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const Text(
+                          'Le réservoir et la consommation permettent d’estimer la distance avec un plein. Vous pourrez les renseigner plus tard.',
+                        ),
+                        _field('tankDl', 'Réservoir (L)', min: 10, max: 2000),
+                        _field(
+                          'consumptionDl',
+                          'Consommation (L/100 km)',
+                          min: 5,
+                          max: 400,
+                        ),
+                        DropdownButtonFormField<String>(
+                          initialValue: _fuel,
+                          decoration: _decoration('Carburant'),
+                          hint: const Text('Non précisé'),
+                          items: [
+                            const DropdownMenuItem<String>(
+                              value: null,
+                              child: Text('Non précisé'),
+                            ),
+                            for (final f in fuelTypes)
+                              DropdownMenuItem(value: f, child: Text(f)),
+                          ],
+                          onChanged: (f) => setState(() => _fuel = f),
+                        ),
+                        Text(
+                          'Fiche technique · facultative',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        _field(
+                          'year',
+                          'Année',
+                          min: 1885,
+                          max: DateTime.now().year + 1,
+                        ),
+                        _field('cc', 'Cylindrée (cm³)', min: 1, max: 10000),
+                      ],
                     ])
                       Padding(
                         padding: const EdgeInsets.only(top: 14),

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/user_journey/type/user_journey.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 
@@ -17,25 +19,63 @@ abstract interface class RiderSource implements MaintenanceSource {
   void close();
 }
 
-class RiderService implements RiderSource {
+abstract interface class LocalJournal {
+  Future<Logbook> localBook();
+}
+
+class RiderService implements RiderSource, LocalJournal {
   RiderService(
     this.client,
     this.session,
     this.owner, {
     this.privateRides = const [],
+    this.library,
   });
   final List<SoloRide> privateRides;
+  final OfflineLibrary? library;
 
-  Iterable<SoloRide> get _local =>
-      privateRides.where((r) => r.owner == owner && r.saved);
+  OfflineLibrary? get verifiedLibrary {
+    final lib = library;
+    if (lib == null ||
+        lib.closed ||
+        lib.session != session ||
+        lib.personalOwner != owner) {
+      return null;
+    }
+    return lib;
+  }
+
+  Iterable<SoloRide> get _local {
+    final rides = library == null
+        ? privateRides
+        : verifiedLibrary?.soloRides ?? const <SoloRide>[];
+    return rides.where((r) => r.owner == owner && r.saved);
+  }
+
+  @override
+  Future<Logbook> localBook() async {
+    await library?.initialized;
+    await _check();
+    return Logbook.local(owner, _local.map((r) => r.record));
+  }
+
+  Future<UserJourney> details(int id) async {
+    if (id <= 0) throw ArgumentError.value(id);
+    final journey = UserJourney.fromJson(
+      await _send<RiderJson>('/user-journeys/$id'),
+    );
+    if (journey.id != id) throw const FormatException('Trajet inconnu');
+    return journey;
+  }
+
   final DioClient client;
   final SessionKey session;
   final int owner;
   final _cancel = CancelToken();
 
   Future<void> _check() async {
-    if (_cancel.isCancelled ||
-        (await client.authPersistence?.currentSession)?.key != session) {
+    if ((await client.authPersistence?.currentSession)?.key != session ||
+        _cancel.isCancelled) {
       throw StateError('Le compte a changé.');
     }
   }
@@ -50,7 +90,10 @@ class RiderService implements RiderSource {
       ),
       data: edit,
       cancelToken: _cancel,
-      queryParameters: ids == null ? null : {'ids': ids.join(',')},
+      queryParameters: {
+        if (path == '/rider') 'garage': 2,
+        if (ids != null) 'ids': ids.join(','),
+      },
     );
     await _check();
     return response.data!;
@@ -85,6 +128,7 @@ class RiderService implements RiderSource {
     } catch (_) {
       // Local storage may be unavailable. The server mutation has already succeeded.
     }
+    await _check();
     return book;
   }
 
@@ -126,12 +170,18 @@ class RiderService implements RiderSource {
     final remote = ids.where((id) => id > 0).toList();
     final result = <RiderJson>[];
     if (remote.isNotEmpty) {
-      result.addAll(
-        (await _send<List<dynamic>>(
-          '/rider/outlines',
-          ids: remote,
-        )).cast<RiderJson>(),
-      );
+      try {
+        result.addAll(
+          (await _send<List<dynamic>>(
+            '/rider/outlines',
+            ids: remote,
+          )).cast<RiderJson>(),
+        );
+      } on DioException {
+        // A failed club batch must not hide this phone's routes.
+        if (remote.length == ids.length) rethrow;
+        await _check();
+      }
     }
     for (final ride in _local.where((r) => ids.contains(-r.id)).toList()) {
       try {
@@ -140,6 +190,7 @@ class RiderService implements RiderSource {
         continue;
       }
     }
+    await _check();
     return result;
   }
 

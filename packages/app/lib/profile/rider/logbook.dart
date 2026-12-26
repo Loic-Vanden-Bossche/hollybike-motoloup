@@ -11,14 +11,17 @@ String liters(int dl) => NumberFormat('0.#', 'fr_FR').format(dl / 10);
 
 class Bike {
   final int id;
-  final bool active;
-  final String brand, model, fuel;
-  final int year, cc, tankDl, consumptionDl;
+  final bool active, archived;
+  final String brand, model;
+  final String? fuel;
+  final int? year, cc, tankDl, consumptionDl, services;
   final Uint8List? photo;
 
   Bike.fromJson(RiderJson json)
     : id = json['id'],
-      active = json['active'],
+      active = json['active'] && json['archived'] != true,
+      archived = json['archived'] == true,
+      services = json['services'],
       brand = json['spec']['brand'],
       model = json['spec']['model'],
       year = json['spec']['year'],
@@ -29,12 +32,23 @@ class Bike {
       photo = json['photo'] == null ? null : base64Decode(json['photo']);
 
   String get title => '$brand $model';
-  int get range => 100 * tankDl ~/ consumptionDl;
+  String get details =>
+      [if (year != null) '$year', if (cc != null) '$cc cm³', ?fuel].join(' · ');
+  int? get range {
+    final tank = tankDl;
+    final consumption = consumptionDl;
+    if (tank == null || tank <= 0 || consumption == null || consumption <= 0) {
+      return null;
+    }
+    return 100 * tank ~/ consumption;
+  }
 }
 
 class Recording {
   final int id;
-  final int? bike, event, meters;
+  final int? bike, event, meters, seconds;
+  final num? ascent, summit;
+  final String? eventName, step, destination;
   final DateTime date;
   final String title;
 
@@ -46,10 +60,27 @@ class Recording {
       bike = json['bike'],
       event = json['event'],
       meters = json['meters'],
+      seconds = json['seconds'],
+      ascent = json['ascent'],
+      summit = json['summit'],
+      eventName = json['outing'],
+      step = json['step'],
+      destination = json['destination'],
       date = DateTime.fromMillisecondsSinceEpoch(json['date']),
       title = (json['title'] as String?)?.trim().isNotEmpty == true
           ? json['title']
           : 'Trajet du club';
+
+  String get label {
+    if (step?.trim().isNotEmpty == true) return step!.trim();
+    final prefix = '$eventName x ';
+    if (eventName != null &&
+        title.startsWith(prefix) &&
+        title.length > prefix.length) {
+      return title.substring(prefix.length);
+    }
+    return title;
+  }
 }
 
 class Logbook {
@@ -57,6 +88,12 @@ class Logbook {
   final List<Recording> records;
   final int companions;
   final int owner;
+
+  Logbook.local(this.owner, Iterable<RiderJson> rides)
+    : bikes = const [],
+      companions = 0,
+      records = rides.map(Recording.fromJson).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
 
   Logbook.fromJson(RiderJson json)
     : owner = json['owner'],
@@ -72,7 +109,8 @@ class Logbook {
               .toList()
             ..sort((a, b) => b.date.compareTo(a.date));
 
-  Bike? get active => bikes.where((b) => b.active).firstOrNull;
+  Iterable<Bike> get available => bikes.where((b) => !b.archived);
+  Bike? get active => available.where((b) => b.active).firstOrNull;
   Bike? bike(int? id) => bikes.where((b) => b.id == id).firstOrNull;
   int distance([int? bike]) => records
       .where((r) => bike == null || r.bike == bike)
@@ -94,6 +132,7 @@ class Logbook {
 /// Switching bikes invalidates the last range reading. Selecting no bike
 /// never erases a standalone configuration made in the fuel assistant.
 RiderJson? fuelForBike(Bike? bike, RiderJson previous, {bool force = false}) {
+  if (bike?.archived == true) bike = null;
   final old = previous['garage'];
   final signature = bike == null
       ? null
@@ -105,25 +144,37 @@ RiderJson? fuelForBike(Bike? bike, RiderJson previous, {bool force = false}) {
           bike.fuel,
         ]);
   if (old == signature && (!force || bike == null)) return null;
-  final prefs = {...previous}..remove('reading');
-  if (bike == null) {
-    for (final k in ['garage', 'bike', 'consumption', 'fuel', 'liters']) {
-      prefs.remove(k);
-    }
-    return prefs;
+  final prefs = {...previous};
+  for (final k in [
+    'reading',
+    'garage',
+    'bike',
+    'consumption',
+    'fuel',
+    'liters',
+  ]) {
+    prefs.remove(k);
   }
+  if (bike == null) return prefs;
+  final range = bike.range;
+  final tank = bike.tankDl;
+  final consumption = bike.consumptionDl;
   prefs.addAll({
     'garage': signature,
-    'fuel': bike.fuel,
-    'liters': bike.tankDl / 10,
-    'consumption': bike.consumptionDl / 10,
+    'fuel': ?bike.fuel,
+    if (tank != null) 'liters': tank / 10,
+    if (consumption != null) 'consumption': consumption / 10,
     'bike': {
       'name': bike.title,
-      'tank': bike.tankDl / 10,
-      'reserve': (previous['bike']?['reserve'] as num? ?? 25).clamp(
-        0,
-        bike.range ~/ 2,
-      ),
+      if (tank != null) 'tank': tank / 10,
+      // Price comparison has its own defaults. Never treat them as vehicle specs.
+      if (consumption == null) 'needsConsumption': true,
+      if (bike.fuel == null) 'needsFuel': true,
+      if (range != null)
+        'reserve': (previous['bike']?['reserve'] as num? ?? 25).clamp(
+          0,
+          range ~/ 2,
+        ),
     },
   });
   return prefs;
