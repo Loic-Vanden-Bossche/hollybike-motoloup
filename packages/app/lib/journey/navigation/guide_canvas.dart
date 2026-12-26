@@ -182,13 +182,13 @@ class _Road {
   late final resume = _path(original, returnAt, returnAt + 4000);
 
   _Road(GuideSession session)
-    : original = session.original,
+    : original = session.itinerary,
       route = session.current,
       progress = session.at,
       returnAt = session.returnAt;
 
   bool matches(GuideSession session) =>
-      original == session.original &&
+      original == session.itinerary &&
       route == session.current &&
       progress == session.at &&
       returnAt == session.returnAt;

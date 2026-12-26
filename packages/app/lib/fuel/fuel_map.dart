@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'fuel_repository.dart';
+import 'fuel_selection.dart';
 
 class FuelButton extends StatelessWidget {
   const FuelButton({
@@ -41,7 +42,7 @@ class FuelButton extends StatelessWidget {
     ),
   );
 
-  static Future<void> open(
+  static Future<FuelSelection?> open(
     BuildContext context, {
     Future<String?>? track,
     String? fileUrl,
@@ -49,9 +50,10 @@ class FuelButton extends StatelessWidget {
     Stream<Position>? privateGps,
     bool along = false,
     double? progress,
+    bool guidance = false,
     int? stepId,
-  }) => Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
+  }) => Navigator.of(context).push<FuelSelection>(
+    MaterialPageRoute<FuelSelection>(
       builder: (_) => _FuelMap(
         stepId: stepId,
         title: title,
@@ -60,6 +62,7 @@ class FuelButton extends StatelessWidget {
         privateGps: privateGps,
         along: along,
         progress: progress,
+        guidance: guidance,
       ),
     ),
   );
@@ -96,11 +99,12 @@ class _FuelMap extends StatefulWidget {
     this.privateGps,
     this.progress,
     this.picker = false,
+    this.guidance = false,
     required this.along,
   });
   final bool along;
   final double? progress;
-  final bool picker;
+  final bool picker, guidance;
   final Stream<Position>? privateGps;
   final String? title;
   final int? stepId;
@@ -125,6 +129,11 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
   InAppWebViewController? _web;
   StreamSubscription<dynamic>? _gps;
   final _stations = <int, List<dynamic>>{};
+  // Mirror the WebView's bounded cache, scoped to this guidance picker.
+  // Never accept a shape supplied by the page as a navigation instruction.
+  int _nextToken = 0;
+  final _detours = <int, ({int id, Map<String, dynamic> route})>{};
+  bool get _fixedOrigin => widget.guidance && widget.progress != null;
   bool _ready = false;
   bool _failed = false;
   int _locationVersion = 0;
@@ -181,6 +190,9 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
   }
 
   Future<void> _locate({bool ask = false}) async {
+    // Guidance already owns a live fix and closes this tool on movement.
+    // Avoid a second GPS listener or a wrong pass on a closed loop.
+    if (_fixedOrigin) return;
     _stopLocation();
     final version = _locationVersion;
     bool valid() => mounted && _foreground && version == _locationVersion;
@@ -280,6 +292,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
       'along': widget.along,
       'progress': ?widget.progress,
       'picker': widget.picker,
+      'guidance': widget.guidance,
       'stepId': widget.stepId,
     });
     final ok = await controller.evaluateJavascript(
@@ -351,7 +364,49 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
             !_stations.containsKey(value['stationId'])) {
           return null;
         }
-        return _repository.route(Map<String, dynamic>.from(value));
+        final result = await _repository.route(
+          Map<String, dynamic>.from(value),
+        );
+        final id = value['stationId'];
+        if (_fixedOrigin &&
+            mounted &&
+            id is int &&
+            value['end'] != null &&
+            result != null) {
+          if (_detours.length >= 100) _detours.remove(_detours.keys.first);
+          // The same station can have different estimates with and without
+          // highways. Only apply the exact estimate shown on the sheet.
+          final token = ++_nextToken;
+          _detours[token] = (id: id, route: result);
+          return {...result, 'token': token};
+        }
+        return result;
+      case 'stop':
+        if (!_fixedOrigin ||
+            !_foreground ||
+            value is! Map ||
+            value['name'] is! String ||
+            value['name'].length > 80 ||
+            value['entry'] is! num ||
+            value['exit'] is! num ||
+            ModalRoute.isCurrentOf(context) != true) {
+          return false;
+        }
+        final point = _stations[value['id']];
+        final item = _detours[value['token']];
+        if (point == null || item == null || item.id != value['id']) {
+          return false;
+        }
+        Navigator.of(context).pop(
+          FuelSelection(
+            name: value['name'],
+            point: point,
+            entry: (value['entry'] as num).toDouble(),
+            exit: (value['exit'] as num).toDouble(),
+            route: item.route,
+          ),
+        );
+        return true;
       case 'pick':
         if (!widget.picker ||
             !_foreground ||

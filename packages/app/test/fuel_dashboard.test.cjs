@@ -13,7 +13,7 @@ const points = [[0, 0], [0, 22825], [22825, 22825], [22825, 0], [0, 0]]
   .map(([x, y], i) => [...point(x, y), i * 22825]);
 
 async function dashboard(options = {}) {
-  const areas = [];
+  const areas = [], picks = [];
   const stations = Array.from({length: 56}, (_, id) => ({
     id, point: point(id * 20 - 300, 500 + id * 10), ville: 'Ville', adresse: 'Rue ' + id,
     card: id % 2 === 0, highway: id % 4 === 2,
@@ -21,7 +21,7 @@ async function dashboard(options = {}) {
   }));
   const node = () => ({
     children: [], lastElementChild: {}, classList: {add() {}, remove() {}, toggle() {}},
-    setAttribute() {}, close() {},
+    setAttribute() {}, close() {}, showModal() {}, scrollIntoView() {},
     append(...children) { this.children.push(...children); },
     replaceChildren() { this.children.length = 0; },
   });
@@ -40,6 +40,10 @@ async function dashboard(options = {}) {
       addEventListener() {},
       flutter_inappwebview: {
         callHandler: (_, command, payload) => {
+          if (command === 'stop') { picks.push(payload); return true; }
+          if (command === 'route' && !options.failed) return {
+            token: 9, meters: 2900, seconds: 310, toPumpMeters: 1100, extraSeconds: 120, extraMeters: 800,
+          };
           if (command !== 'stations') return null;
           areas.push(payload);
           return {stations, fetchedAt: Date.now()};
@@ -54,7 +58,11 @@ async function dashboard(options = {}) {
   page.openFuel({points}, {reduced: true, ...options});
   await new Promise(resolve => setImmediate(resolve));
   return {
-    gps: page.fuelPosition, mode: page.setMode, areas,
+    gps: page.fuelPosition, mode: page.setMode, areas, picks, get,
+    async station() {
+      get('items').children.find(el => el.className === 'row').onclick();
+      await new Promise(resolve => setImmediate(resolve));
+    },
     count: () => get('items').children.filter(el => el.className === 'row').length,
     message: () => get('items').children[0]?.textContent,
     retry: () => get('items').children.find(el => el.className === 'retry').onclick(),
@@ -139,4 +147,29 @@ test('Ride and the station map agree on the start of a loop without biasing an o
   assert.equal(ride.read(now).arrived, false);
   const open = [...points, [...point(-1000, 0), 92300]];
   assert.equal(FuelPlan.locate(open, here).meters, FuelPlan.project(open, here).meters);
+});
+
+test('guidance adds only the previewed personal stop and shows the return kilometre', async () => {
+  const page = await dashboard({guidance: true, along: true, progress: 10});
+  await page.station();
+  assert.equal(page.get('personal-stop').hidden, false);
+  assert.equal(page.get('add-stop').hidden, false);
+  assert.match(page.get('estimate').textContent, /[+]2 min · [+]800 m/);
+  assert.match(page.get('return-point').textContent, /Retour au km 2,0/);
+  await page.get('add-stop').onclick();
+  assert.equal(page.picks.length, 1);
+  assert.equal(page.picks[0].token, 9);
+  assert.equal(page.picks[0].entry, 10);
+  assert.ok(page.picks[0].exit >= 1999);
+  assert.equal(page.picks[0].shape, undefined);
+});
+
+test('missing route, stale progress, nearby and editor never add a personal stop', async () => {
+  for (const options of [{failed: true}, {progress: null}, {along: false}, {guidance: false, picker: true}]) {
+    const page = await dashboard({guidance: true, along: true, progress: 0, ...options});
+    await page.station();
+    assert.ok(page.get('personal-stop').hidden || page.get('add-stop').hidden);
+    await page.get('add-stop').onclick();
+    assert.equal(page.picks.length, 0);
+  }
 });

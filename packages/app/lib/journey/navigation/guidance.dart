@@ -10,6 +10,8 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/group/crew_watch.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/fuel/fuel_selection.dart';
+import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/guide_pack.dart';
@@ -25,6 +27,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'guide_audio.dart';
 import 'guide_conditions.dart';
 import 'guide_details.dart';
+import 'guide_detour.dart';
 import 'guide_exit.dart';
 import 'guide_fuel.dart';
 import 'guide_notification.dart';
@@ -160,8 +163,9 @@ Future<bool> openGuidance(
                 ),
           onFuel: offline
               ? null
-              : (progress) => FuelButton.open(
-                  page,
+              : (tool, progress) => FuelButton.open(
+                  tool,
+                  guidance: true,
                   track: track,
                   title: title,
                   along: true,
@@ -194,7 +198,7 @@ class GuidancePage extends StatefulWidget {
   final CrewWatch? crew;
   final GuideConditionsSource Function()? conditions;
   final VoidCallback? onGroup, onArrival;
-  final ValueChanged<double?>? onFuel;
+  final Future<FuelSelection?> Function(BuildContext, double?)? onFuel;
   final Future<GuideFuel?> Function()? readFuel;
   final bool onlineMap;
   final GuideOptions options;
@@ -257,17 +261,82 @@ class _GuidancePageState extends State<GuidancePage>
   int _nextAttempt = 0;
   bool get _locked => _session.moving;
 
-  // The station map uses the original stage. A temporary return leg has
-  // its own distance origin and cannot disambiguate a loop on that stage.
-  double? get _fuelProgress =>
-      _issue == null &&
-          _session.fresh(now) &&
-          !_session.uncertainGps &&
-          !_session.checkingDirection &&
-          !_session.off &&
-          _session.connector == null
-      ? _session.at
-      : null;
+  // Keep the guidance route current while a stopped rider looks at a
+  // forecast, station or confirmation. A moving fix removes the entire tool,
+  // including subpages, without popping any route belonging to the caller.
+  GlobalKey? _tool;
+  void _openTool(Future<void> Function(BuildContext) open) {
+    if (_tool != null || _locked || !_visible || !_active || _exiting) return;
+    final key = GlobalKey();
+    setState(() => _tool = key);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final anchor = key.currentContext;
+      if (!mounted || _tool != key || anchor == null) return;
+      try {
+        await open(anchor);
+      } finally {
+        if (mounted && _tool == key) setState(() => _tool = null);
+      }
+    });
+  }
+
+  void _passage(GuideHazard hazard) {
+    final route = _session.current;
+    final at = _session.at + hazard.distance;
+    _openTool(
+      (tool) => openGuidePassage(tool, hazard: hazard, route: route, at: at),
+    );
+  }
+
+  Future<void> _stations(BuildContext tool) async {
+    final progress = _issue == null && _session.canAddStop(now)
+        ? _session.at
+        : null;
+    final choice = await widget.onFuel!(tool, progress);
+    if (!mounted || !tool.mounted || _tool?.currentContext != tool) return;
+    unawaited(_readFuel(_revision));
+    if (choice == null || progress == null) return;
+    try {
+      final stop = await compute(GuideDetour.prepare, (
+        _session.original,
+        choice,
+      ));
+      if (!mounted || !tool.mounted || _tool?.currentContext != tool) return;
+      if (!_active ||
+          !_visible ||
+          _issue != null ||
+          !_session.addStop(stop, now)) {
+        _feedback('Position modifiée ou imprécise. Le trajet reste inchangé.');
+        return;
+      }
+      _routeChanged();
+      _feedback(
+        'Pause essence ajoutée · Retour au ${choice.returnLabel}',
+        undo: true,
+      );
+    } catch (error) {
+      if (mounted && tool.mounted && _tool?.currentContext == tool) {
+        _feedback(
+          error is FormatException
+              ? error.message
+              : 'Détour indisponible. Le trajet reste inchangé.',
+        );
+      }
+    }
+  }
+
+  void _routeChanged() {
+    _closeRouter();
+    _report = null;
+    _refresh();
+    unawaited(_conditions(force: true));
+  }
+
+  void _removeStop() {
+    if (!_active || !_visible || !_session.removeStop()) return;
+    _routeChanged();
+    _feedback('Pause annulée · Trajet initial rétabli');
+  }
 
   GuideScene _scene({bool pins = false}) => GuideScene.read(
     _session,
@@ -310,7 +379,10 @@ class _GuidancePageState extends State<GuidancePage>
       case 'repeat':
         unawaited(_repeat());
       case 'map':
-        setState(() => _details = false);
+        setState(() {
+          _details = false;
+          _tool = null;
+        });
       case 'end':
         _ended = true;
         _sync();
@@ -399,6 +471,9 @@ class _GuidancePageState extends State<GuidancePage>
       // The preference store is optional for guidance.
     }
     if (_valid(version)) {
+      if (fuel != null && _fuel != null && fuel.newerThan(_fuel!)) {
+        _session.resetFuelDistance();
+      }
       _fuel = fuel;
       _refresh();
     }
@@ -531,6 +606,7 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   void _sync() {
+    if (_ended || !_visible) _tool = null;
     final running = !_ended && _current && (_foreground || _service.active);
     if (!running && !_active) return;
     unawaited(_awake(running && _visible && _options.keepAwake));
@@ -661,9 +737,12 @@ class _GuidancePageState extends State<GuidancePage>
             return;
           }
           _issue = null;
-          if (_session.moving) {
+          if (_session.moving || _session.arrived) {
+            _tool = null;
             _details = false;
-            _exiting = false;
+            if (_session.moving) _exiting = false;
+            _undo?.close();
+            _undo = null;
           }
           if (_session.arrived) {
             _cancelRequest();
@@ -756,7 +835,7 @@ class _GuidancePageState extends State<GuidancePage>
     }
   }
 
-  Future<void> _toggleRejoin() async {
+  void _toggleRejoin() {
     if (_locked || !_active || widget.router == null) return;
     if (_autoReturn) {
       _closeRouter();
@@ -764,14 +843,25 @@ class _GuidancePageState extends State<GuidancePage>
       setState(() => _autoReturn = false);
       return;
     }
-    final ok = await showGlassConfirmationDialog(
-      context: context,
-      title: 'Activer le retour au tracé ?',
-      message: 'Le calcul nécessite une connexion. En cas d’écart confirmé, HollyBike transmettra votre position et un point de retour au calculateur routier via votre serveur. Aucune diffusion au groupe. Ce choix vaut pour ce guidage.',
-      confirmLabel: 'Activer',
-    );
-    if (!mounted || ok != true || _locked) return;
-    setState(() => _autoReturn = true);
+    _openTool((tool) async {
+      final ok = await showGlassConfirmationDialog(
+        context: tool,
+        useRootNavigator: false,
+        title: 'Activer le retour au tracé ?',
+        message: 'Le calcul nécessite une connexion. En cas d’écart confirmé, HollyBike transmettra votre position et un point de retour au calculateur routier via votre serveur. Aucune diffusion au groupe. Ce choix vaut pour ce guidage.',
+        confirmLabel: 'Activer',
+      );
+      if (!mounted ||
+          !tool.mounted ||
+          _tool?.currentContext != tool ||
+          ok != true ||
+          _locked ||
+          !_visible ||
+          !_active) {
+        return;
+      }
+      setState(() => _autoReturn = true);
+    });
   }
 
   Future<void> _say(String text, int version) async {
@@ -801,11 +891,26 @@ class _GuidancePageState extends State<GuidancePage>
     _feedback('Sortie audio indisponible. Le guidage visuel reste actif.');
   }
 
-  void _feedback(String text) {
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _undo;
+
+  void _feedback(String text, {bool undo = false}) {
     if (!_visible) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final bar = messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: undo
+            ? SnackBarAction(label: 'Annuler', onPressed: _removeStop)
+            : null,
+      ),
+    );
+    _undo = undo ? bar : null;
+    if (undo) {
+      bar.closed.then((_) {
+        if (_undo == bar) _undo = null;
+      });
+    }
   }
 
   // Keep the last moving fix through a short signal loss. Once guidance has
@@ -938,7 +1043,10 @@ class _GuidancePageState extends State<GuidancePage>
     final scene = _scene(pins: _visible);
     Widget? details;
     if (_details && !_locked) {
-      void close() => setState(() => _details = false);
+      void close() {
+        if (_tool == null) setState(() => _details = false);
+      }
+
       VoidCallback? action(VoidCallback? callback) => callback == null
           ? null
           : () {
@@ -980,9 +1088,13 @@ class _GuidancePageState extends State<GuidancePage>
           unawaited(_conditions(force: true));
           setState(() {});
         },
+        onPassage: _passage,
         onFuel: action(
-          widget.onFuel == null ? null : () => widget.onFuel!(_fuelProgress),
+          widget.onFuel == null || _session.detour != null
+              ? null
+              : () => _openTool(_stations),
         ),
+        onRemoveStop: action(_removeStop),
         onGroup: action(widget.onGroup),
       );
     }
@@ -1033,19 +1145,38 @@ class _GuidancePageState extends State<GuidancePage>
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
         // GuideDetails handles its own back action first.
-        if (!popped && details == null) _requestExit();
+        if (popped) return;
+        final anchor = _tool?.currentContext;
+        if (anchor != null) {
+          final navigator = Navigator.of(anchor);
+          if (navigator.canPop()) {
+            navigator.maybePop();
+          } else {
+            setState(() => _tool = null);
+          }
+        } else if (details == null) {
+          _requestExit();
+        }
       },
       child: Stack(
         fit: StackFit.expand,
         children: [
           ExcludeFocus(
-            excluding: _exiting,
+            excluding: _exiting || _tool != null,
             child: IndexedStack(
               index: details == null ? 0 : 1,
               sizing: StackFit.expand,
               children: [panel, ?details],
             ),
           ),
+          if (_tool case final key?)
+            Navigator(
+              key: ObjectKey(key),
+              onGenerateRoute: (_) => PageRouteBuilder<void>(
+                opaque: false,
+                pageBuilder: (context, _, _) => SizedBox.shrink(key: key),
+              ),
+            ),
           if (_exiting)
             GuideExit(
               day: day,

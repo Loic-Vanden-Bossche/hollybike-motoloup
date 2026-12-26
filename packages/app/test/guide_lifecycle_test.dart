@@ -192,6 +192,28 @@ void main() {
     },
   );
 
+  testWidgets('moving closes return consent before any position is sent', (
+    t,
+  ) async {
+    final router = _Router();
+    await _open(t, router: () => router);
+    gps.sample(70, age: 9);
+    await t.pump();
+    await t.tap(find.text('Retour au tracé'));
+    await t.pumpAndSettle();
+    expect(find.text('Activer'), findsOneWidget);
+    gps.sample(80, age: 8, speed: 10);
+    await t.pumpAndSettle();
+    expect(find.text('Activer'), findsNothing);
+    gps.sample(90, east: 90, age: 6);
+    gps.sample(100, east: 120, age: 4);
+    gps.sample(110, east: 140, age: 2);
+    await t.pump();
+    expect(router.requests, 0);
+    expect(t.widget<GuidePanel>(find.byType(GuidePanel)).recalculate, isFalse);
+    await t.pumpWidget(const SizedBox());
+  });
+
   for (final pause in [true, false]) {
     testWidgets(
       'a pending return is cancelled on ${pause ? "pause" : "spontaneous return"}',

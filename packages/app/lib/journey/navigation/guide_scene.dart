@@ -224,8 +224,8 @@ class GuideScene {
         session.connector == null &&
         fuel != null &&
         fuel.valid(now)) {
-      range = fuel.remaining(session.at);
-      beforeReserve = fuel.usable(session.at);
+      range = fuel.remaining(session.fuelDistance);
+      beforeReserve = fuel.usable(session.fuelDistance);
       if (beforeReserve <= 10000 && beforeReserve < session.remaining) {
         final low = beforeReserve <= 0;
         final label = low ? 'Réserve estimée atteinte' : 'Réserve en approche';
@@ -245,7 +245,7 @@ class GuideScene {
     if (reserve != null && reserve.urgent) alerts.add(reserve);
     alerts.addAll(localWeather);
 
-    final route = session.original;
+    final route = session.itinerary;
     final at = session.connector == null ? session.at : session.returnAt;
     final stop = onRoute && session.connector == null
         ? session.upcomingStops.firstOrNull
@@ -270,7 +270,11 @@ class GuideScene {
       );
       if (includePins) {
         pins.add(
-          GuidePin(point: route.point(stop.at), label: '', kind: 'stop'),
+          GuidePin(
+            point: route.point(stop.at),
+            label: '',
+            kind: session.detour?.pump == stop.at ? 'fuel' : 'stop',
+          ),
         );
       }
     }

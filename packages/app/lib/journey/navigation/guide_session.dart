@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'guide_audio.dart';
+import 'guide_detour.dart';
 import 'guide_route.dart';
 
 class GuideFix {
@@ -47,15 +48,68 @@ typedef GuideCamera = ({
 class GuideSession {
   final GuideRoute original;
   GuideSession(this.original);
+  GuideDetour? _detour;
+  GuideDetour? get detour => _detour;
+  GuideRoute get itinerary => _detour?.route ?? original;
+
+  /// Do not credit a full tank just because a rider passed a station.
+  double _extraRidden = 0;
+  double get fuelDistance => at + _extraRidden;
+  void resetFuelDistance() => _extraRidden = 0;
+
+  bool canAddStop(int now) =>
+      !arrived &&
+      !moving &&
+      fresh(now) &&
+      fix!.speed >= 0 &&
+      !uncertainGps &&
+      !checkingDirection &&
+      !off &&
+      connector == null &&
+      _detour == null;
+
+  bool addStop(GuideDetour stop, int now) {
+    if (!canAddStop(now) || stop.selection.entry + 10 < at) return false;
+    _detour = stop;
+    _progress = math.min(at, stop.selection.entry);
+    _spoken.clear();
+    cancel();
+    return true;
+  }
+
+  bool removeStop() {
+    final stop = _detour;
+    if (stop == null || moving || arrived) return false;
+    final progress = _progress ?? 0;
+    _detour = null;
+    connector = null;
+    // Do not jump to the nearest street on a different pass through a loop.
+    // Wait for a new fix before issuing instructions on the original route.
+    if (progress > stop.selection.entry) {
+      final match = original.nearest(
+        fix!.point,
+        near: (stop.selection.entry + stop.selection.exit) / 2,
+        window: (stop.selection.exit - stop.selection.entry) / 2,
+      );
+      _progress = match.at;
+      _extraRidden += math.max(0, progress - match.at);
+    }
+    _spoken.clear();
+    suspend();
+    return true;
+  }
+
   GuideRoute? connector;
-  GuideRoute get current => connector ?? original;
+  GuideRoute get current => connector ?? itinerary;
   GuideFix? fix;
   double? _progress;
   double _linkAt = 0, _target = 0;
   double get returnAt => _target;
   double get at => connector == null ? _progress ?? 0 : _linkAt;
   double get remaining =>
-      current.length - at + (connector == null ? 0 : original.length - _target);
+      current.length -
+      at +
+      (connector == null ? 0 : itinerary.length - _target);
   bool get checkingDirection => _backwards > 0 && !wrongWay;
   bool _arrived = false, _awaitingFix = true;
   bool get arrived => _arrived;
@@ -72,7 +126,7 @@ class GuideSession {
   bool _displaced = false;
   bool _approachingStart = false;
   bool get approachingStart => _approachingStart && !_awaitingFix;
-  double get startDistance => fix?.point.distance(original.path.first) ?? 0;
+  double get startDistance => fix?.point.distance(itinerary.path.first) ?? 0;
   bool get uncertainGps =>
       fix != null && (fix!.accuracy == 0 || fix!.accuracy > 25);
   Location? _alignedPoint;
@@ -148,11 +202,11 @@ class GuideSession {
   Maneuver get next => current.cues[_nextIndex];
   Maneuver? get following => current.cues.elementAtOrNull(_nextIndex + 1);
 
-  Iterable<GuideStop> get upcomingStops => original.checkpoints.where(
+  Iterable<GuideStop> get upcomingStops => itinerary.checkpoints.where(
     (s) =>
         s.at > (connector == null ? at : returnAt) + 12 &&
         (s.kind == 'fuel' ||
-            s.at < original.length - 1 && (s.pause > 0 || s.kind != 'via')),
+            s.at < itinerary.length - 1 && (s.pause > 0 || s.kind != 'via')),
   );
 
   double get until {
@@ -164,7 +218,7 @@ class GuideSession {
         distance > 30) {
       return distance;
     }
-    return math.max(distance, fix!.point.distance(original.path.last));
+    return math.max(distance, fix!.point.distance(itinerary.path.last));
   }
 
   bool get deviated => off && _misses >= 3 && fix!.time - _since! >= 4000;
@@ -264,18 +318,18 @@ class GuideSession {
     final starting =
         _progress == null &&
         connector == null &&
-        p.point.distance(original.path.first) <
-            math.min(35, original.length / 3);
-    var main = original.nearest(
+        p.point.distance(itinerary.path.first) <
+            math.min(35, itinerary.length / 3);
+    var main = itinerary.nearest(
       p.point,
       near: starting ? 0 : near,
       course: course,
-      window: starting ? math.min(60, original.length / 2) : range,
+      window: starting ? math.min(60, itinerary.length / 2) : range,
     );
     if (near != null &&
         main.gap > tolerance &&
         (_misses >= 2 || connector != null)) {
-      final global = original.nearest(p.point, course: course);
+      final global = itinerary.nearest(p.point, course: course);
       if (global.gap + 10 < main.gap) main = global;
     }
     var match = main;
@@ -346,11 +400,25 @@ class GuideSession {
     if (!reverse) {
       if (connector == null) {
         _progress = main.at;
-        if (remaining < math.min(22, original.length / 3) &&
+        final stop = _detour;
+        if (stop != null &&
+            (main.at >= stop.resume - 1 ||
+                stop.selection.exit == original.length && remaining < 22) &&
+            main.at >= stop.pump &&
+            main.gap <= 25) {
+          // Restore the exact plan and its cues, even on a sparse GPX where
+          // a single GPS sample can straddle the join.
+          _progress = (main.at - stop.shift).clamp(0, original.length);
+          _extraRidden += math.max(0, stop.shift);
+          _detour = null;
+          _spoken.clear();
+          _notice = 'Retour sur le tracé';
+        }
+        if (remaining < math.min(22, itinerary.length / 3) &&
             next.direction == Direction.finish &&
-            p.point.distance(original.path.last) <= 22) {
+            p.point.distance(itinerary.path.last) <= 22) {
           _arrived = true;
-          _progress = original.length;
+          _progress = itinerary.length;
         }
       } else {
         _linkAt = match.at;
@@ -368,21 +436,21 @@ class GuideSession {
       return null;
     }
     final position = fix!.point;
-    final here = _progress ?? original.nearest(position).at;
+    final here = _progress ?? itinerary.nearest(position).at;
     // Do not skip a planned break just because a parallel road is closer.
     final ahead = math.max(300.0, math.min(1800.0, gap * 1.25));
-    final stop = original.stops.where((s) => s > here + 12).firstOrNull;
+    final stop = itinerary.stops.where((s) => s > here + 12).firstOrNull;
     final target = _progress == null && here < 60
         ? 0.0
-        : math.min(here + ahead, stop ?? original.length);
-    final end = original.point(target);
+        : math.min(here + ahead, stop ?? itinerary.length);
+    final end = itinerary.point(target);
     if (position.distance(end) < 20 || position.distance(end) > 150000) {
       failed = true;
       return null;
     }
     failed = false;
     _retryAfter = now + 30000;
-    return pending = ReturnRequest(position, end, target, original);
+    return pending = ReturnRequest(position, end, target, itinerary);
   }
 
   void cancel() {

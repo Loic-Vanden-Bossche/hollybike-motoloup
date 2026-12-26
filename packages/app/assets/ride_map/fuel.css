@@ -667,6 +667,23 @@ input[type='checkbox'] {
 #method {
   font-size: 11px;
 }
+#personal-stop {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #45bba421;
+}
+#personal-stop p { margin: 0 0 10px; font-size: 13px; color: inherit }
+#personal-stop #add-stop {
+  min-height: 48px;
+  width: 100%;
+  border-radius: 14px;
+  background: var(--mint);
+  color: #11202c;
+  font-weight: 750;
+  white-space: normal;
+}
+.day #personal-stop #add-stop { color: white }
 #details .action {
   white-space: nowrap;
 }

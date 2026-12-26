@@ -204,7 +204,10 @@ void main() {
             }),
             clock: () => now,
             positions: stream.stream,
-            onFuel: hints.add,
+            onFuel: (_, at) async {
+              hints.add(at);
+              return null;
+            },
           ),
         ),
       );
@@ -216,7 +219,7 @@ void main() {
         await t.tap(find.text('Trajet'));
         await t.pump();
         await t.tap(find.text('Stations'));
-        await t.pump();
+        await t.pumpAndSettle();
       }
 
       await stations();
@@ -281,6 +284,58 @@ void main() {
       await t.tap(find.text('Aucun incident signalé'));
       expect(opened, hasLength(3));
       expect(find.text('Retour au tracé'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a road alert opens its own passage and moving restores the map',
+    (t) async {
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final stream = StreamController<gps.Position>.broadcast();
+      final pending = Pending();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: GuidancePage(
+            title: 'Tour du massif',
+            route: route,
+            clock: () => DateTime.fromMillisecondsSinceEpoch(feed.now),
+            conditions: () => pending,
+            positions: stream.stream,
+          ),
+        ),
+      );
+      await t.pump();
+      pending.response.complete(conditions);
+      gps.Position sample(int offset, double speed) => gps.Position(
+        latitude: 45,
+        longitude: 6,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(feed.now + offset),
+        accuracy: 3,
+        altitude: 0,
+        altitudeAccuracy: 1,
+        heading: 0,
+        headingAccuracy: 1,
+        speed: speed,
+        speedAccuracy: .2,
+      );
+      stream.add(sample(-1000, 0));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Gravillons'));
+      await t.pumpAndSettle();
+      expect(find.text('Trafic routier'), findsOneWidget);
+      await t.tap(find.textContaining('Voir au km 0,2'));
+      await t.pumpAndSettle();
+      expect(find.text('Prévision au passage'), findsOneWidget);
+      expect(find.text('Radar des précipitations'), findsOneWidget);
+      expect(stream.hasListener, isTrue);
+      stream.add(sample(0, 12));
+      await t.pumpAndSettle();
+      expect(find.text('Prévision au passage'), findsNothing);
+      expect(find.byType(GuideDetails), findsNothing);
+      expect(find.text('Gravillons'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await stream.close();
     },
   );
 
@@ -349,7 +404,7 @@ void main() {
               requests.add(source);
               return source;
             },
-            onFuel: (_) {},
+            onFuel: (_, _) async => null,
             onGroup: () {},
           ),
         ),
@@ -378,7 +433,7 @@ void main() {
       stream.addError(StateError('GPS unavailable'));
       await t.pump();
       expect(find.text('GPS indisponible'), findsOneWidget);
-      await t.tap(find.text('Trajet'));
+      expect(find.text('Trajet'), findsNothing);
       await t.pump();
       expect(find.byType(GuideDetails), findsNothing);
       stream.add(club.myFix());

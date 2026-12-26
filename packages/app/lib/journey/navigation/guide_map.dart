@@ -224,9 +224,9 @@ class GuideMapFrames {
         'resume': session.connector == null
             ? []
             : _slice(
-                session.original,
+                session.itinerary,
                 session.returnAt,
-                math.min(session.original.length, session.returnAt + 4000),
+                math.min(session.itinerary.length, session.returnAt + 4000),
               ),
       if (valid && !session.off && !session.arrived) ...{
         'turn': route.point(session.next.at).coordinates,

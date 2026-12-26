@@ -10,6 +10,8 @@ let tour = [],
   here,
   progress = 0,
   located = false,
+  guidance = false,
+  fixedOrigin = false,
   live = false,
   offTrack = false,
   along = false,
@@ -189,6 +191,12 @@ function estimate(s) {
     );
   return minutes(r.seconds) + ' · ' + km(r.meters);
 }
+function canStop(s) {
+  return fixedOrigin && along && located && !offTrack && s && s.entry >= progress &&
+    s.exit > s.entry && Number.isFinite(s.route?.extraSeconds) &&
+    Number.isFinite(s.route.extraMeters) && Number.isFinite(s.route.toPumpMeters);
+}
+
 function details() {
   const s = active;
   const logo = $('detail-logo');
@@ -214,6 +222,15 @@ function details() {
     : 'Estimation routière depuis ' +
       (live ? 'votre position.' : lastFixTime || progress > 0 ? 'la dernière position.' : 'le départ.');
   if (!s.route && !along) $('method').textContent = 'Distance à vol d’oiseau. Temps de route indisponible.';
+  $('personal-stop').hidden = !guidance;
+  if (guidance) {
+    $('add-stop').hidden = !canStop(s);
+    $('return-point').textContent = !along ? 'Choisissez « Sur le trajet » pour ajouter une pause personnelle.'
+      : !fixedOrigin ? 'Retrouvez le tracé avec un GPS précis pour ajouter une pause.'
+      : canStop(s) ? 'Retour au km ' + (s.exit / 1000).toFixed(1).replace('.', ',') +
+        ' · Pour ce guidage uniquement. Le parcours du groupe reste inchangé.'
+      : s.pending ? 'Calcul du retour…' : 'Pas de détour routier disponible pour cette station.';
+  }
   const cost = FuelAssistant.cost(s, prefs);
   const state = planning.range();
   const access = along ? s.entry - progress + (s.route?.toPumpMeters ?? NaN) : s.route?.meters;
@@ -285,7 +302,7 @@ function summary() {
     detail = 'Arrivée à ' + km(tour.at(-1)[2] - progress);
   }
   $('summary').textContent = source + count + ' · ' + detail;
-  if (offline || !live) {
+  if (offline || (!live && !fixedOrigin)) {
     const retry = element('button', '', offline ? 'Actualiser' : 'GPS');
     retry.onclick = () => (offline ? refresh() : call('locate'));
     $('summary').append(retry);
@@ -396,6 +413,7 @@ function render(reset = true) {
 // requests in cities. Remaining entries can be calculated on selection.
 async function calculate(s, id) {
   s.pending = true;
+  if (focused && s === active) details();
   updateRow(s);
   const route = await call('route', s.trip);
   if (route) {
@@ -628,7 +646,7 @@ function bind() {
   $('along').onclick = () => setMode(true);
   $('back').onclick = () => call('back');
   $('center').onclick = () => {
-    if (!live) call('locate');
+    if (!live && !fixedOrigin) call('locate');
     if (offline) refresh();
     render();
   };
@@ -693,6 +711,13 @@ function bind() {
       if (!(await call('navigate', { app, id: active.id })))
         $('savings').textContent = 'Impossible de lancer la navigation.';
     };
+  $('add-stop').onclick = async () => {
+    if (!canStop(active) || !focused || document.hidden) return;
+    const {id, entry, exit} = active;
+    const name = [active.identity?.name || 'Station', active.ville].filter(Boolean).join(' · ');
+    if (!(await call('stop', {id, name: name.slice(0, 80), entry, exit, token: active.route.token})))
+      $('return-point').textContent = 'Détour indisponible. Actualisez les stations.';
+  };
   $('details').onclose = () => {
     focused = false;
     showRoute();
@@ -717,9 +742,15 @@ function bind() {
 }
 function openFuel(track, options) {
   tour = track.points;
+  guidance = !!options.guidance;
   along = !!options.along && tour.length > 1;
   located = tour.length > 1 && Number.isFinite(options.progress) &&
     options.progress >= 0 && options.progress <= tour.at(-1)[2];
+  fixedOrigin = guidance && located;
+  if (fixedOrigin) {
+    live = true;
+    lastFixTime = Date.now();
+  }
   progress = located ? options.progress : 0;
   here = located ? FuelPlan.at(tour, progress) : tour[0]?.slice(0, 2);
   Object.assign(prefs, options.preferences);

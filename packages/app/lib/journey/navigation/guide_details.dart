@@ -1,4 +1,5 @@
 import 'package:hollybike/offline/guide_pack.dart';
+import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +24,8 @@ class GuideDetails extends StatelessWidget {
   final ValueChanged<bool> onMap, onWeather;
   final bool radar;
   final ValueChanged<bool>? onRadar;
-  final VoidCallback? onGroup, onFuel;
+  final VoidCallback? onGroup, onFuel, onRemoveStop;
+  final ValueChanged<GuideHazard>? onPassage;
   final GuideOptions options;
   final ValueChanged<GuideOptions>? onOptions;
   final VoidCallback? onRepeat;
@@ -48,6 +50,8 @@ class GuideDetails extends StatelessWidget {
     this.onRadar,
     this.onGroup,
     this.onFuel,
+    this.onPassage,
+    this.onRemoveStop,
     this.options = const GuideOptions(),
     this.onOptions,
     this.onRepeat,
@@ -108,7 +112,12 @@ class GuideDetails extends StatelessWidget {
       String title,
       String detail, {
       bool urgent = false,
+      VoidCallback? onTap,
     }) => ListTile(
+      onTap: onTap,
+      trailing: onTap == null
+          ? null
+          : Icon(Icons.chevron_right_rounded, color: c.secondary),
       leading: Icon(icon, color: urgent ? c.error : c.secondary),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: detail.isEmpty ? null : Text(detail, style: info),
@@ -120,7 +129,9 @@ class GuideDetails extends StatelessWidget {
         if (h.place.isNotEmpty) h.place,
         if (h.details.isNotEmpty) h.details,
         '${h.weather ? 'Open-Meteo' : 'Bison Futé'} · passage estimé à ${guideClock(h.passage)}',
+        if (onPassage != null) 'Voir au ${passageKm(session.at + h.distance)}',
       ].join(' · '),
+      onTap: onPassage == null ? null : () => onPassage!(h),
       urgent: h.serious,
     );
     final crewIds = {for (final r in scene.riders) r.member.id};
@@ -191,6 +202,21 @@ class GuideDetails extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (session.detour case final stop?
+                    when show(GuideSection.fuel))
+                  section('Pause essence personnelle', [
+                    line(
+                      Icons.local_gas_station_rounded,
+                      stop.selection.name,
+                      'Retour automatique au ${stop.selection.returnLabel} · Le parcours du groupe reste inchangé.',
+                    ),
+                    if (onRemoveStop != null)
+                      TextButton.icon(
+                        onPressed: onRemoveStop,
+                        icon: const Icon(Icons.undo_rounded),
+                        label: const Text('Annuler la pause'),
+                      ),
+                  ]),
                 if (group || fuel)
                   Wrap(
                     spacing: 10,
@@ -212,6 +238,12 @@ class GuideDetails extends StatelessWidget {
                   ),
                 if (show(GuideSection.fuel) && saved != null)
                   GuidePackDetails(saved: saved!, session: session),
+                if (focus == null && !online && !session.arrived)
+                  line(
+                    Icons.alt_route_rounded,
+                    'Retour au tracé · Désactivé',
+                    'Le calcul d’une liaison demande une connexion. Le guidage sur le tracé reste disponible.',
+                  ),
                 if (show(GuideSection.fuel) && scene.range != null)
                   line(
                     Icons.local_gas_station_rounded,
@@ -386,7 +418,7 @@ class GuideDetails extends StatelessWidget {
                               here != null)
                             guideDistance(
                               session.remaining -
-                                  session.original.length +
+                                  session.itinerary.length +
                                   s.at,
                             ),
                           if (s.pause > 0) 'Pause de ${s.pause} min',

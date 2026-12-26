@@ -15,6 +15,7 @@ Future<bool?> showGlassConfirmationDialog({
   String cancelLabel = 'Annuler',
   bool destructiveConfirm = false,
   bool barrierDismissible = true,
+  bool useRootNavigator = true,
   bool showCancel = true,
 }) {
   assert(
@@ -25,6 +26,7 @@ Future<bool?> showGlassConfirmationDialog({
   return showDialog<bool>(
     context: context,
     barrierDismissible: barrierDismissible,
+    useRootNavigator: useRootNavigator,
     builder: (dialogContext) {
       return GlassDialog(
         title: title,

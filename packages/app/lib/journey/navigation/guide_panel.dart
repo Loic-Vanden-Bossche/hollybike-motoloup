@@ -179,6 +179,10 @@ class GuidePanel extends StatelessWidget {
               : 'GPS ± $accuracy m'
         : back
         ? 'LIAISON'
+        : session.detour != null && !done && !session.off
+        ? session.at < session.detour!.pump
+              ? 'PAUSE ESSENCE'
+              : 'RETOUR · ${session.detour!.selection.returnLabel.toUpperCase()}'
         : saved != null && (!onlineMap || mapUnavailable)
         ? saved!.status(session, now)
         : !online && onRecalculate == null
@@ -413,7 +417,7 @@ class GuidePanel extends StatelessWidget {
         : voice
         ? 'Voix active'
         : 'Activer la voix';
-    final compactControls = done || locked && issue == null;
+    final compactControls = done || locked;
     final instruments = floating(
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 7),
@@ -453,7 +457,7 @@ class GuidePanel extends StatelessWidget {
                                 metric(
                                   approaching ? 'PARCOURS' : 'RESTANT',
                                   approaching
-                                      ? guideDistance(session.original.length)
+                                      ? guideDistance(session.itinerary.length)
                                       : lost
                                       ? '– km'
                                       : done

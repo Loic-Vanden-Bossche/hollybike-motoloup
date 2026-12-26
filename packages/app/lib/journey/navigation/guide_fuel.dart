@@ -65,6 +65,8 @@ class GuideFuel {
     return fuel.valid(now) ? fuel : null;
   }
 
+  bool newerThan(GuideFuel other) => _time > other._time;
+
   bool valid(int now) {
     final age = now - _time;
     return age >= -3000 && age <= Duration.millisecondsPerDay;
