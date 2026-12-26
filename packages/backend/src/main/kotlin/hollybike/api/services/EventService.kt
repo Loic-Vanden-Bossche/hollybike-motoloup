@@ -33,6 +33,7 @@ import org.jetbrains.exposed.v1.dao.load
 import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.core.*
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
@@ -40,6 +41,12 @@ import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.util.*
 import kotlin.time.Duration.Companion.hours
+
+private object AgendaSeats : Table("event_waitlist") {
+	val event = reference("event", Events)
+	val member = reference("member", Users)
+	val deadline = long("deadline").nullable()
+}
 
 class EventService(
 	private val db: Database,
@@ -151,7 +158,13 @@ class EventService(
 		return eventsQuery
 	}
 
-	private fun participatingEventsQuery(caller: User, searchParam: SearchParam, pagination: Boolean = true): Query {
+	private fun participatingEventsQuery(
+		caller: User,
+		searchParam: SearchParam,
+		includeWaitlist: Boolean,
+		time: Instant,
+		pagination: Boolean = true
+	): Query {
 		val participation = EventParticipations.alias("participation")
 		val participant = Users.alias("participant")
 		val searchParamWithoutSort = searchParam.copy(sort = emptyList())
@@ -159,7 +172,7 @@ class EventService(
 		val upcomingSortDate = participatingUpcomingSortDate()
 		val pastSortDate = participatingPastSortDate()
 
-		val eventsQuery = Events.innerJoin(
+		val joined = Events.innerJoin(
 			Associations,
 			{ association },
 			{ Associations.id }
@@ -176,15 +189,31 @@ class EventService(
 			{ participant[Users.id] },
 			{ participation[EventParticipations.user] },
 			{ participation[EventParticipations.isJoined] eq true }
-		).select(Events.columns + Users.columns + Associations.columns + listOf(sortBucket, upcomingSortDate, pastSortDate))
+		)
+		// Join only this member’s current requests, before DISTINCT and pagination.
+		// The (event, member) constraint guarantees at most one matching seat.
+		val source = if (includeWaitlist) {
+			joined.leftJoin(AgendaSeats, { Events.id }, { AgendaSeats.event }) {
+				(AgendaSeats.member eq caller.id) and
+					(Events.status eq EEventStatus.Scheduled.value) and (Events.startDateTime greater time) and
+					(AgendaSeats.deadline.isNull() or (AgendaSeats.deadline greater time.toEpochMilliseconds()))
+			}
+		} else joined
+		val columns = Events.columns + Users.columns + Associations.columns + listOf(sortBucket, upcomingSortDate, pastSortDate)
+		val eventsQuery = source.select(if (includeWaitlist) columns + listOf(AgendaSeats.member, AgendaSeats.deadline) else columns)
 			.applyParam(searchParamWithoutSort, pagination)
 			.withDistinct()
-			.orderBy(
-				sortBucket to SortOrder.ASC,
-				upcomingSortDate to SortOrder.ASC,
-				pastSortDate to SortOrder.DESC,
-				Events.id to SortOrder.ASC
-			)
+		if (includeWaitlist) {
+			eventsQuery.andWhere { (participant[Users.id] eq caller.id) or AgendaSeats.member.isNotNull() }
+			// An expiring offer must be visible even for a trip on a later page.
+			eventsQuery.orderBy(AgendaSeats.deadline to SortOrder.ASC_NULLS_LAST)
+		}
+		eventsQuery.orderBy(
+			sortBucket to SortOrder.ASC,
+			upcomingSortDate to SortOrder.ASC,
+			pastSortDate to SortOrder.DESC,
+			Events.id to SortOrder.ASC
+		)
 
 		eventsQuery.andWhere { eventUserCondition(caller) }
 
@@ -335,14 +364,21 @@ class EventService(
 		eventsQuery(caller, searchParam, pagination = false).andWhere { futureEventsCondition() }.count()
 	}
 
-	fun getParticipatingEvents(caller: User, searchParam: SearchParam): List<Event> = transaction(db) {
-		Event.wrapRows(
-			participatingEventsQuery(caller, searchParam)
-		).with(Event::owner, Event::association, Event::participants, EventParticipation::user).toList()
-	}
+	data class AgendaPage(val events: List<Event>, val total: Long, val waiting: Map<Int, Long?>?)
 
-	fun countParticipatingEvents(caller: User, searchParam: SearchParam): Long = transaction(db) {
-		participatingEventsQuery(caller, searchParam, pagination = false).count()
+	fun getParticipatingEvents(caller: User, searchParam: SearchParam, includeWaitlist: Boolean): AgendaPage = transaction(db) {
+		val time = Clock.System.now()
+		val rows = participatingEventsQuery(caller, searchParam, includeWaitlist, time).toList()
+		// Keep the seat from the same row as the event. Otherwise an offer
+		// expiring during pagination could look like a confirmed registration.
+		val waiting = if (includeWaitlist) {
+			rows.filter { it.getOrNull(AgendaSeats.member) != null }
+				.associate { it[Events.id].value to it[AgendaSeats.deadline] }
+		} else null
+		val events = Event.wrapRows(SizedCollection(rows))
+			.with(Event::owner, Event::association, Event::participants, EventParticipation::user).toList()
+		val total = participatingEventsQuery(caller, searchParam, includeWaitlist, time, pagination = false).count()
+		AgendaPage(events, total, waiting)
 	}
 
 	private fun archivedEventsCondition(): Op<Boolean> {

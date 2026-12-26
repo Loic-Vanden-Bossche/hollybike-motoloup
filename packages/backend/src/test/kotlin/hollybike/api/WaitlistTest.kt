@@ -27,6 +27,11 @@ class WaitlistTest : IntegrationSpec({
             suspend fun card(who: Pair<Int, String>) = client.get("/api/events/future?page=0&per_page=50") {
                 auth(who)
             }.body<TLists<TEventPartial>>().data.single { it.id == event }
+            suspend fun agenda(
+                who: Pair<Int, String>, options: String = "&include_waitlist=true", page: Int = 0, size: Int = 50
+            ) = client.get("/api/events/participating?page=$page&per_page=$size$options") {
+                auth(who)
+            }.body<TLists<TEventPartial>>()
             suspend fun edit(change: WaitChange, who: Pair<Int, String> = owner) = client.post("$path/waitlist") {
                 auth(who)
                 contentType(ContentType.Application.Json)
@@ -69,6 +74,14 @@ class WaitlistTest : IntegrationSpec({
                 callerRegistration shouldBe "offered"
                 offerDeadline shouldBe initialDeadline
             }
+            val own = agenda(b)
+            own.data.first().id shouldBe event
+            own.data.first().offerDeadline shouldBe initialDeadline
+            own.data.count { it.id == event } shouldBe 1
+            own.totalData shouldBe agenda(b, "").totalData + 1
+            agenda(a).data.single { it.id == event }.callerRegistration shouldBe "waiting"
+            agenda(owner, "&include_waitlist=true&participant_id=eq:${a.first}").data.any { it.id == event } shouldBe false
+            agenda(owner, "&include_waitlist=true&participant_id=eq:${b.first}").data.any { it.id == event } shouldBe false
             join(a, "?offer=${second.id}").status shouldBe HttpStatusCode.Conflict
             join(b).status shouldBe HttpStatusCode.Conflict
             client.post("$path/participations/add-users") {
@@ -86,8 +99,15 @@ class WaitlistTest : IntegrationSpec({
             pushes.single().notice.message.startsWith("Rappel") shouldBe true
             transaction { exec("UPDATE event_waitlist SET deadline=0 WHERE id=${second.id}") }
             card(b).callerRegistration shouldBe null
+            agenda(b).data.any { it.id == event } shouldBe false
             join(b, "?offer=${second.id}").status shouldBe HttpStatusCode.Conflict
             tick().single().user shouldBe a.first
+            val offeredPage = agenda(a, size = 1)
+            offeredPage.data.single().id shouldBe event
+            offeredPage.data.single().callerRegistration shouldBe "offered"
+            val nextPage = agenda(a, page = 1, size = 1)
+            nextPage.totalData shouldBe offeredPage.totalData
+            (nextPage.data.single().id == event) shouldBe false
             join(a, "?offer=${first.id}").status shouldBe HttpStatusCode.Created
             card(a).callerRegistration shouldBe "joined"
             status().queue.isEmpty() shouldBe true

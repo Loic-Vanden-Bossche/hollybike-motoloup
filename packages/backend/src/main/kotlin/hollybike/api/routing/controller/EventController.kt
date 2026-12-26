@@ -85,10 +85,12 @@ class EventController(
 		}
 	}
 
-	private fun ApplicationCall.eventCards(events: List<Event>): List<TEventPartial> {
+	private fun ApplicationCall.eventCards(
+		events: List<Event>,
+		waiting: Map<Int, Long?> = eventService.callerWaitlist(user, events)
+	): List<TEventPartial> {
 		val caller = user
 		val distances = eventService.getCurrentJourneyDistances(events.map { it.id.value })
-		val waiting = eventService.callerWaitlist(caller, events)
 		return events.map { event ->
 			val card = TEventPartial(event, distances[event.id.value], expenseService.authorizeBudget(caller, event))
 			// Participants and users are already eagerly loaded for the page.
@@ -96,7 +98,7 @@ class EventController(
 			val deadline = waiting[card.id]
 			when {
 				event.participants.any { it.isJoined && it.user.id == caller.id } -> card.copy(callerRegistration = "joined")
-				card.status != EEventStatus.Scheduled || card.id !in waiting -> card
+				card.id !in waiting -> card
 				deadline == null -> card.copy(callerRegistration = "waiting")
 				else -> card.copy(callerRegistration = "offered", offerDeadline = minOf(deadline, card.startDateTime.toEpochMilliseconds()))
 			}
@@ -130,7 +132,11 @@ class EventController(
 			val searchParam = call.request.queryParameters.getSearchParam(mapper)
 			val participantColumn = searchParam.mapper["participant_id"]
 
-			if (participantColumn != null && searchParam.filter.none { it.column == participantColumn }) {
+			// Waiting and offered seats are private to the caller, even when
+			// an organiser requests another member’s agenda.
+			val includeWaitlist = call.request.queryParameters["include_waitlist"] == "true" &&
+				"participant_id" !in call.request.queryParameters
+			if (!includeWaitlist && participantColumn != null && searchParam.filter.none { it.column == participantColumn }) {
 				searchParam.filter.add(
 					Filter(
 						column = participantColumn,
@@ -140,10 +146,9 @@ class EventController(
 				)
 			}
 
-			val events = eventService.getParticipatingEvents(call.user, searchParam)
-			val totalEvents = eventService.countParticipatingEvents(call.user, searchParam)
-
-			call.respond(TLists(call.eventCards(events), searchParam, totalEvents))
+			val page = eventService.getParticipatingEvents(call.user, searchParam, includeWaitlist)
+			val cards = page.waiting?.let { call.eventCards(page.events, it) } ?: call.eventCards(page.events)
+			call.respond(TLists(cards, searchParam, page.total))
 		}
 	}
 
