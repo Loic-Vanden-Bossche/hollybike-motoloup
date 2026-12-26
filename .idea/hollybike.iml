@@ -99,6 +99,7 @@
       <excludeFolder url="file://$MODULE_DIR$/packages/app/windows/flutter/ephemeral/.plugin_symlinks/url_launcher_windows/example/.dart_tool" />
       <excludeFolder url="file://$MODULE_DIR$/packages/app/windows/flutter/ephemeral/.plugin_symlinks/url_launcher_windows/example/.pub" />
       <excludeFolder url="file://$MODULE_DIR$/packages/app/windows/flutter/ephemeral/.plugin_symlinks/url_launcher_windows/example/build" />
+      <excludeFolder url="file://$MODULE_DIR$/packages/infrastructure/k8s/.terraform" />
     </content>
     <orderEntry type="jdk" jdkName="graalvm-21" jdkType="JavaSDK" />
     <orderEntry type="sourceFolder" forTests="false" />

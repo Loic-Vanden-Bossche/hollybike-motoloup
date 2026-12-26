@@ -2,24 +2,43 @@
 <project version="4">
   <component name="CompilerConfiguration">
     <bytecodeTargetLevel>
+      <module name="android.add_2_calendar_new" target="17" />
+      <module name="android.app" target="17" />
       <module name="android.device_calendar" target="17" />
       <module name="android.device_info_plus" target="17" />
       <module name="android.file_picker" target="17" />
+      <module name="android.firebase_core" target="17" />
+      <module name="android.firebase_messaging" target="17" />
       <module name="android.flutter_background_service_android" target="21" />
+      <module name="android.flutter_displaymode" target="17" />
+      <module name="android.flutter_downloader" target="17" />
+      <module name="android.flutter_image_compress_common" target="17" />
+      <module name="android.flutter_inappwebview_android" target="17" />
+      <module name="android.flutter_local_notifications" target="17" />
+      <module name="android.flutter_native_splash" target="17" />
       <module name="android.flutter_plugin_android_lifecycle" target="17" />
+      <module name="android.flutter_secure_storage" target="17" />
+      <module name="android.geolocator_android" target="17" />
+      <module name="android.image_picker_android" target="17" />
+      <module name="android.mapbox_maps_flutter" target="17" />
+      <module name="android.native_qr" target="17" />
       <module name="android.package_info_plus" target="17" />
       <module name="android.path_provider_android" target="17" />
+      <module name="android.permission_handler_android" target="17" />
       <module name="android.photo_manager" target="17" />
+      <module name="android.sensors_plus" target="17" />
+      <module name="android.share_plus" target="17" />
+      <module name="android.shared_preferences_android" target="17" />
       <module name="android.sqflite_android" target="17" />
       <module name="api.hollybike" target="19" />
       <module name="com.dexterous.flutterlocalnotifications.android.flutter_local_notifications" target="17" />
       <module name="com.example.hollybike.main" target="19" />
       <module name="com.example.hollybike.test" target="19" />
       <module name="com.fluttercandies.photo_manager.android.photo_manager" target="17" />
-      <module name="com.mapbox.maps.mapbox_maps.android.mapbox_maps_flutter" target="17" />
+      <module name="gradle" target="17" />
+      <module name="gradle.main" target="11" />
+      <module name="gradle.test" target="11" />
       <module name="hollybike.api.hollybike" target="19" />
-      <module name="io.flutter.plugins.imagepicker.android.image_picker_android" target="17" />
-      <module name="io.flutter.plugins.sharedpreferences.android.shared_preferences_android" target="17" />
     </bytecodeTargetLevel>
   </component>
 </project>
