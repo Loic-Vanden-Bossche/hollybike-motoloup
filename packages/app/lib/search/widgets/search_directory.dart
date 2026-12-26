@@ -1,4 +1,5 @@
-import 'package:hollybike/shared/utils/strings.dart';
+import '../search_destination.dart';
+
 import 'package:hollybike/association/club_scope.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
@@ -8,91 +9,12 @@ import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum SearchDestination {
-  identity(
-    'Identité du club',
-    Icons.shield_outlined,
-    'mon association logo identité présentation contact site couleurs personnaliser bannière branding',
-  ),
-  places(
-    'Lieux et bonnes adresses du club',
-    Icons.map_outlined,
-    'carte lieux spots points interet restaurants pauses panoramas local siège principal localisation rendez-vous parking garage',
-  ),
-  polls(
-    'Sondages du club',
-    Icons.how_to_vote_outlined,
-    'votes propositions dates choix',
-  ),
-  inbox(
-    'Notifications',
-    Icons.notifications_none_rounded,
-    'alertes messages rappels boite reception',
-  ),
-  solo(
-    'Partir rouler',
-    Icons.two_wheeler_rounded,
-    'balade personnelle solo enregistrement gps prive reprendre',
-  ),
-  radar(
-    'Radar météo',
-    Icons.radar_rounded,
-    'précipitations pluie neige averses météo carte radar',
-  ),
-  stations(
-    'Stations à proximité',
-    Icons.local_gas_station_outlined,
-    'essence carburant prix ravitaillement pompe gazole sp95 sp98',
-  ),
-  downloads(
-    'Balades hors connexion',
-    Icons.download_for_offline_outlined,
-    'telecharger telechargements offline cartes synchronisation',
-  ),
-  journal(
-    'Carnet de route',
-    Icons.auto_stories_outlined,
-    'mes routes historique statistiques trajets km kilometres cols voyages',
-  ),
-  garage(
-    'Garage et entretien',
-    Icons.two_wheeler_rounded,
-    'motos revision factures compteur autonomie reservoir carburant consommation',
-  ),
-  history(
-    'Mes balades privées',
-    Icons.lock_outline_rounded,
-    'historique trajets solo personnels sur ce telephone',
-  ),
-  badges(
-    'Badges',
-    Icons.workspace_premium_outlined,
-    'accomplissements recompenses trophees',
-  ),
-  account(
-    'Réglages et comptes',
-    Icons.settings_outlined,
-    'parametres preferences theme clair sombre deconnexion sessions profil',
-  );
-
-  final String label;
-  final IconData icon;
-  final String keywords;
-  const SearchDestination(this.label, this.icon, this.keywords);
-
-  bool matches(String query) {
-    final terms = foldSearch(query);
-    if (terms.length < 2) return false;
-    final words = foldSearch('$label $keywords').split(' ');
-    return terms
-        .split(' ')
-        .every((term) => words.any((word) => word.startsWith(term)));
-  }
-}
+export '../search_destination.dart';
 
 class SearchDirectory extends StatelessWidget {
   final List<SearchDestination> items;
   final ValueChanged<SearchDestination> onSelected;
+  final List<SearchDestination> recent;
   final bool filtered;
   final bool resume;
 
@@ -100,6 +22,7 @@ class SearchDirectory extends StatelessWidget {
     super.key,
     required this.items,
     required this.onSelected,
+    this.recent = const [],
     this.filtered = false,
     this.resume = false,
   });
@@ -107,6 +30,7 @@ class SearchDirectory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final shortcuts = recent.where(items.contains);
     List<Widget> section(String title, List<SearchDestination> entries) {
       final rows = entries.where(items.contains);
       if (rows.isEmpty) return const [];
@@ -141,10 +65,54 @@ class SearchDirectory extends StatelessWidget {
           if (filtered)
             ...section('Dans l’application', items)
           else ...[
+            if (shortcuts.isNotEmpty) ...[
+              Semantics(
+                header: true,
+                child: Text(
+                  'Outils récents',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: RideSpacing.small),
+              Wrap(
+                spacing: RideSpacing.small,
+                runSpacing: 4,
+                children: [
+                  for (final tool in shortcuts)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: Icon(tool.icon, size: 18),
+                      label: Text(switch (tool) {
+                        SearchDestination.solo =>
+                          resume ? 'Reprendre' : 'Partir rouler',
+                        SearchDestination.loop => 'Boucle',
+                        SearchDestination.gpx => 'GPX',
+                        SearchDestination.intercom => 'Intercom',
+                        SearchDestination.stations => 'Stations',
+                        SearchDestination.downloads => 'Hors connexion',
+                        SearchDestination.identity => 'Mon club',
+                        SearchDestination.polls => 'Sondages',
+                        SearchDestination.history => 'Mes balades',
+                        SearchDestination.journal => 'Carnet',
+                        SearchDestination.garage => 'Garage',
+                        SearchDestination.account => 'Réglages',
+                        _ => tool.label,
+                      }),
+                      onPressed: () => onSelected(tool),
+                    ),
+                ],
+              ),
+              const SizedBox(height: RideSpacing.inset),
+            ],
             if (items.contains(SearchDestination.places))
               _ClubMap(onTap: () => onSelected(SearchDestination.places)),
             ...section('En route', const [
               SearchDestination.solo,
+              SearchDestination.loop,
+              SearchDestination.intercom,
               SearchDestination.stations,
               SearchDestination.radar,
               SearchDestination.downloads,
@@ -158,6 +126,7 @@ class SearchDirectory extends StatelessWidget {
               SearchDestination.journal,
               SearchDestination.garage,
               SearchDestination.history,
+              SearchDestination.gpx,
               SearchDestination.badges,
             ]),
             ...section('Préférences', const [SearchDestination.account]),

@@ -113,7 +113,7 @@ class _BottomBarState extends State<BottomBar> {
                         ),
                       ),
                       NavBarItem(
-                        label: 'Recherche',
+                        label: 'Explorer',
                         selectedIcon: Icon(
                           Icons.search_rounded,
                           color: selectedColor,

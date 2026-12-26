@@ -14,6 +14,7 @@ import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/bloc/profile_journeys_bloc/profile_journeys_bloc.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/profile/widgets/profile_journeys.dart';
+import 'package:hollybike/search/widgets/gpx_export.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/http/downloader.dart';
 import 'package:hollybike/theme/holly_theme.dart';
@@ -73,7 +74,18 @@ class _Profile extends Fake implements ProfileBloc {
   ProfileLoadEvent? get currentProfile => null;
 }
 
-class _Download extends Fake implements Downloader {}
+class _Download extends Fake implements Downloader {
+  final requests = <(String, String, bool, String?)>[];
+  @override
+  Future<void> downloadFile(
+    String route,
+    String fileName, {
+    bool authenticate = false,
+    Map<String, String> extraHeaders = const {},
+  }) async {
+    requests.add((route, fileName, authenticate, extraHeaders['Accept']));
+  }
+}
 
 class _Events extends Fake implements EventRepository {}
 
@@ -125,6 +137,7 @@ typedef _Json = Map<String, dynamic>;
 class _History {
   final key = GlobalKey();
   final router = _Router();
+  final download = _Download();
   final auth = _Auth();
   final queries = <_Json>[];
   final outlines = <String>[];
@@ -236,6 +249,7 @@ class _History {
     double scale = 1,
     bool dark = false,
     bool picker = false,
+    bool export = false,
     bool header = false,
     bool mine = true,
   }) async {
@@ -244,7 +258,7 @@ class _History {
     addTearDown(t.view.reset);
     addTearDown(auth.changes.close);
     final repo = UserJourneyRepository(
-      userJourneyApi: UserJourneyApi(client: client, downloader: _Download()),
+      userJourneyApi: UserJourneyApi(client: client, downloader: download),
     );
     final list = ProfileJourneys(user: rider, isMe: mine);
     await t.pumpWidget(
@@ -280,7 +294,15 @@ class _History {
               ),
             ),
             home: Scaffold(
-              body: picker
+              body: export
+                  ? Builder(
+                      builder: (context) => TextButton(
+                        onPressed: () =>
+                            showGpxExport(context, rider, _session.key),
+                        child: const Text('Exporter'),
+                      ),
+                    )
+                  : picker
                   ? Builder(
                       builder: (context) => TextButton(
                         onPressed: () => showModalBottomSheet<void>(
@@ -466,6 +488,38 @@ void main() {
     expect((args.journeyId, args.eventId, args.stepId), (2, 12, 14));
     expect(args.fileUrl, 'trace-2');
     expect(demo.debriefs, 0);
+  });
+
+  testWidgets('Exporter lance le GPX uniquement après le choix du trajet', (
+    t,
+  ) async {
+    final demo = _History();
+    await demo.render(t, export: true, width: 320);
+    await t.tap(find.text('Exporter'));
+    await t.pumpAndSettle();
+    expect(find.text('Exporter un GPX'), findsOneWidget);
+    expect(demo.download.requests, isEmpty);
+    await capture(t, demo.key, 'explorer-gpx');
+    await t.tap(find.text('Choisir').first);
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 3));
+    expect(demo.download.requests, [
+      ('/user-journeys/1/file', 'HollyBike-2026-12-18-1.gpx', true, 'gpx'),
+    ]);
+    expect(find.text('Exporter un GPX'), findsNothing);
+  });
+
+  testWidgets('Un changement de compte bloque l’export GPX ouvert', (t) async {
+    final demo = _History();
+    await demo.render(t, export: true);
+    await t.tap(find.text('Exporter'));
+    await t.pumpAndSettle();
+    expect(find.byType(JourneyHistoryCard), findsWidgets);
+    demo.auth.changes.add(demo.auth.state = const AuthDisconnected());
+    await t.pumpAndSettle();
+    expect(find.byType(JourneyHistoryCard), findsNothing);
+    expect(find.text('Le compte a changé. Rouvrez l’export.'), findsOneWidget);
+    expect(demo.download.requests, isEmpty);
   });
 
   testWidgets('Recherche en import sur un petit écran avec le clavier', (

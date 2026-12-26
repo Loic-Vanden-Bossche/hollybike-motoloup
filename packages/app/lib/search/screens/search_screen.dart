@@ -9,6 +9,12 @@ import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/journey/navigation/departure_access.dart';
+import 'package:hollybike/profile/types/profile.dart';
+import 'package:hollybike/search/bloc/recent_tools.dart';
+import 'package:hollybike/search/widgets/gpx_export.dart';
+import 'package:hollybike/solo/solo_plan.dart' show SoloMode;
 import 'package:hollybike/event/widgets/event_preview_card/event_preview_card.dart';
 import 'package:hollybike/event/widgets/event_preview_card/placeholder_event_preview_card.dart';
 import 'package:hollybike/search/bloc/search_event.dart';
@@ -45,14 +51,31 @@ import '../bloc/search_state.dart';
 const _kSectionHeaderHeight = 52.0;
 
 @RoutePage()
-class SearchScreen extends StatefulWidget {
+class SearchScreen extends StatelessWidget {
   const SearchScreen({super.key});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  Widget build(BuildContext context) {
+    final session = context.select(
+      (AuthBloc bloc) => bloc.state.authSession?.key,
+    );
+    return BlocProvider(
+      key: ValueKey(session),
+      create: (_) => RecentTools(session),
+      child: _Explorer(session),
+    );
+  }
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _Explorer extends StatefulWidget {
+  final SessionKey? session;
+  const _Explorer(this.session);
+
+  @override
+  State<_Explorer> createState() => _ExplorerState();
+}
+
+class _ExplorerState extends State<_Explorer> {
   static const double _pageTriggerRatio = 0.78;
   static const double _horizontalInset = RideSpacing.inset;
 
@@ -66,16 +89,14 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final session = context.select(
-      (AuthBloc bloc) => bloc.state.authSession?.key,
-    );
+    final session = widget.session;
+    final recent = context.watch<RecentTools>().state;
     final owner = context.select(
       (ProfileBloc bloc) => bloc.state.profilesLoad
           .whereType<ProfileLoadSuccessEvent>()
           .where((load) => load.session.key == session)
           .firstOrNull
-          ?.profile
-          .id,
+          ?.profile,
     );
     final (offline, resume, saved) = context.select((OfflineLibrary? library) {
       if (library == null ||
@@ -95,14 +116,21 @@ class _SearchScreenState extends State<SearchScreen> {
         if (switch (item) {
           SearchDestination.stations ||
           SearchDestination.radar => RideMap.supported,
+          SearchDestination.loop => offline && !resume,
           SearchDestination.solo || SearchDestination.downloads => offline,
           SearchDestination.history => saved,
+          SearchDestination.gpx ||
           SearchDestination.journal ||
           SearchDestination.garage ||
           SearchDestination.badges => owner != null,
           _ => true,
         })
-          if (_isSearchReset || item.matches(_lastSearch!)) item,
+          if (_isSearchReset ||
+              item.matches(_lastSearch!) ||
+              (resume &&
+                  item == SearchDestination.solo &&
+                  SearchDestination.loop.matches(_lastSearch!)))
+            item,
     ];
     final refreshTopInset =
         MediaQuery.paddingOf(context).top + Hud.appBarHeight;
@@ -122,23 +150,15 @@ class _SearchScreenState extends State<SearchScreen> {
         useTitleContainer: false,
         noPadding: true,
       ),
-      body: MultiBlocListener(
-        listeners: [
-          BlocListener<AuthBloc, AuthState>(
-            listenWhen: (a, b) => a.authSession?.key != b.authSession?.key,
-            listener: (context, state) => _handleSearchRequest(''),
-          ),
-          BlocListener<SearchBloc, SearchState>(
-            listener: (context, state) {
-              if (state.status != SearchStatus.loadingEvents) {
-                _isRequestingMoreEvents = false;
-              }
-              if (state.status != SearchStatus.loadingProfiles) {
-                _isRequestingMoreProfiles = false;
-              }
-            },
-          ),
-        ],
+      body: BlocListener<SearchBloc, SearchState>(
+        listener: (context, state) {
+          if (state.status != SearchStatus.loadingEvents) {
+            _isRequestingMoreEvents = false;
+          }
+          if (state.status != SearchStatus.loadingProfiles) {
+            _isRequestingMoreProfiles = false;
+          }
+        },
         child: ThemedRefreshIndicator(
           onRefresh: _refreshCurrentSearch,
           edgeOffset: refreshTopInset,
@@ -170,6 +190,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     SliverToBoxAdapter(
                       child: SearchDirectory(
                         items: actions,
+                        recent: recent,
                         filtered: !_isSearchReset,
                         resume: resume,
                         onSelected: (item) => _open(item, owner),
@@ -284,7 +305,10 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _lastSearch = BlocProvider.of<SearchBloc>(context).state.lastSearchQuery;
+    // A previous Explorer (including another account) may have left results
+    // in the app-wide search bloc. A new search view always starts clean.
+    final search = context.read<SearchBloc>();
+    if (search.state.lastSearchQuery != null) search.add(ResetSearch());
     focusNode = FocusNode();
 
     _verticalScrollController = ScrollController(keepScrollOffset: false);
@@ -396,7 +420,12 @@ class _SearchScreenState extends State<SearchScreen> {
     ];
   }
 
-  void _open(SearchDestination item, int? owner) {
+  void _open(SearchDestination item, Profile? owner) {
+    final session = widget.session;
+    if (session == null ||
+        context.read<AuthBloc>().state.authSession?.key != session) {
+      return;
+    }
     focusNode.unfocus();
     switch (item) {
       case SearchDestination.identity:
@@ -410,13 +439,23 @@ class _SearchScreenState extends State<SearchScreen> {
       case SearchDestination.solo:
       case SearchDestination.history:
         openPersonal(context, history: item == SearchDestination.history);
+      case SearchDestination.loop:
+        openPersonal(context, initialMode: SoloMode.loop);
+      case SearchDestination.intercom:
+        showDepartureAudio(context);
+      case SearchDestination.gpx:
+        if (owner == null) return;
+        showGpxExport(context, owner.toMinimalUser(), session);
       case SearchDestination.radar:
         openRadar(context, title: 'Observations récentes');
       case SearchDestination.stations:
         FuelButton.open(context);
       case SearchDestination.downloads:
         final library = context.read<OfflineLibrary?>();
-        if (library != null && !library.closed) openOffline(context, library);
+        if (library == null || library.closed || library.session != session) {
+          return;
+        }
+        openOffline(context, library);
       case SearchDestination.account:
         ProfileModal.show(context);
       case SearchDestination.journal:
@@ -425,7 +464,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (owner == null) return;
         RiderEntry.open(
           context,
-          owner: owner,
+          owner: owner.id,
           tab: switch (item) {
             SearchDestination.garage => RiderTab.garage,
             SearchDestination.badges => RiderTab.badges,
@@ -433,6 +472,7 @@ class _SearchScreenState extends State<SearchScreen> {
           },
         );
     }
+    context.read<RecentTools>().record(item);
   }
 
   void _navigateToEventDetails(
