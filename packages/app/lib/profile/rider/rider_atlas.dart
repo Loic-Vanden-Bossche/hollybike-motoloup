@@ -28,11 +28,14 @@ class RiderAtlas {
   // A pass can occur on several rides. Keep its actual coordinates and the
   // recording IDs together, even for personal rides that never leave the phone.
   final Map<AtlasPlace, Set<int>> visits;
+  // Derived from the summit coordinates, not from the other areas on the ride.
+  final Map<AtlasPlace, String> passAreas;
   final int uncharted;
 
   const RiderAtlas({
     this.traces = const {},
     this.visits = const {},
+    this.passAreas = const {},
     this.regions = const {},
     this.overview = const {},
     this.regionBounds = const {},
@@ -55,18 +58,20 @@ class RiderAtlas {
   RiderAtlas only(Iterable<int> recordings) {
     final ids = recordings.toSet();
     final selected = {for (final id in ids) id: ?traces[id]};
+    final filtered = {
+      for (final entry in visits.entries)
+        if (entry.value.any(selected.containsKey))
+          entry.key: entry.value.intersection(ids),
+    };
     return RiderAtlas(
       traces: selected,
       regions: regions,
+      passAreas: {for (final place in filtered.keys) place: ?passAreas[place]},
       overview: overview,
       regionBounds: regionBounds,
       departmentTones: departmentTones,
       departmentPolygons: departmentPolygons,
-      visits: {
-        for (final entry in visits.entries)
-          if (entry.value.any(selected.containsKey))
-            entry.key: entry.value.intersection(ids),
-      },
+      visits: filtered,
       uncharted: ids.length - selected.length,
     );
   }
@@ -363,7 +368,7 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
       .map(_Region.new)
       .where(local)
       .toList();
-  for (final area in [...departments, ...countries]) {
+  for (final area in departments.followedBy(countries)) {
     if (area.name == 'France') continue;
     (borders[area.name] ??= []).addAll(area.paths);
     final box = area.box;
@@ -417,8 +422,20 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
       }
     }
   }
+  final passAreas = <AtlasPlace, String>{};
+  for (final pass in visits.keys) {
+    final point = pass.point;
+    if (point == null || pass.kind != PlaceKind.pass) continue;
+    for (final area in departments.followedBy(countries)) {
+      if (area.contains(point)) {
+        passAreas[pass] = area.name;
+        break;
+      }
+    }
+  }
   return RiderAtlas(
     traces: traces,
+    passAreas: passAreas,
     regions: borders,
     overview: {
       // A local recording never needs a national overview.

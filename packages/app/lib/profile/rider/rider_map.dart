@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -225,12 +226,8 @@ class _RiderMapState extends State<RiderMap> {
   }
 
   Future<void> _choose() async {
-    final index = await showModalBottomSheet<int>(
+    final index = await showRideSheet<int>(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
       builder: (_) => RoutePicker(routes: _rides, selected: _selected),
     );
     if (mounted && index != null) _select(index);

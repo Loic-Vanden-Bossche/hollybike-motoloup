@@ -176,6 +176,33 @@ abstract final class HollyTheme {
         focusColor: action,
         floatingLabelStyle: TextStyle(color: ink),
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: card,
+        selectedColor: scheme.secondaryContainer,
+        secondarySelectedColor: scheme.secondaryContainer,
+        checkmarkColor: action,
+        iconTheme: IconThemeData(color: action, size: 18),
+        shape: const StadiumBorder(),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? action.withValues(alpha: .56)
+                : scheme.outlineVariant.withValues(alpha: .55),
+          ),
+        ),
+        labelStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: ink,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: action,
+        ),
+      ),
       checkboxTheme: CheckboxThemeData(
         fillColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected) ? action : null,

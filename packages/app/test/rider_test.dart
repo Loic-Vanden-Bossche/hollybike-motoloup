@@ -290,6 +290,9 @@ void main() {
         (p) => p.name == 'Col du Granier',
       );
       expect(result.visits[pass], {42, -42});
+      expect(result.passAreas[pass], anyOf('Isère', 'Savoie'));
+      expect(result.only([-42]).passAreas[pass], result.passAreas[pass]);
+      expect(result.only([43]).passAreas.containsKey(pass), isFalse);
       expect(result.traces[43], hasLength(2));
       expect(result.only([-42, 44]).uncharted, 1);
       expect(result.only([-42]).visits[pass], {-42});
@@ -405,22 +408,125 @@ void main() {
       ], rides.length);
     });
 
+    _Fake touring() => _Fake({
+      ..._data(),
+      'records': [
+        for (final (i, ride) in rides.indexed)
+          {
+            'id': rideId(i),
+            'title': ride.$1,
+            'meters': ride.$2,
+            'date': DateTime(2026, 9, 20 - i).millisecondsSinceEpoch,
+            'bike': 7,
+            if (rideId(i) > 0) 'event': i + 1,
+          },
+      ],
+    });
+
+    Future<void> openDiscovery(WidgetTester t, String label) async {
+      final item = find.text(label);
+      await t.scrollUntilVisible(
+        item,
+        180,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.pumpAndSettle();
+      await t.tap(item);
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('Départements · tri, recherche sans accent et trajets liés', (
+      t,
+    ) async {
+      final key = await render(t, touring(), routes: france);
+      await openDiscovery(t, 'Départements');
+      await capture(t, key, 'departements');
+      await t.tap(find.byTooltip('Trier les lieux'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ordre alphabétique'));
+      await t.pumpAndSettle();
+      expect(
+        t.getTopLeft(find.text('Drôme')).dy,
+        lessThan(t.getTopLeft(find.text('Isère')).dy),
+      );
+      await t.enterText(find.byType(TextField), 'introuvable');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Aucun lieu'), findsOneWidget);
+      await t.tap(find.byTooltip('Effacer'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), 'isere');
+      await t.pumpAndSettle();
+      expect(find.text('1 résultat'), findsOneWidget);
+      await t.tap(find.text('Isère'));
+      await t.pumpAndSettle();
+      final map = t.widget<RiderMap>(find.byType(RiderMap));
+      expect(map.title, 'Isère');
+      expect(
+        map.atlas.traces.keys,
+        unorderedEquals(
+          france.visits.entries.firstWhere((e) => e.key.name == 'Isère').value,
+        ),
+      );
+    }, variant: nativeSketch);
+
+    testWidgets('Pays · carte et sources limitées au carnet privé', (t) async {
+      final key = await render(t, touring(), routes: france);
+      await t.tap(find.text('Privés'));
+      await t.pumpAndSettle();
+      await openDiscovery(t, 'Pays');
+      await capture(t, key, 'pays');
+      expect(find.text('France'), findsOneWidget);
+      await t.tap(find.text('Estimations GPS et sources'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Etalab'), findsOneWidget);
+      await t.tap(find.text('Voir sur la carte'));
+      await t.pumpAndSettle();
+      final map = t.widget<RiderMap>(find.byType(RiderMap));
+      expect(map.atlas.traces.keys, [-1]);
+    }, variant: nativeSketch);
+
+    testWidgets('Cols · le lieu conduit aux seuls trajets concernés', (
+      t,
+    ) async {
+      final key = await render(t, touring(), routes: france, day: true);
+      await openDiscovery(t, 'Cols repérés');
+      await capture(t, key, 'cols');
+      await t.tap(find.text('Col du Granier'));
+      await t.pumpAndSettle();
+      final map = t.widget<RiderMap>(find.byType(RiderMap));
+      expect(map.atlas.traces.keys, [1]);
+    }, variant: nativeSketch);
+
+    testWidgets(
+      'La recherche reste utilisable avec texte agrandi et clavier ouvert',
+      (t) async {
+        final key = await render(
+          t,
+          touring(),
+          routes: france,
+          width: 320,
+          scale: 1.8,
+        );
+        await openDiscovery(t, 'Départements');
+        await t.enterText(find.byType(TextField), 'savoie');
+        t.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await t.pumpAndSettle();
+        expect(t.testTextInput.isVisible, isTrue);
+        expect(find.text('Savoie'), findsOneWidget);
+        await capture(t, key, 'departements-etroit');
+        expect(t.takeException(), isNull);
+      },
+      variant: nativeSketch,
+    );
+
     for (final mode in ['jour', 'nuit']) {
       testWidgets('De la vignette à la boucle sélectionnée · $mode', (t) async {
-        final source = _Fake({
-          ..._data(),
-          'records': [
-            for (final (i, ride) in rides.indexed)
-              {
-                'id': rideId(i),
-                'title': ride.$1,
-                'meters': ride.$2,
-                'date': DateTime(2026, 9, 20 - i).millisecondsSinceEpoch,
-                'bike': 7,
-                if (rideId(i) > 0) 'event': i + 1,
-              },
-          ],
-        });
+        final source = touring();
         final key = await render(
           t,
           source,
@@ -858,6 +964,14 @@ void main() {
         'bike': 7,
       });
       expect(Logbook.fromJson(source.data).distance(7), 190932);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(source.changes.last, {
+        'action': 'assign',
+        'journey': 3,
+        'bike': null,
+      });
+      expect(Logbook.fromJson(source.data).distance(7), 123819);
       expect(tester.takeException(), isNull);
     },
   );

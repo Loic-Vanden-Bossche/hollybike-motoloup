@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -118,12 +119,8 @@ class RiderLevel extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 key: const ValueKey('rider-levels'),
-                onTap: () => showModalBottomSheet<void>(
+                onTap: () => showRideSheet<void>(
                   context: context,
-                  useSafeArea: true,
-                  isScrollControlled: true,
-                  backgroundColor: c.primaryContainer,
-                  showDragHandle: true,
                   builder: (_) => _Levels(p),
                 ),
                 child: Semantics(button: true, label: 'Voir tous les niveaux'),
@@ -149,11 +146,11 @@ class _Levels extends StatelessWidget {
       child: FractionallySizedBox(
         heightFactor: .84,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          padding: EdgeInsets.zero,
           children: [
-            Text(
-              'Les ${RiderProgress.levels.length} niveaux',
-              style: theme.textTheme.titleLarge,
+            RideSheetHeader(
+              title: 'Les ${RiderProgress.levels.length} niveaux',
+              icon: Icons.stacked_line_chart_rounded,
             ),
             const SizedBox(height: 10),
             if (!p.pending)

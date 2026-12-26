@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../offline/library.dart';
 import '../../solo/solo_page.dart';
+import 'discovery_sheet.dart';
 import 'garage.dart';
 import 'logbook.dart';
+import 'record_sheet.dart';
 import 'rider_atlas.dart';
 import 'rider_map.dart';
 
@@ -79,155 +81,59 @@ class RiderJournal extends StatelessWidget {
   }
 
   Future<void> _record(BuildContext context, Recording record) async {
-    final choice = await showModalBottomSheet<int>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  record.title,
-                  style: Theme.of(sheet).textTheme.titleMedium,
-                ),
-              ),
-              if (record.id < 0)
-                ListTile(
-                  leading: const Icon(Icons.lock_outline),
-                  title: const Text('Ouvrir la balade personnelle'),
-                  onTap: () => Navigator.pop(sheet, -3),
-                ),
-              if (record.id > 0 && record.event != null)
-                ListTile(
-                  leading: const Icon(Icons.event_outlined),
-                  title: Text(
-                    record.event == fromEvent
-                        ? 'Revenir à la sortie'
-                        : 'Ouvrir la sortie du club',
-                  ),
-                  onTap: () => Navigator.pop(sheet, -4),
-                ),
-              if (atlas?.traces.containsKey(record.id) == true)
-                ListTile(
-                  leading: const Icon(Icons.map_outlined),
-                  title: const Text('Voir le tracé'),
-                  onTap: () => Navigator.pop(sheet, -1),
-                ),
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Text(
-                  'Moto utilisée',
-                  style: Theme.of(sheet).textTheme.titleSmall,
-                ),
-              ),
-              for (final bike in book.bikes)
-                ListTile(
-                  leading: Icon(
-                    record.bike == bike.id
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                  ),
-                  title: Text(bike.title),
-                  subtitle: Text('${bike.year} · ${bike.cc} cm³'),
-                  onTap: () => Navigator.pop(sheet, bike.id),
-                ),
-              if (record.bike != null)
-                ListTile(
-                  leading: const Icon(Icons.link_off_rounded),
-                  title: const Text('Retirer l’association'),
-                  onTap: () => Navigator.pop(sheet, 0),
-                ),
-              if (book.bikes.isEmpty)
-                ListTile(
-                  leading: const Icon(Icons.two_wheeler_rounded),
-                  title: const Text('Ajouter une moto au garage'),
-                  onTap: () => Navigator.pop(sheet, -2),
-                ),
-            ],
-          ),
-        ),
-      ),
+    final choice = await showRecordSheet(
+      context,
+      record: record,
+      book: book,
+      fromEvent: fromEvent,
+      atlas: atlas,
     );
     if (!context.mounted || choice == null) return;
-    if (choice == -4) {
-      openEvent(record.event!);
-      return;
-    }
-    if (choice == -3) {
-      await _personal(context, record);
-      return;
-    }
-    if (choice == -2) {
-      garage();
-      return;
-    }
-    if (choice == -1) {
-      await _map(context, record: record, routes: atlas?.only([record.id]));
-      return;
-    }
-    if (choice != record.bike) {
-      await save({
-        'action': 'assign',
-        'journey': record.id,
-        'bike': choice == 0 ? null : choice,
-      });
+    switch (choice.action) {
+      case RecordAction.event:
+        if (record.event case final event?) openEvent(event);
+      case RecordAction.personal:
+        await _personal(context, record);
+      case RecordAction.garage:
+        garage();
+      case RecordAction.map:
+        await _map(context, record: record, routes: atlas?.only([record.id]));
+      case RecordAction.assign:
+        if (choice.bike == record.bike) return;
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.removeCurrentSnackBar();
+        Future<bool> assign(int? bike) =>
+            save({'action': 'assign', 'journey': record.id, 'bike': bike});
+        if (!await assign(choice.bike) || !context.mounted) return;
+        final bike = book.bike(choice.bike);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              bike == null
+                  ? 'Association retirée'
+                  : 'Trajet associé à ${bike.title}',
+            ),
+            action: SnackBarAction(
+              label: 'Annuler',
+              onPressed: () async {
+                if (context.mounted) await assign(record.bike);
+              },
+            ),
+          ),
+        );
     }
   }
 
   Future<void> _places(
     BuildContext context,
-    String title,
-    List<AtlasPlace> places,
+    RiderAtlas track,
+    PlaceKind kind,
   ) async {
-    final track = atlas!;
-    final place = await showModalBottomSheet<AtlasPlace>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 14,
-            children: [
-              Text(title, style: Theme.of(sheet).textTheme.titleLarge),
-              Text(
-                title == 'Cols repérés'
-                    ? 'Passages estimés à moins de 180 m d’un col répertorié. Des cols peuvent manquer, et un tunnel peut fausser le résultat.'
-                    : 'Estimation à partir des tracés enregistrés. Deux points au moins doivent se trouver dans la zone. Les frontières sont simplifiées.',
-              ),
-              if (places.isEmpty)
-                const Text('Aucun lieu identifié pour le moment.'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final p in places)
-                    ActionChip(
-                      avatar: const Icon(Icons.map_outlined, size: 18),
-                      label: Text(p.name, overflow: TextOverflow.ellipsis),
-                      onPressed: () => Navigator.pop(sheet, p),
-                    ),
-                ],
-              ),
-              const Divider(),
-              const Text(
-                'Contours administratifs 2025 · Etalab et IGN, Licence Ouverte 2.0\nNatural Earth · Pays\nWikidata · Cols, CC0',
-                style: TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final place = await showDiscoveries(
+      context,
+      book: book,
+      atlas: track,
+      kind: kind,
     );
     if (place != null && context.mounted) {
       await _map(
@@ -238,7 +144,11 @@ class RiderJournal extends StatelessWidget {
     }
   }
 
-  Widget _overview(BuildContext context, List<Recording> records) {
+  Widget _overview(
+    BuildContext context,
+    List<Recording> records,
+    RiderAtlas? track,
+  ) {
     final c = Theme.of(context).colorScheme;
     final total = records.length;
     final all = scope == JournalScope.all;
@@ -250,7 +160,6 @@ class RiderJournal extends StatelessWidget {
               journeyId != null ? 'Mon trajet' : 'Cette sortie',
             _ => 'Avec le club',
           };
-    final track = all ? atlas : atlas?.only(records.map((r) => r.id));
     return Material(
       color: c.primaryContainer,
       clipBehavior: Clip.antiAlias,
@@ -380,62 +289,70 @@ class RiderJournal extends StatelessWidget {
     );
   }
 
-  Widget _discoveries(BuildContext context) {
+  Widget _discoveries(BuildContext context, RiderAtlas? track) {
     final c = Theme.of(context).colorScheme;
-    final compact =
-        MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(295);
     return Material(
       color: c.primaryContainer,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          for (final (icon, label, list) in [
-            (
-              Icons.map_outlined,
-              'Départements',
-              atlas?.places(PlaceKind.department),
-            ),
-            (Icons.public_rounded, 'Pays', atlas?.places(PlaceKind.country)),
-            (
-              Icons.terrain_rounded,
-              'Cols repérés',
-              atlas?.places(PlaceKind.pass),
-            ),
-          ])
-            ListTile(
-              enabled: list != null,
-              leading: compact ? null : Icon(icon, color: c.secondary),
-              title: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+          for (final kind in PlaceKind.values) ...[
+            if (kind.index > 0)
+              Divider(
+                height: 1,
+                indent: 64,
+                endIndent: 16,
+                color: c.outlineVariant.withValues(alpha: .28),
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 7,
-                children: [
-                  Text(
-                    list == null ? '…' : '${list.length}',
-                    style: TextStyle(
-                      color: c.secondary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
+            InkWell(
+              onTap: track == null ? null : () => _places(context, track, kind),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  spacing: 10,
+                  children: [
+                    Icon(kind.icon, color: c.secondary, size: 22),
+                    Expanded(
+                      child: Text(
+                        kind.title,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                     ),
-                  ),
-                  if (!compact)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.secondaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          track == null
+                              ? '…'
+                              : '${track.visits.keys.where((p) => p.kind == kind).length}',
+                          style: TextStyle(
+                            color: c.secondary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
                     Icon(
                       Icons.chevron_right_rounded,
                       color: c.onPrimaryContainer,
                       size: 19,
                     ),
-                ],
+                  ],
+                ),
               ),
-              onTap: list == null ? null : () => _places(context, label, list),
             ),
+          ],
         ],
       ),
     );
@@ -463,6 +380,9 @@ class RiderJournal extends StatelessWidget {
       JournalScope.solo => book.records.where((r) => r.id < 0).toList(),
       _ => book.records,
     };
+    final track = scope == JournalScope.all
+        ? atlas
+        : atlas?.only(records.map((r) => r.id));
     Widget title(String text) => Padding(
       padding: const EdgeInsets.only(top: 22, bottom: 12),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
@@ -508,14 +428,14 @@ class RiderJournal extends StatelessWidget {
                 if (focused && records.isEmpty)
                   const Text('Aucun trajet correspondant dans le carnet.')
                 else
-                  _overview(context, records),
+                  _overview(context, records, track),
                 if (focused && records.isNotEmpty)
                   title(
                     journeyId != null
                         ? 'Moto utilisée'
                         : 'Trajets de cette sortie',
                   ),
-                if (!focused) ...[
+                if (!focused && scope == JournalScope.all) ...[
                   const SizedBox(height: 12),
                   Material(
                     color: c.secondaryContainer,
@@ -552,26 +472,14 @@ class RiderJournal extends StatelessWidget {
                       onTap: garage,
                     ),
                   ),
-                  if (book.records.isNotEmpty) ...[
-                    if (scope == JournalScope.all) ...[
-                      title('Mes découvertes'),
-                      ContentReveal(
-                        ready: atlas != null,
-                        child: _discoveries(context),
-                      ),
-                    ],
-                    title('Trajets enregistrés'),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        'Touchez un trajet pour revoir la sortie, le tracé ou changer de moto.',
-                        style: TextStyle(
-                          color: c.onPrimaryContainer,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
+                ],
+                if (!focused && records.isNotEmpty) ...[
+                  title('Mes découvertes'),
+                  ContentReveal(
+                    ready: track != null,
+                    child: _discoveries(context, track),
+                  ),
+                  title('Trajets enregistrés'),
                 ],
               ],
             ),

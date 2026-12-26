@@ -1,5 +1,6 @@
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'badge_emblem.dart';
@@ -64,46 +65,34 @@ class _AchievementsState extends State<Achievements>
   }
 
   Future<void> _themes() async {
-    final theme = Theme.of(context);
     final categories = [null, ...MedalCategory.values];
-    final index = await showModalBottomSheet<int>(
+    final index = await showRideSheet<int>(
       context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: theme.colorScheme.primaryContainer,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-              child: Text('Par thème', style: theme.textTheme.titleLarge),
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
+        children: [
+          const RideSheetHeader(
+            title: 'Par thème',
+            icon: Icons.workspace_premium_outlined,
+          ),
+          for (final (i, topic) in categories.indexed)
+            Builder(
+              builder: (_) {
+                final matches = _progress.medals.where(
+                  (m) => topic == null || m.category == topic,
+                );
+                return RideSheetOption(
+                  selected: _category == topic,
+                  icon: topic?.icon ?? Icons.apps_rounded,
+                  title: topic?.label ?? 'Tous les thèmes',
+                  subtitle:
+                      '${score(matches.where((m) => m.earned).length, matches.length)} obtenus',
+                  onTap: () => Navigator.pop(context, i),
+                );
+              },
             ),
-            for (final (i, topic) in categories.indexed)
-              Builder(
-                builder: (_) {
-                  final matches = _progress.medals.where(
-                    (m) => topic == null || m.category == topic,
-                  );
-                  return ListTile(
-                    selected: _category == topic,
-                    selectedColor: theme.colorScheme.secondary,
-                    leading: Icon(topic?.icon ?? Icons.apps_rounded),
-                    title: Text(topic?.label ?? 'Tous les thèmes'),
-                    trailing: Text(
-                      score(
-                        matches.where((m) => m.earned).length,
-                        matches.length,
-                      ),
-                    ),
-                    onTap: () => Navigator.pop(context, i),
-                  );
-                },
-              ),
-          ],
-        ),
+        ],
       ),
     );
     if (mounted && index != null) setState(() => _category = categories[index]);
@@ -111,12 +100,8 @@ class _AchievementsState extends State<Achievements>
 
   Future<void> _show(RiderMedal medal) async {
     final garage = medal.category == MedalCategory.garage;
-    final open = await showModalBottomSheet<bool>(
+    final open = await showRideSheet<bool>(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
       builder: (_) => _MedalDetails(medal, _progress),
     );
     if (mounted && open == true) {
@@ -647,10 +632,11 @@ class _MedalDetails extends StatelessWidget {
     final garage = m.category == MedalCategory.garage;
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            RideSheetHeader(title: m.title, subtitle: m.goal),
             Center(
               child: BadgeEmblem(
                 icon: m.icon,
@@ -660,13 +646,6 @@ class _MedalDetails extends StatelessWidget {
                 earned: m.earned,
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              m.title,
-              style: theme.textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            Text(m.goal, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             Text(
               '${m.earned ? 'Obtenu' : 'À gagner'} · +${points(m.xp)}',
