@@ -5,9 +5,19 @@ import hollybike.api.types.journey.*
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
 
 class RiderTest : FunSpec({
     val bike = Motorcycle(" Yamaha  ", "Ténéré 700", 2024, 689, 160, 45, "E10")
+    test("only brand and model are needed and missing specs stay unknown") {
+        val minimal = Json.decodeFromString<Motorcycle>("""{"brand":" Royal Enfield ","model":"Interceptor"}""")
+        minimal.validated() shouldBe Motorcycle("Royal Enfield", "Interceptor")
+        Json.decodeFromString<Motorcycle>(Json.encodeToString(minimal)) shouldBe minimal
+        shouldThrow<IllegalArgumentException> { minimal.copy(model = " ").validated() }
+        shouldThrow<IllegalArgumentException> { minimal.copy(tankDl = 0).validated() }
+        val vehicle = Bike(1, false, minimal, null)
+        Json.decodeFromString<Bike>(Json.encodeToString(vehicle)).archived shouldBe false
+    }
     test("validate garage fields in tenths of a litre") {
         bike.validated().brand shouldBe "Yamaha"
         for (invalid in listOf(bike.copy(brand = " "), bike.copy(year = 1300), bike.copy(cc = 0),

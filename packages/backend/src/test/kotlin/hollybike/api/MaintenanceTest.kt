@@ -16,7 +16,7 @@ class MaintenanceTest : IntegrationSpec({
             val owner = UserStore.user1
             val other = UserStore.user2
             val root = "/api/rider/maintenance"
-            suspend fun garage(edit: GarageEdit) = client.post("/api/rider") {
+            suspend fun garage(edit: GarageEdit) = client.post("/api/rider?garage=2") {
                 auth(owner)
                 contentType(ContentType.Application.Json)
                 setBody(edit)
@@ -24,7 +24,8 @@ class MaintenanceTest : IntegrationSpec({
             suspend fun active() = client.get(root) { auth(owner) }.body<MaintenanceResult>().book
             active() shouldBe null
             val add = GarageEdit("save", spec = Motorcycle("Yamaha", "MT-07", 2021, 689, 140, 45, "SP98"))
-            val bike = garage(add).bikes.single().id
+            val photo = Base64.getEncoder().encodeToString(byteArrayOf(-1, -40, -1, -39))
+            val bike = garage(add.copy(photo = photo)).bikes.single().id
             val second = garage(add).bikes.single { !it.active }.id
             val path = "$root/$bike"
             suspend fun save(change: MaintenanceChange, url: String = path, who: Pair<Int, String> = owner) =
@@ -73,6 +74,34 @@ class MaintenanceTest : IntegrationSpec({
             val document = client.get(bill) { auth(owner) }
             document.headers[HttpHeaders.CacheControl] shouldBe "no-store"
             document.body<Invoice>() shouldBe Invoice("pdf", pdf)
+            val archived = garage(GarageEdit("archive", bike))
+            archived.bikes.single { it.archived }.photo shouldBe photo
+            archived.bikes.single { it.archived }.services shouldBe 2
+            archived.records.count { it.bike == bike } shouldBe 2
+            active() shouldBe null
+            client.get(bill) { auth(owner) }.body<Invoice>() shouldBe Invoice("pdf", pdf)
+            client.post("/api/rider?garage=2") {
+                auth(owner)
+                contentType(ContentType.Application.Json)
+                setBody(GarageEdit("select", bike))
+            }.status shouldBe HttpStatusCode.BadRequest
+            client.post("/api/rider?garage=2") {
+                auth(other)
+                contentType(ContentType.Application.Json)
+                setBody(GarageEdit("restore", bike))
+            }.status shouldBe HttpStatusCode.Forbidden
+            garage(GarageEdit("archive", second))
+            val minimal = Motorcycle("Honda", "CB500F")
+            val current = garage(GarageEdit("save", spec = minimal)).bikes.single { it.active }
+            current.spec shouldBe minimal
+            client.get("/api/rider") { auth(owner) }.body<Logbook>().bikes shouldBe emptyList()
+            val restored = garage(GarageEdit("restore", bike))
+            restored.bikes.single { it.active } shouldBe current
+            restored.bikes.single { it.id == bike }.archived shouldBe false
+            client.get("/api/rider") { auth(owner) }.body<Logbook>().bikes.single().id shouldBe bike
+            garage(GarageEdit("select", bike))
+            client.get(path) { auth(owner) }.body<MaintenanceResult>().book!!.rows.size shouldBe 2
+            client.get(bill) { auth(owner) }.body<Invoice>() shouldBe Invoice("pdf", pdf)
             save(edit.copy(revision = 4, invoice = "")).status shouldBe HttpStatusCode.OK
             client.get(bill) { auth(owner) }.status shouldBe HttpStatusCode.Forbidden
             save(MaintenanceChange(5, "delete", row.id)).body<MaintenanceResult>().book!!.rows.size shouldBe 1

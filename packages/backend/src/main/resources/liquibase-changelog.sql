@@ -884,3 +884,13 @@ ALTER TABLE associations ADD COLUMN branding TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE notification_device_tokens
     ADD COLUMN presentation_id VARCHAR(32)
         CHECK (presentation_id IS NULL OR (platform='android' AND presentation_id ~ '^[0-9a-f]{32}$'));
+
+--changeset hollybike:rider-archive
+ALTER TABLE rider_bikes
+    ALTER COLUMN model_year DROP NOT NULL,
+    ALTER COLUMN engine_cc DROP NOT NULL,
+    ALTER COLUMN tank_dl DROP NOT NULL,
+    ALTER COLUMN consumption_dl DROP NOT NULL,
+    ALTER COLUMN fuel DROP NOT NULL,
+    ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD CONSTRAINT rider_archived_inactive CHECK (NOT archived OR NOT active);

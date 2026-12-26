@@ -20,11 +20,14 @@ internal fun Application.riderController(db: Database, fetch: suspend (String) -
     routing {
         authenticate {
             route("/api/rider") {
-                get { call.privateBook { store.read(it) } }
+                get { call.privateBook { store.read(it, legacy = call.request.queryParameters["garage"] != "2") } }
                 post {
                     val bytes = call.receiveChannel().readBuffer(280001L).readByteArray()
                     if (bytes.size > 280000) return@post call.respond(HttpStatusCode.PayloadTooLarge)
-                    call.privateBook { store.read(it, Json.decodeFromString<GarageEdit>(bytes.decodeToString())) }
+                    call.privateBook {
+                        store.read(it, Json.decodeFromString<GarageEdit>(bytes.decodeToString()),
+                            legacy = call.request.queryParameters["garage"] != "2")
+                    }
                 }
                 route("maintenance") {
                     get { call.privateBook { store.maintenance(it, null) } }

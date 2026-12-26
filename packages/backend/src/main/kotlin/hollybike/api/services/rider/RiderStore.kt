@@ -15,15 +15,17 @@ import kotlin.math.roundToInt
 
 @Serializable
 internal data class Motorcycle(
-    val brand: String, val model: String, val year: Int, val cc: Int,
-    val tankDl: Int, val consumptionDl: Int, val fuel: String,
+    val brand: String, val model: String, val year: Int? = null, val cc: Int? = null,
+    val tankDl: Int? = null, val consumptionDl: Int? = null, val fuel: String? = null,
 ) {
     fun validated(): Motorcycle {
         require(brand.isNotBlank() && brand.length <= 45 && model.isNotBlank() && model.length <= 65)
         require((brand + model).none { it.isISOControl() })
-        require(year in 1885..(Year.now().value + 1) && cc in 1..10000)
-        require(tankDl in 10..2000 && consumptionDl in 5..400)
-        require(fuel in setOf("SP98", "E10", "SP95", "E85", "Gazole", "GPLc"))
+        require(year == null || year in 1885..(Year.now().value + 1))
+        require(cc == null || cc in 1..10000)
+        require(tankDl == null || tankDl in 10..2000)
+        require(consumptionDl == null || consumptionDl in 5..400)
+        require(fuel == null || fuel in setOf("SP98", "E10", "SP95", "E85", "Gazole", "GPLc"))
         return copy(brand = brand.trim(), model = model.trim())
     }
 }
@@ -45,12 +47,17 @@ internal data class GarageEdit(
 }
 
 @Serializable
-internal data class Bike(val id: Int, val active: Boolean, val spec: Motorcycle, val photo: String?)
+internal data class Bike(
+    val id: Int, val active: Boolean, val spec: Motorcycle, val photo: String?,
+    val archived: Boolean = false, val services: Int? = null,
+)
 
 @Serializable
 internal data class Recording(
     val id: Int, val event: Int?, val title: String?, val date: Long,
-    val meters: Int?, val bike: Int?,
+    val meters: Int?, val bike: Int?, val seconds: Long? = null,
+    val ascent: Double? = null, val summit: Double? = null,
+    val outing: String? = null, val step: String? = null, val destination: String? = null,
 )
 
 @Serializable
@@ -113,31 +120,54 @@ internal class RiderStore(private val db: Database) {
         sql.block()
     }
 
-    fun read(user: Int, edit: GarageEdit? = null): Logbook = account(user, edit != null) {
+    fun read(user: Int, edit: GarageEdit? = null, legacy: Boolean = false): Logbook = account(user, edit != null) {
         if (edit != null) change(user, edit)
-        val bikes = prepareStatement("SELECT * FROM rider_bikes WHERE owner = ? ORDER BY active DESC, id").use {
+        // Old clients require every spec and cannot distinguish an archived bike.
+        val bikes = prepareStatement("""
+            SELECT *, (SELECT COUNT(*) FROM rider_maintenance m WHERE m.bike = rider_bikes.id) AS services
+            FROM rider_bikes WHERE owner = ? AND
+                (NOT ? OR (NOT archived AND model_year IS NOT NULL AND engine_cc IS NOT NULL
+                    AND tank_dl IS NOT NULL AND consumption_dl IS NOT NULL AND fuel IS NOT NULL))
+            ORDER BY archived, active DESC, id
+        """).use {
+            it.setBoolean(2, legacy)
             it.setInt(1, user)
             it.executeQuery().use { r ->
                 buildList {
                     while (r.next()) {
-                        val spec = Motorcycle(r.getString("brand"), r.getString("model"), r.getInt("model_year"),
-                            r.getInt("engine_cc"), r.getInt("tank_dl"), r.getInt("consumption_dl"), r.getString("fuel"))
+                        val spec = Motorcycle(
+                            r.getString("brand"), r.getString("model"),
+                            r.getObject("model_year") as Int?, r.getObject("engine_cc") as Int?,
+                            r.getObject("tank_dl") as Int?, r.getObject("consumption_dl") as Int?, r.getString("fuel")
+                        )
                         add(Bike(r.getInt("id"), r.getBoolean("active"), spec,
-                            r.getBytes("photo")?.let { bytes -> Base64.getEncoder().encodeToString(bytes) }))
+                            r.getBytes("photo")?.let { bytes -> Base64.getEncoder().encodeToString(bytes) },
+                            r.getBoolean("archived"), r.getInt("services")))
                     }
                 }
             }
         }
         val records = prepareStatement("""
-            SELECT id_user_journey, event, name, created_at, total_distance, rider_bike
-            FROM users_journeys WHERE "user" = ? ORDER BY created_at DESC, id_user_journey DESC
+            SELECT j.id_user_journey, e.id_event, j.name, j.created_at, j.total_distance, j.rider_bike,
+                   j.total_time, j.total_elevation_gain, j.max_elevation, e.name, s.name,
+                   NULLIF(concat_ws(' ', p.place_name, p.city_name, p.county_name, p.country_name), '')
+            FROM users_journeys j
+            JOIN users u ON u.id_user = j."user"
+            LEFT JOIN events e ON e.id_event = j.event AND e.association = u.association
+            LEFT JOIN event_journey_steps s ON s.id_event_journey_step = j.event_journey_step AND s.event = e.id_event
+            LEFT JOIN journeys route ON route.id_journey = COALESCE(s.journey, e.journey)
+                                    AND route.association = u.association
+            LEFT JOIN positions p ON p.id_position = COALESCE(route.destination, route."end")
+            WHERE j."user" = ? ORDER BY j.created_at DESC, j.id_user_journey DESC
         """).use {
             it.setInt(1, user)
             it.executeQuery().use { r ->
                 buildList {
                     while (r.next()) {
                         add(Recording(r.getInt(1), r.getObject(2) as Int?, r.getString(3),
-                            r.getTimestamp(4).time, (r.getObject(5) as Number?)?.toDouble()?.roundToInt(), r.getObject(6) as Int?))
+                            r.getTimestamp(4).time, (r.getObject(5) as Number?)?.toDouble()?.roundToInt(), r.getObject(6) as Int?,
+                            r.getObject(7) as Long?, r.getObject(8) as Double?, r.getObject(9) as Double?,
+                            r.getString(10), r.getString(11), r.getString(12)))
                     }
                 }
             }
@@ -160,16 +190,21 @@ internal class RiderStore(private val db: Database) {
     }
 
     private fun Connection.change(user: Int, edit: GarageEdit) {
-        val owned = prepareStatement("SELECT id FROM rider_bikes WHERE owner = ?").use {
+        val archived = prepareStatement("SELECT id, archived FROM rider_bikes WHERE owner = ?").use {
             it.setInt(1, user)
-            it.executeQuery().use { r -> buildSet { while (r.next()) add(r.getInt(1)) } }
+            it.executeQuery().use { r -> buildMap { while (r.next()) put(r.getInt(1), r.getBoolean(2)) } }
         }
-        if (edit.bike != null && edit.bike !in owned) throw RiderDenied()
+        if (edit.bike != null) {
+            val retired = archived[edit.bike] ?: throw RiderDenied()
+            // Historical assignments, including undo, are independent of today's garage.
+            if (retired) require(edit.action in setOf("restore", "archive", "assign"))
+        }
+        val available = archived.values.count { !it }
         when (edit.action) {
             "save" -> {
                 val b = requireNotNull(edit.spec).validated()
                 val create = edit.bike == null
-                require(!create || owned.size < 12)
+                require(!create || available < 12)
                 val picture = edit.picture()
                 val sql = if (create) """
                     INSERT INTO rider_bikes(brand,model,model_year,engine_cc,tank_dl,consumption_dl,fuel,photo,owner,active)
@@ -181,21 +216,34 @@ internal class RiderStore(private val db: Database) {
                 prepareStatement(sql).use {
                     it.setString(1, b.brand)
                     it.setString(2, b.model)
-                    it.setInt(3, b.year)
-                    it.setInt(4, b.cc)
-                    it.setInt(5, b.tankDl)
-                    it.setInt(6, b.consumptionDl)
+                    it.setObject(3, b.year)
+                    it.setObject(4, b.cc)
+                    it.setObject(5, b.tankDl)
+                    it.setObject(6, b.consumptionDl)
                     it.setString(7, b.fuel)
                     if (create) {
                         it.setBytes(8, picture)
                         it.setInt(9, user)
-                        it.setBoolean(10, owned.isEmpty())
+                        it.setBoolean(10, available == 0)
                     } else {
                         it.setBoolean(8, edit.photo != null)
                         it.setBytes(9, picture)
                         it.setInt(10, user)
                         it.setInt(11, edit.bike)
                     }
+                    check(it.executeUpdate() == 1)
+                }
+            }
+            "archive", "restore" -> {
+                val id = requireNotNull(edit.bike)
+                val archive = edit.action == "archive"
+                if (archived[id] == archive) return
+                require(archive || available < 12)
+                // Never reselect on restore or replace an active bike without an explicit choice.
+                prepareStatement("UPDATE rider_bikes SET archived=?, active=false WHERE owner=? AND id=?").use {
+                    it.setBoolean(1, archive)
+                    it.setInt(2, user)
+                    it.setInt(3, id)
                     check(it.executeUpdate() == 1)
                 }
             }
