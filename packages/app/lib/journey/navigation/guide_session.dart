@@ -48,6 +48,80 @@ typedef GuideCamera = ({
 class GuideSession {
   final GuideRoute original;
   GuideSession(this.original);
+  // Sent only when a route changes. Kept in RAM for as long as the rider
+  // has an active session. Never put this in notification extras or prefs.
+  Map<String, Object> plan() => {
+    'original': original.checkpoint(),
+    'detour': ?_detour?.checkpoint(),
+    'connector': ?connector?.checkpoint(),
+  };
+
+  Map<String, Object?> checkpoint() {
+    final last = fix;
+    return {
+      'progress': _progress,
+      'target': _target,
+      'linkAt': _linkAt,
+      'extra': _extraRidden,
+      'arrived': arrived,
+      'waiting': awaitingFix,
+      'since': _since,
+      'misses': _misses,
+      'backwards': _backwards,
+      'off': off,
+      'wrong': wrongWay,
+      'heading': heading,
+      'gap': gap,
+      'approach': _approachingStart,
+      'displaced': _displaced,
+      'spoken': _spoken[next],
+      'arrivalSpoken': _arrivalSpoken,
+      if (last != null)
+        'fix': [
+          last.point.x,
+          last.point.y,
+          last.time,
+          last.accuracy,
+          last.speed,
+          last.course,
+        ],
+    };
+  }
+
+  factory GuideSession.restore(Map plan, Map data) {
+    final session = GuideSession(GuideRoute.restore(plan['original']));
+    if (plan['detour'] case final Map detour) {
+      session._detour = GuideDetour.restore(detour);
+    }
+    if (plan['connector'] case final Map link) {
+      session.connector = GuideRoute.restore(link);
+    }
+    session
+      .._progress = data['progress']
+      .._target = data['target']
+      .._linkAt = data['linkAt']
+      .._extraRidden = data['extra']
+      .._arrived = data['arrived']
+      .._awaitingFix = data['waiting']
+      .._since = data['since']
+      .._misses = data['misses']
+      .._backwards = data['backwards']
+      ..off = data['off']
+      ..wrongWay = data['wrong']
+      ..heading = data['heading']
+      ..gap = data['gap']
+      .._approachingStart = data['approach']
+      .._displaced = data['displaced']
+      .._arrivalSpoken = data['arrivalSpoken'];
+    if (data['fix'] case final List p) {
+      session.fix = GuideFix(Location(p[0], p[1]), p[2], p[3], p[4], p[5]);
+    }
+    if (data['spoken'] case final int phase) {
+      session._spoken[session.next] = phase;
+    }
+    return session;
+  }
+
   GuideDetour? _detour;
   GuideDetour? get detour => _detour;
   GuideRoute get itinerary => _detour?.route ?? original;

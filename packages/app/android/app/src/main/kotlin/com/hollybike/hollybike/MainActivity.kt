@@ -38,7 +38,9 @@ private val APP_LINK = Regex(
 class MainActivity : FlutterActivity() {
 	private val channel = "com.hollybike/fgs_control"
 	private var guideBridge: GuideBridge? = null
-	private var navigationVoice: NavigationVoice? = null
+	private var releaseVoice: (() -> Unit)? = null
+	private var settings: RideSettings? = null
+	private var pendingLocal: Map<String, Any>? = null
 	private val filmEncoder by lazy { FilmEncoder(cacheDir) }
 	private val mediaPickerChannel = "com.hollybike/media_picker"
 	private val singleMediaPickerRequestCode = 1101
@@ -53,7 +55,7 @@ class MainActivity : FlutterActivity() {
 	// directly via navChannel.invokeMethod once the channel is ready.
 	private var navChannel: MethodChannel? = null
 	private var pendingNavEventId: Int? = null
-	private var pendingNavMethod: String = "openTrackingEvent"
+	private var pendingStopOwner: String? = null
 	private var appLinkChannel: MethodChannel? = null
 	private var pendingAppLink: String? = null
 
@@ -80,54 +82,46 @@ class MainActivity : FlutterActivity() {
 		intent?.let { setIntent(prepareIntent(it, restored = savedInstanceState != null)) }
 		super.onCreate(savedInstanceState)
 		WindowCompat.setDecorFitsSystemWindows(window, false)
-		// Cold-start tap: the launch intent may carry the tracking event ID.
-		val coldEventId = intent
-			?.getIntExtra(TrackingForegroundService.EXTRA_TRACKING_EVENT_ID, -1)
-			?.takeIf { it != -1 }
-		pendingNavEventId = coldEventId
-		if (coldEventId != null) {
-			val autoTerminate = intent?.getBooleanExtra(TrackingForegroundService.EXTRA_AUTO_TERMINATE, false) ?: false
-			pendingNavMethod = if (autoTerminate) "terminateTrackingJourney" else "openTrackingEvent"
-		}
+		if (savedInstanceState == null) intent?.let { routeRideTap(it, cold = true) }
 	}
 
-	// Warm-start tap: the activity is already running; Android calls onNewIntent
-	// instead of onCreate because FLAG_ACTIVITY_SINGLE_TOP is set on the PendingIntent.
 	override fun onNewIntent(intent: Intent) {
 		val incoming = prepareIntent(intent)
 		super.onNewIntent(incoming)
 		setIntent(incoming)
-		if (intent.action == Intent.ACTION_VIEW) return
-		if (intent.action == GuideBridge.OPEN) {
-			val id = intent.getStringExtra("id") ?: return
-			if (id == TrackingForegroundService.current?.guideId) guideBridge?.send(id, "map")
-			return
-		}
-		if (intent.action == RecordingNotification.OPEN_LOCAL) {
-			// A local recording belongs to this UI engine. Never replay a tap
-			// on a cold start or apply it to a new journal.
-			val id = intent.getStringExtra("id") ?: return
-			val service = TrackingForegroundService.current ?: return
-			if (service.ownsLocal(id) && service.guideId == null) {
-				navChannel?.invokeMethod("openLocalRecording", mapOf(
-					"id" to id, "change" to intent.getBooleanExtra("change", false),
-				))
-			}
-			return
-		}
-		val eventId = intent
-			.getIntExtra(TrackingForegroundService.EXTRA_TRACKING_EVENT_ID, -1)
-			.takeIf { it != -1 } ?: return
+		routeRideTap(incoming, cold = false)
+	}
 
-		val autoTerminate = intent.getBooleanExtra(TrackingForegroundService.EXTRA_AUTO_TERMINATE, false)
-		val method = if (autoTerminate) "terminateTrackingJourney" else "openTrackingEvent"
-
-		// Push straight to Dart if the channel is ready, otherwise hold for pull.
-		navChannel?.invokeMethod(method, eventId)
-			?: run {
-				pendingNavEventId = eventId
-				pendingNavMethod = method
+	private fun routeRideTap(intent: Intent, cold: Boolean) {
+		if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+		val service = TrackingForegroundService.current ?: return
+		val channel = if (cold) null else navChannel
+		when (intent.action) {
+			GuideBridge.OPEN -> {
+				val id = intent.getStringExtra("id") ?: return
+				service.openGuide(id, intent.getBooleanExtra("confirm", false))
+				return
 			}
+			RecordingNotification.OPEN_LOCAL -> {
+				val id = intent.getStringExtra("id") ?: return
+				if (!service.ownsLocal(id) || service.guideId != null) return
+				val tap = mapOf("id" to id, "change" to intent.getBooleanExtra("change", false))
+				if (channel != null) channel.invokeMethod("openLocalRecording", tap)
+				else pendingLocal = tap
+				return
+			}
+		}
+		val eventId = intent.getIntExtra(TrackingForegroundService.EXTRA_TRACKING_EVENT_ID, -1)
+		val owner = intent.getStringExtra("trackingOwner")
+		if (!service.ownsShared(eventId, owner)) return
+		val change = intent.getBooleanExtra(TrackingForegroundService.EXTRA_AUTO_TERMINATE, false)
+		val stopOwner = owner?.takeIf { change && service.canStopShared() }
+		if (channel == null) {
+			pendingNavEventId = eventId
+			pendingStopOwner = stopOwner
+		} else if (stopOwner != null) {
+			channel.invokeMethod("terminateTrackingJourney", mapOf("eventId" to eventId, "owner" to stopOwner))
+		} else channel.invokeMethod("openTrackingEvent", eventId)
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -136,8 +130,10 @@ class MainActivity : FlutterActivity() {
 		guideBridge?.dispose()
 		guideBridge = null
 		if (uiMessenger === flutterEngine.dartExecutor.binaryMessenger) uiMessenger = null
-		navigationVoice?.dispose()
-		navigationVoice = null
+		releaseVoice?.invoke()
+		releaseVoice = null
+		settings?.dispose()
+		settings = null
 		filmEncoder.dispose()
 		super.cleanUpFlutterEngine(flutterEngine)
 	}
@@ -145,7 +141,10 @@ class MainActivity : FlutterActivity() {
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
 		flutterEngine.plugins.add(SessionStoreLock())
-		navigationVoice = NavigationVoice(this, flutterEngine.dartExecutor.binaryMessenger)
+		releaseVoice = NavigationVoice.bind(this, flutterEngine.dartExecutor.binaryMessenger)
+		settings = RideSettings(this, flutterEngine.dartExecutor.binaryMessenger) {
+			runOnUiThread { TrackingForegroundService.current?.refreshPresentation() }
+		}
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
@@ -164,14 +163,23 @@ class MainActivity : FlutterActivity() {
 		navChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NAV_INTENT_CHANNEL)
 		navChannel!!.setMethodCallHandler { call, result ->
 			when (call.method) {
+				"canFinishShared" -> {
+					val service = TrackingForegroundService.current
+					val event = call.argument<Int>("eventId") ?: -1
+					result.success(service != null && isUiResumed &&
+						service.ownsShared(event, call.argument<String>("owner")) && service.canStopShared())
+				}
 				"getPendingNavIntent" -> {
-					if (pendingNavEventId != null) {
-						result.success(mapOf("eventId" to pendingNavEventId, "method" to pendingNavMethod))
+					if (pendingLocal != null) {
+						result.success(pendingLocal)
+						pendingLocal = null
+					} else if (pendingNavEventId != null) {
+						result.success(mapOf("eventId" to pendingNavEventId, "owner" to pendingStopOwner))
 					} else {
 						result.success(null)
 					}
 					pendingNavEventId = null
-					pendingNavMethod = "openTrackingEvent"
+					pendingStopOwner = null
 				}
 				else -> result.notImplemented()
 			}
@@ -212,6 +220,7 @@ class MainActivity : FlutterActivity() {
 						val host = call.argument<String>("host") ?: ""
 						val eventId = call.argument<Int>("eventId") ?: 0
 						val intent = TrackingForegroundService.newTrackingIntent(this)
+							.putExtra("account", call.argument<String>("account"))
 							.putExtra(TrackingForegroundService.EXTRA_TOKEN, token)
 							.putExtra(TrackingForegroundService.EXTRA_REFRESH_TOKEN, call.argument<String>("refreshToken"))
 							.putExtra(TrackingForegroundService.EXTRA_DEVICE_ID, call.argument<String>("deviceId"))
@@ -268,6 +277,7 @@ class MainActivity : FlutterActivity() {
 	override fun onResume() {
 		super.onResume()
 		isUiResumed = true
+		TrackingForegroundService.current?.refreshPresentation()
 		drainPendingForegroundStarts()
 	}
 

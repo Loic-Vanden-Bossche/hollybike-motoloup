@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,29 +8,97 @@ import 'package:geolocator/geolocator.dart';
 /// for guidance. An old callback cannot stop a later ride or its recording.
 class RideService {
   static const _channel = MethodChannel('com.hollybike/guide_service');
-  static int _counter = 0;
-  static String _id() =>
-      '${DateTime.now().microsecondsSinceEpoch}-${++_counter}';
+  static String _id() {
+    final random = Random.secure();
+    return List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
   static RideService? _owner;
   static String? _recording;
 
   static bool ownsRecording(String id) => _recording == id;
 
-  /// Push journal totals on the existing write cadence, never the independent
-  /// high-frequency guidance stream.
-  static Future<void> updateRecording(Map<String, Object> metrics) async {
-    final id = _recording;
-    if (id == null) return;
+  static const _local = MethodChannel('com.hollybike/local_recording');
+
+  static Future<Map?> lookup(
+    String method,
+    String account, {
+    String? id,
+  }) async {
     try {
-      await _channel.invokeMethod<bool>('localUpdate', {'id': id, ...metrics});
+      return await _channel.invokeMapMethod(method, {
+        'account': account,
+        'id': ?id,
+      });
     } on PlatformException {
-      // Notification failure must not stop writing the private journal.
+      return null;
     } on MissingPluginException {
-      // Host detached.
+      return null;
     }
   }
 
-  final void Function(String) action;
+  static Future<String> bindRecording(
+    Map<String, Object> journal, {
+    String? existing,
+    required void Function(Position) sample,
+    required void Function(List<int>) written,
+    required void Function() failed,
+  }) async {
+    final id = existing ?? _id();
+    if (_recording != null) throw StateError('Journal déjà ouvert');
+    _recording = id;
+    _local.setMethodCallHandler((call) async {
+      final data = call.arguments;
+      if (_recording != id || data is! Map || data['id'] != id) return;
+      switch (call.method) {
+        case 'localFix':
+          sample(Position.fromMap(data['position']));
+        case 'localWrite':
+          written((data['fix'] as List).cast<int>());
+        case 'localFailed':
+          failed();
+      }
+    });
+    try {
+      final result = await _channel
+          .invokeMethod<String>(existing == null ? 'localStart' : 'localJoin', {
+            'version': 1,
+            'id': id,
+            'local': true,
+            ...journal,
+          })
+          .timeout(const Duration(seconds: 8));
+      if (result != 'active') throw StateError('Service GPS indisponible');
+      return id;
+    } catch (_) {
+      if (_recording == id) {
+        _recording = null;
+        _local.setMethodCallHandler(null);
+      }
+      if (existing == null) await _release(id, 'localStop');
+      rethrow;
+    }
+  }
+
+  static Future<void> stopRecording(String id) async {
+    if (id != _recording) return;
+    try {
+      final flushed = await _channel
+          .invokeMethod<bool>('localStop', {'id': id})
+          .timeout(const Duration(seconds: 8));
+      if (flushed != true) throw StateError('Sauvegarde GPS non confirmée');
+    } finally {
+      if (id == _recording) {
+        _recording = null;
+        _local.setMethodCallHandler(null);
+      }
+    }
+  }
+
+  void Function(String) action;
   final _positions = StreamController<Position>.broadcast();
   Stream<Position> get positions => _positions.stream;
   RideService(this.action);
@@ -37,30 +106,6 @@ class RideService {
   String? _session;
   bool active = false;
   bool shared = false;
-
-  /// Keep the local GPS stream in the same foreground service as guidance.
-  /// Acquire on listen, so a failed journal open cannot leave a service behind.
-  static Stream<Position> recording(
-    Stream<Position> Function() stream, {
-    required bool personal,
-  }) async* {
-    final id = _id();
-    try {
-      final result = await _channel
-          .invokeMethod<String>('localStart', {
-            'id': id,
-            'local': true,
-            'personal': personal,
-          })
-          .timeout(const Duration(seconds: 6));
-      if (result != 'active') throw StateError('Service GPS indisponible');
-      _recording = id;
-      yield* stream();
-    } finally {
-      if (_recording == id) _recording = null;
-      await _release(id, 'localStop');
-    }
-  }
 
   static Future<void> _release(String id, String method) async {
     try {
@@ -72,7 +117,25 @@ class RideService {
     }
   }
 
-  Future<bool> start(Map<String, Object?> frame) async {
+  Future<Map?> rejoin(String id, String account) async {
+    if (_owner != null) return null;
+    _session = id;
+    _owner = this;
+    _channel.setMethodCallHandler(_handle);
+    final data = await lookup('takeGuide', account, id: id);
+    if (data?['id'] != id || _session != id) {
+      _session = null;
+      stop();
+      return null;
+    }
+    active = shared = true;
+    return data;
+  }
+
+  Future<bool> start(
+    Map<String, Object?> frame, {
+    Map<String, Object?>? transfer,
+  }) async {
     if (active) return true;
     _owner?.stop();
     _owner = this;
@@ -81,7 +144,11 @@ class RideService {
     String? result;
     try {
       result = await _channel
-          .invokeMethod<String>('start', {'id': id, 'frame': frame})
+          .invokeMethod<String>('start', {
+            'id': id,
+            'frame': frame,
+            'transfer': ?transfer,
+          })
           .timeout(const Duration(seconds: 6));
     } catch (_) {
       // Continue foreground-only if the OS refused the service.
@@ -95,13 +162,17 @@ class RideService {
     return active = true;
   }
 
-  Future<void> update(Map<String, Object?> frame) async {
+  Future<void> update(
+    Map<String, Object?>? frame, {
+    Map<String, Object?>? transfer,
+  }) async {
     final id = _session;
     if (!active || id == null) return;
     try {
       final accepted = await _channel.invokeMethod<bool>('update', {
         'id': id,
-        'frame': frame,
+        'frame': ?frame,
+        'transfer': ?transfer,
       });
       if (accepted == true) return;
     } catch (_) {

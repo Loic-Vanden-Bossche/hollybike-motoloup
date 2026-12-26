@@ -376,9 +376,70 @@ class GuideScene {
 /// Speech uses QUEUE_FLUSH on Android. Never interrupt a turn with secondary
 /// information, or repeat the same notice at every GPS sample.
 class GuideAnnouncements {
+  static const _quietMs = 8000;
+  static const _expiryMs = 15 * 60000;
+  // At most one secondary alert every eight seconds for fifteen minutes.
+  static const _limit = 128;
   final _spoken =
       <String, ({int expiry, ({double at, Location point})? pass})>{};
   int _quietUntil = 0;
+
+  /// In-memory handoff between engines only. Hazard IDs and pass positions
+  /// stay out of Android notifications, storage and logs. Absolute deadlines
+  /// prevent repeated handoffs from extending the original silence.
+  Map<String, Object?> checkpoint(int now) {
+    final spoken = <List<Object>>[];
+    for (final entry in _spoken.entries) {
+      final notice = entry.value;
+      if (notice.expiry <= now || entry.key.length > 256) continue;
+      spoken.add([
+        entry.key,
+        notice.expiry,
+        if (notice.pass case final pass?) ...[
+          pass.at,
+          pass.point.x,
+          pass.point.y,
+        ],
+      ]);
+      if (spoken.length == _limit) break;
+    }
+    return {
+      if (_quietUntil > now) 'quietUntil': _quietUntil,
+      if (spoken.isNotEmpty) 'spoken': spoken,
+    };
+  }
+
+  void restore(Map data, int now) {
+    _spoken.clear();
+    final until = data['quietUntil'];
+    _quietUntil = until is int && until > now && until <= now + _quietMs
+        ? until
+        : 0;
+    final spoken = data['spoken'];
+    if (spoken is! List) return;
+    for (final row in spoken.take(_limit)) {
+      if (row is! List || (row.length != 2 && row.length != 5)) continue;
+      final id = row[0], expiry = row[1];
+      if (id is! String ||
+          id.length > 256 ||
+          expiry is! int ||
+          expiry <= now ||
+          expiry > now + _expiryMs) {
+        continue;
+      }
+      ({double at, Location point})? pass;
+      if (row.length == 5) {
+        final at = row[2];
+        if (at is! num || !at.isFinite || at < 0) continue;
+        try {
+          pass = (at: at.toDouble(), point: Location.read(row.sublist(3)));
+        } on FormatException {
+          continue;
+        }
+      }
+      _spoken[id] = (expiry: expiry, pass: pass);
+    }
+  }
 
   /// Always resolve against the active leg and latest fix. Replaying a cached
   /// phrase could direct the rider back to a turn already behind them.
@@ -435,8 +496,8 @@ class GuideAnnouncements {
     if (alert == null) {
       return null;
     }
-    _spoken[alert.id] = (expiry: now + 15 * 60000, pass: alert.roadPass);
-    _quietUntil = now + 8000;
+    _spoken[alert.id] = (expiry: now + _expiryMs, pass: alert.roadPass);
+    _quietUntil = now + _quietMs;
     final distance = alert.distance;
     if (distance == null || distance < 50) return alert.speech;
     return 'Dans ${spokenDistance((distance / 50).round() * 50)}. ${alert.speech}';

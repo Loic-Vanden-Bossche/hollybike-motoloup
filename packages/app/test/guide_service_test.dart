@@ -29,7 +29,13 @@ class _Roster extends Fake implements RideGroupApi {
   }
 }
 
-Position _fix(int east, int north, {double heading = 0, DateTime? at}) {
+Position _fix(
+  int east,
+  int north, {
+  double heading = 0,
+  double speed = 12,
+  DateTime? at,
+}) {
   final point = p(east, north);
   return Position(
     latitude: point.y,
@@ -40,7 +46,7 @@ Position _fix(int east, int north, {double heading = 0, DateTime? at}) {
     altitudeAccuracy: 1,
     heading: heading,
     headingAccuracy: 1,
-    speed: 12,
+    speed: speed,
     speedAccuracy: .2,
   );
 }
@@ -160,7 +166,7 @@ void main() {
       await visible(t, false);
       expect(awake.last, isFalse);
       expect(input.hasListener, isTrue);
-      await send('end', owner: 'expired-id');
+      await send('confirmEnd', owner: 'expired-id');
       expect(named('stop'), isEmpty);
       await send('voice');
       await t.pump();
@@ -180,8 +186,19 @@ void main() {
       await t.pump();
       expect(getFrame()['voice'], isFalse);
       expect(audio.last.method, 'stop');
-      await send('end');
+      await send('confirmEnd');
+      await visible(t, true);
       await t.pump();
+      expect(find.text('Quitter le guidage ?'), findsNothing);
+      expect(named('stop'), isEmpty);
+      now = now.add(const Duration(seconds: 2));
+      input.add(_fix(0, 150, at: now, speed: 0));
+      await t.pump();
+      await send('confirmEnd');
+      await t.pumpAndSettle();
+      expect(find.text('Quitter le guidage ?'), findsOneWidget);
+      await t.tap(find.text('Arrêter le guidage'));
+      await t.pumpAndSettle();
       expect(input.hasListener, isFalse);
       expect(id('stop'), id('start'));
       expect(named('localStop'), isEmpty);
@@ -293,7 +310,8 @@ void main() {
       crew.update(club.group(102, left: true));
       await t.pump();
       expect(getFrame()['alert'], isNull);
-      await send('end');
+      // While backgrounded, service expiry must invalidate the last roster.
+      await send('expired');
       await t.pump();
       expect(crew.guiding, isFalse);
       expect(crew.available, isFalse);
@@ -372,12 +390,14 @@ void main() {
   test(
     'shared fixes and local recording are scoped to distinct owners',
     () async {
-      final log = RideService.recording(
-        () => input.stream,
-        personal: true,
-      ).listen((_) {});
-      await Future<void>.delayed(Duration.zero);
-      expect(input.hasListener, isTrue);
+      final log = await RideService.bindRecording(
+        {'personal': true},
+        sample: (_) {},
+        written: (_) {},
+        failed: () => fail('failed'),
+      );
+      expect(RideService.ownsRecording(log), isTrue);
+      expect(input.hasListener, isFalse);
       final actions = <String>[];
       final guide = RideService(actions.add);
       addTearDown(guide.dispose);
@@ -385,9 +405,9 @@ void main() {
       expect(guide.shared, isFalse);
       expect(id('localStart'), isNot(id('start')));
       guide.stop();
-      expect(input.hasListener, isTrue);
+      expect(RideService.ownsRecording(log), isTrue);
       expect(named('localStop'), isEmpty);
-      await log.cancel();
+      await RideService.stopRecording(log);
       expect(id('localStop'), id('localStart'));
       expect(input.hasListener, isFalse);
 

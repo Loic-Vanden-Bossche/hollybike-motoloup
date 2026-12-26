@@ -12,6 +12,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/event/screens/event_details_screen.dart';
+import 'package:hollybike/journey/navigation/guidance.dart';
+import 'package:hollybike/solo/solo_page.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -58,6 +60,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   StreamSubscription<LocalRecordingTap>? _recordingSubscription;
   final _recordingTaps = <LocalRecordingTap>{};
   StreamSubscription<NoticeDestination>? _notificationNavSubscription;
+  StreamSubscription<SavedDestination>? _savedSubscription;
   AuthSession? _lastAuthSession;
 
   @override
@@ -97,16 +100,30 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     _notificationNavSubscription = NotificationNavIntent.stream.listen(
       _navigateFromNotification,
     );
+    _savedSubscription = NotificationNavIntent.saved.listen(_openSaved);
     final session = _lastAuthSession;
     if (session != null) {
+      _restoreRide(session.key);
       context.read<NotificationBloc>().add(StartNotificationService(session));
     }
+  }
+
+  void _restoreRide(SessionKey session) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _lastAuthSession?.key != session) return;
+      TrackingNavIntent.checkPendingNavIntent();
+      final nav = appRouter.navigatorKey.currentState?.overlay?.context;
+      if (nav != null && nav.mounted) unawaited(restoreGuidance(nav));
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _lastAuthSession != null) {
       unawaited(widget.authPersistence.refreshIfNeeded());
+      unawaited(
+        context.read<NotificationBloc>().notifications.reconcileRecaps(),
+      );
     }
   }
 
@@ -118,6 +135,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     _navSubscription?.cancel();
     _recordingSubscription?.cancel();
     _notificationNavSubscription?.cancel();
+    _savedSubscription?.cancel();
     super.dispose();
   }
 
@@ -138,7 +156,13 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       if (!valid() || !nav.mounted) return;
       final log = library.sharedDraft(eventId);
       if (finish && log != null) {
-        if (TrackingNavIntent.consumePendingTerminate(eventId) == null) return;
+        final owner = TrackingNavIntent.consumePendingTerminate(eventId);
+        if (owner == null ||
+            !await TrackingNavIntent.canFinish(eventId, owner) ||
+            !valid() ||
+            !nav.mounted) {
+          return;
+        }
         final ok = await showGlassConfirmationDialog(
           context: nav,
           title: 'Terminer mon trajet',
@@ -146,7 +170,11 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           cancelLabel: 'Annuler',
           confirmLabel: 'Terminer',
         );
-        if (valid() && nav.mounted && ok == true) {
+        if (ok == true &&
+            await TrackingNavIntent.canFinish(eventId, owner) &&
+            valid() &&
+            nav.mounted &&
+            identical(library.sharedDraft(eventId), log)) {
           await finishJournal(nav, eventId, log.step);
         }
         return;
@@ -219,9 +247,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
         if (previousSession == null) {
           unawaited(widget.authPersistence.refreshIfNeeded());
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) TrackingNavIntent.checkPendingNavIntent();
-          });
+          _restoreRide(currentSession.key);
           context.read<NotificationBloc>().add(
             StartNotificationService(currentSession),
           );
@@ -315,6 +341,49 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       );
     },
   );
+
+  Future<void> _openSaved(SavedDestination destination) async {
+    if (!mounted || destination.session != _lastAuthSession?.key) return;
+    if (appRouter.navigatorKey.currentState?.overlay == null) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted || destination.session != _lastAuthSession?.key) return;
+    final nav = appRouter.navigatorKey.currentState?.overlay?.context;
+    if (nav == null || !nav.mounted) return;
+    final library = nav.read<OfflineLibrary?>();
+    if (library == null || library.session != destination.session) return;
+    await library.initialized;
+    if (!mounted ||
+        !nav.mounted ||
+        library.closed ||
+        _lastAuthSession?.key != destination.session) {
+      return;
+    }
+    final event = destination.event;
+    if (event != null) {
+      if (library.recordings.any((log) => log.pending && log.event == event)) {
+        await openOffline(nav, library, event);
+      } else {
+        // The details route refreshes membership before displaying club data.
+        await _navigateFromNotification((
+          event: event,
+          target: NoticeTarget.info,
+        ));
+      }
+      return;
+    }
+    final ride = library.soloRides
+        .where(
+          (r) =>
+              r.saved != destination.paused &&
+              (!destination.paused || library.active == null) &&
+              r.owner == library.personalOwner &&
+              r.owner == destination.owner &&
+              r.id == destination.solo,
+        )
+        .firstOrNull;
+    if (ride != null) await openPersonal(nav, ride: ride);
+  }
 
   Future<void> _navigateFromNotification(NoticeDestination destination) async {
     final eventId = destination.event;

@@ -5,6 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/positions/background/location_background_runner.dart';
 import 'package:hollybike/positions/service/my_position_repository.dart';
+import 'package:hollybike/positions/background/service_guide.dart';
+import 'package:hollybike/journey/navigation/guide_audio.dart';
+
+import 'navigation_test.dart' show journey;
 
 class _Gps extends GeolocatorPlatform {
   final intervals = <Duration>[];
@@ -171,6 +175,39 @@ void main() {
     });
   });
 
+  test('one provider for UI, detached guidance and reattachment while a shared ride ends', () async {
+    await runner.handle(const MethodCall('beginGuide', 'A'));
+    expect(gps.active, 1);
+    gps.emit(0);
+    expect(sent('guideFix'), hasLength(1));
+    expect(journal.writes, isEmpty);
+    await start(guiding: true);
+    final data = GuideTransfer().save(journey(), const GuideOptions(), false);
+    await runner.handle(MethodCall('detachGuide', {'id': 'A', ...data}));
+    expect(sent('guideFrame'), hasLength(1));
+    gps.emit(5);
+    await flush();
+    expect(sent('guideFix'), hasLength(1));
+    expect(journal.writes, hasLength(1));
+    await runner.handle(const MethodCall('stopShared'));
+    expect(gps.active, 1);
+    expect(journal.stops, 1);
+    expect(
+      await runner.dispatch(const MethodCall('takeGuide', 'other')),
+      isNull,
+    );
+    final transfer =
+        await runner.dispatch(const MethodCall('takeGuide', 'A')) as Map;
+    expect(GuideTransfer.restore(transfer).original.cues.first.road, 'D 912');
+    gps.emit(7);
+    await flush();
+    expect(sent('guideFix'), hasLength(2));
+    expect(journal.writes, hasLength(1));
+    await runner.handle(const MethodCall('stopGuide', 'A'));
+    expect(gps.active, 0);
+    expect(gps.peak, 1);
+  });
+
   test('guidance changes one GPS provider without resetting the shared trip or its cadence', () async {
     await start();
     gps.emit(0);
@@ -205,6 +242,9 @@ void main() {
     expect(sent('position').last.arguments['ts'], '1970-01-01T00:00:10.000Z');
     expect(sent('updateNotification'), hasLength(3));
     expect(sent('updateNotification').last.arguments, {
+      'version': 1,
+      'durationMs': 10000,
+      'averageKmh': 72.0,
       'speed': 36.0,
       'distance': .2,
       'savedAt': 10000,
@@ -306,6 +346,38 @@ void main() {
       expect(journal.stops, 1);
     },
   );
+
+  test(
+    'a late shared fix cannot restart sharing under an active guide',
+    () async {
+      await runner.handle(const MethodCall('beginGuide', 'A'));
+      await start(guiding: true);
+      journal.blocked = Completer<void>();
+      gps.emit(0);
+      await runner.handle(const MethodCall('stopShared'));
+      journal.blocked!.complete();
+      await flush();
+      elapsed += 6000;
+      gps.emit(6);
+      await flush();
+      expect(sent('recordingFailed'), isEmpty);
+      expect(sent('position'), isEmpty);
+      expect(sent('guideFix'), hasLength(2));
+      expect(journal.writes, hasLength(1));
+      expect(gps.active, 1);
+    },
+  );
+
+  test('a provider closing repeatedly without a fix does not spin', () async {
+    await runner.handle(const MethodCall('beginGuide', 'A'));
+    await gps.streams.last.close();
+    await flush();
+    expect(gps.streams, hasLength(2));
+    await gps.streams.last.close();
+    await flush();
+    expect(gps.streams, hasLength(2));
+    expect(sent('guideFinished').single.arguments['id'], 'A');
+  });
 
   test('late journal completions cannot update a replacement trip', () async {
     journal.blocked = Completer<void>();

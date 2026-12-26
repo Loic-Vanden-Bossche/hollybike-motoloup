@@ -117,7 +117,7 @@ class SoloRide {
     return ride;
   }
 
-  static Future<SoloRide> read(Directory dir) async {
+  static Future<SoloRide> read(Directory dir, {bool repair = true}) async {
     final json = jsonDecode(await File('${dir.path}/ride.json').readAsString());
     final photos =
         await dir
@@ -152,7 +152,7 @@ class SoloRide {
       ride._plan = SoloPlan.read(
         jsonDecode(await File('${dir.path}/plan.json').readAsString()),
       );
-      ride._log = await Recording.read(ride._track);
+      ride._log = await Recording.read(ride._track, repair: repair);
       ride.ascent = 0;
       ride.update();
     }

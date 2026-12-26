@@ -4,6 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import com.hollybike.hollybike.NavigationVoice
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -65,11 +69,11 @@ class TrackingForegroundService : Service() {
 		val open = GuideActions.open(context, id)
 		val voice = GuideActions.command(context, id, "voice")
 		val repeat = GuideActions.command(context, id, "repeat")
-		val end = GuideActions.command(context, id, "end")
+		val end = GuideActions.open(context, id, confirm = true)
 	}
 
-	// Only a shared recording needs the headless engine and credentials.
-	// Guidance and a private log remain independent owners of the same FGS.
+	// A single engine owns the GPS and journal. Only club sharing starts
+	// networking. UI handoff data never enters an Intent or durable storage.
 	private var lastStartId = 0
 	private var engine: FlutterEngine? = null
 	private var localId: String? = null
@@ -77,7 +81,23 @@ class TrackingForegroundService : Service() {
 	private var controls: GuideControls? = null
 	val guideId: String? get() = controls?.id
 	private var frame: Map<*, *> = emptyMap<String, Any>()
-	private val guideNotification by lazy { GuideNotification(this) }
+	private var notice: GuideNotification? = null
+	private var sharedEvent: Int? = null
+	private var sharedAccount: String? = null
+	private var local: Map<*, *>? = null
+	private var checkpoint = mapOf<String, Any?>()
+	private var detached = false
+	private var confirmExit = false
+	private var dismissed = false
+	private var stopping = false
+	private var releaseVoice: (() -> Unit)? = null
+	private val cardId = UUID.randomUUID().toString()
+	private val dismiss by lazy { GuideActions.command(this, cardId, "dismiss") }
+	private val screen = object : BroadcastReceiver() {
+		override fun onReceive(context: Context, intent: Intent) {
+			refreshPresentation()
+		}
+	}
 	private val main = Handler(Looper.getMainLooper())
 	private val expireGuide = Runnable {
 		guideId?.let {
@@ -96,6 +116,13 @@ class TrackingForegroundService : Service() {
 		current = this
 		notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
 		RecordingNotification.ensureChannel(notificationManager)
+		notificationManager.cancel("ride_pause", -444)
+		ContextCompat.registerReceiver(this, screen, IntentFilter().apply {
+			addAction(Intent.ACTION_USER_PRESENT)
+			addAction(Intent.ACTION_SCREEN_OFF)
+			addAction(Intent.ACTION_SCREEN_ON)
+			addAction(Intent.ACTION_CONFIGURATION_CHANGED)
+		}, ContextCompat.RECEIVER_NOT_EXPORTED)
 	}
 
 	private fun startEngine() {
@@ -105,6 +132,7 @@ class TrackingForegroundService : Service() {
 
 		engine = FlutterEngine(this).also { it.plugins.add(SessionStoreLock()) }
 
+		releaseVoice = NavigationVoice.bind(this, engine!!.dartExecutor.binaryMessenger)
 		val entrypoint = DartExecutor.DartEntrypoint(loader.findAppBundlePath(), DART_ENTRYPOINT)
 		engine!!.dartExecutor.executeDartEntrypoint(entrypoint)
 
@@ -116,8 +144,31 @@ class TrackingForegroundService : Service() {
 				return@setMethodCallHandler
 			}
 			when (call.method) {
+				"localFix", "localWrite", "localFailed", "localMetrics" -> {
+					val data = call.arguments as? Map<*, *>
+					val id = localId
+					if (id != null && data != null && data["id"] == id) {
+						if (call.method == "localMetrics") record(data)
+						else MainActivity.uiMessenger?.let {
+							MethodChannel(it, "com.hollybike/local_recording").invokeMethod(call.method, data)
+						}
+						if (call.method == "localFailed") release(id)
+					}
+					result.success(null)
+				}
+				"guideFinished", "guideFrame" -> {
+					val data = call.arguments as? Map<*, *>
+					val id = guideId
+					if (id != null && data != null && data["id"] == id) {
+						if (call.method == "guideFinished") {
+							GuideBridge.current?.send(id, "expired")
+							release(id)
+						} else if (detached) updateGuide(id, data, headless = true)
+					}
+					result.success(null)
+				}
 				"guideFix" -> {
-					guideId?.let { GuideBridge.current?.send(it, "fix", call.arguments) }
+					if (!detached) guideId?.let { GuideBridge.current?.send(it, "fix", call.arguments) }
 					result.success(null)
 				}
 				"position" -> {
@@ -159,15 +210,28 @@ class TrackingForegroundService : Service() {
 		val token = intent.getStringExtra(EXTRA_TOKEN) ?: ""
 		val host = intent.getStringExtra(EXTRA_HOST) ?: ""
 		val eventId = intent.getIntExtra(EXTRA_EVENT_ID, 0)
-		if (localId != null || token.isBlank() || host.isBlank() || eventId <= 0) {
+		val account = intent.getStringExtra("account")
+		if (account.isNullOrBlank() || guideId != null && account != checkpoint["account"] ||
+			running || stopping || localId != null || token.isBlank() || host.isBlank() || eventId <= 0) {
 			refreshOwners()
 			return START_NOT_STICKY
 		}
 
-		recording = RecordingNotification(this, eventId = eventId)
+		sharedAccount = account
+		sharedEvent = eventId
+		recording = RecordingNotification(this, eventId = eventId, onPreviewReady = ::previewReady,
+			dismiss = dismiss, canPromote = { !dismissed })
 		running = true
-		refreshOwners()
-		if (engine == null) startEngine()
+		try {
+			refreshOwners()
+			if (engine == null) startEngine()
+		} catch (_: RuntimeException) {
+			running = false
+			sharedEvent = null
+			clearRecording()
+			refreshOwners()
+			return START_NOT_STICKY
+		}
 		val source = fromServiceChannel
 		source?.invokeMethod("start", mapOf(
 			"guiding" to (guideId != null),
@@ -178,12 +242,12 @@ class TrackingForegroundService : Service() {
 			EXTRA_DEVICE_ID to intent.getStringExtra(EXTRA_DEVICE_ID),
 		), object : MethodChannel.Result {
 			override fun success(result: Any?) {
-				if (source === fromServiceChannel) guideId?.let { GuideBridge.current?.send(it, "shared") }
+				// GPS remains owned by this engine across recording changes.
 			}
 			override fun error(code: String, message: String?, details: Any?) = failed()
 			override fun notImplemented() = failed()
 			private fun failed() {
-				if (source !== fromServiceChannel) return
+				if (source !== fromServiceChannel || !running || sharedEvent != eventId) return
 				MainActivity.uiMessenger?.let { messenger ->
 					MethodChannel(messenger, UI_BRIDGE_CHANNEL).invokeMethod("recordingFailed", null)
 				}
@@ -193,24 +257,121 @@ class TrackingForegroundService : Service() {
 		return START_NOT_STICKY
 	}
 
-	internal fun attach(id: String, args: Map<*, *>): String {
-		if (args["local"] == true) {
-			if (running || localId != null) return "unavailable"
+	private fun request(method: String, data: Any?, done: (Any?) -> Unit) {
+		val source = fromServiceChannel ?: return done(null)
+		var answered = false
+		val timeout = Runnable {
+			if (!answered) {
+				answered = true
+				done(null)
+			}
+		}
+		main.postDelayed(timeout, 6000)
+		source.invokeMethod(method, data, object : MethodChannel.Result {
+			private fun finish(value: Any?) {
+				if (answered) return
+				answered = true
+				main.removeCallbacks(timeout)
+				done(if (source === fromServiceChannel) value else null)
+			}
+			override fun success(result: Any?) = finish(result ?: true)
+			override fun error(code: String, message: String?, details: Any?) = finish(null)
+			override fun notImplemented() = finish(null)
+		})
+	}
+
+	private fun reject(result: MethodChannel.Result) {
+		refreshOwners()
+		result.success("unavailable")
+	}
+
+	internal fun attach(id: String, args: Map<*, *>, result: MethodChannel.Result) {
+		val journal = args["local"] == true
+		if (journal) {
+			if (running || stopping || localId != null || args["version"] != 1 ||
+				args["account"] !is String || guideId != null && args["account"] != checkpoint["account"]) return reject(result)
 			pendingRequest = null
+			local = args
 			localId = id
-			recording = RecordingNotification(this, localId = id, personal = args["personal"] == true)
+			recording = RecordingNotification(this, localId = id, personal = args["personal"] == true,
+				onPreviewReady = ::previewReady, dismiss = dismiss, canPromote = { !dismissed })
 		} else {
-			if (guideId != null && id != guideId) return "unavailable"
-			if (controls == null) controls = GuideControls(this, id)
-			frame = args["frame"] as? Map<*, *> ?: emptyMap<String, Any>()
+			val initial = args["frame"] as? Map<*, *> ?: return reject(result)
+			val transfer = args["transfer"] as? Map<*, *> ?: return reject(result)
+			if (guideId != null || initial["version"] != 1 || transfer["version"] != 1 ||
+				transfer["account"] !is String || transfer["plan"] !is ByteArray ||
+				localId != null && transfer["account"] != local?.get("account") ||
+				running && transfer["account"] != sharedAccount) return reject(result)
+			controls = GuideControls(this, id)
+			notice = GuideNotification(this, onPreviewReady = ::previewReady,
+				dismiss = dismiss, canPromote = { !dismissed })
+			frame = initial
+			saveTransfer(transfer)
 			armWatchdog()
 		}
 		refreshOwners()
-		if (running && guideId == id) {
-			fromServiceChannel?.invokeMethod("guidance", true)
-			return "shared"
+		if (engine == null) startEngine()
+		request(if (journal) "localStart" else "beginGuide", if (journal) args else id) { ok ->
+			if (ok == null || id != (if (journal) localId else guideId)) {
+				release(id)
+				result.success("unavailable")
+			} else result.success(if (journal) "active" else "shared")
 		}
-		return "active"
+	}
+
+	private fun saveTransfer(data: Map<*, *>) {
+		if (data["version"] != 1) return
+		val next = checkpoint.toMutableMap()
+		for ((key, value) in data) if (key is String) next[key] = value
+		next["id"] = guideId
+		checkpoint = next
+	}
+
+	internal fun peekGuide(account: String): Map<String, Any?>? =
+		if (detached && checkpoint["account"] == account) mapOf("id" to guideId) else null
+
+	internal fun peekLocal(account: String): Map<*, *>? = local?.takeIf { it["account"] == account }
+
+	internal fun takeGuide(account: String, id: String, result: MethodChannel.Result) {
+		if (peekGuide(account) == null || id != guideId) return result.success(null)
+		request("takeGuide", id) { data ->
+			if (data !is Map<*, *> || guideId != id) return@request result.success(null)
+			saveTransfer(data)
+			if (GuideBridge.current == null) {
+				detached = false
+				detachUi()
+				return@request result.success(null)
+			}
+			detached = false
+			armWatchdog()
+			result.success(checkpoint + ("confirm" to confirmExit))
+			confirmExit = false
+		}
+	}
+
+	internal fun detachUi() {
+		val id = guideId ?: return
+		if (detached) return
+		detached = true
+		request("detachGuide", checkpoint) { ok ->
+			if (ok == null && detached && guideId == id) release(id)
+		}
+	}
+
+	internal fun action(id: String, command: String) {
+		if (command == "dismiss") {
+			if (id == cardId) dismissed = true
+			return
+		}
+		if (id != guideId) return
+		if (detached) fromServiceChannel?.invokeMethod("guideAction", mapOf("id" to id, "command" to command))
+		else GuideBridge.current?.send(id, command)
+	}
+
+	internal fun openGuide(id: String, confirm: Boolean) {
+		if (id != guideId) return
+		if (detached) confirmExit = confirm
+		else GuideBridge.current?.send(id, if (confirm) "confirmEnd" else "map")
 	}
 
 	private fun armWatchdog() {
@@ -218,57 +379,80 @@ class TrackingForegroundService : Service() {
 		main.postDelayed(expireGuide, 90000)
 	}
 
-	private fun guidance(): Notification {
+	private fun guidance(simple: Boolean): Notification {
 		val actions = checkNotNull(controls)
-		return guideNotification.build(
+		return checkNotNull(notice).build(
 			frame + ("recording" to (running || localId != null)),
-			actions.open, actions.voice, actions.repeat, actions.end,
+			actions.open, actions.voice, actions.repeat, actions.end, recording = recording, simple = simple,
 		)
 	}
 
-	internal fun updateGuide(id: String, args: Map<*, *>): Boolean {
-		if (id != guideId) return false
-		frame = args["frame"] as? Map<*, *> ?: return false
-		return try {
-			if (!guideNotification.enabled()) {
-				release(id)
-				return false
-			}
-			notificationManager.notify(NOTIF_ID, guidance())
-			armWatchdog()
-			true
-		} catch (_: RuntimeException) {
-			release(id)
-			false
+	internal fun updateGuide(id: String, args: Map<*, *>, headless: Boolean = false): Boolean {
+		if (id != guideId || detached != headless) return false
+		// A progress checkpoint need not wake the notification renderer.
+		if (!headless && "frame" !in args) {
+			val transfer = args["transfer"] as? Map<*, *> ?: return false
+			if (transfer["version"] != 1) return false
+			saveTransfer(transfer)
+			return true
 		}
-	}
-
-	internal fun ownsLocal(id: String): Boolean = id == localId
-
-	internal fun updateLocal(id: String, args: Map<*, *>): Boolean {
-		if (!ownsLocal(id)) return false
-		record(args)
+		val next = args["frame"] as? Map<*, *> ?: return false
+		if (next["version"] != 1) return false
+		frame = next
+		(args["transfer"] as? Map<*, *>)?.let(::saveTransfer)
+		if (notice?.enabled() != true) {
+			release(id)
+			return false
+		}
+		publish()
+		armWatchdog()
 		return true
 	}
 
+	internal fun ownsLocal(id: String): Boolean = id == localId
+	internal fun canStopShared() = running && !stopping && recording?.canStop() == true
+	internal fun ownsShared(event: Int, id: String?): Boolean =
+		running && guideId == null && sharedEvent == event && recording?.owner == id && id != null
+
 	private fun record(args: Map<*, *>) {
+		if (args["version"] != 1) return
 		recording?.record(args)
 		if (guideId == null) publishRecording()
 	}
 
 	private fun publishRecording() {
-		val card = recording ?: return
-		if (guideId != null) return
-		try {
-			card.build()?.let { notificationManager.notify(NOTIF_ID, it) }
-		} catch (_: SecurityException) {
-			// A notification permission change must not interrupt the journal.
-		}
+		if (guideId == null && recording != null) publish()
 		armExpiry()
 	}
 
-	// One delayed callback only when the visible card can become stale. No
-	// periodic timer, network request, wake lock or second location provider.
+	// All owners replace the same card. A failed rich renderer never shuts
+	// down the GPS writer. Retry immediately with a small native notification.
+	private fun publish(foreground: Boolean = false, force: Boolean = false) {
+		if (current !== this || controls == null && recording == null) return
+		fun post(simple: Boolean) {
+			val card = if (controls != null) guidance(simple)
+				else recording?.build(foreground || force || simple, simple = simple) ?: return
+			if (foreground) startForeground(NOTIF_ID, card)
+			else notificationManager.notify(NOTIF_ID, card)
+		}
+		try {
+			post(false)
+		} catch (_: RuntimeException) {
+			try {
+				post(true)
+			} catch (error: RuntimeException) {
+				if (foreground) throw error
+			}
+		}
+	}
+
+	private fun previewReady() = publish(force = true)
+
+	internal fun refreshPresentation() {
+		publish(force = true)
+		armExpiry()
+	}
+
 	private fun armExpiry() {
 		main.removeCallbacks(expireFix)
 		if (guideId != null) return
@@ -278,52 +462,67 @@ class TrackingForegroundService : Service() {
 
 	private fun refreshOwners() {
 		armExpiry()
-		val notification = when {
-			guideId != null -> guidance()
-			recording != null -> checkNotNull(recording?.build(force = true))
-			else -> {
-				// A later start can already be queued for another owner.
-				if (lastStartId != 0) stopSelfResult(lastStartId)
-				return
-			}
+		if (guideId != null || recording != null) {
+			publish(foreground = true)
+		} else if (!stopping && lastStartId != 0) {
+			stopSelfResult(lastStartId)
 		}
-		startForeground(NOTIF_ID, notification)
 	}
 
-	internal fun release(id: String) {
+	private fun clearRecording() {
+		recording?.close()
+		recording = null
+		local = null
+		localId = null
+		sharedAccount = null
+		sharedEvent = null
+	}
+
+	internal fun release(id: String, done: (Boolean) -> Unit = {}) {
 		when (id) {
 			guideId -> {
 				controls = null
+				notice?.close()
+				notice = null
+				checkpoint = emptyMap()
 				frame = emptyMap<String, Any>()
+				detached = false
+				confirmExit = false
 				main.removeCallbacks(expireGuide)
-				fromServiceChannel?.invokeMethod("guidance", false)
+				fromServiceChannel?.invokeMethod("stopGuide", id)
+				NavigationVoice.endGuide()
+				refreshOwners()
+				done(true)
 			}
-			localId -> {
-				localId = null
-				recording = null
-			}
-			else -> return
+			localId -> finishRecording("localStop", id, done)
+			else -> done(false)
 		}
-		refreshOwners()
-	}
-
-	internal fun releaseUi() {
-		localId?.let { release(it) }
-		guideId?.let { release(it) }
 	}
 
 	private fun endTracking(done: (Boolean) -> Unit = {}) {
-		if (!running) return done(true)
-		stopEngine(done)
-		guideId?.let { GuideBridge.current?.send(it, "standalone") }
-		refreshOwners()
+		if (!running) return done(!stopping)
+		finishRecording("stopShared", null, done)
+	}
+
+	private fun finishRecording(method: String, id: String?, done: (Boolean) -> Unit) {
+		if (stopping) return done(false)
+		stopping = true
+		request(method, id) { saved ->
+			running = false
+			stopping = false
+			clearRecording()
+			refreshOwners()
+			done(saved == true)
+		}
 	}
 
 	private fun stopEngine(done: (Boolean) -> Unit = {}) {
 		running = false
-		if (localId == null) recording = null
+		clearRecording()
 		val old = engine ?: return done(true)
 		val source = fromServiceChannel
+		val detachAudio = releaseVoice
+		releaseVoice = null
 		engine = null
 		fromServiceChannel = null
 		source?.setMethodCallHandler(null)
@@ -334,6 +533,7 @@ class TrackingForegroundService : Service() {
 			if (finished) return
 			finished = true
 			main.post {
+				detachAudio?.invoke()
 				old.destroy()
 				done(saved)
 			}
@@ -352,7 +552,10 @@ class TrackingForegroundService : Service() {
 	}
 
 	override fun onDestroy() {
+		unregisterReceiver(screen)
 		if (current === this) current = null
+		notice?.close()
+		if (guideId != null) NavigationVoice.endGuide()
 		main.removeCallbacks(expireGuide)
 		main.removeCallbacks(expireFix)
 		guideId?.let { GuideBridge.current?.send(it, "expired") }

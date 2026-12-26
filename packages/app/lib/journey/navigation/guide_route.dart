@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 /// WGS84 longitude / latitude. Distances from the start are in metres.
@@ -115,6 +116,57 @@ class GuideRoute {
     this.avoidHighways,
     this.checkpoints,
   );
+
+  // Private, in-process checkpoint. Preserve the computed turns instead of
+  // repeating junction inference on an Android lifecycle transition.
+  Map<String, Object> checkpoint() {
+    final points = Float64List(path.length * 3);
+    for (var i = 0; i < path.length; i++) {
+      points[3 * i] = path[i].x;
+      points[3 * i + 1] = path[i].y;
+      points[3 * i + 2] = distances[i];
+    }
+    return {
+      'points': points,
+      'avoidTolls': avoidTolls,
+      'avoidHighways': avoidHighways,
+      'stops': [
+        for (final s in checkpoints) [s.at, s.name, s.kind, s.pause, s.seconds],
+      ],
+      'cues': [
+        for (final c in cues) [c.at, c.direction.name, c.road, c.estimated],
+      ],
+    };
+  }
+
+  factory GuideRoute.restore(Map data) {
+    final points = data['points'] as Float64List;
+    if (points.length < 6 || points.length > 270000 || points.length % 3 != 0) {
+      throw const FormatException('Parcours interrompu');
+    }
+    final route = GuideRoute._(
+      [
+        for (var i = 0; i < points.length; i += 3)
+          Location(points[i], points[i + 1]),
+      ],
+      [for (var i = 2; i < points.length; i += 3) points[i]],
+      data['avoidTolls'],
+      data['avoidHighways'],
+      [for (final s in data['stops']) GuideStop(s[0], s[1], s[2], s[3], s[4])],
+    );
+    for (final c in data['cues']) {
+      route.cues.add(
+        Maneuver(
+          c[0],
+          Direction.values.byName(c[1]),
+          road: c[2],
+          estimated: c[3],
+        ),
+      );
+    }
+    if (route.cues.isEmpty || route.length <= 0) throw const FormatException();
+    return route;
+  }
 
   factory GuideRoute.read(Map track, {bool connector = false}) {
     final points = track['points'];

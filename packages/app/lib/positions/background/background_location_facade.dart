@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../auth/types/auth_session.dart';
+import '../../offline/pack.dart' show accountFolder;
 import 'background_location_shim.dart';
 
 class BackgroundLocationFacade {
@@ -70,6 +71,7 @@ class BackgroundLocationFacade {
     await prefs.setInt(_prefsKeyEventId, eventId);
 
     await _fgsControl.invokeMethod('startLocation', {
+      'account': accountFolder(session.key),
       'token': session.token,
       'host': session.host,
       'refreshToken': session.refreshToken,

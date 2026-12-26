@@ -9,7 +9,7 @@ import com.hollybike.hollybike.tracking.TrackingForegroundService
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-/** Requests are owned by one UI engine. Never persist an itinerary, a GPS
+/** Pending requests belong to the requesting engine. Never persist an itinerary, a GPS
  * fix or account data in an action or in the notification's launch intent. */
 internal class GuideBridge(
     private val context: Context,
@@ -34,11 +34,35 @@ internal class GuideBridge(
         channel.setMethodCallHandler { call, result ->
             val args = call.arguments as? Map<*, *>
             val id = args?.get("id") as? String
+            val service = TrackingForegroundService.current
+            val account = args?.get("account") as? String
+            if (current === this && !account.isNullOrEmpty()) {
+                when (call.method) {
+                    "peekGuide" -> {
+                        result.success(service?.peekGuide(account))
+                        return@setMethodCallHandler
+                    }
+                    "peekLocal" -> {
+                        result.success(service?.peekLocal(account))
+                        return@setMethodCallHandler
+                    }
+                    "takeGuide" -> {
+                        if (service != null && id != null) service.takeGuide(account, id, result)
+                        else result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    "localJoin" -> {
+                        val owner = service?.peekLocal(account)
+                        result.success(if (owner != null && owner["id"] == id &&
+                            owner["journal"] == args["journal"]) "active" else "unavailable")
+                        return@setMethodCallHandler
+                    }
+                }
+            }
             if (id.isNullOrBlank() || current !== this) {
                 result.success(false)
                 return@setMethodCallHandler
             }
-            val service = TrackingForegroundService.current
             when (call.method) {
                 "start", "localStart" -> {
                     val local = call.method == "localStart"
@@ -56,11 +80,10 @@ internal class GuideBridge(
                     }
                 }
                 "update" -> result.success(service?.updateGuide(id, args) == true)
-                "localUpdate" -> result.success(service?.updateLocal(id, args) == true)
                 "stop", "localStop" -> {
                     pending.remove(id)?.result?.success("cancelled")
-                    service?.release(id)
-                    result.success(true)
+                    if (service == null) result.success(false)
+                    else service.release(id) { result.success(it) }
                 }
                 else -> result.notImplemented()
             }
@@ -70,7 +93,8 @@ internal class GuideBridge(
     fun attach(service: TrackingForegroundService, id: String): Boolean {
         val request = pending.remove(id) ?: return false
         val status = try {
-            service.attach(id, request.args)
+            service.attach(id, request.args, request.result)
+            return true
         } catch (_: RuntimeException) {
             service.release(id)
             "unavailable"
@@ -89,7 +113,7 @@ internal class GuideBridge(
         pending.values.forEach { it.result.success("cancelled") }
         pending.clear()
         channel.setMethodCallHandler(null)
-        TrackingForegroundService.current?.releaseUi()
+        TrackingForegroundService.current?.detachUi()
     }
 }
 
@@ -98,22 +122,20 @@ class GuideActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
         val action = intent.action ?: return
-        if (action !in listOf("voice", "repeat", "end")) return
+        if (action !in listOf("voice", "repeat", "dismiss")) return
         val service = TrackingForegroundService.current ?: return
-        if (id != service.guideId) return
-        GuideBridge.current?.send(id, action)
-        if (action == "end") service.release(id)
+        service.action(id, action)
     }
 
     companion object {
-        private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT
 
-        fun open(context: Context, id: String): PendingIntent = PendingIntent.getActivity(
-            context, id.hashCode(),
+        fun open(context: Context, id: String, confirm: Boolean = false): PendingIntent = PendingIntent.getActivity(
+            context, if (confirm) id.hashCode().inv() else id.hashCode(),
             Intent(context, MainActivity::class.java)
                 .setAction(GuideBridge.OPEN)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("id", id),
+                .putExtra("id", id).putExtra("confirm", confirm),
             FLAGS,
         )
 

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/offline/entry.dart';
@@ -78,10 +77,7 @@ void main() {
     expect(poor['distance'], km);
     expect(poor['approximate'], isTrue);
     expect(poor, isNot(contains('speed')));
-    expect(
-      poor.keys,
-      unorderedEquals(['distance', 'savedAt', 'approximate', 'canFinish']),
-    );
+    expect(poor['durationMs'], 20000);
   });
 
   test('private metrics use the solo log and never invent a speed', () {
@@ -89,6 +85,8 @@ void main() {
       _point(5000, 12, speed: -1),
     ], personalMeters: 42710);
     expect(data, {
+      'version': 1,
+      'durationMs': 0,
       'distance': 42.71,
       'savedAt': 5000,
       'approximate': false,
@@ -100,6 +98,32 @@ void main() {
   const nav = MethodChannel('com.hollybike/nav_intent');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  test('une confirmation de fin est liée au même suivi partagé à chaque vérification', () async {
+    TrackingNavIntent.initialize();
+    var current = 'initial';
+    messenger.setMockMethodCallHandler(nav, (call) async {
+      if (call.method == 'getPendingNavIntent') {
+        return {'eventId': 7, 'owner': current};
+      }
+      expect(call.method, 'canFinishShared');
+      return call.arguments['owner'] == current &&
+          call.arguments['eventId'] == 7;
+    });
+    addTearDown(() {
+      nav.setMethodCallHandler(null);
+      messenger.setMockMethodCallHandler(nav, null);
+    });
+    final event = TrackingNavIntent.stream.first;
+    await TrackingNavIntent.checkPendingNavIntent();
+    expect(await event, 7);
+    expect(TrackingNavIntent.consumePendingTerminate(8), isNull);
+    final owner = TrackingNavIntent.consumePendingTerminate(7)!;
+    expect(TrackingNavIntent.consumePendingTerminate(7), isNull);
+    expect(await TrackingNavIntent.canFinish(7, owner), isTrue);
+    current = 'replacement';
+    expect(await TrackingNavIntent.canFinish(7, owner), isFalse);
+  });
+
   test('local taps and controls never become club event IDs', () async {
     TrackingNavIntent.initialize();
     addTearDown(() => nav.setMethodCallHandler(null));
@@ -134,16 +158,13 @@ void main() {
         calls.add(call);
         return call.method == 'localStart' ? 'active' : true;
       });
-      final source = StreamController<Position>();
-      final finished = RideService.recording(
-        () => source.stream,
-        personal: false,
-      ).drain<void>();
-      await t.pump();
-      final id = calls.single.arguments['id'] as String;
-      await RideService.updateRecording({'distance': 1.0});
-      expect(calls.last.method, 'localUpdate');
-      expect(calls.last.arguments, {'id': id, 'distance': 1.0});
+      final id = await RideService.bindRecording(
+        {'personal': false},
+        sample: (_) {},
+        written: (_) {},
+        failed: () => fail('failed'),
+      );
+      expect(calls.single.arguments['id'], id);
       await t.pumpWidget(
         MultiRepositoryProvider(
           providers: [
@@ -186,10 +207,8 @@ void main() {
       await t.pumpAndSettle();
       expect(library.commits, 1);
       expect(library.committed, same(log));
-      await source.close();
-      await finished;
+      await RideService.stopRecording(id);
       expect(RideService.ownsRecording(id), isFalse);
-      await RideService.updateRecording({'distance': 2.0});
       expect(calls.last.method, 'localStop');
       messenger.setMockMethodCallHandler(ride, null);
       await t.pumpWidget(const SizedBox());

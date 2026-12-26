@@ -20,17 +20,38 @@ typedef LocalRecordingTap = ({String id, bool change});
 ///   Cold start: MainActivity stores the pending intent data.  [checkPendingNavIntent]
 ///   pulls it after the first frame so the router is ready to navigate.
 ///
-/// Personal and offline recordings only deliver taps to their live UI owner.
-/// These controls have no club event ID and cannot be replayed after restart.
+/// Local taps are validated against the service owner and restored journal.
 class TrackingNavIntent {
   static const _channel = MethodChannel('com.hollybike/nav_intent');
   static final _controller = StreamController<int>.broadcast();
   static final _local = StreamController<LocalRecordingTap>.broadcast();
   static Stream<LocalRecordingTap> get local => _local.stream;
 
-  // Stash for the terminate action: set before navigation so that
-  // EventDetailsScreen can read it in initState via consumePendingTerminate().
-  static int? _pendingTerminateEventId;
+  static ({int event, String owner})? _pending;
+
+  static void _shared(Object? event, Object? owner) {
+    if (event is! int || event <= 0) return;
+    _pending = owner is String && owner.isNotEmpty
+        ? (event: event, owner: owner)
+        : null;
+    _controller.add(event);
+  }
+
+  /// Check both before showing the dialog and after the rider confirms.
+  /// The same event can acquire a different recording while a dialog is open.
+  static Future<bool> canFinish(int event, String owner) async {
+    try {
+      return await _channel.invokeMethod<bool>('canFinishShared', {
+            'eventId': event,
+            'owner': owner,
+          }) ==
+          true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 
   /// Must be called once from main() after WidgetsFlutterBinding.ensureInitialized().
   static void initialize() {
@@ -43,20 +64,11 @@ class TrackingNavIntent {
         }
         return null;
       }
-      if (args is! int || args <= 0) return null;
-      final eventId = args;
-
-      if (call.method == 'terminateTrackingJourney') {
-        _pendingTerminateEventId = eventId;
+      if (call.method == 'terminateTrackingJourney' && args is Map) {
+        _shared(args['eventId'], args['owner']);
+      } else if (call.method == 'openTrackingEvent') {
+        _shared(args, null);
       }
-
-      // Both actions navigate to the event — emit the eventId to trigger
-      // App's navigation listener regardless of action type.
-      if (call.method == 'openTrackingEvent' ||
-          call.method == 'terminateTrackingJourney') {
-        _controller.add(eventId);
-      }
-
       return null;
     });
   }
@@ -69,35 +81,28 @@ class TrackingNavIntent {
       final result = await _channel.invokeMethod<Map>('getPendingNavIntent');
       if (result == null) return;
 
-      final eventId = result['eventId'] as int?;
-      final method = result['method'] as String?;
-      if (eventId == null) return;
-
-      if (method == 'terminateTrackingJourney') {
-        _pendingTerminateEventId = eventId;
+      if (result['id'] case final String id) {
+        _local.add((id: id, change: result['change'] == true));
+        return;
       }
-
-      _controller.add(eventId);
+      _shared(result['eventId'], result['owner']);
     } catch (_) {
       // Platform channel not available (e.g. in tests or on iOS).
     }
   }
 
-  /// Returns and clears the pending terminate event ID.
-  /// Called from EventDetailsScreen.initState to check whether this screen
-  /// should auto-trigger the terminate-journey confirmation dialog.
-  static bool wantsToFinish(int event) => _pendingTerminateEventId == event;
+  static bool wantsToFinish(int event) => _pending?.event == event;
 
-  static int? consumePendingTerminate([int? event]) {
-    if (event != null && !wantsToFinish(event)) return null;
-    final id = _pendingTerminateEventId;
-    _pendingTerminateEventId = null;
-    return id;
+  static String? consumePendingTerminate(int event) {
+    if (!wantsToFinish(event)) return null;
+    final owner = _pending?.owner;
+    _pending = null;
+    return owner;
   }
 
   /// Emits the event ID for every notification tap (open or terminate).
   /// App subscribes to this stream and navigates to EventDetailsRoute.
-  static void resume(int event) => _controller.add(event);
+  static void resume(int event) => _shared(event, null);
 
   static Stream<int> get stream => _controller.stream;
 }

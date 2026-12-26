@@ -8,7 +8,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:hollybike/auth/types/auth_session.dart';
-import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -235,7 +234,7 @@ class Recording {
 typedef EndpointSend = Future<Json> Function(String);
 typedef StartGps = Future<Stream<Position>> Function();
 
-Future<Stream<Position>> startLocalGps({bool personal = false}) async {
+Future<void> authorizeLocalGps() async {
   if (!await Geolocator.isLocationServiceEnabled() ||
       !(await Permission.locationWhenInUse.request()).isGranted ||
       !(await Permission.notification.request()).isGranted) {
@@ -243,7 +242,11 @@ Future<Stream<Position>> startLocalGps({bool personal = false}) async {
       'Activez le GPS et autorisez la localisation et les notifications.',
     );
   }
-  Stream<Position> fixes() => Geolocator.getPositionStream(
+}
+
+Future<Stream<Position>> startLocalGps() async {
+  await authorizeLocalGps();
+  return Geolocator.getPositionStream(
     locationSettings: AndroidSettings(
       forceLocationManager: true,
       accuracy: LocationAccuracy.best,
@@ -251,7 +254,4 @@ Future<Stream<Position>> startLocalGps({bool personal = false}) async {
       intervalDuration: const Duration(seconds: 1),
     ),
   );
-  return Platform.isAndroid
-      ? RideService.recording(fixes, personal: personal)
-      : fixes();
 }

@@ -15,11 +15,35 @@ import java.util.Locale
 
 /** Use Android's current audio output, including a connected media intercom.
  * No Bluetooth discovery, microphone access or network synthesis. */
-internal class NavigationVoice(context: Context, messenger: BinaryMessenger) {
+internal class NavigationVoice private constructor(context: Context) {
+    companion object {
+        private var shared: NavigationVoice? = null
+
+        // Two engines can use the same local synthesizer. Only the current
+        // guidance owner sends commands. Detaching an Activity must not
+        // interrupt an announcement or abandon the service's audio focus.
+        fun bind(context: Context, messenger: BinaryMessenger): () -> Unit {
+            val voice = shared ?: NavigationVoice(context).also { shared = it }
+            val channel = MethodChannel(messenger, "com.hollybike/guidance")
+            voice.attach(channel)
+            voice.clients++
+            return {
+                channel.setMethodCallHandler(null)
+                if (--voice.clients == 0) {
+                    voice.release()
+                    voice.main.removeCallbacksAndMessages(null)
+                    shared = null
+                }
+            }
+        }
+
+        fun endGuide() { shared?.release() }
+    }
+
+    private var clients = 0
     private val app = context.applicationContext
     private val audio = app.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private val channel = MethodChannel(messenger, "com.hollybike/guidance")
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -38,7 +62,7 @@ internal class NavigationVoice(context: Context, messenger: BinaryMessenger) {
             .setAudioAttributes(attributes).setOnAudioFocusChangeListener(listener).build()
     } else null
 
-    init {
+    private fun attach(channel: MethodChannel) {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "prepare" -> prepare(result)
@@ -132,9 +156,4 @@ internal class NavigationVoice(context: Context, messenger: BinaryMessenger) {
         engine = null
     }
 
-    fun dispose() {
-        channel.setMethodCallHandler(null)
-        release()
-        main.removeCallbacksAndMessages(null)
-    }
 }

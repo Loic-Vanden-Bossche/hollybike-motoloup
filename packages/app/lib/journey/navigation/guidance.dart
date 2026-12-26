@@ -16,6 +16,8 @@ import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/offline/pack.dart' show accountFolder;
+import 'package:hollybike/positions/background/service_guide.dart';
 import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -56,6 +58,116 @@ GuideRoute _readLink(Map<String, dynamic> response) {
 Future<bool> _authorize(bool ask) async {
   if (await Permission.notification.isGranted) return true;
   return ask && (await Permission.notification.request()).isGranted;
+}
+
+/// A recreated Activity can rejoin only the authenticated session which
+/// started the service. No route is rebuilt from launch-intent extras.
+Future<void> restoreGuidance(BuildContext context) async {
+  if (!Platform.isAndroid) return;
+  final auth = context.read<AuthBloc>();
+  final session = auth.state.authSession?.key;
+  final library = context.read<OfflineLibrary?>();
+  if (session == null || library == null || library.session != session) return;
+  final account = accountFolder(session);
+  await library.initialized;
+  final info = await RideService.lookup('peekGuide', account);
+  final id = info?['id'];
+  bool current() => !library.closed && auth.state.authSession?.key == session;
+  if (id is! String || !current() || !context.mounted) return;
+  final service = RideService((_) {});
+  try {
+    final transfer = await service.rejoin(id, account);
+    if (transfer == null || !current() || !context.mounted) return;
+    final restored = GuideTransfer.restore(transfer);
+    final solo = library.personal;
+    final soloId = transfer['solo'];
+    final event = transfer['event'] as int?;
+    final step = transfer['step'] as int?;
+    final recording = GuideRecording(
+      library,
+      gps: context.read<MyPositionBloc?>(),
+      ride: soloId != null && solo?.id == soloId ? solo : null,
+      eventId: event,
+      stepId: step,
+      regrouping: transfer['regrouping'] == true,
+    );
+    // Only re-enable route services that were available before detach.
+    // In particular a downloaded ride must stay fully offline.
+    final client = transfer['network'] == true
+        ? context.read<DioClient?>()
+        : null;
+    final nav = Navigator.of(context);
+    final origin = ModalRoute.of(context);
+    await nav.push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BlocListener<AuthBloc, AuthState>(
+          bloc: auth,
+          listenWhen: (_, state) => state.authSession?.key != session,
+          listener: (_, _) {
+            nav.popUntil((r) => r == origin || r.isFirst);
+          },
+          child: GuidancePage(
+            title: transfer['title'] as String? ?? 'Guidage GPS',
+            route: restored.original,
+            recording: recording,
+            options: GuideOptions.read(transfer['options']),
+            authorize: _authorize,
+            onlineMap: transfer['online'] == true,
+            positions: library.active == null ? null : library.localPositions,
+            router: client == null
+                ? null
+                : () => RoadbookService(client, session, 0, null),
+            conditions: client == null
+                ? null
+                : () => GuideConditionsService(
+                    RoadbookService(client, session, 0, null),
+                  ),
+            saved: GuidePack.resolve(
+              library,
+              session,
+              event,
+              step,
+              route: restored.original,
+            ),
+            identity: {
+              for (final k in const [
+                'account',
+                'title',
+                'event',
+                'step',
+                'solo',
+                'regrouping',
+                'online',
+                'network',
+                'weather',
+                'autoReturn',
+                'announcements',
+              ])
+                k: transfer[k],
+            },
+            restored: (
+              session: restored,
+              service: service,
+              voice: transfer['voice'] == true,
+              confirm: transfer['confirm'] == true,
+            ),
+          ),
+        ),
+      ),
+    );
+  } catch (_) {
+    if (context.mounted && current()) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Impossible de reprendre le guidage. Vérifiez le trajet.',
+          ),
+        ),
+      );
+    }
+  } finally {
+    service.stop();
+  }
 }
 
 /// True only if the rider chose to end the recording and it was saved.
@@ -137,6 +249,15 @@ Future<bool> openGuidance(
         },
         child: GuidancePage(
           saved: localPack,
+          identity: {
+            'account': accountFolder(session),
+            'title': title,
+            'event': ?eventId,
+            'step': ?stepId,
+            'solo': ?ride?.id,
+            'regrouping': regrouping,
+            'network': !offline,
+          },
           title: title,
           onArrival: onArrival == null
               ? null
@@ -194,6 +315,9 @@ Future<bool> openGuidance(
 
 class GuidancePage extends StatefulWidget {
   final GuidePack? saved;
+  final Map<String, Object?>? identity;
+  final ({GuideSession session, RideService service, bool voice, bool confirm})?
+  restored;
   final String title;
   final CrewWatch? crew;
   final GuideConditionsSource Function()? conditions;
@@ -211,6 +335,8 @@ class GuidancePage extends StatefulWidget {
   const GuidancePage({
     super.key,
     this.saved,
+    this.identity,
+    this.restored,
     required this.title,
     required this.route,
     this.positions,
@@ -235,12 +361,29 @@ class _GuidancePageState extends State<GuidancePage>
     with WidgetsBindingObserver {
   static const _voice = MethodChannel('com.hollybike/guidance');
   static const _display = MethodChannel('com.hollybike/ride_display');
-  late final GuideSession _session = GuideSession(widget.route);
+  late final GuideSession _session =
+      widget.restored?.session ?? GuideSession(widget.route);
   bool _autoReturn = false, _mapUnavailable = false;
   RoadbookService? _router;
   final _announcements = GuideAnnouncements();
   late GuideOptions _options = widget.options;
-  late final _service = RideService(_action);
+  late final _service = widget.restored?.service ?? RideService(_action);
+  GuideTransfer _transfer = GuideTransfer();
+  Map<String, Object?>? _checkpoint({bool initial = false}) {
+    final identity = widget.identity;
+    if (identity == null) return null;
+    if (initial) _transfer = GuideTransfer();
+    return {
+      if (initial) ...identity,
+      'online': _map,
+      'weather': _weather,
+      'autoReturn': _autoReturn,
+      ..._transfer.save(_session, _options, _speaking),
+      'announcements': _announcements.checkpoint(now),
+    };
+  }
+
+  bool _resuming = false, _pendingExit = false;
   final _frames = GuideNotificationFrames();
   bool _ended = false, _askedNotifications = false, _localEnded = false;
   Future<bool>? _authorizing;
@@ -362,13 +505,37 @@ class _GuidancePageState extends State<GuidancePage>
         force: force,
       );
 
-  void _refresh({GuideScene? scene}) {
+  int _lastCheckpoint = 0;
+
+  void _refresh({GuideScene? scene, bool spoken = false}) {
     if (!mounted || !_active) return;
     if (_visible) setState(() {});
     if (_service.active) {
       final data = _frame(scene: scene);
-      if (data != null) unawaited(_service.update(data));
+      // Hand over progress even on a long straight where the same card
+      // remains visible. Spoken cues must be remembered immediately.
+      final fix = _session.fix?.time;
+      if (data != null ||
+          widget.identity != null &&
+              (spoken || fix != null && fix - _lastCheckpoint >= 3000)) {
+        _lastCheckpoint = fix ?? 0;
+        unawaited(_service.update(data, transfer: _checkpoint()));
+      }
     }
+  }
+
+  void _requestNotificationExit() {
+    if (!_active ||
+        _exiting ||
+        !_visible ||
+        _issue != null ||
+        !_session.fresh(now) ||
+        _session.uncertainGps ||
+        _session.fix!.speed < 0 ||
+        _session.moving) {
+      return;
+    }
+    _requestExit();
   }
 
   void _action(String action) {
@@ -383,10 +550,12 @@ class _GuidancePageState extends State<GuidancePage>
           _details = false;
           _tool = null;
         });
-      case 'end':
-        _ended = true;
-        _sync();
-        if (_current) Navigator.of(context).pop();
+      case 'confirmEnd':
+        if (_visible && !_exiting) {
+          _requestNotificationExit();
+        } else if (!_visible) {
+          _pendingExit = true;
+        }
       case 'expired':
         final shared = _service.shared;
         _detach();
@@ -434,7 +603,12 @@ class _GuidancePageState extends State<GuidancePage>
       _authorizing = null;
     }
     if (!_valid(version) || !_visible) return;
-    final attached = granted && await _service.start(_frame(force: true)!);
+    final attached =
+        granted &&
+        await _service.start(
+          _frame(force: true)!,
+          transfer: _checkpoint(initial: true),
+        );
     if (!_valid(version)) return;
     if (!attached) {
       _backgroundUnavailable();
@@ -448,7 +622,15 @@ class _GuidancePageState extends State<GuidancePage>
   Future<void> _setOptions(GuideOptions options) async {
     if (!_active || !_visible || _locked) return;
     final changed = _options.background != options.background;
+    final soundChanged =
+        _options.alertsOnly != options.alertsOnly ||
+        GuideSound.values.any(
+          (sound) => _options.allows(sound) != options.allows(sound),
+        );
     _options = options;
+    if (soundChanged && _service.active) {
+      unawaited(_service.update(_frame(force: true)!, transfer: _checkpoint()));
+    }
     if (changed) {
       _backgroundIssue = null;
       _askedNotifications = false;
@@ -531,9 +713,16 @@ class _GuidancePageState extends State<GuidancePage>
     _refresh();
   }
 
+  void _saveChoices() {
+    if (!_service.active) return;
+    final state = _checkpoint();
+    if (state != null) unawaited(_service.update(null, transfer: state));
+  }
+
   void _setWeather(bool enabled) {
     if (_locked || !_active) return;
     setState(() => _weather = enabled);
+    _saveChoices();
     unawaited(_conditions(force: true));
   }
 
@@ -558,6 +747,19 @@ class _GuidancePageState extends State<GuidancePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.crew?.addListener(_crewChanged);
+    if (widget.restored case final restored?) {
+      _service.action = _action;
+      _speaking = restored.voice;
+      _autoReturn =
+          widget.router != null && widget.identity?['autoReturn'] == true;
+      _weather =
+          widget.conditions != null && widget.identity?['weather'] == true;
+      if (widget.identity?['announcements'] case final Map data) {
+        _announcements.restore(data, now);
+      }
+      _pendingExit = restored.confirm;
+      _resuming = true;
+    }
     _foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   }
@@ -607,7 +809,13 @@ class _GuidancePageState extends State<GuidancePage>
 
   void _sync() {
     if (_ended || !_visible) _tool = null;
-    final running = !_ended && _current && (_foreground || _service.active);
+    final running = !_ended && (_service.active || _current && _foreground);
+    if (_pendingExit && _visible) {
+      _pendingExit = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _requestNotificationExit();
+      });
+    }
     if (!running && !_active) return;
     unawaited(_awake(running && _visible && _options.keepAwake));
     if (_active == running) {
@@ -621,7 +829,8 @@ class _GuidancePageState extends State<GuidancePage>
     _subscription?.cancel();
     _subscription = null;
     _closeRouter();
-    _session.suspend();
+    if (!_resuming) _session.suspend();
+    _resuming = false;
     if (!running) {
       _detach();
       _mapUnavailable = false;
@@ -634,6 +843,11 @@ class _GuidancePageState extends State<GuidancePage>
     }
     _issue = null;
     if (_session.arrived) {
+      _finish ??= Timer(const Duration(seconds: 12), () {
+        if (!mounted) return;
+        _ended = true;
+        _sync();
+      });
       setState(() {});
       return;
     }
@@ -681,7 +895,11 @@ class _GuidancePageState extends State<GuidancePage>
     try {
       await _subscription?.cancel();
       if (!_valid(version)) return;
-      var stream = _localEnded ? null : widget.positions;
+      var stream = _service.shared
+          ? _service.positions
+          : _localEnded
+          ? null
+          : widget.positions;
       if (stream == null) {
         if (!await Geolocator.isLocationServiceEnabled()) {
           if (!_valid(version)) return;
@@ -712,16 +930,15 @@ class _GuidancePageState extends State<GuidancePage>
       }
       if (attach) await _attach(version);
       if (!_valid(version)) return;
-      stream ??= _service.shared
-          ? _service.positions
-          : Geolocator.getPositionStream(
-              locationSettings: AndroidSettings(
-                forceLocationManager: true,
-                accuracy: LocationAccuracy.high,
-                distanceFilter: 0,
-                intervalDuration: const Duration(seconds: 1),
-              ),
-            );
+      if (_service.shared) stream = _service.positions;
+      stream ??= Geolocator.getPositionStream(
+        locationSettings: AndroidSettings(
+          forceLocationManager: true,
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+          intervalDuration: const Duration(seconds: 1),
+        ),
+      );
       _subscription = stream.listen(
         (p) {
           if (!_valid(version)) return;
@@ -765,6 +982,7 @@ class _GuidancePageState extends State<GuidancePage>
             }
           }
           final scene = _speaking || _service.active ? _scene() : null;
+          var spoken = false;
           if (_speaking && now >= _audioRetryAt) {
             final message = _announcements.next(
               _session,
@@ -774,7 +992,10 @@ class _GuidancePageState extends State<GuidancePage>
               options: _options,
             );
             _audioRetryAt = 0;
-            if (message != null) unawaited(_say(message, version));
+            if (message != null) {
+              spoken = true;
+              unawaited(_say(message, version));
+            }
           }
           if (_session.pending == null) _closeRouter();
           if (_autoReturn) {
@@ -784,7 +1005,7 @@ class _GuidancePageState extends State<GuidancePage>
               unawaited(_rejoin(router, request, version));
             }
           }
-          _refresh(scene: scene);
+          _refresh(scene: scene, spoken: spoken);
         },
         onError: (_) {
           if (_valid(version)) _lost('GPS indisponible');
@@ -841,6 +1062,7 @@ class _GuidancePageState extends State<GuidancePage>
       _closeRouter();
       _session.cancel();
       setState(() => _autoReturn = false);
+      _saveChoices();
       return;
     }
     _openTool((tool) async {
@@ -861,6 +1083,7 @@ class _GuidancePageState extends State<GuidancePage>
         return;
       }
       setState(() => _autoReturn = true);
+      _saveChoices();
     });
   }
 
@@ -1077,6 +1300,7 @@ class _GuidancePageState extends State<GuidancePage>
             if (!v) _radar = false;
             _mapUnavailable = false;
           });
+          _saveChoices();
         },
         onWeather: _setWeather,
         onRadar: (value) {

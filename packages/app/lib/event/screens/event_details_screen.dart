@@ -150,7 +150,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   // Set to true when the screen is opened via the "Terminer mon trajet"
   // notification action.  Cleared after the confirmation dialog is shown once.
-  bool _pendingAutoTerminate = false;
+  String? _pendingStopOwner;
   StreamSubscription<int>? _trackingNavSubscription;
   late int? _focusedMapStepId = widget.initialStepId;
   int _mapFocusRequestVersion = 0;
@@ -225,30 +225,27 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     // If this screen was opened from the "Terminer mon trajet" notification
     // action, mark that we should auto-trigger the confirmation dialog once
     // the event details have finished loading.
-    final pendingTerminateId = TrackingNavIntent.consumePendingTerminate(
+    _pendingStopOwner = TrackingNavIntent.consumePendingTerminate(
       widget.eventId,
     );
-    if (pendingTerminateId == widget.eventId) {
-      _pendingAutoTerminate = true;
-    }
-
     _trackingNavSubscription = TrackingNavIntent.stream.listen((eventId) {
-      if (!mounted || eventId != widget.eventId) return;
-
-      final pendingTerminateId = TrackingNavIntent.consumePendingTerminate(
-        widget.eventId,
-      );
-      if (pendingTerminateId != widget.eventId) return;
+      if (!mounted ||
+          eventId != widget.eventId ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final owner = TrackingNavIntent.consumePendingTerminate(eventId);
+      if (owner == null) return;
 
       final detailsState = context.read<EventDetailsBloc>().state;
       final details = detailsState.eventDetails;
 
       if (details != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _autoTriggerTerminate(context, details);
+          if (mounted) _autoTriggerTerminate(context, details, owner);
         });
       } else {
-        _pendingAutoTerminate = true;
+        _pendingStopOwner = owner;
       }
     });
   }
@@ -311,10 +308,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         listener: (context, state) {
           // Auto-trigger terminate dialog once event details have loaded,
           // when the screen was opened from the notification action button.
-          if (_pendingAutoTerminate && state is EventDetailsLoadSuccess) {
-            _pendingAutoTerminate = false;
+          final owner = _pendingStopOwner;
+          if (owner != null && state is EventDetailsLoadSuccess) {
+            _pendingStopOwner = null;
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              _autoTriggerTerminate(context, state.eventDetails);
+              if (context.mounted) {
+                _autoTriggerTerminate(context, state.eventDetails, owner);
+              }
             });
           }
 
@@ -803,9 +803,15 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   Future<void> _autoTriggerTerminate(
     BuildContext context,
     EventDetails? details,
+    String owner,
   ) async {
     if (details == null) return;
-    if (!mounted) return;
+    Future<bool> valid() async =>
+        await TrackingNavIntent.canFinish(details.event.id, owner) &&
+        context.mounted &&
+        context.read<AuthBloc?>()?.state.authSession?.key == _session &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (!await valid() || !context.mounted) return;
 
     final canTerminate =
         details.callerParticipation?.journey == null &&
@@ -823,7 +829,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       confirmLabel: "Terminer",
     );
 
-    if (confirmed == true && context.mounted) {
+    if (confirmed == true &&
+        await valid() &&
+        context.mounted &&
+        identical(
+          context.read<OfflineLibrary?>()?.sharedDraft(details.event.id),
+          draft,
+        )) {
       if (await finishJournal(
             context,
             details.event.id,

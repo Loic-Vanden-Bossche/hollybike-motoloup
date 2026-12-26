@@ -8,6 +8,8 @@ import 'package:hollybike/notification/background/app_notifications.dart';
 
 import '../service/my_position_repository.dart';
 import 'recording_progress.dart';
+import 'service_guide.dart';
+import 'service_journal.dart';
 
 class LocationBackgroundRunner {
   static const _locChannelName = 'com.hollybike/location_service';
@@ -37,6 +39,12 @@ class LocationBackgroundRunner {
   StreamSubscription<Position>? _positionSubscription;
   Future<void> _operations = Future.value();
   int _generation = 0;
+  ServiceJournal? _local;
+  Future<void>? _pendingWrite;
+  String? _guideId;
+  ServiceGuide? _guide;
+  bool get _hasOwner => _running || _local != null || _guideId != null;
+  bool _retryingProvider = false;
   bool _running = false, _guiding = false, _fast = false, _writing = false;
   static const _recordInterval = Duration(seconds: 5);
   int? _lastWrite;
@@ -45,7 +53,7 @@ class LocationBackgroundRunner {
   Future<void> initialize() async {
     WidgetsFlutterBinding.ensureInitialized();
     DartPluginRegistrant.ensureInitialized();
-    _locChannel.setMethodCallHandler(handle);
+    _locChannel.setMethodCallHandler(dispatch);
   }
 
   // Never overlap two Android providers. Invalidate callbacks immediately,
@@ -56,8 +64,80 @@ class LocationBackgroundRunner {
     return operation;
   }
 
+  Future<Object?> dispatch(MethodCall call) async {
+    if (call.method != 'takeGuide') {
+      await handle(call);
+      return null;
+    }
+    Map? transfer;
+    await _enqueue(() async {
+      final guide = _guide;
+      if (guide == null || guide.id != call.arguments) return;
+      transfer = guide.snapshot();
+      guide.dispose();
+      _guide = null;
+    });
+    return transfer;
+  }
+
   Future<void> handle(MethodCall call) async {
     switch (call.method) {
+      case 'beginGuide':
+        await _enqueue(() async {
+          _retryingProvider = false;
+          _guideId = call.arguments as String;
+          _guiding = true;
+          if (_positionSubscription == null || !_fast) {
+            await _listen(_generation);
+          }
+        });
+      case 'detachGuide':
+        await _enqueue(() async {
+          final data = call.arguments as Map;
+          if (_guideId != data['id'] || _guideId == null) return;
+          _guide?.dispose();
+          _guide = ServiceGuide(_guideId!, data, _post);
+        });
+      case 'guideAction':
+        final data = call.arguments as Map;
+        if (_guide?.id == data['id']) await _guide?.action(data['command']);
+      case 'stopGuide':
+        await _enqueue(() async {
+          if (call.arguments != _guideId) return;
+          _guide?.dispose();
+          _guide = null;
+          _guideId = null;
+          _guiding = false;
+          if (_local == null) await _listen(_generation);
+        });
+      case 'localStart':
+        await _enqueue(() async {
+          if (_local != null || _running) {
+            throw StateError('Journal déjà ouvert');
+          }
+          _local = await ServiceJournal.open(call.arguments);
+          _resetProgress();
+          if (_positionSubscription == null || !_fast) {
+            await _listen(_generation);
+          }
+          _publishLocal(_local!);
+        });
+      case 'localStop':
+        await _enqueue(() async {
+          if (_local?.id != call.arguments) return;
+          _local = null;
+          if (_guideId == null) await _listen(_generation);
+          await _pendingWrite;
+          _resetProgress();
+        });
+      case 'stopShared':
+        await _enqueue(() async {
+          if (!_running) return;
+          _running = false;
+          if (_guideId == null) await _listen(_generation);
+          await _positionRepository.dispose();
+          _resetProgress();
+        });
       case _methodStart:
         final args = _parseStartArgs(call.arguments);
         final generation = ++_generation;
@@ -79,6 +159,9 @@ class LocationBackgroundRunner {
       case _methodStop:
         ++_generation;
         _guiding = false;
+        _guideId = null;
+        _guide?.dispose();
+        _guide = null;
         await _enqueue(_stopStream);
       default:
         throw MissingPluginException('Unsupported method: ${call.method}');
@@ -88,10 +171,10 @@ class LocationBackgroundRunner {
   Future<void> _startStream(_StartArgs args, int generation) async {
     await _stopStream();
     if (generation != _generation) return;
-    await _prepare();
-    if (generation != _generation) return;
-    _running = true;
     try {
+      if (_guideId != null) await _listen(generation);
+      await _prepare();
+      if (generation != _generation) return;
       await _positionRepository.init(
         args.token,
         args.host,
@@ -99,13 +182,23 @@ class LocationBackgroundRunner {
         refreshToken: args.refreshToken,
         deviceId: args.deviceId,
       );
+      _running = true;
       if (generation != _generation) return;
       if (!_positionRepository.recording) {
         throw StateError('Journal GPS indisponible');
       }
-      await _listen(generation);
+      if (_positionSubscription == null) await _listen(generation);
     } catch (_) {
-      await _stopStream();
+      try {
+        _running = false;
+        await _positionRepository.dispose();
+      } finally {
+        if (generation == _generation &&
+            _guideId != null &&
+            _positionSubscription == null) {
+          await _listen(generation);
+        }
+      }
       if (generation == _generation) rethrow;
     }
   }
@@ -115,7 +208,8 @@ class LocationBackgroundRunner {
     _positionSubscription = null;
     await old?.cancel();
     if (generation != _generation) return;
-    _fast = _guiding;
+    if (!_hasOwner) return;
+    _fast = _guiding || _local != null;
     final settings = AndroidSettings(
       // Use Android's provider even when the Play Services client is unavailable.
       forceLocationManager: true,
@@ -136,7 +230,17 @@ class LocationBackgroundRunner {
 
   void _sample(Position position, int generation) {
     if (generation != _generation) return;
-    if (_guiding) {
+    _retryingProvider = false;
+    final guide = _guide;
+    final local = _local;
+    if (local != null) {
+      unawaited(
+        _post('localFix', {'id': local.id, 'position': position.toJson()}),
+      );
+    }
+    if (guide != null) {
+      guide.accept(position);
+    } else if (_guiding) {
       // Local, high-frequency guidance must not wait for disk or the network.
       unawaited(
         _post('guideFix', {
@@ -149,6 +253,15 @@ class LocationBackgroundRunner {
         }),
       );
     }
+
+    if (local != null) {
+      if (!_writing) {
+        _writing = true;
+        _pendingWrite = _recordLocal(local, position);
+      }
+      return;
+    }
+    if (!_running) return;
 
     // Keep the original shared cadence across stream restarts and batched fixes.
     // Use real elapsed time, not timestamps inside an Android location batch.
@@ -163,10 +276,46 @@ class LocationBackgroundRunner {
     unawaited(_record(position, generation));
   }
 
+  void _publishLocal(ServiceJournal local) {
+    final metrics = _progress.take(
+      local.log.fixes,
+      personalMeters: local.ride?.meters,
+      breaks: local.breaks,
+    );
+    if (metrics != null) {
+      unawaited(_post('localMetrics', {'id': local.id, ...metrics}));
+    }
+  }
+
+  Future<void> _recordLocal(ServiceJournal local, Position position) async {
+    try {
+      if (await local.append(position)) {
+        unawaited(
+          _post('localWrite', {'id': local.id, 'fix': local.log.fixes.last}),
+        );
+        _publishLocal(local);
+        if (local.log.fixes.length >= 16000) {
+          throw StateError('Journal complet');
+        }
+      }
+    } catch (_) {
+      if (local == _local) {
+        _local = null;
+        unawaited(_post('localFailed', {'id': local.id}));
+      } else {
+        rethrow;
+      }
+    } finally {
+      _writing = false;
+    }
+  }
+
   Future<void> _record(Position position, int generation) async {
     try {
       await _positionRepository.callback(position);
-      if (generation != _generation) return;
+      // The guide can still own the same provider after sharing has ended.
+      // A late journal callback must never reactivate that former owner.
+      if (!_running || generation != _generation) return;
       if (!_positionRepository.recording) {
         _failed(generation);
         return;
@@ -188,7 +337,7 @@ class LocationBackgroundRunner {
         }),
       );
     } catch (_) {
-      _failed(generation);
+      if (_running) _failed(generation);
     } finally {
       if (generation == _generation) _writing = false;
     }
@@ -205,6 +354,8 @@ class LocationBackgroundRunner {
   void _failed(int generation) {
     if (generation != _generation) return;
     final failed = ++_generation;
+    final local = _local;
+    final wasShared = _running;
     unawaited(
       _enqueue(() async {
         try {
@@ -212,20 +363,44 @@ class LocationBackgroundRunner {
         } catch (_) {
           // The UI receives the recording failure below, including flush errors.
         } finally {
-          if (failed == _generation) await _post('recordingFailed');
+          if (failed == _generation) {
+            if (local != null) await _post('localFailed', {'id': local.id});
+            if (wasShared) await _post('recordingFailed');
+            final id = _guideId;
+            if (id != null) {
+              // A provider that keeps closing before its first sample must
+              // not spin a hot restart loop with the screen off.
+              if (_retryingProvider) {
+                await _post('guideFinished', {'id': id});
+              } else {
+                _retryingProvider = true;
+                try {
+                  await _listen(failed);
+                } catch (_) {
+                  await _post('guideFinished', {'id': id});
+                }
+              }
+            }
+          }
         }
       }),
     );
   }
 
-  Future<void> _stopStream() async {
-    final old = _positionSubscription;
-    _positionSubscription = null;
+  void _resetProgress() {
     _progress = RecordingProgress();
     _lastWrite = null;
     _writing = false;
+  }
+
+  Future<void> _stopStream() async {
+    final old = _positionSubscription;
+    _positionSubscription = null;
+    _local = null;
     try {
       await old?.cancel();
+      await _pendingWrite;
+      _resetProgress();
     } finally {
       if (_running) {
         _running = false;

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:hollybike/positions/background/ride_points.dart';
+
 import 'guide_audio.dart';
 import 'guide_route.dart';
 import 'guide_scene.dart';
@@ -9,6 +11,19 @@ import 'guide_session.dart';
 /// crew refresh may arrive together. Only visible changes cross the bridge.
 class GuideNotificationFrames {
   int? _sent;
+  GuideRoute? _route;
+  int _revision = 0;
+  bool? _private;
+
+  // Sample by distance, not by density of GPX points.
+  List<List<double>> _preview(GuideRoute route) {
+    final count = (route.path.length - 1).clamp(1, 127);
+    return [
+      for (var i = 0; i <= count; i++)
+        route.point(route.length * i / count).coordinates,
+    ];
+  }
+
   Record? _event, _content;
 
   Map<String, Object?>? next(
@@ -41,7 +56,14 @@ class GuideNotificationFrames {
               )
               .firstOrNull;
     final urgent = alert?.urgent == true;
+    final canEnd =
+        fresh &&
+        !session.moving &&
+        session.fix!.speed >= 0 &&
+        !session.uncertainGps;
     final event = (
+      canEnd,
+      session.current,
       session,
       cue,
       done,
@@ -132,7 +154,26 @@ class GuideNotificationFrames {
     _sent = now;
     _event = event;
     _content = content;
+    final redraw = _route != session.current || _private != discreet;
+    if (redraw) {
+      _route = session.current;
+      _private = discreet;
+      _revision++;
+    }
     return {
+      'version': 1,
+      'routeRevision': _revision,
+      'canEnd': canEnd,
+      'gps': !fresh
+          ? (issue == null && session.awaitingFix ? 'searching' : 'lost')
+          : session.uncertainGps
+          ? 'weak'
+          : 'ok',
+      'pending': session.pending != null,
+      if (guiding) 'turnMeters': session.until,
+      if (guiding) 'remainingMeters': session.remaining,
+      if (guiding && scene.eta != null) 'etaEpochMs': scene.eta,
+      if (redraw && !discreet) 'preview': ridePoints(_preview(session.current)),
       'title': title,
       'detail': detail,
       'summary': summary,

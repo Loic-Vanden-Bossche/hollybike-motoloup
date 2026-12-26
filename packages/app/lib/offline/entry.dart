@@ -136,6 +136,8 @@ Future<void> openRecordingNotification(
   LocalRecordingTap tap,
 ) async {
   final library = context.read<OfflineLibrary?>();
+  if (library != null && library.active == null) await library.initialized;
+  if (!context.mounted) return;
   final log = library?.active;
   if (library == null || log == null) return;
   bool current() =>

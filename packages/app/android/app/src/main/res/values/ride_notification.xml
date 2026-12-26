@@ -1,0 +1,54 @@
+<resources>
+    <string name="ride_guidance">Guidage moto</string>
+    <string name="ride_link">Liaison</string>
+    <string name="ride_active">%1$s · Tracé actif</string>
+    <string name="ride_track">Enregistrement GPS</string>
+    <string name="ride_unlock">Déverrouillez pour consulter votre trajet.</string>
+    <string name="ride_search">Recherche du GPS</string>
+    <string name="ride_lost">Signal GPS perdu</string>
+    <string name="ride_weak">GPS imprécis</string>
+    <string name="ride_fix">GPS actif</string>
+    <string name="ride_local">Hors connexion · Sans partage</string>
+    <string name="ride_personal">Balade personnelle · Sans partage</string>
+    <string name="ride_waiting">Sortie du club · En attente du GPS</string>
+    <string name="ride_reconnecting">Tracé local · Reconnexion au groupe</string>
+    <string name="ride_sharing">Sortie du club · Partage en direct</string>
+    <string name="ride_finish">Terminer le trajet</string>
+    <string name="ride_pause">Mettre en pause</string>
+    <string name="ride_mute">Couper le son</string>
+    <string name="ride_unmute">Activer le son</string>
+    <string name="ride_repeat">Répéter</string>
+    <string name="ride_stop_guidance">Fin du guidage</string>
+    <string name="ride_distance">Distance</string>
+    <string name="ride_time">Durée</string>
+    <string name="ride_speed">Vitesse</string>
+    <string name="ride_average">Moyenne</string>
+    <string name="ride_altitude">Altitude</string>
+    <string name="ride_ascent">Dénivelé +</string>
+    <string name="ride_trace">Tracé GPS</string>
+    <string name="ride_plan">Itinéraire</string>
+    <string name="ride_profile">Altitude · %1$s</string>
+    <string name="ride_maneuver">Manœuvre dans %1$s</string>
+    <string name="ride_route">Calcul du trajet</string>
+    <string name="ride_arrival">Arrivée</string>
+    <string name="ride_turn_left">À gauche</string>
+    <string name="ride_turn_right">À droite</string>
+    <string name="ride_forward">Tout droit</string>
+    <string name="ride_back">Demi-tour</string>
+    <string name="ride_circle">Rond-point</string>
+    <string name="ride_merge">Retour au tracé</string>
+    <string name="ride_off">Hors du tracé</string>
+    <string name="ride_wrong">Sens opposé</string>
+    <string name="ride_recorded">%1$s enregistrés</string>
+    <style name="RideNoticeTitle" parent="@android:style/TextAppearance.Material.Notification.Title">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+    </style>
+    <style name="RideNoticeDetail" parent="@android:style/TextAppearance.Material.Notification">
+        <item name="android:textSize">13sp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+    </style>
+</resources>

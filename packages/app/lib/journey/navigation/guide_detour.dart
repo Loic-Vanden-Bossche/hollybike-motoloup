@@ -13,6 +13,29 @@ class GuideDetour {
 
   GuideDetour._(this.route, this.selection, this.resume, this.pump);
 
+  Map<String, Object> checkpoint() => {
+    'route': route.checkpoint(),
+    'pump': pump,
+    'resume': resume,
+    'entry': selection.entry,
+    'exit': selection.exit,
+    'name': selection.name,
+    'point': selection.point,
+  };
+
+  factory GuideDetour.restore(Map data) => GuideDetour._(
+    GuideRoute.restore(data['route']),
+    FuelSelection(
+      name: data['name'],
+      point: data['point'],
+      entry: data['entry'],
+      exit: data['exit'],
+      route: const {},
+    ),
+    data['resume'],
+    data['pump'],
+  );
+
   /// Run off the UI isolate. Reuse the two legs that the rider previewed,
   /// including their actual return road, without requesting another route.
   static GuideDetour prepare((GuideRoute, FuelSelection) input) {

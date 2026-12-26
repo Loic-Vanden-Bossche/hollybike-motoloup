@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/notification/background/app_notifications.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/positions/background/background_location_facade.dart';
@@ -76,7 +77,6 @@ class OfflineLibrary extends ChangeNotifier {
 
     return OfflineLibrary(
       api: send,
-      personalGps: () => startLocalGps(personal: true),
       close: token.cancel,
       live: facade.isTrackingRunning,
       session: session,
@@ -124,7 +124,7 @@ class OfflineLibrary extends ChangeNotifier {
     for (final entry in entries) {
       if (closed) return;
       try {
-        final ride = await SoloRide.read(entry);
+        final ride = await SoloRide.read(entry, repair: _managed == null);
         if (owner == null || ride.owner == owner) soloRides.add(ride);
       } catch (_) {
         message = 'Une balade personnelle illisible a été conservée.';
@@ -286,6 +286,79 @@ class OfflineLibrary extends ChangeNotifier {
   PublicFiles? _files;
   Recording? active, sending;
   StreamSubscription<Position>? _stream;
+  String? _managed;
+  bool get _useService =>
+      Platform.isAndroid && session != null && gps == startLocalGps;
+  String _journalName(Recording log) => log.isPersonal
+      ? log.file.path.substring(root.parent.path.length + 1)
+      : log.filename;
+
+  Future<void> _attachJournal(Recording log, {String? existing}) async {
+    final solo = log.isPersonal ? personal : null;
+    BackgroundLocationFacade.localRecording = true;
+    active = log;
+    _localGps = StreamController<Position>.broadcast();
+    final pending = <List<int>>[];
+    var loading = existing != null;
+    void append(List<int> fix) {
+      if (log.fixes.isNotEmpty && fix.first <= log.fixes.last.first) return;
+      log.fixes.add(fix);
+      solo?.update();
+    }
+
+    try {
+      _managed = await RideService.bindRecording(
+        {
+          'account': accountFolder(session!),
+          'journal': _journalName(log),
+          'personal': log.isPersonal,
+          'owner': ?solo?.owner,
+          'event': log.event,
+        },
+        existing: existing,
+        sample: (p) {
+          if (!closed &&
+              active == log &&
+              p.accuracy >= 0 &&
+              p.accuracy < 150 &&
+              DateTime.now().difference(p.timestamp).abs() <
+                  const Duration(minutes: 1)) {
+            _localGps?.add(p);
+          }
+        },
+        written: (fix) {
+          if (closed || active != log) return;
+          if (loading) {
+            pending.add(fix);
+          } else {
+            append(fix);
+            _update();
+          }
+        },
+        failed: () {
+          _writeFailed = true;
+          _interrupted(
+            'Écriture GPS interrompue. Vérifiez le journal avant de reprendre.',
+          );
+        },
+      );
+      if (existing != null) {
+        final copy = await Recording.read(log.file, repair: false);
+        for (final fix in copy.fixes.skip(log.fixes.length)) {
+          append(fix);
+        }
+        for (final fix in pending) {
+          append(fix);
+        }
+        loading = false;
+      }
+      if (closed || active != log) await _stop();
+    } catch (_) {
+      await _stop();
+      rethrow;
+    }
+  }
+
   Future<void> _writing = Future.value();
   bool _writeFailed = false;
   Timer? _timer;
@@ -307,6 +380,10 @@ class OfflineLibrary extends ChangeNotifier {
   Future<void> _restore() async {
     try {
       final tracking = await live().catchError((_) => true);
+      final liveLog = _useService
+          ? await RideService.lookup('peekLocal', accountFolder(session!))
+          : null;
+      _managed = liveLog?['id'];
       root = await directory();
       await root.create(recursive: true);
       final dirs = (await root.list(followLinks: false).toList())
@@ -328,7 +405,9 @@ class OfflineLibrary extends ChangeNotifier {
         } else if (entry is File &&
             RegExp(r'^gps-\d+\.(open|ready)$').hasMatch(name)) {
           try {
-            recordings.add(await Recording.read(entry, repair: !tracking));
+            recordings.add(
+              await Recording.read(entry, repair: !tracking && liveLog == null),
+            );
           } catch (_) {
             message =
                 'Un journal GPS illisible a été conservé sur le téléphone.';
@@ -348,6 +427,19 @@ class OfflineLibrary extends ChangeNotifier {
       } else if (await _profileFile.exists()) {
         final owner = int.tryParse(await _profileFile.readAsString());
         if (owner != null && owner > 0) await _bind(owner);
+      }
+      if (liveLog != null && !closed) {
+        final journal = [...recordings, ?personal?.journal]
+            .where((entry) => _journalName(entry) == liveLog['journal'])
+            .firstOrNull;
+        if (journal != null) {
+          try {
+            await _attachJournal(journal, existing: liveLog['id']);
+          } catch (_) {
+            message =
+                'Reprise GPS indisponible. Le journal reste sur le téléphone.';
+          }
+        }
       }
       ready = true;
     } catch (_) {
@@ -581,7 +673,21 @@ class OfflineLibrary extends ChangeNotifier {
 
   Future<void> pausePersonal(SoloRide ride) async {
     final log = ride.journal;
-    if (ride == personal && log != null) await pauseRecording(log);
+    if (ride == personal &&
+        log != null &&
+        await pauseRecording(log) &&
+        _useService &&
+        !closed) {
+      unawaited(
+        AppNotifications.pauseCard(
+          session!,
+          ride.id,
+          ride.owner,
+          meters: ride.meters,
+          seconds: ride.seconds,
+        ),
+      );
+    }
   }
 
   /// Keep the .open journal under the original account. Never seal or upload
@@ -608,6 +714,17 @@ class OfflineLibrary extends ChangeNotifier {
         if (_writeFailed || closed) return;
       }
       await ride.complete(title: title);
+      if (_useService) unawaited(AppNotifications.clearPause());
+      unawaited(
+        AppNotifications.saved(
+          session,
+          solo: ride.id,
+          owner: ride.owner,
+          meters: ride.meters,
+          seconds: ride.seconds,
+          ascent: ride.ascent,
+        ),
+      );
       message = null;
     } finally {
       starting = false;
@@ -621,6 +738,7 @@ class OfflineLibrary extends ChangeNotifier {
     try {
       if (!ride.saved && active == ride.journal) await _stop();
       await ride.dir.delete(recursive: true);
+      if (!ride.saved && _useService) unawaited(AppNotifications.clearPause());
       if (ride.saved) {
         unawaited(PreviewCache.shared.forget(ride.previewIdentity));
       }
@@ -697,7 +815,10 @@ class OfflineLibrary extends ChangeNotifier {
       }
       if (closed) return;
       BackgroundLocationFacade.localRecording = true;
-      final stream = await (solo ? personalGps ?? gps : gps)();
+      if (_useService) await authorizeLocalGps();
+      final stream = _useService
+          ? null
+          : await (solo ? personalGps ?? gps : gps)();
       if (closed) return;
       if (resume != null) {
         final copy = await Recording.read(resume.file);
@@ -709,8 +830,12 @@ class OfflineLibrary extends ChangeNotifier {
       if (closed) return;
       if (!solo && resume == null) recordings.add(log);
       _writeFailed = false;
+      if (stream == null) {
+        await _attachJournal(log);
+        unawaited(AppNotifications.clearPause());
+        return;
+      }
       active = log;
-      final progress = RecordingProgress();
       _localGps = StreamController<Position>.broadcast();
       _stream = stream.listen(
         (position) {
@@ -737,15 +862,6 @@ class OfflineLibrary extends ChangeNotifier {
                 }
                 if (await log.append(position)) {
                   if (solo) personal?.update();
-                  if (!closed && active == log && Platform.isAndroid) {
-                    final metrics = progress.take(
-                      log.fixes,
-                      personalMeters: solo ? personal?.meters : null,
-                    );
-                    if (metrics != null) {
-                      unawaited(RideService.updateRecording(metrics));
-                    }
-                  }
                   _update();
                 }
                 if (log.fixes.length >= 16000) {
@@ -793,12 +909,22 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> _stop() async {
+    final log = active;
+    final id = _managed;
+    _managed = null;
     active = null;
     unawaited(_localGps?.close());
     _localGps = null;
     final s = _stream;
     _stream = null;
     try {
+      if (id != null && log != null) {
+        await RideService.stopRecording(id);
+        // Include writes which were in flight when Stop was pressed.
+        final copy = await Recording.read(log.file, repair: false);
+        log.fixes.addAll(copy.fixes.skip(log.fixes.length));
+        if (log.isPersonal) personal?.update();
+      }
       await s?.cancel();
     } catch (_) {
       _writeFailed = true;
@@ -830,6 +956,16 @@ class OfflineLibrary extends ChangeNotifier {
       }
       final sealed = await log.finish();
       recordings[recordings.indexOf(log)] = sealed;
+      final stats = RecordingProgress().take(sealed.fixes);
+      unawaited(
+        AppNotifications.saved(
+          session,
+          event: sealed.event,
+          meters: stats == null ? null : (stats['distance'] as num) * 1000,
+          seconds: stats == null ? null : (stats['durationMs'] as int) ~/ 1000,
+          ascent: stats?['ascentMeters'] as num?,
+        ),
+      );
       message =
           'Trajet conservé sur le téléphone en attendant la synchronisation.';
       unawaited(sync());
