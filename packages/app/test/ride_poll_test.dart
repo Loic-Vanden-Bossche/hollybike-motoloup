@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/event/polls/poll_ballot.dart';
 import 'package:hollybike/event/polls/poll_detail.dart';
+import 'package:hollybike/event/polls/poll_forms.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
 import 'package:hollybike/event/polls/ride_poll.dart';
 import 'package:hollybike/theme/holly_theme.dart';
@@ -152,6 +153,73 @@ void main() {
     });
     expect(find.text('Donner mes disponibilités'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('poll creation stays usable with large text and a keyboard', (
+    t,
+  ) async {
+    final club = PollClub();
+    final key = await show(t, PollEditor(create: club.create), mode: 'large');
+    await tap(t, find.text('Lancer le sondage'));
+    expect(find.text('Donnez un nom à la sortie.'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'Cols de Savoie');
+    await t.pumpAndSettle();
+    expect(find.text('Donnez un nom à la sortie.'), findsNothing);
+    await tap(t, find.text('Ajouter une date'));
+    await tap(t, find.text('Valider la date'));
+    await tap(t, find.text('Ajouter une destination'));
+    await t.enterText(find.byType(TextFormField).first, 'Col des Aravis');
+    t.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextFormField).last, '2,125');
+    await t.pumpAndSettle();
+    expect(find.textContaining('deux décimales'), findsOneWidget);
+    await t.enterText(find.byType(TextFormField).last, '0');
+    await t.pumpAndSettle();
+    await tap(t, find.text('Technique'));
+    await tap(t, find.text('Valider la destination'));
+    t.view.resetViewInsets();
+    await t.pumpAndSettle();
+    expect(find.text('1 / 6'), findsNWidgets(2));
+    await tap(t, find.text('Col des Aravis'));
+    await t.enterText(find.byType(TextFormField).first, 'Col de la Colombière');
+    await tap(t, find.text('Valider la destination'));
+    expect(find.text('Col des Aravis'), findsNothing);
+    expect(find.text('Col de la Colombière'), findsOneWidget);
+    await capture(t, key, 'poll-editor-large');
+    await tap(t, find.byTooltip('Retirer').last);
+    await tap(t, find.text('Lancer le sondage'));
+    expect(find.textContaining('au moins une date'), findsOneWidget);
+    expect(club.created, isFalse);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('leaving a poll keeps the changes until discard is confirmed', (
+    t,
+  ) async {
+    final club = PollClub();
+    final key = await show(
+      t,
+      PollPage(
+        load: club.load,
+        create: club.create,
+        request: club.request,
+        openDraft: club.open,
+      ),
+      mode: 'day',
+    );
+    await tap(t, find.text('Nouveau sondage'));
+    await capture(t, key, 'sondage-vide');
+    await t.enterText(find.byType(TextField).first, 'Tour du lac');
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(t, find.text('Annuler'));
+    expect(find.text('Tour du lac'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await tap(t, find.text('Abandonner'));
+    expect(find.byType(PollEditor), findsNothing);
+    expect(club.created, isFalse);
   });
 
   testWidgets(

@@ -1,4 +1,9 @@
+import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -34,7 +39,43 @@ class _PollEditorState extends State<PollEditor> {
   bool busy = false;
   String? error;
 
+  Future<void> _leave() async {
+    if (busy || ModalRoute.isCurrentOf(context) != true) return;
+    if (dates.isNotEmpty ||
+        rides.isNotEmpty ||
+        title.text != widget.title ||
+        note.text != widget.note) {
+      FocusScope.of(context).unfocus();
+      final discard = await showGlassConfirmationDialog(
+        context: context,
+        title: 'Quitter le sondage ?',
+        message: 'Les modifications apportées au sondage seront perdues.',
+        confirmLabel: 'Abandonner',
+        destructiveConfirm: true,
+      );
+      if (!mounted ||
+          discard != true ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+    }
+    Navigator.pop(context);
+  }
+
+  void _clearError(String _) {
+    if (error != null) setState(() => error = null);
+  }
+
+  String _times(PollDate date) {
+    final time = DateFormat('HH:mm', 'fr_FR');
+    final end = DateUtils.isSameDay(date.start, date.finish)
+        ? time
+        : DateFormat('d MMM y · HH:mm', 'fr_FR');
+    return '${time.format(date.start)} – ${end.format(date.finish)}';
+  }
+
   Future<void> _add<T>(List<T> list, Widget editor, [int? index]) async {
+    FocusScope.of(context).unfocus();
     final value = await showRideSheet<T>(
       context: context,
       builder: (_) => SingleChildScrollView(
@@ -55,6 +96,7 @@ class _PollEditorState extends State<PollEditor> {
 
   Future<void> _send() async {
     if (busy) return;
+    FocusScope.of(context).unfocus();
     String? issue;
     if (title.text.trim().isEmpty) {
       issue = 'Donnez un nom à la sortie.';
@@ -102,114 +144,319 @@ class _PollEditorState extends State<PollEditor> {
     }
   }
 
-  Widget _item(
-    String label,
-    String? detail,
-    VoidCallback edit,
-    VoidCallback remove,
-  ) {
-    return Material(
-      color: Theme.of(context).colorScheme.primaryContainer,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        onTap: edit,
-        title: Text(label),
-        subtitle: detail == null ? null : Text(detail),
-        trailing: IconButton(
-          tooltip: 'Retirer',
-          onPressed: remove,
-          icon: const Icon(Icons.close_rounded),
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
+      child: EventWorkspace(
+        title: 'Nouveau sondage',
+        body: AbsorbPointer(
+          absorbing: busy,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(
+              RideSpacing.inset,
+              RideSpacing.gap,
+              RideSpacing.inset,
+              RideSpacing.section,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const EventSectionTitle('La sortie'),
+                const SizedBox(height: RideSpacing.gap),
+                EventPanel(
+                  child: Column(
+                    spacing: RideSpacing.gap,
+                    children: [
+                      TextField(
+                        maxLength: 100,
+                        controller: title,
+                        onChanged: _clearError,
+                        buildCounter: _counter,
+                        textInputAction: TextInputAction.next,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: buildGlassInputDecoration(
+                          context,
+                          labelText: 'Nom de la sortie',
+                        ).copyWith(hintText: 'Tour des Bauges'),
+                      ),
+                      TextField(
+                        maxLength: 600,
+                        minLines: 2,
+                        maxLines: 4,
+                        controller: note,
+                        onChanged: _clearError,
+                        buildCounter: _counter,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration:
+                            buildGlassInputDecoration(
+                              context,
+                              labelText: 'Précisions',
+                            ).copyWith(
+                              alignLabelWithHint: true,
+                              hintText: 'Rendez-vous, équipement… (facultatif)',
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: RideSpacing.section),
+                _Proposals(
+                  title: 'Dates proposées',
+                  icon: Icons.calendar_month_outlined,
+                  action: 'Ajouter une date',
+                  add: () =>
+                      _add(dates, _DateEditor(previous: dates.lastOrNull)),
+                  items: [
+                    for (final (i, date) in dates.indexed)
+                      _Proposal(
+                        title: DateFormat(
+                          'EEEE d MMMM y',
+                          'fr_FR',
+                        ).format(date.start),
+                        detail: _times(date),
+                        edit: () => _add(dates, _DateEditor(initial: date), i),
+                        remove: () => setState(() {
+                          dates.removeAt(i);
+                          error = null;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: RideSpacing.section),
+                _Proposals(
+                  title: 'Destinations',
+                  icon: Icons.place_outlined,
+                  action: 'Ajouter une destination',
+                  add: () => _add(rides, const _OptionEditor()),
+                  items: [
+                    for (final (i, ride) in rides.indexed)
+                      _Proposal(
+                        title: ride.destination,
+                        detail: ride.caption,
+                        edit: () =>
+                            _add(rides, _OptionEditor(initial: ride), i),
+                        remove: () => setState(() {
+                          rides.removeAt(i);
+                          error = null;
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: RideSpacing.inset),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: RideSpacing.small,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: scheme.onPrimaryContainer,
+                      size: 18,
+                    ),
+                    Expanded(
+                      child: Text(
+                        'Les membres du club votent pour les dates de chaque destination. '
+                        'Après le lancement, les propositions sont définitives.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          height: 1.45,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        bottomBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: RideSpacing.small,
+          children: [
+            if (error != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(error!, style: TextStyle(color: scheme.error)),
+              ),
+            FilledButton.icon(
+              onPressed: busy ? null : _send,
+              icon: busy
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.how_to_vote_outlined, size: 20),
+              label: Text(
+                busy ? 'Envoi en cours…' : 'Lancer le sondage',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+Widget? _counter(
+  BuildContext context, {
+  required int currentLength,
+  required int? maxLength,
+  required bool isFocused,
+}) => maxLength != null && currentLength >= maxLength - 15
+    ? Text('$currentLength / $maxLength')
+    : null;
+
+class _Proposals extends StatelessWidget {
+  final String title, action;
+  final IconData icon;
+  final VoidCallback add;
+  final List<_Proposal> items;
+
+  const _Proposals({
+    required this.title,
+    required this.action,
+    required this.icon,
+    required this.add,
+    required this.items,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const FittedBox(child: Text('Nouveau sondage'))),
-      body: SafeArea(
-        child: AbsorbPointer(
-          absorbing: busy,
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            children: [
-              TextField(
-                maxLength: 100,
-                controller: title,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: buildGlassInputDecoration(
-                  context,
-                  labelText: 'Nom de la sortie',
-                ),
-              ),
-              TextField(
-                maxLength: 600,
-                minLines: 1,
-                maxLines: 4,
-                controller: note,
-                decoration: buildGlassInputDecoration(
-                  context,
-                  labelText: 'Précisions',
-                ),
-              ),
-              Text('Dates proposées', style: theme.textTheme.titleMedium),
-              for (final (i, date) in dates.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: _item(
-                    date.label,
-                    null,
-                    () => _add(dates, _DateEditor(initial: date), i),
-                    () => setState(() => dates.removeAt(i)),
-                  ),
-                ),
-              if (dates.length < 6)
-                TextButton.icon(
-                  onPressed: () =>
-                      _add(dates, _DateEditor(previous: dates.lastOrNull)),
-                  icon: const Icon(Icons.event_available_outlined),
-                  label: const Text('Ajouter une date'),
-                ),
-              const SizedBox(height: 12),
-              Text('Destinations', style: theme.textTheme.titleMedium),
-              for (final (i, ride) in rides.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: _item(
-                    ride.destination,
-                    ride.caption,
-                    () => _add(rides, _OptionEditor(initial: ride), i),
-                    () => setState(() => rides.removeAt(i)),
-                  ),
-                ),
-              if (rides.length < 6)
-                TextButton.icon(
-                  onPressed: () => _add(rides, const _OptionEditor()),
-                  icon: const Icon(Icons.add_location_alt_outlined),
-                  label: const Text('Ajouter une destination'),
-                ),
-              const SizedBox(height: 16),
-              const Text(
-                'Chaque membre du club pourra choisir les dates qui lui conviennent pour chaque destination. Les propositions seront ensuite fixes.',
-              ),
-              const SizedBox(height: 16),
-              if (error != null)
-                Text(error!, style: TextStyle(color: theme.colorScheme.error)),
-              if (busy)
-                const LinearProgressIndicator()
-              else
-                FilledButton(
-                  onPressed: _send,
-                  child: const Text('Lancer le sondage'),
-                ),
-            ],
+    final c = theme.colorScheme;
+    return Column(
+      spacing: RideSpacing.gap,
+      children: [
+        EventSectionTitle(
+          title,
+          trailing: Text(
+            '${items.length} / 6',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: c.onPrimaryContainer,
+            ),
           ),
         ),
-      ),
+        ContentReveal(
+          resize: true,
+          child: EventPanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final item in items) ...[
+                  item,
+                  if (item != items.last || items.length < 6)
+                    Divider(
+                      height: 1,
+                      indent: RideSpacing.inset,
+                      endIndent: RideSpacing.inset,
+                      color: c.onPrimary.withValues(alpha: .10),
+                    ),
+                ],
+                if (items.length < 6)
+                  InkWell(
+                    onTap: add,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: RideSpacing.inset,
+                        vertical: RideSpacing.gap,
+                      ),
+                      child: Row(
+                        spacing: RideSpacing.gap,
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: c.secondary.withValues(alpha: .12),
+                            foregroundColor: c.secondary,
+                            child: Icon(icon, size: 20),
+                          ),
+                          Expanded(
+                            child: Text(
+                              action,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: c.secondary,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.add_rounded, color: c.secondary, size: 22),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Proposal extends StatelessWidget {
+  final String title, detail;
+  final VoidCallback edit, remove;
+
+  const _Proposal({
+    required this.title,
+    required this.detail,
+    required this.edit,
+    required this.remove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onPrimaryContainer;
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: edit,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 0, 12),
+              child: Row(
+                spacing: RideSpacing.small,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(title, style: theme.textTheme.titleSmall),
+                        Text(
+                          detail,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.edit_outlined,
+                    semanticLabel: 'Modifier',
+                    color: muted,
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Retirer',
+          onPressed: remove,
+          color: muted,
+          icon: const Icon(Icons.close_rounded, size: 20),
+        ),
+      ],
     );
   }
 }
@@ -310,36 +557,56 @@ class _DateEditorState extends State<_DateEditor> {
           title: widget.initial == null ? 'Date proposée' : 'Modifier la date',
           icon: Icons.date_range_rounded,
         ),
-        for (final (label, first, value) in [
-          ('Départ', true, start),
-          ('Retour', false, finish),
-        ]) ...[
-          Text(label, style: Theme.of(context).textTheme.titleMedium),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: () => _pick(first, true),
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: Text(DateFormat('EEE d MMM y', 'fr_FR').format(value)),
-              ),
-              OutlinedButton(
-                onPressed: () => _pick(first, false),
-                child: Text(DateFormat('HH:mm', 'fr_FR').format(value)),
-              ),
-            ],
-          ),
-        ],
+        const EventSectionTitle('Départ'),
+        _when(start, true),
+        const Padding(
+          padding: EdgeInsets.only(top: RideSpacing.gap),
+          child: EventSectionTitle('Retour'),
+        ),
+        _when(finish, false),
         if (!ok)
-          const Text('Le départ doit être à venir et précéder le retour.'),
+          Text(
+            start.isAfter(DateTime.now())
+                ? 'Choisissez un retour après le départ.'
+                : 'Choisissez un départ à venir.',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         FilledButton(
           onPressed: ok
               ? () => Navigator.pop(context, PollDate(start, finish))
               : null,
-          child: const Text('Valider la date'),
+          child: const Text('Valider la date', textAlign: TextAlign.center),
         ),
       ],
+    );
+  }
+
+  Widget _when(DateTime value, bool first) {
+    final day = GlassPickerField(
+      text: DateFormat('d MMM y', 'fr_FR').format(value),
+      labelText: 'Date',
+      icon: Icons.calendar_today_outlined,
+      onTap: () => _pick(first, true),
+    );
+    final time = GlassPickerField(
+      text: DateFormat('HH:mm', 'fr_FR').format(value),
+      labelText: 'Heure',
+      icon: Icons.access_time_rounded,
+      onTap: () => _pick(first, false),
+    );
+    return LayoutBuilder(
+      builder: (_, size) {
+        if (size.maxWidth < MediaQuery.textScalerOf(context).scale(330)) {
+          return Column(spacing: RideSpacing.gap, children: [day, time]);
+        }
+        return Row(
+          spacing: RideSpacing.gap,
+          children: [
+            Expanded(flex: 3, child: day),
+            Expanded(flex: 2, child: time),
+          ],
+        );
+      },
     );
   }
 }
@@ -372,20 +639,49 @@ class _OptionEditorState extends State<_OptionEditor> {
         TextFormField(
           initialValue: destination,
           maxLength: 80,
+          buildCounter: _counter,
           textInputAction: TextInputAction.next,
           textCapitalization: TextCapitalization.sentences,
           onChanged: (v) => setState(() => destination = v),
           decoration: buildGlassInputDecoration(
             context,
             labelText: 'Destination',
-          ),
+          ).copyWith(hintText: 'Col du Granier'),
         ),
-        Text('Difficulté', style: theme.textTheme.titleSmall),
+        TextFormField(
+          initialValue: cost,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.done,
+          onChanged: (v) => setState(() => cost = v),
+          decoration:
+              buildGlassInputDecoration(
+                context,
+                labelText: 'Prix par pers.',
+              ).copyWith(
+                suffixText: '€',
+                hintText: '0,00',
+                helperText: 'Indiquez 0 si la sortie est gratuite.',
+                helperMaxLines: 3,
+                errorMaxLines: 4,
+                errorText: valid || cost.isEmpty
+                    ? null
+                    : 'De 0 à 100 000 €, avec deux décimales au maximum.',
+              ),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: RideSpacing.small),
+          child: EventSectionTitle('Difficulté'),
+        ),
         Column(
           children: [
             for (final e in levels.entries)
               RideSheetOption(
                 title: e.value,
+                icon: switch (e.key) {
+                  'easy' => Icons.signal_cellular_alt_1_bar_rounded,
+                  'moderate' => Icons.signal_cellular_alt_2_bar_rounded,
+                  _ => Icons.signal_cellular_alt_rounded,
+                },
                 selected: level == e.key,
                 trailing: level == e.key
                     ? null
@@ -398,19 +694,6 @@ class _OptionEditorState extends State<_OptionEditor> {
               ),
           ],
         ),
-        TextFormField(
-          initialValue: cost,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (v) => setState(() => cost = v),
-          decoration: buildGlassInputDecoration(
-            context,
-            labelText: 'Prix / pers. (€)',
-          ),
-        ),
-        if (!valid)
-          Text(
-            cost.isEmpty ? 'Indiquez 0 pour une sortie gratuite.' : 'Montant attendu entre 0 et 100 000 €, avec deux décimales au maximum.',
-          ),
         FilledButton(
           onPressed: valid && destination.trim().isNotEmpty
               ? () => Navigator.pop(
@@ -418,7 +701,10 @@ class _OptionEditorState extends State<_OptionEditor> {
                   PollOption(destination.trim(), level, cents),
                 )
               : null,
-          child: const Text('Valider la destination'),
+          child: const Text(
+            'Valider la destination',
+            textAlign: TextAlign.center,
+          ),
         ),
       ],
     );
