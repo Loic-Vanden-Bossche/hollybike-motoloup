@@ -67,7 +67,7 @@ class EventCandidatesBloc
       emit(
         EventCandidatesPageLoadSuccess(
           state.copyWith(
-            hasMore: page.items.length == numberOfCandidatesPerRequest,
+            hasMore: page.items.isNotEmpty && page.page + 1 < page.totalPages,
             nextPage: state.nextPage + 1,
           ),
         ),
@@ -97,7 +97,7 @@ class EventCandidatesBloc
       emit(
         EventCandidatesPageLoadSuccess(
           state.copyWith(
-            hasMore: page.items.length == numberOfCandidatesPerRequest,
+            hasMore: page.items.isNotEmpty && page.page + 1 < page.totalPages,
             nextPage: 1,
           ),
         ),
@@ -133,7 +133,7 @@ class EventCandidatesBloc
       emit(
         EventCandidatesPageLoadSuccess(
           state.copyWith(
-            hasMore: page.items.length == numberOfCandidatesPerRequest,
+            hasMore: page.items.isNotEmpty && page.page + 1 < page.totalPages,
             nextPage: 1,
           ),
         ),

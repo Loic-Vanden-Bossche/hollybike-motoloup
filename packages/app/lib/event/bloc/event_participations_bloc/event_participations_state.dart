@@ -13,6 +13,7 @@ enum EventParticipationsStatus { loading, success, error, initial }
 class EventParticipationsState {
   final List<EventParticipation> participants;
 
+  final int? totalCount;
   final bool hasMore;
   final int nextPage;
 
@@ -20,6 +21,7 @@ class EventParticipationsState {
 
   const EventParticipationsState({
     this.participants = const [],
+    this.totalCount,
     this.hasMore = true,
     this.nextPage = 0,
     this.status = EventParticipationsStatus.initial,
@@ -28,6 +30,7 @@ class EventParticipationsState {
   EventParticipationsState.state(EventParticipationsState state)
     : this(
         participants: state.participants,
+        totalCount: state.totalCount,
         hasMore: state.hasMore,
         nextPage: state.nextPage,
         status: state.status,
@@ -36,6 +39,7 @@ class EventParticipationsState {
   EventParticipationsState copyWith({
     EventParticipationsStatus? status,
     List<EventParticipation>? participants,
+    int? totalCount,
     bool? hasMore,
     int? nextPage,
     Event? createdEvent,
@@ -43,6 +47,7 @@ class EventParticipationsState {
     return EventParticipationsState(
       status: status ?? this.status,
       participants: participants ?? this.participants,
+      totalCount: totalCount ?? this.totalCount,
       hasMore: hasMore ?? this.hasMore,
       nextPage: nextPage ?? this.nextPage,
     );
@@ -81,7 +86,7 @@ class EventParticipationsOperationSuccess extends EventParticipationsState {
   EventParticipationsOperationSuccess(
     EventParticipationsState state, {
     required this.successMessage,
-  }) : super.state(state.copyWith(status: EventParticipationsStatus.loading));
+  }) : super.state(state.copyWith(status: EventParticipationsStatus.success));
 }
 
 class EventParticipationsOperationFailure extends EventParticipationsState {
@@ -100,7 +105,7 @@ class EventParticipationsDeletionInProgress extends EventParticipationsState {
 
 class EventParticipationsDeleted extends EventParticipationsState {
   EventParticipationsDeleted(EventParticipationsState state)
-    : super.state(state.copyWith(status: EventParticipationsStatus.loading));
+    : super.state(state.copyWith(status: EventParticipationsStatus.success));
 }
 
 class EventParticipationsDeletionFailure extends EventParticipationsState {

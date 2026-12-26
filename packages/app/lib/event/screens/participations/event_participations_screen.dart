@@ -12,14 +12,13 @@ import 'package:hollybike/event/bloc/event_participations_bloc/event_participati
 import 'package:hollybike/event/bloc/event_participations_bloc/event_participations_event.dart';
 import 'package:hollybike/event/bloc/event_participations_bloc/event_participations_state.dart';
 import 'package:hollybike/event/types/event_details.dart';
-import 'package:hollybike/shared/widgets/bar/top_bar_action_icon.dart';
-import 'package:hollybike/shared/widgets/hud/hud.dart';
-import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
+import 'package:hollybike/event/types/participation/event_role.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/shared/utils/strings.dart';
+import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/bar/top_bar.dart';
-import '../../../shared/widgets/bar/top_bar_title.dart';
 import '../../../shared/widgets/loaders/themed_refresh_indicator.dart';
 import '../../services/event/event_repository.dart';
 import '../../services/participation/event_participation_repository.dart';
@@ -67,340 +66,261 @@ class EventParticipationsScreen extends StatefulWidget
 }
 
 class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
-  late ScrollController _scrollController;
+  final _scroll = ScrollController();
+  String _query = '';
+  EventParticipationBloc get _bloc => context.read<EventParticipationBloc>();
 
   @override
   void initState() {
     super.initState();
-
     _refreshParticipants();
-
-    _scrollController = ScrollController();
-
-    _scrollController.addListener(() {
-      var nextPageTrigger = 0.8 * _scrollController.position.maxScrollExtent;
-
-      if (_scrollController.position.pixels > nextPageTrigger) {
-        _loadNextPage();
-      }
-    });
+    _scroll.addListener(_nearEnd);
   }
 
   @override
   void dispose() {
+    _scroll.dispose();
     super.dispose();
-    _scrollController.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final topInset = MediaQuery.of(context).padding.top + Hud.appBarHeight;
-
-    return BlocListener<EventParticipationBloc, EventParticipationsState>(
-      listener: (context, state) {
-        if (state is EventParticipationsPageLoadFailure) {
-          Toast.showErrorToast(context, state.errorMessage);
-        } else if (state is EventParticipationsDeletionFailure) {
-          Toast.showErrorToast(context, state.errorMessage);
-        } else if (state is EventParticipationsOperationFailure) {
-          Toast.showErrorToast(context, state.errorMessage);
-        }
-
-        if (state is EventParticipationsOperationSuccess) {
-          Toast.showSuccessToast(context, state.successMessage);
-        } else if (state is EventParticipationsDeleted) {
-          Toast.showSuccessToast(context, "Participant retiré");
-          // _refreshParticipants();
-        }
-      },
-      child: Hud(
-        appBar: TopBar(
-          prefix: TopBarActionIcon(
-            onPressed: () => context.router.maybePop(),
-            icon: Icons.arrow_back,
-          ),
-          title: const TopBarTitle("Participants de la sortie"),
-        ),
-        floatingActionButton: Builder(
-          builder: (context) {
-            if (!widget.eventDetails.isOrganizer) {
-              return const SizedBox();
-            }
-
-            return GlassFab(
-              icon: Icons.group_add_rounded,
-              label: 'Ajouter',
-              onPressed: () {
-                context.router.push(
-                  EventCandidatesRoute(eventId: widget.eventDetails.event.id),
-                );
-              },
-            );
-          },
-        ),
-        body: ThemedRefreshIndicator(
-          onRefresh: () => _refreshParticipants(),
-          child: BlocBuilder<EventParticipationBloc, EventParticipationsState>(
-            builder: (context, state) {
-              final isLoading =
-                  state is EventParticipationsPageLoadInProgress &&
-                  (state.participants.length ==
-                          widget.participationPreview.length ||
-                      state.hasMore);
-
-              if (state is EventParticipationsPageLoadFailure) {
-                return _buildErrorState(state.errorMessage);
-              }
-
-              final list = CustomScrollView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: topInset + RideSpacing.gap),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        RideSpacing.inset,
-                        0,
-                        RideSpacing.inset,
-                        RideSpacing.gap,
-                      ),
-                      child: _ParticipantsSummary(
-                        totalCount: state.participants.length,
-                        isOrganizer: widget.eventDetails.isOrganizer,
-                        eventName: widget.eventDetails.event.name,
-                      ),
-                    ),
-                  ),
-                  if (state.participants.isEmpty && !isLoading)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: _buildEmptyState(),
-                    )
-                  else
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        RideSpacing.inset,
-                        0,
-                        RideSpacing.inset,
-                        RideSpacing.fabClearance +
-                            MediaQuery.viewPaddingOf(context).bottom,
-                      ),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
-                            final participantsChildCount =
-                                state.participants.isEmpty
-                                ? 0
-                                : (state.participants.length * 2) - 1;
-                            final loadingIndex = isLoading
-                                ? participantsChildCount
-                                : -1;
-
-                            if (isLoading && index == loadingIndex) {
-                              return const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 12),
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              );
-                            }
-
-                            if (index.isOdd) {
-                              return const SizedBox(height: 8);
-                            }
-
-                            final participation =
-                                state.participants[index ~/ 2];
-
-                            return EventParticipationCard(
-                              eventName: widget.eventDetails.event.name,
-                              eventId: widget.eventDetails.event.id,
-                              participation: participation,
-                              isOwner:
-                                  widget.eventDetails.event.owner.id ==
-                                  participation.user.id,
-                              isCurrentUser:
-                                  participation.user.id ==
-                                  widget
-                                      .eventDetails
-                                      .callerParticipation
-                                      ?.userId,
-                              isCurrentUserOrganizer:
-                                  widget.eventDetails.isOrganizer,
-                            );
-                          },
-                          childCount: _listChildCount(
-                            state.participants.length,
-                            isLoading,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-              return ContentReveal(
-                ready: state.participants.isNotEmpty,
-                child: list,
-              );
-            },
-          ),
-        ),
-      ),
-    );
+  void _nearEnd() {
+    if (_scroll.position.extentAfter < 240 &&
+        _query.isEmpty &&
+        _bloc.state.status == EventParticipationsStatus.success &&
+        _bloc.state.hasMore) {
+      _loadNextPage();
+    }
   }
 
-  Widget _buildEmptyState() => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: EmptyStatePlaceholder(
-        icon: Icons.groups_rounded,
-        title: 'Aucun participant',
-        subtitle: widget.eventDetails.isOrganizer
-            ? 'Invitez des membres à rejoindre cette sortie.'
-            : 'Les membres inscrits à cette sortie apparaîtront ici.',
-      ),
-    ),
-  );
+  void _loadNextPage() => _bloc.add(LoadEventParticipationsNextPage());
 
-  Widget _buildErrorState(String errorMessage) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: EmptyStatePlaceholder(
-        icon: Icons.cloud_off_rounded,
-        title: 'Participants indisponibles',
-        subtitle: errorMessage,
-        actionIcon: Icons.refresh_rounded,
-        actionLabel: 'Réessayer',
-        onAction: _refreshParticipants,
-      ),
-    ),
-  );
-
-  void _loadNextPage() {
-    context.read<EventParticipationBloc>().add(
-      LoadEventParticipationsNextPage(),
-    );
-  }
-
-  Future<void> _refreshParticipants() {
-    context.read<EventParticipationBloc>().add(
+  Future<void> _refreshParticipants() async {
+    if (_bloc.state.status == EventParticipationsStatus.loading) return;
+    _bloc.add(
       RefreshEventParticipations(
         participationPreview: widget.participationPreview,
       ),
     );
-
-    return context.read<EventParticipationBloc>().firstWhenNotLoading;
+    await _bloc.firstWhenNotLoading;
   }
 
-  int _listChildCount(int participantsCount, bool isLoading) {
-    if (participantsCount == 0) {
-      return isLoading ? 1 : 0;
+  Future<void> _addParticipants() async {
+    final added = await context.router.push<bool>(
+      EventCandidatesRoute(eventId: widget.eventDetails.event.id),
+    );
+    if (added == true && mounted) {
+      // The repository replaces the visible page when candidates are added.
+      // Refresh its pagination cursor and the server count as well.
+      setState(() => _query = '');
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      await _refreshParticipants();
     }
-
-    return (participantsCount * 2) - 1 + (isLoading ? 1 : 0);
   }
-}
-
-class _ParticipantsSummary extends StatelessWidget {
-  final int totalCount;
-  final bool isOrganizer;
-  final String eventName;
-
-  const _ParticipantsSummary({
-    required this.totalCount,
-    required this.isOrganizer,
-    required this.eventName,
-  });
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: RideSpacing.inset,
-        vertical: RideSpacing.gap,
-      ),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.secondary.withValues(alpha: 0.14),
-            scheme.primary.withValues(alpha: 0.46),
-          ],
-        ),
-        border: Border.all(
-          color: scheme.onPrimary.withValues(alpha: 0.14),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scheme.onPrimary.withValues(alpha: 0.1),
-              border: Border.all(
-                color: scheme.onPrimary.withValues(alpha: 0.18),
-                width: 1,
-              ),
-            ),
-            child: Icon(
-              Icons.groups_rounded,
-              color: scheme.secondary,
-              size: 19,
-            ),
+  Widget build(BuildContext context) =>
+      BlocListener<EventParticipationBloc, EventParticipationsState>(
+        listener: (context, state) {
+          if (state is EventParticipationsDeletionFailure) {
+            Toast.showErrorToast(context, state.errorMessage);
+          } else if (state is EventParticipationsOperationFailure) {
+            Toast.showErrorToast(context, state.errorMessage);
+          } else if (state is EventParticipationsOperationSuccess) {
+            Toast.showSuccessToast(context, state.successMessage);
+          } else if (state is EventParticipationsDeleted) {
+            Toast.showSuccessToast(context, 'Participant retiré');
+          }
+        },
+        child: EventWorkspace(
+          title: 'Inscrits',
+          onBack: () => context.router.maybePop(),
+          bottomBar: widget.eventDetails.isOrganizer
+              ? FilledButton.icon(
+                  onPressed: _addParticipants,
+                  icon: const Icon(Icons.group_add_rounded, size: 20),
+                  label: const Text(
+                    'Ajouter des membres',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : null,
+          body: ThemedRefreshIndicator(
+            onRefresh: _refreshParticipants,
+            child:
+                BlocBuilder<EventParticipationBloc, EventParticipationsState>(
+                  builder: _list,
+                ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+      );
+
+  Widget _list(BuildContext context, EventParticipationsState state) {
+    final details = widget.eventDetails;
+    final total = state.totalCount ?? details.previewParticipantsCount;
+    final loading =
+        state.status == EventParticipationsStatus.initial ||
+        state.status == EventParticipationsStatus.loading;
+    final query = _query.toLowerCase();
+    final folded = foldSearch(query);
+    final participants = query.isEmpty
+        ? state.participants
+        : state.participants.where((member) {
+            final name = member.user.username;
+            return name.toLowerCase().contains(query) ||
+                folded.isNotEmpty && foldSearch(name).contains(folded);
+          }).toList();
+    final count = state.participants.length;
+    final organizerCount = state.participants
+        .where((p) => p.role == EventRole.organizer)
+        .length;
+    final summary = [
+      '$total inscrit${total > 1 ? 's' : ''}',
+      if (query.isNotEmpty)
+        '${participants.length} résultat${participants.length > 1 ? 's' : ''}'
+      else if (count > 0 && count < total)
+        '$count affiché${count > 1 ? 's' : ''}'
+      else if (organizerCount > 0)
+        '$organizerCount organisateur${organizerCount > 1 ? 's' : ''}',
+    ].join(' · ');
+    final theme = Theme.of(context);
+    return ContentReveal(
+      ready: state.participants.isNotEmpty,
+      child: CustomScrollView(
+        controller: _scroll,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(RideSpacing.inset),
+            sliver: SliverList.list(
               children: [
-                Text(
-                  eventName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: scheme.onPrimary.withValues(alpha: 0.9),
+                EventPanel(
+                  highlighted: true,
+                  child: Row(
+                    spacing: RideSpacing.gap,
+                    children: [
+                      Icon(
+                        Icons.groups_rounded,
+                        color: theme.colorScheme.secondary,
+                        size: 30,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              details.event.name,
+                              style: theme.textTheme.titleMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              summary,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.secondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '$totalCount participant${totalCount > 1 ? 's' : ''}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: scheme.onPrimary.withValues(alpha: 0.65),
+                if (total >= 6 || _query.isNotEmpty) ...[
+                  const SizedBox(height: RideSpacing.gap),
+                  TopBarSearchInput(
+                    hint: 'Rechercher un inscrit',
+                    inset: 0,
+                    defaultValue: _query,
+                    onSearchRequested: (value) =>
+                        setState(() => _query = value),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          if (isOrganizer)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: scheme.secondary.withValues(alpha: 0.17),
-                border: Border.all(
-                  color: scheme.secondary.withValues(alpha: 0.35),
-                  width: 1,
+          if (state is EventParticipationsPageLoadFailure)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(RideSpacing.inset),
+                child: EmptyStatePlaceholder(
+                  icon: Icons.cloud_off_rounded,
+                  title: 'Participants indisponibles',
+                  subtitle: state.errorMessage,
+                  actionIcon: Icons.refresh_rounded,
+                  actionLabel: 'Réessayer',
+                  onAction: state.nextPage == 0
+                      ? _refreshParticipants
+                      : _loadNextPage,
                 ),
               ),
-              child: Text(
-                'Gestion',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.secondary,
-                  fontVariations: const [FontVariation.weight(700)],
-                ),
+            )
+          else ...[
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: RideSpacing.inset,
+              ),
+              sliver: SliverList.separated(
+                itemCount: participants.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: RideSpacing.small),
+                itemBuilder: (_, index) {
+                  final member = participants[index];
+                  return EventParticipationCard(
+                    key: ValueKey(member.user.id),
+                    eventName: details.event.name,
+                    eventId: details.event.id,
+                    participation: member,
+                    isOwner: details.event.owner.id == member.user.id,
+                    isCurrentUser:
+                        member.user.id == details.callerParticipation?.userId,
+                    isCurrentUserOrganizer: details.isOrganizer,
+                  );
+                },
               ),
             ),
+            if (!loading && participants.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(RideSpacing.inset),
+                  child: query.isNotEmpty
+                      ? Text(
+                          state.hasMore
+                              ? 'Aucun résultat parmi les $count premiers inscrits.'
+                              : 'Aucun résultat pour ce nom.',
+                          textAlign: TextAlign.center,
+                        )
+                      : EmptyStatePlaceholder(
+                          icon: Icons.groups_rounded,
+                          title: 'Aucun participant',
+                          subtitle: details.isOrganizer
+                              ? 'Invitez des membres à rejoindre cette sortie.'
+                              : 'Les membres inscrits à cette sortie apparaîtront ici.',
+                        ),
+                ),
+              ),
+            if (loading || state.hasMore)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(RideSpacing.inset),
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : OutlinedButton.icon(
+                          icon: const Icon(Icons.expand_more_rounded),
+                          onPressed: _loadNextPage,
+                          label: Text(
+                            query.isEmpty
+                                ? 'Charger la suite'
+                                : 'Chercher dans la suite',
+                          ),
+                        ),
+                ),
+              ),
+          ],
+          const SliverToBoxAdapter(
+            child: SizedBox(height: RideSpacing.section),
+          ),
         ],
       ),
     );

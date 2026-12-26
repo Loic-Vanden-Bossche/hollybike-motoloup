@@ -11,14 +11,8 @@ import 'package:hollybike/event/bloc/event_candidates_bloc/event_candidates_bloc
 import 'package:hollybike/event/bloc/event_candidates_bloc/event_candidates_event.dart';
 import 'package:hollybike/event/bloc/event_candidates_bloc/event_candidates_state.dart';
 import 'package:hollybike/event/widgets/candidates/event_candidate_card.dart';
-import 'package:hollybike/shared/widgets/bar/top_bar_action_icon.dart';
-
-import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/bar/top_bar.dart';
-import '../../../shared/widgets/bar/top_bar_title.dart';
-import '../../../shared/widgets/hud/hud.dart';
-
-import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/shared/widgets/app_toast.dart';
 
 import '../../services/event/event_repository.dart';
 import '../../services/participation/event_participation_repository.dart';
@@ -50,351 +44,210 @@ class EventCandidatesScreen extends StatefulWidget implements AutoRouteWrapper {
 }
 
 class _EventCandidatesScreenState extends State<EventCandidatesScreen> {
-  late ScrollController _scrollController;
+  final _scroll = ScrollController();
+  final _selected = <int>{};
+  String _query = '';
 
-  String _searchQuery = "";
-
-  final List<int> _selectedCandidates = [];
+  EventCandidatesBloc get _bloc => context.read<EventCandidatesBloc>();
 
   @override
   void initState() {
     super.initState();
-
-    _refreshCandidates();
-
-    _scrollController = ScrollController();
-
-    _scrollController.addListener(() {
-      var nextPageTrigger = 0.8 * _scrollController.position.maxScrollExtent;
-
-      if (_scrollController.position.pixels > nextPageTrigger) {
+    _bloc.add(RefreshEventCandidates(eventId: widget.eventId));
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 240 &&
+          _bloc.state.status == EventCandidatesStatus.success &&
+          _bloc.state.hasMore) {
         _loadNextPage();
-      }
-    });
-  }
-
-  void _onCandidateSelected(int candidateId) {
-    setState(() {
-      if (_selectedCandidates.contains(candidateId)) {
-        _selectedCandidates.remove(candidateId);
-      } else {
-        _selectedCandidates.add(candidateId);
       }
     });
   }
 
   @override
   void dispose() {
+    _scroll.dispose();
     super.dispose();
-    _scrollController.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final topInset = MediaQuery.of(context).padding.top + Hud.appBarHeight;
-
-    return BlocListener<EventCandidatesBloc, EventCandidatesState>(
-      listener: (context, state) {
-        if (state is EventCandidatesPageLoadFailure) {
-          Toast.showErrorToast(context, state.errorMessage);
-        } else if (state is EventAddCandidatesFailure) {
-          Toast.showErrorToast(context, state.errorMessage);
-        } else if (state is EventAddCandidatesSuccess) {
-          Toast.showSuccessToast(context, "Participants ajoutés");
-          context.router.maybePop();
-        }
-      },
-      child: Builder(
-        builder: (context) {
-          Widget? floatingActionButton;
-
-          if (_selectedCandidates.isNotEmpty) {
-            floatingActionButton = GlassFab(
-              icon: Icons.person_add_rounded,
-              label: 'Ajouter ${_selectedCandidates.length} participants',
-              onPressed: _addCandidates,
-            );
-          }
-
-          return Hud(
-            appBar: TopBar(
-              prefix: TopBarActionIcon(
-                onPressed: () => context.router.maybePop(),
-                icon: Icons.arrow_back,
-              ),
-              title: const TopBarTitle("Ajouter des participants"),
-            ),
-            floatingActionButton: floatingActionButton,
-            body: BlocBuilder<EventCandidatesBloc, EventCandidatesState>(
-              builder: (context, state) {
-                final isLoading = state is EventCandidatesPageLoadInProgress;
-                final hasInitialLoading = isLoading && state.candidates.isEmpty;
-
-                if (state is EventCandidatesPageLoadFailure) {
-                  return _buildErrorState(state.errorMessage, topInset);
-                }
-
-                return CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: topInset + RideSpacing.gap),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          RideSpacing.inset,
-                          0,
-                          RideSpacing.inset,
-                          RideSpacing.gap,
-                        ),
-                        child: _buildSearchBox(context),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          RideSpacing.inset,
-                          0,
-                          RideSpacing.inset,
-                          RideSpacing.gap,
-                        ),
-                        child: _CandidatesSummary(
-                          selectedCount: _selectedCandidates.length,
-                          totalVisible: state.candidates.length,
-                        ),
-                      ),
-                    ),
-                    if (hasInitialLoading)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (state.candidates.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: _buildEmptyState(),
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          RideSpacing.inset,
-                          0,
-                          RideSpacing.inset,
-                          RideSpacing.fabClearance +
-                              MediaQuery.viewPaddingOf(context).bottom,
-                        ),
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final candidatesChildCount =
-                                  state.candidates.isEmpty
-                                  ? 0
-                                  : (state.candidates.length * 2) - 1;
-                              final loadingIndex = state.hasMore
-                                  ? candidatesChildCount
-                                  : -1;
-
-                              if (state.hasMore && index == loadingIndex) {
-                                return const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 12),
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                );
-                              }
-
-                              if (index.isOdd) {
-                                return const SizedBox(height: 8);
-                              }
-
-                              final candidate = state.candidates[index ~/ 2];
-
-                              return EventCandidateCard(
-                                candidate: candidate,
-                                alreadyParticipating:
-                                    candidate.eventRole != null,
-                                isSelected:
-                                    _selectedCandidates.contains(
-                                      candidate.id,
-                                    ) ||
-                                    candidate.eventRole != null,
-                                onTap: () => _onCandidateSelected(candidate.id),
-                              );
-                            },
-                            childCount: _candidateListChildCount(
-                              state.candidates.length,
-                              state.hasMore,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
+  void _toggle(int id) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (!_selected.add(id)) _selected.remove(id);
+    });
   }
 
-  Widget _buildSearchBox(BuildContext context) => TopBarSearchInput(
-    hint: 'Rechercher un membre',
-    inset: 0,
-    defaultValue: _searchQuery,
-    onSearchRequested: (query) {
-      if (_searchQuery == query) return;
-      setState(() => _searchQuery = query);
-      _searchCandidates(query);
-    },
-  );
-
-  Widget _buildEmptyState() => Padding(
-    padding: const EdgeInsets.all(20),
-    child: EmptyStatePlaceholder(
-      icon: _searchQuery.isEmpty
-          ? Icons.group_rounded
-          : Icons.person_search_rounded,
-      title: _searchQuery.isEmpty
-          ? 'Tous les membres sont inscrits'
-          : 'Aucun membre trouvé',
-      subtitle: _searchQuery.isEmpty ? null : 'Essayez un autre nom.',
-    ),
-  );
-
-  Widget _buildErrorState(String errorMessage, double topInset) => ListView(
-    physics: const AlwaysScrollableScrollPhysics(),
-    padding: EdgeInsets.fromLTRB(24, topInset + 32, 24, 24),
-    children: [
-      EmptyStatePlaceholder(
-        icon: Icons.cloud_off_rounded,
-        title: 'Membres indisponibles',
-        subtitle: errorMessage,
-        actionIcon: Icons.refresh_rounded,
-        actionLabel: 'Réessayer',
-        onAction: () => _searchCandidates(_searchQuery),
-      ),
-    ],
-  );
-
-  void _addCandidates() {
-    context.read<EventCandidatesBloc>().add(
-      AddCandidates(eventId: widget.eventId, userIds: _selectedCandidates),
-    );
-  }
-
-  void _refreshCandidates() {
-    context.read<EventCandidatesBloc>().add(
-      RefreshEventCandidates(eventId: widget.eventId),
+  void _add() {
+    if (_selected.isEmpty ||
+        _bloc.state.status == EventCandidatesStatus.loading) {
+      return;
+    }
+    _bloc.add(
+      AddCandidates(eventId: widget.eventId, userIds: _selected.toList()),
     );
   }
 
   void _loadNextPage() {
-    context.read<EventCandidatesBloc>().add(
-      LoadEventCandidatesNextPage(eventId: widget.eventId),
-    );
+    _bloc.add(LoadEventCandidatesNextPage(eventId: widget.eventId));
   }
 
-  void _searchCandidates(String query) {
-    context.read<EventCandidatesBloc>().add(
-      SearchCandidates(eventId: widget.eventId, search: query),
-    );
+  void _search() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _bloc.add(SearchCandidates(eventId: widget.eventId, search: _query));
   }
-
-  int _candidateListChildCount(int candidatesCount, bool hasMore) {
-    if (candidatesCount == 0) {
-      return hasMore ? 1 : 0;
-    }
-
-    return (candidatesCount * 2) - 1 + (hasMore ? 1 : 0);
-  }
-}
-
-class _CandidatesSummary extends StatelessWidget {
-  final int selectedCount;
-  final int totalVisible;
-
-  const _CandidatesSummary({
-    required this.selectedCount,
-    required this.totalVisible,
-  });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: RideSpacing.inset,
-        vertical: RideSpacing.gap,
-      ),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.secondary.withValues(alpha: 0.14),
-            scheme.primary.withValues(alpha: 0.46),
-          ],
-        ),
-        border: Border.all(
-          color: scheme.onPrimary.withValues(alpha: 0.14),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scheme.onPrimary.withValues(alpha: 0.1),
-              border: Border.all(
-                color: scheme.onPrimary.withValues(alpha: 0.18),
-                width: 1,
+    return BlocConsumer<EventCandidatesBloc, EventCandidatesState>(
+      listener: (context, state) {
+        if (state is EventAddCandidatesFailure) {
+          Toast.showErrorToast(context, state.errorMessage);
+        } else if (state is EventAddCandidatesSuccess) {
+          Toast.showSuccessToast(
+            context,
+            _selected.length == 1
+                ? 'Participant ajouté'
+                : 'Participants ajoutés',
+          );
+          context.router.maybePop(true);
+        } else if ((state is EventCandidatesPageLoadSuccess ||
+                state is EventCandidatesPageLoadFailure) &&
+            _query != state.search) {
+          // A newer search was typed while the previous page was loading.
+          _search();
+        }
+      },
+      builder: (context, state) {
+        final loading =
+            state.status == EventCandidatesStatus.loading ||
+            state.status == EventCandidatesStatus.initial;
+        return EventWorkspace(
+          title: 'Ajouter des membres',
+          onBack: () => context.router.maybePop(),
+          bottomBar: _selected.isEmpty
+              ? null
+              : FilledButton.icon(
+                  onPressed: loading ? null : _add,
+                  icon: const Icon(Icons.group_add_rounded),
+                  label: Text('Ajouter (${_selected.length})'),
+                ),
+          body: CustomScrollView(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(RideSpacing.inset),
+                sliver: SliverList.list(
+                  children: [
+                    TopBarSearchInput(
+                      hint: 'Rechercher un membre',
+                      inset: 0,
+                      defaultValue: _query,
+                      onSearchRequested: (query) {
+                        if (_query == query) return;
+                        setState(() => _query = query);
+                        if (_bloc.state.status !=
+                            EventCandidatesStatus.loading) {
+                          _search();
+                        }
+                      },
+                    ),
+                    const SizedBox(height: RideSpacing.gap),
+                    EventSectionTitle(
+                      _selected.isEmpty
+                          ? 'Membres du club'
+                          : 'Sélection · ${_selected.length}',
+                      trailing: _selected.isEmpty
+                          ? const SizedBox(height: 48)
+                          : IconButton(
+                              tooltip: 'Effacer la sélection',
+                              onPressed: loading
+                                  ? null
+                                  : () => setState(_selected.clear),
+                              icon: const Icon(Icons.deselect_rounded),
+                            ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            child: Icon(
-              Icons.person_add_alt_1_rounded,
-              color: scheme.secondary,
-              size: 19,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$totalVisible candidat${totalVisible > 1 ? 's' : ''} visible${totalVisible > 1 ? 's' : ''}',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: scheme.onPrimary.withValues(alpha: 0.9),
+              if (state is EventCandidatesPageLoadFailure)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(RideSpacing.inset),
+                    child: EmptyStatePlaceholder(
+                      icon: Icons.cloud_off_rounded,
+                      title: 'Membres indisponibles',
+                      subtitle: state.errorMessage,
+                      actionIcon: Icons.refresh_rounded,
+                      actionLabel: 'Réessayer',
+                      onAction: _search,
+                    ),
+                  ),
+                )
+              else ...[
+                if (state.candidates.isEmpty && !loading)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(RideSpacing.inset),
+                      child: EmptyStatePlaceholder(
+                        icon: _query.isEmpty
+                            ? Icons.groups_rounded
+                            : Icons.person_search_rounded,
+                        title: _query.isEmpty
+                            ? 'Tous les membres sont inscrits'
+                            : 'Aucun membre trouvé',
+                        subtitle: _query.isEmpty
+                            ? null
+                            : 'Essayez un autre nom.',
+                      ),
+                    ),
+                  ),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: RideSpacing.inset,
+                  ),
+                  sliver: SliverList.separated(
+                    itemCount: state.candidates.length,
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: RideSpacing.small),
+                    itemBuilder: (_, index) {
+                      final member = state.candidates[index];
+                      return EventCandidateCard(
+                        candidate: member,
+                        alreadyParticipating: member.eventRole != null,
+                        isSelected:
+                            _selected.contains(member.id) ||
+                            member.eventRole != null,
+                        onTap: () {
+                          if (state is! EventAddCandidatesInProgress) {
+                            _toggle(member.id);
+                          }
+                        },
+                      );
+                    },
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  selectedCount == 0
-                      ? 'Sélectionnez des utilisateurs à ajouter.'
-                      : '$selectedCount sélectionné${selectedCount > 1 ? 's' : ''}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: selectedCount == 0
-                        ? scheme.onPrimary.withValues(alpha: 0.62)
-                        : scheme.secondary,
-                    fontVariations: selectedCount == 0
-                        ? null
-                        : const [FontVariation.weight(700)],
+                if (loading || state.hasMore)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(RideSpacing.inset),
+                      child: loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : OutlinedButton.icon(
+                              onPressed: _loadNextPage,
+                              icon: const Icon(Icons.expand_more_rounded),
+                              label: const Text('Charger la suite'),
+                            ),
+                    ),
                   ),
-                ),
               ],
-            ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: RideSpacing.section),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

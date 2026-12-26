@@ -67,7 +67,8 @@ class EventParticipationBloc
       emit(
         EventParticipationsPageLoadSuccess(
           state.copyWith(
-            hasMore: page.items.length == numberOfParticipationsPerRequest,
+            totalCount: page.totalItems,
+            hasMore: page.items.isNotEmpty && page.page + 1 < page.totalPages,
             nextPage: state.nextPage + 1,
           ),
         ),
@@ -88,14 +89,16 @@ class EventParticipationBloc
     RefreshEventParticipations event,
     Emitter<EventParticipationsState> emit,
   ) async {
-    final participants =
-        state.participants.isEmpty
-            ? event.participationPreview
-            : state.participants;
+    final participants = state.participants.isEmpty
+        ? event.participationPreview
+        : state.participants;
 
     emit(
       EventParticipationsPageLoadInProgress(
-        EventParticipationsInitial().copyWith(participants: participants),
+        EventParticipationsInitial().copyWith(
+          participants: participants,
+          totalCount: state.totalCount,
+        ),
       ),
     );
 
@@ -109,7 +112,8 @@ class EventParticipationBloc
       emit(
         EventParticipationsPageLoadSuccess(
           state.copyWith(
-            hasMore: page.items.length == numberOfParticipationsPerRequest,
+            totalCount: page.totalItems,
+            hasMore: page.items.isNotEmpty && page.page + 1 < page.totalPages,
             nextPage: 1,
           ),
         ),
@@ -200,7 +204,20 @@ class EventParticipationBloc
 
       eventRepository.onParticipantRemoved(event.userId, eventId);
 
-      emit(EventParticipationsDeleted(state));
+      final total = state.totalCount;
+      emit(
+        EventParticipationsDeleted(
+          state.copyWith(
+            totalCount: total != null && total > 0 ? total - 1 : total,
+          ),
+        ),
+      );
+      // Removing an entry shifts all later page boundaries.
+      if (state.hasMore && !isClosed) {
+        add(
+          RefreshEventParticipations(participationPreview: state.participants),
+        );
+      }
     } catch (e) {
       log('Error while removing participant', error: e);
       emit(
@@ -216,8 +233,12 @@ class EventParticipationBloc
 
 extension FirstWhenNotLoading on EventParticipationBloc {
   Future<EventParticipationsState> get firstWhenNotLoading async {
-    return stream.firstWhere((state) {
-      return state is! EventParticipationsPageLoadInProgress;
-    });
+    return stream.firstWhere(
+      (state) =>
+          state is EventParticipationsPageLoadSuccess ||
+          state is EventParticipationsPageLoadFailure,
+      // The list may be dismissed while its request is in flight.
+      orElse: () => state,
+    );
   }
 }
