@@ -14,6 +14,7 @@ void showEventImagesPicker(
   BuildContext context,
   int eventId, {
   EventMyImagesBloc? bloc,
+  VoidCallback? onUploaded,
 }) {
   final eventMyImagesBloc = bloc ?? context.read<EventMyImagesBloc>();
   final details = context.read<EventDetailsBloc>();
@@ -32,8 +33,10 @@ void showEventImagesPicker(
           if (participation?.userId != caller.userId) return null;
           return participation?.isImagesPublic;
         },
-        builder: (_, visibility) =>
-            EventImagePickerModal(isImagesPublic: visibility),
+        builder: (_, visibility) => EventImagePickerModal(
+          isImagesPublic: visibility,
+          onUploaded: onUploaded,
+        ),
       ),
     ),
   );

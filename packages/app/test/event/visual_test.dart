@@ -2,6 +2,7 @@ import 'visual_helpers.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/group/group_overview.dart';
 import 'package:hollybike/event/services/event/event_api.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/event_details.dart';
@@ -82,7 +83,10 @@ void main() {
         await capture(tester, key, '$name-$width-$mode');
       }
 
-      final details = EventDetails.empty();
+      final initial = EventDetails.empty();
+      final details = initial.copyWith(
+        event: initial.event.copyWith(status: EventStatusState.finished),
+      );
       await render(
         'bilan',
         SingleChildScrollView(
@@ -90,11 +94,9 @@ void main() {
           child: Column(
             children: [
               EventSummaryCard(
-                details: details.copyWith(
-                  event: details.event.copyWith(
-                    status: EventStatusState.finished,
-                  ),
-                ),
+                details: details,
+                onParticipants: () {},
+                onPhotos: () {},
               ),
               EmptyStatePlaceholder(
                 title: 'Aucun commentaire',
@@ -109,6 +111,22 @@ void main() {
         ),
       );
       expect(find.text('Bilan de la sortie'), findsOneWidget);
+      expect(find.text('Bilan du groupe'), findsOneWidget);
+      expect(find.text('Participants avec un trajet'), findsNothing);
+      expect(find.text('Budget restant'), findsNothing);
+      await render(
+        'bilan-groupe',
+        SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: GroupOverview(
+            details: details,
+            report: await _Api(spent: spent).getSummary(details.event.id),
+            onOwner: () {},
+            shortcuts: const [],
+          ),
+        ),
+      );
+      expect(find.text('14 sur 16'), findsOneWidget);
       expect(find.text('54 h 50 min'), findsNothing);
       expect(find.text(formatEventMoney(spent)), findsNothing);
       await tester.ensureVisible(find.text('Participants avec un trajet'));

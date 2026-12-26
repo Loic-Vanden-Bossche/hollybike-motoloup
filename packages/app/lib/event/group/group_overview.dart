@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../types/event_details.dart';
 import '../types/event_status_state.dart';
 import '../types/event_summary.dart';
+import '../widgets/details/event_summary_card.dart';
 import '../widgets/event_loading_profile_picture.dart';
 
 class GroupShortcut {
@@ -157,8 +158,6 @@ class GroupOverview extends StatelessWidget {
       1 => '1 participant',
       _ => '$count participants',
     };
-    final distance = report?.recordedDistance;
-    final riders = report?.completedRiders ?? 0;
     final note = switch (status) {
       EventStatusState.canceled => 'Les inscriptions sont fermées.',
       EventStatusState.pending => 'La sortie n’est pas encore publiée.',
@@ -266,13 +265,14 @@ class GroupOverview extends StatelessWidget {
                         );
                       },
                     ),
-                    if (status == EventStatusState.finished)
+                    if (status == EventStatusState.finished && report != null)
                       ContentReveal(
-                        ready: riders > 0,
+                        revision: report,
                         resize: true,
-                        child: riders > 0
-                            ? _rideTotals(riders, distance)
-                            : const SizedBox.shrink(),
+                        child: GroupStatistics(
+                          key: ObjectKey(report),
+                          data: report!,
+                        ),
                       ),
                   ],
                 ),
@@ -349,47 +349,6 @@ class GroupOverview extends StatelessWidget {
           ),
         ),
         if (shortcuts.isNotEmpty) GroupShortcuts(shortcuts),
-      ],
-    );
-  }
-
-  Widget _rideTotals(int riders, String? distance) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: Wrap(
-      spacing: 18,
-      runSpacing: 8,
-      children: [
-        _Fact(Icons.route_rounded, '$riders avec un trajet'),
-        if (distance != null)
-          _Fact(Icons.two_wheeler_rounded, '$distance cumulés'),
-      ],
-    ),
-  );
-}
-
-class _Fact extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  const _Fact(this.icon, this.label);
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        Icon(icon, color: scheme.secondary, size: 17),
-        Flexible(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: scheme.onPrimary,
-              fontSize: 13,
-            ),
-          ),
-        ),
       ],
     );
   }

@@ -1,4 +1,6 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:dio/dio.dart';
+import 'package:hollybike/app/app_router.gr.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
@@ -77,6 +79,71 @@ RideData data(int id, String who, int extra) => {
 
 void main() {
   loadVisualFonts();
+  testWidgets('La carte du bilan ouvre le trajet personnel de l’étape choisie', (
+    tester,
+  ) async {
+    final initial = EventDetails.empty();
+    final details = initial.copyWith(
+      event: initial.event.copyWith(id: 1),
+      callerParticipation: EventCallerParticipation(
+        userId: 7,
+        role: EventRole.member,
+        joinedDateTime: DateTime(2026, 6, 6),
+        journey: null,
+        hasRecordedPositions: false,
+        stepJourneys: [
+          for (final step in [4, 5])
+            EventCallerParticipationStepJourney(
+              stepId: step,
+              hasRecordedPositions: false,
+              journey: journey.copyWith(
+                id: 40 + step,
+                stepName: 'Étape $step',
+                file: 'trace-$step',
+                totalDistance: step == 4 ? 82400 : null,
+              ),
+            ),
+        ],
+      ),
+    );
+    final router = RootStackRouter.build(
+      routes: [
+        NamedRouteDef(
+          name: 'Debrief',
+          path: '/',
+          builder: (_, _) => Scaffold(
+            body: ListView(
+              children: [PersonalJourney(details: details, onPhotos: () {})],
+            ),
+          ),
+        ),
+        NamedRouteDef(
+          name: UserJourneyMapRoute.name,
+          path: '/map',
+          builder: (_, data) {
+            final args = data.argsAs<UserJourneyMapRouteArgs>();
+            return Text(
+              '${args.eventId} · ${args.stepId} · ${args.journeyId} · ${args.fileUrl}',
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(theme: HollyTheme.dark, routerConfig: router.config()),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mon bilan moto · ≥ 82,4 km'), findsOneWidget);
+    expect(find.text('2 trajets synchronisés'), findsOneWidget);
+    expect(find.text('Découvertes et badges de cette sortie'), findsOneWidget);
+    await tester.tap(find.text('Carte de mon trajet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Étape 5'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 · 5 · 45 · trace-5'), findsOneWidget);
+  });
+
   test('medians include real zeros, omit missing values and normalize each ride separately', () {
     final rows = [
       RideSummary.read(data(1, 'A', 0)),

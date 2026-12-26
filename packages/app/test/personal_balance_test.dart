@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -14,7 +15,11 @@ import 'package:hollybike/event/types/participation/event_caller_participation.d
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/event/widgets/details/personal_journey.dart';
 import 'package:hollybike/event/widgets/expenses/expense_balance.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/offline/offline_page.dart';
+import 'package:hollybike/offline/recording.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:provider/provider.dart' show ListenableProvider;
 import 'package:material_ui/material_ui.dart';
 
 import 'event/expense_account.dart';
@@ -103,6 +108,70 @@ void main() {
           ),
         ),
       );
+
+  testWidgets(
+    'Le bilan ouvre uniquement la sauvegarde de ce membre, compte et sortie',
+    (tester) async {
+      expenses.answer = () async => _statement(0);
+      final session = account.state.authSession!.key;
+      final other = (
+        host: session.host,
+        email: session.email,
+        deviceId: 'other',
+      );
+      Future<void> render(
+        SessionKey key, {
+        int owner = 1,
+        int event = 19,
+        bool saved = true,
+      }) async {
+        final library = OfflineLibrary(
+          api: (_, [payload]) => throw UnimplementedError(),
+          directory: () => throw UnimplementedError(),
+          live: () async => false,
+          session: key,
+        )..ready = true;
+        addTearDown(library.dispose);
+        library.recordings.add(
+          Recording(File(saved ? 'gps-1.ready' : 'gps-1.open'), {
+            'event': event,
+            'owner': owner,
+            'name': 'La traversée',
+          }, const []),
+        );
+        await tester.pumpWidget(
+          ListenableProvider<OfflineLibrary?>.value(
+            value: library,
+            child: overview(details),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Trajet synchronisé'), findsNothing);
+        expect(find.text('Carte de mon trajet'), findsNothing);
+        expect(find.text('Équilibré'), findsOneWidget);
+      }
+
+      final pending = find.text('À synchroniser');
+      await render(other);
+      expect(pending, findsNothing);
+      await render(session, owner: 2);
+      expect(pending, findsNothing);
+      await render(session, event: 20);
+      expect(pending, findsNothing);
+      await render(session, saved: false);
+      expect(pending, findsNothing);
+      await render(session);
+      expect(find.text('Trajet sauvegardé sur ce téléphone'), findsOneWidget);
+      await tester.tap(pending);
+      await tester.pumpAndSettle();
+      expect(tester.widget<OfflinePage>(find.byType(OfflinePage)).event, 19);
+      expect(find.text('Synchroniser'), findsOneWidget);
+      account.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byType(OfflinePage), findsNothing);
+      expect(pending, findsNothing);
+    },
+  );
 
   testWidgets('Bilan même sans trace, copie explicite et privée du virement', (
     tester,

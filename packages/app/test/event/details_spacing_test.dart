@@ -1104,7 +1104,11 @@ void exerciseFinishedDetails({
       expect(find.text('MÉTÉO'), findsNothing);
       expect(find.text('Actuelle'), findsNothing);
       expect(find.text('64,2 km'), findsOneWidget);
-      expect(find.text('Budget dépassé de'), findsOneWidget);
+      expect(find.text('Budget dépassé de'), findsNothing);
+      expect(find.text('Participants avec un trajet'), findsNothing);
+      expect(find.text('Bilan du groupe'), findsOneWidget);
+      expect(find.text('Film souvenir'), findsNothing);
+      expect(find.text('Ajouter des photos'), findsNothing);
       await capture(tester, key, 'recap-$name');
       if (scale > 1) return;
       expect(find.text('Souvenirs'), findsOneWidget);
@@ -1132,17 +1136,26 @@ void exerciseFinishedDetails({
       expect(find.byType(JourneyModal), findsOneWidget);
       Navigator.of(tester.element(find.byType(JourneyModal))).pop();
       await tester.pumpAndSettle();
+      Future<void> tapVisible(String label) async {
+        final action = find.text(label);
+        if (action.hitTestable().evaluate().isEmpty) {
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+
       await tester.ensureVisible(find.text('Bilan de la sortie'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Participants avec un trajet'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Budget dépassé de'));
-      await tester.pumpAndSettle();
+      await tapVisible('Bilan du groupe');
+      expect(find.byType(GroupOverview), findsOneWidget);
+      await tapVisible('Participants avec un trajet');
+      await tapVisible('Budget dépassé de');
       await capture(tester, key, 'breakdown-$name');
       expect(find.text('697,7 km'), findsOneWidget);
       expect(find.text(formatEventMoney(-26244)), findsOneWidget);
-      await tester.tap(find.text('8 photos'));
-      await tester.pumpAndSettle();
+      await tapVisible('8 photos');
       expect(find.text('0 photos').hitTestable(), findsOneWidget);
     });
   }
@@ -1231,6 +1244,22 @@ void exerciseGroupTab() {
       );
       expect(api.reads, 1);
       if (mode != ThemeMode.dark) {
+        expect(find.text('Film souvenir'), findsOneWidget);
+        expect(find.text('Bilan du groupe'), findsOneWidget);
+        expect(find.text('Participants avec un trajet'), findsNothing);
+        expect(find.text('Trajet synchronisé'), findsNothing);
+        expect(find.text('Carte de mon trajet'), findsNothing);
+        if (scale == 1) {
+          await tester.tap(find.text('Ajouter des photos'));
+          await tester.pumpAndSettle();
+          final picker = find.byType(EventImagePickerModal);
+          expect(
+            tester.widget<EventImagePickerModal>(picker).isImagesPublic,
+            isFalse,
+          );
+          Navigator.of(tester.element(picker)).pop();
+          await tester.pumpAndSettle();
+        }
         await tester.tap(
           find.descendant(
             of: find.byType(GlassTabBar),
@@ -1246,7 +1275,8 @@ void exerciseGroupTab() {
         greaterThanOrEqualTo(tester.getBottomLeft(find.byType(GlassTabBar)).dy),
       );
       expect(find.text('12 participants'), findsOneWidget);
-      expect(find.text('697,7 km cumulés'), findsOneWidget);
+      expect(find.text('11 sur 12'), findsOneWidget);
+      expect(find.text('Budget dépassé de'), findsOneWidget);
       expect(
         find.text('Film souvenir'),
         joined ? findsOneWidget : findsNothing,

@@ -37,6 +37,7 @@ void main() {
     'Bilan indisponible puis actualisé sans finances pour un membre',
     (tester) async {
       final api = _SummaryApi();
+      var visits = 0;
       final details = EventDetails.empty();
       await tester.pumpWidget(
         RepositoryProvider.value(
@@ -44,6 +45,7 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: EventSummaryCard(
+                onParticipants: () => visits++,
                 details: details.copyWith(
                   event: details.event.copyWith(
                     status: EventStatusState.finished,
@@ -56,11 +58,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('Données indisponibles'), findsOneWidget);
+      await tester.tap(find.text('Bilan du groupe'));
+      expect(visits, 1);
       await tester.tap(find.byTooltip('Actualiser'));
       await tester.pumpAndSettle();
       expect(find.text('Bilan de la sortie'), findsOneWidget);
-      expect(find.text('Participants avec un trajet'), findsOneWidget);
-      expect(find.text('2 sur 3'), findsOneWidget);
+      expect(find.text('Participants avec un trajet'), findsNothing);
+      expect(find.text('2 sur 3'), findsNothing);
+      await tester.tap(find.text('Bilan du groupe'));
+      expect(visits, 2);
       expect(find.text('Enregistrements ouverts'), findsNothing);
       expect(find.textContaining('Dépenses'), findsNothing);
       expect(api.calls, 2);

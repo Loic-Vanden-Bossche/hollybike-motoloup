@@ -50,8 +50,6 @@ class EventSummaryCard extends StatefulWidget {
 
 class _EventSummaryCardState extends State<EventSummaryCard> {
   late Future<EventSummary> summary;
-  bool _groupOpen = false;
-  bool _budgetOpen = false;
 
   void load({bool refresh = false}) {
     summary =
@@ -72,7 +70,6 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.details, oldWidget.details) ||
         widget.request != oldWidget.request) {
-      _groupOpen = _budgetOpen = false;
       load();
     }
   }
@@ -203,9 +200,10 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
                           TextButton.icon(
                             onPressed: widget.onParticipants,
                             icon: const Icon(Icons.people_outline),
-                            label: const Text('Voir les participants'),
+                            label: const Text('Bilan du groupe'),
                           ),
-                        if (widget.onExpenses != null) _expensesButton,
+                        if (!finished && widget.onExpenses != null)
+                          _expensesButton,
                       ] else if (snapshot.data case final data?)
                         ..._content(context, data),
                     ],
@@ -231,15 +229,7 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
   );
 
   List<Widget> _content(BuildContext context, EventSummary data) {
-    final scheme = Theme.of(context).colorScheme;
-    final divider = Divider(
-      height: 1,
-      color: scheme.onPrimary.withValues(alpha: .11),
-    );
-    final balance = data.balance;
-    final hasTotals =
-        data.recordedMeters != null || data.recordedSeconds != null;
-    final overspent = balance != null && balance < 0;
+    final finished = widget.details.event.status == EventStatusState.finished;
     return [
       if (data.plannedDistance != null || data.elevationGainMeters != null)
         Padding(
@@ -254,7 +244,7 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: _Shortcuts(
           avatars:
-              widget.details.event.status == EventStatusState.finished &&
+              finished &&
                   widget.details.previewParticipants.any(
                     (p) => p.user.profilePicture?.isNotEmpty == true,
                   )
@@ -265,98 +255,144 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
                 )
               : null,
           items: [
-            (
-              Icons.people_alt_outlined,
-              data.registrations,
-              widget.onParticipants,
-            ),
-            (Icons.route_outlined, data.route, widget.onSteps),
-            (Icons.photo_library_outlined, data.gallery, widget.onPhotos),
+            if (!finished || widget.onParticipants != null)
+              (
+                Icons.people_alt_outlined,
+                finished ? 'Bilan du groupe' : data.registrations,
+                widget.onParticipants,
+              ),
+            if (!finished || widget.onSteps != null)
+              (Icons.route_outlined, data.route, widget.onSteps),
+            if (!finished ||
+                !widget.details.isParticipating && widget.onPhotos != null)
+              (Icons.photo_library_outlined, data.gallery, widget.onPhotos),
           ],
         ),
       ),
-      divider,
-      if (data.openRecordings > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: _StatRow(
-            Icons.sensors_rounded,
-            'Enregistrements ouverts',
-            '${data.openRecordings}',
-            badge: HollyTheme.scheduled(scheme.brightness),
-          ),
+      if (!finished) ...[
+        const Divider(height: 1),
+        GroupStatistics(
+          key: ObjectKey(data),
+          data: data,
+          expensesButton: widget.onExpenses == null ? null : _expensesButton,
         ),
-      _Disclosure(
-        expanded: _groupOpen,
-        onToggle: hasTotals
-            ? () => setState(() => _groupOpen = !_groupOpen)
-            : null,
-        title: _StatRow(
-          Icons.flag_outlined,
-          'Participants avec un trajet',
-          data.participants == 0
-              ? '0'
-              : '${data.completedRiders} sur ${data.participants}',
-          badge: scheme.secondary,
-        ),
-        children: [
-          Text(
-            'Total du groupe',
-            style: TextStyle(
-              color: scheme.secondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+      ],
+    ];
+  }
+}
+
+/// During a ride the overview shows live progress. After the ride these
+/// totals belong to the group tab, separate from the member's own distance.
+class GroupStatistics extends StatefulWidget {
+  final EventSummary data;
+  final Widget? expensesButton;
+  const GroupStatistics({super.key, required this.data, this.expensesButton});
+
+  @override
+  State<GroupStatistics> createState() => _GroupStatisticsState();
+}
+
+class _GroupStatisticsState extends State<GroupStatistics> {
+  bool _groupOpen = false;
+  bool _budgetOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final scheme = Theme.of(context).colorScheme;
+    final divider = Divider(
+      height: 1,
+      color: scheme.onPrimary.withValues(alpha: .11),
+    );
+    final balance = data.balance;
+    final hasTotals =
+        data.recordedMeters != null || data.recordedSeconds != null;
+    final overspent = balance != null && balance < 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (data.openRecordings > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _StatRow(
+              Icons.sensors_rounded,
+              'Enregistrements ouverts',
+              '${data.openRecordings}',
+              badge: HollyTheme.scheduled(scheme.brightness),
             ),
           ),
-          if (data.recordedDistance case final distance?)
-            _StatRow(Icons.speed_rounded, 'Distance cumulée', distance),
-          if (data.recordedDuration case final duration?)
-            _StatRow(Icons.timer_outlined, 'Durée cumulée', duration),
-        ],
-      ),
-      if (data.spent case final spent?) ...[
-        divider,
         _Disclosure(
-          expanded: _budgetOpen,
-          onToggle: balance == null && widget.onExpenses == null
-              ? null
-              : () => setState(() => _budgetOpen = !_budgetOpen),
+          expanded: _groupOpen,
+          onToggle: hasTotals
+              ? () => setState(() => _groupOpen = !_groupOpen)
+              : null,
           title: _StatRow(
-            Icons.account_balance_wallet_outlined,
-            balance == null
-                ? 'Dépenses'
-                : overspent
-                ? 'Budget dépassé de'
-                : 'Budget restant',
-            formatEventMoney(balance?.abs() ?? spent),
-            valueColor: overspent ? scheme.error : scheme.onPrimary,
+            Icons.flag_outlined,
+            'Participants avec un trajet',
+            data.participants == 0
+                ? '0'
+                : '${data.completedRiders} sur ${data.participants}',
+            badge: scheme.secondary,
           ),
           children: [
-            if (data.budget case final budget?)
-              _StatRow(
-                Icons.savings_outlined,
-                'Budget',
-                formatEventMoney(budget),
+            Text(
+              'Total du groupe',
+              style: TextStyle(
+                color: scheme.secondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
               ),
-            if (balance != null)
-              _StatRow(
-                Icons.receipt_long_outlined,
-                'Dépenses',
-                formatEventMoney(spent),
-              ),
-            if (balance != null)
-              _StatRow(
-                Icons.balance_outlined,
-                'Solde',
-                formatEventMoney(balance),
-                valueColor: overspent ? scheme.error : scheme.secondary,
-              ),
-            if (widget.onExpenses != null) _expensesButton,
+            ),
+            if (data.recordedDistance case final distance?)
+              _StatRow(Icons.speed_rounded, 'Distance cumulée', distance),
+            if (data.recordedDuration case final duration?)
+              _StatRow(Icons.timer_outlined, 'Durée cumulée', duration),
           ],
         ),
-      ] else if (widget.onExpenses != null)
-        _expensesButton,
-    ];
+        if (data.spent case final spent?) ...[
+          divider,
+          _Disclosure(
+            expanded: _budgetOpen,
+            onToggle: balance == null && widget.expensesButton == null
+                ? null
+                : () => setState(() => _budgetOpen = !_budgetOpen),
+            title: _StatRow(
+              Icons.account_balance_wallet_outlined,
+              balance == null
+                  ? 'Dépenses'
+                  : overspent
+                  ? 'Budget dépassé de'
+                  : 'Budget restant',
+              formatEventMoney(balance?.abs() ?? spent),
+              valueColor: overspent ? scheme.error : scheme.onPrimary,
+            ),
+            children: [
+              if (data.budget case final budget?)
+                _StatRow(
+                  Icons.savings_outlined,
+                  'Budget',
+                  formatEventMoney(budget),
+                ),
+              if (balance != null)
+                _StatRow(
+                  Icons.receipt_long_outlined,
+                  'Dépenses',
+                  formatEventMoney(spent),
+                ),
+              if (balance != null)
+                _StatRow(
+                  Icons.balance_outlined,
+                  'Solde',
+                  formatEventMoney(balance),
+                  valueColor: overspent ? scheme.error : scheme.secondary,
+                ),
+              ?widget.expensesButton,
+            ],
+          ),
+        ] else if (widget.expensesButton != null)
+          widget.expensesButton!,
+      ],
+    );
   }
 }
 
