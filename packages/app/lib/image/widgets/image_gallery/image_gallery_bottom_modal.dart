@@ -113,12 +113,16 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
       closeLabel: 'Fermer les détails',
       showHandle: !side,
       onClose: () => Navigator.of(context).maybePop(),
-      action: details?.isOwner != false
+      action: details == null || details.isOwner
           ? null
           : IconButton(
               tooltip: ReportAction.photo.label,
-              onPressed: () =>
-                  ReportAction.photo.show(context, widget.image.id),
+              onPressed: () => ReportAction.photo.show(
+                context,
+                widget.image.id,
+                targetLabel: 'Photo n° ${widget.image.id} de '
+                    '${details.owner.username} · ${details.event.name}',
+              ),
               icon: const Icon(Icons.flag_outlined, size: 21),
               color: colors.onPrimaryContainer,
             ),

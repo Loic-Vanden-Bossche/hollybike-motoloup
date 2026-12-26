@@ -14,6 +14,7 @@ import 'package:hollybike/image/widgets/image_gallery/image_gallery_bottom_modal
 import 'package:hollybike/profile/widgets/profile_banner/profile_banner.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,7 +61,11 @@ void main() {
         InterceptorsWrapper(
           onRequest: (request, handler) {
             reports.add(request);
-            handler.resolve(Response(requestOptions: request, statusCode: 204));
+            if (request.data['kind'] == 'event' && reports.length == 1) {
+              handler.reject(DioException(requestOptions: request));
+              return;
+            }
+            handler.resolve(Response(requestOptions: request, statusCode: 202));
           },
         ),
       );
@@ -102,19 +107,59 @@ void main() {
         );
         await tester.tap(find.text(title));
         await tester.pumpAndSettle();
-        expect(find.byType(SimpleDialog), findsOneWidget);
+        expect(find.byType(RideSheetHeader), findsOneWidget);
         expect(find.text(title), findsOneWidget);
       }
 
-      Future<void> send(String kind, int target) async {
-        final reason = find.text('Spam ou fraude');
+      Future<void> select(String label) async {
+        final reason = find.text(label);
         await tester.ensureVisible(reason);
         await tester.pumpAndSettle();
         await tester.tap(reason);
         await tester.pumpAndSettle();
-        expect(reports.single.path, '/reports');
-        expect(reports.single.method, 'POST');
-        expect(reports.single.data, {
+        expect(reports, isEmpty);
+      }
+
+      Future<void> send(String kind, int target, String label) async {
+        final submit = find.widgetWithText(
+          FilledButton,
+          'Envoyer le signalement',
+        );
+        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(RideSheetHeader),
+            matching: find.text(label),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('administrateurs de votre association'),
+          findsOneWidget,
+        );
+        await select('Autre abus');
+        await select('Spam ou fraude');
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        if (kind == 'event') {
+          expect(reports, hasLength(1));
+          expect(find.textContaining('Échec de l’envoi'), findsOneWidget);
+          final selected = find.widgetWithText(
+            RideSheetOption,
+            'Spam ou fraude',
+          );
+          expect(tester.widget<RideSheetOption>(selected).selected, isTrue);
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(reports, hasLength(2));
+          expect(reports.first.data, reports.last.data);
+        } else {
+          expect(reports, hasLength(1));
+        }
+        expect(submit, findsNothing);
+        expect(reports.last.path, '/reports');
+        expect(reports.last.method, 'POST');
+        expect(reports.last.data, {
           'kind': kind,
           'target': target,
           'reason': 'spam',
@@ -129,6 +174,7 @@ void main() {
         alignment: Alignment.topRight,
         child: EventDetailsActionsMenu(
           eventId: 18,
+          eventName: 'Les cols',
           status: EventStatusState.scheduled,
           isOwner: organizer,
           isJoined: joined,
@@ -139,6 +185,7 @@ void main() {
       );
       await render(event());
       await choose('Actions de la sortie', 'Signaler cette sortie');
+      await select('Atteinte à la vie privée');
       await tester.ensureVisible(find.text('Annuler'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Annuler'));
@@ -146,7 +193,7 @@ void main() {
       expect(reports, isEmpty);
       await render(event(joined: true));
       await choose('Actions de la sortie', 'Signaler cette sortie');
-      await send('event', 18);
+      await send('event', 18, 'Les cols');
       await render(event(joined: true, organizer: true));
       await tester.tap(find.byTooltip('Organiser'));
       await tester.pumpAndSettle();
@@ -167,7 +214,7 @@ void main() {
       await tester.pumpAndSettle();
       await capture(tester, key, 'profil-${width.toInt()}');
       await choose('Actions du profil', 'Signaler ce profil');
-      await send('user', 42);
+      await send('user', 42, 'Camille');
       await render(
         ProfileBanner(profile: member, canEdit: true, onSettings: () {}),
       );
@@ -211,7 +258,7 @@ void main() {
       await tester.tap(flag);
       await tester.pumpAndSettle();
       expect(find.text('Signaler cette photo'), findsOneWidget);
-      await send('photo', 2);
+      await send('photo', 2, 'Photo n° 2 de Camille · Tour du lac');
       await photo(3);
       expect(flag, findsNothing);
       repository.respond(3, own: true);

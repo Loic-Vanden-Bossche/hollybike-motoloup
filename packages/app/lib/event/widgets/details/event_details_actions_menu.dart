@@ -28,6 +28,7 @@ enum EventDetailsAction {
 
 class EventDetailsActionsMenu extends StatelessWidget {
   final int eventId;
+  final String eventName;
   final EventStatusState status;
   final bool isOwner;
   final bool isJoined;
@@ -38,6 +39,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
   const EventDetailsActionsMenu({
     super.key,
     required this.eventId,
+    required this.eventName,
     required this.status,
     required this.isOwner,
     required this.isJoined,
@@ -156,7 +158,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
       case EventDetailsAction.uploadImage:
         _onUploadImage(context);
       case EventDetailsAction.report:
-        ReportAction.event.show(context, eventId);
+        ReportAction.event.show(context, eventId, targetLabel: eventName);
     }
   }
 

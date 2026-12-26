@@ -169,8 +169,11 @@ class ProfileBanner extends StatelessWidget {
                               ReportAction.profile,
                             ),
                           ],
-                          onSelected: (action) =>
-                              action.show(context, profile.id),
+                          onSelected: (action) => action.show(
+                            context,
+                            profile.id,
+                            targetLabel: profile.username,
+                          ),
                         ),
                     ],
                   ),

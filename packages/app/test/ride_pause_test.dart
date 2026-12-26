@@ -136,6 +136,7 @@ void main() {
                 body: Center(
                   child: EventDetailsActionsMenu(
                     eventId: 42,
+                    eventName: 'Le tour du lac',
                     status: EventStatusState.now,
                     isOwner: false,
                     isJoined: true,
