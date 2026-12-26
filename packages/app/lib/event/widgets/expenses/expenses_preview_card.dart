@@ -4,6 +4,7 @@
 */
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_expenses_bloc/event_expenses_bloc.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
@@ -12,6 +13,7 @@ import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/widgets/expenses/empty_preview_expenses_card.dart';
 import 'package:hollybike/event/widgets/expenses/expenses_preview_card_content.dart';
 
+import 'expense_scope.dart';
 import 'expenses_modal.dart';
 
 class ExpensesPreviewCard extends StatelessWidget {
@@ -63,6 +65,9 @@ class ExpensesPreviewCard extends StatelessWidget {
   }
 
   static void open(BuildContext context, int eventId) {
+    final session = context.read<AuthBloc?>()?.state.authSession?.key;
+    if (session == null) return;
+    final event = context.read<EventDetailsBloc>();
     showModalBottomSheet(
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -70,9 +75,7 @@ class ExpensesPreviewCard extends StatelessWidget {
       builder: (_) {
         return MultiBlocProvider(
           providers: [
-            BlocProvider.value(
-              value: BlocProvider.of<EventDetailsBloc>(context),
-            ),
+            BlocProvider.value(value: event),
             BlocProvider(
               create: (context) => EventExpensesBloc(
                 eventId: eventId,
@@ -82,7 +85,10 @@ class ExpensesPreviewCard extends StatelessWidget {
               ),
             ),
           ],
-          child: const ExpensesModal(),
+          child: ExpenseScope(
+            session: session,
+            child: ExpensesModal(session: session),
+          ),
         );
       },
     );

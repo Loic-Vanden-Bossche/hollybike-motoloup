@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/profile/rider/rider_screen.dart';
 
 import '../../types/event_details.dart';
+import '../expenses/personal_balance.dart';
 
 class PersonalJourney extends StatelessWidget {
   final EventDetails details;
@@ -37,6 +38,7 @@ class PersonalJourney extends StatelessWidget {
     final caller = details.callerParticipation;
     final journeys = _journeys(details);
     if (caller == null || journeys.isEmpty) return;
+    final balance = PersonalBalance.forEvent(context, details);
     final ride = journeys.length == 1
         ? journeys.single
         : await showRideSheet<UserJourney>(
@@ -71,6 +73,9 @@ class PersonalJourney extends StatelessWidget {
         .firstOrNull;
     await UserJourneyModal(
       journey: ride,
+      personalBalance: balance == null
+          ? null
+          : RideActions(children: [balance]),
       isCurrentEvent: true,
       stepId: step?.stepId ?? ride.stepId,
     ).show(context);
@@ -78,7 +83,9 @@ class PersonalJourney extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final caller = details.callerParticipation!;
+    final caller = details.callerParticipation;
+    if (caller == null) return const SizedBox.shrink();
+    final balance = PersonalBalance.forEvent(context, details);
     final journeys = _journeys(details);
     final meters = journeys.fold(0, (a, b) => a + (b.totalDistance ?? 0));
     return Padding(
@@ -89,29 +96,32 @@ class PersonalJourney extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (journeys.isNotEmpty) ...[
+          if (journeys.isNotEmpty || balance != null) ...[
             RideActions(
               children: [
-                RideAction(
-                  icon: Icons.two_wheeler_rounded,
-                  label: meters > 0
-                      ? 'Mon bilan moto · ${rideDistance(meters)}'
-                      : 'Mon bilan moto',
-                  detail: const Text(
-                    'Statistiques et comparaison avec le groupe',
+                if (journeys.isNotEmpty) ...[
+                  RideAction(
+                    icon: Icons.two_wheeler_rounded,
+                    label: meters > 0
+                        ? 'Mon bilan moto · ${rideDistance(meters)}'
+                        : 'Mon bilan moto',
+                    detail: const Text(
+                      'Statistiques et comparaison avec le groupe',
+                    ),
+                    onTap: () => open(context, details),
                   ),
-                  onTap: () => open(context, details),
-                ),
-                RideAction(
-                  icon: Icons.auto_stories_outlined,
-                  label: 'Mon carnet',
-                  detail: const Text('Revoir le tracé et associer une moto'),
-                  onTap: () => RiderEntry.open(
-                    context,
-                    owner: caller.userId,
-                    fromEvent: details.event.id,
+                  RideAction(
+                    icon: Icons.auto_stories_outlined,
+                    label: 'Mon carnet',
+                    detail: const Text('Revoir le tracé et associer une moto'),
+                    onTap: () => RiderEntry.open(
+                      context,
+                      owner: caller.userId,
+                      fromEvent: details.event.id,
+                    ),
                   ),
-                ),
+                ],
+                ?balance,
               ],
             ),
             const SizedBox(height: RideSpacing.gap),

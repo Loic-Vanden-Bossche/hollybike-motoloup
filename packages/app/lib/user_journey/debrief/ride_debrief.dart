@@ -11,6 +11,7 @@ import 'turn_profile.dart';
 class RideDebrief extends StatefulWidget {
   final UserJourney journey;
   final String? rider;
+  final Widget? personalBalance;
   final Future<List<RideSummary>> Function(int) load;
 
   const RideDebrief({
@@ -18,6 +19,7 @@ class RideDebrief extends StatefulWidget {
     required this.journey,
     required this.load,
     this.rider,
+    this.personalBalance,
   });
 
   @override
@@ -92,6 +94,9 @@ class _RideDebriefState extends State<RideDebrief> {
                   child: TabBarView(
                     children: [
                       _Report(
+                        personalBalance: subject.mine
+                            ? widget.personalBalance
+                            : null,
                         journey: widget.journey,
                         ride: subject,
                         loading: loading,
@@ -156,7 +161,9 @@ class _Report extends StatelessWidget {
   final RideSummary ride;
   final UserJourney journey;
   final bool loading;
+  final Widget? personalBalance;
   const _Report({
+    required this.personalBalance,
     required this.ride,
     required this.journey,
     required this.loading,
@@ -252,6 +259,10 @@ class _Report extends StatelessWidget {
           _heading(context, Icons.landscape_outlined, 'Relief'),
           for (final (label, value) in elevations)
             _value(context, label, value),
+        ],
+        if (personalBalance != null) ...[
+          const SizedBox(height: 16),
+          personalBalance!,
         ],
         if (sensors.isNotEmpty && ride.mine)
           ExpansionTile(

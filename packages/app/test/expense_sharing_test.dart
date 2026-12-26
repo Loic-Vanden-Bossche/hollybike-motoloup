@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
@@ -14,6 +16,7 @@ import 'package:hollybike/event/widgets/expenses/expense_balance.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'event/expense_account.dart';
 import 'event/visual_helpers.dart';
 
 ExpenseStatement sample({bool manager = true}) => ExpenseStatement.fromJson({
@@ -39,14 +42,19 @@ class _Participants extends Fake implements EventParticipationRepository {}
 
 class _Api extends Fake implements EventApi {
   ExpenseDraft? submitted;
+  EventExpense? expense;
   int statements = 0;
   @override
-  Future<EventDetails> getEventDetails(int id) async =>
-      EventDetails.empty().copyWith(expenses: [], totalExpense: 0);
+  Future<EventDetails> getEventDetails(int id) async => EventDetails.empty()
+      .copyWith(expenses: [?expense], totalExpense: expense?.amount ?? 0);
 
   @override
-  Future<ExpenseStatement> expenseStatement(int eventId) async {
+  Future<ExpenseStatement> expenseStatement(
+    int eventId, {
+    required SessionKey session,
+  }) async {
     statements++;
+    if (statements == 2) throw StateError('offline');
     final saved = submitted != null;
     return ExpenseStatement.fromJson({
       'me': 1,
@@ -76,7 +84,7 @@ class _Api extends Fake implements EventApi {
     int? id,
   }) async {
     submitted = draft;
-    return EventExpense(
+    return expense = EventExpense(
       id: id ?? 4,
       name: draft.name,
       amount: draft.amount,
@@ -107,6 +115,8 @@ void main() {
       tester.view.physicalSize = const Size(340, 750);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      final account = ExpenseAccount();
+      addTearDown(account.changes.close);
       final api = _Api();
       final repository = EventRepository(eventApi: api);
       final details = EventDetailsBloc(
@@ -120,8 +130,11 @@ void main() {
       await tester.pumpWidget(
         RepositoryProvider.value(
           value: repository,
-          child: BlocProvider<EventDetailsBloc>(
-            create: (_) => details,
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<AuthBloc>.value(value: account),
+              BlocProvider<EventDetailsBloc>(create: (_) => details),
+            ],
             child: RepaintBoundary(
               key: key,
               child: MaterialApp(
@@ -162,9 +175,22 @@ void main() {
       expect(api.submitted!.split.shares, {1: 334, 2: 334, 3: 333});
       expect(api.statements, 2);
       expect(details.state.eventDetails?.totalExpense, 1001);
-      expect(find.text('Café'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Bilan indisponible · Réessayer'));
+      await tester.pumpAndSettle();
+      expect(api.statements, 3);
       expect(find.textContaining('6,67'), findsOneWidget);
       await capture(tester, key, 'expense-sheet');
+      await tester.scrollUntilVisible(
+        find.text('Café'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Café'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
       expect(find.text('Ajouter'), findsNothing);

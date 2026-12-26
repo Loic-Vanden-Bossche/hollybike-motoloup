@@ -61,6 +61,15 @@ class ExpenseStatement {
   final List<Repayment> transfers;
   final List<PersonalExpense> entries;
 
+  int get net => paid - share;
+  String get balanceLabel => switch (net) {
+    < 0 => 'À rembourser',
+    > 0 => 'À recevoir',
+    _ => 'Équilibré',
+  };
+  Iterable<Repayment> get myTransfers =>
+      transfers.where((t) => t.from == me || t.to == me);
+
   String name(int id) => members[id] ?? 'Ancien participant #$id';
 
   ExpenseStatement.fromJson(JsonMap data)

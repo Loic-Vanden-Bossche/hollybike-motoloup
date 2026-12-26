@@ -5,11 +5,13 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/image/services/photo_upload_options.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
+import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/http/downloader.dart';
 import 'package:hollybike/shared/types/paginated_list.dart';
@@ -230,8 +232,18 @@ class EventApi {
     await client.dio.delete('/expenses/$expenseId');
   }
 
-  Future<ExpenseStatement> expenseStatement(int eventId) async {
-    final response = await client.dio.get('/events/$eventId/expenses/balance');
+  Future<ExpenseStatement> expenseStatement(
+    int eventId, {
+    required SessionKey session,
+  }) async {
+    final response = await client.dio.get(
+      '/events/$eventId/expenses/balance',
+      options: Options(
+        extra: {AuthInterceptor.sessionKey: session},
+        connectTimeout: const Duration(seconds: 6),
+        receiveTimeout: const Duration(seconds: 15),
+      ),
+    );
     return ExpenseStatement.fromJson(response.data);
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart';
@@ -14,10 +15,12 @@ import 'add_expense_modal.dart';
 import 'budget_progress.dart';
 import 'expense_balance.dart';
 import 'expense_card.dart';
+import 'expense_scope.dart';
 import 'expenses_modal_header.dart';
 
 class ExpensesModal extends StatefulWidget {
-  const ExpensesModal({super.key});
+  final SessionKey session;
+  const ExpensesModal({super.key, required this.session});
 
   @override
   State<ExpensesModal> createState() => _ExpensesModalState();
@@ -25,10 +28,13 @@ class ExpensesModal extends StatefulWidget {
 
 class _ExpensesModalState extends State<ExpensesModal> {
   late final bloc = context.read<EventExpensesBloc>();
-  late Future<ExpenseStatement> _statement = _load();
+  late Future<ExpenseStatement?> _statement = _load();
 
-  Future<ExpenseStatement> _load() =>
-      bloc.eventRepository.expenseStatement(bloc.eventId);
+  Future<ExpenseStatement?> _load() => ExpenseBalance.load(
+    bloc.eventRepository,
+    bloc.eventId,
+    session: widget.session,
+  );
 
   void _reloadStatement() {
     final updated = _load();
@@ -40,27 +46,27 @@ class _ExpensesModalState extends State<ExpensesModal> {
   Future<void> _refresh() async {
     context.read<EventDetailsBloc>().add(LoadEventDetails());
     _reloadStatement();
-    try {
-      await _statement;
-    } catch (_) {
-      // The inline retry handles failed loads.
-    }
+    await _statement;
   }
 
   Future<void> _edit(
     ExpenseStatement statement, [
     EventExpense? expense,
   ]) async {
+    final session = widget.session;
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
-        builder: (_) => AddExpenseModal(
-          statement: statement,
-          expense: expense,
-          save: (draft) => bloc.eventRepository.saveExpense(
-            bloc.eventId,
-            draft,
-            id: expense?.id,
+        builder: (_) => ExpenseScope(
+          session: session,
+          child: AddExpenseModal(
+            statement: statement,
+            expense: expense,
+            save: (draft) => bloc.eventRepository.saveExpense(
+              bloc.eventId,
+              draft,
+              id: expense?.id,
+            ),
           ),
         ),
       ),
@@ -101,12 +107,17 @@ class _ExpensesModalState extends State<ExpensesModal> {
                 builder: (context, state) {
                   final details = state.eventDetails;
                   final expenses = details?.expenses;
-                  return FutureBuilder<ExpenseStatement>(
+                  return FutureBuilder<ExpenseStatement?>(
                     future: _statement,
                     builder: (context, snapshot) {
                       final loading =
                           snapshot.connectionState != ConnectionState.done;
-                      final statement = loading ? null : snapshot.data;
+                      final caller = details?.callerParticipation?.userId;
+                      final statement =
+                          loading ||
+                              (caller != null && snapshot.data?.me != caller)
+                          ? null
+                          : snapshot.data;
                       final canEdit = statement != null && statement.manager;
                       return Column(
                         children: [

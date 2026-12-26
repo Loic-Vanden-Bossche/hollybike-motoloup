@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/types/event_journey_steps_state.dart';
@@ -999,8 +1000,10 @@ class EventRepository {
     );
   }
 
-  Future<ExpenseStatement> expenseStatement(int eventId) =>
-      eventApi.expenseStatement(eventId);
+  Future<ExpenseStatement> expenseStatement(
+    int eventId, {
+    required SessionKey session,
+  }) => eventApi.expenseStatement(eventId, session: session);
 
   Future<void> saveExpense(int eventId, ExpenseDraft draft, {int? id}) async {
     final expense = await eventApi.saveExpense(eventId, draft, id: id);

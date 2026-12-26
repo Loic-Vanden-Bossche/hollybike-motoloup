@@ -160,7 +160,8 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                     ? null
                     : _showItinerary,
                 onPhotos: widget.onPhotos,
-                onExpenses: hasExpenses || eventDetails.isParticipating
+                onExpenses:
+                    hasExpenses || (!finished && eventDetails.isParticipating)
                     ? () => ExpensesPreviewCard.open(context, event.id)
                     : null,
               ),

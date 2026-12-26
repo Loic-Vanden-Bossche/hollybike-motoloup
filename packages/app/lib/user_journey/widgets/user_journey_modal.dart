@@ -38,6 +38,7 @@ enum JourneyModalAction {
 class UserJourneyModal extends StatefulWidget {
   final UserJourney journey;
   final bool isCurrentEvent;
+  final Widget? personalBalance;
   final int? stepId;
   final MinimalUser? user;
   final void Function()? onDeleted;
@@ -46,6 +47,7 @@ class UserJourneyModal extends StatefulWidget {
     super.key,
     required this.journey,
     required this.isCurrentEvent,
+    this.personalBalance,
     this.stepId,
     this.user,
     this.onDeleted,
@@ -159,6 +161,9 @@ class _UserJourneyModalState extends State<UserJourneyModal> {
                   child: RideDebrief(
                     journey: widget.journey,
                     rider: isCurrentUser ? null : widget.user?.username,
+                    personalBalance: isCurrentUser && widget.isCurrentEvent
+                        ? widget.personalBalance
+                        : null,
                     load: context.read<UserJourneyRepository>().debrief,
                   ),
                 ),
