@@ -12,7 +12,8 @@ function atlas(reduced = false) {
     getCenter() { return {lng:6,lat:45.5}; }
   }
   class MapView {
-    constructor({style}) {
+    constructor({style}) { this.setStyle(style); }
+    setStyle(style) {
       Object.assign(sources, style.sources);
       for (const layer of style.layers) layers[layer.id] = layer;
     }
@@ -92,10 +93,12 @@ test('The native page stays visible until a frame includes the full paper atlas'
 });
 
 test('Only stops cluster at overview zoom, leaving routes and pass selection intact', () => {
-  const {ctx,sources} = atlas();
+  const {ctx,sources,layers} = atlas();
   assert.equal(sources.stops.cluster,true);
   assert.equal(sources.stops.clusterMaxZoom,8);
-  assert.equal(sources.network.cluster,undefined);
+  assert.equal(sources.network,undefined);
+  assert.equal(layers.network.source,'route');
+  assert.equal(layers.network.filter,undefined);
   assert.equal(sources.route.cluster,undefined);
   assert.equal(sources.visited.cluster,undefined);
   ctx.showRide(0);
@@ -107,19 +110,29 @@ test('Only stops cluster at overview zoom, leaving routes and pass selection int
 });
 
 test('Focus preserves separate GPS segments, filters passes, and restores the network', () => {
-  const {ctx,sources,moves} = atlas();
+  const {ctx,sources,moves,layers} = atlas();
+  const data = sources.route.data;
   assert.equal(sources.visited.data.features.length,2);
   assert.equal(sources.visited.data.features[0].properties.anchor,'left');
   assert.equal(sources.visited.data.features[1].properties.anchor,'right');
   assert.equal(sources.stops.data.features.length,4);
   ctx.showRide(0);
   assert.equal(sources.route.data.features[0].geometry.coordinates.length,2);
-  assert.equal(sources.network.data.features.length,2);
+  assert.equal(sources.route.data,data);
+  assert.equal(data.features.length,2);
+  for (const id of ['route-clearance','routeShade','outline','path','stitches']) {
+    assert.equal(layers[id].source,'route');
+    assert.deepEqual(JSON.parse(JSON.stringify(layers[id].filter)),['==',['get','index'],0]);
+  }
+  assert.equal(layers.network.filter,undefined);
   assert.equal(sources.stops.data.features.length,2);
   assert.equal(sources.visited.data.features.length,1);
   ctx.showRide(1);
   ctx.showRide(-1);
+  assert.equal(layers.path.filter[2],1);
   ctx.showRide(null);
+  assert.equal(layers.path.filter,null);
+  assert.equal(sources.route.data,data);
   assert.equal(sources.route.data.features.length,2);
   assert.deepEqual(moves,[[6,0],[4,550],[2,550],[6,550]]);
 });
@@ -144,4 +157,18 @@ test('The loaded atlas preserves the viewport already zoomed and panned in Flutt
   const {ctx,moves} = atlas();
   ctx.showRide(null,[2,-30,-40]);
   assert.deepEqual(moves,[[6,0],[6,0],[[95,135],8]]);
+});
+
+test('Recoloring keeps the selected route, camera and hit targets', () => {
+  const {ctx,moves,layers,messages,sources} = atlas();
+  ctx.showRide(1);
+  const colors = {tints:['#f00','#f11'],visited:['#fee','#fff'],trail:'#012345'};
+  ctx.recolorRides(true, colors);
+  assert.deepEqual(messages,[]);
+  assert.deepEqual(moves,[[6,0],[2,550]]);
+  assert.equal(layers.path.paint['line-color'],colors.trail);
+  assert.equal(layers.path.filter[2],1);
+  assert.equal(layers.network.filter,undefined);
+  assert.equal(sources.route.data.features.length,2);
+  assert.equal(sources.stops.data.features.length,2);
 });

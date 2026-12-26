@@ -8,7 +8,7 @@ import 'atlas_paper.dart';
 import 'rider_atlas.dart';
 
 /// Native overview shared with the downloaded ride and the WebGL fallback.
-class AtlasSketch extends StatelessWidget {
+class AtlasSketch extends StatefulWidget {
   final RiderAtlas atlas;
   final int? recording;
   final bool preview;
@@ -24,28 +24,50 @@ class AtlasSketch extends StatelessWidget {
   });
 
   @override
+  State<AtlasSketch> createState() => _AtlasSketchState();
+}
+
+class _AtlasSketchState extends State<AtlasSketch> {
+  (RiderAtlas, int?, Size, bool)? _camera;
+  late _Projection _view;
+
+  @override
   Widget build(BuildContext context) {
     final day = Theme.of(context).brightness == Brightness.light;
-    if (preview && paintSheet && onSelect == null) {
-      return _AtlasCover(atlas: atlas, recording: recording, day: day);
+    if (widget.preview && widget.paintSheet && widget.onSelect == null) {
+      return _AtlasCover(
+        atlas: widget.atlas,
+        recording: widget.recording,
+        day: day,
+      );
     }
     return RepaintBoundary(
       child: LayoutBuilder(
         builder: (_, box) {
-          final view = _Projection(atlas, recording, box.biggest, preview);
+          final camera = (
+            widget.atlas,
+            widget.recording,
+            box.biggest,
+            widget.preview,
+          );
+          if (camera != _camera) {
+            _camera = camera;
+            _view = _Projection(camera.$1, camera.$2, camera.$3, camera.$4);
+          }
+          final view = _view;
           return GestureDetector(
-            onTapUp: onSelect == null
+            onTapUp: widget.onSelect == null
                 ? null
                 : (details) {
                     final id = view.nearest(details.localPosition);
-                    if (id != null) onSelect!(id);
+                    if (id != null) widget.onSelect?.call(id);
                   },
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CustomPaint(painter: _Land(view, day)),
+                CustomPaint(isComplex: true, painter: _Land(view, day)),
                 CustomPaint(painter: _Ink(view, day)),
-                if (paintSheet) CustomPaint(painter: AtlasSheet(day)),
+                if (widget.paintSheet) CustomPaint(painter: AtlasSheet(day)),
               ],
             ),
           );
@@ -201,15 +223,7 @@ class _Projection {
     }
     // Match MapLibre's Web Mercator camera so the ink stays put when
     // detailed street tiles arrive, including on tall north-south trips.
-    double north(double lat) =>
-        math.log(
-          math.tan(
-            math.pi / 4 + lat.clamp(-85.051129, 85.051129) * math.pi / 360,
-          ),
-        ) *
-        180 /
-        math.pi;
-    final high = north(top), low = north(bottom);
+    final high = mercatorNorth(top), low = mercatorNorth(bottom);
     const maxScale = 512 * (1 << 15) / 360;
     final scale = math.min(
       maxScale,
@@ -226,7 +240,8 @@ class _Projection {
         : 3 + (zoom - 6).clamp(0, 4) * .5;
     Offset project(RoadPoint p) => Offset(
       size.width / 2 + (p.$1 - (right + left) / 2) * scale,
-      (size.height + gutter) / 2 - (north(p.$2) - (low + high) / 2) * scale,
+      (size.height + gutter) / 2 -
+          (mercatorNorth(p.$2) - (low + high) / 2) * scale,
     );
     final visible = Offset.zero & size;
     // Keep all GPS samples for hit testing, thinning only the cached cover.
@@ -243,6 +258,9 @@ class _Projection {
       return points;
     }
 
+    final centerX = size.width / 2 - (right + left) * scale / 2;
+    final centerY = (size.height + gutter) / 2 + (low + high) * scale / 2;
+    final useOverview = scale <= 90;
     for (final region in atlas.regions.entries) {
       // Selecting one local ride can leave a national atlas behind it.
       final box = atlas.regionBounds[region.key];
@@ -256,9 +274,25 @@ class _Projection {
         continue;
       }
       final path = Path()..fillType = PathFillType.evenOdd;
-      for (final ring in region.value) {
-        final points = projectLine(ring, 1.15);
-        if (points.length >= 3) path.addPolygon(points, true);
+      final rings = useOverview ? atlas.overview[region.key] : null;
+      if (rings != null) {
+        for (final ring in rings) {
+          final points = <Offset>[];
+          final minimum = (preview ? 1.15 : .40) / scale;
+          double x = double.infinity, y = double.infinity;
+          for (final p in ring) {
+            final dx = p.dx - x, dy = p.dy - y;
+            if (dx * dx + dy * dy < minimum * minimum) continue;
+            x = p.dx;
+            y = p.dy;
+            points.add(Offset(centerX + x * scale, centerY - y * scale));
+          }
+          if (points.length >= 3) path.addPolygon(points, true);
+        }
+      } else {
+        for (final ring in region.value) {
+          path.addPolygon(projectLine(ring, 1.15), true);
+        }
       }
       if (visible.overlaps(path.getBounds())) regions[region.key] = path;
     }

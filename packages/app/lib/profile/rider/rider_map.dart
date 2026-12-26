@@ -44,8 +44,10 @@ class _RiderMapState extends State<RiderMap> {
   late final _rides = AtlasRide.from(widget.book, widget.atlas);
   int? _selected;
   Timer? _timer;
+  bool _details = false;
   bool _ready = false;
   bool _offline = !RideMap.supported;
+  bool _interacting = false, _pendingReveal = false;
   int _generation = 0;
   bool? _day;
   InAppWebViewController? _web;
@@ -60,21 +62,57 @@ class _RiderMapState extends State<RiderMap> {
     } else if (index >= 0) {
       _selected = index;
     }
-    if (!_offline) _timer = Timer(const Duration(seconds: 16), _fallback);
+    // The local atlas is a fully interactive map. A national overview needs
+    // neither a platform view nor the online street and terrain tiles.
+    if (_selected != null && !_offline) _requestDetails();
+  }
+
+  void _requestDetails() {
+    if (!RideMap.supported || _details) return;
+    setState(() {
+      _offline = false;
+      _details = true;
+    });
+    _timer = Timer(const Duration(seconds: 16), _fallback);
+  }
+
+  void _reveal() {
+    _timer?.cancel();
+    if (_interacting) {
+      _pendingReveal = true;
+      return;
+    }
+    _pendingReveal = false;
+    setState(() => _ready = true);
+    _focus(restore: true);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final day = Theme.of(context).brightness == Brightness.light;
-    if (_day != null && _day != day && !_offline) {
-      _generation++;
-      _ready = false;
-      _web = null;
-      _timer?.cancel();
-      _timer = Timer(const Duration(seconds: 16), _fallback);
+    if (_day != null && _day != day && _details) {
+      if (_ready) {
+        unawaited(_recolor(day, _generation));
+      } else {
+        _generation++;
+        _pendingReveal = false;
+        _web = null;
+        _timer?.cancel();
+        _timer = Timer(const Duration(seconds: 16), _fallback);
+      }
     }
     _day = day;
+  }
+
+  Future<void> _recolor(bool day, int generation) async {
+    try {
+      await _web?.evaluateJavascript(
+        source: 'recolorRides($day,${jsonEncode(AtlasPaper(day))})',
+      );
+    } catch (_) {
+      if (generation == _generation) _fallback();
+    }
   }
 
   @override
@@ -91,13 +129,10 @@ class _RiderMapState extends State<RiderMap> {
       _generation++;
       _ready = false;
       _offline = true;
+      _details = false;
+      _pendingReveal = false;
       _web = null;
     });
-  }
-
-  void _retry() {
-    setState(() => _offline = false);
-    _timer = Timer(const Duration(seconds: 16), _fallback);
   }
 
   Future<void> _open(
@@ -113,15 +148,24 @@ class _RiderMapState extends State<RiderMap> {
     try {
       // Send coordinates, public atlas data and temporary indices only.
       // Keep GPS breaks separate and never send ride names or server IDs.
-      await web.evaluateJavascript(source: 'resetRides()');
+      // Batch small segments to avoid one platform round trip per GPS break.
+      // A large logbook still yields to the UI after each bounded chunk.
+      final batch = StringBuffer('resetRides();');
       for (final (index, ride) in _rides.indexed) {
         for (final line in widget.atlas.traces[ride.record.id]!) {
           if (stale()) return;
           final json = jsonEncode([
             for (final p in line) [p.$1, p.$2],
           ]);
-          await web.evaluateJavascript(source: 'addRide($index,$json)');
+          batch.write('addRide($index,$json);');
+          if (batch.length >= 64000) {
+            await web.evaluateJavascript(source: batch.toString());
+            batch.clear();
+          }
         }
+      }
+      if (!stale() && batch.isNotEmpty) {
+        await web.evaluateJavascript(source: batch.toString());
       }
       if (!stale()) {
         final passes = [
@@ -177,6 +221,7 @@ class _RiderMapState extends State<RiderMap> {
     if (_ready) _transform.value = Matrix4.identity();
     setState(() => _selected = index);
     _focus();
+    if (index != null && !_offline) _requestDetails();
   }
 
   Future<void> _choose() async {
@@ -195,7 +240,7 @@ class _RiderMapState extends State<RiderMap> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (!_offline)
+        if (_details)
           InAppWebView(
             key: ValueKey(generation),
             initialUrlRequest: URLRequest(url: WebUri(_url)),
@@ -220,9 +265,7 @@ class _RiderMapState extends State<RiderMap> {
               if (!mounted || generation != _generation) return;
               final message = msg.message;
               if (message == 'rider:ready' && !_ready) {
-                _timer?.cancel();
-                setState(() => _ready = true);
-                _focus(restore: true);
+                _reveal();
               } else if (message == 'rider:failed') {
                 _fallback();
               } else if (_ready && message.startsWith('rider:select:')) {
@@ -247,6 +290,7 @@ class _RiderMapState extends State<RiderMap> {
         // Wait for the first complete frame, then gently reveal the streets.
         // The same atlas remains usable if tiles or WebGL are unavailable.
         IgnorePointer(
+          key: const ValueKey('atlas'),
           ignoring: _ready,
           child: AnimatedSwitcher(
             duration: MediaQuery.disableAnimationsOf(context) || _offline
@@ -256,6 +300,16 @@ class _RiderMapState extends State<RiderMap> {
                 ? null
                 : InteractiveViewer(
                     transformationController: _transform,
+                    onInteractionStart: (_) => _interacting = true,
+                    onInteractionEnd: (_) {
+                      _interacting = false;
+                      if (_pendingReveal) {
+                        _reveal();
+                      } else if (!_offline &&
+                          _transform.value.getMaxScaleOnAxis() > 1.2) {
+                        _requestDetails();
+                      }
+                    },
                     maxScale: 24,
                     child: AtlasSketch(
                       atlas: widget.atlas,
@@ -271,6 +325,7 @@ class _RiderMapState extends State<RiderMap> {
         ),
         // The paper stays still over both renderers, including during pinches.
         IgnorePointer(
+          key: const ValueKey('paper'),
           child: RepaintBoundary(
             child: CustomPaint(painter: AtlasSheet(_day!)),
           ),
@@ -289,12 +344,12 @@ class _RiderMapState extends State<RiderMap> {
                     'Recharger le fond de carte',
                     textAlign: TextAlign.center,
                   ),
-                  onPressed: _retry,
+                  onPressed: _requestDetails,
                 ),
               ),
             ),
           ),
-        if (!_offline && !_ready)
+        if (_details && !_ready)
           const Align(
             alignment: Alignment.topCenter,
             child: LinearProgressIndicator(
@@ -446,6 +501,12 @@ class _RiderMapState extends State<RiderMap> {
       appBar: AppBar(
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (!_details && !_offline)
+            IconButton(
+              tooltip: 'Détails des routes',
+              icon: const Icon(Icons.layers_outlined),
+              onPressed: _requestDetails,
+            ),
           if (_rides.length > 1)
             IconButton(
               tooltip: 'Rechercher un trajet',

@@ -73,4 +73,39 @@ void main() {
       expect(tones[a], isNot(tones[b]), reason: '$a / $b');
     }
   });
+
+  test('National geometry is shared across filters and keeps the full route and detail rings', () async {
+    final atlas = await RiderAtlas.build([
+      {
+        'id': 42,
+        'lines': [
+          [
+            [2.3, 48.8],
+            [2.31, 48.81],
+          ],
+          [
+            [6.05, 45.4],
+            [6.06, 45.41],
+          ],
+        ],
+      },
+    ], 1);
+    expect(atlas.overview.keys, unorderedEquals(atlas.regions.keys));
+    expect(atlas.overview, isNotEmpty);
+    expect(atlas.only([42]).overview, same(atlas.overview));
+    expect(atlas.traces[42], hasLength(2));
+    var total = 0, simplified = 0;
+    for (final entry in atlas.regions.entries) {
+      final rings = atlas.overview[entry.key]!;
+      expect(rings.length, entry.value.length);
+      for (final (index, ring) in rings.indexed) {
+        final raw = entry.value[index];
+        total += raw.length;
+        simplified += ring.length;
+        expect(ring.first, Offset(raw.first.$1, mercatorNorth(raw.first.$2)));
+        expect(ring.last, Offset(raw.last.$1, mercatorNorth(raw.last.$2)));
+      }
+    }
+    expect(simplified, lessThan(total));
+  });
 }

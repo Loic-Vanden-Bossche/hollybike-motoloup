@@ -205,19 +205,22 @@ void main() {
       );
       PlatformInAppWebViewWidgetCreationParams view() =>
           t.widget<InAppWebView>(find.byType(InAppWebView)).platform.params;
+      expect(find.byType(AtlasSketch), findsOneWidget);
+      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await t.tap(find.byTooltip('Détails des routes'));
+      await t.pump();
       final initial = view();
       final native = _Controller(40);
       final web = initial.controllerFromPlatform!(native);
       initial.onLoadStop!(web, initial.initialUrlRequest!.url);
       await t.pump();
-      expect(
-        native.scripts.where((s) => s.startsWith('addRide(0,')),
-        hasLength(2),
-      );
-      expect(
-        native.scripts.where((s) => s.startsWith('addRide(1,')),
-        hasLength(1),
-      );
+      // Three disconnected legs, one bridge call, then open the atlas.
+      expect(native.scripts, hasLength(2));
+      final batch = native.scripts.first;
+      expect(batch, startsWith('resetRides();'));
+      expect('addRide(0,'.allMatches(batch), hasLength(2));
+      expect('addRide(1,'.allMatches(batch), hasLength(1));
       expect(native.scripts.join(), isNot(contains('91234')));
       expect(native.scripts.join(), isNot(contains('Balade privée')));
       final opening = native.scripts.singleWhere(

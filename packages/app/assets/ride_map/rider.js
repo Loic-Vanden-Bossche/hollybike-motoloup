@@ -1,5 +1,7 @@
 'use strict';
 let atlasMap, atlasBounds, atlasReduced, atlasSelection, atlasRoutes, atlasPasses, atlasVisits;
+let atlasPaper, atlasDepartments;
+const selectedLayers = ['route-clearance','routeShade','outline','path','stitches'];
 function resetRides() {
   atlasRoutes = [];
   atlasSelection = null;
@@ -8,16 +10,19 @@ function addRide(index, line) {
   (atlasRoutes[index] ??= []).push(line);
 }
 
-function rideFeatures(selected) {
+function rideFeatures() {
   const features = [];
   for (const [index, lines] of atlasRoutes.entries()) {
-    if (selected !== null && index !== selected) continue;
     features.push({
       type: 'Feature', properties: {index},
       geometry: {type: 'MultiLineString', coordinates: lines},
     });
   }
   return {type: 'FeatureCollection', features};
+}
+
+function selectedRoute(index) {
+  return index === null ? null : ['==', ['get','index'], index];
 }
 
 function rideStops(selected) {
@@ -69,7 +74,7 @@ function showRide(index, viewport) {
   if (!atlasMap || (index !== null && !atlasRoutes[index])) return;
   if (index !== atlasSelection) {
     atlasSelection = index;
-    atlasMap.getSource('route').setData(rideFeatures(index));
+    for (const layer of selectedLayers) atlasMap.setFilter(layer, selectedRoute(index));
     atlasMap.getSource('stops').setData(rideStops(index));
     atlasMap.getSource('visited').setData(passFeatures(index));
     // Keep the large source and its tile index across selections.
@@ -151,9 +156,9 @@ function paperStyle(day, selected, paper, rows) {
   if (paper.visits.some(names => names.length)) layer('cities').minzoom = 8;
   departmentLayers(style, rows, paper, selected);
 
-  // The full network remains available for hit testing, even while focused.
-  style.sources.network = {type:'geojson',data:rideFeatures(null)};
-  style.sources.route.data = selected === null ? style.sources.network.data : rideFeatures(selected);
+  // Keep a single tile index. The faint network doubles as a hit target
+  // regardless of the filter on the foreground ink.
+  style.sources.route.data = rideFeatures();
   Object.assign(layer('routeShade').paint, {
     'line-color':c.shade, 'line-width':byZoom(6,6.8,10,8.8),
     'line-opacity':.32, 'line-translate':[.45,1], 'line-blur':.6,
@@ -161,7 +166,7 @@ function paperStyle(day, selected, paper, rows) {
   Object.assign(layer('outline').paint, {'line-color':c.paper, 'line-width':byZoom(6,5.8,10,7.8)});
   Object.assign(layer('path').paint, {'line-color':c.trail, 'line-width':byZoom(6,3,10,5)});
   style.layers.splice(style.layers.findIndex(l => l.id === 'routeShade'), 0, {
-    id:'network', source:'network', type:'line', layout:smooth,
+    id:'network', source:'route', type:'line', layout:smooth,
     paint:{'line-width':2,'line-opacity':.35,'line-color':c.trail},
   });
   style.layers.push({
@@ -197,7 +202,19 @@ function paperStyle(day, selected, paper, rows) {
     id:'visited',type:'symbol',source:'visited',
     layout:{'icon-image':'finish', 'icon-padding':1},
   });
+  if (selected !== null) {
+    for (const id of selectedLayers) layer(id).filter = selectedRoute(selected);
+  }
   return style;
+}
+
+// Changing the system theme should not recreate the WebView, reset a zoom
+// gesture, or transmit the entire collection across the bridge again.
+function recolorRides(day, colors) {
+  try {
+    atlasPaper.colors = colors;
+    atlasMap.setStyle(paperStyle(day, atlasSelection, atlasPaper, atlasDepartments), {diff:false});
+  } catch { console.info('rider:failed'); }
 }
 
 function paperIcon(c, kind) {
@@ -233,6 +250,8 @@ function openRides(day, reduced, selected, passes, paper, departments) {
     atlasPasses = passes;
     atlasSelection = selected;
     atlasVisits = paper.visits;
+    atlasPaper = paper;
+    atlasDepartments = departments;
     atlasBounds = {all: new maplibregl.LngLatBounds()};
     for (const [index, lines] of atlasRoutes.entries()) {
       const bounds = new maplibregl.LngLatBounds();

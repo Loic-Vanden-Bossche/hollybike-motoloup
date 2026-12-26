@@ -17,6 +17,9 @@ typedef AtlasPlace = ({PlaceKind kind, String name, RoadPoint? point});
 class RiderAtlas {
   final Map<int, List<RoadLine>> traces;
   final Map<String, List<RoadLine>> regions;
+  // Mercator coordinates prepared in the worker for the national map.
+  // Detail views and visit detection still use the original rings.
+  final Map<String, List<List<Offset>>> overview;
   final Map<String, Rect> regionBounds;
   final Map<String, int> departmentTones;
   // Full atlas for panning in MapLibre. Each row keeps the original delta
@@ -31,6 +34,7 @@ class RiderAtlas {
     this.traces = const {},
     this.visits = const {},
     this.regions = const {},
+    this.overview = const {},
     this.regionBounds = const {},
     this.departmentTones = const {},
     this.departmentPolygons = '[]',
@@ -54,6 +58,7 @@ class RiderAtlas {
     return RiderAtlas(
       traces: selected,
       regions: regions,
+      overview: overview,
       regionBounds: regionBounds,
       departmentTones: departmentTones,
       departmentPolygons: departmentPolygons,
@@ -75,6 +80,48 @@ class RiderAtlas {
       total,
     ));
   }
+}
+
+double mercatorNorth(double lat) =>
+    math.log(
+      math.tan(math.pi / 4 + lat.clamp(-85.051129, 85.051129) * math.pi / 360),
+    ) *
+    180 /
+    math.pi;
+
+// Simplify projected boundaries in the atlas worker. At 90 logical pixels
+// per degree the error is bounded by half a pixel. Keep small islands intact.
+List<Offset> _overview(RoadLine ring) {
+  final points = [for (final p in ring) Offset(p.$1, mercatorNorth(p.$2))];
+  if (points.length <= 4) return points;
+  final result = <Offset>[points.first];
+  void simplify(int first, int last) {
+    final a = points[first], b = points[last];
+    final dx = b.dx - a.dx, dy = b.dy - a.dy;
+    final length = dx * dx + dy * dy;
+    var limit = .0055 * .0055, split = -1;
+    for (int i = first + 1; i < last; i++) {
+      final x = points[i].dx - a.dx, y = points[i].dy - a.dy;
+      final t = length == 0
+          ? 0.0
+          : ((x * dx + y * dy) / length).clamp(0.0, 1.0);
+      final u = x - t * dx, v = y - t * dy;
+      final distance = u * u + v * v;
+      if (distance > limit) {
+        limit = distance;
+        split = i;
+      }
+    }
+    if (split < 0) {
+      result.add(b);
+    } else {
+      simplify(first, split);
+      simplify(split, last);
+    }
+  }
+
+  simplify(0, points.length - 1);
+  return result.length < 4 ? points : result;
 }
 
 class _Box {
@@ -123,17 +170,42 @@ class _Region {
     }
   }
 
-  bool contains(RoadPoint p) {
-    if (!box.contains(p)) return false;
-    var inside = false;
+  // Check only edges whose latitude range intersects the sample's strip.
+  // Build this index lazily for polygons that actually receive GPS samples.
+  static const _bands = 64;
+  int _band(double y) => box.high == box.low
+      ? 0
+      : ((y - box.low) * _bands / (box.high - box.low)).floor().clamp(
+          0,
+          _bands - 1,
+        );
+  late final _edges = () {
+    final rows = List.generate(_bands, (_) => <RoadPoint>[]);
     for (final path in paths) {
       var a = path.last;
       for (final b in path) {
-        if ((a.$2 > p.$2) != (b.$2 > p.$2) &&
-            p.$1 < (b.$1 - a.$1) * (p.$2 - a.$2) / (b.$2 - a.$2) + a.$1) {
-          inside = !inside;
+        final low = _band(math.min(a.$2, b.$2));
+        final high = _band(math.max(a.$2, b.$2));
+        for (int i = low; i <= high; i++) {
+          rows[i]
+            ..add(a)
+            ..add(b);
         }
         a = b;
+      }
+    }
+    return rows;
+  }();
+
+  bool contains(RoadPoint p) {
+    if (!box.contains(p)) return false;
+    var inside = false;
+    final row = _edges[_band(p.$2)];
+    for (int i = 0; i < row.length; i += 2) {
+      final a = row[i], b = row[i + 1];
+      if ((a.$2 > p.$2) != (b.$2 > p.$2) &&
+          p.$1 < (b.$1 - a.$1) * (p.$2 - a.$2) / (b.$2 - a.$2) + a.$1) {
+        inside = !inside;
       }
     }
     return inside;
@@ -141,7 +213,7 @@ class _Region {
 
   List<double> get label {
     final x = (box.left + box.right) / 2, y = (box.low + box.high) / 2;
-    if (contains((x, y))) return [x, y];
+
     // A concave coast or an enclave may exclude the centre. Use the
     // widest interior span through this latitude, respecting holes.
     final cuts = <double>[];
@@ -154,6 +226,7 @@ class _Region {
         a = b;
       }
     }
+    if (cuts.where((cut) => cut > x).length.isOdd) return [x, y];
     cuts.sort();
     var width = 0.0, center = x;
     for (int i = 1; i < cuts.length; i += 2) {
@@ -347,6 +420,12 @@ RiderAtlas _scan((Uint8List, List<RiderJson>, int) input) {
   return RiderAtlas(
     traces: traces,
     regions: borders,
+    overview: {
+      // A local recording never needs a national overview.
+      if (margin > 1)
+        for (final entry in borders.entries)
+          entry.key: entry.value.map(_overview).toList(),
+    },
     regionBounds: bounds,
     departmentTones: tones,
     departmentPolygons: polygons,

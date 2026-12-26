@@ -89,26 +89,45 @@ class AtlasSheet extends CustomPainter {
     return lines;
   }();
 
+  // One 128 dp tile per theme. The old full-page pass replayed 1,700
+  // antialiased strokes per tile (over 27,000 strokes on a typical phone).
+  static ui.ImageShader _grain(Color color) {
+    final recorder = ui.PictureRecorder();
+    final tile = Canvas(recorder)..scale(2);
+    tile.drawRawPoints(
+      ui.PointMode.lines,
+      _fibres,
+      Paint()
+        ..strokeWidth = .65
+        ..color = color.withValues(alpha: .09),
+    );
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(256, 256);
+    picture.dispose();
+    final shader = ui.ImageShader(
+      image,
+      TileMode.repeated,
+      TileMode.repeated,
+      Matrix4.diagonal3Values(.5, .5, 1).storage,
+      filterQuality: FilterQuality.low,
+    );
+    image.dispose();
+    return shader;
+  }
+
+  static final _light = _grain(const AtlasPaper(true).ink);
+  static final _dark = _grain(const AtlasPaper(false).ink);
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final palette = AtlasPaper(day);
     canvas.save();
     canvas.clipRect(rect);
+    canvas.drawRect(rect, Paint()..shader = day ? _light : _dark);
+    // A faint squared ruling and the crease of a folded touring map.
     final ink = Paint()
       ..style = PaintingStyle.stroke
-      ..color = palette.ink.withValues(alpha: .09)
-      ..strokeWidth = .65;
-    for (var x = 0.0; x < size.width; x += 128) {
-      for (var y = 0.0; y < size.height; y += 128) {
-        canvas.save();
-        canvas.translate(x, y);
-        canvas.drawRawPoints(ui.PointMode.lines, _fibres, ink);
-        canvas.restore();
-      }
-    }
-    // A faint squared ruling and the crease of a folded touring map.
-    ink
       ..strokeWidth = .55
       ..color = palette.ink.withValues(alpha: .12);
     for (var x = size.width / 2 % 32; x < size.width; x += 32) {

@@ -265,16 +265,29 @@ class _RiderScreenState extends State<RiderScreen>
     });
     final paths = <RiderJson>[];
     final ids = book.records.map((r) => r.id).toList();
-    for (var i = 0; i < ids.length; i += 8) {
-      if (!mounted || version != _revision) return;
-      final end = math.min(i + 8, ids.length);
+    // /rider/outlines accepts up to 16 recordings. Overlap at most two
+    // batches and keep results in journal order even on partial failure.
+    const limit = 16;
+    Future<List<RiderJson>> batch(int start) async {
       try {
-        paths.addAll(await widget.source.outlines(ids.sublist(i, end)));
+        return await widget.source.outlines(
+          ids.sublist(start, math.min(start + limit, ids.length)),
+        );
       } catch (_) {
-        // A missing file or interrupted batch need not hide the rest of the atlas.
+        return const [];
       }
+    }
+
+    for (var i = 0; i < ids.length; i += 2 * limit) {
+      final results = await Future.wait([
+        batch(i),
+        if (i + limit < ids.length) batch(i + limit),
+      ]);
       if (!mounted || version != _revision) return;
-      setState(() => _loaded = end);
+      for (final rows in results) {
+        paths.addAll(rows);
+      }
+      setState(() => _loaded = math.min(i + 2 * limit, ids.length));
     }
     try {
       final atlas = await widget.buildAtlas(paths, ids.length);
