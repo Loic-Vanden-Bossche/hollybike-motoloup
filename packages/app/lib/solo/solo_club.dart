@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/offline/pack.dart';
 
+import 'club_copy.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
 
@@ -26,14 +27,42 @@ class SoloClub {
     await temp.rename(_state.path);
   }
 
-  Future<int> create(EventFormData? form) async {
+  ClubCopy? pendingCopy(List<Point> trace, Map<String, dynamic> state) {
+    if (state['event'] == null) return null;
+    // Older drafts started before masking existed. Show their full trace
+    // for explicit review instead of changing the meaning of uploaded steps.
+    return state.containsKey('protection')
+        ? ClubCopy.restore(trace, ride.breaks, state['protection'])
+        : ClubCopy(trace, ride.breaks, startRadius: 0, endRadius: 0);
+  }
+
+  Future<int> create(EventFormData? form, {ClubCopy? copy}) async {
     if (!ride.saved) throw StateError('Balade en cours');
     final state = await read();
     if (state['done'] == true) return state['event'];
-    final lines = sections(await ride.trace(), ride.breaks);
+    final pending = state['event'] == null
+        ? null
+        : pendingCopy(await ride.trace(), state);
+    if (copy == null && (pending == null || !state.containsKey('protection'))) {
+      throw StateError('Vérifiez le tracé avant de le partager.');
+    }
+    if (pending != null &&
+        copy != null &&
+        pending.fingerprint != copy.fingerprint) {
+      throw const FormatException(
+        'Les zones masquées ont changé. Envoi interrompu.',
+      );
+    }
+    final approved = pending ?? copy!;
+    final lines = approved.lines;
     if (lines.isEmpty) {
       throw const FormatException('Le tracé est indisponible.');
     }
+    if (state['parts'] != null &&
+        (state['parts'] as List).length != lines.length) {
+      throw const FormatException('Les tronçons du brouillon ont changé.');
+    }
+    state['protection'] = approved.protection;
     if (state['event'] == null) {
       if (form == null) throw StateError('Informations de sortie manquantes');
       final event = await api('/events', form.toJson());

@@ -10,6 +10,7 @@ import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/recording.dart' show personalRoot;
+import 'package:hollybike/solo/club_copy.dart';
 import 'package:hollybike/solo/solo_club.dart';
 import 'package:hollybike/solo/solo_detail.dart';
 import 'package:hollybike/solo/solo_page.dart';
@@ -276,9 +277,10 @@ void main() {
         startDate: DateTime(2027, 5, 1),
         endDate: null,
       );
-      expect(await club.create(form), 4);
-      expect(linked, [5, 6]);
       final path = await r.trace();
+      final copy = ClubCopy(path, r.breaks, startRadius: 0, endRadius: 0);
+      expect(await club.create(form, copy: copy), 4);
+      expect(linked, [5, 6]);
       expect(traces, [path.sublist(0, 3), path.sublist(3)]);
     },
   );
@@ -330,7 +332,16 @@ void main() {
         startDate: DateTime(2027, 5, 1),
         endDate: null,
       );
-      await expectLater(club.create(form), throwsA(isA<SocketException>()));
+      final copy = ClubCopy(
+        await r.trace(),
+        r.breaks,
+        startRadius: 0,
+        endRadius: 0,
+      );
+      await expectLater(
+        club.create(form, copy: copy),
+        throwsA(isA<SocketException>()),
+      );
       fail = false;
       expect(await SoloClub(await SoloRide.read(r.dir), send).create(null), 12);
       expect(await club.create(null), 12);

@@ -26,6 +26,8 @@ class RoutePreview extends StatelessWidget {
   final PreviewLines lines;
   final PreviewLines plan;
   final bool compact;
+  /// Never request tiles while reviewing a private track for sharing.
+  final bool cacheOnly;
   final PreviewTiles? tiles;
   final String? cacheKey;
 
@@ -34,6 +36,7 @@ class RoutePreview extends StatelessWidget {
     required this.lines,
     this.plan = const [],
     this.compact = false,
+    this.cacheOnly = false,
     this.tiles,
     this.cacheKey,
   });
@@ -44,7 +47,7 @@ class RoutePreview extends StatelessWidget {
       final size = box.biggest;
       if (size.isEmpty || !size.isFinite) return const SizedBox.shrink();
       final source = tiles ?? PreviewTiles.shared;
-      if (compact) {
+      if (compact && !cacheOnly) {
         final scale = math.min(
           MediaQuery.devicePixelRatioOf(context),
           384 / size.longestSide,
@@ -119,7 +122,9 @@ class _ViewState extends State<_View> {
         !listEquals(old.plan, next.plan)) {
       _project();
     }
-    if (widget.tiles != oldWidget.tiles || !listEquals(keys, _frame.keys)) {
+    if (widget.tiles != oldWidget.tiles ||
+        old.cacheOnly != next.cacheOnly ||
+        !listEquals(keys, _frame.keys)) {
       _load();
     }
   }
@@ -129,7 +134,7 @@ class _ViewState extends State<_View> {
     final keys = _frame.keys;
     final source = widget.tiles;
     _land = source._cached(keys);
-    if (_land.length == keys.length) return;
+    if (widget.preview.cacheOnly || _land.length == keys.length) return;
 
     // Avoid starting work for cards that only flash by during a fling.
     void request(Duration _) async {

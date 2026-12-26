@@ -25,6 +25,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'club_copy.dart';
+import 'club_copy_screen.dart';
 import 'solo_club.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
@@ -227,13 +229,18 @@ class _SoloDetailState extends State<SoloDetail> {
     if (!mounted || !valid) return;
     final creating = state['done'] != true;
     if (creating) {
-      final ok = await showGlassConfirmationDialog(
-        context: context,
-        title: 'Créer une sortie du club ?',
-        message: 'Le tracé complet, départ et arrivée inclus, sera copié dans les itinéraires de l’association. Vérifiez qu’il ne révèle pas votre domicile. Les horaires GPS, les photos et la moto restent privés. La sortie restera en brouillon.',
-        confirmLabel: 'Continuer',
+      final trace = _trace!;
+      final pending = _transfer.pendingCopy(trace, state);
+      final copy = await Navigator.of(context).push<ClubCopy>(
+        MaterialPageRoute(
+          builder: (_) => ClubCopyScreen(
+            trace: trace,
+            breaks: ride.breaks,
+            pending: pending,
+          ),
+        ),
       );
-      if (!mounted || !valid || ok != true) return;
+      if (!mounted || !valid || copy == null) return;
       if (state['event'] == null) {
         EventFormData? input;
         final week = DateTime.now().add(const Duration(days: 7));
@@ -260,12 +267,12 @@ class _SoloDetailState extends State<SoloDetail> {
         );
         if (input == null || !valid) return;
         try {
-          await _transfer.create(input);
+          await _transfer.create(input, copy: copy);
         } finally {
           if (valid) await _load();
         }
       } else {
-        await _transfer.create(null);
+        await _transfer.create(null, copy: copy);
         if (valid) await _load();
       }
       state = await _transfer.read();
