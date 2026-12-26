@@ -22,6 +22,7 @@ import 'logbook.dart';
 import 'record_sheet.dart';
 import 'rider_atlas.dart';
 import 'rider_map.dart';
+import 'rider_progress.dart';
 
 class RiderJournal extends StatelessWidget {
   final Logbook book;
@@ -528,6 +529,9 @@ class RiderJournal extends StatelessWidget {
           if (ride.owner == book.owner) -ride.id: ride,
     };
     final current = rides.values.where((r) => !r.saved).firstOrNull;
+    final medals = focused && !localOnly && records.isNotEmpty
+        ? RiderProgress.earnedOn(book, atlas, records.map((r) => r.id))
+        : const <RiderMedal>[];
     Widget title(String text) => Padding(
       padding: const EdgeInsets.only(top: 22, bottom: 12),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
@@ -618,10 +622,37 @@ class RiderJournal extends StatelessWidget {
                   ],
                 ),
               ),
-            if (focused && records.isNotEmpty)
-              title(
-                journeyId != null ? 'Moto utilisée' : 'Trajets de cette sortie',
+            if (focused && records.isNotEmpty) ...[
+              title('Mes découvertes'),
+              ContentReveal(
+                ready: track != null,
+                child: _discoveries(context, track),
               ),
+              if (medals.isNotEmpty) ...[
+                title('Badges obtenus'),
+                Material(
+                  color: c.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(18),
+                  child: Column(
+                    children: [
+                      for (final medal in medals)
+                        ListTile(
+                          leading: Icon(medal.icon, color: c.secondary),
+                          title: Text(medal.title),
+                          subtitle: Text(medal.goal),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              title(
+                journeyId == null
+                    ? 'Trajets de cette sortie'
+                    : journeyId! < 0
+                    ? 'Ma balade privée'
+                    : 'Moto utilisée',
+              ),
+            ],
             if (!embedded &&
                 !focused &&
                 !localOnly &&

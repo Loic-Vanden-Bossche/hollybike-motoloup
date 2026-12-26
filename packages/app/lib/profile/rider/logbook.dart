@@ -89,6 +89,14 @@ class Logbook {
   final int companions;
   final int owner;
 
+  // Records are newest first. Garage and companion totals have no historical
+  // dates, so use the same values on both sides of a ride comparison.
+  Logbook.history(Logbook book, int start)
+    : owner = book.owner,
+      companions = book.companions,
+      bikes = book.bikes,
+      records = book.records.sublist(start);
+
   Logbook.local(this.owner, Iterable<RiderJson> rides)
     : bikes = const [],
       companions = 0,

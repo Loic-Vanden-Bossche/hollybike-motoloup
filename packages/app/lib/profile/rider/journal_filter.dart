@@ -53,8 +53,9 @@ class JournalFilter {
     }
     final result = book.records.where((r) {
       if (scope == JournalScope.selection) {
-        return r.id > 0 &&
-            (journey != null ? r.id == journey : r.event == event);
+        return journey != null
+            ? r.id == journey
+            : event != null && r.id > 0 && r.event == event;
       }
       if (scope == JournalScope.club && r.id < 0 ||
           scope == JournalScope.solo && r.id > 0 ||

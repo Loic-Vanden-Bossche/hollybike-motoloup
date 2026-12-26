@@ -653,9 +653,9 @@ class _MedalDetails extends StatelessWidget {
 
   String get _explanation => switch (medal.category) {
     MedalCategory.garage when medal.unit == MedalUnit.maintenance => 'Chaque intervention et chaque rappel enregistré comptent pour une entrée. Le calcul retient le carnet qui en contient le plus, y compris pour les motos archivées.',
-    MedalCategory.rides => 'Les balades du club et les balades privées figurent dans votre carnet. Les étapes d’une même sortie comptent pour une seule balade.',
+    MedalCategory.rides => 'Les sorties du club et les balades privées figurent dans votre carnet. Une sortie en plusieurs étapes ne compte qu’une fois.',
     MedalCategory.atlas => 'Les lieux sont estimés à partir des tracés GPS disponibles. Les étapes d’une même sortie sont regroupées.',
-    MedalCategory.crew => 'Ces badges utilisent les compagnons et les balades du club. Une sortie en plusieurs étapes ne compte qu’une fois.',
+    MedalCategory.crew => 'Ces badges utilisent les compagnons et les sorties du club. Une sortie en plusieurs étapes ne compte qu’une fois.',
     MedalCategory.calendar => 'Les jours, mois et saisons peuvent être répartis sur plusieurs années. Aucune série de jours consécutifs n’est nécessaire.',
     MedalCategory.garage => 'Ajoutez une moto dans le garage puis associez-la à vos trajets depuis le carnet. Chaque moto a son propre compteur.',
   };

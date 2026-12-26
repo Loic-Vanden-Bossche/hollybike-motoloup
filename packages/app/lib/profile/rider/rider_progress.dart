@@ -25,6 +25,7 @@ enum MedalUnit {
   department('département'),
   country('pays'),
   rider('compagnon'),
+  outing('sortie'),
   trip('sortie à étapes', 'sorties à étapes'),
   month('mois'),
   weekday('jour'),
@@ -153,6 +154,55 @@ class RiderProgress {
       if (!medal.earned && medal.fraction > (best?.fraction ?? 0)) best = medal;
     }
     return best;
+  }
+
+  /// Compare consecutive groups of selected legs, never the whole interval
+  /// between the first and last leg. Another ride can take place in between.
+  static List<RiderMedal> earnedOn(
+    Logbook book,
+    RiderAtlas? atlas,
+    Iterable<int> selected,
+  ) {
+    final ids = selected.toSet();
+    final records = book.records;
+    final earned = <RiderMedal>[];
+    var end = records.length;
+    while (end > 0) {
+      if (!ids.contains(records[end - 1].id)) {
+        end--;
+        continue;
+      }
+      var start = end - 1;
+      while (start > 0 && ids.contains(records[start - 1].id)) {
+        start--;
+      }
+      final date = records[start].date;
+      final before = RiderProgress.calculate(
+        Logbook.history(book, end),
+        atlas,
+        date,
+      );
+      final after = RiderProgress.calculate(
+        Logbook.history(book, start),
+        atlas,
+        date,
+      );
+      final previous = {
+        for (final m in before.medals)
+          if (m.earned) m.title,
+      };
+      earned.addAll(
+        after.medals.where(
+          (m) =>
+              m.earned &&
+              !previous.contains(m.title) &&
+              m.unit != MedalUnit.year &&
+              after.provisional(m) == null,
+        ),
+      );
+      end = start;
+    }
+    return earned;
   }
 
   factory RiderProgress.calculate(
@@ -424,16 +474,16 @@ class RiderProgress {
     );
     series(
       group,
-      'Balades du club',
+      'Sorties du club',
       Icons.handshake_rounded,
       club.length,
       const [
-        (1, 'Dans la bande', 'Enregistrer une balade du club'),
-        (5, 'Rendez-vous au départ', 'Faire 5 balades du club'),
-        (25, 'Esprit d’équipe', 'Faire 25 balades du club'),
-        (100, 'Pilier du club', 'Faire 100 balades du club'),
+        (1, 'Dans la bande', 'Enregistrer une sortie du club'),
+        (5, 'Rendez-vous au départ', 'Faire 5 sorties du club'),
+        (25, 'Esprit d’équipe', 'Faire 25 sorties du club'),
+        (100, 'Pilier du club', 'Faire 100 sorties du club'),
       ],
-      unit: MedalUnit.ride,
+      unit: MedalUnit.outing,
     );
     series(
       group,

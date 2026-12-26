@@ -49,6 +49,38 @@ extension on RiderProgress {
 
 void main() {
   test(
+    'Le bilan attribue chaque badge au bon trajet même entre deux étapes',
+    () {
+      final book = Logbook.local(1, [
+        _ride(1, day: DateTime(2026, 1, 1), event: 7, meters: 90000),
+        _ride(-2, day: DateTime(2026, 1, 2), meters: 10000),
+        _ride(3, day: DateTime(2026, 1, 3), event: 7, meters: 12000),
+        _ride(4, day: DateTime(2026, 1, 4), event: 8, meters: 900000),
+      ]);
+      Iterable<String> titles(List<int> ids) => RiderProgress.earnedOn(
+        book,
+        const RiderAtlas(),
+        ids,
+      ).map((m) => m.title);
+      final event = titles([1, 3]);
+      expect(event, contains('Premiers tours'));
+      expect(event, isNot(contains('La centaine')));
+      expect(event, isNot(contains('Grand tourisme')));
+      expect(titles([-2]), containsAll(['À mon rythme', 'La centaine']));
+      expect(titles([4]), contains('Grand tourisme'));
+      expect(titles([42]), isEmpty);
+      final partial = Logbook.local(1, [
+        _ride(-1, day: DateTime(2025)),
+        _ride(-2, day: DateTime(2026), meters: 100000),
+      ]);
+      expect(
+        RiderProgress.earnedOn(partial, null, [-2]).map((m) => m.title),
+        isNot(contains('La centaine')),
+      );
+    },
+  );
+
+  test(
     'Discovery progress and incomplete local scores explain the next step',
     () {
       final local = RiderProgress.calculate(

@@ -17,6 +17,7 @@ import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
+import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
@@ -619,6 +620,23 @@ class _SoloDetailState extends State<SoloDetail> {
                   ],
                 ),
               ] else ...[
+                if (library.session != null &&
+                    library.personalOwner == ride.owner) ...[
+                  OutlinedButton.icon(
+                    onPressed: canTap
+                        ? () => _run(
+                            () => RiderEntry.open(
+                              context,
+                              owner: ride.owner,
+                              journeyId: -ride.id,
+                            ),
+                          )
+                        : null,
+                    icon: const Icon(Icons.explore_outlined),
+                    label: const Text('Découvertes et badges'),
+                  ),
+                  actionGap,
+                ],
                 FilledButton.icon(
                   onPressed: canTap && _trace != null
                       ? () => _run(_convert)

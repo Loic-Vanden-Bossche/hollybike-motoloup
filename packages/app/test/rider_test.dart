@@ -805,11 +805,48 @@ void main() {
     expect(find.text('3 balades'), findsOneWidget);
   });
 
+  Future<void> scrollJournal(
+    WidgetTester t,
+    String label, {
+    bool up = false,
+  }) async {
+    await t.scrollUntilVisible(
+      find.text(label),
+      up ? -200 : 200,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await t.pumpAndSettle();
+  }
+
+  test(
+    'Le bilan privé conserve son identifiant local sans mélanger les sorties',
+    () {
+      final filter = JournalFilter(JournalScope.selection);
+      addTearDown(filter.input.dispose);
+      final book = Logbook.local(1, [
+        {'id': -2, 'date': 100},
+        {'id': 2, 'event': 5, 'date': 110},
+      ]);
+      expect(filter.select(book, null, journey: -2).single.id, -2);
+      expect(filter.select(book, null, event: 5).single.id, 2);
+      expect(filter.select(book, null), isEmpty);
+    },
+  );
+
   testWidgets(
     'Carnet depuis une sortie → étapes de la sortie → tous les trajets',
     (tester) async {
       final source = _Fake(_data());
       final key = await render(tester, source, fromEvent: 14);
+      expect(find.text('Mes découvertes'), findsOneWidget);
+      expect(find.text('La centaine'), findsOneWidget);
+      expect(find.text('Premiers tours'), findsNothing);
+      await scrollJournal(tester, 'Retour par le Semnoz');
       expect(find.text('Traversée des Bauges'), findsOneWidget);
       expect(find.text('Retour par le Semnoz'), findsOneWidget);
       expect(find.text('Le Granier par la Chartreuse'), findsNothing);
@@ -819,6 +856,7 @@ void main() {
       expect(find.text('Revenir à la sortie'), findsOneWidget);
       Navigator.of(tester.element(find.text('Revenir à la sortie'))).pop();
       await tester.pumpAndSettle();
+      await scrollJournal(tester, 'Voir tout le carnet', up: true);
       await tester.tap(find.text('Voir tout le carnet'));
       await tester.pumpAndSettle();
       expect(find.text('3 balades'), findsOneWidget);
@@ -829,6 +867,7 @@ void main() {
     tester,
   ) async {
     await render(tester, _Fake(_data()), journeyId: 2);
+    await scrollJournal(tester, 'Traversée des Bauges');
     expect(find.text('Traversée des Bauges'), findsOneWidget);
     expect(find.text('Retour par le Semnoz'), findsNothing);
     // Both the selected total and the journey card show this distance.
