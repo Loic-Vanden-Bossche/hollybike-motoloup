@@ -1,6 +1,7 @@
 name: Backend
 
 on:
+  workflow_dispatch:
   workflow_call:
     inputs:
       externall_call:
@@ -25,6 +26,7 @@ on:
       - main
     paths:
       - "packages/backend/**"
+      - "packages/infrastructure/minio/**"
       - ".github/workflows/build-backend.yml"
 
 concurrency:
@@ -42,6 +44,8 @@ env:
 jobs:
   build:
     name: API Build & Publish
+    # A reusable release can itself originate from a manually dispatched workflow.
+    if: github.event_name != 'workflow_dispatch' || inputs.externall_call
     # Ubuntu 26.04 links in x86-64-v3 startup code even with GraalVM targeting v2.
     runs-on: ubuntu-24.04
     permissions:
@@ -49,42 +53,51 @@ jobs:
       packages: write
 
     steps:
-      - name: Checkout code
+      - &checkout
+        name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up Node.js
+      - &node
+        name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.15.1"
 
-      - name: Set up Bun
+      - &bun
+        name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.5.0"
 
-      - name: Set up GraalVM (Java ${{ env.JAVA_VERSION }})
+      - &graalvm
+        name: Set up GraalVM (Java ${{ env.JAVA_VERSION }})
         uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
         with:
           java-version: ${{ env.JAVA_VERSION }}
           cache: gradle
 
-      - name: Ensure Gradle wrapper is executable
+      - &wrapper
+        name: Ensure Gradle wrapper is executable
         working-directory: packages/backend
         run: chmod +x gradlew
 
-      - name: Run tests
+      - &tests
+        name: Run tests
         run: bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:test
 
-      - name: Build native executable
-        if: inputs.externall_call
+      - &native
+        name: Build native executable
+        if: inputs.externall_call || github.event_name == 'workflow_dispatch'
         env:
           IMAGE_NAME: hollybike_server
         run: bash .github/scripts/retry-download.sh bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:package
 
-      - name: Verify native CPU compatibility
-        if: inputs.externall_call
+      - &cpu
+        name: Verify native CPU compatibility
+        if: inputs.externall_call || github.event_name == 'workflow_dispatch'
         run: |
           readelf -n packages/backend/build/native/nativeCompile/hollybike_server > "$RUNNER_TEMP/elf-notes"
           if grep -E 'x86 ISA needed:.*x86-64-v[34]' "$RUNNER_TEMP/elf-notes"; then
@@ -114,3 +127,19 @@ jobs:
         run: |
           IMAGE_NAME="$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')"
           bunx @moonrepo/cli@${{ env.MOON_VERSION }} run backend:publish
+
+  verify-native:
+    name: Verify native API without publishing
+    if: github.event_name == 'workflow_dispatch' && !inputs.externall_call
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *node
+      - *bun
+      - *graalvm
+      - *wrapper
+      - *tests
+      - *native
+      - *cpu

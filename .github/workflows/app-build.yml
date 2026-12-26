@@ -84,6 +84,12 @@ jobs:
       - name: Install dependencies
         run: cd ../.. && bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:build -- --enforce-lockfile
 
+      - name: Verify the committed Dart sources with the locked generators
+        run: |
+          dart run build_runner build
+          git diff --exit-code -- lib
+          test -z "$(git ls-files --others --exclude-standard -- lib)"
+
       - name: Test shared map renderer
         run: node --test test/*.cjs
 
