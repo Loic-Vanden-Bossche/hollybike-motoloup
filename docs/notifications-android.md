@@ -13,9 +13,11 @@ Le projet utilise Flutter, Kotlin, les ressources Android et le SDK de compilati
 | Cockpit personnalisé | RemoteViews compactes et dépliées | Identique | Identique |
 | Minimaliste | Modèle simple | Modèle simple | Modèle simple |
 
-Une erreur de construction ou de publication du rendu riche déclenche un essai simple. L’écran verrouillé et l’écran éteint ont une présentation distincte, sans graphique ni commande de fin. Le texte public peut contenir uniquement la direction, la distance avant la manœuvre et l’état GPS. Désactiver les indications publiques masque aussi le texte de la puce. Le mode discret du guidage masque les détails de l’itinéraire même après déverrouillage.
+Une erreur de construction ou de publication du rendu riche déclenche un essai simple. Sur l’écran verrouillé et l’écran éteint, le service publie directement une carte native de guidage avec uniquement la manœuvre, sa distance et l’état du GPS. Elle peut être mise en avant par Android et conserve les commandes de voix quand les indications sont autorisées. La commande de fin reste accessible après déverrouillage. La carte détaillée porte aussi une version publique réduite, utilisée par Android pendant la transition vers le verrouillage. Désactiver les indications publiques conserve une carte générique et masque le texte de la puce. Le mode discret du guidage masque les détails de l’itinéraire même après déverrouillage.
 
 La [mise en avant Android](https://developer.android.com/develop/ui/views/notifications/live-update) dépend de l’autorisation, du canal, du modèle et du système. La puce reste facultative. Une suppression détectée par le service coupe les nouvelles demandes de promotion pour cette session. Un canal bloqué reste bloqué. Le service utilise les permissions existantes, démarre depuis une activité visible et ne demande pas de localisation permanente.
+
+Le canal **Guidage moto** est créé sans son ni vibration, avec une importance normale à sa première création. Les réglages déjà choisis pour ce canal sont conservés. Le raccourci **Réglages Android du guidage** ouvre ce canal. Le réglage système de l’écran verrouillé décide si la carte peut apparaître, notamment lorsque le téléphone filtre les notifications silencieuses.
 
 ## Qui publie quoi
 

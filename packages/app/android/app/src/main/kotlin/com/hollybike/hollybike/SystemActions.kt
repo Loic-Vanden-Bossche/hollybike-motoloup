@@ -46,6 +46,7 @@ internal class SystemActions(private val activity: Activity) {
     }
 
     private fun notificationSettings(channel: String?) {
+        if (channel == GuideNotification.CHANNEL) GuideNotification.ensureChannel(activity)
         val intent = when {
             Build.VERSION.SDK_INT < 26 ->
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))

@@ -19,7 +19,8 @@ internal val Context.rideNight get() =
     (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
 internal val Context.rideLocked get() = try {
-    getSystemService(KeyguardManager::class.java)?.isDeviceLocked != false ||
+    val keyguard = getSystemService(KeyguardManager::class.java)
+    keyguard == null || keyguard.isKeyguardLocked || keyguard.isDeviceLocked ||
         getSystemService(PowerManager::class.java)?.isInteractive != true
 } catch (_: RuntimeException) {
     true

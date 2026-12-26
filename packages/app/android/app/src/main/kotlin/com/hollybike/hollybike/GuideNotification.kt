@@ -22,15 +22,7 @@ internal class GuideNotification(
     private val preview = RidePreview(onPreviewReady)
 
     init {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, context.getString(R.string.ride_guidance),
-                NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Manœuvres, alertes et progression du trajet en cours"
-            channel.setSound(null, null)
-            channel.enableVibration(false)
-            channel.setShowBadge(false)
-            manager.createNotificationChannel(channel)
-        }
+        ensureChannel(context)
     }
 
     fun enabled(): Boolean = manager.areNotificationsEnabled() &&
@@ -54,45 +46,43 @@ internal class GuideNotification(
         val prefs = RideSettings.read(context)
         val locked = context.rideLocked
         val privateRoute = frame["private"] != false
+        // Keep the latest preview for the next unlock without drawing it now.
         if (privateRoute) preview.reset() else preview.update(frame)
         val eligible = tryPromotion && !simple && context.promotionAllowed(CHANNEL, prefs, canPromote)
         val layout = rideLayout(prefs.mode, Build.VERSION.SDK_INT, eligible, true, false, simple, locked)
+        val publicInfo = PublicGuidance.from(frame, prefs.lockDetails)
+        val redacted = publicCard(open, publicInfo, simple)
+        val arrived = (frame["progress"] as? Number)?.toInt() == ROUTE_MAX
+        val voiceAction = if (frame["voice"] == true) R.string.ride_mute else R.string.ride_unmute
+        // The actual posted card is already redacted. System UI can render it
+        // directly while locked, including as a Live Update if it is eligible.
+        if (locked) {
+            if (prefs.lockDetails && !arrived && !simple) {
+                redacted.addAction(action(voiceAction, voice))
+                if (publicInfo.distance != null) redacted.addAction(action(R.string.ride_repeat, repeat))
+            }
+            return redacted.finishRide(layout, eligible, publicInfo.chip, dismiss)
+        }
+
         val direction = text("direction")
         val pending = frame["pending"] == true
         val progress = frame.number("progress", 0.0, ROUTE_MAX.toDouble())?.toInt()
-            ?.takeUnless { pending || locked }
+            ?.takeUnless { pending }
         val linking = frame["link"] == true
         val turn = turnIcon(direction)
         val label = context.getString(R.string.ride_guidance)
         val distance = frame.number("turnMeters", 0.0, 10000000.0)
         val distanceChip = distance?.let(::turnDistance)
-        val publicTitle = if (prefs.lockDetails) {
-            directionTitle(direction, pending, distance, text("gps"))
-        } else label
-        val publicDetail = if (prefs.lockDetails && direction != "gps") {
-            context.getString(when (text("gps")) {
-                "ok" -> R.string.ride_fix
-                "weak" -> R.string.ride_weak
-                "lost" -> R.string.ride_lost
-                else -> R.string.ride_search
-            })
-        } else context.getString(R.string.ride_unlock)
-        val publicIcon = if (prefs.lockDetails) turn else R.drawable.ic_stat_hollybike
-        val title = if (locked) publicTitle else text("title") ?: context.getString(R.string.ride_search)
-        val color = context.rideColor(!locked && frame["urgent"] == true)
-        val redacted = context.rideBuilder(CHANNEL, open, publicTitle, publicIcon, guidance = true)
-            .setContentText(publicDetail)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .build()
-        val card = context.rideBuilder(CHANNEL, open, title, if (locked) publicIcon else turn, guidance = true)
-            .setPublicVersion(redacted)
+        val title = text("title") ?: context.getString(R.string.ride_search)
+        val color = context.rideColor(frame["urgent"] == true)
+        val card = context.rideBuilder(CHANNEL, open, title, turn, guidance = true)
+            .setPublicVersion(redacted.build())
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setColor(color)
-        val arrived = (frame["progress"] as? Number)?.toInt() == ROUTE_MAX
         if (!arrived) {
-            card.addAction(action(if (frame["voice"] == true) R.string.ride_mute else R.string.ride_unmute, voice))
+            card.addAction(action(voiceAction, voice))
             if (distance != null && !pending) card.addAction(action(R.string.ride_repeat, repeat))
-            if (!locked && frame["canEnd"] == true) card.addAction(action(R.string.ride_stop_guidance, end))
+            if (frame["canEnd"] == true) card.addAction(action(R.string.ride_stop_guidance, end))
         }
         val eta = frame.number("etaEpochMs", 1.0, 32503680000000.0)?.toLong()
         val chip = when {
@@ -100,13 +90,9 @@ internal class GuideNotification(
             pending -> "Route"
             direction == "gps" -> "GPS"
             direction == "off" || direction == "wrong" -> "Écart"
-            !locked && prefs.navigationChip == "eta" && eta != null ->
+            prefs.navigationChip == "eta" && eta != null ->
                 DateFormat.getTimeFormat(context).format(Date(eta))
             else -> distanceChip ?: ""
-        }
-        if (locked) {
-            return card.setContentText(publicDetail)
-                .finishRide(layout, eligible, chip, dismiss)
         }
         val mode = if (linking) context.getString(R.string.ride_link) else label
         val active = frame["recording"] == true || recording != null
@@ -146,10 +132,15 @@ internal class GuideNotification(
         }
     }
 
-    /** Never echo a free-form instruction, route label or ETA onto the lock screen. */
-    private fun directionTitle(direction: String?, pending: Boolean, meters: Double?, gps: String?): String {
-        if (pending) return context.getString(R.string.ride_route)
-        val label = context.getString(when (direction) {
+    private fun publicCard(open: PendingIntent, info: PublicGuidance, simple: Boolean): Notification.Builder {
+        val status = when (info.signal) {
+            Signal.OK -> R.string.ride_fix
+            Signal.WEAK -> R.string.ride_weak
+            Signal.LOST -> R.string.ride_lost
+            Signal.SEARCHING -> R.string.ride_search
+            null -> null
+        }
+        val maneuver = if (info.pending) R.string.ride_route else when (info.direction) {
             "straight" -> R.string.ride_forward
             "left", "bearLeft", "sharpLeft" -> R.string.ride_turn_left
             "right", "bearRight", "sharpRight" -> R.string.ride_turn_right
@@ -159,15 +150,23 @@ internal class GuideNotification(
             "merge" -> R.string.ride_merge
             "off" -> R.string.ride_off
             "wrong" -> R.string.ride_wrong
-            "gps" -> when (gps) {
-                "lost" -> R.string.ride_lost
-                "weak" -> R.string.ride_weak
-                "ok" -> R.string.ride_fix
-                else -> R.string.ride_search
-            }
+            "gps" -> status ?: R.string.ride_search
             else -> R.string.ride_guidance
-        })
-        return if (meters == null) label else "${turnDistance(meters)} · $label"
+        }
+        val label = context.getString(maneuver)
+        val title = info.distance?.let { "$it · $label" } ?: label
+        val color = context.rideColor(false)
+        return context.rideBuilder(CHANNEL, open, title, R.drawable.ic_stat_hollybike, guidance = true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setColor(color)
+            .apply {
+                if (status != null && status != maneuver) setContentText(context.getString(status))
+                if (info.direction == null && status == null) setContentText(context.getString(R.string.ride_unlock))
+                if (info.direction != null && !simple) {
+                    val arrow = if (info.pending) R.drawable.ic_guide_merge else turnIcon(info.direction)
+                    setLargeIcon(Icon.createWithResource(context, arrow).setTint(color))
+                }
+            }
     }
 
     private fun action(label: Int, intent: PendingIntent): Notification.Action {
@@ -198,7 +197,24 @@ internal class GuideNotification(
         else -> R.drawable.ic_stat_hollybike
     }
 
-    private companion object {
+    companion object {
         const val CHANNEL = "ride_guidance"
+
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < 26) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(CHANNEL) != null) return
+            // A visible default channel with no chime. Leave existing
+            // channel choices intact, including a user-blocked channel.
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.ride_guidance),
+                    NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Manœuvres, alertes et progression du trajet en cours"
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                },
+            )
+        }
     }
 }

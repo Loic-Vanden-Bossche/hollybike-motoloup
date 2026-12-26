@@ -38,6 +38,41 @@ class RidePolicyTest {
         assertEquals("1,3 km", turnDistance(1300.0))
     }
 
+    @Test fun lockScreenGuidanceUsesOnlyTheAllowedManeuverDistanceAndGps() {
+        val frame = mapOf(
+            "direction" to "bearRight", "turnMeters" to 343.0, "gps" to "ok",
+            "title" to "Rue privée", "detail" to "Destination", "alert" to "Nom du pilote",
+            "summary" to "Rendez-vous", "chip" to "22:34", "etaEpochMs" to 500000L,
+            "preview" to listOf(42.0, 6.0), "progress" to 800,
+        )
+        val useful = PublicGuidance.from(frame, true)
+        assertEquals(PublicGuidance("bearRight", Signal.OK, "340 m"), useful)
+        assertEquals("340 m", useful.chip)
+        assertEquals(PublicGuidance(), PublicGuidance.from(frame, false))
+        assertEquals("", PublicGuidance.from(frame, false).chip)
+
+        assertEquals(
+            PublicGuidance("gps", Signal.LOST),
+            PublicGuidance.from(frame + ("gps" to "lost"), true),
+        )
+        assertEquals(
+            PublicGuidance(signal = Signal.WEAK),
+            PublicGuidance.from(frame + mapOf("gps" to "weak", "direction" to "Rue privée"), true),
+        )
+        assertEquals(
+            PublicGuidance("bearRight", Signal.OK, pending = true),
+            PublicGuidance.from(frame + ("pending" to true), true),
+        )
+        assertEquals(
+            PublicGuidance("bearRight", Signal.OK),
+            PublicGuidance.from(frame + ("turnMeters" to Double.POSITIVE_INFINITY), true),
+        )
+        assertEquals(
+            PublicGuidance("finish"),
+            PublicGuidance.from(frame + mapOf("gps" to "lost", "direction" to "finish"), true),
+        )
+    }
+
     @Test fun routeMilestonesGiveOnlyStrictlyPositiveSegments() {
         val raw = listOf(202, Double.NaN, 600, 1, 202, 800, -5, 1000, 1001, 400, 900, 920)
         assertEquals(listOf(202, 400, 600, 800, 900), milestones(raw, 200, false))

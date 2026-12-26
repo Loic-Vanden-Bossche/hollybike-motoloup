@@ -63,6 +63,22 @@ void main() {
   });
 
   test(
+    'GPS accuracy changes publish even with the same maneuver and distance',
+    () {
+      final session = journey()..accept(fix(0, 60, 100), 100);
+      final first = update(session, 100)!;
+      expect(first['gps'], 'ok');
+      expect(session.accept(fix(0, 60, 200, accuracy: 34), 200), isTrue);
+      final weak = update(session, 200)!;
+      expect(weak['title'], first['title']);
+      expect(weak['gps'], 'weak');
+      expect(update(session, 250), isNull);
+      expect(session.accept(fix(0, 60, 300), 300), isTrue);
+      expect(update(session, 300)!['gps'], 'ok');
+    },
+  );
+
+  test(
     'roadbook milestones are spaced, bounded and removed in discreet mode',
     () {
       final route = GuideRoute.read({

@@ -165,17 +165,17 @@ internal class RideSettings(
     private fun capabilities(): Map<String, Any> {
         val manager = activity.getSystemService(NotificationManager::class.java)
         val promotion = promotion(activity)
-        // Missing channels are created lazily with IMPORTANCE_LOW.
-        fun importance(id: String): Int = if (Build.VERSION.SDK_INT >= 26) {
-            manager?.getNotificationChannel(id)?.importance ?: NotificationManager.IMPORTANCE_LOW
-        } else NotificationManager.IMPORTANCE_LOW
+        // Report the default of a channel that has not been created yet.
+        fun importance(id: String, default: Int = NotificationManager.IMPORTANCE_LOW): Int =
+            if (Build.VERSION.SDK_INT >= 26) manager?.getNotificationChannel(id)?.importance ?: default
+            else NotificationManager.IMPORTANCE_LOW
         return mapOf(
             "supportsLive" to (promotion != null),
             "metricStyle" to (Build.VERSION.SDK_INT >= 37),
             "canPromote" to (promotion == true),
             "notifications" to (manager?.areNotificationsEnabled() == true),
             "tracking" to importance("tracking_channel"),
-            "guidance" to importance("ride_guidance"),
+            "guidance" to importance(GuideNotification.CHANNEL, NotificationManager.IMPORTANCE_DEFAULT),
             "recap" to importance("rides_recap"),
             "guiding" to (TrackingForegroundService.current?.guideId != null),
         )

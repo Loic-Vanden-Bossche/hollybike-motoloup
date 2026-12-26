@@ -333,6 +333,14 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
                 ? 'Seuls la manœuvre, sa distance et l’état du GPS restent visibles selon les réglages Android.'
                 : 'Aucun détail public. La puce reste sans texte.',
           ),
+          ListTile(
+            title: const Text('Réglages Android du guidage'),
+            subtitle: const Text(
+              'Vérifier le canal Guidage moto et son affichage sur l’écran verrouillé.',
+            ),
+            trailing: const Icon(Icons.open_in_new_rounded),
+            onTap: () => openNotificationSettings(context, 'ride_guidance'),
+          ),
           _toggle(
             'summary',
             'Bilan de fin de sortie',

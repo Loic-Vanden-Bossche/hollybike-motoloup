@@ -38,6 +38,11 @@ class GuideNotificationFrames {
   }) {
     final fresh = issue == null && session.fresh(now);
     final done = session.arrived;
+    final gps = !fresh
+        ? (issue == null && session.awaitingFix ? 'searching' : 'lost')
+        : session.uncertainGps
+        ? 'weak'
+        : 'ok';
     final guiding =
         fresh && !session.checkingDirection && !session.off && !done;
     final cue = guiding ? session.next : null;
@@ -68,6 +73,7 @@ class GuideNotificationFrames {
       cue,
       done,
       fresh,
+      gps,
       issue,
       session.checkingDirection,
       session.wrongWay,
@@ -164,11 +170,7 @@ class GuideNotificationFrames {
       'version': 1,
       'routeRevision': _revision,
       'canEnd': canEnd,
-      'gps': !fresh
-          ? (issue == null && session.awaitingFix ? 'searching' : 'lost')
-          : session.uncertainGps
-          ? 'weak'
-          : 'ok',
+      'gps': gps,
       'pending': session.pending != null,
       if (guiding) 'turnMeters': session.until,
       if (guiding) 'remainingMeters': session.remaining,

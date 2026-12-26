@@ -60,6 +60,49 @@ internal fun turnDistance(meters: Double): String = when {
     else -> distanceText(meters, compact = meters >= 10000)
 }
 
+/** Only these values may be projected onto a public notification surface. */
+internal data class PublicGuidance(
+    val direction: String? = null,
+    val signal: Signal? = null,
+    val distance: String? = null,
+    val pending: Boolean = false,
+) {
+    val chip: String get() = when {
+        pending -> "Route"
+        direction == "gps" -> "GPS"
+        direction == "off" || direction == "wrong" -> "Écart"
+        else -> distance.orEmpty()
+    }
+
+    companion object {
+        private val turns = setOf(
+            "straight", "left", "right", "bearLeft", "bearRight", "sharpLeft",
+            "sharpRight", "turnBack", "circle", "merge",
+        )
+        private val directions = turns + setOf("gps", "off", "wrong", "finish")
+
+        fun from(frame: Map<*, *>, showDetails: Boolean): PublicGuidance {
+            if (!showDetails) return PublicGuidance()
+            val signal = when (frame["gps"]) {
+                "ok" -> Signal.OK
+                "weak" -> Signal.WEAK
+                "lost" -> Signal.LOST
+                else -> Signal.SEARCHING
+            }
+            val direction = (frame["direction"] as? String)?.takeIf { it in directions }
+            if (direction == "finish") return PublicGuidance(direction)
+            if (signal == Signal.LOST || signal == Signal.SEARCHING) {
+                return PublicGuidance("gps", signal)
+            }
+            val pending = frame["pending"] == true
+            val distance = if (!pending && direction in turns) {
+                frame.number("turnMeters", 0.0, 10000000.0)?.let(::turnDistance)
+            } else null
+            return PublicGuidance(direction, signal, distance, pending)
+        }
+    }
+}
+
 /** A wall-clock sample only sets freshness. Duration always runs from a monotonic anchor. */
 internal class RideReadings {
     private var last = 0L

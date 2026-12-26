@@ -300,6 +300,8 @@ void main() {
     expect(find.text('350 m · À droite'), findsOneWidget);
     expect(find.text('GPS actif'), findsOneWidget);
     expect(find.textContaining('12,5'), findsNothing);
+    await _tap(t, find.text('Réglages Android du guidage'));
+    expect(device.system, ['ride_guidance']);
     await _tap(t, find.text('Indications sur écran verrouillé'));
     expect(find.text('350 m · À droite'), findsNothing);
     expect(find.text('GPS actif'), findsNothing);
