@@ -20,6 +20,7 @@ import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -303,6 +304,23 @@ class _SoloDetailState extends State<SoloDetail> {
     );
   }
 
+  Future<void> _radar() async {
+    final path = ride.plan?.path;
+    final age = DateTime.now().millisecondsSinceEpoch - (ride.lastFix ?? 0);
+    final here = running && age >= -3000 && age < 12000
+        ? ride.recentTrail.lastOrNull
+        : null;
+    await openRadar(
+      context,
+      title: ride.name,
+      lines: path != null && path.length > 1
+          ? [path]
+          : sections(ride.path, ride.breaks),
+      marker: here,
+      focus: here == null && ride.path.length == 1 ? ride.path.first : null,
+    );
+  }
+
   void _openRide() {
     if (!running || moving) return;
     final plan = ride.plan;
@@ -549,10 +567,21 @@ class _SoloDetailState extends State<SoloDetail> {
                   )
                 else
                   actionGap,
-                TextButton.icon(
-                  onPressed: canTap ? () => _run(_fuel) : null,
-                  icon: const Icon(Icons.local_gas_station_rounded),
-                  label: const Text('Trouver une station'),
+                Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: canTap ? () => _run(_radar) : null,
+                      icon: const Icon(Icons.radar_rounded),
+                      label: const Text('Radar météo'),
+                    ),
+                    TextButton.icon(
+                      onPressed: canTap ? () => _run(_fuel) : null,
+                      icon: const Icon(Icons.local_gas_station_rounded),
+                      label: const Text('Trouver une station'),
+                    ),
+                  ],
                 ),
               ] else ...[
                 FilledButton.icon(

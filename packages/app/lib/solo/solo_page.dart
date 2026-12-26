@@ -14,6 +14,7 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:intl/intl.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
+import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'solo_destination.dart';
@@ -370,8 +371,32 @@ class _SoloPageState extends State<SoloPage> {
                             Text(
                               '${kilometers(plan.meters)} · ${soloDuration(plan.seconds)} estimées',
                             ),
+                          ],
+                          if (plan != null || _mode == SoloMode.free) ...[
                             const SizedBox(height: 12),
-                            RoadCheckButton.personal(plan),
+                            AbsorbPointer(
+                              absorbing: _busy,
+                              child: RideActions(
+                                children: [
+                                  if (plan != null)
+                                    RoadCheckButton.personal(plan),
+                                  RideAction(
+                                    icon: Icons.radar_rounded,
+                                    label: 'Radar des précipitations',
+                                    detail: const Text(
+                                      'Pluie et neige observées · RainViewer',
+                                    ),
+                                    onTap: () => openRadar(
+                                      context,
+                                      title: plan?.title ?? 'Balade libre',
+                                      lines: [if (plan != null) plan.path],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (plan != null) ...[
                             TextButton(
                               onPressed: _busy ? null : () => _reset(_mode),
                               child: Text(

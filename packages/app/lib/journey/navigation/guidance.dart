@@ -206,7 +206,7 @@ class _GuidancePageState extends State<GuidancePage>
   bool get _visible => _current && _foreground;
 
   late bool _map = widget.onlineMap;
-  bool _details = false, _weather = false;
+  bool _details = false, _weather = false, _radar = false;
   GuideConditions? _report;
   GuideFuel? _fuel;
   GuideConditionsSource? _request;
@@ -864,16 +864,22 @@ class _GuidancePageState extends State<GuidancePage>
         backgroundSupported: widget.authorize != null,
         backgroundIssue: _backgroundIssue,
         onlineMap: _map,
+        radar: _radar,
         mapUnavailable: _mapUnavailable,
         online: widget.conditions != null,
         onMap: (v) {
           if (_locked || !_active) return;
           setState(() {
             _map = v;
+            if (!v) _radar = false;
             _mapUnavailable = false;
           });
         },
         onWeather: _setWeather,
+        onRadar: (value) {
+          if (_locked || !_active || !_map) return;
+          setState(() => _radar = value);
+        },
         onRefresh: () {
           if (_locked || _request != null) return;
           unawaited(_conditions(force: true));
@@ -890,6 +896,7 @@ class _GuidancePageState extends State<GuidancePage>
       scene: scene,
       online: widget.conditions != null,
       onlineMap: _current && _map,
+      radar: _radar && _visible && details == null && !_session.arrived,
       mapUnavailable: _mapUnavailable,
       onMapUnavailable: (value) {
         if (mounted && _active && _map && value != _mapUnavailable) {

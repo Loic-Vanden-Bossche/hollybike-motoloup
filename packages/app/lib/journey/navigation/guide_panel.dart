@@ -12,7 +12,7 @@ class GuidePanel extends StatelessWidget {
   final String title;
   final Widget? banner;
   final GuideScene scene;
-  final bool onlineMap, online;
+  final bool onlineMap, online, radar;
   final bool mapUnavailable;
   final ValueChanged<bool>? onMapUnavailable;
   final VoidCallback? onDetails;
@@ -28,6 +28,7 @@ class GuidePanel extends StatelessWidget {
     this.banner,
     this.scene = const GuideScene(),
     this.onlineMap = false,
+    this.radar = false,
     this.mapUnavailable = false,
     this.onMapUnavailable,
     this.online = false,
@@ -598,6 +599,7 @@ class GuidePanel extends StatelessWidget {
               if (onlineMap)
                 GuideMap(
                   session: session,
+                  radar: radar,
                   day: day,
                   valid: valid && fresh,
                   insets: insets,

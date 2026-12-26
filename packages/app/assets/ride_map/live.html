@@ -5,12 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ blob:; base-uri 'none'; form-action 'none'" />
+      content="default-src 'none'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tilecache.rainviewer.com; connect-src https://tilecache.rainviewer.com https://tiles.openfreemap.org https://s3.amazonaws.com/elevation-tiles-prod/ blob:; base-uri 'none'; form-action 'none'" />
     <title>HollyBike · Mode Ride</title>
     <link rel="stylesheet" href="maplibre-gl.css" />
     <link rel="stylesheet" href="live.css" />
     <script src="maplibre-gl.js"></script>
     <script src="cartography.js"></script>
+    <link rel="stylesheet" href="drive_radar.css" />
+    <script src="radar_layer.js"></script>
+    <script src="drive_radar.js"></script>
     <script src="fuel_plan.js"></script>
     <script src="fuel_assistant.js"></script>
     <script src="fuel_brands.js"></script>
@@ -38,6 +41,9 @@
           <i data-icon="group"></i><span id="count">0</span>
         </button>
         <button class="surface" id="board" hidden><i data-icon="chat"></i>Mon groupe</button>
+        <button class="surface" id="radar" hidden aria-pressed="false" aria-label="Radar des précipitations RainViewer">
+          <i data-icon="radar"></i>Radar
+        </button>
         <div class="surface" id="tank" hidden><i data-icon="pump"></i><span></span></div>
         <div id="gps" class="surface"><i data-icon="signal"></i><span>GPS</span></div>
       </div>
@@ -84,6 +90,7 @@
           <div id="climb" hidden>Dénivelé positif <strong></strong></div>
         </section>
         <footer>
+          <span id="radarStatus" hidden><b></b> · <a href="https://www.rainviewer.com/">RainViewer</a> · Gris hors couverture</span>
           <a href="https://openfreemap.org/">OpenFreeMap</a> ·
           <a href="https://openmaptiles.org/">© OpenMapTiles</a> ·
           <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> · Mapzen

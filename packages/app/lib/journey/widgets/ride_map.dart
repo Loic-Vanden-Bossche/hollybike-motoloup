@@ -71,6 +71,7 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
     'https://openfreemap.org/',
     'https://openmaptiles.org/',
     'https://www.openstreetmap.org/copyright',
+    'https://www.rainviewer.com/',
   };
   final _client = http.Client();
   final _avatars = <int, String>{};
@@ -120,6 +121,8 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   Future<void> liveIssue(String? message) => _send('liveIssue', message);
   Future<void> liveFuel(Map<String, Object?> data) =>
       _send('syncLiveFuel', data);
+  Future<void> liveRadar(Map<String, Object>? value) =>
+      _send('syncDriveRadar', value, optional: true);
   Future<void> liveActive(bool active) =>
       _send(active ? 'resumeRide' : 'suspendRide', null);
 

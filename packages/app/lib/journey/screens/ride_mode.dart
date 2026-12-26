@@ -13,6 +13,7 @@ import 'package:hollybike/event/group/crew_panel.dart';
 import 'package:hollybike/event/group/ride_group_screen.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/journey/navigation/drive_radar.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
@@ -102,6 +103,10 @@ class RideMode extends StatefulWidget {
 class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   static const _display = MethodChannel('com.hollybike/ride_display');
   final _map = GlobalKey<RideMapState>();
+  late final _radar = DriveRadar((value) {
+    _map.currentState?.liveRadar(value);
+  });
+  bool _radarEnabled = false;
   late final SessionKey? _session;
   late final FuelRepository? _fuel;
   late final FuelPreferences? _preferences;
@@ -173,6 +178,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     _version++;
     unawaited(_awake(_running));
     _map.currentState?.liveActive(_running);
+    _radar.active = _running && _radarEnabled;
     if (!_running) {
       _recordedCount = null;
       _refresh?.cancel();
@@ -446,8 +452,12 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   }
 
   void _action(String action) {
-    if (!_active) return;
+    if (!_active && action != 'radar-off') return;
     switch (action) {
+      case 'radar-on':
+      case 'radar-off':
+        _radarEnabled = action == 'radar-on';
+        _radar.active = _radarEnabled && _active;
       case 'leave':
         Navigator.of(context).maybePop();
       case 'retry':
@@ -466,6 +476,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     widget.recording?.library.removeListener(_syncRecording);
     WidgetsBinding.instance.removeObserver(this);
     _refresh?.cancel();
+    _radar.dispose();
     _gps?.cancel();
     if (_running) unawaited(_awake(false));
     widget.people?.crew?.endRide();
@@ -524,6 +535,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
                       _sync();
                     },
                     onFallback: () {
+                      _radarEnabled = false;
                       setState(() => _failed = true);
                       _sync();
                     },

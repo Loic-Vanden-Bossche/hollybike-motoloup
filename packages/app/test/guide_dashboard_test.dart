@@ -232,6 +232,47 @@ void main() {
     },
   );
 
+  testWidgets('radar depends on the map, never on forecasting or GPS uploads', (
+    t,
+  ) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final stream = StreamController<gps.Position>.broadcast();
+    final source = Pending();
+    await t.pumpWidget(
+      MaterialApp(
+        home: GuidancePage(
+          title: 'Tour du massif',
+          route: route,
+          positions: stream.stream,
+          conditions: () => source,
+          onlineMap: true,
+        ),
+      ),
+    );
+    await t.pump();
+    GuidePanel panel() => t.widget<GuidePanel>(find.byType(GuidePanel));
+    expect(panel().radar, isFalse);
+    Future<void> tap(String label) async {
+      await t.ensureVisible(find.text(label));
+      await t.pump();
+      await t.tap(find.text(label));
+      await t.pump();
+    }
+
+    await tap('Trajet');
+    await tap('Radar des précipitations');
+    expect(source.weatherRequested, isFalse);
+    expect(t.widget<GuideDetails>(find.byType(GuideDetails)).radar, isTrue);
+    await t.tap(find.byTooltip('Retour au guidage'));
+    await t.pump();
+    expect(panel().radar, isTrue);
+    await tap('Trajet');
+    await tap('Carte en relief');
+    expect(t.widget<GuideDetails>(find.byType(GuideDetails)).radar, isFalse);
+    await t.pumpWidget(const SizedBox());
+    await stream.close();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   testWidgets(
     'weather requires consent, pending requests close and movement locks details',
     (t) async {
@@ -451,6 +492,7 @@ void main() {
           onClose: () {},
           onRefresh: () {},
           onWeather: (_) {},
+          onRadar: (_) {},
           onMap: (_) {},
           onFuel: () {},
           onGroup: () {},

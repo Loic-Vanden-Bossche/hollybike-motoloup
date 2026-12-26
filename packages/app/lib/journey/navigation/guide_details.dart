@@ -15,6 +15,8 @@ class GuideDetails extends StatelessWidget {
   final bool mapUnavailable;
   final VoidCallback onClose, onRefresh;
   final ValueChanged<bool> onMap, onWeather;
+  final bool radar;
+  final ValueChanged<bool>? onRadar;
   final VoidCallback? onGroup, onFuel;
   final GuideOptions options;
   final ValueChanged<GuideOptions>? onOptions;
@@ -34,6 +36,8 @@ class GuideDetails extends StatelessWidget {
     required this.onRefresh,
     required this.onMap,
     required this.onWeather,
+    this.radar = false,
+    this.onRadar,
     this.onGroup,
     this.onFuel,
     this.options = const GuideOptions(),
@@ -213,6 +217,22 @@ class GuideDetails extends StatelessWidget {
                                 ? 'Prévisions en cours…'
                                 : 'Météo indisponible'),
                         status.join(' · '),
+                      ),
+                    if (onRadar != null && !session.arrived)
+                      SwitchListTile(
+                        value: radar,
+                        onChanged: onlineMap && (!mapUnavailable || radar)
+                            ? onRadar
+                            : null,
+                        title: const Text('Radar des précipitations'),
+                        subtitle: Text(
+                          !onlineMap
+                              ? 'Activez la carte en relief pour voir le radar.'
+                              : mapUnavailable
+                              ? 'Radar indisponible sur le tracé local.'
+                              : 'Dernière observation sur la carte. RainViewer reçoit les zones affichées. Le gris indique les zones hors couverture.',
+                          style: info,
+                        ),
                       ),
                   ]),
                 if (!session.arrived && onOptions != null)

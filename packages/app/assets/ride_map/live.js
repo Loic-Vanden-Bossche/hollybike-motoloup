@@ -5,6 +5,7 @@ const paths = {
   leaf: 'M5 18C-2 5 15 7 21 3C21 18 13 24 5 18ZM3 21l12-11',
   route: 'M6 17a3 3 0 1 1-3 3 3 3 0 0 1 3-3ZM18 1a3 3 0 1 1-3 3 3 3 0 0 1 3-3ZM6 17h11a3 3 0 0 0 0-6H7a3 3 0 0 1 0-6h8',
   signal: 'M4 20v-3m5 3v-8m5 8V8m5 12V4',
+  radar: 'M21 7a10 10 0 1 1-4-4M17 11a5 5 0 1 1-4-4M12 12l9-10M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   chat: 'M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3ZM8 9h8m-8 4h5',
   group: 'M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 1 1 0-7ZM2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a3.5 3.5 0 0 1 0 7m2 3a5 5 0 0 1 4 5v1',
   coffee: 'M3 9h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM17 10h2a3 3 0 1 1 0 6h-2M6 3v2m4-2v2m4-2v2',
@@ -27,6 +28,7 @@ let session, stage, people = [], me, pausePin, stationPin, pauseAt, next, scanne
 let fuelKey, sharedRange, range, cachedOnly, fuelScan;
 let stations, prefs = { fuel: 'SP98', liters: 15, consumption: 5 }, gpsIssue, timer, mapIssue, animation, oldSpeed;
 let cameraStarted = false, lastProgress, lastCenter;
+let radarEnabled = false;
 const disabledMotion = () => reduced || eco;
 
 function marker(cls, symbol) {
@@ -110,6 +112,7 @@ function initMap(day) {
     me = marker('me', 'arrow');
     if (!stage.free) marker('stopPin', 'flag').setLngLat(session.track.at(-1).slice(0, 2)).addTo(map);
     loaded = true;
+    window.bindDriveRadar?.(map, () => camera(true));
     if (stage.free) drawTrail();
     refreshGroup();
     paintFix(true);
@@ -150,6 +153,11 @@ function syncRideRecording(data) {
 // Keep the instruments and the real track available if WebGL is unavailable.
 function useSketch() {
   loaded = false;
+  $('radar').hidden = true;
+  if (radarEnabled) {
+    radarEnabled = false;
+    send('radar-off');
+  }
   $('map').hidden = true;
   $('sketch').hidden = false;
   $('compass').firstElementChild.style.transform = '';
@@ -437,6 +445,8 @@ function update() {
   $('eco').disabled = session.moving;
   $('guide').disabled = session.moving;
   $('board').hidden = !!stage.personal || session.moving;
+  $('radar').hidden = !loaded || session.moving;
+  $('radar').disabled = stage.free && !canChoose();
   if (session.moving && $('planner').open) $('planner').close();
   if (session.moving && group) overview(false);
   if (me) me.getElement().hidden = !state.valid;
@@ -561,6 +571,12 @@ function openRide(track, options) {
     try { localStorage.setItem(ecoKey, eco ? '1' : '0'); } catch {}
   };
   $('board').onclick = () => { if (!session.moving) send('group'); };
+  $('radar').onclick = () => {
+    if (!loaded || sleeping || session.moving || (stage.free && !canChoose())) return;
+    radarEnabled = !radarEnabled;
+    $('radar').setAttribute('aria-pressed', radarEnabled);
+    send(radarEnabled ? 'radar-on' : 'radar-off');
+  };
   $('crew').onclick = () => { overview(!group); update(); };
   $('rest').onclick = planner;
   $('cancel').onclick = () => $('planner').close();

@@ -91,3 +91,28 @@ test('leaving for a destination or fuel requires a fresh stop and no movement lo
   assert.equal(element('speed').textContent, '–');
   assert.deepEqual(actions, []);
 });
+
+test('radar is opt in only at a stop and never activates without a loaded map', () => {
+  const {element, context, actions, open, fix} = dashboard();
+  open({personal:true, free:true});
+  const press = () => element('radar').onclick();
+  fix(0);
+  press();
+  assert.deepEqual(actions, []);
+  vm.runInContext('loaded=true', context);
+  press();
+  assert.deepEqual(actions.splice(0), ['live-ride:radar-on']);
+  vm.runInContext('loaded=false', context);
+  fix(12);
+  vm.runInContext('loaded=true', context);
+  press();
+  context.suspendRide();
+  press();
+  assert.deepEqual(actions, []);
+  vm.runInContext('loaded=false', context);
+  context.resumeRide();
+  for(let i=0;i<4;i++) fix(0);
+  vm.runInContext('loaded=true', context);
+  press();
+  assert.deepEqual(actions, ['live-ride:radar-off']);
+});

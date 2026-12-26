@@ -418,6 +418,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Fermeture hivernale'), findsOneWidget);
+      expect(find.byTooltip('Radar des précipitations'), findsOneWidget);
       await capture(tester, key, 'check-$mode');
       final button = find.text('Chercher une variante');
       await tester.ensureVisible(button);

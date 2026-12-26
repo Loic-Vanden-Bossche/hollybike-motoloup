@@ -80,37 +80,14 @@ class RoadCheckButton extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (details != null) {
-      return RideAction(
-        icon: Icons.alt_route_rounded,
-        label: 'Vérifier le parcours',
-        detail: const Text('Routes barrées, travaux et météo'),
-        onTap: () => _open(context),
-      );
-    }
-    final c = Theme.of(context).colorScheme;
-    return Material(
-      color: c.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: c.secondary.withValues(alpha: .26)),
-      ),
-      child: ListTile(
-        onTap: () => _open(context),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        leading: Icon(Icons.alt_route_rounded, color: c.secondary),
-        title: const Text(
-          'Vérifier le parcours',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          'Routes et météo · Points du tracé envoyés à Open-Meteo',
-          style: TextStyle(color: c.onPrimaryContainer, fontSize: 13),
-        ),
-        trailing: Icon(Icons.chevron_right_rounded, color: c.secondary),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RideAction(
+    icon: Icons.alt_route_rounded,
+    label: 'Vérifier le parcours',
+    detail: Text(
+      details == null
+          ? 'Routes et météo · Points du tracé envoyés à Open-Meteo'
+          : 'Routes barrées, travaux et météo',
+    ),
+    onTap: () => _open(context),
+  );
 }

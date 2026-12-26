@@ -484,6 +484,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
     }
 
+    expect(find.text('Radar des précipitations'), findsOneWidget);
     await tap('Démarrer le GPS');
     await waitFor(
       () =>

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/solo/solo_trace.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -73,6 +74,21 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
         appBar: AppBar(
           title: const FittedBox(child: Text('État du parcours')),
           actions: [
+            if (ready && report != null)
+              IconButton(
+                tooltip: 'Radar des précipitations',
+                onPressed: _busy != null
+                    ? null
+                    : () => openRadar(
+                        context,
+                        title: report.plan['title'],
+                        lines: [
+                          for (final stage in report.stages)
+                            [for (final p in stage.path) p.coordinates],
+                        ],
+                      ),
+                icon: const Icon(Icons.radar_rounded),
+              ),
             IconButton(
               tooltip: 'Actualiser',
               onPressed: !ready || _busy != null ? null : _refresh,

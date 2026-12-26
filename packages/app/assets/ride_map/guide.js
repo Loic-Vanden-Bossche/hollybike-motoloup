@@ -42,6 +42,11 @@ function guideReady() {
   // Cached street tiles may finish before the worker has parsed the GPX.
   if (styled && streets && trackReady && !ready && !failed) {
     ready = true;
+    window.bindDriveRadar?.(guideMap, () => {
+      // Refit once when the radar credit changes the clear map area.
+      viewport = null;
+      if (!failed) updateGuide();
+    });
     console.info('guide:ready');
   }
 }

@@ -7,6 +7,7 @@ import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'drive_radar.dart';
 import 'guide_pin.dart';
 import 'guide_route.dart';
 import 'guide_session.dart';
@@ -14,7 +15,7 @@ import 'guide_session.dart';
 /// The native view remains usable while the first street tiles are loading.
 class GuideMap extends StatelessWidget {
   final GuideSession session;
-  final bool day, valid;
+  final bool day, valid, radar;
   final EdgeInsets insets;
   final List<GuidePin> pins;
   final Widget fallback;
@@ -28,6 +29,7 @@ class GuideMap extends StatelessWidget {
     required this.pins,
     required this.insets,
     required this.fallback,
+    this.radar = false,
     this.onMapUnavailable,
   });
 
@@ -243,12 +245,30 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
     'https://openmaptiles.org/',
     'https://www.openstreetmap.org/copyright',
     'https://www.mapzen.com/',
+    'https://www.rainviewer.com/',
   };
   InAppWebViewController? _web;
   bool _failed = false;
   bool _sending = false, _dirty = false;
   bool _paused = false;
   final _frames = GuideMapFrames();
+  bool _ready = false;
+  late final _radar = DriveRadar(_sendRadar);
+
+  void _syncRadar() {
+    _radar.active = _ready && !_paused && !_failed && widget.view.radar;
+  }
+
+  // Radar data never blocks a position update or the fallback trace.
+  Future<void> _sendRadar(Map<String, Object>? value) async {
+    try {
+      await _web?.evaluateJavascript(
+        source: 'syncDriveRadar(${jsonEncode(value)})',
+      );
+    } catch (_) {
+      // The WebView may be unavailable during a renderer change.
+    }
+  }
 
   @override
   void initState() {
@@ -261,6 +281,7 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _radar.dispose();
     super.dispose();
   }
 
@@ -279,9 +300,12 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
     if (web == null) return;
     try {
       if (_paused) {
+        _syncRadar();
         await web.pause();
       } else {
         await web.resume();
+        if (!mounted || web != _web) return;
+        _syncRadar();
         await _sync();
       }
     } catch (_) {
@@ -292,6 +316,7 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
   void _fail() {
     if (!mounted || _failed) return;
     _failed = true;
+    _radar.dispose();
     _web = null;
     widget.onFailure();
   }
@@ -299,6 +324,7 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
   @override
   void didUpdateWidget(_Document oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.view.radar != oldWidget.view.radar) _syncRadar();
     // Session is mutable. Reading oldWidget.session would see the new fix.
     scheduleMicrotask(_sync);
   }
@@ -368,6 +394,8 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
       if (message.message == 'guide:failed') {
         _fail();
       } else if (message.message == 'guide:ready') {
+        _ready = true;
+        _syncRadar();
         widget.onReady();
       }
     },

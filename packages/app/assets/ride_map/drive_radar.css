@@ -1,0 +1,15 @@
+#radarStatus:not([hidden]) {
+  display: block;
+  background: #071921e8;
+  color: #d7edec;
+  font: 11px/1.35 Inter, sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 6px;
+  margin: 0 auto 2px;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+#radarStatus b { color: #6ff6d7; white-space: nowrap }
+#radarStatus a { text-decoration: underline }
