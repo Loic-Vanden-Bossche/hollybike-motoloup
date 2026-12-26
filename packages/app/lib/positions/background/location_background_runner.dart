@@ -209,6 +209,8 @@ class LocationBackgroundRunner {
       _enqueue(() async {
         try {
           await _stopStream();
+        } catch (_) {
+          // The UI receives the recording failure below, including flush errors.
         } finally {
           if (failed == _generation) await _post('recordingFailed');
         }

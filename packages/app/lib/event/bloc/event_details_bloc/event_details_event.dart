@@ -34,7 +34,14 @@ class JoinEvent extends EventDetailsEvent {
 }
 
 class LeaveEvent extends EventDetailsEvent {
-  LeaveEvent();
+  final bool sharingStopped, recordingPaused;
+  LeaveEvent({this.sharingStopped = false, this.recordingPaused = false});
+
+  String get gpsStatus => sharingStopped
+      ? 'Partage arrêté sur ce téléphone.\n'
+      : recordingPaused
+      ? 'Enregistrement en pause.\n'
+      : '';
 }
 
 class CancelEvent extends EventDetailsEvent {

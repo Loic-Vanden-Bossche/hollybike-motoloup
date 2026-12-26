@@ -2,11 +2,13 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 
 @immutable
-abstract class MyPositionEvent {}
+sealed class MyPositionEvent {}
 
 class EnableSendPosition extends MyPositionEvent {
   final int eventId;
@@ -23,7 +25,11 @@ class EnableSendPosition extends MyPositionEvent {
 class TrackingFailed extends MyPositionEvent {}
 
 class DisableSendPositions extends MyPositionEvent {
-  DisableSendPositions();
+  final int? eventId;
+  final Completer<bool>? result;
+
+  DisableSendPositions(int event, {this.result}) : eventId = event;
+  DisableSendPositions.sessionEnded() : eventId = null, result = null;
 }
 
 class SubscribeToMyPositionUpdates extends MyPositionEvent {

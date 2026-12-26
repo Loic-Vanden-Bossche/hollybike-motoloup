@@ -317,43 +317,32 @@ class EventRepository {
   }
 
   Future<void> leaveEvent(int eventId) async {
-    final details = _eventDetailsStreamMapper.get(eventId);
-
+    final userId = _eventDetailsStreamMapper
+        .get(eventId)
+        ?.callerParticipation
+        ?.userId;
     await eventApi.leaveEvent(eventId);
 
-    if (details == null || details.callerParticipation == null) {
+    // The DELETE is authoritative. A failed list refresh must not turn a
+    // confirmed withdrawal into an apparent failure or reset pagination.
+    final details = _eventDetailsStreamMapper.get(eventId);
+    if (details == null || userId == null ||
+        details.callerParticipation?.userId != userId) {
       return;
     }
-
-    final userId = details.callerParticipation!.userId;
-
-    final events = _userStreamMapper.get(userId);
-
-    if (events != null) {
-      if (events.any((e) => e.id == eventId)) {
-        await refreshEvents("future", userId: userId);
+    for (final key in [userId, participatingStreamKey]) {
+      final events = _userStreamMapper.get(key);
+      if (events != null && events.any((e) => e.id == eventId)) {
+        _userStreamMapper.add(
+          key,
+          events.where((e) => e.id != eventId).toList(),
+        );
       }
     }
-
-    if (_userStreamMapper.containsKey(participatingStreamKey)) {
-      await refreshEvents("participating");
-    }
-
     _eventDetailsStreamMapper.add(
       eventId,
-      EventDetails(
-        expenses: details.expenses,
-        totalExpense: details.totalExpense,
-        event: details.event,
-        journeySteps: details.journeySteps,
-        currentStepId: details.currentStepId,
-        currentJourney: details.currentJourney,
-        callerParticipation: null,
-        previewParticipants: details.previewParticipants,
-        previewParticipantsCount: details.previewParticipantsCount,
-      ),
+      details.copyWith(callerParticipation: null),
     );
-
     onParticipantRemoved(userId, eventId);
   }
 

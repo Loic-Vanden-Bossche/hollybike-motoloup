@@ -42,9 +42,9 @@ class TrackingForegroundService : Service() {
 			return Intent(context, TrackingForegroundService::class.java).putExtra(EXTRA_REQUEST, request)
 		}
 
-		internal fun cancelTracking() {
+		internal fun cancelTracking(done: (Boolean) -> Unit) {
 			pendingRequest = null
-			current?.endTracking()
+			current?.endTracking(done) ?: done(true)
 		}
 
 		private const val NOTIF_ID = 444
@@ -312,24 +312,43 @@ class TrackingForegroundService : Service() {
 		guideId?.let { release(it) }
 	}
 
-	private fun endTracking() {
-		if (!running) return
-		stopEngine()
+	private fun endTracking(done: (Boolean) -> Unit = {}) {
+		if (!running) return done(true)
+		stopEngine(done)
 		guideId?.let { GuideBridge.current?.send(it, "standalone") }
 		refreshOwners()
 	}
 
-	private fun stopEngine() {
+	private fun stopEngine(done: (Boolean) -> Unit = {}) {
 		running = false
 		if (localId == null) recording = null
-		val old = engine ?: return
+		val old = engine ?: return done(true)
 		val source = fromServiceChannel
 		engine = null
 		fromServiceChannel = null
 		source?.setMethodCallHandler(null)
-		source?.invokeMethod("stop", null)
-		// Let the previous journal flush without affecting a new recording.
-		main.postDelayed({ old.destroy() }, 1200)
+		// Dart cancels the subscription and flushes the last GPS write before
+		// replying. Only destroy this engine, even if a new ride has started.
+		var finished = false
+		fun finish(saved: Boolean) {
+			if (finished) return
+			finished = true
+			main.post {
+				old.destroy()
+				done(saved)
+			}
+		}
+		val timeout = Runnable { finish(false) }
+		main.postDelayed(timeout, 6000)
+		source?.invokeMethod("stop", null, object : MethodChannel.Result {
+			private fun complete(saved: Boolean) {
+				main.removeCallbacks(timeout)
+				finish(saved)
+			}
+			override fun success(result: Any?) = complete(true)
+			override fun error(code: String, message: String?, details: Any?) = complete(false)
+			override fun notImplemented() = complete(false)
+		})
 	}
 
 	override fun onDestroy() {

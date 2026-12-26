@@ -7,8 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/widgets/details/event_upload_image_modal.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
-import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
-import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
+import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/shared/widgets/report_action.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
@@ -83,7 +82,7 @@ class EventDetailsActionsMenu extends StatelessWidget {
         glassPopupMenuItem(
           value: EventDetailsAction.leave,
           icon: Icons.exit_to_app,
-          label: "Quitter l'événement",
+          label: 'Me désinscrire',
         ),
       );
     }
@@ -239,10 +238,62 @@ class EventDetailsActionsMenu extends StatelessWidget {
     }
   }
 
-  void _onLeave(BuildContext context) {
-    context.read<EventDetailsBloc>().add(LeaveEvent());
-
-    context.read<MyPositionBloc>().add(DisableSendPositions());
+  Future<void> _onLeave(BuildContext context) async {
+    final bloc = context.read<EventDetailsBloc>();
+    final details = bloc.state.eventDetails;
+    if (details == null ||
+        details.event.id != eventId ||
+        !details.isParticipating ||
+        details.isOwner ||
+        bloc.leaving) {
+      return;
+    }
+    final ride = RidePause.capture(context);
+    if (ride.busy) {
+      showRideIssue(
+        context,
+        'Mise à jour du GPS en cours. Réessayez dans un instant.',
+      );
+      return;
+    }
+    final sharing = ride.sharing == eventId;
+    final local = ride.local?.event == eventId;
+    final consequence = sharing
+        ? 'Le partage de position s’arrêtera sur ce téléphone, même si la désinscription échoue. Le tracé restera enregistré ici.'
+        : local
+        ? 'Le GPS de cette sortie sera mis en pause, même si la désinscription échoue. Le tracé restera sur ce téléphone.'
+        : ride.active
+        ? 'Le suivi de votre autre balade continuera.'
+        : '';
+    final confirmed = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Me désinscrire de « ${details.event.name} » ?',
+      message: [
+        'Votre place sera libérée. Vous perdrez l’accès aux contenus réservés aux inscrits.',
+        if (consequence.isNotEmpty) consequence,
+      ].join('\n\n'),
+      confirmLabel: 'Me désinscrire',
+      cancelLabel: 'Rester inscrit',
+      destructiveConfirm: true,
+    );
+    bool valid() =>
+        context.mounted &&
+        !bloc.isClosed &&
+        !bloc.leaving &&
+        ride.current(context) &&
+        bloc.state.eventDetails?.callerParticipation?.userId ==
+            details.callerParticipation?.userId;
+    if (confirmed != true || !context.mounted || !valid()) return;
+    final paused = await ride.pause(context, onlyEvent: eventId);
+    if (!context.mounted || !valid()) return;
+    if (!paused) {
+      final status = sharing && ride.gps?.state.isRunning == false
+          ? 'Partage arrêté. Sauvegarde GPS non confirmée.'
+          : 'État du GPS modifié ou arrêt non confirmé.';
+      showRideIssue(context, '$status Désinscription annulée.');
+      return;
+    }
+    bloc.add(LeaveEvent(sharingStopped: sharing, recordingPaused: local));
   }
 
   void _onUploadImage(BuildContext context) {

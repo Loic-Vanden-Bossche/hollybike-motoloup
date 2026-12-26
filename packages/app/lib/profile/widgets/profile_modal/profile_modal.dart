@@ -11,7 +11,7 @@ import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/notification/inbox_bell.dart' show showInbox;
 import 'package:hollybike/theme/widgets/theme_button.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
-import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/offline/ride_pause.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -62,30 +62,36 @@ class _ProfileModalState extends State<ProfileModal> {
   SessionKey? _pending;
   String? _error;
 
-  void _submit(AuthSession session, AuthEvent event) {
-    if (_pending != null) return;
+  Future<void> _submit(
+    AuthSession session,
+    AuthEvent event, {
+    String? signOut,
+  }) async {
+    if (_pending != null ||
+        context.read<AuthBloc>().state.authSession?.key != _session?.key) {
+      return;
+    }
     setState(() {
       _pending = session.key;
       _error = null;
     });
+    final allowed = await prepareSessionChange(context, signOut: signOut);
+    if (!mounted) return;
+    if (!allowed ||
+        context.read<AuthBloc>().state.authSession?.key != _session?.key) {
+      setState(() => _pending = null);
+      return;
+    }
     context.read<AuthBloc>().add(event);
   }
 
   Future<void> _signOut(AuthSession session, String name) async {
     final account = name.isEmpty ? 'ce compte' : 'le compte $name';
-    final confirmed = await showGlassConfirmationDialog(
-      context: context,
-      title: 'Déconnexion',
-      message: 'Déconnecter $account ?',
-      confirmLabel: 'Se déconnecter',
-      destructiveConfirm: true,
+    await _submit(
+      session,
+      AuthSessionExpired(expiredSession: session),
+      signOut: account,
     );
-    if (!mounted ||
-        confirmed != true ||
-        context.read<AuthBloc>().state.authSession?.key != session.key) {
-      return;
-    }
-    _submit(session, AuthSessionExpired(expiredSession: session));
   }
 
   void _onAuth(BuildContext context, AuthState state) {

@@ -121,7 +121,15 @@ class EventApi {
   }
 
   Future<void> leaveEvent(int eventId) async {
-    await client.dio.delete('/events/$eventId/participations');
+    const limit = Duration(seconds: 12);
+    await client.dio.delete(
+      '/events/$eventId/participations',
+      options: Options(
+        connectTimeout: limit,
+        sendTimeout: limit,
+        receiveTimeout: limit,
+      ),
+    );
   }
 
   Future<void> cancelEvent(int eventId) async {

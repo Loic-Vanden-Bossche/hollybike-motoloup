@@ -287,6 +287,67 @@ void main() {
     await fake.stream.close();
     if (await dir.exists()) await dir.delete(recursive: true);
   });
+  test(
+    'La pause sauvegarde le dernier point avant de libérer le compte',
+    () async {
+      final log = await Recording.begin(dir, 4, 19, 71, 'Tour du lac');
+      library.recordings.add(log);
+      await library.resumeLocal(log);
+      fake.stream.add(fix(0));
+      expect(await library.pauseRecording(log), isTrue);
+      expect(library.active, isNull);
+      expect(log.pending, isFalse);
+      library.dispose();
+      library = fake.shelf(dir);
+      await library.restore();
+      final restored = library.recordings.single;
+      expect(restored.fixes, hasLength(1));
+      expect(restored.pending, isFalse);
+      await library.resumeLocal(restored);
+      expect(library.active, same(restored));
+      expect(await library.pauseRecording(log), isFalse);
+      expect(library.active, same(restored));
+      expect(await library.pauseRecording(restored), isTrue);
+    },
+  );
+
+  test('Le même profil peut reprendre après une nouvelle connexion, pas un autre compte', () async {
+    Future<OfflineLibrary> login(String host, String device, int owner) async {
+      final key = (host: host, deviceId: device, email: 'moto@example.invalid');
+      final shelf = OfflineLibrary(
+        session: key,
+        api: fake.api,
+        directory: () async => Directory('${dir.path}/${accountFolder(key)}'),
+        live: () async => false,
+      );
+      addTearDown(shelf.dispose);
+      await shelf.restore();
+      expect(await shelf.bindProfile(owner), isTrue);
+      return shelf;
+    }
+
+    final a = await login('club-a', 'first', 4);
+    final log = await Recording.begin(
+      a.root,
+      4,
+      19,
+      71,
+      'Tour du lac',
+      shared: true,
+    );
+    a.recordings.add(log);
+    await log.append(fix(0));
+    expect(await a.rememberPause(log), isTrue);
+    expect((await login('club-a', 'second', 8)).recordings, isEmpty);
+    expect((await login('club-b', 'third', 4)).recordings, isEmpty);
+    final back = await login('club-a', 'new', 4);
+    expect(back.pausedClub?.name, 'Tour du lac');
+    expect(back.pausedClub?.fixes, log.fixes);
+    expect(back.pausedClub?.pending, isFalse);
+    expect(back.active, isNull);
+    expect(await log.file.exists(), isFalse);
+  });
+
   Future<Pack> prepare() async {
     await library.download(19);
     expect(library.packs[19], isNotNull, reason: library.message);

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
 import 'package:hollybike/auth/widgets/account_link.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
@@ -62,7 +63,7 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
-  void _onSubmit(BuildContext context) {
+  Future<void> _onSubmit(BuildContext context) async {
     if (_submitting) return;
     if (_formKey.currentState!.validate()) {
       FocusScope.of(context).unfocus();
@@ -74,6 +75,12 @@ class _SignupScreenState extends State<SignupScreen> {
       values['password'] = _passwordController.text;
 
       setState(() => _submitting = true);
+      final allowed = await prepareSessionChange(context);
+      if (!context.mounted) return;
+      if (!allowed) {
+        setState(() => _submitting = false);
+        return;
+      }
       BlocProvider.of<AuthBloc>(context).add(
         AuthSignup(
           host: context.routeData.queryParams.getString('host'),

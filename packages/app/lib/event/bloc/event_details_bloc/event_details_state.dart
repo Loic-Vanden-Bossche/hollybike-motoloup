@@ -95,7 +95,10 @@ class DeleteEventFailure extends EventDetailsState {
     : super.state(state.copyWith(status: EventDetailsStatus.error));
 }
 
-class LeaveEventSuccess extends EventDetailsState {
-  LeaveEventSuccess(EventDetailsState state)
-    : super.state(state.copyWith(status: EventDetailsStatus.success));
+class LeaveEventSuccess extends EventOperationSuccess {
+  LeaveEventSuccess(super.state, {required super.successMessage});
+}
+
+class LeaveEventFailure extends EventOperationFailure {
+  LeaveEventFailure(super.state, {required super.errorMessage});
 }

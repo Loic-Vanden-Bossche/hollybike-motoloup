@@ -70,6 +70,12 @@ class EventPositionSwitch extends StatelessWidget {
         'Partage de position actif',
         'Sur une autre sortie',
       ),
+      _ when failed && running => (
+        Icons.location_on_outlined,
+        scheme.error,
+        'Arrêt du partage non confirmé',
+        'Réessayez de couper le partage.',
+      ),
       _ when failed => (
         Icons.location_off_outlined,
         scheme.error,
@@ -172,6 +178,6 @@ class EventPositionSwitch extends StatelessWidget {
   }
 
   void _cancelPositions(BuildContext context) {
-    context.read<MyPositionBloc>().add(DisableSendPositions());
+    context.read<MyPositionBloc>().add(DisableSendPositions(eventDetails.event.id));
   }
 }

@@ -59,6 +59,7 @@ class MyPositionServiceRepository {
 
   Recording? _journal;
   Future<void> _writing = Future.value();
+  bool _writeFailed = false;
   StreamSubscription<UserAccelerometerEvent>? _accelerometerSubscription;
 
   Future<void> init(
@@ -75,6 +76,7 @@ class MyPositionServiceRepository {
     }
 
     await _writing;
+    _writeFailed = false;
     _journal = null;
     _email = '';
     _shouldRun = true;
@@ -251,6 +253,7 @@ class MyPositionServiceRepository {
 
     await _accelerometerSubscription?.cancel();
     _accelerometerSubscription = null;
+    if (_writeFailed) throw StateError('Écriture GPS interrompue');
   }
 
   Future<void> callback(Position position) {
@@ -276,6 +279,7 @@ class MyPositionServiceRepository {
           }
         })
         .catchError((Object error) {
+          _writeFailed = true;
           log('GPS recording failed', name: 'MyPositionServiceRepository');
           _stopRealtime();
         });

@@ -85,8 +85,12 @@ class BackgroundLocationFacade {
 
   Future<void> stop() async {
     lastFix = null;
-    await _fgsControl.invokeMethod('stopLocation');
-    await _waitForService(false);
+    await _fgsControl
+        .invokeMethod<void>('stopLocation')
+        .timeout(const Duration(seconds: 8));
+    if (!await _waitForService(false)) {
+      throw TimeoutException('Tracking service did not stop');
+    }
   }
 
   Future<bool> _waitForService(bool expected) async {

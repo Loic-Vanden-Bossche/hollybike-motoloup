@@ -10,7 +10,6 @@ import 'package:provider/provider.dart';
 
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
-import 'package:hollybike/positions/bloc/my_position/my_position_event.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/positions/background/tracking_nav_intent.dart';
 import 'package:hollybike/positions/background/ride_service.dart';
@@ -115,15 +114,14 @@ Future<bool> finishJournal(
   if (library == null || journal == null) return false;
   final gps = context.read<MyPositionBloc>();
   if (journal.shared && gps.state.isRunning && gps.state.eventId == event) {
-    final stopped = gps.stream.firstWhere((s) => !s.isRunning);
-    gps.add(DisableSendPositions());
-    try {
-      await stopped.timeout(const Duration(seconds: 8));
-    } catch (_) {
-      if (context.mounted) openOffline(context, library, event);
+    if (!await gps.stopSharing(event)) {
+      if (show && context.mounted && !library.closed) {
+        openOffline(context, library, event);
+      }
       return true;
     }
   }
+  if (library.closed || library.journal(event, step) != journal) return true;
   await library.finish(journal);
   if (show && context.mounted && !library.closed) {
     openOffline(context, library, event);
@@ -293,11 +291,25 @@ class ResumeRideBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final library = context.watch<OfflineLibrary?>();
-    if (library == null || !library.ready) return const SizedBox.shrink();
-    final gps = context.select<MyPositionBloc, int?>(
+    final session = context.select<AuthBloc?, SessionKey?>(
+      (auth) => auth?.state.authSession?.key,
+    );
+    if (library == null ||
+        library.closed ||
+        !library.ready ||
+        library.session != session) {
+      return const SizedBox.shrink();
+    }
+    final liveEvent = context.select<MyPositionBloc, int?>(
       (b) => b.state.isRunning ? b.state.eventId : null,
     );
+    // A previous account's Android service can still be releasing its owner.
+    final gps = liveEvent != null && library.sharedDraft(liveEvent) != null
+        ? liveEvent
+        : null;
+    final paused = library.pausedClub;
     if (gps == null &&
+        (paused == null || library.active?.isPersonal == true) &&
         library.personal != null &&
         (library.active == null || library.active!.isPersonal)) {
       return const Padding(
@@ -307,6 +319,7 @@ class ResumeRideBar extends StatelessWidget {
     }
     final log =
         library.active ??
+        (gps == null ? paused : library.sharedDraft(gps)) ??
         library.recordings
             .where((r) => !r.pending && (gps == null || r.event == gps))
             .firstOrNull ??

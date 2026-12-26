@@ -350,6 +350,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
   void _stopAllBackgroundServices(BuildContext context) {
     context.read<NotificationBloc>().add(StopNotificationService());
-    context.read<MyPositionBloc>().add(DisableSendPositions());
+    context.read<MyPositionBloc>().add(DisableSendPositions.sessionEnded());
   }
 }

@@ -149,31 +149,34 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     }
   }
 
+  bool _leaving = false;
+  bool get leaving => _leaving;
+
   Future<void> _onLeaveEvent(
     LeaveEvent event,
     Emitter<EventDetailsState> emit,
   ) async {
+    if (_leaving) return;
+    _leaving = true;
     emit(EventOperationInProgress(state));
-
     try {
       await _eventRepository.leaveEvent(eventId);
-
       emit(
-        EventOperationSuccess(
+        LeaveEventSuccess(
           state,
-          successMessage: 'Vous avez quitté l\'évènement',
+          successMessage: '${event.gpsStatus}Désinscription confirmée.',
         ),
       );
-
-      emit(LeaveEventSuccess(state));
-    } catch (e) {
-      log('Error while leaving event', error: e);
+    } catch (_) {
       emit(
-        EventOperationFailure(
+        LeaveEventFailure(
           state,
-          errorMessage: 'Impossible de quitter l\'évènement',
+          errorMessage:
+              '${event.gpsStatus}Désinscription non confirmée.',
         ),
       );
+    } finally {
+      _leaving = false;
     }
   }
 

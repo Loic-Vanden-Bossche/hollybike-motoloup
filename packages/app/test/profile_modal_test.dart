@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:dio/dio.dart';
@@ -11,6 +12,8 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/notification/bloc/notification_bloc.dart';
 import 'package:hollybike/notification/inbox_screen.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/offline/recording.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/services/profile_repository.dart';
 import 'package:hollybike/profile/types/profile.dart';
@@ -21,6 +24,7 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/bloc/theme_bloc.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'event/visual_helpers.dart';
@@ -124,6 +128,34 @@ class _Auth extends Fake implements AuthBloc {
   void add(AuthEvent event) => events.add(event);
 }
 
+class _Journal extends OfflineLibrary {
+  _Journal()
+    : super(
+        directory: () => throw UnimplementedError(),
+        api: (_, [data]) => throw UnimplementedError(),
+        session: _current.key,
+        live: () async => false,
+      ) {
+    active = Recording(File('track.open'), {
+      'name': 'Tour du lac',
+      'personal': true,
+    }, []);
+  }
+
+  final saving = Completer<bool>();
+  int pauses = 0;
+  @override
+  Future<bool> rememberPause(Recording log) async => true;
+  @override
+  Future<bool> pauseRecording(Recording log) async {
+    expect(log, same(active));
+    pauses++;
+    final saved = await saving.future;
+    if (saved) active = null;
+    return saved;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   loadVisualFonts();
@@ -139,6 +171,7 @@ void main() {
     bool large = false,
     bool offline = false,
     DioClient? client,
+    OfflineLibrary? ride,
   }) async {
     SharedPreferences.setMockInitialValues({});
     await fuel.save({'fuel': 'SP98', 'tank': 18});
@@ -168,6 +201,8 @@ void main() {
         child: MultiBlocProvider(
           providers: [
             BlocProvider<AuthBloc>.value(value: auth),
+            if (ride != null)
+              ListenableProvider<OfflineLibrary?>.value(value: ride),
             BlocProvider<ThemeBloc>.value(value: theme),
             BlocProvider<ProfileBloc>.value(value: active),
             if (client != null) ...[
@@ -356,6 +391,47 @@ void main() {
       _other.key,
     );
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Changer de compte attend la sauvegarde, rester conserve le GPS',
+    (t) async {
+      final ride = _Journal();
+      addTearDown(ride.dispose);
+      final key = await open(t, multiple: true, ride: ride);
+      await tap(t, find.text('Noémie'));
+      expect(find.textContaining('Tour du lac'), findsOneWidget);
+      await capture(t, key, 'pause-compte');
+      await tap(t, find.text('Rester sur la balade'));
+      expect(ride.pauses, 0);
+      expect(auth.events, isEmpty);
+      await tap(t, find.text('Noémie'));
+      await t.tap(find.text('Mettre en pause et changer'));
+      await t.pump(const Duration(milliseconds: 350));
+      expect(ride.pauses, 1);
+      expect(auth.events, isEmpty);
+      ride.saving.complete(true);
+      await t.pump();
+      expect(
+        (auth.events.single as AuthChangeCurrentSession).newCurrentSession.key,
+        _other.key,
+      );
+    },
+  );
+
+  testWidgets('Déconnexion bloquée si la sauvegarde de la balade échoue', (
+    t,
+  ) async {
+    final ride = _Journal();
+    addTearDown(ride.dispose);
+    await open(t, multiple: true, ride: ride);
+    await tap(t, find.text('Se déconnecter'));
+    expect(find.textContaining('compte Camille'), findsOneWidget);
+    ride.saving.complete(false);
+    await tap(t, find.text('Mettre en pause et me déconnecter'));
+    expect(ride.pauses, 1);
+    expect(auth.events, isEmpty);
+    expect(find.textContaining('Compte inchangé'), findsOneWidget);
   });
 
   testWidgets('Déconnexion ciblée uniquement après confirmation', (t) async {

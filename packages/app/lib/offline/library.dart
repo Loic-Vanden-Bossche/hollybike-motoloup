@@ -132,10 +132,86 @@ class OfflineLibrary extends ChangeNotifier {
     }
   }
 
+  // Club drafts live in the session directory. A fresh login may assign
+  // a new device ID. Keep only a pointer under the verified server/user
+  // directory, never a duplicate track or a token.
+  String? _pausedFile;
+  Recording? get pausedClub => recordings
+      .where((log) => !log.pending && log.filename == _pausedFile)
+      .firstOrNull;
+
+  Future<bool> rememberPause(Recording log) async {
+    final key = session;
+    if (closed || starting || active != null || log.pending) return false;
+    if (key == null) return true;
+    final owner = log.isPersonal ? personalOwner : log.meta['owner'];
+    if (owner is! int ||
+        owner <= 0 ||
+        (personalOwner != null && owner != personalOwner) ||
+        (!log.isPersonal && !recordings.contains(log))) {
+      return false;
+    }
+    try {
+      final dir = personalRoot(root, key, owner);
+      final marker = File('${dir.path}/paused-club');
+      if (log.isPersonal) {
+        if (await marker.exists()) await marker.delete();
+        _pausedFile = null;
+      } else {
+        await dir.create(recursive: true);
+        final temp = File('${marker.path}.next');
+        await temp.writeAsString(
+          '${accountFolder(key)}/${log.filename}',
+          flush: true,
+        );
+        await temp.rename(marker.path);
+        _pausedFile = log.filename;
+      }
+      return !closed && active == null;
+    } on IOException {
+      return false;
+    }
+  }
+
+  Future<void> _restorePause(Directory dir, int owner) async {
+    final marker = File('${dir.path}/paused-club');
+    try {
+      if (!await marker.exists()) return;
+      final path = await marker.readAsString();
+      if (!RegExp(r'^[a-f0-9]{64}/gps-\d+\.open$').hasMatch(path)) return;
+      final name = path.split('/').last;
+      _pausedFile = name;
+      if (path == '${accountFolder(session!)}/$name' || pausedClub != null) {
+        return;
+      }
+      final source = File('${root.parent.path}/$path');
+      final target = File('${root.path}/$name');
+      if (!await source.exists() || await target.exists()) return;
+      final log = await Recording.read(source, repair: false);
+      if (closed ||
+          log.isPersonal ||
+          log.meta['owner'] != owner ||
+          journal(log.event, log.step) != null) {
+        return;
+      }
+      // Move only the verified, explicitly paused draft. Never migrate
+      // queued uploads, other event data or another member's recording.
+      final file = await source.rename(target.path);
+      final resumed = Recording(file, log.meta, log.fixes);
+      recordings.insert(0, resumed);
+      await rememberPause(resumed);
+    } on IOException {
+      message = 'Reprise de la balade indisponible.';
+    } on FormatException {
+      message = 'Journal GPS illisible. Le fichier a été conservé.';
+    }
+  }
+
   Future<void> _bind(int owner) async {
     final dir = personalRoot(root, session!, owner);
     await dir.create(recursive: true);
     await _readPersonal(dir, owner);
+    if (!closed) await _restorePause(dir, owner);
     _privateRoot = dir;
     _owner = owner;
     _update();
@@ -211,6 +287,7 @@ class OfflineLibrary extends ChangeNotifier {
   Recording? active, sending;
   StreamSubscription<Position>? _stream;
   Future<void> _writing = Future.value();
+  bool _writeFailed = false;
   Timer? _timer;
   bool _syncing = false;
   void _update() {
@@ -503,12 +580,19 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> pausePersonal(SoloRide ride) async {
-    if (closed || starting || ride != personal || active != ride.journal) {
-      return;
-    }
+    final log = ride.journal;
+    if (ride == personal && log != null) await pauseRecording(log);
+  }
+
+  /// Keep the .open journal under the original account. Never seal or upload
+  /// a ride just because its owner wants to switch accounts.
+  Future<bool> pauseRecording(Recording log) async {
+    if (closed || starting || active != log) return false;
     starting = true;
+    _update();
     try {
       await _stop();
+      return !_writeFailed && !closed;
     } finally {
       starting = false;
       _update();
@@ -519,7 +603,10 @@ class OfflineLibrary extends ChangeNotifier {
     if (closed || starting || ride != personal) return;
     starting = true;
     try {
-      if (active == ride.journal) await _stop();
+      if (active == ride.journal) {
+        await _stop();
+        if (_writeFailed || closed) return;
+      }
       await ride.complete(title: title);
       message = null;
     } finally {
@@ -621,6 +708,7 @@ class OfflineLibrary extends ChangeNotifier {
       final log = await open();
       if (closed) return;
       if (!solo && resume == null) recordings.add(log);
+      _writeFailed = false;
       active = log;
       final progress = RecordingProgress();
       _localGps = StreamController<Position>.broadcast();
@@ -666,11 +754,12 @@ class OfflineLibrary extends ChangeNotifier {
                   );
                 }
               })
-              .catchError(
-                (Object error) => _interrupted(
-                  'Écriture GPS interrompue. Vérifiez l’espace disponible.',
-                ),
-              );
+              .catchError((Object error) {
+                _writeFailed = true;
+                message =
+                    'Écriture GPS interrompue. Vérifiez l’espace disponible.';
+                _interrupted(message!);
+              });
         },
         onError: (_) =>
             _interrupted('Signal GPS interrompu. Reprenez le trajet.'),
@@ -709,16 +798,25 @@ class OfflineLibrary extends ChangeNotifier {
     _localGps = null;
     final s = _stream;
     _stream = null;
-    await s?.cancel();
-    await _writing;
-    BackgroundLocationFacade.localRecording = false;
+    try {
+      await s?.cancel();
+    } catch (_) {
+      _writeFailed = true;
+      message = 'Arrêt du GPS non confirmé. Vérifiez la balade.';
+    } finally {
+      await _writing;
+      BackgroundLocationFacade.localRecording = false;
+    }
   }
 
   Future<void> finish(Recording log) async {
     if (log.isPersonal || log.pending || starting || closed) return;
     starting = true;
     try {
-      if (log == active) await _stop();
+      if (log == active) {
+        await _stop();
+        if (_writeFailed || closed) return;
+      }
       if (log.shared) {
         if (await live()) {
           message = 'Arrêtez le partage en direct avant de terminer.';

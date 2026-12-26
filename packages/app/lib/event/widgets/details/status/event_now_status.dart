@@ -87,7 +87,7 @@ class EventNowStatus extends StatelessWidget {
         );
 
         if (isCurrentEvent) {
-          context.read<MyPositionBloc>().add(DisableSendPositions());
+          context.read<MyPositionBloc>().add(DisableSendPositions(eventDetails.event.id));
         }
       }
     };

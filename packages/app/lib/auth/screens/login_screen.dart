@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/login_dto.dart';
 import 'package:hollybike/auth/widgets/forgot_password_modal.dart';
 import 'package:hollybike/auth/widgets/signup_link_dialog.dart';
@@ -96,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
     await preferences.setString(_lastEmailKey, pendingEmail);
   }
 
-  void _onSubmit() {
+  Future<void> _onSubmit() async {
     if (_submitting) return;
     if (_formKey.currentState!.validate()) {
       FocusScope.of(context).unfocus();
@@ -104,6 +105,12 @@ class _LoginScreenState extends State<LoginScreen> {
       _pendingEmail = _emailController.text;
 
       setState(() => _submitting = true);
+      final allowed = await prepareSessionChange(context);
+      if (!mounted) return;
+      if (!allowed) {
+        setState(() => _submitting = false);
+        return;
+      }
       BlocProvider.of<AuthBloc>(context).add(
         AuthLogin(
           host: _formatHostFromInput(_pendingHost!),

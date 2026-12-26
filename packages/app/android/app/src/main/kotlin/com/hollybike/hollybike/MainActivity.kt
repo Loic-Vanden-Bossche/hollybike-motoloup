@@ -188,8 +188,10 @@ class MainActivity : FlutterActivity() {
 					"isTracking" -> result.success(TrackingForegroundService.running)
 					"stopLocation" -> {
 						pendingLocationStart = null
-						TrackingForegroundService.cancelTracking()
-						result.success(null)
+						TrackingForegroundService.cancelTracking { saved ->
+							if (saved) result.success(null)
+							else result.error("journal", "Sauvegarde GPS non confirmée", null)
+						}
 					}
 
 					"hasManifestPermission" -> {

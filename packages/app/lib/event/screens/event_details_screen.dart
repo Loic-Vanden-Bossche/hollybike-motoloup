@@ -288,6 +288,27 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
             });
           }
 
+          if (state is LeaveEventSuccess || state is LeaveEventFailure) {
+            // Keep both outcomes readable, even when another toast is visible.
+            final message = state is LeaveEventSuccess
+                ? state.successMessage
+                : (state as LeaveEventFailure).errorMessage;
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(
+                content: Text(message),
+                duration: const Duration(seconds: 6),
+                action: state is LeaveEventFailure
+                    ? SnackBarAction(
+                        label: 'Actualiser',
+                        onPressed: () {
+                          if (mounted) _refreshEventDetails();
+                        },
+                      )
+                    : null,
+              ));
+            return;
+          }
           if (state is EventOperationFailure) {
             Toast.showErrorToast(context, state.errorMessage);
           } else if (state is EventDetailsLoadFailure) {
@@ -779,7 +800,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       context.read<EventDetailsBloc>().add(
         TerminateUserJourney(stepId: details.currentStepId),
       );
-      context.read<MyPositionBloc>().add(DisableSendPositions());
+      context.read<MyPositionBloc>().add(DisableSendPositions(details.event.id));
     }
   }
 
