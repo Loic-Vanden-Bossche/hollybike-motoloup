@@ -1,5 +1,5 @@
 // Run with Bun. Only disposable local resources are used, never a provided API URL.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -55,17 +55,15 @@ try {
   await command([openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-keyout', 'key.pem', '-out', 'cert.pem', '-subj', '/CN=127.0.0.1',
     '-addext', 'subjectAltName=IP:127.0.0.1'], tls)
-  await command(['keytool', '-importcert', '-noprompt', '-alias', 'e2e', '-file', 'cert.pem',
-    '-keystore', '../trust.p12', '-storepass', 'changeit'], tls)
   mail = await command(['docker', 'run', '-d', '--rm', '-p', '127.0.0.1::1025', '-p', '127.0.0.1::8025',
     '--mount', 'type=bind,src=' + tls + ',dst=/tls,readonly', 'axllent/mailpit:v1.27.8',
     '--smtp-tls-cert', '/tls/cert.pem', '--smtp-tls-key', '/tls/key.pem',
-    '--smtp-require-starttls', '--smtp-auth-accept-any', '--smtp-disable-rdns'], root, {}, true)
+    '--smtp-require-starttls', '--smtp-disable-rdns'], root, {}, true)
   const mailbox = 'http://127.0.0.1:' + await portFor(mail, 8025)
   mkdirSync(join(dir, 'storage'))
   writeFileSync(join(dir, 'app.json'), JSON.stringify({
-    smtp: {url: '127.0.0.1', port: await portFor(mail, 1025), username: 'test',
-      password: secret(), sender: 'team@example.invalid'},
+    smtp: {url: '127.0.0.1', port: await portFor(mail, 1025),
+      caPem: readFileSync(join(tls, 'cert.pem'), 'utf8'), sender: 'team@example.invalid'},
     db: {url: 'jdbc:postgresql://' + address + '/postgres', username: 'postgres', password},
     security: {audience: 'e2e', domain: origin, realm: 'e2e', secret: secret()},
     storage: {localPath: join(dir, 'storage')},
@@ -78,7 +76,7 @@ try {
     await Bun.sleep(500)
   }
   api = Bun.spawn(['java', '-Xmx680m', '-Dport=' + port, '-Dis_test_env=true',
-    '-Djavax.net.ssl.trustStore=trust.p12', '-Djavax.net.ssl.trustStorePassword=changeit', '@server.args'],
+    '@server.args'],
     {cwd: dir, stdout: Bun.file(join(dir, 'server.log')), stderr: 'inherit'})
   for (let i = 0; i < 120; i++) {
     if (api.exitCode !== null) throw new Error('Ktor stopped during startup')

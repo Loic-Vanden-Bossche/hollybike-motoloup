@@ -11,20 +11,43 @@ import org.simplejavamail.api.email.Recipient
 import org.simplejavamail.email.EmailBuilder
 import org.simplejavamail.mailer.MailerBuilder
 import java.util.concurrent.CompletableFuture
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 
 class MailSender(
 	smtpUrl: String,
 	smtpPort: Int,
 	smtpUsername: String,
 	smtpPassword: String,
-	private val sender: String
+	private val sender: String,
+	caPem: String? = null
 ) {
 	private val mailer = MailerBuilder
 		.withSMTPServerHost(smtpUrl)
 		.withSMTPServerPort(smtpPort)
-		.withSMTPServerUsername(smtpUsername)
-		.withSMTPServerPassword(smtpPassword)
 		.withTransportStrategy(TransportStrategy.SMTP_TLS)
+		.apply {
+			if (smtpUsername.isNotBlank()) {
+				withSMTPServerUsername(smtpUsername)
+				withSMTPServerPassword(smtpPassword)
+			}
+			if (caPem != null) {
+				// Scope trust to this SMTP session. Keep hostname verification enabled.
+				val ca = CertificateFactory.getInstance("X.509").generateCertificate(caPem.byteInputStream())
+				val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+					load(null, null)
+					setCertificateEntry("smtp", ca)
+				}
+				val managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+				managers.init(store)
+				val tls = SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
+				withCustomSSLFactoryInstance(tls.socketFactory)
+				withProperty("mail.smtp.starttls.required", "true")
+				verifyingServerIdentity(true)
+			}
+		}
 		.buildMailer()
 
 	fun linkMail(
@@ -60,22 +83,17 @@ class MailSender(
 	}
 
 	private fun htmlChange(link: String, username: String): String =
-		this::class.java.getResource("/mail/changepassword.html")?.readText()
-			?.replace("{{USERNAME}}", username)
-			?.replace("{{LINK}}", link)
-			?: ""
-
+		requireNotNull(MailSender::class.java.getResource("/mail/changepassword.html")).readText()
+			.replace("{{LINK}}", escape(link))
+			.replace("{{USERNAME}}", escape(username))
 }
 
-
-
+private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")
+		.replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
 internal fun invitationHtml(
 	link: String, association: String, senderName: String, brand: ClubBrand, hasLogo: Boolean
 ): String {
-	fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")
-		.replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
-
 	val values = mapOf(
 		"SENDER_NAME" to escape(senderName),
 		"ASSOCIATION" to escape(association),

@@ -13,7 +13,8 @@ resource "kubernetes_deployment_v1" "backend" {
     template {
       metadata {
         labels = {
-          app = "hollybike-backend"
+          app                     = "hollybike-backend"
+          "smtp.chbrx.com/client" = "hollybike"
         }
       }
       spec {
@@ -37,6 +38,23 @@ resource "kubernetes_deployment_v1" "backend" {
           image             = var.image
           image_pull_policy = "Always"
 
+          dynamic "env" {
+            for_each = toset(["SMTP_URL", "SMTP_PORT", "SMTP_SENDER", "SMTP_STARTTLS", "SMTP_CA_PEM"])
+            content {
+              name = env.value
+              value_from {
+                config_map_key_ref {
+                  name     = "chbrx-smtp-hollybike"
+                  key      = env.value
+                  optional = true
+                }
+              }
+            }
+          }
+          env {
+            name  = "PUBLIC_WEB_ORIGIN"
+            value = "https://${var.security_audience}"
+          }
           env_from {
             secret_ref {
               # Release jobs can update the deployment without reading the Secret.

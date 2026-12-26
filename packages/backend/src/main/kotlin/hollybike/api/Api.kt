@@ -44,7 +44,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	val positionService = PositionService(db, CoroutineScope(Dispatchers.Default))
 
 	val mailSender = attributes.conf.smtp?.let {
-		MailSender(it.url, it.port, it.username ?: "", it.password ?: "", it.sender)
+		MailSender(it.url, it.port, it.username ?: "", it.password ?: "", it.sender, it.caPem)
 	}
 
 	val notificationService = NotificationService(

@@ -43,7 +43,8 @@ data class ConfSecurity(
 	val jwtExpirationMs: Long = DEFAULT_JWT_EXPIRATION_MS,
 	val refreshTokenInactivityMs: Long = DEFAULT_REFRESH_TOKEN_INACTIVITY_MS,
 	val cfPrivateKeySecret: String? = null,
-	val cfKeyPairId: String? = null
+	val cfKeyPairId: String? = null,
+	val publicWebOrigin: String = domain
 )
 
 @Suppress("UnsafeOptInUsageError")
@@ -53,7 +54,8 @@ data class ConfSMTP(
 	val port: Int,
 	val sender: String,
 	val username: String? = null,
-	val password: String? = null
+	val password: String? = null,
+	val caPem: String? = null
 )
 
 @Suppress("UnsafeOptInUsageError")
@@ -118,6 +120,7 @@ private fun parseEnvConf() = Conf(
 			?: DEFAULT_REFRESH_TOKEN_INACTIVITY_MS,
 		cfPrivateKeySecret = System.getenv("SECURITY_CF_PRIVATE_KEY"),
 		cfKeyPairId = System.getenv("SECURITY_CF_KEY_PAIR_ID"),
+		publicWebOrigin = System.getenv("PUBLIC_WEB_ORIGIN") ?: System.getenv("SECURITY_DOMAIN"),
 	),
 	parseEnvSMTPConv(),
 	ConfStorage(
@@ -144,6 +147,7 @@ private fun parseEnvSMTPConv(): ConfSMTP? = try {
 		System.getenv("SMTP_SENDER"),
 		System.getenv("SMTP_USERNAME"),
 		System.getenv("SMTP_PASSWORD"),
+		System.getenv("SMTP_CA_PEM"),
 	)
 	conf
 } catch (_: NullPointerException) {
