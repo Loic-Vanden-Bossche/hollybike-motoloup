@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/journey/conditions/detour.dart';
+import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/journey/conditions/road_check.dart';
 import 'package:hollybike/journey/conditions/road_check_page.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
@@ -12,6 +13,8 @@ import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
+import 'package:hollybike/weather/widgets/radar_screen.dart';
+import 'package:hollybike/weather/widgets/route_weather_screen.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -379,6 +382,109 @@ void main() {
     );
     expect(find.text('Vérifier le parcours'), findsOneWidget);
   });
+
+  test('an incident off the road uses its projected passage, with a single approximate query on request', () async {
+    final ts = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final report = analyzeRoad((
+      journey()..['start'] = ts,
+      feed([
+        {
+          ...notice(point: [6.101, 45.35325]),
+          'start': ts - 10,
+          'end': null,
+        },
+      ])..['published'] = ts,
+      ts,
+    ));
+    final focus = roadPassage(report, report.alerts.single);
+    expect(focus.point[0], closeTo(6.1, 1e-8));
+    expect(focus.point[1], closeTo(45.35325, 1e-8));
+    expect(focus.hours, isNull);
+    var requests = 0;
+    final plan = await focus.forecast(
+      RouteWeather(
+        MockClient((request) async {
+          requests++;
+          expect(request.url.host, 'api.open-meteo.com');
+          expect(request.url.queryParameters['latitude'], '45.350');
+          expect(request.url.queryParameters['longitude'], '6.100');
+          expect(request.url.toString(), isNot(contains('45.35325')));
+          return http.Response('', 503);
+        }),
+      ),
+    );
+    expect(requests, 1);
+    expect(plan['start'], report.alerts.single.passage);
+    expect(plan['stops'].single['point'], focus.point);
+    expect(plan['stops'].single['hours'], isEmpty);
+    expect(plan['lines'].single, line);
+  });
+
+  testWidgets(
+    'a marker, its forecast and the radar keep the same passage until changed',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 870);
+      addTearDown(tester.view.reset);
+      final report = fixture();
+      final warning = report.alerts.last;
+      final focus = roadPassage(report, warning);
+      final label = 'Voir au ${passageKm(focus.meters)}';
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: HollyTheme.dark,
+            home: RoadCheckPage(
+              load: () async => fixture(),
+              detour: (_, _) => throw UnimplementedError(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Voir au km 5,6').first, findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('${warning.title} · $label'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open-Meteo · Prévision déjà chargée'), findsOneWidget);
+      await capture(tester, key, 'check-passage');
+      await tester.tap(find.text('Prévision au passage'));
+      await tester.pumpAndSettle();
+      final forecast = tester.widget<RouteWeatherScreen>(
+        find.byType(RouteWeatherScreen),
+      );
+      expect(forecast.focus?.point, focus.point);
+      expect(forecast.focus?.passage, warning.passage);
+      expect(
+        find.textContaining('Prévu à ${passageTime(warning.passage)}'),
+        findsOneWidget,
+      );
+      expect(find.text('Rafales 78 km/h'), findsOneWidget);
+      await tester.tap(find.byTooltip('Radar des précipitations'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<RadarScreen>(find.byType(RadarScreen)).focus,
+        focus.point,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Actualiser'));
+      await tester.pumpAndSettle();
+      expect(find.text(label).first, findsOneWidget);
+      await tester.tap(find.byTooltip('Radar des précipitations'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<RadarScreen>(find.byType(RadarScreen)).focus,
+        focus.point,
+      );
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 
   for (final mode in ['dark', 'light', 'compact']) {
     testWidgets('road check, alternative and retry in $mode', (tester) async {

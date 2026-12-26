@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/radar_service.dart';
 import '../services/route_weather.dart';
+import '../types/weather_focus.dart';
 import '../types/weather_trip.dart';
 import 'radar_controls.dart';
 import 'radar_playback.dart';
@@ -28,6 +29,18 @@ Future<void> openRadar(
         RadarScreen(title: title, lines: lines, focus: focus, marker: marker),
   ),
 );
+
+Future<void> openPassageRadar(BuildContext context, WeatherFocus focus) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RadarScreen(
+          title: focus.title,
+          lines: focus.lines,
+          focus: focus.point,
+          focusLabel: focus.name,
+        ),
+      ),
+    );
 
 /// The forecast map already has the route. Reuse it, even during a departure
 /// simulation, but never treat the simulated time as the radar clock.

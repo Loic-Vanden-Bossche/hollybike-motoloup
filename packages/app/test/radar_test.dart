@@ -193,7 +193,7 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        expect(find.text('Image du 26/12 · 14:10'), findsOneWidget);
+        expect(find.text('Observé à 14 h 10 · 26/12'), findsOneWidget);
         await capture(
           t,
           key,

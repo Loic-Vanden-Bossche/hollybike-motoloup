@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'detour.dart';
+import 'passage.dart';
 import 'road_check.dart';
 
 String _date(int seconds, [String format = 'dd/MM/yyyy · HH:mm']) => DateFormat(
@@ -43,6 +44,12 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
   RoadAlert? _busy;
   String? _error;
   RoadAlert? _failed;
+  RoadAlert? _selected;
+
+  void _open(RoadReport report, RoadAlert alert) {
+    setState(() => _selected = alert);
+    openPassage(context, roadPassage(report, alert));
+  }
 
   void _refresh() => setState(() {
     _failed = null;
@@ -87,6 +94,19 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
     builder: (context, state) {
       final ready = state.connectionState == ConnectionState.done;
       final report = state.data;
+      // Preserve the passage through a refresh, even if its ETA changes.
+      final previous = _selected;
+      final selected =
+          report?.alerts
+              .where(
+                (a) =>
+                    previous != null &&
+                    a.stage == previous.stage &&
+                    a.at == previous.at &&
+                    a.title == previous.title,
+              )
+              .firstOrNull ??
+          report?.alerts.firstOrNull;
       return Scaffold(
         appBar: AppBar(
           title: const FittedBox(child: Text('État du parcours')),
@@ -96,6 +116,11 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
                 tooltip: 'Radar des précipitations',
                 onPressed: _busy != null
                     ? null
+                    : selected != null
+                    ? () => openPassageRadar(
+                        context,
+                        roadPassage(report, selected),
+                      )
                     : () => openRadar(
                         context,
                         title: report.plan['title'],
@@ -152,11 +177,17 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                     children: [
-                      _Overview(report),
+                      _Overview(
+                        report,
+                        selected: selected,
+                        onOpen: (a) => _open(report, a),
+                      ),
                       for (final alert in report.alerts)
                         _AlertCard(
                           alert,
                           report,
+                          onOpen: () => _open(report, alert),
+                          selected: selected == alert,
                           busy: _busy == alert,
                           error: _failed == alert ? _error : null,
                           onDetour:
@@ -164,7 +195,7 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
                               ? () => _calculate(report, alert)
                               : null,
                         ),
-                      const _Sources(),
+                      _Sources(report),
                     ],
                   ),
           ),
@@ -176,7 +207,9 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
 
 class _Overview extends StatelessWidget {
   final RoadReport report;
-  const _Overview(this.report);
+  final RoadAlert? selected;
+  final ValueChanged<RoadAlert> onOpen;
+  const _Overview(this.report, {required this.selected, required this.onOpen});
 
   @override
   Widget build(BuildContext context) {
@@ -222,51 +255,6 @@ class _Overview extends StatelessWidget {
             '${_date(report.plan['start'], 'd MMM · HH:mm')}   /   ${_km(total)}',
             style: TextStyle(color: c.onPrimaryContainer),
           ),
-          SizedBox(
-            height: 24,
-            child: LayoutBuilder(
-              builder: (context, box) => TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                curve: Curves.easeOutCubic,
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 650),
-                builder: (_, t, _) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    LinearProgressIndicator(
-                      value: t,
-                      minHeight: 3,
-                      color: c.secondary,
-                      backgroundColor: c.secondary.withValues(alpha: .12),
-                    ),
-                    for (final a in report.alerts)
-                      Positioned(
-                        left:
-                            (box.maxWidth - 16) *
-                            (report.stages[a.stage].offset + a.at) /
-                            total,
-                        child: Transform.scale(
-                          scale: t,
-                          child: Container(
-                            width: 16,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: a.blocking ? c.error : c.copper,
-                              border: Border.all(
-                                color: c.primaryContainer,
-                                width: 3,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
           Text(
             title,
             style: theme.textTheme.titleMedium?.copyWith(
@@ -274,14 +262,52 @@ class _Overview extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
+          if (selected case final alert?) ...[
+            _Timeline(report, alert, onOpen),
+            Material(
+              borderRadius: BorderRadius.circular(16),
+              color: c.secondary.withValues(alpha: .1),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onOpen(alert),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      Icon(Icons.pin_drop_outlined, color: c.secondary),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              'Voir au ${passageKm(report.stages[alert.stage].offset + alert.at)}',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: c.secondary,
+                              ),
+                            ),
+                            Text(
+                              '${alert.title} · ${_date(alert.passage, 'HH:mm')}',
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, color: c.secondary),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (report.published == null)
             Text(
               'Trafic indisponible ou ancien. Fermetures non vérifiées.',
               style: TextStyle(color: c.copper),
             )
-          else
+          else if (report.alerts.every((a) => a.weather))
             Text(
-              'Bison Futé · ${_date(report.published!)}',
+              'Aucun incident signalé · Bison Futé',
               style: theme.textTheme.bodySmall,
             ),
           if (report.forecasts != report.samples)
@@ -290,21 +316,92 @@ class _Overview extends StatelessWidget {
                   ? 'Météo indisponible pour ces horaires.'
                   : 'Météo partielle sur ${report.forecasts} des ${report.samples} points.',
               style: TextStyle(color: c.copper),
-            )
-          else
-            Text(
-              'Open-Meteo · ${report.samples} points de passage',
-              style: theme.textTheme.bodySmall,
             ),
           Text(
-            'Couverture partielle du réseau français. Les avis à proximité peuvent concerner une autre voie ou un seul sens.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: c.onPrimaryContainer,
-            ),
+            'Trafic partiel en France · Horaires estimés',
+            style: theme.textTheme.bodySmall,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Timeline extends StatelessWidget {
+  const _Timeline(this.report, this.selected, this.onOpen);
+  final RoadReport report;
+  final RoadAlert selected;
+  final ValueChanged<RoadAlert> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final total = report.plan['distance'] as num;
+    double meters(RoadAlert a) => report.stages[a.stage].offset + a.at;
+    return SizedBox(
+      height: 48,
+      child: LayoutBuilder(
+        builder: (_, box) {
+          final width = (box.maxWidth - 48).clamp(0.0, double.infinity);
+          double x(RoadAlert a) => width * (meters(a) / total).clamp(0.0, 1.0);
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTapUp: (details) {
+              // Overlapping hit boxes should never steal another marker’s tap.
+              final tap = details.localPosition.dx - 24;
+              double distance(RoadAlert a) => (tap - x(a)).abs();
+              final nearest = report.alerts.reduce(
+                (a, b) => distance(a) <= distance(b) ? a : b,
+              );
+              onOpen(nearest);
+            },
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  curve: Curves.easeOutCubic,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 450),
+                  builder: (_, t, _) => LinearProgressIndicator(
+                    value: t,
+                    minHeight: 3,
+                    color: c.secondary,
+                    backgroundColor: c.secondary.withValues(alpha: .12),
+                  ),
+                ),
+                for (final a in [
+                  ...report.alerts.where((a) => a != selected),
+                  selected,
+                ])
+                  Positioned(
+                    left: x(a),
+                    child: Semantics(
+                      container: true,
+                      selected: a == selected,
+                      button: true,
+                      label: '${a.title} · Voir au ${passageKm(meters(a))}',
+                      onTap: () => onOpen(a),
+                      child: SizedBox.square(
+                        dimension: 48,
+                        child: Icon(
+                          a == selected
+                              ? (a.weather
+                                    ? Icons.cloud_circle_rounded
+                                    : Icons.warning_rounded)
+                              : Icons.circle,
+                          size: a == selected ? 28 : 16,
+                          color: a.blocking ? c.error : c.copper,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -313,12 +410,15 @@ class _Overview extends StatelessWidget {
 class _AlertCard extends StatelessWidget {
   final RoadAlert alert;
   final RoadReport report;
-  final bool busy;
+  final bool busy, selected;
+  final VoidCallback onOpen;
   final String? error;
   final VoidCallback? onDetour;
   const _AlertCard(
     this.alert,
     this.report, {
+    required this.onOpen,
+    required this.selected,
     this.busy = false,
     this.error,
     this.onDetour,
@@ -332,8 +432,7 @@ class _AlertCard extends StatelessWidget {
     final color = a.blocking ? c.error : c.copper;
     final label = [
       if (report.stages.length > 1) 'Étape ${a.stage + 1}',
-      _km(report.stages[a.stage].offset + a.at),
-      _date(a.passage, 'HH:mm'),
+      'Prévu à ${passageTime(a.passage)}',
     ].join('  ·  ');
     return Container(
       margin: const EdgeInsets.only(top: 12),
@@ -342,7 +441,9 @@ class _AlertCard extends StatelessWidget {
         color: c.primaryContainer,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: color.withValues(alpha: a.blocking ? .45 : .2),
+          color: selected
+              ? c.secondary
+              : color.withValues(alpha: a.blocking ? .45 : .2),
         ),
       ),
       child: Column(
@@ -395,8 +496,17 @@ class _AlertCard extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           Text(
-            '${a.weather ? 'Open-Meteo · Prévision du' : 'Bison Futé · Mis à jour le'} ${_date(a.date)}',
+            a.weather
+                ? 'Open-Meteo · Prévision de ${_date(a.date - 3600, 'HH:mm')} à ${_date(a.date, 'HH:mm')}'
+                : 'Bison Futé · Mis à jour le ${_date(a.date)}',
             style: TextStyle(fontSize: 13, color: c.onPrimaryContainer),
+          ),
+          TextButton.icon(
+            onPressed: onOpen,
+            icon: const Icon(Icons.map_outlined),
+            label: Text(
+              'Voir au ${passageKm(report.stages[a.stage].offset + a.at)}',
+            ),
           ),
           if (error != null) Text(error!, style: TextStyle(color: c.error)),
           if (busy)
@@ -416,10 +526,25 @@ class _AlertCard extends StatelessWidget {
   }
 }
 
-class _VariantPage extends StatelessWidget {
+class _VariantPage extends StatefulWidget {
   final Detour result;
   final int? eventId, stepId;
   const _VariantPage(this.result, this.eventId, this.stepId);
+
+  @override
+  State<_VariantPage> createState() => _VariantPageState();
+}
+
+class _VariantPageState extends State<_VariantPage> {
+  late final result = widget.result;
+  late final eventId = widget.eventId;
+  late final stepId = widget.stepId;
+  late RoadAlert? _selected = result.report.alerts.firstOrNull;
+
+  void _open(RoadAlert alert) {
+    setState(() => _selected = alert);
+    openPassage(context, roadPassage(result.report, alert));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -453,8 +578,14 @@ class _VariantPage extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
-            _Overview(report),
-            for (final alert in report.alerts) _AlertCard(alert, report),
+            _Overview(report, selected: _selected, onOpen: _open),
+            for (final alert in report.alerts)
+              _AlertCard(
+                alert,
+                report,
+                selected: _selected == alert,
+                onOpen: () => _open(alert),
+              ),
             const SizedBox(height: 16),
             const Text(
               'Le guidage couvre cette étape uniquement. Le parcours du groupe et les étapes suivantes restent inchangés. Vérifiez la signalisation sur place.',
@@ -489,7 +620,7 @@ class _VariantPage extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
             ),
-            const _Sources(),
+            _Sources(report),
           ],
         ),
       ),
@@ -498,7 +629,8 @@ class _VariantPage extends StatelessWidget {
 }
 
 class _Sources extends StatelessWidget {
-  const _Sources();
+  final RoadReport report;
+  const _Sources(this.report);
 
   Future<void> _open(BuildContext context, String url) async {
     try {
@@ -522,6 +654,19 @@ class _Sources extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (report.published != null)
+          Text(
+            'Bison Futé · ${_date(report.published!)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        Text(
+          'Open-Meteo · ${report.forecasts}/${report.samples} points de passage couverts',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        Text(
+          'Couverture partielle du réseau français. Les avis à proximité peuvent concerner une autre voie ou un seul sens.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         Text(
           'Les horaires sont estimés. Vérifiez les arrêtés locaux et la signalisation avant de partir. Les conditions peuvent évoluer.',
           style: Theme.of(context).textTheme.bodySmall,

@@ -13,15 +13,26 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../types/weather_focus.dart';
 import '../types/weather_passage.dart';
-import 'weather_scenery.dart';
-import 'radar_screen.dart';
 import '../types/weather_trip.dart';
+import 'radar_screen.dart';
+import 'weather_scenery.dart';
 
 class RouteWeatherScreen extends StatefulWidget {
-  final EventDetails details;
+  final EventDetails? details;
+  final WeatherFocus? focus;
   final RouteWeather? service;
-  const RouteWeatherScreen({super.key, required this.details, this.service});
+  const RouteWeatherScreen({
+    super.key,
+    required EventDetails this.details,
+    this.service,
+  }) : focus = null;
+  const RouteWeatherScreen.passage({
+    super.key,
+    required WeatherFocus this.focus,
+    this.service,
+  }) : details = null;
 
   @override
   State<RouteWeatherScreen> createState() => _RouteWeatherScreenState();
@@ -68,7 +79,9 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
   Future<void> _load() async {
     if (_error != null) setState(() => _error = null);
     try {
-      final result = await _service.load(widget.details);
+      final result =
+          await (widget.focus?.forecast(_service) ??
+              _service.load(widget.details!));
       if (!mounted) return;
       // Resolve the same hourly hazards for the native list and all the
       // departure simulations, without a second weather or traffic request.
@@ -125,6 +138,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
     }
     final options = {
       'day': Theme.of(context).brightness == Brightness.light,
+      'focused': widget.focus != null,
       'reduced': MediaQuery.disableAnimationsOf(context),
     };
     try {
@@ -146,7 +160,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
   }
 
   Future<void> _places() async {
-    if (_placesRequested) return;
+    if (_placesRequested || widget.focus != null) return;
     _placesRequested = true;
     try {
       await for (final (i, name) in _service.places(_data!)) {
@@ -160,6 +174,52 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
     } catch (_) {
       // Place names are optional, the readings remain tied to their distances.
     }
+  }
+
+  Future<void> _showList(
+    Map<String, dynamic> plan,
+    int offset,
+    int version,
+  ) async {
+    final index = await showRideSheet<int>(
+      context: context,
+      builder: (sheet) => Column(
+        children: [
+          RideSheetHeader(
+            title: offset == 0 ? 'Passages prévus' : 'Passages simulés',
+          ),
+          Expanded(
+            child: _Passages(
+              plan: plan,
+              retry: null,
+              onSelect: (index) => Navigator.of(sheet).pop(index),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        index == null ||
+        version != _version ||
+        _view != _View.map) {
+      return;
+    }
+    try {
+      await _web?.evaluateJavascript(source: 'jump($index)');
+    } catch (_) {
+      _passages(version);
+    }
+  }
+
+  Future<void> _radar([int? index]) {
+    final focus = widget.focus;
+    if (focus != null) return openPassageRadar(context, focus);
+    return openEventRadar(
+      context,
+      WeatherTrip(widget.details!),
+      plan: _data,
+      stopIndex: index,
+    );
   }
 
   @override
@@ -219,12 +279,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                     if (index != null &&
                         index >= 0 &&
                         index < (_data!['stops'] as List).length) {
-                      openEventRadar(
-                        context,
-                        WeatherTrip(widget.details),
-                        plan: _data,
-                        stopIndex: index,
-                      );
+                      _radar(index);
                     }
                   } else if (message.message.startsWith('weather:passages:') &&
                       _view == _View.map) {
@@ -238,19 +293,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                       return;
                     }
                     final plan = {..._data!, 'start': _data!['start'] + offset};
-                    showRideSheet<void>(
-                      context: context,
-                      builder: (_) => Column(
-                        children: [
-                          RideSheetHeader(
-                            title: offset == 0
-                                ? 'Passages prévus'
-                                : 'Passages simulés',
-                          ),
-                          Expanded(child: _Passages(plan: plan, retry: null)),
-                        ],
-                      ),
-                    );
+                    _showList(plan, offset, version);
                   }
                 },
               ),
@@ -270,11 +313,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                             IconButton(
                               icon: const Icon(Icons.radar_rounded),
                               tooltip: 'Radar des précipitations',
-                              onPressed: () => openEventRadar(
-                                context,
-                                WeatherTrip(widget.details),
-                                plan: _data,
-                              ),
+                              onPressed: () => _radar(),
                             ),
                         ],
                       ),
@@ -287,6 +326,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                                 plan: _data!,
                                 retry: RideMap.supported ? _tryMap : null,
                                 mapFailed: _mapFailed,
+                                focus: widget.focus,
                               )
                             : _status(context, version),
                       ),
@@ -340,9 +380,9 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
                 label: const Text('Réessayer'),
               ),
             ] else ...[
-              if (widget.details.event.name.isNotEmpty)
+              if (widget.details?.event.name.isNotEmpty == true)
                 Text(
-                  widget.details.event.name,
+                  widget.details!.event.name,
                   textAlign: TextAlign.center,
                   style: TextStyle(color: c.onPrimaryContainer),
                 ),
@@ -367,8 +407,12 @@ class _Passages extends StatelessWidget {
     required this.plan,
     required this.retry,
     this.mapFailed = false,
+    this.focus,
+    this.onSelect,
   });
   final bool mapFailed;
+  final WeatherFocus? focus;
+  final ValueChanged<int>? onSelect;
   final Map<String, dynamic> plan;
   final VoidCallback? retry;
 
@@ -391,7 +435,9 @@ class _Passages extends StatelessWidget {
               children: [
                 Text(plan['title'], style: theme.textTheme.titleMedium),
                 Text(
-                  '$distance km · ${plan['timing']}',
+                  focus == null
+                      ? '$distance km · ${plan['timing']}'
+                      : 'Passage au km $distance',
                   style: TextStyle(
                     color: c.secondary,
                     fontWeight: FontWeight.w600,
@@ -413,7 +459,21 @@ class _Passages extends StatelessWidget {
             ),
           );
         }
-        return _Passage(stop: stops[i - 1], index: i, start: plan['start']);
+        final index = i - 1;
+        return _Passage(
+          stop: stops[index],
+          index: index,
+          start: plan['start'],
+          action: onSelect == null
+              ? null
+              : TextButton.icon(
+                  onPressed: () => onSelect!(index),
+                  icon: const Icon(Icons.map_outlined),
+                  label: Text(
+                    'Voir au km ${_Passage.number.format(stops[index]['meters'] / 1000)}',
+                  ),
+                ),
+        );
       },
     );
   }
@@ -424,11 +484,13 @@ class _Passage extends StatelessWidget {
     required this.stop,
     required this.index,
     required this.start,
+    required this.action,
   });
   final Map<String, dynamic> stop;
   final int index, start;
+  final Widget? action;
   static final number = NumberFormat('0.#', 'fr_FR');
-  static final _date = DateFormat('d MMM · HH:mm', 'fr_FR');
+  static final _date = DateFormat("HH 'h' mm · d MMM", 'fr_FR');
 
   @override
   Widget build(BuildContext context) {
@@ -493,7 +555,7 @@ class _Passage extends StatelessWidget {
         children: [
           Text(
             [
-              _date.format(date),
+              'Prévu à ${_date.format(date)}',
               '${number.format(stop['meters'] / 1000)} km',
               if ((stop['pause'] ?? 0) > 0) 'Pause ${stop['pause']} min',
             ].join(' · '),
@@ -553,6 +615,7 @@ class _Passage extends StatelessWidget {
                   ),
               ],
             ),
+          ?action,
         ],
       ),
     );

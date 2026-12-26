@@ -6,7 +6,7 @@ import 'radar_playback.dart';
 
 String radarTime(int time, {bool date = false}) {
   final when = DateTime.fromMillisecondsSinceEpoch(time * 1000);
-  return DateFormat(date ? 'dd/MM · HH:mm' : 'HH:mm').format(when);
+  return DateFormat(date ? "HH 'h' mm · dd/MM" : 'HH:mm').format(when);
 }
 
 class RadarControls extends StatelessWidget {
@@ -59,7 +59,7 @@ class RadarControls extends StatelessWidget {
                     ),
                     if (last != null && !expired)
                       Text(
-                        'Image du ${radarTime(last, date: true)}',
+                        'Observé à ${radarTime(last, date: true)}',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: c.onPrimaryContainer,
                         ),

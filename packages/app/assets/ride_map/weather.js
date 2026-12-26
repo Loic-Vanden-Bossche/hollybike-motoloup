@@ -38,7 +38,7 @@ function node(tag, cls, text) {
   return item;
 }
 
-let data, day, reduced, clock, calendar, compare, selected, rows, seconds = 0, index = -1;
+let data, day, reduced, focused, clock, calendar, compare, selected, rows, seconds = 0, index = -1;
 let animation, playing = false, map, project, follow = false, trackColors;
 const atTime = unix => clock.format(unix * 1000);
 const onDay = unix => calendar.format(unix * 1000);
@@ -58,12 +58,15 @@ function renderMap() {
   const points = lines.flat();
   let bounds;
   function fit() {
-    follow = false;
     if (!map || !bounds || $('scene').clientHeight < 155 || !$('sketch').hasAttribute('hidden')) return;
+    if (focused || follow) {
+      map.easeTo({center:rows[index].stop.point, zoom:focused ? 11 : Math.max(10,map.getZoom()), duration:0});
+      return;
+    }
     map.fitBounds(bounds, { padding: { left: 44, right: 44, top: 87, bottom: 52 },
       maxZoom: 14, duration: 0 });
   }
-  $('fit').onclick = fit;
+  $('fit').onclick = () => { follow = false; fit(); };
   const fallback = () => {
     if (!$('sketch').hasAttribute('hidden')) return;
     const canvas = $('sketch');
@@ -98,13 +101,15 @@ function renderMap() {
   try {
     const style = rideStyle(day,[]);
     style.sources.route.data = { type: 'MultiLineString', coordinates: lines };
-    style.sources.conditions = { type: 'geojson', data: trackColors };
-    const path = style.layers.find(layer => layer.id === 'path');
-    path.source = 'conditions';
-    path.paint['line-color'] = ['get','color'];
+    if (!focused) {
+      style.sources.conditions = { type: 'geojson', data: trackColors };
+      const path = style.layers.find(layer => layer.id === 'path');
+      path.source = 'conditions';
+      path.paint['line-color'] = ['get','color'];
+    }
     bounds = points.reduce((b,p) => b.extend(p),new maplibregl.LngLatBounds());
     map = new maplibregl.Map({ container:'map', style, attributionControl:false,
-      pixelRatio:Math.min(2,devicePixelRatio), center:points[0], zoom:10, dragRotate:false });
+      pixelRatio:Math.min(2,devicePixelRatio), center:focused ? rows[0].stop.point : points[0], zoom:focused ? 11 : 10, dragRotate:false });
     map.on('style.load', () => {
       if (!$('sketch').hasAttribute('hidden')) return;
       map.addImage('ripples',ripples(),{pixelRatio:2});
@@ -115,7 +120,7 @@ function renderMap() {
     });
     map.on('move', layoutPins);
     map.on('movestart', e => { if(e.originalEvent) follow = true; });
-    map.on('idle', namePlaces);
+    if (!focused) map.on('idle', namePlaces);
     map.on('webglcontextlost',fallback);
     new ResizeObserver(() => {map.resize();fit();}).observe($('scene'));
     setTimeout(() => { if (!project) fallback(); },6500);
@@ -197,7 +202,7 @@ function move(value, chosen) {
   const old = index;
   index = frame.index;
   $('scrub').value=seconds;
-  $('scrub').style.setProperty('--p',100*seconds/data.duration+'%');
+  $('scrub').style.setProperty('--p',100*seconds/(data.duration || 1)+'%');
   $('clock').textContent=atTime(selected.start+seconds);
   $('scrub').setAttribute('aria-valuetext',datedTime(selected.start+seconds)+' · '+label(index));
   cursor(frame.point);
@@ -207,11 +212,11 @@ function move(value, chosen) {
     r.button.setAttribute('aria-pressed',i===index);
     r.pin.classList.toggle('current',i===index);
   }
-  $('role').textContent=index===0?'Départ':index===rows.length-1?'Arrivée':'Passage';
+  $('role').textContent=focused?'Passage':index===0?'Départ':index===rows.length-1?'Arrivée':'Passage';
   $('km').textContent=km(row.stop.meters);
   $('place').textContent=(row.stop.name || 'Point '+(index+1)) + (row.stop.pause ? ' · Pause '+row.stop.pause+' min' : '');
   $('degrees').textContent=degrees(row.temp);
-  $('summary').textContent=row.description+' · '+datedTime(row.time);
+  $('summary').textContent=row.description+' · '+(selected.offset?'Simulé':'Prévu')+' à '+atTime(row.time).replace(':',' h ')+' · '+onDay(row.time);
   $('sky').innerHTML=sky(row.icon);
   $('risk').textContent=riskText(row.risk);
   $('rain').textContent=row.mm==null?'—':row.mm.toLocaleString('fr-FR',{maximumFractionDigits:1})+' mm';
@@ -234,8 +239,14 @@ function pause() {
   $('play').setAttribute('aria-label','Lire la journée');
 }
 function jump(i) {
+  if (!Number.isInteger(i) || !rows[i]) return;
   pause();
+  follow = false;
   move(rows[i].stop.seconds,i);
+  follow = true;
+  if (map && project && $('sketch').hasAttribute('hidden')) {
+    map.easeTo({center:rows[i].stop.point, zoom:Math.max(10,map.getZoom()), duration:reduced?0:450});
+  }
 }
 function play() {
   if (playing) return pause();
@@ -307,7 +318,7 @@ function choose(option) {
     $('pins').append(pin);
     return {stop,time,button,pin,icon,description,warning,...values};
   });
-  paintRoute();
+  if (!focused) paintRoute();
   const current=index<0?undefined:index;
   index=-1;
   move(seconds,current);
@@ -337,6 +348,13 @@ function compareTimes() {
 function openWeather(plan,options) {
   data=plan;
   day=options.day;
+  focused=options.focused===true;
+  if (focused) {
+    for (const id of ['compare','stops','passages']) $(id).hidden=true;
+    document.querySelector('.controls').hidden=true;
+    document.querySelector('h1').textContent='Météo au passage';
+    document.querySelector('.legend').textContent='Prévision ponctuelle · Open-Meteo';
+  }
   reduced=options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.body.classList.toggle('day',day);
   document.body.classList.toggle('reduced',reduced);
@@ -357,8 +375,14 @@ function openWeather(plan,options) {
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   const now=Math.floor(Date.now()/1000);
-  compare=WeatherPlan.departures(data, now);
-  seconds=Math.max(0,Math.min(data.duration,now-data.start));
+  if (focused) {
+    const original={start:data.start, offset:0};
+    compare={original,options:[original]};
+    seconds=0;
+  } else {
+    compare=WeatherPlan.departures(data, now);
+    seconds=Math.max(0,Math.min(data.duration,now-data.start));
+  }
   choose(compare.original);
   renderMap();
   return true;

@@ -203,6 +203,8 @@ test('the map preserves separate route legs, measures loops and recenters after 
   assert.equal(markers.length, 2);
   assert.deepEqual(frames.at(-1).center, [6.6, 45]);
   context.radarFit();
-  assert.equal(fits.length, 2);
-  assert.equal(fits.at(-1).options.duration, 0);
+  assert.equal(fits.length, 0);
+  assert.deepEqual(frames[0].center, point);
+  assert.deepEqual(frames.at(-1).center, point);
+  assert.equal(frames.at(-1).duration, 0);
 });

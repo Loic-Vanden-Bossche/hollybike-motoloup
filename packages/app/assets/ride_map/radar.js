@@ -16,7 +16,7 @@ function radarFit(instant = false) {
   if (!radarMap || radarFailed) return;
   radarAutoFit = true;
   const duration = instant || radarReduced ? 0 : 400;
-  if (!radarBounds) {
+  if (radarCenter) {
     radarMap.easeTo({center: radarCenter, zoom: 8, duration});
     return;
   }
@@ -92,7 +92,7 @@ function openRadar({day, reduced, lines = [], focus, focusLabel, marker}) {
       style.sources.route.data = {type: 'MultiLineString', coordinates: paths};
       radarBounds = new maplibregl.LngLatBounds();
       for (const line of paths) for (const p of line) radarBounds.extend(p);
-      if (radarPoint(focus)) radarBounds.extend(focus);
+      if (radarPoint(focus)) radarCenter = focus;
     } else if (radarPoint(focus) || radarPoint(marker)) {
       radarCenter = radarPoint(focus) ? focus : marker;
     } else {
@@ -116,7 +116,7 @@ function openRadar({day, reduced, lines = [], focus, focusLabel, marker}) {
       }
     }
     if (radarPoint(focus)) {
-      const pin = pins.find(p => p.getLngLat().distanceTo(maplibregl.LngLat.convert(focus)) < 150)
+      const pin = pins.find(p => p.getLngLat().distanceTo(maplibregl.LngLat.convert(focus)) < 1)
         || radarPin(focus, 'place', 'Lieu sélectionné');
       if (focusLabel) {
         const label = document.createElement('b');
