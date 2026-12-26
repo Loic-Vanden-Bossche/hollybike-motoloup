@@ -1,6 +1,6 @@
 # HollyBike · studio Google Play
 
-Huit affiches de téléphone, une couverture et deux films muets de 28 s en français. Une visite verticale supplémentaire de 60 s présente les fonctions en détail. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, trois photographies du massif et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
+Huit affiches de téléphone, une couverture et deux films muets de 30 s en français. Deux autres montages verticaux montrent les trois scènes en mouvement et la visite complète. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, trois photographies du massif, six portraits de motards et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
 
 ## Voir la campagne
 
@@ -13,7 +13,8 @@ Depuis la racine du dépôt, sur le poste de rendu avec les sorties déjà produ
 | Ordre et descriptions | [Manifeste](output/fr-FR/listing-assets.json) et [textes alternatifs](output/fr-FR/alt-text.json) |
 | Fiche | [Téléphone](output/fr-FR/phone/) et [couverture](output/fr-FR/feature-graphic.png) |
 | Films | [Google Play 16:9](output/fr-FR/trailer-16x9.mp4) et [variante 9:16](output/fr-FR/trailer-9x16.mp4) |
-| Visite complémentaire | [20 chapitres en 60 s](output/fr-FR/visite-galibier.mp4), [sources et crédits](output/fr-FR/visite-galibier.json) et [10 vues détaillées](output/sources/fr-FR/details/) |
+| En mouvement | [35 s sur la route](output/fr-FR/sur-la-route.mp4) et [douze images du film](output/fr-FR/qa/mouvement.png) |
+| Visite complémentaire | [10 chapitres en 60 s](output/fr-FR/visite-galibier.mp4), [sources et crédits](output/fr-FR/visite-galibier.json) et [10 vues détaillées](output/sources/fr-FR/details/) |
 | Masters | [Panorama](output/masters/fr-FR/panorama.png), [02–03](output/masters/fr-FR/pair-23.png), [06–07](output/masters/fr-FR/pair-67.png), [couverture HD et films](output/masters/fr-FR/) |
 | Contrôle | [Planche](output/fr-FR/qa/contact-sheet.png), [galerie](output/fr-FR/qa/index.html), [rapport](output/fr-FR/qa/validation.json) |
 
@@ -46,11 +47,11 @@ bun run marketing:tour
 bun run marketing:validate
 ```
 
-La visite reste séparée du ZIP Google Play. Les deux premières commandes refont respectivement les photos d’écran et les prises animées. Les exécuter uniquement pour remplacer les sources. Les rendus d’images partiels et tous les aperçus vont dans `qa`. La commande images sans filtre écrit les PNG finaux. La vidéo accepte `16x9` et `9x16`. Un film à la fois par défaut, deux au maximum. `--force` réencode les films. Les épreuves basse résolution sont destinées à l’itération.
+Les deux films supplémentaires de 35 s et 60 s restent séparés du ZIP Google Play. Les deux premières commandes refont respectivement les photos d’écran et les prises animées. Les exécuter uniquement pour remplacer les sources. Les rendus d’images partiels et tous les aperçus vont dans `qa`. La commande images sans filtre écrit les PNG finaux. La vidéo accepte `16x9` et `9x16`. Un film à la fois par défaut, deux au maximum. `--force` réencode les films. Les épreuves basse résolution sont destinées à l’itération.
 
 ### Relire et livrer
 
-1. Vérifier les sources, les textes et la [provenance](assets/manifest.json). Examiner toutes les images à plusieurs tailles, les raccords et la couverture. Lire les deux films en entier et ouvrir les planches de transitions.
+1. Vérifier les sources, les textes et la [provenance](assets/manifest.json). Examiner toutes les images à plusieurs tailles, les raccords et la couverture. Lire les quatre films en entier et ouvrir les planches de transitions.
 2. Après une nouvelle inspection, consigner dans [review.json](review.json) la valeur `fingerprint` du rapport, la date, le relecteur, les noms effectivement vus, la méthode, les corrections, les droits et la source officielle vérifiée. Le pipeline ne renouvelle jamais cette attestation automatiquement.
 3. Exécuter les deux commandes suivantes. Le ZIP ne contient que les onze médias et quatre fichiers de métadonnées. Suivre la [checklist de publication](docs/publishing-checklist.md).
 

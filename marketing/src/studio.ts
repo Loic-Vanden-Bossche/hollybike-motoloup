@@ -50,7 +50,7 @@ export function makeStudio() {
     .replace(
       '@@TOUR@@',
       existsSync(listing + '/visite-galibier.mp4')
-        ? '<a href="../visite-galibier.mp4">Visite verticale · 60 s</a><a href="../visite-galibier.json">20 chapitres</a>'
+        ? '<a href="../visite-galibier.mp4">Visite verticale · 60 s</a><a href="../sur-la-route.mp4">Groupe, virages et souvenirs · 35 s</a><a href="mouvement.png">Mouvement en images</a><a href="../visite-galibier.json">Chapitres</a>'
         : '',
     )
     .replace('@@STATUS@@', report.ready ? 'Revue terminée' : 'Revue en attente')

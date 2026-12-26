@@ -31,6 +31,7 @@ export function renderKey(target: 'images' | 'videos') {
         'marketing/src/art.ts',
         'marketing/src/campaign.ts',
         'marketing/src/common.ts',
+        ...(target === 'videos' ? ['marketing/src/playback.ts'] : []),
         target === 'images' ? 'marketing/src/stills.ts' : 'marketing/src/video.ts',
         'bun.lock',
       ]),

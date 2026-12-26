@@ -30,7 +30,7 @@ Inter variable est déclarée dans `pubspec.yaml`. Titres de 28 à graisse 800, 
 
 `lib/journey/navigation/guide_canvas.dart` oriente un tracé lisible en menthe #53EDCB de nuit ou vert #006052 de jour avec des changements de direction #FFA361. `lib/profile/rider/{atlas_paper,atlas_sketch}.dart` superpose papier, aplats par département, frontières, repères et tracés à double contour. Les secteurs de `lib/user_journey/debrief/turn_profile.dart` alternent accents menthe et bleu. Conserver les couleurs des données et leurs légendes.
 
-`lib/app/route_motion.dart` associe translation verticale de 1,8 % et fondu easeOutCubic en 220/170 ms, fondu easeInOut entre onglets. `lib/app/app_router.dart` module les durées selon la navigation. Transition de thème en 220 ms. Le paysage vit à une échelle plus lente. Le film conserve les mouvements Flutter et prolonge seulement les déplacements du cadre pour la lecture sur téléphone.
+`lib/app/route_motion.dart` associe translation verticale de 1,8 % et fondu easeOutCubic en 220/170 ms, fondu easeInOut entre onglets. `lib/app/app_router.dart` module les durées selon la navigation. Transition de thème en 220 ms. Le paysage vit à une échelle plus lente. Le film garde les mouvements de Flutter et des cartes Android. Les prises GPS sont accélérées. Les gros plans du convoi, du guidage et de la relecture suivent le téléphone image par image.
 
 ## Transposition
 

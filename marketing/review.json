@@ -1,8 +1,8 @@
 {
-  "fingerprint": "5c7015d9d65dd89d11fe973aa211be259d1f12c21028b451c688bf39067fdbb8",
-  "date": "2026-12-26",
+  "fingerprint": "f8a51cf014ef79c9ae79f83c67d2fb3df671ffeae7448c17bd3bf7771eeb293c",
+  "date": "2026-12-27",
   "locale": "fr-FR",
-  "reviewer": "Codex, revue visuelle locale du Galibier",
+  "reviewer": "Codex, revue visuelle locale de la traversée du Galibier",
   "inspected": [
     "01-immersion.png",
     "02-agenda.png",
@@ -17,16 +17,20 @@
     "trailer-9x16.mp4"
   ],
   "method": [
-    "Inspection des prises Android et de leurs détails, du montage des affiches, des raccords des diptyques avec et sans gouttière et de la bannière dans Chrome.",
-    "Lecture complète des deux films et de la visite complémentaire dans Chrome. Contrôle visuel des planches, des sept transitions des deux formats, des détails agrandis et des chapitres de la visite. Décodage complet par FFmpeg.",
-    "Comparaison des empreintes des trois films avant et après correction du recadrage de la couverture."
+    "Inspection des six portraits et des prises Android, puis des huit affiches, de la couverture, des deux diptyques avec et sans gouttière et des dix vues de détail.",
+    "Contrôle des 337 mesures WebView sur sept prises et inspection des écrans Flutter de l’agenda et du bilan. Aucun chargement constaté. Comparaison des positions, des quatre consignes et des deux souvenirs dans la planche mouvement.png.",
+    "Lecture des quatre films dans Chrome et décodage intégral avec FFmpeg. Contrôle des transitions et des plans agrandis. Aucun arrêt de 320 ms ou plus détecté dans la zone cartographique du film de 35 s."
   ],
   "changes": [
-    "Remplacement des fonds dessinés par des photographies et passage aux cartes WebView. Vitesse et écart propres à chaque compagnon sur la carte de groupe.",
-    "Séparation du parcours archivé et de la sortie préparée. La météo peut comparer neuf horaires. Heures du roadbook et du parcours alignées.",
-    "Retouches des cadrages du panorama, du groupe et de la météo, déplacement du crédit photographique dans la zone centrale de la couverture."
+    "Six portraits photographiques de motards. Deuxième prise du groupe après ajustement des écarts et des vitesses pour éviter que le bandeau recouvre le casque de Nora.",
+    "Simulation du freinage dans les lacets après le tunnel. Séparation des souvenirs des km 45,1 et 49,7 pour les voir apparaître à tour de rôle en immersion.",
+    "Plans raccourcis à leur durée utile, gros plans synchrones, suppression du carton final et des arrêts artificiels. Nouvelle coupe en paysage pour conserver le téléphone entier. Vérification du nouveau film et de l’empreinte inchangée de la version verticale."
   ],
-  "rights": "HollyBike, Inter OFL, Robbie Shade et Sjaak Kempe CC BY 2.0, MOSSOT CC BY 3.0. OpenFreeMap © OpenMapTiles © OpenStreetMap ODbL, OSRM et relief Mapzen. Conserver les liens et crédits du manifeste.",
+  "rights": "Ressources HollyBike et Inter OFL. Photos du massif de Robbie Shade et Sjaak Kempe sous CC BY 2.0 et de MOSSOT sous CC BY 3.0. Six portraits sous CC0 via PxHere. OpenFreeMap © OpenMapTiles © OpenStreetMap ODbL, OSRM et relief Mapzen. Conserver les liens et crédits du manifeste.",
   "store": "https://support.google.com/googleplay/android-developer/answer/9866151?hl=fr",
-  "limits": "Simulations locales. La visite de 60 s est hors ZIP. Chrome a sauté 3 images à l’affichage du film horizontal et 2 sur chaque film vertical durant les essais. Les fichiers ont été décodés intégralement. Contrôle de la fiche et accord de diffusion réservés au propriétaire."
+  "limits": "Identités, positions, horaires, météo et trafic de démonstration. Guidage et relecture accélérés. Le pilote de référence reste arrêté dans la vue de groupe. Les clips de 35 et 60 s sont hors ZIP. Pendant les contrôles, Chrome a sauté 5 images sur 900 en paysage, 3 sur 900 en portrait, 1 sur 1 050 dans le clip de 35 s et aucune sur 1 800 dans la visite. Les fichiers contiennent bien toutes les images. Aperçu Play Console et publication à valider par le propriétaire.",
+  "additional": [
+    "sur-la-route.mp4",
+    "visite-galibier.mp4"
+  ]
 }

@@ -1,4 +1,4 @@
-import { checkTour, tourFile } from './tour'
+import { checkTour, tourFile, actionFile } from './tour'
 import { existsSync, readdirSync } from 'node:fs'
 import sharp from 'sharp'
 import { artwork, canvas, heading, night, sizes } from './art'
@@ -182,14 +182,21 @@ export const times = [
     90,
     ...panels.slice(1).map((p) => p.start + 9),
     ...panels.flatMap((p) => [p.start, Math.floor((p.start + p.end) / 2), p.end - 1]),
-    790,
-    798,
-    820,
+    336,
+    381,
+    430,
+    537,
+    590,
+    675,
+    730,
+    780,
+    815,
+    875,
   ]),
 ].sort((a, b) => a - b)
 export const edges = panels
   .slice(1)
-  .flatMap((p) => [-19, -14, -9, -5, -1, 0, 1].map((delta) => p.start + delta))
+  .flatMap((p) => [-10, -9, -7, -5, -2, -1, 0].map((delta) => p.start + delta))
 export function proofs(format: Format) {
   const wide = format === '16x9'
   for (const [name, indices, cols, size] of [
@@ -228,10 +235,61 @@ export function fingerprint() {
       sha(listing + '/feature-graphic.png'),
       sha(panorama),
       ...formats.flatMap((f) => [sha(listing + '/' + movie(f)), sha(master + '/' + movie(f))]),
+      ...[tourFile, actionFile].filter((file) => existsSync(file)).map(sha),
       sha(studio + '/assets/manifest.json'),
       sha(listing + '/alt-text.json'),
       JSON.stringify(videoText),
     ].join('|'),
+  )
+}
+// Compare the same native regions at four instants in the short film.
+// Use the delivery file so this check also reveals a mistimed edit.
+function actionProof() {
+  // Look only at the moving map, excluding titles, the frame and credits.
+  const motion = run('ffmpeg', [
+    '-hide_banner',
+    '-nostdin',
+    '-v',
+    'error',
+    '-xerror',
+    '-i',
+    actionFile,
+    '-vf',
+    'crop=844:900:118:380,scale=360:-2,freezedetect=n=-52dB:d=0.32,metadata=mode=print:key=lavfi.freezedetect.freeze_start:file=-',
+    '-f',
+    'null',
+    '-',
+  ])
+  check(!motion.includes('freeze_start'), 'Carte figée pendant au moins 320 ms dans Sur la route')
+  const tiles = [
+    { seconds: [0.1, 2.5, 5, 7.3], y: 366, height: 812 },
+    { seconds: [8.6, 12.2, 15.1, 20.25], y: 248, height: 1130 },
+    { seconds: [23.53, 25.9, 28.36, 30.6], y: 368, height: 960 },
+  ]
+  const rows = tiles.map(({ seconds, y, height }, i) => {
+    const pick = seconds.map((t) => 'eq(n\\,' + Math.round(t * fps) + ')').join('+')
+    return (
+      '[in' +
+      i +
+      ']select=' +
+      pick +
+      ',crop=844:' +
+      height +
+      ':118:' +
+      y +
+      ',scale=336:-1:flags=lanczos,tile=4x1:padding=6:margin=3:color=0x0a151c[row' +
+      i +
+      ']'
+    )
+  })
+  ff(
+    '-i',
+    actionFile,
+    '-filter_complex',
+    ['[0:v]split=3[in0][in1][in2]', ...rows, '[row0][row1][row2]vstack=inputs=3'].join(';'),
+    '-frames:v',
+    '1',
+    qa + '/mouvement.png',
   )
 }
 export async function validate(strict = false) {
@@ -239,12 +297,23 @@ export async function validate(strict = false) {
   const errors: string[] = [],
     warnings: string[] = [],
     entries: Entry[] = []
+  let motion
   let review: Review | null = null,
     id = ''
   try {
     checkConfig()
     id = fingerprint()
-    if (existsSync(tourFile)) checkTour()
+    if (existsSync(tourFile) || existsSync(actionFile)) {
+      checkTour()
+      actionProof()
+      motion = {
+        file: actionFile,
+        sha256: sha(actionFile),
+        proof: qa + '/mouvement.png',
+        freezeThresholdMs: 320,
+        freezes: 0,
+      }
+    }
     const candidate = existsSync(reviewFile) ? read(reviewFile) : null
     if (matchingReview(candidate, id)) review = candidate
     else warnings.push('Revue visuelle, droits et règles Play à reconfirmer pour cette empreinte.')
@@ -349,6 +418,7 @@ export async function validate(strict = false) {
     ready: !!review && !errors.length && entries.length === 11 && entries.every((e) => e.reviewed),
     assets: entries,
     sources: source + '/captures.json',
+    motion,
     limits: ['fr-FR uniquement', 'Données fictives', 'Contrôle final Play Console par le propriétaire'],
     keyframes: times,
     transitions: edges,

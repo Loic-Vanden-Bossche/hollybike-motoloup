@@ -33,6 +33,7 @@ import {
   sha,
   source,
 } from './common'
+import { playback } from './playback'
 import { renderKey } from './stills'
 
 export const formats = ['16x9', '9x16'] as const
@@ -40,8 +41,7 @@ export type Format = (typeof formats)[number]
 export const movie = (format: Format) => 'trailer-' + format + '.mp4'
 export const recordFile = (format: Format) => listing + '/trailer-' + format + '.json'
 const clip = (p: Panel) => source + '/' + p.id + '.mp4'
-const transition = 15
-const cardStart = 792
+const transition = 9
 const masterCrf = 11
 const offsets = [0, 1000, 1750, 2590, 3400, 4550, 5570, 6660]
 type Setup = {
@@ -54,8 +54,8 @@ type Setup = {
   ratio: number
 }
 
-// Guidance and panorama use synchronous details. The other map insets
-// show the still view of that route while the handset plays the interaction.
+// The live crops share the handset frame. Only the weather and itinerary
+// have a complementary still while the handset drills into the details.
 // Rectangles refer to the unscaled 1080 x 2160 Android recording.
 function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
   const rects = [
@@ -64,8 +64,8 @@ function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
     [0, 310, 1080, 575],
     [0, 295, 1080, 360],
     [26, 143, 1028, 480],
-    [0, 296, 1080, 924],
-    null,
+    [0, 298, 1080, 1018],
+    [0, 304, 1080, 1252],
     null,
   ]
   const rect = rects[i]
@@ -81,10 +81,10 @@ function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
     c.drawImage(texture, rect![0] * scale, rect![1] * scale, rect![2] * scale, rect![3] * scale, x, 465, w, h)
   } else if (rect && i !== 0) {
     const scale = texture.width / 1080
-    const width = i === 5 ? 751 : i === 3 ? 1080 : 992
+    const width = i === 6 ? 578 : i === 5 ? 715 : i === 3 ? 1080 : 992
     const height = (width * rect[3]) / rect[2]
-    const left = i === 5 ? 185 : i === 3 ? 53 : 91
-    const top = i === 5 ? 24 : i === 3 ? 181 : 73
+    const left = i === 6 ? 281 : i === 5 ? 212 : i === 3 ? 53 : 91
+    const top = i === 6 || i === 5 ? 22 : i === 3 ? 181 : 73
     c.beginPath()
     c.roundRect(left, top, width, height, 42)
     c.clip()
@@ -138,7 +138,7 @@ function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, sl
   const i = p.index,
     t = Math.max(0, frame - p.start) / (p.end - p.start)
   const turn = i % 2 ? -1 : 1
-  const dw = vertical ? mix(731, 758, smooth(t)) : mix(477, 494, smooth(t))
+  const dw = vertical ? mix(731, 758, smooth(t)) : 486 + 8 * Math.sin(Math.PI * t)
   const cx = vertical ? 540 : 1498
   const cy = vertical ? 1094 : 540
   const accent = [3, 4, 7].includes(i) ? '#ffab6b' : night.accent
@@ -147,52 +147,33 @@ function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, sl
     c.globalAlpha = 1 - smooth(Math.abs(slide) * 1.6)
     heading(c, p.lines, 540, 132 + (1 - smooth(t * 3)) * 21, sizes[i] * 0.72, 961, true, accent)
   } else {
-    c.globalAlpha = 1 - smooth(Math.abs(slide))
     closeUp(c, setup.stills.get(i) ?? texture, i, t, art)
-    c.globalAlpha = 1 - smooth(Math.abs(slide) * 2)
     const y = i === 4 ? 258 : 808
-    if (![2, 3, 5].includes(i)) brand(c, art, 107, y - 209, 78)
+    if (![2, 3, 5, 6].includes(i)) brand(c, art, 107, y - 209, 78)
+    if (i === 4) line(c, 'GPS simulé en accéléré', 112, 945, 31, night.ink, 900, false, 600)
     heading(c, p.lines, 110 + (1 - smooth(t * 3)) * 24, y, sizes[i] * 0.76, 906, false, accent)
   }
   c.restore()
+  // Match the angle and scale across the wide cut. The phone never crosses
+  // the detail crop. Portrait uses the existing full-width carousel.
+  const tilt = turn * (1 - 2 * smooth(t))
   c.save()
-  if (!vertical) {
-    c.beginPath()
-    c.rect(1145, 0, w - 1145, setup.h)
-    c.clip()
-  }
   device(
     c,
     texture,
-    cx + (vertical ? slide * w : slide * 780),
+    cx + slide * w,
     cy,
     dw,
-    turn * (5 - 6 * smooth(t)),
-    turn * (1.55 - 1.95 * smooth(t)),
+    vertical ? turn * (5 - 6 * smooth(t)) : 3.2 * tilt,
+    vertical ? turn * (1.55 - 1.95 * smooth(t)) : tilt,
     false,
   )
-  c.restore()
-}
-function endcard(c: C, { art, w, h, vertical }: Setup, t: number) {
-  c.save()
-  c.globalAlpha = smooth(t * 3.1)
-  const wide = vertical ? 3050 : 1990,
-    height = (wide * art.pass.height) / art.pass.width
-  c.drawImage(art.pass, vertical ? -1090 - 45 * t : -42 * t, (h - height) * 0.42, wide, height)
-  c.fillStyle = vertical
-    ? ramp(c, 0, 0, 0, h, [night.base, '#0a151cd9', '#0a151c33', '#0a151ca8'])
-    : ramp(c, 0, 0, w, 0, [night.base, '#0a151cdd', '#0a151c11'])
-  c.fillRect(0, 0, w, h)
-  if (vertical) {
-    c.drawImage(art.logo, 392, 300, 296, 296)
-    brand(c, art, 212, 628, 290, false)
-  } else brand(c, art, 181, 423, 182)
   c.restore()
 }
 function draw(c: C, setup: Setup, p: Panel, current: Picture, next: Picture | undefined, f: number) {
   const { w, h, back, ratio, vertical } = setup
   const t = (f - p.start) / (p.end - p.start)
-  const shift = next ? smooth((f - p.end + transition) / transition) : 0
+  const shift = p.index < panels.length - 1 ? smooth((f - p.end + transition) / transition) : 0
   const x = mix(offsets[p.index] + t * 182, offsets[p.index + 1] ?? offsets[p.index] + 182, shift)
   const span = (H * w) / h
   const offset = x + (vertical ? 1250 : 0)
@@ -201,9 +182,8 @@ function draw(c: C, setup: Setup, p: Panel, current: Picture, next: Picture | un
     c.fillStyle = ramp(c, 0, 0, 1400, 0, [night.base, night.base, '#0a151c00'])
     c.fillRect(0, 0, w, h)
   }
-  layer(c, setup, p, current, f, -shift)
-  if (next && shift > 0) layer(c, setup, panels[p.index + 1], next, f, 1 - shift)
-  if (f >= cardStart) endcard(c, setup, (f - cardStart) / (frames - cardStart - 1))
+  layer(c, setup, p, current, f, vertical ? -shift : 0)
+  if (vertical && next && shift > 0) layer(c, setup, panels[p.index + 1], next, f, 1 - shift)
   const size = vertical ? 24 : 21
   c.fillStyle = ramp(c, 0, h - 94, 0, h, ['#0a151c00', '#0a151cec', night.base])
   c.fillRect(0, h - 94, vertical ? w : 1140, 94)
@@ -235,8 +215,7 @@ export async function video(format: Format, preview = false, force = false) {
   valley(bg, 8 * W, art)
   trail(bg, 8 * W)
   const stills = new Map<number, Picture>()
-  if (!vertical)
-    for (const i of [2, 3, 5]) stills.set(i, await loadImage(source + '/' + panels[i].id + '.png'))
+  if (!vertical) for (const i of [2, 3]) stills.set(i, await loadImage(source + '/' + panels[i].id + '.png'))
   const setup = { art, back, w, h, ratio, vertical, stills }
   const frame = canvas(w * scale, h * scale),
     c = frame.getContext('2d')
@@ -247,12 +226,14 @@ export async function video(format: Format, preview = false, force = false) {
     sc = screen.getContext('2d')
   const bytes = new Uint8ClampedArray(sw * sh * 4)
   const raw = cache + '/input-' + format + '.rgba'
-  const headers = []
-  for (const p of panels) {
-    const start = cache + '/' + format + '-' + p.id + '.png'
-    ff('-i', clip(p), '-vf', 'scale=' + sw + ':-1:flags=lanczos', '-frames:v', '1', start)
-    headers.push(await loadImage(start))
-  }
+  const edits = panels.map((p) => playback(clip(p), p.end - p.start))
+  const headers: Picture[] = []
+  if (vertical)
+    for (const p of panels) {
+      const start = cache + '/' + format + '-' + p.id + '.png'
+      ff('-i', clip(p), '-vf', 'scale=' + sw + ':-1:flags=lanczos', '-frames:v', '1', start)
+      headers.push(await loadImage(start))
+    }
   const temp = cache + '/' + movie(format)
   const encoder = Bun.spawn(
     [
@@ -302,13 +283,13 @@ export async function video(format: Format, preview = false, force = false) {
   try {
     for (const p of panels) {
       console.log(format, p.id, p.start, p.end)
-      // Screenrecord writes VFR and stops at the last change. Keep real PTS and hold the final frame.
+      // Preserve Android timing within each shot, then sample at the delivery rate.
       ff(
         '-i',
         clip(p),
         '-an',
         '-vf',
-        'fps=' + fps + ',tpad=stop_mode=clone:stop_duration=5,scale=' + sw + ':-1:flags=lanczos',
+        edits[p.index].filter + ',scale=' + sw + ':-1:flags=lanczos',
         '-frames:v',
         String(p.end - p.start),
         '-pix_fmt',
@@ -369,8 +350,14 @@ export async function video(format: Format, preview = false, force = false) {
     seconds: (performance.now() - begin) / 1000,
     file: fileInfo(output),
     master: fileInfo(archive),
-    clips: panels.map((p) => ({ id: p.id, start: p.start, end: p.end, ...fileInfo(clip(p)) })),
+    clips: panels.map((p) => ({
+      id: p.id,
+      start: p.start,
+      end: p.end,
+      ...edits[p.index],
+      ...fileInfo(clip(p)),
+    })),
     transition,
-    cardStart,
+    deviceCut: vertical ? 'carousel' : 'match',
   })
 }

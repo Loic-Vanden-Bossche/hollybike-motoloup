@@ -1,6 +1,6 @@
 # La route du Galibier
 
-La première image restitue le relief et la position des compagnons dans l’application. La sortie se prépare ensuite dans le club, avec son roadbook et sa météo. Le guidage conduit à la carte de groupe. La photo du col et les statistiques terminent la traversée. Cette narration réunit la préparation d’une prochaine sortie et la relecture d’une édition passée.
+La première image restitue le relief et la position des compagnons dans l’application. La sortie se prépare ensuite dans le club, avec son roadbook et sa météo. Le guidage conduit à la carte de groupe. Les souvenirs du col et les statistiques terminent la traversée. Cette narration réunit la préparation d’une prochaine sortie et la relecture d’une édition passée.
 
 ## Composition
 
@@ -12,18 +12,19 @@ La première image restitue le relief et la position des compagnons dans l’app
 
 ## Montage
 
-Les deux bandes-annonces durent 840 images à 30 i/s. Les plans verticaux agrandissent le téléphone. Le paysage ajoute des gros plans synchrones de l’immersion et du guidage, des détails des captures fixes pour le roadbook, le Lautaret et la vue de groupe, et des photos de la région. La carte et les gestes filmés restent ceux de l’application.
+Les bandes-annonces durent 900 images à 30 i/s. Le téléphone occupe davantage de place en portrait. En paysage, les gros plans du relief, des consignes, des cinq motards et des souvenirs suivent exactement la vidéo de l’écran. Le roadbook et la météo conservent une vue d’ensemble à gauche pendant la démonstration.
 
 | Images incluses | Action |
 |---|---|
-| 0–115 | Relecture du relief et des positions |
-| 116–193 | Défilement de l’agenda |
-| 194–279 | Survol de l’itinéraire |
-| 280–389 | Météo en altitude puis choix d’un horaire |
-| 390–499 | Mise à jour du guidage |
-| 500–593 | Cadrage du groupe dans les lacets |
-| 594–706 | Photo géolocalisée et consultation de l’album |
-| 707–791 | Virages et comparaison |
-| 792–839 | Fondu vers la signature |
+| 0–92 | Relief et compagnons en mouvement |
+| 93–146 | Défilement de l’agenda |
+| 147–203 | Survol de l’itinéraire |
+| 204–275 | Prévisions puis comparaison des départs |
+| 276–488 | Droite serrée, gauche, gauche serrée puis droite |
+| 489–629 | Cinq motards avancent dans les lacets |
+| 630–833 | Souvenirs des km 45,1 et 49,7 |
+| 834–899 | Bilan et comparaison du groupe |
 
-Une transition de quinze images appartient à la fin de chaque plan avant le suivant. Le montage respecte les horodatages Android et tient la dernière image quand le téléphone ne produit plus de nouvelle trame. Les coupes des deux encodages sont contrôlées par FFprobe. La [visite détaillée](../src/tour.ts) laisse davantage de temps à l’interface et se consulte séparément de la fiche Play.
+Le décor avance pendant les neuf dernières images de chaque plan avant le suivant. Le téléphone glisse en portrait. En paysage, sa taille et son angle se raccordent à la coupe pour garder l’écran entier. Le [montage](../src/playback.ts) conserve les intervalles relatifs des images Android et accélère chaque prise selon sa durée utile. Une prise trop courte déclenche une erreur. Les statistiques restent visibles jusqu’à la fin du film.
+
+[Sur la route](../output/fr-FR/sur-la-route.mp4) enchaîne le groupe pendant 7,5 s, le guidage pendant 16 s et les souvenirs pendant 11,5 s. La [visite](../output/fr-FR/visite-galibier.mp4) reprend ces trois séquences et détaille les autres fonctionnalités. Elle réserve deux secondes à la liste des six motards avant la relecture. Les autres écrans proviennent des clips Android.

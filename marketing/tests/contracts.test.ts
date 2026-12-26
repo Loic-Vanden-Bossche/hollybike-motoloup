@@ -1,3 +1,4 @@
+import { quality } from '../src/webview'
 import { chapters } from '../src/tour'
 import { test, expect } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -75,7 +76,7 @@ test('Marges de la fresque et mesures Inter sur les trois formats', async () => 
   expect(() => heading(ctx, panels[0].lines, W / 2, 220, 180, 120)).toThrow('Débordement')
 })
 test('Aucune lacune entre les prises et chaque transition est couverte', () => {
-  expect(frames / fps).toBe(28)
+  expect(frames / fps).toBe(30)
   expect(panels[0].start).toBe(0)
   expect(panels.at(-1)?.end).toBe(frames)
   for (const p of panels) {
@@ -117,8 +118,57 @@ test('Raccord pixel exact, opacité et contrôle des dimensions', async () => {
 
 test('Visite verticale, cartes natives et tour des huit fonctions', () => {
   expect(chapters.reduce((acc, [, , s]) => acc + s, 0)).toBe(60)
-  expect(new Set(chapters.map(([file]) => file)).size).toBe(20)
+  expect(new Set(chapters.map(([file]) => file)).size).toBe(10)
+  expect(chapters.filter(([name]) => name.endsWith('.png')).map(([name]) => name)).toEqual([
+    'details/motards.png',
+  ])
   for (const p of panels) expect(chapters.some(([file]) => file === p.id + '.mp4')).toBe(true)
   expect(scenarios.filter((s) => s.setup.some((cmd) => cmd.startsWith('web-map:'))).length).toBe(6)
   expect(scenarios.filter((s) => s.setup.includes('web-street')).length).toBe(2)
+})
+
+test('Le convoi ne peut pas être remplacé par des portraits immobiles ou masqués', () => {
+  const traces = Array.from({ length: 7 }, (_, i) => ({
+    ms: i * 200,
+    ok: true,
+    positions: Array.from({ length: 5 }, (_, r) => [50 + 50 * r + 10 * i, 250]),
+  }))
+  quality('groupe', traces)
+  expect(() => quality('groupe', [])).toThrow('Mesures')
+  traces[2].positions[1][1] = 387
+  expect(() => quality('groupe', traces)).toThrow('Portrait')
+  for (const sample of traces) sample.positions[1] = [100, 250]
+  expect(() => quality('groupe', traces)).toThrow('convoi')
+})
+test('Le guidage change de virage et les souvenirs se succèdent sans attente', () => {
+  const directions = ['sharpRight', 'sharpRight', 'left', 'sharpLeft', 'sharpLeft', 'right']
+  const trace = directions.map((direction, i) => ({
+    ms: i * 200,
+    ok: true,
+    direction,
+    fraction: 6500 + 200 * i,
+    photo: ['', '45,1 km', '45,1 km', '', '49,7 km', ''][i],
+  }))
+  quality('guidage', trace)
+  quality('souvenirs', trace)
+  expect(() =>
+    quality(
+      'guidage',
+      trace.map((t) => ({ ...t, direction: 'left' })),
+    ),
+  ).toThrow('virages')
+  expect(() =>
+    quality(
+      'souvenirs',
+      trace.map((t) => ({ ...t, photo: '45,1 km' })),
+    ),
+  ).toThrow('souvenirs')
+  expect(() =>
+    quality(
+      'souvenirs',
+      trace.map((t) => ({ ...t, fraction: 6600 })),
+    ),
+  ).toThrow('immobile')
+  trace[3].ok = false
+  expect(() => quality('souvenirs', trace)).toThrow('Chargement')
 })
