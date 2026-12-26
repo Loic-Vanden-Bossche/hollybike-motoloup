@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -8,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'film_export.dart';
 import 'film_painter.dart';
+import 'film_photos.dart';
 import 'film_service.dart';
 import 'ride_film.dart';
 
@@ -22,7 +22,19 @@ class RideFilmLink extends StatelessWidget {
     final service = FilmService(context.read<DioClient>(), session.key, event);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => FilmScreen(service: service, auth: auth),
+        builder: (_) => FilmScreen(
+          service: service,
+          auth: auth,
+          onImport: (player) async {
+            final result = await importFilmPhotos(player, service);
+            if (result == FilmImportResult.uploaded &&
+                context.mounted &&
+                auth.state.authSession?.key == service.session) {
+              refreshFilmAlbum(context, event);
+            }
+            return result;
+          },
+        ),
       ),
     );
   }
@@ -83,7 +95,13 @@ class RideFilmLink extends StatelessWidget {
 class FilmScreen extends StatefulWidget {
   final FilmService service;
   final AuthBloc? auth;
-  const FilmScreen({super.key, required this.service, this.auth});
+  final Future<FilmImportResult> Function(BuildContext)? onImport;
+  const FilmScreen({
+    super.key,
+    required this.service,
+    this.auth,
+    this.onImport,
+  });
   @override
   State<FilmScreen> createState() => _FilmScreenState();
 }
@@ -97,10 +115,13 @@ class _FilmScreenState extends State<FilmScreen>
   FilmExport? _export;
   double _progress = 0;
   bool _loading = false;
+  bool _importing = false;
   bool _seeking = false;
   bool _resume = false;
   bool _closed = false;
-  bool get _busy => _loading || _export != null;
+  bool get _busy => _loading || _export != null || _importing;
+  static const _denied =
+      'Aucune photo visible pour ce compte. Le film est réservé aux inscrits d’une sortie terminée.';
 
   @override
   void initState() {
@@ -175,11 +196,10 @@ class _FilmScreenState extends State<FilmScreen>
         _clock.forward();
       }
     } catch (e) {
+      if (_closed) return;
       _film?.dispose();
       _film = null;
-      _error = e is DioException && e.response?.statusCode == 403
-          ? 'Le film est réservé aux inscrits d’une sortie terminée.'
-          : 'Impossible de préparer le film. Vérifiez votre connexion et réessayez.';
+      _error = filmAccessDenied(e) ? _denied : 'Impossible de préparer le film. Vérifiez votre connexion et réessayez.';
     } finally {
       if (!_closed) setState(() => _loading = false);
     }
@@ -193,6 +213,47 @@ class _FilmScreenState extends State<FilmScreen>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _addPhotos() async {
+    final open = widget.onImport;
+    if (open == null || _closed || _busy || _film == null) return;
+    final playing = _clock.isAnimating;
+    _clock.stop();
+    setState(() => _importing = true);
+    var result = FilmImportResult.cancelled;
+    try {
+      result = await open(context);
+    } catch (e) {
+      if (_closed) return;
+      if (filmAccessDenied(e)) {
+        result = FilmImportResult.unavailable;
+      } else {
+        _message(
+          'Impossible d’ouvrir l’import. Vérifiez votre connexion et réessayez.',
+        );
+      }
+    } finally {
+      if (!_closed) setState(() => _importing = false);
+    }
+    if (!mounted || _closed) return;
+    switch (result) {
+      case FilmImportResult.uploaded:
+        await _load();
+      case FilmImportResult.unavailable:
+        setState(() {
+          _film?.dispose();
+          _film = null;
+          _error = _denied;
+        });
+      case FilmImportResult.cancelled:
+        if (playing &&
+            ModalRoute.isCurrentOf(context) == true &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          _clock.forward();
+        }
+    }
   }
 
   Future<void> _save() async {
@@ -242,6 +303,12 @@ class _FilmScreenState extends State<FilmScreen>
       appBar: AppBar(
         title: const Text('Film souvenir'),
         actions: [
+          if (ready && film!.shots.isNotEmpty && widget.onImport != null)
+            IconButton(
+              icon: const Icon(Icons.add_a_photo_outlined),
+              tooltip: 'Ajouter des photos',
+              onPressed: _busy ? null : _addPhotos,
+            ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Actualiser le montage',
@@ -287,7 +354,9 @@ class _FilmScreenState extends State<FilmScreen>
                       'Certains médias sont indisponibles. Actualisez pour réessayer.',
                       textAlign: TextAlign.center,
                     ),
-                  if (_export != null) ...[
+                  if (_importing && ModalRoute.isCurrentOf(context) == true)
+                    const LinearProgressIndicator()
+                  else if (_export != null) ...[
                     LinearProgressIndicator(
                       value: _progress,
                       color: theme.colorScheme.secondary,
@@ -308,6 +377,8 @@ class _FilmScreenState extends State<FilmScreen>
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall,
                       ),
+                      if (film.shots.isEmpty && widget.onImport != null)
+                        _addPhotosButton(),
                       FilledButton.icon(
                         onPressed: _save,
                         icon: const Icon(Icons.file_download_outlined),
@@ -366,9 +437,13 @@ class _FilmScreenState extends State<FilmScreen>
                 : _error ??
                       (_film?.incomplete == true
                           ? 'Les médias sont indisponibles. Actualisez le montage.'
-                          : 'Aucun tracé ni photo pour cette sortie. Ajoutez un souvenir dans la galerie.'),
+                          : widget.onImport == null
+                          ? 'Aucun tracé. Aucune photo visible pour ce compte.'
+                          : 'Aucun tracé ni photo pour cette sortie. Ajoutez vos photos pour créer le film.'),
             textAlign: TextAlign.center,
           ),
+          if (!_loading && _film != null && widget.onImport != null)
+            _addPhotosButton(),
           if (!_loading && _error != null)
             OutlinedButton(
               onPressed: () => _load(),
@@ -377,6 +452,12 @@ class _FilmScreenState extends State<FilmScreen>
         ],
       ),
     ),
+  );
+
+  Widget _addPhotosButton() => FilledButton.tonalIcon(
+    icon: const Icon(Icons.add_a_photo_outlined),
+    label: const Text('Ajouter des photos', textAlign: TextAlign.center),
+    onPressed: _busy ? null : _addPhotos,
   );
 
   Widget _controls(RideFilm film) => AnimatedBuilder(

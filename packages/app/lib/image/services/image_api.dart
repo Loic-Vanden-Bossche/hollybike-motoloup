@@ -5,9 +5,11 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/image/services/photo_upload_options.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/type/event_image_details.dart';
+import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/downloader.dart';
 import 'package:http_parser/http_parser.dart';
 
@@ -20,8 +22,28 @@ import '../type/geolocated_event_image.dart';
 class ImageApi {
   final DioClient client;
   final Downloader downloader;
+  final SessionKey? session;
+  final CancelToken? cancelToken;
 
-  ImageApi({required this.client, required this.downloader});
+  ImageApi({
+    required this.client,
+    required this.downloader,
+    this.session,
+    this.cancelToken,
+  });
+
+  Future<void> _checkSession() async {
+    if (cancelToken?.isCancelled == true ||
+        session != null &&
+            (await client.authPersistence?.currentSession)?.key != session) {
+      throw StateError('Compte modifié');
+    }
+  }
+
+  Options _forSession(Options options) {
+    if (session != null) options.extra = {AuthInterceptor.sessionKey: session};
+    return options;
+  }
 
   Future<PaginatedList<EventImage>> getEventImages(
     int eventId,
@@ -77,24 +99,34 @@ class ImageApi {
     return PaginatedList.fromJson(response.data, EventImage.fromJson);
   }
 
-  Future<void> uploadEventImages(int eventId, List<File> images, {required bool shareLocation}) async {
+  Future<void> uploadEventImages(
+    int eventId,
+    List<File> images, {
+    required bool shareLocation,
+  }) async {
     // Limit peak memory even for a large gallery selection.
     final imageParts = <MultipartFile>[];
     for (final image in images) {
       final bytes = await uploadJpeg(image, shareLocation: shareLocation);
-      imageParts.add(MultipartFile.fromBytes(
-        bytes,
-        // The original filename may itself contain a location or date.
-        filename: 'photo_${imageParts.length + 1}.jpg',
-        contentType: MediaType.parse('image/jpeg'),
-      ));
+      imageParts.add(
+        MultipartFile.fromBytes(
+          bytes,
+          // The original filename may itself contain a location or date.
+          filename: 'photo_${imageParts.length + 1}.jpg',
+          contentType: MediaType.parse('image/jpeg'),
+        ),
+      );
     }
 
+    // The active account can change while the JPEGs are being processed.
+    await _checkSession();
     final response = await client.dio.post(
       '/events/$eventId/images',
       data: FormData.fromMap({'images': imageParts}),
-      options: photoUploadOptions(),
+      options: _forSession(photoUploadOptions()),
+      cancelToken: cancelToken,
     );
+    await _checkSession();
 
     if (response.statusCode != 201) {
       throw Exception("Failed to upload event images");
@@ -102,10 +134,14 @@ class ImageApi {
   }
 
   Future<void> updateImagesVisibility(int eventId, bool isPublic) async {
+    await _checkSession();
     final response = await client.dio.patch(
       '/events/$eventId/participations/images-visibility',
       data: {'is_images_public': isPublic},
+      options: _forSession(Options()),
+      cancelToken: cancelToken,
     );
+    await _checkSession();
 
     final data = response.data;
     if (response.statusCode != 200 ||

@@ -20,7 +20,6 @@ import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import '../../../app/app_router.gr.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../ui/widgets/modal/glass_confirmation_dialog.dart';
-import '../../waitlist/registration.dart';
 import '../../bloc/event_images_bloc/event_my_images_bloc.dart';
 import '../../bloc/event_images_bloc/event_my_images_event.dart';
 
@@ -122,10 +121,6 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
 
   void _loadNextPage(BuildContext context) {
     context.read<EventMyImagesBloc>().add(LoadMyEventImagesNextPage());
-  }
-
-  void _onJoin(BuildContext context) {
-    RideRegistration.open(context, widget.eventId);
   }
 
   @override
@@ -255,10 +250,7 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
     return EmptyStatePlaceholder(
       title: widget.isParticipating
           ? "Vous n'avez ajouté aucune photo"
-          : "Participez à la sortie pour ajouter vos photos",
-      actionLabel: widget.isParticipating ? null : "Rejoindre la sortie",
-      onAction: widget.isParticipating ? null : () => _onJoin(context),
-      actionIcon: Icons.group_add_rounded,
+          : 'Aucune photo visible pour ce compte',
     );
   }
 }

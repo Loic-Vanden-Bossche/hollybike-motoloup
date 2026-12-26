@@ -194,8 +194,6 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         }
       } else if (details.isParticipating) {
         showEventImagesPicker(inner, details.event.id);
-      } else {
-        _tabController.animateTo(EventDetailsTab.info.index);
       }
     });
   }
@@ -745,6 +743,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
             scrollController: _scrollController,
             eventId: eventDetails.event.id,
             isParticipating: joined,
+            onRegistration: eventDetails.canJoin
+                ? () => RideRegistration.open(context, eventDetails.event.id)
+                : null,
             onAddPhotos: () => _onAddPhotoFromAllPhotos(context),
           );
         },

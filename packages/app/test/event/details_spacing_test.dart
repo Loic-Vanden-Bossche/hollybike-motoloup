@@ -315,6 +315,36 @@ void main() {
     expect(find.text('Départ modifié'), findsOneWidget);
   });
 
+  for (final status in EventStatusState.values) {
+    testWidgets('Album vide sans participation · ${status.name}', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 920);
+      addTearDown(tester.view.reset);
+      await _renderDetails(
+        tester,
+        EventDetails.empty().copyWith(event: event.copyWith(status: status)),
+        EventRepository(eventApi: _FinishedApi()),
+        ThemeMode.dark,
+        390,
+        1,
+        landing: EventLanding.addPhotos,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EventImagePickerModal), findsNothing);
+      expect(find.text('Ajouter des photos'), findsNothing);
+      expect(find.text('Aucune photo visible pour ce compte'), findsOneWidget);
+      final open =
+          status == EventStatusState.scheduled ||
+          status == EventStatusState.now;
+      expect(
+        find.text('Voir les inscriptions'),
+        open ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   testWidgets('Un bilan ouvre les souvenirs sans demander de photos', (
     tester,
   ) async {
@@ -449,7 +479,9 @@ void main() {
       expect(find.text('Inscrits uniquement'), findsOneWidget);
       await tester.tap(find.text('Ajouter des photos').hitTestable());
       await tester.pumpAndSettle();
-      final picker = tester.widget<ImagePickerModal>(find.byType(ImagePickerModal));
+      final picker = tester.widget<ImagePickerModal>(
+        find.byType(ImagePickerModal),
+      );
       expect(picker.purpose, PhotoPurpose.memories);
       expect(find.text('Photos de la sortie'), findsOneWidget);
       final options = tester.widget<PhotoImportOptions>(

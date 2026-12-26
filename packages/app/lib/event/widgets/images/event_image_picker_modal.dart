@@ -19,10 +19,14 @@ class EventImagePickerModal extends StatefulWidget {
     super.key,
     required this.isImagesPublic,
     this.picker,
+    this.readVisibility,
+    this.onUploaded,
   });
 
   final bool? isImagesPublic;
   final Future<List<File>> Function(ImageSource)? picker;
+  final Future<bool?> Function()? readVisibility;
+  final VoidCallback? onUploaded;
 
   @override
   State<EventImagePickerModal> createState() => _EventImagePickerModalState();
@@ -34,12 +38,24 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
 
   Future<void> _submit(List<File> images) async {
     final bloc = context.read<EventMyImagesBloc>();
-    final current = widget.isImagesPublic;
-    if (current == null || bloc.isClosed) {
+    final visible = widget.isImagesPublic;
+    if (visible == null || bloc.isClosed) {
       throw const PhotoPickerFailure('Participation indisponible.');
     }
-    final audience = _choice ?? current;
+    final audience = _choice ?? visible;
     final shareLocation = _shareLocation;
+    // The film may have been opened from home without a live event screen.
+    final readVisibility = widget.readVisibility;
+    final current = readVisibility == null ? visible : await readVisibility();
+    if (!mounted || current == null || bloc.isClosed) {
+      throw const PhotoPickerFailure('Participation indisponible.');
+    }
+    if (_choice == null && current != visible) {
+      setState(() => _choice = current);
+      throw const PhotoPickerFailure(
+        'La visibilité a changé. Vérifiez qui peut voir les photos avant l’envoi.',
+      );
+    }
     try {
       await bloc.saveVisibility(audience, current: current);
     } catch (_) {
@@ -63,6 +79,7 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
         'Visibilité mise à jour. Échec de l’envoi des photos. Réessayez.',
       );
     }
+    if (mounted) widget.onUploaded?.call();
   }
 
   @override

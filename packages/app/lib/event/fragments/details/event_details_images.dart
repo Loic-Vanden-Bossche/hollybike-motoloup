@@ -28,6 +28,7 @@ class EventDetailsImages extends StatelessWidget {
   final ScrollController scrollController;
   final bool isParticipating;
   final void Function() onAddPhotos;
+  final VoidCallback? onRegistration;
 
   const EventDetailsImages({
     super.key,
@@ -36,6 +37,7 @@ class EventDetailsImages extends StatelessWidget {
     required this.scrollController,
     required this.isParticipating,
     required this.onAddPhotos,
+    this.onRegistration,
   });
 
   @override
@@ -81,7 +83,7 @@ class EventDetailsImages extends StatelessWidget {
                     RideSpacing.inset,
                     bottomPadding,
                   ),
-                  emptyPlaceholder: _buildPlaceholder(context),
+                  emptyPlaceholder: _buildPlaceholder(),
                   errorMessage: state is ImageListPageLoadFailure
                       ? state.errorMessage
                       : null,
@@ -109,14 +111,20 @@ class EventDetailsImages extends StatelessWidget {
     );
   }
 
-  Widget _buildPlaceholder(BuildContext context) {
+  Widget _buildPlaceholder() {
+    if (isParticipating) {
+      return EmptyStatePlaceholder(
+        title: 'Ajoutez les premières photos de la sortie',
+        actionLabel: 'Ajouter des photos',
+        onAction: onAddPhotos,
+      );
+    }
     return EmptyStatePlaceholder(
-      title: "Aucune photo ajoutée sur cette sortie",
-      actionLabel: isParticipating ? 'Ajouter des photos' : null,
-      onAction: isParticipating ? onAddPhotos : null,
-      subtitle: isParticipating
-          ? null
-          : "Rejoignez la sortie pour pouvoir partager des photos.",
+      title: 'Aucune photo visible pour ce compte',
+      subtitle: 'Certaines photos sont réservées aux inscrits à la sortie.',
+      actionLabel: onRegistration == null ? null : 'Voir les inscriptions',
+      actionIcon: Icons.group_add_rounded,
+      onAction: onRegistration,
     );
   }
 

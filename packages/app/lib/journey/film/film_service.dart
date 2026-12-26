@@ -5,8 +5,14 @@ import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
+import 'package:hollybike/event/types/participation/event_caller_participation.dart';
+import 'package:hollybike/image/services/image_api.dart';
+import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/shared/http/downloader.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
@@ -15,6 +21,10 @@ import 'film_terrain.dart';
 import 'ride_film.dart';
 
 typedef Manifest = Map<String, dynamic>;
+
+bool filmAccessDenied(Object error) =>
+    error is DioException &&
+    const {403, 404}.contains(error.response?.statusCode);
 
 class FilmService {
   FilmService(this.client, this.session, this.event);
@@ -41,6 +51,41 @@ class FilmService {
     await checkAccount();
     return result.data!;
   }
+
+  Future<EventCallerParticipation?> participant() async {
+    await checkAccount();
+    final Response<Manifest> response;
+    try {
+      response = await client.dio.get<Manifest>(
+        '/events/$event/details',
+        cancelToken: _cancel,
+        options: Options(
+          extra: {AuthInterceptor.sessionKey: session},
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
+    } on DioException catch (error) {
+      if (filmAccessDenied(error)) return null;
+      rethrow;
+    }
+    await checkAccount();
+    final details = EventDetails.fromJson(response.data!);
+    if (details.event.id != event ||
+        details.event.status != EventStatusState.finished) {
+      return null;
+    }
+    return details.callerParticipation;
+  }
+
+  ImageRepository photoImports(Downloader downloader) => ImageRepository(
+    imageApi: ImageApi(
+      client: client,
+      downloader: downloader,
+      session: session,
+      cancelToken: _cancel,
+    ),
+  );
 
   Future<bool> current(RideFilm film) async =>
       film.revision.isNotEmpty &&
