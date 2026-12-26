@@ -125,7 +125,7 @@ class _EventDetailsMyImagesState extends State<EventDetailsMyImages> {
   }
 
   void _onJoin(BuildContext context) {
-    RideRegistration.fromGallery(context, widget.eventId);
+    RideRegistration.open(context, widget.eventId);
   }
 
   @override

@@ -66,7 +66,8 @@ class PushTap {
   String get payload => jsonEncode({
     'notification_id': id,
     'receipt': receipt,
-    if (target == NoticeTarget.weather) 'screen': 'weather',
+    if (target == NoticeTarget.weather || target == NoticeTarget.registration)
+      'screen': target.name,
   });
 
   static PushTap? parse(Map<String, dynamic> data, [String? action]) {
@@ -80,15 +81,19 @@ class PushTap {
         receipt.length > 128) {
       return null;
     }
-    return PushTap(
-      id,
-      receipt,
-      NoticeTarget.values.where((t) => t.name == action).firstOrNull ??
-          (action == null &&
-                  (data['screen'] == 'weather' || data['category'] == 'weather')
-              ? NoticeTarget.weather
-              : NoticeTarget.info),
-    );
+    final target = action != null && action.isNotEmpty
+        ? NoticeTarget.values.where((t) => t.name == action).firstOrNull
+        : switch (data) {
+            {'screen': 'registration'} ||
+            {
+              'category': 'registration',
+              'type': 'WaitlistNotification',
+            } => NoticeTarget.registration,
+            {'screen': 'weather'} ||
+            {'category': 'weather'} => NoticeTarget.weather,
+            _ => NoticeTarget.info,
+          };
+    return PushTap(id, receipt, target ?? NoticeTarget.info);
   }
 
   static PushTap? local(NotificationResponse response) {
@@ -185,7 +190,7 @@ class PushCard {
             _action(NoticeTarget.group, 'Groupe'),
           ],
           'registration' when offer => [
-            _action(NoticeTarget.info, 'Voir la place'),
+            _action(NoticeTarget.registration, 'Voir la place'),
           ],
           'registration' => [_action(NoticeTarget.group, 'Voir le groupe')],
           _ => [_action(NoticeTarget.info, 'Voir la sortie')],
@@ -198,7 +203,7 @@ class PushCard {
         ? 'offer'
         : category;
     return PushCard._(
-      hidden && weather ? PushTap(tap.id, tap.receipt, NoticeTarget.info) : tap,
+      hidden ? PushTap(tap.id, tap.receipt, NoticeTarget.info) : tap,
       title,
       body,
       AndroidNotificationDetails(

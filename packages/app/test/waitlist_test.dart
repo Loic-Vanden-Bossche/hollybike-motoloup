@@ -79,6 +79,7 @@ Future<GlobalKey> _mount(
   _List source, {
   bool narrow = false,
   bool day = false,
+  bool fromOffer = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(narrow ? 320 : 390, 860);
@@ -104,6 +105,7 @@ Future<GlobalKey> _mount(
             children: [
               RegistrationPanel(
                 request: source.load,
+                fromOffer: fromOffer,
                 join: source.join,
                 roster: (managed) =>
                     Text(managed ? 'Participants' : 'Rejoindre'),
@@ -218,6 +220,65 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('Une ancienne alerte explique le statut actuel, sans opération', (
+    tester,
+  ) async {
+    final source = _List();
+    await _mount(tester, source, fromOffer: true);
+    expect(find.textContaining('La proposition a expiré'), findsOneWidget);
+    expect(find.text('Confirmer ma place'), findsNothing);
+    source.data['mine'] = ticket();
+    await tester.tap(find.byTooltip('Actualiser les places'));
+    await tester.pumpAndSettle();
+    expect(find.text('Liste d’attente · rang 2'), findsOneWidget);
+    source.data.remove('mine');
+    source.data['joined'] = true;
+    await tester.tap(find.byTooltip('Actualiser les places'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inscription confirmée'), findsOneWidget);
+    expect(source.accepted, isNull);
+    expect(source.changes, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('L’échéance coupe les actions même si le réseau ne répond plus', (
+    tester,
+  ) async {
+    final source = _List();
+    source.data['mine'] = {...ticket(), 'deadline': now + 5000};
+    await _mount(tester, source, fromOffer: true);
+    expect(find.text('Confirmer ma place'), findsOneWidget);
+    final pending = Completer<WaitStatus>();
+    source.slow = pending;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmer ma place'), findsNothing);
+    expect(find.text('Décliner'), findsNothing);
+    pending.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('La proposition a expiré'), findsOneWidget);
+    expect(find.text('Confirmer ma place'), findsNothing);
+    expect(source.accepted, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Décliner une offre expirée ne retire pas la demande suivante', (
+    tester,
+  ) async {
+    final source = _List();
+    source.data['mine'] = {...ticket(), 'deadline': now + 5000};
+    await _mount(tester, source, fromOffer: true);
+    await tap(tester, 'Décliner');
+    source.data['mine'] = {...ticket(), 'id': 59};
+    source.data['now'] = now + 6000;
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Décliner');
+    expect(source.changes, isEmpty);
+    expect(find.text('Liste d’attente · rang 2'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Une proposition expirée disparaît sans confirmation implicite', (
     tester,

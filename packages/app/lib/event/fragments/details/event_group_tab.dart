@@ -102,7 +102,7 @@ class EventGroupTab extends StatelessWidget {
             GroupShortcut(
               Icons.event_seat_outlined,
               'Places',
-              () => RideRegistration.fromGallery(context, event.id),
+              () => RideRegistration.open(context, event.id),
             ),
           ?route,
           if (RideMap.supported && RideStage.current(details) != null)
@@ -174,7 +174,7 @@ class EventGroupTab extends StatelessWidget {
                       ProfileRoute(urlId: '${event.owner.id}'),
                     ),
                     onJoin: details.canJoin
-                        ? () => RideRegistration.fromGallery(context, event.id)
+                        ? () => RideRegistration.open(context, event.id)
                         : null,
                     shortcuts: [
                       if (finished)

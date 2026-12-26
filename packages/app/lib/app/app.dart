@@ -55,7 +55,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   StreamSubscription<LocalRecordingTap>? _recordingSubscription;
   final _recordingTaps = <LocalRecordingTap>{};
   StreamSubscription<NoticeDestination>? _notificationNavSubscription;
-  int _notificationRequest = 0;
   AuthSession? _lastAuthSession;
 
   @override
@@ -85,7 +84,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     _recordingSubscription = TrackingNavIntent.local.listen((tap) async {
       final nav = appRouter.navigatorKey.currentState?.overlay?.context;
       if (nav == null || !nav.mounted || !_recordingTaps.add(tap)) return;
-      _notificationRequest++;
       try {
         await openRecordingNotification(nav, tap);
       } finally {
@@ -118,12 +116,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _navigateToTrackingEvent(
-    int eventId, {
-    bool tracking = true,
-    EventLanding landing = EventLanding.info,
-  }) async {
-    final request = ++_notificationRequest;
+  Future<void> _navigateToTrackingEvent(int eventId) async {
     final nav = appRouter.navigatorKey.currentState?.overlay?.context;
     if (nav == null || !nav.mounted) return;
     final library = nav.read<OfflineLibrary?>();
@@ -132,11 +125,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     bool valid() =>
         mounted &&
         nav.mounted &&
-        (tracking || request == _notificationRequest) &&
         session == _lastAuthSession?.key &&
         library?.closed != true;
-    final finish = tracking && TrackingNavIntent.wantsToFinish(eventId);
-    if (library != null && tracking) {
+    final finish = TrackingNavIntent.wantsToFinish(eventId);
+    if (library != null) {
       await library.initialized;
       if (!valid() || !nav.mounted) return;
       final log = library.sharedDraft(eventId);
@@ -162,15 +154,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       if (!valid() || !nav.mounted) return;
       final route = EventDetailsRoute(
         event: details.event.toMinimalEvent(),
-        landing: tracking && !finish ? EventLanding.ride : landing,
+        landing: finish ? EventLanding.info : EventLanding.ride,
       );
-      if (tracking) {
-        appRouter.navigate(route);
-      } else {
-        // A previous instance of this route may be on a different event or
-        // tab. Preserve it for Back and apply the requested landing once.
-        appRouter.push(route);
-      }
+      appRouter.navigate(route);
     } catch (_) {
       if (!valid() || !nav.mounted) return;
       if (finish) TrackingNavIntent.consumePendingTerminate(eventId);
@@ -185,11 +171,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
             content: const Text('Sortie indisponible. Vérifiez la connexion.'),
             action: SnackBarAction(
               label: 'Réessayer',
-              onPressed: () => _navigateToTrackingEvent(
-                eventId,
-                tracking: tracking,
-                landing: landing,
-              ),
+              onPressed: () {
+                if (valid()) _navigateToTrackingEvent(eventId);
+              },
             ),
           ),
         );
@@ -329,22 +313,28 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   Future<void> _navigateFromNotification(NoticeDestination destination) async {
     final eventId = destination.event;
     if (eventId == null) {
-      _notificationRequest++;
       final nav = appRouter.navigatorKey.currentState?.overlay?.context;
       if (nav != null && nav.mounted) await showInbox(nav);
       return;
     }
-    await _navigateToTrackingEvent(
-      eventId,
-      tracking: false,
-      landing: switch (destination.target) {
-        NoticeTarget.info => EventLanding.info,
-        NoticeTarget.weather => EventLanding.weather,
-        NoticeTarget.radar => EventLanding.radar,
-        NoticeTarget.map => EventLanding.map,
-        NoticeTarget.group => EventLanding.group,
-        NoticeTarget.photos => EventLanding.photos,
-      },
+    if (!mounted || _lastAuthSession == null) return;
+    // The inbox and verified Android receipts both resolve to an event id.
+    // Keep Back on the originating screen and perform one refresh in the route.
+    appRouter.push(
+      EventDetailsRoute(
+        event: null,
+        notificationEventId: eventId,
+        animate: false,
+        landing: switch (destination.target) {
+          NoticeTarget.registration => EventLanding.registration,
+          NoticeTarget.info => EventLanding.info,
+          NoticeTarget.weather => EventLanding.weather,
+          NoticeTarget.radar => EventLanding.radar,
+          NoticeTarget.map => EventLanding.map,
+          NoticeTarget.group => EventLanding.group,
+          NoticeTarget.photos => EventLanding.photos,
+        },
+      ),
     );
   }
 

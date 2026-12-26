@@ -13,7 +13,8 @@ import '../../types/event_form_data.dart';
 abstract class EventDetailsEvent {}
 
 class SubscribeToEvent extends EventDetailsEvent {
-  SubscribeToEvent();
+  final bool waitForRefresh;
+  SubscribeToEvent({this.waitForRefresh = false});
 }
 
 class LoadEventDetails extends EventDetailsEvent {

@@ -12,32 +12,59 @@ import '../bloc/event_details_bloc/event_details_event.dart';
 import '../bloc/event_details_bloc/event_details_state.dart';
 import '../services/event/event_repository.dart';
 import '../types/minimal_event.dart';
+import '../types/event_status_state.dart';
 import 'management.dart';
 import 'waitlist.dart';
 
 class RideRegistration extends StatelessWidget {
   final int event;
   final Widget Function(bool managed)? roster;
-  const RideRegistration({super.key, required this.event, this.roster});
+  final bool fromOffer;
+  const RideRegistration({
+    super.key,
+    required this.event,
+    this.roster,
+    this.fromOffer = false,
+  });
 
-  static void fromGallery(BuildContext context, int event) {
+  static void open(BuildContext context, int event, {bool fromOffer = false}) {
     final bloc = context.read<EventDetailsBloc>();
+    final details = bloc.state.eventDetails;
+    if (details == null || details.event.id != event) return;
+    final session = context.read<AuthBloc?>()?.state.authSession?.key;
+    final unavailable = switch (details.event.status) {
+      EventStatusState.canceled => 'Cette sortie a été annulée.',
+      EventStatusState.finished => 'Cette sortie est terminée.',
+      EventStatusState.pending when fromOffer =>
+        'Les inscriptions ne sont pas ouvertes.',
+      _ => null,
+    };
     showRideSheet<void>(
       context: context,
-      builder: (_) => BlocProvider.value(
-        value: bloc,
-        child: ListView(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          children: [
-            const RideSheetHeader(
-              title: 'Mon inscription',
-              icon: Icons.confirmation_number_outlined,
-            ),
-            RideRegistration(event: event),
-          ],
-        ),
-      ),
+      builder: (sheet) {
+        if (sheet.select((AuthBloc? b) => b?.state.authSession?.key) !=
+            session) {
+          return const RideSheetHeader(title: 'Compte modifié');
+        }
+        return BlocProvider.value(
+          value: bloc,
+          child: ListView(
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            children: [
+              RideSheetHeader(
+                title: 'Mon inscription',
+                subtitle: details.event.name,
+                icon: Icons.confirmation_number_outlined,
+              ),
+              if (unavailable != null)
+                Text(unavailable)
+              else
+                RideRegistration(event: event, fromOffer: fromOffer),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -67,8 +94,11 @@ class RideRegistration extends StatelessWidget {
         );
       },
       roster: roster,
+      fromOffer: fromOffer,
       join: ({pilot, offer}) async {
-        if (bloc.isClosed || bloc.state is EventOperationInProgress) {
+        if (bloc.isClosed ||
+            bloc.state is EventOperationInProgress ||
+            context.read<AuthBloc>().state.authSession?.key != session) {
           return false;
         }
         final result = bloc.stream.firstWhere(
@@ -76,7 +106,10 @@ class RideRegistration extends StatelessWidget {
         );
         bloc.add(JoinEvent(pilot: pilot, offer: offer));
         final success = await result is EventOperationSuccess;
-        if (success && roster == null && context.mounted) {
+        if (success &&
+            roster == null &&
+            context.mounted &&
+            ModalRoute.isCurrentOf(context) == true) {
           Navigator.pop(context);
         }
         return success;
@@ -89,12 +122,14 @@ class RegistrationPanel extends StatefulWidget {
   final WaitRequest request;
   final JoinSeat join;
   final ValueChanged<WaitStatus>? onStatus;
+  final bool fromOffer;
   final Widget Function(bool managed)? roster;
   const RegistrationPanel({
     super.key,
     required this.request,
     required this.join,
     this.onStatus,
+    this.fromOffer = false,
     this.roster,
   });
   @override
@@ -108,9 +143,9 @@ class _RegistrationPanelState extends State<RegistrationPanel>
   int? pilot;
   String? error, notice;
   int revision = 0;
-  Timer? timer;
+  Timer? timer, expiration;
+  bool expired = false;
   bool active = true;
-  final elapsed = Stopwatch();
 
   @override
   void initState() {
@@ -123,6 +158,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
+    expiration?.cancel();
     super.dispose();
   }
 
@@ -133,18 +169,27 @@ class _RegistrationPanelState extends State<RegistrationPanel>
     if (active) _load();
   }
 
+  // Use the server clock. Even a failed refresh or a dialog on top must
+  // not leave confirmation enabled after the deadline.
+  void _watchDeadline(WaitStatus status) {
+    expiration?.cancel();
+    final deadline = status.mine?.deadline;
+    expired = false;
+    if (deadline == null) return;
+    final remaining =
+        (deadline < status.start ? deadline : status.start) - status.now;
+    expired = remaining <= 0;
+    if (expired) return;
+    expiration = Timer(Duration(milliseconds: remaining), () {
+      setState(() => expired = true);
+      if (active) _load(silent: true);
+    });
+  }
+
   void _schedule() {
     timer?.cancel();
     if (!active || data?.enabled != true || data!.closed) return;
-    final deadline = data?.mine?.deadline;
-    var delay = 30000;
-    if (deadline != null && error == null) {
-      delay = (deadline - data!.now - elapsed.elapsedMilliseconds + 100).clamp(
-        1000,
-        30000,
-      );
-    }
-    timer = Timer(Duration(milliseconds: delay), () {
+    timer = Timer(const Duration(seconds: 30), () {
       if (ModalRoute.of(context)?.isCurrent == false) {
         _schedule();
       } else {
@@ -168,17 +213,27 @@ class _RegistrationPanelState extends State<RegistrationPanel>
       final result = await widget.request(change);
       if (!mounted || request != revision) return;
       widget.onStatus?.call(result);
-      elapsed
-        ..reset()
-        ..start();
+      _watchDeadline(result);
       setState(() {
         final previous = data?.mine;
-        if (change == null &&
-            previous != null &&
-            result.mine == null &&
-            !result.joined) {
-          notice = previous.deadline != null && previous.deadline! <= result.now
+        if (change?['action'] == 'withdraw') {
+          notice = previous?.deadline == null
+              ? 'Vous avez quitté la liste d’attente.'
+              : 'Vous avez décliné la place.';
+        } else if (result.joined || result.mine?.deadline != null) {
+          notice = null;
+        } else if (result.mine != null) {
+          notice =
+              (widget.fromOffer && data == null || previous?.deadline != null)
+              ? 'La place n’est plus réservée. Vous êtes sur la liste d’attente.'
+              : null;
+        } else if (change == null &&
+            (previous != null || widget.fromOffer && notice == null)) {
+          notice =
+              previous?.deadline != null && previous!.deadline! <= result.now
               ? 'La proposition a expiré. Votre place a été libérée.'
+              : widget.fromOffer
+              ? 'La proposition a expiré ou a été retirée. Vous n’êtes pas inscrit.'
               : 'Votre demande n’est plus sur la liste.';
         }
         data = result;
@@ -196,7 +251,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
   }
 
   Future<void> _join({int? offer}) async {
-    if (busy) return;
+    if (busy || (offer != null && (expired || data?.mine?.id != offer))) return;
     revision++;
     setState(() => busy = true);
     var success = false;
@@ -285,7 +340,8 @@ class _RegistrationPanelState extends State<RegistrationPanel>
     final mine = d?.mine;
     final managed = d == null || d.enabled;
     final full = d?.full(pilot) == true;
-    final offer = mine?.deadline != null;
+    final offer = mine?.deadline != null && !expired;
+    final closed = d != null && d.closed && (d.enabled || widget.fromOffer);
     final tone = offer ? c.copper : c.secondary;
     final standalone = widget.roster == null;
     return Column(
@@ -293,7 +349,11 @@ class _RegistrationPanelState extends State<RegistrationPanel>
       spacing: 10,
       children: [
         if (d == null && busy) const LinearProgressIndicator(),
-        if (notice != null) Text(notice!, style: TextStyle(color: c.tertiary)),
+        if (notice != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(notice!, style: TextStyle(color: c.tertiary)),
+          ),
         if (error != null)
           TextButton.icon(
             onPressed: _load,
@@ -334,8 +394,12 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                             key: ValueKey((mine?.id, offer, full)),
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              d.closed && d.enabled
+                              d.joined && widget.fromOffer
+                                  ? 'Inscription confirmée'
+                                  : closed
                                   ? 'Inscriptions closes'
+                                  : expired
+                                  ? 'La proposition a expiré'
                                   : offer
                                   ? 'Place à confirmer'
                                   : mine != null
@@ -389,7 +453,11 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                           : '${d.held} places réservées en plus des inscrits',
                       style: TextStyle(color: c.onPrimaryContainer),
                     ),
-                  if (mine != null) ...[
+                  if (expired)
+                    const Text(
+                      'Cette place ne peut plus être confirmée. Actualisez pour vérifier votre inscription.',
+                    )
+                  else if (mine != null && !closed) ...[
                     Text(
                       mine.pilot == null
                           ? 'Avec ma moto'
@@ -422,7 +490,10 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                                         : 'Quitter la liste ?',
                                     offer ? 'Décliner' : 'Quitter',
                                   ) &&
-                                  mounted) {
+                                  mounted &&
+                                  !expired &&
+                                  data?.mine?.id == mine.id &&
+                                  data?.mine?.deadline == mine.deadline) {
                                 await _load(
                                   change: {
                                     'action': 'withdraw',
@@ -433,7 +504,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                             },
                       child: Text(offer ? 'Décliner' : 'Quitter la liste'),
                     ),
-                  ] else if (!d.joined && (!d.closed || !d.enabled)) ...[
+                  ] else if (!d.joined && !closed) ...[
                     if (d.pilots.isNotEmpty) ...[
                       Text(
                         pilot == null

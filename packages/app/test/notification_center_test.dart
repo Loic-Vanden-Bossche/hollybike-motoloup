@@ -488,7 +488,7 @@ void main() {
       await t.tap(find.text('Voir la place'));
       await t.pumpAndSettle();
       expect(demo.selected, 4);
-      expect(demo.destination, NoticeTarget.info);
+      expect(demo.destination, NoticeTarget.registration);
       expect(find.text('À lire · 3'), findsOneWidget);
       expect(find.textContaining('Lecture non synchronisée'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
@@ -558,6 +558,13 @@ void main() {
     await t.pumpAndSettle();
     expect(demo.destination, NoticeTarget.group);
     expect(demo.actions, hasLength(1));
+    await t.tap(find.text('Le délai de confirmation est passé.'));
+    await t.pumpAndSettle();
+    expect(demo.destination, NoticeTarget.registration);
+    expect(demo.selected, 4);
+    await t.tap(find.text('Mon inscription'));
+    await t.pumpAndSettle();
+    expect(demo.destination, NoticeTarget.registration);
     await t.pumpWidget(const SizedBox());
   });
 

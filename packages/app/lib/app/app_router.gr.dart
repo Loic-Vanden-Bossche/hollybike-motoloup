@@ -112,7 +112,8 @@ class EventCandidatesRouteArgs {
 class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
   EventDetailsRoute({
     _i16.Key? key,
-    required _i17.MinimalEvent event,
+    required _i17.MinimalEvent? event,
+    int? notificationEventId,
     bool animate = true,
     String uniqueKey = "default",
     _i3.EventLanding landing = _i3.EventLanding.info,
@@ -123,6 +124,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
          args: EventDetailsRouteArgs(
            key: key,
            event: event,
+           notificationEventId: notificationEventId,
            animate: animate,
            uniqueKey: uniqueKey,
            landing: landing,
@@ -141,6 +143,7 @@ class EventDetailsRoute extends _i15.PageRouteInfo<EventDetailsRouteArgs> {
         child: _i3.EventDetailsScreen(
           key: args.key,
           event: args.event,
+          notificationEventId: args.notificationEventId,
           animate: args.animate,
           uniqueKey: args.uniqueKey,
           landing: args.landing,
@@ -155,6 +158,7 @@ class EventDetailsRouteArgs {
   const EventDetailsRouteArgs({
     this.key,
     required this.event,
+    this.notificationEventId,
     this.animate = true,
     this.uniqueKey = "default",
     this.landing = _i3.EventLanding.info,
@@ -163,7 +167,9 @@ class EventDetailsRouteArgs {
 
   final _i16.Key? key;
 
-  final _i17.MinimalEvent event;
+  final _i17.MinimalEvent? event;
+
+  final int? notificationEventId;
 
   final bool animate;
 
@@ -175,7 +181,7 @@ class EventDetailsRouteArgs {
 
   @override
   String toString() {
-    return 'EventDetailsRouteArgs{key: $key, event: $event, animate: $animate, uniqueKey: $uniqueKey, landing: $landing, initialStepId: $initialStepId}';
+    return 'EventDetailsRouteArgs{key: $key, event: $event, notificationEventId: $notificationEventId, animate: $animate, uniqueKey: $uniqueKey, landing: $landing, initialStepId: $initialStepId}';
   }
 
   @override
@@ -184,6 +190,7 @@ class EventDetailsRouteArgs {
     if (other is! EventDetailsRouteArgs) return false;
     return key == other.key &&
         event == other.event &&
+        notificationEventId == other.notificationEventId &&
         animate == other.animate &&
         uniqueKey == other.uniqueKey &&
         landing == other.landing &&
@@ -194,6 +201,7 @@ class EventDetailsRouteArgs {
   int get hashCode =>
       key.hashCode ^
       event.hashCode ^
+      notificationEventId.hashCode ^
       animate.hashCode ^
       uniqueKey.hashCode ^
       landing.hashCode ^

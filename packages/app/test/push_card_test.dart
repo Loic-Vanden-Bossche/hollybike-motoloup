@@ -79,7 +79,7 @@ void main() {
       }
       expect(
         PushCard.from(offer, now: now)!.android.actions!.single.id,
-        'info',
+        'registration',
       );
       expect(PushCard.from({...hour, 'category': 'day'}, now: now), isNull);
       final tomorrow = PushCard.from({
@@ -100,6 +100,30 @@ void main() {
     },
   );
 
+  test('The offer and its action have the same verified destination', () {
+    final card = PushCard.from(offer, now: now)!;
+    expect(PushTap.parse(offer)!.target, NoticeTarget.registration);
+    expect(PushTap.parse(offer, '')!.target, NoticeTarget.registration);
+    expect(jsonDecode(card.tap.payload), {
+      'notification_id': 444,
+      'receipt': 'test-receipt',
+      'screen': 'registration',
+    });
+    for (final action in [null, card.android.actions!.single.id]) {
+      final tap = PushTap.local(
+        NotificationResponse(
+          notificationResponseType: action == null
+              ? NotificationResponseType.selectedNotification
+              : NotificationResponseType.selectedNotificationAction,
+          actionId: action,
+          payload: card.tap.payload,
+        ),
+      );
+      expect(tap!.target, NoticeTarget.registration);
+    }
+    expect(PushTap.parse(data('registration'))!.target, NoticeTarget.info);
+  });
+
   test('privacy overrides contents, action, icon and times, even on legacy messages', () {
     for (final card in [
       PushCard.from(offer, now: now, discreet: true)!,
@@ -113,6 +137,7 @@ void main() {
       expect(card.title, 'HollyBike');
       expect(card.body, 'Vous avez une nouvelle notification.');
       expect(card.android.subText, isNull);
+      expect(card.tap.target, NoticeTarget.info);
       expect(card.android.actions, isEmpty);
       expect(card.android.largeIcon!.data, 'hb_notice_private');
       expect(card.android.when, isNull);

@@ -19,6 +19,8 @@ import '../../weather/widgets/weather_forecast_card.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/event/fragments/details/event_details_images.dart';
 import 'package:hollybike/event/fragments/details/event_details_infos.dart';
@@ -62,11 +64,23 @@ import '../widgets/details/event_summary_card.dart';
 import '../services/event/event_repository.dart';
 import '../types/event_details.dart';
 import '../widgets/details/event_details_actions_menu.dart';
+import '../widgets/details/event_recovery.dart';
+import '../waitlist/registration.dart';
 import '../widgets/images/show_event_images_picker.dart';
 
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
-enum EventLanding { info, map, group, photos, ride, addPhotos, weather, radar }
+enum EventLanding {
+  info,
+  map,
+  group,
+  photos,
+  ride,
+  addPhotos,
+  weather,
+  radar,
+  registration,
+}
 
 enum EventDetailsTab { info, map, group, photos }
 
@@ -81,7 +95,11 @@ class Args {
 
 @RoutePage()
 class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
-  final MinimalEvent event;
+  // A verified notification only supplies an id. Keep its destination while
+  // loading, without manufacturing an event name, date or membership.
+  final MinimalEvent? event;
+  final int? notificationEventId;
+  int get eventId => event?.id ?? notificationEventId!;
   final bool animate;
   final String uniqueKey;
   final EventLanding landing;
@@ -90,11 +108,12 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
   const EventDetailsScreen({
     super.key,
     required this.event,
+    this.notificationEventId,
     this.animate = true,
     this.uniqueKey = "default",
     this.landing = EventLanding.info,
     this.initialStepId,
-  });
+  }) : assert((event == null) != (notificationEventId == null));
 
   @override
   State<EventDetailsScreen> createState() => _EventDetailsScreenState();
@@ -106,8 +125,8 @@ class EventDetailsScreen extends StatefulWidget implements AutoRouteWrapper {
         eventRepository: RepositoryProvider.of<EventRepository>(context),
         eventParticipationRepository:
             RepositoryProvider.of<EventParticipationRepository>(context),
-        eventId: event.id,
-      )..add(SubscribeToEvent()),
+        eventId: eventId,
+      )..add(SubscribeToEvent(waitForRefresh: event == null)),
       child: this,
     );
   }
@@ -138,18 +157,20 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   late EventDetailsTab currentTab = switch (widget.landing) {
     EventLanding.map => EventDetailsTab.map,
-    EventLanding.group => EventDetailsTab.group,
+    EventLanding.group || EventLanding.registration => EventDetailsTab.group,
     EventLanding.photos || EventLanding.addPhotos => EventDetailsTab.photos,
     _ => EventDetailsTab.info,
   };
   late bool _mine = widget.landing == EventLanding.addPhotos;
   bool _landingHandled = false;
+  SessionKey? _session;
 
   // Wait for membership and the current stage to be confirmed. This context
   // is below the event's existing images and live positions providers.
   void _handleLanding(BuildContext inner, EventDetails details) {
     if (_landingHandled ||
-        (widget.landing != EventLanding.weather &&
+        (widget.landing != EventLanding.registration &&
+            widget.landing != EventLanding.weather &&
             widget.landing != EventLanding.radar &&
             widget.landing != EventLanding.ride &&
             widget.landing != EventLanding.addPhotos)) {
@@ -160,7 +181,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       if (!mounted || !inner.mounted || ModalRoute.isCurrentOf(inner) != true) {
         return;
       }
-      if (widget.landing == EventLanding.weather) {
+      if (widget.landing == EventLanding.registration) {
+        RideRegistration.open(inner, details.event.id, fromOffer: true);
+      } else if (widget.landing == EventLanding.weather) {
         WeatherForecastCard.open(inner, details);
       } else if (widget.landing == EventLanding.radar) {
         final trip = WeatherTrip(details);
@@ -198,25 +221,26 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     });
 
     _scrollController.addListener(_syncBackInterception);
+    _session = context.read<AuthBloc?>()?.state.authSession?.key;
     _refreshEventDetails();
 
     // If this screen was opened from the "Terminer mon trajet" notification
     // action, mark that we should auto-trigger the confirmation dialog once
     // the event details have finished loading.
     final pendingTerminateId = TrackingNavIntent.consumePendingTerminate(
-      widget.event.id,
+      widget.eventId,
     );
-    if (pendingTerminateId == widget.event.id) {
+    if (pendingTerminateId == widget.eventId) {
       _pendingAutoTerminate = true;
     }
 
     _trackingNavSubscription = TrackingNavIntent.stream.listen((eventId) {
-      if (!mounted || eventId != widget.event.id) return;
+      if (!mounted || eventId != widget.eventId) return;
 
       final pendingTerminateId = TrackingNavIntent.consumePendingTerminate(
-        widget.event.id,
+        widget.eventId,
       );
-      if (pendingTerminateId != widget.event.id) return;
+      if (pendingTerminateId != widget.eventId) return;
 
       final detailsState = context.read<EventDetailsBloc>().state;
       final details = detailsState.eventDetails;
@@ -268,6 +292,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (context.select((AuthBloc? b) => b?.state.authSession?.key) !=
+        _session) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Sortie')),
+        body: const Center(child: Text('Compte modifié. Rouvrez la sortie.')),
+      );
+    }
     final statusBarInset = MediaQuery.viewPaddingOf(context).top;
     final pinnedTopOffset = statusBarInset + Hud.appBarHeight;
 
@@ -296,23 +327,26 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                 : (state as LeaveEventFailure).errorMessage;
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(
-                content: Text(message),
-                duration: const Duration(seconds: 6),
-                action: state is LeaveEventFailure
-                    ? SnackBarAction(
-                        label: 'Actualiser',
-                        onPressed: () {
-                          if (mounted) _refreshEventDetails();
-                        },
-                      )
-                    : null,
-              ));
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(message),
+                  duration: const Duration(seconds: 6),
+                  action: state is LeaveEventFailure
+                      ? SnackBarAction(
+                          label: 'Actualiser',
+                          onPressed: () {
+                            if (mounted) _refreshEventDetails();
+                          },
+                        )
+                      : null,
+                ),
+              );
             return;
           }
           if (state is EventOperationFailure) {
             Toast.showErrorToast(context, state.errorMessage);
-          } else if (state is EventDetailsLoadFailure) {
+          } else if (state is EventDetailsLoadFailure &&
+              state.eventDetails != null) {
             Toast.showErrorToast(context, state.errorMessage);
           } else if (state is DeleteEventFailure) {
             Toast.showErrorToast(context, state.errorMessage);
@@ -342,19 +376,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                     .event
                     .id;
 
-                return eventId == widget.event.id;
+                return eventId == widget.eventId;
               }
 
               if (route.path == "/event-details") {
-                final eventId = route
-                    .argsAs(
-                      orElse: () =>
-                          EventDetailsRouteArgs(event: MinimalEvent.empty()),
-                    )
-                    .event
-                    .id;
-
-                return eventId == widget.event.id;
+                final args = route.argsAs<EventDetailsRouteArgs>();
+                return (args.event?.id ?? args.notificationEventId) ==
+                    widget.eventId;
               }
 
               return false;
@@ -363,11 +391,19 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         },
         child: BlocBuilder<EventDetailsBloc, EventDetailsState>(
           builder: (context, state) {
+            final preview =
+                state.eventDetails?.event.toMinimalEvent() ?? widget.event;
+            if (preview == null) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('Sortie')),
+                body: SafeArea(child: _tabTabContent()),
+              );
+            }
             return MultiBlocProvider(
               providers: [
                 BlocProvider<EventImagesBloc>(
                   create: (context) => EventImagesBloc(
-                    eventId: widget.event.id,
+                    eventId: widget.eventId,
                     imageRepository: RepositoryProvider.of<ImageRepository>(
                       context,
                     ),
@@ -375,7 +411,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                 ),
                 BlocProvider(
                   create: (context) => EventMyImagesBloc(
-                    eventId: widget.event.id,
+                    eventId: widget.eventId,
                     imageRepository: RepositoryProvider.of<ImageRepository>(
                       context,
                     ),
@@ -397,9 +433,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                     collapsed: true,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: TopBarTitle(
-                        state.eventDetails?.event.name ?? widget.event.name,
-                      ),
+                      child: TopBarTitle(preview.name),
                     ),
                   ),
                   useTitleContainer: false,
@@ -416,9 +450,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                           collapsed: false,
                           child: EventDetailsHeader(
                             statusBarInset: statusBarInset,
-                            event:
-                                state.eventDetails?.event.toMinimalEvent() ??
-                                widget.event,
+                            event: preview,
                             animate: _animate,
                             uniqueKey: widget.uniqueKey,
                           ),
@@ -520,8 +552,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     return BlocBuilder<EventDetailsBloc, EventDetailsState>(
       builder: (context, state) {
         if (state.eventDetails == null && state is EventDetailsLoadFailure) {
-          return const Center(
-            child: Text("Impossible de charger les détails de la sortie"),
+          return EventRecovery(
+            eventId: widget.eventId,
+            onRetry: _refreshEventDetails,
           );
         }
 
@@ -801,7 +834,9 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       context.read<EventDetailsBloc>().add(
         TerminateUserJourney(stepId: details.currentStepId),
       );
-      context.read<MyPositionBloc>().add(DisableSendPositions(details.event.id));
+      context.read<MyPositionBloc>().add(
+        DisableSendPositions(details.event.id),
+      );
     }
   }
 
@@ -855,7 +890,7 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     setState(() => _mine = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      showEventImagesPicker(context, widget.event.id, bloc: eventMyImagesBloc);
+      showEventImagesPicker(context, widget.eventId, bloc: eventMyImagesBloc);
     });
   }
 

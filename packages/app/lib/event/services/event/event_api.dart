@@ -80,9 +80,16 @@ class EventApi {
   }
 
   Future<EventDetails> getEventDetails(int eventId) async {
-    final response = await client.dio.get('/events/$eventId/details');
-
-    return EventDetails.fromJson(response.data);
+    final response = await client.dio.get(
+      '/events/$eventId/details',
+      options: Options(
+        connectTimeout: const Duration(seconds: 6),
+        receiveTimeout: const Duration(seconds: 15),
+      ),
+    );
+    final details = EventDetails.fromJson(response.data);
+    if (details.event.id != eventId) throw StateError('Sortie différente');
+    return details;
   }
 
   Future<Event> createEvent(EventFormData event) async {

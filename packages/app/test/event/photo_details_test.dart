@@ -273,7 +273,7 @@ void main() {
     expect((router.last as ProfileRoute).args!.urlId, '5');
     await tester.tap(find.text(_ride.name));
     await tester.pumpAndSettle();
-    expect((router.last as EventDetailsRoute).args!.event.id, _ride.id);
+    expect((router.last as EventDetailsRoute).args!.event!.id, _ride.id);
     await tester.tap(find.byTooltip('Fermer les détails'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(PageView), const Offset(-350, 0));

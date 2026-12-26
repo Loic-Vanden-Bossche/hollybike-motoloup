@@ -189,7 +189,7 @@ Future<TabController> _open(
         builder: (_, data) {
           final args = data.argsAs<EventDetailsRouteArgs>();
           return Scaffold(
-            body: Text('${args.event.id} · ${args.landing.name}'),
+            body: Text('${args.event?.id ?? args.notificationEventId} · ${args.landing.name}'),
           );
         },
       ),

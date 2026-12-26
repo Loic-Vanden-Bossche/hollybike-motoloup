@@ -44,7 +44,16 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     Emitter<EventDetailsState> emit,
   ) async {
     await emit.forEach<StreamValue<EventDetails?, void>>(
-      _eventRepository.eventDetailsStream(eventId),
+      // A second screen for the same event can replay a stale membership.
+      // Notification actions must wait for this route's own successful read.
+      _eventRepository
+          .eventDetailsStream(eventId)
+          .where(
+            (data) =>
+                data.value != null &&
+                !identical(data.value, state.eventDetails) &&
+                (!event.waitForRefresh || state.eventDetails != null),
+          ),
       onData: (data) =>
           EventDetailsState(eventDetails: data.value, status: state.status),
     );
@@ -57,7 +66,8 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
     emit(EventDetailsLoadInProgress(state));
 
     try {
-      await _eventRepository.fetchEventDetails(eventId);
+      final details = await _eventRepository.fetchEventDetails(eventId);
+      emit(EventDetailsLoadSuccess(state.copyWith(event: details)));
     } catch (e) {
       log('Error while loading event details', error: e);
       emit(
@@ -171,8 +181,7 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
       emit(
         LeaveEventFailure(
           state,
-          errorMessage:
-              '${event.gpsStatus}Désinscription non confirmée.',
+          errorMessage: '${event.gpsStatus}Désinscription non confirmée.',
         ),
       );
     } finally {
@@ -334,8 +343,9 @@ class EventDetailsBloc extends Bloc<EventDetailsEvent, EventDetailsState> {
 
 extension FirstWhenNotLoading on EventDetailsBloc {
   Future<EventDetailsState> get firstWhenNotLoading async {
-    return stream.firstWhere((state) {
-      return state is! EventDetailsLoadInProgress;
-    });
+    return stream.firstWhere(
+      (s) => s is EventDetailsLoadSuccess || s is EventDetailsLoadFailure,
+      orElse: () => state,
+    );
   }
 }

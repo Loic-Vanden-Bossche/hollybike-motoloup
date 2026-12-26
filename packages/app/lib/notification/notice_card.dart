@@ -233,8 +233,12 @@ class NoticeCard extends StatelessWidget {
       (NoticeTarget.group, Icons.groups_rounded, 'Groupe'),
     ];
     final commands = <(NoticeTarget, IconData, String)>[
-      if (offer && upcoming)
-        (NoticeTarget.info, Icons.event_seat_outlined, 'Voir la place'),
+      if (offer && actionable && !superseded)
+        (
+          NoticeTarget.registration,
+          Icons.event_seat_outlined,
+          upcoming ? 'Voir la place' : 'Mon inscription',
+        ),
       if (actionable &&
           item.category == 'registration' &&
           !offer &&
@@ -323,7 +327,9 @@ class NoticeCard extends StatelessWidget {
             onTap: actionable || !item.seen
                 ? () => onOpen(
                     item,
-                    item.category == 'weather' && upcoming
+                    offer
+                        ? NoticeTarget.registration
+                        : item.category == 'weather' && upcoming
                         ? NoticeTarget.weather
                         : NoticeTarget.info,
                   )
