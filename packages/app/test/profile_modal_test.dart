@@ -10,6 +10,7 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/notification/background/notification_nav_intent.dart';
 import 'package:hollybike/notification/bloc/notification_bloc.dart';
 import 'package:hollybike/notification/inbox_screen.dart';
 import 'package:hollybike/offline/library.dart';
@@ -360,9 +361,21 @@ void main() {
             Response<Map<String, dynamic>>(
               requestOptions: request,
               data: {
-                'items': [],
+                'items': [
+                  {
+                    'id': 42,
+                    'created': DateTime.now().millisecondsSinceEpoch,
+                    'seen': true,
+                    'notice': {
+                      'title': 'Vercors',
+                      'body': 'Bilan de la journée',
+                      'event': 12,
+                      'category': 'recap',
+                    },
+                  },
+                ],
                 'unread': 0,
-                'through': 0,
+                'through': 42,
                 'push': false,
                 'settings': <String, dynamic>{},
               },
@@ -378,6 +391,12 @@ void main() {
     expect(find.byType(InboxScreen), findsOneWidget);
     expect(requests.single.path, '/notifications/inbox');
     expect(requests.single.extra[AuthInterceptor.sessionKey], _current.key);
+    final events = <NoticeDestination>[];
+    final nav = NotificationNavIntent.stream.listen(events.add);
+    addTearDown(nav.cancel);
+    await tap(t, find.text('Souvenirs'));
+    expect(events.single, (event: 12, target: NoticeTarget.photos));
+    expect(find.byType(InboxScreen), findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
     expect(find.byType(ProfileBanner), findsOneWidget);
