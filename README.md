@@ -49,6 +49,30 @@ List all Moon tasks:
 bunx @moonrepo/cli tasks
 ```
 
+## Run locally
+
+Start PostgreSQL from the repository root with `docker compose up -d database`.
+Copy `packages/backend/app.exemple.json` to `packages/backend/app.json` and give
+`security.secret` a unique value for local development. The API applies Liquibase
+migrations on startup. Point `db.url` at a separate local database if the Compose
+database already contains data you want to keep. This example stores files on disk.
+
+In IntelliJ, link `packages/backend` as a Gradle project, set its Gradle JVM to
+JDK 21, and select **Run backend**. From a terminal with Java 21, run
+`./gradlew run -Pis_on_premise=true -PlocalPort=18080` from `packages/backend`
+(`.\gradlew.bat` on Windows). The API is ready when
+`http://127.0.0.1:18080/api/conf-done` returns `{"conf_done":true}`.
+
+In `packages/frontend`, run `bun install --frozen-lockfile`. Copy
+`environnement/.env.example` to `environnement/.env.development.local`, then run
+`bun run dev` or select **frontend** in IntelliJ. Open `http://localhost:5173`.
+
+For Android, point IntelliJ's Flutter settings at the same SDK as the terminal
+and run `flutter pub get` in `packages/app`. With `android/app/google-services.json`
+in place, start an emulator and select **app** in IntelliJ or run
+`flutter run --dart-define-from-file=lib/config.json` from `packages/app`. On the
+Android emulator, enter `http://10.0.2.2:18080` as the server URL.
+
 ## Common Commands
 
 ### Frontend

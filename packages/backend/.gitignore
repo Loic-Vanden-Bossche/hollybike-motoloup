@@ -41,3 +41,4 @@ native-image/
 .kotlin/
 
 .env
+/app.json

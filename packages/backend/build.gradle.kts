@@ -39,6 +39,10 @@ application {
 	mainClass.set("hollybike.api.ApplicationKt")
 }
 
+tasks.named<JavaExec>("run") {
+	providers.gradleProperty("localPort").orNull?.let { systemProperty("port", it) }
+}
+
 repositories {
 	mavenCentral()
 }

@@ -1,7 +1,15 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Run backend" type="CompoundRunConfigurationType">
-    <toRun name="build backend (on premise)" type="GradleRunConfiguration" />
-    <toRun name="launch backend" type="JetRunConfigurationType" />
+  <configuration default="false" name="Run backend" type="GradleRunConfiguration" factoryName="Gradle">
+    <ExternalSystemSettings>
+      <option name="externalProjectPath" value="$PROJECT_DIR$/packages/backend" />
+      <option name="externalSystemIdString" value="GRADLE" />
+      <option name="scriptParameters" value="-Pis_on_premise=true -PlocalPort=18080" />
+      <option name="taskNames">
+        <list>
+          <option value="run" />
+        </list>
+      </option>
+    </ExternalSystemSettings>
     <method v="2" />
   </configuration>
 </component>

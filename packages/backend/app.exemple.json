@@ -5,23 +5,12 @@
 		"password": "password"
 	},
 	"security": {
-		"audience": "hollybike.chbrx.com",
-		"domain": "http://localhost:8080",
+		"audience": "hollybike-local",
+		"domain": "http://127.0.0.1:18080",
 		"realm": "realm",
 		"secret": "test-secret"
 	},
 	"storage": {
-		"s3Url": "http://localhost:9000",
-		"s3BucketName": "hollybike",
-		"s3Region": "eu-west-3",
-		"s3Username": "minio-root-user",
-		"s3Password": "minio-root-password"
-	},
-	"smtp": {
-		"url": "smtp-relay.brevo.com",
-		"port": "587",
-		"sender": "hollybike@hollybike.chbrx.com",
-		"username": "NIK",
-		"password": "TOI"
+		"localPath": "storage"
 	}
 }
