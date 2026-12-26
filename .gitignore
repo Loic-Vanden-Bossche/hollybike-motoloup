@@ -95,3 +95,7 @@ node_modules
 # moon
 .moon/cache
 .moon/docker
+
+# Private screenshots and local test or release artifacts
+/.codex-attachments/
+/reports/
