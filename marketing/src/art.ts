@@ -9,7 +9,7 @@ import {
 import sharp from 'sharp'
 import b from '../assets/brand.json'
 import { check, source } from './common'
-import { W, H, credit, panels } from './campaign'
+import { W, H, credit, photos, panels } from './campaign'
 
 export const night = b.dark
 export type Picture = Canvas | Image
@@ -26,7 +26,9 @@ export async function artwork() {
   return {
     logo: await crop(b.logo),
     name: await crop(b.wordmark),
-    landscape: await loadImage('marketing/assets/landscape.png'),
+    pass: await loadImage('packages/app/tool/studio/data/galibier.jpg'),
+    village: await loadImage('packages/app/tool/studio/data/grave.jpg'),
+    meadow: await loadImage('packages/app/tool/studio/data/alpages.jpg'),
   }
 }
 export type Art = Awaited<ReturnType<typeof artwork>>
@@ -87,150 +89,63 @@ export function ramp(c: C, x: number, y: number, u: number, v: number, colors: s
   colors.forEach((s, i) => g.addColorStop(i / (colors.length - 1), s))
   return g
 }
-function poly(c: C, color: string, points: number[]) {
-  c.beginPath()
-  c.moveTo(points[0], points[1])
-  for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1])
-  c.closePath()
-  c.fillStyle = color
-  c.fill()
-}
-function pine(c: C, x: number, y: number, h: number, color: string) {
-  for (let i = 0; i < 3; i++) {
-    const w = h * (0.12 + i * 0.045),
-      base = y - h * (0.42 - 0.22 * i)
-    poly(c, color, [x - w, base, x, base - 0.58 * h, x + w, base])
-  }
-}
-// A single continuous alpine skyline. All geometry is decorative, never GPS.
-export function valley(c: C, width: number, seed = 132) {
-  let state = seed
-  const random = () => {
-    state = (1664525 * state + 1013904223) >>> 0
-    return state / 4294967296
-  }
-  c.fillStyle = ramp(c, 0, 0, 0, H * 0.8, [night.base, '#092633', '#1a4c65', '#316478', '#afcfe0'])
-  c.fillRect(0, 0, width, H)
-  for (const [x, y, r] of [
-    [W * 2, 1110, 1840],
-    [W * 4.4, 1470, 1800],
-    [W * 7.7, 1170, 2380],
-  ]) {
-    const glow = c.createRadialGradient(x, y, 0, x, y, r)
-    ;['#ffbc81', '#ffbc81aa', '#74537066', '#74537000'].forEach((a, i) => glow.addColorStop(i / 3, a))
-    c.fillStyle = glow
-    c.fillRect(x - r, y - r, 2 * r, 2 * r)
-  }
-  c.fillStyle = ramp(c, 0, 0, 0, 850, ['#0a151cfa', '#0a151caa', '#0a151c00'])
-  c.fillRect(0, 0, width, 850)
-  for (let i = 0; i < width * 0.031; i++) {
-    const x = random() * width,
-      y = random() * 1100
-    if (y > 460 || x % W < 89 || x % W > W - 89) dot(c, x, y, 1 + random() * 3, '#ecf7f69a')
-  }
-  // Parallel hairpins from the RideBackdrop family.
+// Photographs overlap under a single wash and an uninterrupted contour field.
+// Crossfades are inside panels, away from the export seams.
+export function valley(c: C, width: number, art: Art) {
   c.save()
+  c.fillStyle = night.base
+  c.fillRect(0, 0, width, H)
+  const shots = [art.pass, art.village, art.meadow]
+  const span = width / 3,
+    overlap = 430
+  for (const [i, pic] of shots.entries()) {
+    const x = i * span - overlap
+    const w = span + overlap * 2
+    const h = (w * pic.height) / pic.width
+    const y = (H - h) * 0.5
+    // Draw the overlap in narrow strips with gradually increasing opacity.
+    if (i > 0) {
+      for (let j = 0; j < 2 * overlap; j += 2) {
+        c.globalAlpha = smooth(j / (2 * overlap))
+        c.drawImage(pic, (j / w) * pic.width, 0, (2 / w) * pic.width, pic.height, x + j, y, 2, h)
+      }
+    }
+    c.globalAlpha = 1
+    const skip = i === 0 ? 0 : overlap * 2
+    c.drawImage(
+      pic,
+      (skip / w) * pic.width,
+      0,
+      (1 - skip / w) * pic.width,
+      pic.height,
+      x + skip,
+      y,
+      w - skip,
+      h,
+    )
+  }
+  c.fillStyle = ramp(c, 0, 0, 0, H, [
+    night.base,
+    '#0a1e26f0',
+    '#0c293586',
+    '#0724326a',
+    '#0a151c99',
+    night.base,
+  ])
+  c.fillRect(0, 0, width, H)
+  c.strokeStyle = '#55e1c322'
   c.lineWidth = 2
-  c.strokeStyle = '#55e1c32b'
-  for (let j = 0; j < 19; j++) {
+  for (let n = 0; n < 12; n++) {
     c.beginPath()
-    c.moveTo(-1450, 820)
-    for (let i = -1; i < width / W; i++) {
-      const x = i * W + j * 30
-      c.bezierCurveTo(x + 400, 850 - j * 18, x + 324, 112 - j * 6, x + 938, 670 - j * 11)
-      c.bezierCurveTo(x + 1250, 950 - j * 12, x + 1210, 820 - j * 18, x + W, 820 - j * 18)
+    for (let x = 0; x <= width; x += 8) {
+      const y =
+        390 + 145 * Math.cos(x / 212) + 115 * Math.sin(x / 363) + n * 18 + 40 * Math.sin(n * 0.18 + x / 125)
+      if (!x) c.moveTo(x, y)
+      else c.lineTo(x, y)
     }
     c.stroke()
   }
   c.restore()
-  for (const [x, y, r, moon] of [
-    [1303, 694, 83, 1],
-    [2880, 1010, 182, 0],
-    [5710, 920, 91, 0],
-    [10148, 765, 135, 0],
-  ]) {
-    const sun = moon ? '#edfcff' : '#ffefb9'
-    for (const [size, alpha] of [
-      [1.63, '14'],
-      [1.28, '28'],
-      [1, 'ff'],
-    ] as const)
-      dot(c, x, y, r * size, sun + alpha)
-    if (moon) dot(c, x + r * 0.39, y - r * 0.27, r * 0.87, '#1a4c65')
-  }
-  for (let j = 0; j < 3; j++) {
-    for (let x = -1300; x < width; ) {
-      const size = 540 + random() * 725,
-        top = 885 + j * 221 + random() * 347,
-        peak = x + size * (0.35 + random() * 0.32)
-      const bottom = top + size * 0.58
-      const color = ['#316478', '#1c4656', '#0b3241'][j]
-      poly(c, color, [
-        x - size * 0.22,
-        bottom,
-        peak,
-        top,
-        peak + size * 0.19,
-        top + size * 0.145,
-        peak + size * 0.26,
-        top + size * 0.12,
-        x + size * 1.38,
-        bottom,
-        x + size * 1.4,
-        H,
-        x - size * 0.24,
-        H,
-      ])
-      poly(c, ['#3f8494', '#245567', '#123c46'][j], [
-        peak,
-        top,
-        peak + size * 0.19,
-        top + size * 0.145,
-        peak + size * 0.26,
-        top + size * 0.12,
-        peak + size * 0.55,
-        top + size * 0.34,
-        peak + size * 0.21,
-        top + size * 0.24,
-        peak + size * 0.15,
-        top + size * 0.26,
-      ])
-      if (j === 0) {
-        const d = size * 0.12
-        poly(c, '#afcfe0', [
-          peak - d * 1.35,
-          top + d,
-          peak,
-          top,
-          peak + d * 1.42,
-          top + 1.08 * d,
-          peak + 0.51 * d,
-          top + 0.61 * d,
-          peak + 0.65 * d,
-          top + 0.85 * d,
-          peak - 0.1 * d,
-          top + 0.42 * d,
-          peak - 0.43 * d,
-          top + 0.75 * d,
-          peak - 0.42 * d,
-          top + 0.58 * d,
-        ])
-      }
-      x += size * 0.78
-    }
-  }
-  for (const [j, color] of ['#104650', '#092633', '#071823'].entries()) {
-    const slope = (x: number) => 1700 + j * 222 + 120 * Math.sin(x / 328 + j) + 159 * Math.cos(x / 885 + j)
-    const points = [-100, H]
-    for (let x = -100; x < width + 200; x += 28) {
-      const y = slope(x)
-      points.push(x, y)
-      pine(c, x, y + 14, (0.38 + random() ** 2) * [174, 278, 384][j], color)
-    }
-    poly(c, color, [...points, width + 200, H])
-  }
-  c.fillStyle = ramp(c, 0, 2100, 0, H, ['#07182300', night.base])
-  c.fillRect(0, 2100, width, 460)
 }
 // The route and its copper waypoints traverse several joins.
 export function trail(c: C, width: number, progress = 1) {
@@ -359,54 +274,38 @@ export function device(
   c.drawImage(image, -540, -1080, 1080, 2160)
   c.restore()
 }
-export const sizes = [151, 163, 165, 155, 151, 154, 144, 141]
-export function bridge(c: C, map: Picture) {
-  // Only decorative terrain crosses the gutter. The same view remains intact on 07.
-  c.save()
-  c.translate(W * 6, 1510)
-  c.rotate(rad(-12))
-  dot(c, 0, 0, 654, night.base)
-  dot(c, 0, 0, 638, night.line)
-  dot(c, 0, 0, 632, night.card)
-  dot(c, 0, 0, 610, night.base)
-  c.clip()
-  c.drawImage(map, 4, 704, 480, 480, -610, -610, 1220, 1220)
-  c.restore()
-}
+export const sizes = [145, 157, 153, 148, 136, 157, 142, 153]
 export function poster(c: C, i: number, art: Art, image: Picture) {
   const p = panels[i]
   c.save()
   c.translate(p.left, 0)
-  if (i === 0) brand(c, art, 551, 53, 96)
+  if (i === 0) brand(c, art, 562, 36, 90)
   const size = sizes[i]
-  if (i === 4) {
-    const fade = c.createRadialGradient(W / 2, 2240, 415, W / 2, 2240, 735)
-    fade.addColorStop(0, night.base)
-    fade.addColorStop(1, '#0a151c00')
-    c.fillStyle = fade
-    c.fillRect(0, 1700, W, H - 1700)
-  }
   heading(
     c,
     p.lines,
     W / 2,
-    i === 0 ? 304 : i === 4 ? 2180 : 238,
+    i === 0 ? 257 : 189,
     size,
     W - 146,
     true,
-    [3, 4].includes(i) ? '#ffab6b' : night.accent,
+    [3, 4, 7].includes(i) ? '#ffab6b' : night.accent,
   )
   device(c, image, p.x, p.top + p.width, p.width, p.yaw, p.roll)
-  if (p.atlas) line(c, credit, W / 2, 2512, 30, night.muted, 900, true, 600)
+  line(c, credit, W / 2, 2497, 30, night.muted, 1340, true, 600)
+  line(c, photos, W / 2, 2535, 30, night.muted, 1340, true, 600)
   c.restore()
 }
 export function feature(art: Art) {
   const result = canvas(2048, 1000),
     c = result.getContext('2d')
   c.scale(2, 2)
-  c.drawImage(art.landscape, -85, 0, 1200, 500)
-  c.fillStyle = ramp(c, 0, 0, 540, 0, [night.base, '#0a151ce6', '#0a151c99', '#0a151c00'])
-  c.fillRect(0, 0, 540, 500)
-  brand(c, art, 128, 185, 118, false)
+  c.drawImage(art.pass, 0, -103, 1024, (1024 * art.pass.height) / art.pass.width)
+  c.fillStyle = ramp(c, 0, 0, 920, 0, [night.base, '#0a151ce9', '#12304170', '#0a151c00'])
+  c.fillRect(0, 0, 920, 500)
+  c.fillStyle = ramp(c, 0, 375, 0, 500, ['#0a151c00', '#0a151c94'])
+  c.fillRect(0, 375, 1024, 125)
+  brand(c, art, 129, 186, 115, false)
+  line(c, 'Robbie Shade · CC BY 2.0', 131, 427, 15, night.ink, 380, false, 600)
   return result
 }

@@ -197,6 +197,17 @@
         cursor: pointer;
         color: #55e1c3;
       }
+      #details {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(148px,1fr));
+        gap: 18px;
+      }
+      #details img {
+        display: block;
+        width: 100%;
+        border-radius: 16px;
+        margin: 0 0 12px;
+      }
       @media (max-width: 950px) {
         .grid {
           grid-template-columns: 1fr;
@@ -216,13 +227,13 @@
       <strong>Holly<em>Bike</em> <small>Studio</small></strong>
       <nav><small>Android · @@LOCALE@@</small><a href="validation.json">@@STATUS@@</a></nav>
     </header>
-    <h1>La sortie, du départ au bilan</h1>
+    <h1>La route du Galibier</h1>
     <div class="bar">
       <select id="group" aria-label="Séquence">
         <option value="all">Fresque complète</option>
         <option value="first">Trois premières</option>
-        <option value="pair1">Boucle et guidage</option>
-        <option value="pair2">Carnet et atlas</option>
+        <option value="pair1">Agenda et roadbook</option>
+        <option value="pair2">Groupe et souvenirs</option>
         <option value="mobile">Format téléphone</option>
       </select>
       <label
@@ -257,7 +268,7 @@
           ><label><input id="crop" type="checkbox" /> Recadrage central</label
           ><a href="../feature-graphic.png">1 024 × 500</a>
         </div>
-        <div id="frame" class="play"><img alt="HollyBike au bord du lac" src="../feature-graphic.png" /></div>
+        <div id="frame" class="play"><img alt="HollyBike sur la route du Galibier" src="../feature-graphic.png" /></div>
         <details open>
           <summary>Contrôles des fichiers</summary>
           <table>
@@ -276,6 +287,15 @@
         </details>
       </section>
     </div>
+    <section>
+      <div class="bar">
+        <h2>Dans l’application</h2>
+        @@TOUR@@
+        <a href="../listing-assets.json">Crédits et description</a>
+      </div>
+      <p>Captures Android sur la route du Galibier. Les participants, horaires, positions, bulletins météo et trafic sont simulés.</p>
+      <div id="details">@@DETAILS@@</div>
+    </section>
     <script>
       const panels = @@PANELS@@,
         el = (id) => document.getElementById(id)

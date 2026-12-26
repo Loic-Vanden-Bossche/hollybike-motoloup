@@ -19,6 +19,7 @@
     "marketing:sync-brand": "bun marketing/src/cli.ts sync-brand",
     "marketing:capture": "bun marketing/src/cli.ts capture",
     "marketing:record": "bun marketing/src/cli.ts record",
+    "marketing:tour": "bun marketing/src/cli.ts tour",
     "marketing:studio": "bun marketing/src/cli.ts studio",
     "marketing:render:images": "bun marketing/src/cli.ts images",
     "marketing:render:videos": "bun marketing/src/cli.ts videos",

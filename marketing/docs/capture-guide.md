@@ -22,16 +22,17 @@ bun run marketing:sync-brand
 bun run marketing:build
 ```
 
-Le téléchargement des dépendances et la compilation peuvent nécessiter le réseau. Les scénarios fonctionnent avec les données locales. Aucun identifiant de production n’est requis.
+Le téléchargement des dépendances et la compilation peuvent nécessiter le réseau. Les prises chargent aussi les fonds OpenFreeMap et le relief Mapzen. Le trajet, les prévisions et les photographies sont locaux. Aucun identifiant de production n’est requis.
 
 ## Isolation
 
-Réserver **HollyBike_Studio** au studio, sans compte personnel. Le CLI démarre cet AVD sur le port 5564 si nécessaire, avec le fuseau Europe/Paris et sans restauration d’instantané. Il vérifie son nom et son API avant l’installation. L’APK de débogage a le même identifiant Android que l’app. Il remplace donc une éventuelle installation sur cet AVD. Le script modifie la résolution et les réglages de cet appareil uniquement. Laisser libres les ports 5564, 5565 et 18431. Le processus démarre sans fenêtre et s’arrête après la prise si le CLI l’a lancé.
+Réserver **HollyBike_Studio** au studio, sans compte personnel. Le CLI démarre cet AVD sur le port 5564 si nécessaire, avec le fuseau Europe/Paris et sans restauration d’instantané. Il vérifie son nom et son API avant l’installation. L’APK de débogage a le même identifiant Android que l’app. Il remplace donc une éventuelle installation sur cet AVD. Le script modifie la résolution et les réglages de cet appareil uniquement. Laisser libres les ports 5564, 5565, 18431 et 18432. Le processus démarre sans fenêtre et s’arrête après la prise si le CLI l’a lancé.
 
 - `packages/app/tool/studio/main.dart` refuse l’exécution hors debug. Le routeur dédié, les dépôts de lecture, les BLoC et le flux de position remplacent les accès au compte. Aucun import du studio dans `lib`, aucun flavor ajouté.
-- Le serveur de commande écoute dans Android sur la boucle locale, port 8431, avec redirection ADB locale sur 18431. Il fournit les couvertures graphiques fictives, les états d’affichage et les actions prévues. Le pilote arrête l’application et retire la redirection à la fin de la session.
-- Les évènements commencent à J+2 puis sont espacés de sept jours. Le carnet contient six traces synthétiques. Le guidage avance par pas de 500 ms depuis le 20 septembre 2026 à 9 h 30. Aucune permission de localisation, de caméra ou de galerie personnelle à accorder. Ne pas utiliser ces tracés pour rouler.
-- `PreviewTiles` refuse les requêtes. Le guidage affiche ses propres instructions hors ligne. RiderMap affiche la synthèse AtlasSketch sans charger le mode détaillé en WebView. L’atlas embarqué provient de `packages/app/tool/build_rider_atlas.py`. Aucun téléchargement massif de tuiles.
+- Les fichiers de `tool/studio/data` sont copiés avec ADB dans le répertoire privé de l’APK debug. Ils ne sont pas déclarés comme ressources de l’APK de production. Le serveur local au port 8431, redirigé sur 18431, distribue les JPEG, les six enregistrements GeoJSON, les actions et les états de la vue.
+- La relecture représente le 18 juillet 2026 à 9 h 30. L’agenda commence le 17 juillet de la saison à venir et les autres sorties suivent à une semaine d’intervalle. La météo de démonstration de la nouvelle édition respecte les pauses et la progression. Le guidage reçoit des positions toutes les 500 ms. Le mode Ride reçoit les cinq autres positions via le BLoC. Aucune permission de localisation personnelle n’est nécessaire.
+- La WebView de cette application de débogage est redirigée localement sur 18432. Le pilote vérifie son origine et le nom de la page, attend les tuiles, vérifie le passage à l’immersion et utilise les contrôles du produit. Le curseur de relecture reçoit la valeur choisie et son événement de saisie. Le pilote ne remplace ni les composants ni le fond de carte. Il coupe les redirections et arrête l’APK en fin de session.
+- Aucun téléchargement massif de tuiles. Une erreur de chargement peut interrompre les prises. Pour un remontage avec les prises conservées, les commandes de rendu n’ont pas besoin du réseau cartographique.
 
 ## Exécution et diagnostic
 

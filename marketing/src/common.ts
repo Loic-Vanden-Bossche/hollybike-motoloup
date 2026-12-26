@@ -27,6 +27,7 @@ export const inputs = [
   app + '/tool/studio',
   brandFile,
   studio + '/src/capture.ts',
+  studio + '/src/webview.ts',
 ]
 export const dir = (path: string) => mkdirSync(path, { recursive: true })
 export function save(path: string, data: unknown) {

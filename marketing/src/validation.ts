@@ -1,3 +1,4 @@
+import { checkTour, tourFile } from './tour'
 import { existsSync, readdirSync } from 'node:fs'
 import sharp from 'sharp'
 import { artwork, canvas, heading, night, sizes } from './art'
@@ -243,6 +244,7 @@ export async function validate(strict = false) {
   try {
     checkConfig()
     id = fingerprint()
+    if (existsSync(tourFile)) checkTour()
     const candidate = existsSync(reviewFile) ? read(reviewFile) : null
     if (matchingReview(candidate, id)) review = candidate
     else warnings.push('Revue visuelle, droits et règles Play à reconfirmer pour cette empreinte.')

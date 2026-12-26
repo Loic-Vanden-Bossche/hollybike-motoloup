@@ -1,39 +1,29 @@
-# Du départ au carnet
+# La route du Galibier
 
-La première image doit répondre à « Qu’est-ce que je peux faire avec mon club ? ». Les deux suivantes passent du choix d’une boucle au premier virage. Le regard suit ensuite le tracé, des virages du jour à l’ensemble des sorties. L’écran clair des badges clôt la séquence sur un retour à la lumière du jour.
+La première image restitue le relief et la position des compagnons dans l’application. La sortie se prépare ensuite dans le club, avec son roadbook et sa météo. Le guidage conduit à la carte de groupe. La photo du col et les statistiques terminent la traversée. Cette narration réunit la préparation d’une prochaine sortie et la relecture d’une édition passée.
 
-## Une seule fresque
+## Composition
 
-[La planche](../output/fr-FR/qa/contact-sheet.png) sert à lire les titres à largeur réduite. [Le panorama](../output/masters/fr-FR/panorama.png) permet de contrôler le dessin en continu. Le relief procédural emploie les silhouettes emboîtées, les conifères, la lune et le soleil de l’accueil. Les courbes suivent le terrain. Le chemin menthe et ses points cuivre sont décoratifs. La géographie de l’application reste à l’intérieur des écrans et de la loupe d’atlas.
+- Inter, logo et mot-symbole locaux. Bleu pétrole de nuit, vert menthe, blanc givré et cuivre clair. Le dessin des courbes et le filet à double contour reprennent les motifs de l’app. Ils restent derrière les téléphones. Le relief des captures vient du moteur du produit.
+- Trois photographies du massif couvrent la fresque de 11 520 × 2 560 px. Les fondus ont lieu à l’intérieur des images. Les raccords 02–03 et 06–07 traversent la route décorative. Les écrans convergent vers ces raccords en gardant les noms et commandes dans leur propre panneau. La météo, le panorama et le bilan restent frontaux.
+- Le verre et le cadre sont projetés ensemble en vue orthographique. Aucun reflet sur les textes. Les prises de 1 080 × 2 160 sont redimensionnées proportionnellement. Taille, rotation et décalage figurent dans [campaign.ts](../src/campaign.ts).
+- [Couverture](../output/fr-FR/feature-graphic.png) de 1 024 × 500 px obtenue depuis un rendu double. Les lacets forment le sujet. Le mot-symbole à gauche reste distinct de la commande de lecture centrale.
+- Les [épreuves](../output/fr-FR/qa/) incluent la fresque, les trois premiers panneaux et les couples sans gouttière et avec 36 px d’écart. Le contrôle final compare les pixels des huit découpes et des deux diptyques avec le master.
 
-[art.ts](../src/art.ts) dessine une surface de 11 520 × 2 560. [stills.ts](../src/stills.ts) prélève huit fenêtres contiguës, origine horizontale `index × 1440` à partir de zéro. Les raccords supportent une gouttière ou un affichage séparé.
+## Montage
 
-- 01, écran de face, signature au-dessus du titre et premier évènement immédiatement lisible.
-- 02–03, le soleil à la jonction et les inclinaisons opposées conduisent de la boucle au guidage. Les écrans, instructions et titres restent entiers.
-- 04–05, les appareils agrandis cadrent le graphique puis les écarts. La comparaison place son titre en bas pour ménager le contenu du tableau. Les bords de l’appareil et les suites de listes peuvent sortir du cadre.
-- 06–07, la loupe traverse la séparation. Elle provient des pixels de l’atlas sur la prise 07. Les deux écrans complets et le crédit cartographique restent indépendants.
-- 08, la carte de niveau, la progression et les premiers badges forment la conclusion.
+Les deux bandes-annonces durent 840 images à 30 i/s. Les plans verticaux agrandissent le téléphone. Le paysage ajoute des gros plans synchrones de l’immersion et du guidage, des détails des captures fixes pour le roadbook, le Lautaret et la vue de groupe, et des photos de la région. La carte et les gestes filmés restent ceux de l’application.
 
-Le téléphone générique est un volume extrudé en projection orthographique. Rotation latérale limitée à 13°, roulis à 5°, verre, tranches, boutons et texture à la même échelle. Les coupes hautes ou basses sont volontaires. Aucun reflet sur les données. La marge de travail nominale est de 92 px et la mesure réelle de la ligne laisse au moins 73 px de chaque côté. Le titre reste sur deux lignes. Vérifier les extrémités optiques après chaque changement de texte.
-
-## Film et couverture
-
-Les compositions horizontale et verticale partagent [une chronologie](../src/campaign.ts). Le téléphone dispose de sa propre trajectoire dans chaque cadre. En horizontal, la consigne de guidage agrandie réutilise la même image vidéo à la même seconde. Le raccord du carnet à l’atlas aligne les deux appareils. Les accroches s’effacent avant la traversée de leur colonne.
-
-| Images incluses à 30 i/s | Scène |
+| Images incluses | Action |
 |---|---|
-| 0–99 | Défilement de l’agenda |
-| 100–201 | Sélection de la boucle |
-| 202–330 | Approche du virage |
-| 331–439 | Lecture du bilan |
-| 440–527 | Passage à la comparaison |
-| 528–628 | Ouverture de la carte |
-| 629–733 | Choix d’un trajet |
-| 734–789 | Badges obtenus |
-| 790–839 | Fondu vers la signature et la moto |
+| 0–115 | Relecture du relief et des positions |
+| 116–193 | Défilement de l’agenda |
+| 194–279 | Survol de l’itinéraire |
+| 280–389 | Météo en altitude puis choix d’un horaire |
+| 390–499 | Mise à jour du guidage |
+| 500–593 | Cadrage du groupe dans les lacets |
+| 594–706 | Photo géolocalisée et consultation de l’album |
+| 707–791 | Virages et comparaison |
+| 792–839 | Fondu vers la signature |
 
-Les glissements occupent les 18 dernières images de chaque changement de scène. L’app apparaît dès la première image. Environ 94 % de la durée précède le carton final. La couverture 1 024 × 500 reprend le paysage Flutter et la signature à gauche. Le centre porte le ciel et le lac pour absorber l’icône de lecture. La moto et le nom restent visibles dans la simulation de recadrage.
-
-## Points de contrôle
-
-Comparer les [trois premières vues](../output/fr-FR/qa/first-three.png), le [carrousel espacé](../output/fr-FR/qa/carousel-gaps-preview.png), les deux diptyques et les [transitions horizontales](../output/fr-FR/qa/trailer-16x9-transitions.png). Lire les deux films en entier. Contrôler le rapprochement de la consigne, les raccords à 14,67 et 17,60 s, l’ouverture du sélecteur et la fin. Les corrections de la version examinée sont consignées dans [review.json](../review.json).
+Une transition de quinze images appartient à la fin de chaque plan avant le suivant. Le montage respecte les horodatages Android et tient la dernière image quand le téléphone ne produit plus de nouvelle trame. Les coupes des deux encodages sont contrôlées par FFprobe. La [visite détaillée](../src/tour.ts) laisse davantage de temps à l’interface et se consulte séparément de la fiche Play.

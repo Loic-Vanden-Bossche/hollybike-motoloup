@@ -17,7 +17,7 @@ import {
   type Art,
   type Picture,
 } from './art'
-import { credit, fps, frames, panels, type Panel, W, H } from './campaign'
+import { credit, photos, fps, frames, panels, type Panel, W, H } from './campaign'
 import {
   cache,
   check,
@@ -40,126 +40,176 @@ export type Format = (typeof formats)[number]
 export const movie = (format: Format) => 'trailer-' + format + '.mp4'
 export const recordFile = (format: Format) => listing + '/trailer-' + format + '.json'
 const clip = (p: Panel) => source + '/' + p.id + '.mp4'
-const transition = 18
-const cardStart = 790
+const transition = 15
+const cardStart = 792
 const masterCrf = 11
-const offsets = [0, 1220, 1920, 3020, 3650, 4680, 5650, 6720]
-type Setup = { art: Art; vertical: boolean; back: Picture; w: number; h: number; ratio: number }
-function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, slide: number) {
-  const { w, h, art, vertical } = setup
-  const i = p.index
-  const t = Math.max(0, frame - p.start) / (p.end - p.start)
-  const left = i === 3 || i === 4
-  const inMotion = smooth(t)
-  const sweep = i === 5 ? t / 2 : i === 6 ? 0.5 + t / 2 : t
-  const yaw = mix(left ? 9 : -9, left ? -3 : 3, smooth(sweep))
-  const roll = mix(left ? 2.8 : -2.8, left ? -0.7 : 0.7, smooth(sweep))
-  const zoom = [1.32, 1.02, 1, 1.48, 1.37, 1, 1, 1.15][i]
-  const dw = vertical ? mix(652, 693, smooth(sweep)) : mix(463, 493, smooth(sweep)) * zoom
-  const cx = vertical ? w / 2 : left ? 462 : 1400
-  const cy = vertical ? 1145 : i === 0 ? mix(685, 512, inMotion) : i === 3 ? 477 : i === 4 ? 486 : 540
-  const titleX = vertical ? 540 : left ? 905 : 136
-  const accent = left ? '#ffab6b' : night.accent
+const offsets = [0, 1000, 1750, 2590, 3400, 4550, 5570, 6660]
+type Setup = {
+  stills: Map<number, Picture>
+  art: Art
+  vertical: boolean
+  back: Picture
+  w: number
+  h: number
+  ratio: number
+}
+
+// Guidance and panorama use synchronous details. The other map insets
+// show the still view of that route while the handset plays the interaction.
+// Rectangles refer to the unscaled 1080 x 2160 Android recording.
+function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
+  const rects = [
+    [0, 821, 1080, 664],
+    null,
+    [0, 310, 1080, 575],
+    [0, 295, 1080, 360],
+    [26, 143, 1028, 480],
+    [0, 296, 1080, 924],
+    null,
+    null,
+  ]
+  const rect = rects[i]
   c.save()
-  const matched = (i === 5 && slide < 0) || (i === 6 && slide > 0)
-  const reverse = !vertical && ((i === 4 && slide < 0) || (i === 5 && slide > 0))
-  const delta = matched ? 0 : slide * w * (reverse ? -1 : 1)
-  c.translate(delta, 0)
-  c.save()
-  // When the handset crosses the copy column, clear it before the wipe
-  // and wait for the incoming handset to settle before the next headline.
-  const leavesAcross = !vertical && [0, 1, 2, 4, 6].includes(i)
-  const entersAcross = !vertical && [3, 4, 5].includes(i)
-  const fadeIn = entersAcross ? smooth((frame - p.start + 2) / 7) : 1
-  const fadeOut = leavesAcross ? smooth((p.end - transition - frame + 2) / 7) : 1
-  c.globalAlpha = Math.min(fadeIn, fadeOut, 1 - smooth(Math.abs(slide) * 2))
-  c.translate(-delta * 0.92, (1 - smooth(t * 3)) * 24)
-  if (vertical) {
-    heading(c, p.lines, titleX, 178, sizes[i] * 0.72, 961, true, accent)
+  const x = 111,
+    w = 925
+  const h = rect ? Math.round((w * rect[3]) / rect[2]) : 493
+  if (i === 4) {
+    c.beginPath()
+    c.roundRect(x, 465, w, h, 46)
+    c.clip()
+    const scale = texture.width / 1080
+    c.drawImage(texture, rect![0] * scale, rect![1] * scale, rect![2] * scale, rect![3] * scale, x, 465, w, h)
+  } else if (rect && i !== 0) {
+    const scale = texture.width / 1080
+    const width = i === 5 ? 751 : i === 3 ? 1080 : 992
+    const height = (width * rect[3]) / rect[2]
+    const left = i === 5 ? 185 : i === 3 ? 53 : 91
+    const top = i === 5 ? 24 : i === 3 ? 181 : 73
+    c.beginPath()
+    c.roundRect(left, top, width, height, 42)
+    c.clip()
+    c.drawImage(
+      texture,
+      rect[0] * scale,
+      rect[1] * scale,
+      rect[2] * scale,
+      rect[3] * scale,
+      left,
+      top,
+      width,
+      height,
+    )
+  } else if (rect) {
+    const scale = texture.width / 1080
+    const width = 1190
+    const height = (width * rect[3]) / rect[2]
+    c.drawImage(
+      texture,
+      rect[0] * scale,
+      rect[1] * scale,
+      rect[2] * scale,
+      rect[3] * scale,
+      0,
+      0,
+      width,
+      height,
+    )
+    c.fillStyle = ramp(c, 0, height * 0.64, 0, height, ['#0a151c00', '#0a151ca8', night.base])
+    c.fillRect(0, height * 0.64, width, height * 0.36 + 2)
+    c.fillStyle = night.base
+    c.fillRect(0, height, width, 1080 - height)
+    c.fillStyle = ramp(c, 1060, 0, width, 0, ['#0a151c00', night.base])
+    c.fillRect(1060, 0, width - 1060, 1080)
   } else {
-    if (!left) brand(c, art, titleX, 223, 88)
-    heading(c, p.lines, titleX, left ? 480 : 485, sizes[i] * 0.76, 906, false, accent)
-    if (i === 2) {
-      // Enlarged live instruction, sourced from this very frame.
-      c.beginPath()
-      c.roundRect(138, 690, 786, 214, 42)
-      c.clip()
-      c.drawImage(
-        texture,
-        0.038 * texture.width,
-        0.076 * texture.height,
-        0.924 * texture.width,
-        0.126 * texture.height,
-        138,
-        690,
-        786,
-        214,
-      )
-    }
+    const photo = i === 1 ? art.village : i === 3 || i === 7 ? art.meadow : art.pass
+    const width = 1360 + 60 * smooth(t)
+    c.drawImage(photo, 0, 0, width, (width * photo.height) / photo.width)
+    c.fillStyle = ramp(c, 0, 310, 0, 889, ['#0a151c00', '#0a151ca6', night.base])
+    c.fillRect(0, 310, width, 579)
+    c.fillStyle = night.base
+    c.fillRect(0, 889, width, 191)
+    c.fillStyle = ramp(c, 1040, 0, width, 0, ['#0a151c00', night.base])
+    c.fillRect(1040, 0, width - 1040, 1080)
   }
   c.restore()
-  if (!(matched && slide > 0)) device(c, texture, cx, cy, dw, yaw, roll, false)
-  if (p.atlas && !(matched && slide > 0))
-    line(
-      c,
-      credit,
-      vertical ? w / 2 : titleX,
-      h - (vertical ? 34 : 52),
-      vertical ? 25 : 22,
-      night.ink,
-      650,
-      vertical,
-      600,
-    )
+}
+function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, slide: number) {
+  const { w, art, vertical } = setup
+  const i = p.index,
+    t = Math.max(0, frame - p.start) / (p.end - p.start)
+  const turn = i % 2 ? -1 : 1
+  const dw = vertical ? mix(731, 758, smooth(t)) : mix(477, 494, smooth(t))
+  const cx = vertical ? 540 : 1498
+  const cy = vertical ? 1094 : 540
+  const accent = [3, 4, 7].includes(i) ? '#ffab6b' : night.accent
+  c.save()
+  if (vertical) {
+    c.globalAlpha = 1 - smooth(Math.abs(slide) * 1.6)
+    heading(c, p.lines, 540, 132 + (1 - smooth(t * 3)) * 21, sizes[i] * 0.72, 961, true, accent)
+  } else {
+    c.globalAlpha = 1 - smooth(Math.abs(slide))
+    closeUp(c, setup.stills.get(i) ?? texture, i, t, art)
+    c.globalAlpha = 1 - smooth(Math.abs(slide) * 2)
+    const y = i === 4 ? 258 : 808
+    if (![2, 3, 5].includes(i)) brand(c, art, 107, y - 209, 78)
+    heading(c, p.lines, 110 + (1 - smooth(t * 3)) * 24, y, sizes[i] * 0.76, 906, false, accent)
+  }
+  c.restore()
+  c.save()
+  if (!vertical) {
+    c.beginPath()
+    c.rect(1145, 0, w - 1145, setup.h)
+    c.clip()
+  }
+  device(
+    c,
+    texture,
+    cx + (vertical ? slide * w : slide * 780),
+    cy,
+    dw,
+    turn * (5 - 6 * smooth(t)),
+    turn * (1.55 - 1.95 * smooth(t)),
+    false,
+  )
   c.restore()
 }
 function endcard(c: C, { art, w, h, vertical }: Setup, t: number) {
   c.save()
-  c.globalAlpha = smooth(t * 3.2)
+  c.globalAlpha = smooth(t * 3.1)
+  const wide = vertical ? 3050 : 1990,
+    height = (wide * art.pass.height) / art.pass.width
+  c.drawImage(art.pass, vertical ? -1090 - 45 * t : -42 * t, (h - height) * 0.42, wide, height)
+  c.fillStyle = vertical
+    ? ramp(c, 0, 0, 0, h, [night.base, '#0a151cd9', '#0a151c33', '#0a151ca8'])
+    : ramp(c, 0, 0, w, 0, [night.base, '#0a151cdd', '#0a151c11'])
+  c.fillRect(0, 0, w, h)
   if (vertical) {
-    c.fillStyle = night.base
-    c.fillRect(0, 0, w, h)
-    const wide = 2.4 * 1050
-    c.drawImage(art.landscape, -wide * 0.52 - 42 * t, 870, wide, 1050)
-    c.fillStyle = ramp(c, 0, 870, 0, 1230, [night.base, '#0a151c00'])
-    c.fillRect(0, 870, w, 360)
     c.drawImage(art.logo, 392, 300, 296, 296)
     brand(c, art, 212, 628, 290, false)
-  } else {
-    const wide = h * 2.4
-    c.drawImage(art.landscape, -312 - 40 * t, 0, wide, h)
-    c.fillStyle = ramp(c, 0, 0, 1180, 0, [night.base, '#0a151cdd', '#0a151c00'])
-    c.fillRect(0, 0, 1180, h)
-    brand(c, art, 181, 423, 182)
-  }
+  } else brand(c, art, 181, 423, 182)
   c.restore()
 }
 function draw(c: C, setup: Setup, p: Panel, current: Picture, next: Picture | undefined, f: number) {
   const { w, h, back, ratio, vertical } = setup
   const t = (f - p.start) / (p.end - p.start)
   const shift = next ? smooth((f - p.end + transition) / transition) : 0
-  const x = mix(offsets[p.index] + t * 182, offsets[p.index + 1] ?? offsets[p.index], shift)
+  const x = mix(offsets[p.index] + t * 182, offsets[p.index + 1] ?? offsets[p.index] + 182, shift)
   const span = (H * w) / h
   const offset = x + (vertical ? 1250 : 0)
   c.drawImage(back, offset * ratio, 0, span * ratio, H * ratio, 0, 0, w, h)
   if (!vertical) {
-    for (const [index, alpha] of [
-      [p.index, 1 - shift],
-      [p.index + 1, shift],
-    ]) {
-      if (!alpha) continue
-      const left = index === 3 || index === 4
-      c.globalAlpha = alpha
-      c.fillStyle = ramp(c, left ? w : 0, 0, left ? 545 : 1380, 0, ['#0a151ce6', '#0a151cb0', '#0a151c00'])
-      c.fillRect(0, 0, w, h)
-    }
-    c.globalAlpha = 1
+    c.fillStyle = ramp(c, 0, 0, 1400, 0, [night.base, night.base, '#0a151c00'])
+    c.fillRect(0, 0, w, h)
   }
   layer(c, setup, p, current, f, -shift)
   if (next && shift > 0) layer(c, setup, panels[p.index + 1], next, f, 1 - shift)
   if (f >= cardStart) endcard(c, setup, (f - cardStart) / (frames - cardStart - 1))
+  const size = vertical ? 24 : 21
+  c.fillStyle = ramp(c, 0, h - 94, 0, h, ['#0a151c00', '#0a151cec', night.base])
+  c.fillRect(0, h - 94, vertical ? w : 1140, 94)
+  line(c, credit, vertical ? w / 2 : 110, h - 49, size, night.ink, 1030, vertical, 600)
+  line(c, photos, vertical ? w / 2 : 110, h - 20, size, night.ink, 1030, vertical, 600)
 }
-
 export async function video(format: Format, preview = false, force = false) {
   const key = renderKey('videos')
   const vertical = format === '9x16',
@@ -182,13 +232,16 @@ export async function video(format: Format, preview = false, force = false) {
   const back = canvas(8 * W * ratio, H * ratio),
     bg = back.getContext('2d')
   bg.scale(ratio, ratio)
-  valley(bg, 8 * W)
+  valley(bg, 8 * W, art)
   trail(bg, 8 * W)
-  const setup = { art, back, w, h, ratio, vertical }
+  const stills = new Map<number, Picture>()
+  if (!vertical)
+    for (const i of [2, 3, 5]) stills.set(i, await loadImage(source + '/' + panels[i].id + '.png'))
+  const setup = { art, back, w, h, ratio, vertical, stills }
   const frame = canvas(w * scale, h * scale),
     c = frame.getContext('2d')
   c.scale(scale, scale)
-  const sw = preview ? 240 : vertical ? 810 : 720,
+  const sw = preview ? 240 : vertical ? 810 : 1080,
     sh = 2 * sw
   const screen = canvas(sw, sh),
     sc = screen.getContext('2d')

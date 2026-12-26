@@ -1,3 +1,4 @@
+import { chapters } from '../src/tour'
 import { test, expect } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,7 +25,7 @@ test('Une revue partielle, sans droits ou périmée ne débloque pas la livraiso
 test('Thème Flutter, ressources et hiérarchie', async () => {
   checkConfig()
   const art = await artwork()
-  expect(art.landscape.width).toBe(2880)
+  for (const photo of [art.pass, art.meadow, art.village]) expect(photo.width).toBeGreaterThanOrEqual(1500)
   expect(art.logo.width).toBeGreaterThan(100)
   expect(brand.fallback).toBe(false)
   expect(brand.spacing).toEqual([8, 12, 16, 24])
@@ -112,4 +113,12 @@ test('Raccord pixel exact, opacité et contrôle des dimensions', async () => {
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test('Visite verticale, cartes natives et tour des huit fonctions', () => {
+  expect(chapters.reduce((acc, [, , s]) => acc + s, 0)).toBe(60)
+  expect(new Set(chapters.map(([file]) => file)).size).toBe(20)
+  for (const p of panels) expect(chapters.some(([file]) => file === p.id + '.mp4')).toBe(true)
+  expect(scenarios.filter((s) => s.setup.some((cmd) => cmd.startsWith('web-map:'))).length).toBe(6)
+  expect(scenarios.filter((s) => s.setup.includes('web-street')).length).toBe(2)
 })

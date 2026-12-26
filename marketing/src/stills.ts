@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import { artwork, bridge, canvas, feature, poster, screen, trail, valley } from './art'
+import { artwork, canvas, feature, poster, screen, trail, valley } from './art'
 import { contract, panels, featureAlt, H, W, videoText } from './campaign'
 import {
   cache,
@@ -23,9 +23,7 @@ export const listingFile = listing + '/listing-assets.json'
 export function renderKey(target: 'images' | 'videos') {
   const sources = trusted(target === 'videos')
   const files = Object.values(sources.files as Record<string, { file: string; sha256: string }>)
-  const hashes = files
-    .filter((f) => f.file.endsWith(target === 'images' ? '.png' : '.mp4'))
-    .map((f) => f.sha256)
+  const hashes = files.filter((f) => target === 'videos' || f.file.endsWith('.png')).map((f) => f.sha256)
   return hash(
     [
       tree([
@@ -96,9 +94,8 @@ export async function images(panel?: number, target?: string, preview = false) {
     c = scene.getContext('2d')
   c.scale(scale, scale)
   if (panel) c.translate(-(panel - 1) * W, 0)
-  valley(c, W * 8)
+  valley(c, W * 8, art)
   trail(c, W * 8)
-  bridge(c, await screen('atlas'))
   for (const p of panels) {
     if (panel && p.index !== panel - 1) continue
     const capture = await screen(p.id)

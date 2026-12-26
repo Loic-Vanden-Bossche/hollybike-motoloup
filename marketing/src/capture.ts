@@ -1,3 +1,4 @@
+import { web } from './webview'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, renameSync } from 'node:fs'
@@ -27,8 +28,6 @@ const serial = 'emulator-5564',
 const endpoint = 'http://127.0.0.1:18431/'
 const adb = (...args: string[]) => run('adb', ['-s', serial, ...args])
 const shell = (...args: string[]) => adb('shell', ...args)
-const start = ['night', 'home']
-const carnet = ['home', 'night', 'journal']
 type Scenario = {
   id: string
   theme: 'night' | 'day'
@@ -47,43 +46,103 @@ const scene = (
   end: string,
 ): Scenario => ({ id, setup, visible, widget, play, end, theme: setup.includes('day') ? 'day' : 'night' })
 export const scenarios = [
-  scene('agenda', start, 'Le tour des Bauges', 'HomeCard', ['scroll'], 'Les balcons du lac'),
   scene(
-    'boucle',
-    [...start, 'ride', 'tap-Boucle'],
-    'Environ 80 km',
-    'Slider',
-    ['tap-Libre', 'tap-Boucle'],
-    'Environ 80 km',
+    'immersion',
+    [
+      'home',
+      'day',
+      'replay',
+      'web-map:index',
+      'web-seek:6470',
+      'detail-profil',
+      'web-metric:1',
+      'detail-vitesse',
+      'web-metric:2',
+      'detail-pente',
+      'web-metric:0',
+      'web-street',
+      'detail-rues',
+      'web-panorama',
+    ],
+    'Agenda',
+    'UserJourneyMapScreen',
+    ['web-play'],
+    'Agenda',
   ),
-  scene('guidage', [...start, 'guide', 'fix'], 'Tournez à droite', 'GuideCanvas', ['drive'], 'Route du col'),
-  scene('bilan', [...carnet, 'report'], 'Bilan moto', 'TurnProfile', ['scroll'], 'Temps de route'),
+  scene(
+    'agenda',
+    ['home', 'night', 'tap-Club'],
+    'La route du Galibier',
+    'EventPreviewCard',
+    ['scroll'],
+    'Les alpages de Valloire',
+  ),
+  scene(
+    'roadbook',
+    ['home', 'day', 'book', 'tap-Roadbook et horaires', 'web-map:roadbook'],
+    'Agenda',
+    'RoadbookScreen',
+    ['web-fly'],
+    'Agenda',
+  ),
+  scene(
+    'meteo',
+    ['home', 'day', 'weather', 'web-map:weather', 'web-forecast:3'],
+    'Agenda',
+    'RouteWeatherScreen',
+    ['web-forecast:4', 'web-compare'],
+    'Agenda',
+  ),
+  scene(
+    'guidage',
+    [
+      'home',
+      'night',
+      'guide',
+      'park',
+      'tap-Météo +',
+      'tap-Météo sur le trajet',
+      'tap-Retour au guidage',
+      'fix',
+      'web-map:guide',
+    ],
+    'Agenda',
+    'GuidancePage',
+    ['drive'],
+    'Agenda',
+  ),
   scene(
     'groupe',
-    [...carnet, 'report', 'tap-Comparer'],
-    'Médiane du groupe',
-    'RideComparison',
+    ['home', 'night', 'live', 'web-map:live', 'park'],
+    'Agenda',
+    'RideMap',
+    ['web-crew'],
+    'Agenda',
+  ),
+  scene(
+    'souvenirs',
+    ['home', 'night', 'replay', 'web-map:index', 'web-seek:6927', 'web-street', 'web-panorama:photo'],
+    'Agenda',
+    'UserJourneyMapScreen',
+    ['web-moment', 'web-next'],
+    'Agenda',
+  ),
+  scene(
+    'bilan',
+    ['home', 'night', 'report'],
+    'Bilan moto',
+    'TurnProfile',
     ['tap-Comparer'],
-    'Durée totale',
-  ),
-  scene('carnet', carnet, 'Mes routes', 'AtlasSketch', ['tap-Mes routes'], 'Choisir un trajet'),
-  scene(
-    'atlas',
-    [...carnet, 'tap-Mes routes'],
-    'Choisir un trajet',
-    'RiderMap',
-    ['tap-Choisir un trajet'],
-    'La traversée des Aravis',
-  ),
-  scene(
-    'badges',
-    ['home', 'day', 'journal', 'tap-Badges'],
-    'Mes badges',
-    'Achievements',
-    ['tap-Obtenus', 'scroll'],
-    'Obtenus',
+    'Médiane du groupe',
   ),
 ]
+const details: Record<string, string[]> = {
+  immersion: ['web-check:relief', 'web-group', 'detail-motards'],
+  roadbook: ['detail-survol'],
+  meteo: ['detail-creneaux'],
+  souvenirs: ['detail-album'],
+  bilan: ['detail-comparaison', 'tap-Bilan moto', 'scroll', 'detail-temps'],
+}
 export const sourcesFile = source + '/captures.json'
 export function assertDevice() {
   check(
@@ -120,6 +179,12 @@ function install() {
   if (process.platform === 'win32') run('cmd.exe', ['/d', '/c', 'flutter', ...args], app, 600000)
   else run('flutter', args, app, 600000)
   adb('install', '-r', '-t', app + '/build/app/outputs/flutter-apk/app-debug.apk')
+  shell('run-as', pkg, 'mkdir', '-p', 'files/studio')
+  for (const name of ['galibier.json', 'grave.jpg', 'galibier.jpg', 'alpages.jpg']) {
+    const tmp = '/data/local/tmp/hb-' + name
+    adb('push', app + '/tool/studio/data/' + name, tmp)
+    shell('run-as', pkg, 'cp', tmp, 'files/studio/' + name)
+  }
   adb('forward', 'tcp:18431', 'tcp:8431')
   shell('am', 'start', '-S', '-n', pkg + '/.MainActivity')
 }
@@ -145,7 +210,13 @@ async function waitFor(text: string, widget?: string) {
   throw Error('État Flutter absent après 20 s : ' + text + ' ' + (widget ?? ''))
 }
 async function act(action: string) {
-  if (action === 'tap-Mes routes' || action === 'report') await waitFor('Mes routes', 'AtlasSketch')
+  if (action.startsWith('web-')) return web(action.slice(4))
+  if (action.startsWith('detail-')) {
+    await delay(800)
+    dir(source + '/details')
+    grab(source + '/details/' + action.slice(7) + '.png')
+    return
+  }
   if (action.startsWith('tap-')) await waitFor(action.slice(4))
   await request(action)
   // Allow the longest route/ink animation to finish after the state is present.
@@ -156,20 +227,23 @@ function grab(file: string) {
   adb('pull', '/sdcard/studio.png', file)
 }
 async function record(s: Scenario, file: string) {
-  if (s.id === 'groupe') await act('tap-Bilan moto')
   const path = '/sdcard/studio.mp4'
+  if (s.id === 'immersion') {
+    await act('web-seek:6060')
+    await delay(820)
+  }
   const job = promisify(execFile)(
     'adb',
     ['-s', serial, 'shell', 'screenrecord', '--bit-rate', '24000000', '--time-limit', '6', path],
     { windowsHide: true, timeout: 16000 },
   )
   const begin = performance.now()
-  await delay(s.id === 'atlas' || s.id === 'bilan' ? 1850 : 1100)
+  await delay(s.id === 'bilan' ? 1150 : 700)
   const actions = []
   for (const action of s.play) {
     actions.push({ action, ms: Math.round(performance.now() - begin) })
     await act(action)
-    if (s.play.length > 1) await delay(810)
+    if (s.play.length > 1) await delay(s.id === 'meteo' ? 150 : 810)
   }
   await job
   await waitFor(s.end)
@@ -225,7 +299,7 @@ export async function capture(mode: string) {
     sourceHash: fingerprint,
     revision: revision(),
     device: avd,
-    fixture: 'alpes-1700',
+    fixture: 'galibier-6',
     width: 1080,
     height: 2160,
     density: 440,
@@ -233,26 +307,52 @@ export async function capture(mode: string) {
   }
   install()
   try {
-    await waitFor('Le tour des Bauges', 'HomeCard')
-    for (const s of scenarios) {
+    await waitFor('La route du Galibier', 'HomeCard')
+    const pid = shell('pidof', pkg)
+    check(/^\d+$/.test(pid), 'PID Android manquant')
+    adb('forward', 'tcp:18432', 'localabstract:webview_devtools_remote_' + pid)
+    // The agenda returns to the club tab when the other routes are popped.
+    for (const s of [scenarios[1], ...scenarios.filter((p) => p.id !== 'agenda')]) {
+      if (
+        together &&
+        ['png', 'mp4'].every((ext) => {
+          const item = files[s.id + '.' + ext]
+          return item && existsSync(item.file) && item.sha256 === sha(item.file)
+        })
+      )
+        continue
       console.log('Android', s.id)
       for (const action of s.setup) await act(action)
       await waitFor(s.visible, s.widget)
-      await delay(s.id === 'agenda' || s.id === 'boucle' ? 2400 : 850)
+      await delay(1150)
       check(
         shell('dumpsys', 'window', 'windows').includes(pkg + '/.MainActivity'),
         'Fenêtre Android inattendue',
       )
-      for (const ext of together ? ['png', 'mp4'] : [video ? 'mp4' : 'png']) {
+      const afterMotion = ['agenda', 'groupe'].includes(s.id)
+      for (const ext of together
+        ? afterMotion
+          ? ['mp4', 'png']
+          : ['png', 'mp4']
+        : [video ? 'mp4' : 'png']) {
         const name = s.id + '.' + ext,
           file = source + '/' + name,
           temp = cache + '/' + name
         let stats = {}
         if (ext === 'png') {
+          if (afterMotion && !video) for (const action of s.play) await act(action)
+          if (s.id === 'groupe') {
+            await act('park')
+            await web('check:group')
+            await delay(2150)
+          }
           grab(temp)
           const data = await sharp(temp).metadata()
           check(data.width === 1080 && data.height === 2160, 'Format AVD incorrect')
-        } else stats = await record(s, temp)
+        } else {
+          stats = await record(s, temp)
+          for (const action of details[s.id] ?? []) await act(action)
+        }
         renameSync(temp, file)
         files[name] = {
           ...fileInfo(file),
@@ -270,5 +370,6 @@ export async function capture(mode: string) {
   } finally {
     shell('am', 'force-stop', pkg)
     adb('forward', '--remove', 'tcp:18431')
+    adb('forward', '--remove', 'tcp:18432')
   }
 }

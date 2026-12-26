@@ -1,7 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { panels } from './campaign'
-import { locale, out, qa, read, studio } from './common'
+import { listing, source, locale, out, qa, read, studio } from './common'
 
 export function makeStudio() {
   const report = read(qa + '/validation.json')
@@ -25,7 +25,34 @@ export function makeStudio() {
       )
     },
   )
+  const extras = {
+    survol: 'Survol',
+    creneaux: 'Comparer les départs',
+    profil: 'Altitude',
+    vitesse: 'Vitesse',
+    pente: 'Pente',
+    rues: 'Immersion en mode Rues',
+    motards: 'Le groupe',
+    album: 'Album',
+    temps: 'Temps et relief',
+    comparaison: 'Comparaison',
+  }
+  const details = Object.entries(extras)
+    .map(([name, label]) => {
+      const file = source + '/details/' + name + '.png'
+      if (!existsSync(file)) return ''
+      const url = file.replace(out + '/', '../../')
+      return '<a href="' + url + '"><img loading="lazy" src="' + url + '" alt=""/>' + label + '</a>'
+    })
+    .join('')
   const html = readTemplate()
+    .replace('@@DETAILS@@', details)
+    .replace(
+      '@@TOUR@@',
+      existsSync(listing + '/visite-galibier.mp4')
+        ? '<a href="../visite-galibier.mp4">Visite verticale · 60 s</a><a href="../visite-galibier.json">20 chapitres</a>'
+        : '',
+    )
     .replace('@@STATUS@@', report.ready ? 'Revue terminée' : 'Revue en attente')
     .replace('@@PANELS@@', JSON.stringify(panels).replaceAll('<', '\\u003c'))
     .replace('@@ROWS@@', rows.join(''))

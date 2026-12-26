@@ -3,78 +3,86 @@ import { check } from './common'
 export const { width: W, height: H } = brand.poster
 export const fps = 30,
   frames = 840
-export const credit = 'Fond de carte · Etalab / IGN 2025'
+export const credit = 'OpenFreeMap · © OpenMapTiles · © OpenStreetMap · ODbL · OSRM · Mapzen'
+export const photos = 'Robbie Shade et Sjaak Kempe · CC BY 2.0   /   MOSSOT · CC BY 3.0'
 export const campaign = {
   'fr-FR': [
     [
-      'agenda',
-      'Vos sorties moto',
-      'en club',
-      'Agenda du club avec une sortie dans les Bauges, sa distance, les inscrits et les préparatifs du départ.',
+      'immersion',
+      'Revivez la route',
+      'en 3D',
+      'Relecture en panorama 3D avec les positions du groupe sur la montée du Galibier.',
     ],
     [
-      'boucle',
-      'Une boucle',
-      'à votre mesure',
-      'Mode Boucle et choix de la distance pour une balade personnelle sur des routes sinueuses.',
+      'agenda',
+      'Les sorties',
+      'de votre club',
+      'Trois sorties de juillet avec photos, inscriptions, distances et participants dans l’agenda.',
+    ],
+    [
+      'roadbook',
+      'Chaque étape',
+      'du roadbook',
+      'Carte du Bourg-d’Oisans à Valloire, horaires, pauses et export GPX pour les six points du parcours.',
+    ],
+    [
+      'meteo',
+      'La météo',
+      'au fil des cols',
+      'Prévision au col du Lautaret à l’heure de passage et créneaux de départ à comparer.',
     ],
     [
       'guidage',
       'Le guidage',
-      'sans réseau',
-      'Guidage hors connexion avec la prochaine direction, la distance restante et la pause prévue.',
-    ],
-    [
-      'bilan',
-      'Chaque virage',
-      'à la loupe',
-      'Bilan de la traversée des Aravis, répartition des virages et temps de route.',
+      'virage par virage',
+      'Guidage en mode sombre vers la route du Galibier, météo sur le trajet et information trafic.',
     ],
     [
       'groupe',
-      'Comparez avec',
-      'votre groupe',
-      'Comparaison des distances, des virages et du dénivelé avec la médiane des autres participants.',
+      'Votre groupe',
+      'sur la carte',
+      'Mode Ride avec les positions partagées de cinq compagnons, prochaine pause et ravitaillement.',
     ],
     [
-      'carnet',
-      'Votre carnet',
-      'de balades',
-      'Carnet moto avec les tracés, la distance cumulée, le temps de route et les compagnons de balade.',
+      'souvenirs',
+      'Vos photos',
+      'au bon endroit',
+      'Souvenirs géolocalisés près du Galibier et compagnons de route en immersion 3D.',
     ],
     [
-      'atlas',
-      'Toutes vos routes',
-      'sur une carte',
-      'Carte de six trajets en Savoie et en Isère avec accès au détail de chaque balade.',
-    ],
-    [
-      'badges',
-      'Des badges',
-      'au fil des sorties',
-      'Badges privés, progression du niveau et prochains objectifs du carnet moto.',
+      'bilan',
+      '56 virages,',
+      '22 épingles',
+      'Bilan de la traversée de 65,1 km avec les virages, la portion la plus sinueuse et le temps de route.',
     ],
   ],
 } as const
 export const videoText = {
-  title: 'HollyBike | De la première boucle au carnet moto',
-  description:
-    'Préparez vos balades, suivez le tracé hors connexion et retrouvez les virages de chaque sortie dans HollyBike. Captures Android avec des données de démonstration. Contours administratifs 2025, Etalab / IGN, Licence Ouverte 2.0. Natural Earth et Wikidata.',
+  title: 'HollyBike | À moto sur la route du Galibier',
+  description: [
+    'Du Bourg-d’Oisans à Valloire, préparez la sortie du club, consultez la météo et suivez le guidage. Retrouvez vos photos et vos compagnons dans la relecture 3D.',
+    'Captures Android. Sorties, participants, positions, horaires, trafic et prévisions simulés pour la démonstration.',
+    'Carte et tracé © contributeurs OpenStreetMap (ODbL) https://www.openstreetmap.org/copyright • OSRM https://project-osrm.org • OpenFreeMap © OpenMapTiles https://openfreemap.org • relief Mapzen https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
+    'Photos recadrées et redimensionnées, fonds assombris, via Wikimedia Commons.',
+    'Robbie Shade https://commons.wikimedia.org/wiki/File:Col_du_Galibier,_France_(7956727872).jpg',
+    'Sjaak Kempe https://commons.wikimedia.org/wiki/File:20190625_10_Col_du_Galibier_(48127375947).jpg',
+    'Ces deux photos sont sous licence https://creativecommons.org/licenses/by/2.0/',
+    'MOSSOT https://commons.wikimedia.org/wiki/File:La_Grave_-531.jpg sous licence https://creativecommons.org/licenses/by/3.0/',
+  ].join('\n'),
 }
 export const featureAlt =
-  'Une moto au bord du lac face aux sommets au coucher du soleil, avec le nom HollyBike.'
-// Orthographic yaw, in-plane roll, screen centre X, top and width. Units are master pixels.
+  'La route en lacets du Galibier sur les flancs de la montagne, avec la signature HollyBike.'
 const cameras = [
-  [0, 0, 720, 540, 945],
-  [-13, -5, 650, 607, 866],
-  [13, 5, 788, 592, 875],
-  [0, 0, 720, 570, 1160],
-  [-10, -3, 720, -300, 1086],
-  [-12, -5, 622, 551, 873],
-  [11, 5, 807, 552, 866],
-  [0, 0, 720, 528, 1034],
+  [0, 0, 720, 493, 961],
+  [-11, -3.5, 649, 489, 946],
+  [11, 3.5, 791, 489, 946],
+  [0, 0, 720, 442, 991],
+  [-5, -1.7, 722, 442, 987],
+  [-10, -3.4, 642, 473, 949],
+  [10, 3.4, 798, 473, 949],
+  [0, 0, 720, 446, 989],
 ]
-export const cuts = [0, 100, 202, 331, 440, 528, 629, 734, frames]
+export const cuts = [0, 116, 194, 280, 390, 500, 594, 707, frames]
 export const panels = campaign['fr-FR'].map(([id, line1, line2, alt], index) => {
   const [yaw, roll, x, top, width] = cameras[index]
   return {
@@ -91,7 +99,6 @@ export const panels = campaign['fr-FR'].map(([id, line1, line2, alt], index) => 
     width,
     start: cuts[index],
     end: cuts[index + 1],
-    atlas: index === 5 || index === 6,
   }
 })
 export type Panel = (typeof panels)[number]

@@ -1,3 +1,4 @@
+import { tour } from './tour'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statfsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -123,7 +124,7 @@ async function doctor() {
   }
   console.log(locale, scenarios.map((s) => s.id).join(', '), '· 1440×2560, 1024×500, 1080p 16:9 + 9:16')
   console.log(
-    'Inter et ressources locales chargées. Atlas hors ligne · Etalab / IGN 2025, Natural Earth, Wikidata. Voir assets/manifest.json.',
+    'Inter et ressources locales chargées. Pour recapturer, accès aux cartes OpenFreeMap et au relief Mapzen requis. Voir assets/manifest.json.',
   )
   console.log('Rendu natif Skia et libx264 · sources Android', cacheReady() ? 'vérifiées' : 'à capturer')
   check(
@@ -246,6 +247,7 @@ async function main() {
   check(existsSync(lock) && read(lock).source === stamp(), 'DA modifiée, lancer bun run marketing:sync-brand')
   checkConfig()
   if (cmd === 'capture' || cmd === 'record') return acquire(cmd)
+  if (cmd === 'tour') return tour(v.force)
   if (cmd === 'build') await acquire(cmd)
   const preview = v.preset === 'preview'
   if (cmd === 'images' || cmd === 'build') {
@@ -277,6 +279,7 @@ async function main() {
     if (cmd === 'videos') return
   }
   check(['validate', 'package', 'build'].includes(cmd), 'Commande inconnue')
+  if (cmd === 'build') await tour(v.force)
   const result = await validate(v.strict || cmd === 'package')
   if (cmd !== 'validate' && result.ready) pack()
   else if (!result.ready)

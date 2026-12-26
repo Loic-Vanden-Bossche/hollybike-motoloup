@@ -1,6 +1,6 @@
 # HollyBike · studio Google Play
 
-Huit affiches de téléphone, une couverture et deux films muets de 28 s en français. L’application Flutter fournit les écrans, ses thèmes et son paysage. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
+Huit affiches de téléphone, une couverture et deux films muets de 28 s en français. Une visite verticale supplémentaire de 60 s présente les fonctions en détail. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, trois photographies du massif et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
 
 ## Voir la campagne
 
@@ -13,6 +13,7 @@ Depuis la racine du dépôt, sur le poste de rendu avec les sorties déjà produ
 | Ordre et descriptions | [Manifeste](output/fr-FR/listing-assets.json) et [textes alternatifs](output/fr-FR/alt-text.json) |
 | Fiche | [Téléphone](output/fr-FR/phone/) et [couverture](output/fr-FR/feature-graphic.png) |
 | Films | [Google Play 16:9](output/fr-FR/trailer-16x9.mp4) et [variante 9:16](output/fr-FR/trailer-9x16.mp4) |
+| Visite complémentaire | [20 chapitres en 60 s](output/fr-FR/visite-galibier.mp4), [sources et crédits](output/fr-FR/visite-galibier.json) et [10 vues détaillées](output/sources/fr-FR/details/) |
 | Masters | [Panorama](output/masters/fr-FR/panorama.png), [02–03](output/masters/fr-FR/pair-23.png), [06–07](output/masters/fr-FR/pair-67.png), [couverture HD et films](output/masters/fr-FR/) |
 | Contrôle | [Planche](output/fr-FR/qa/contact-sheet.png), [galerie](output/fr-FR/qa/index.html), [rapport](output/fr-FR/qa/validation.json) |
 
@@ -41,10 +42,11 @@ bun run marketing:render:images
 bun run marketing:render:videos --preset preview
 bun run marketing:render:videos --preset final --target 16x9 --force
 bun run marketing:render:videos --preset final --jobs 2
+bun run marketing:tour
 bun run marketing:validate
 ```
 
-Les deux premières commandes refont respectivement les photos d’écran et les prises animées. Les exécuter uniquement pour remplacer les sources. Les rendus d’images partiels et tous les aperçus vont dans `qa`. La commande images sans filtre écrit les PNG finaux. La vidéo accepte `16x9` et `9x16`. Un film à la fois par défaut, deux au maximum. `--force` réencode les films. Les épreuves basse résolution sont destinées à l’itération.
+La visite reste séparée du ZIP Google Play. Les deux premières commandes refont respectivement les photos d’écran et les prises animées. Les exécuter uniquement pour remplacer les sources. Les rendus d’images partiels et tous les aperçus vont dans `qa`. La commande images sans filtre écrit les PNG finaux. La vidéo accepte `16x9` et `9x16`. Un film à la fois par défaut, deux au maximum. `--force` réencode les films. Les épreuves basse résolution sont destinées à l’itération.
 
 ### Relire et livrer
 
@@ -62,4 +64,4 @@ bun run marketing:package
 - [Audit de marque](docs/brand-audit.md), [inventaire des vues](docs/feature-inventory.md), [direction créative](docs/creative-direction.md) et [limites](docs/limitations.md).
 - [Données de démonstration](../packages/app/tool/studio/fixtures.dart), [point d’entrée isolé](../packages/app/tool/studio/main.dart) et [scénarios](src/capture.ts). Tester avec `flutter test test/studio_test.dart` dans `packages/app`.
 - [Textes, cadrages et chronologie](src/campaign.ts), [illustration et téléphone](src/art.ts), [découpes](src/stills.ts) et [montage](src/video.ts). Le paramètre `masterCrf` pilote la qualité du master vidéo.
-- [Contrôles](src/validation.ts) et [tests](tests/contracts.test.ts). L’empreinte des prises couvre les sources Flutter, ressources, manifestes de dépendances, scénarios, contrat de marque et lanceur de capture. Les clés de rendu ajoutent les médias concernés, le code graphique et le verrou Bun. Un changement de fichier non lié au produit, comme une note de documentation, n’impose aucune nouvelle prise.
+- [Contrôles](src/validation.ts) et [tests](tests/contracts.test.ts). L’empreinte des prises couvre les sources Flutter, ressources, manifestes de dépendances, scénarios, contrat de marque et lanceur de capture. Le calcul du [trajet, des positions et du bulletin](../packages/app/tool/studio/pass.dart) reste dans le lanceur debug. Les clés de rendu ajoutent les médias concernés, le code graphique et le verrou Bun. Un changement de fichier non lié au produit, comme une note de documentation, n’impose aucune nouvelle prise.
