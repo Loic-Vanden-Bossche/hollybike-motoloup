@@ -129,13 +129,22 @@ class Pack {
           step['lines'] = 0;
         }
       }
-      for (final entry in (pack.map['files'] as Json).entries) {
-        if (sizes[entry.key] != entry.value) {
-          if (entry.key.startsWith('v-')) pack.map['vector'] = 0;
-          if (entry.key.startsWith('r-')) pack.map['terrain'] = 0;
-          if (entry.key.startsWith('f-')) pack.map['labels'] = false;
+      // Keep intact lower zoom levels, but never advertise a missing
+      // street or elevation tile as covered after a restart.
+      (pack.map['files'] as Json).removeWhere((key, bytes) {
+        if (sizes[key] == bytes) return false;
+        if (key.startsWith('f-')) {
+          pack.map['labels'] = false;
+        } else if (fileKey.hasMatch(key)) {
+          final layer = key.startsWith('v-') ? 'vector' : 'terrain';
+          final zoom = int.parse(key.split('-')[1]);
+          pack.map[layer] = math.min(
+            pack.map[layer] as int,
+            zoom > 7 ? zoom - 1 : 0,
+          );
         }
-      }
+        return true;
+      });
       return pack;
     } catch (_) {
       return null;

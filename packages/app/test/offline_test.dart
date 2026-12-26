@@ -427,12 +427,15 @@ void main() {
     weekend();
     await tester.runAsync(() => library.download(19, day: '2027-05-17'));
     fake.network = false;
-    await tester.pumpWidget(MaterialApp(
-      theme: HollyTheme.dark,
-      home: ListenableProvider<OfflineLibrary?>.value(
-        value: library, child: const Scaffold(body: OfflineLink(event: 19)),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.dark,
+        home: ListenableProvider<OfflineLibrary?>.value(
+          value: library,
+          child: const Scaffold(body: OfflineLink(event: 19)),
+        ),
       ),
-    ));
+    );
     expect(find.text('1 journée sur ce téléphone'), findsOneWidget);
     expect(find.text('Télécharger la sortie'), findsNothing);
     await tester.pumpWidget(
@@ -612,6 +615,14 @@ void main() {
     expect(saved.stations.first['fuels']['SP98']['price'], 1.789);
     expect(saved.people.last['role'], 'Serre-file');
     expect((await saved.lines(1)).first.length, greaterThan(1));
+    final tile = (saved.map['files'] as Json).keys.firstWhere(
+      (k) => k.startsWith('v-10-'),
+    );
+    await File('${saved.dir.path}/$tile').delete();
+    final partial = (await Pack.open(saved.dir))!;
+    expect(partial.map['vector'], 9);
+    expect(partial.map['files'], isNot(contains(tile)));
+    expect(partial.stations, isNotEmpty);
     await File('${saved.dir.path}/step-0').delete();
     expect((await Pack.open(saved.dir))!.complete, false);
     await library.remove(saved);

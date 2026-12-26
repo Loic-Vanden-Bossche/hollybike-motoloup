@@ -52,13 +52,15 @@ class GuidePack {
     // A personal ride can use downloaded streets in the same area, without
     // opening the event or borrowing its route, crew or schedule.
     GuidePack? nearby;
+    var best = 0;
     for (final pack in packs) {
       final local = GuidePack(library, pack);
       if (matches(pack)) return local;
-      if (nearby == null &&
-          route != null &&
-          local.zoom(route.path.first) != null) {
+      if (route == null) continue;
+      final level = local.zoom(route.path.first) ?? 0;
+      if (level > best) {
         nearby = local;
+        best = level;
       }
     }
     return nearby;
@@ -122,13 +124,16 @@ class GuidePack {
       // Follow the active leg, including a personal fuel stop or return leg.
       for (var offset = 250; offset <= 2000; offset += 250) {
         final at = math.min(session.at + offset, session.current.length);
-        if (zoom(session.current.point(at)) == null) {
-          return 'FIN DE ZONE · ≈ ${guideDistance(at - session.at)}';
+        final ahead = zoom(session.current.point(at));
+        if (ahead == null || level >= 10 && ahead < 10) {
+          final change = ahead == null ? 'FIN DE ZONE' : 'FOND SIMPLIFIÉ';
+          return '$change · ≈ ${guideDistance(at - session.at)}';
         }
         if (at == session.current.length) break;
       }
     }
-    return 'HORS LIGNE · ${_age(now, _pack.saved)}';
+    final mode = level < 10 ? 'FOND SIMPLIFIÉ' : 'HORS LIGNE';
+    return '$mode · ${_age(now, _pack.saved)}';
   }
 
   late final _stations = <_Station>[
