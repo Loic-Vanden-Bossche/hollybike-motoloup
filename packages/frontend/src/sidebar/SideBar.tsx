@@ -11,8 +11,7 @@ import {
 } from "preact/hooks";
 import { useSideBar } from "./useSideBar.tsx";
 import { TAssociation } from "../types/TAssociation.ts";
-import { useApi } from "../utils/useApi.ts";
-import { TOnPremise } from "../types/TOnPremise.ts";
+import { useConfMode } from "../utils/useConfMode.tsx";
 import { clsx } from "clsx";
 import { X } from "lucide-preact";
 import { Link } from "react-router-dom";
@@ -25,7 +24,7 @@ export function SideBar() {
 	const {
 		association, visible, setVisible,
 	} = useSideBar();
-	const onPremise = useApi<TOnPremise>("/on-premise");
+	const { onPremise } = useConfMode();
 
 	const close = useRef<HTMLButtonElement>(null);
 	useEffect(() => {
@@ -53,16 +52,16 @@ export function SideBar() {
 	}, [visible, setVisible]);
 
 	const content = useMemo(() => {
-		if (user?.scope === EUserScope.Root) {
-			return rootMenu(association, onPremise.data?.is_on_premise ?? false, onboardingMode);
-		} else if (user?.scope === EUserScope.Admin) {
-			return adminMenu(user?.association, false, onPremise.data?.is_on_premise ?? false, onboardingMode);
+		if (user?.scope === EUserScope.Root && onPremise === false) {
+			return rootMenu(association, onboardingMode);
+		} else if (user?.scope === EUserScope.Admin || user?.scope === EUserScope.Root) {
+			return adminMenu(user.association, false, onboardingMode);
 		} else {
 			return userMenu(onboardingMode);
 		}
 	}, [
 		user,
-		onPremise.data?.is_on_premise,
+		onPremise,
 		association,
 		onboardingMode,
 	]);
@@ -126,7 +125,9 @@ export function SideBar() {
 					{ content }
 					{ (user?.scope === EUserScope.Root || user?.scope === EUserScope.Admin) &&
 						<>
+							{ onPremise && <SideBarMenu disabled={onboardingMode} to="/conf">Configuration</SideBarMenu> }
 							<p className="text-[10px] uppercase tracking-widest font-bold text-subtext-1 px-2 mt-4">Mon club · { user.association?.name }</p>
+							<SideBarMenu disabled={onboardingMode} to="/reports">Signalements</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/polls">Sondages</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/places">Lieux du club</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/roadbook">Roadbook</SideBarMenu>
@@ -151,7 +152,6 @@ export function SideBar() {
 function adminMenu(
 	association: TAssociation | undefined,
 	root: boolean,
-	onPremise: boolean,
 	onboardingMode: boolean,
 ) {
 	let menus = [
@@ -161,9 +161,6 @@ function adminMenu(
 		<SideBarMenu disabled={onboardingMode} to={`/associations/${association?.id}/invitations`} indent={root}>
 			{ root ? "Invitations" : "Mes invitations" }
 		</SideBarMenu>,
-		<SideBarMenu disabled={onboardingMode} to={"/reports"} indent={root}>
-			Signalements
-		</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to={`/associations/${association?.id}/users`} indent={root}>
 			{ root ? "Utilisateurs" : "Mes utilisateurs" }
 		</SideBarMenu>,
@@ -171,12 +168,9 @@ function adminMenu(
 			{ root ? "Événements" : "Mes événements" }
 		</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to={`/associations/${association?.id}/journeys`} indent={root}>
-			{ root ? "Bibliothèque de trajet" : "Mes trajets" }
+			{ root ? "Bibliothèque de trajets" : "Mes trajets" }
 		</SideBarMenu>,
 	];
-	if (onPremise) {
-		menus.push(<SideBarMenu disabled={onboardingMode} to={"/conf"}>Configuration</SideBarMenu>);
-	}
 	if (root) {
 		menus = [
 			<div className={"mx-4 my-2"}>
@@ -188,7 +182,7 @@ function adminMenu(
 	return menus;
 }
 
-function rootMenu(association: TAssociation | undefined, onPremise: boolean, onboardingMode: boolean) {
+function rootMenu(association: TAssociation | undefined, onboardingMode: boolean) {
 	const menu = [
 		<p className={"text-[10px] font-bold uppercase tracking-[0.2em] text-subtext-1 px-4 mb-1 mt-3"}>
 			Navigation
@@ -206,13 +200,13 @@ function rootMenu(association: TAssociation | undefined, onPremise: boolean, onb
 			Événements
 		</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to={"/journeys"}>
-			Bibliothèque de trajet
+			Bibliothèque de trajets
 		</SideBarMenu>,
 	];
 
 	if (association !== undefined) {
 		menu.push(<p className={"text-[10px] font-bold uppercase tracking-[0.2em] text-subtext-1 px-4 mb-1 mt-3"}>{ association.name }</p>);
-		menu.push(...adminMenu(association, true, onPremise, onboardingMode));
+		menu.push(...adminMenu(association, true, onboardingMode));
 	}
 	return menu;
 }

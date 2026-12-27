@@ -3,7 +3,7 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import {
-	useNavigate, useParams,
+	Navigate, useNavigate, useParams,
 } from "react-router-dom";
 import {
 	api, useApi,
@@ -12,10 +12,8 @@ import { TUser } from "../../types/TUser.ts";
 import { Card } from "../../components/Card/Card.tsx";
 import { useReload } from "../../utils/useReload.ts";
 import { Input } from "../../components/Input/Input.tsx";
-import {
-	useEffect, useMemo, useState,
-} from "preact/hooks";
-import { dummyAssociation } from "../../types/TAssociation.ts";
+import { useState } from "preact/hooks";
+import { Feedback } from "../../club/shared";
 import { Button } from "../../components/Button/Button.tsx";
 import {
 	Eye, EyeOff,
@@ -34,65 +32,42 @@ import { ListUserJourney } from "./ListUserJourney.tsx";
 import { ButtonDanger } from "../../components/Button/ButtonDanger.tsx";
 import { completeOnboardingStep } from "../../home/onboardingActions.ts";
 
-const emptyUser: TUser = {
-	id: -1,
-	username: "",
-	email: "",
-	status: EUserStatus.Enabled,
-	scope: EUserScope.User,
-	last_login: new Date(),
-	association: dummyAssociation,
-};
-
 export function UserDetail() {
 	const { id } = useParams();
-	const isUserIdValid = useMemo(() => id !== undefined && /^[0-9]+$/.test(id), [id]);
-
+	const valid = id !== undefined && /^\d+$/.test(id);
 	const {
 		reload, doReload,
 	} = useReload();
+	const {
+		data, status,
+	} = useApi<TUser>(`/users/${id}`, [reload], { if: valid });
+	if (!valid || status === 400 || status === 404) {
+		return <Navigate to="/not-found" replace/>;
+	}
+	if (!data) { return <Feedback status={status} retry={doReload}/>; }
+	return <UserEditor key={data.id} member={data}/>;
+}
 
-	const { user: self } = useUser();
-
-	const user = useApi<TUser>(`/users/${ id}`, [id, reload], { if: isUserIdValid });
-
-	const [userData, setUserData] = useState<TUser>(emptyUser);
-
+function UserEditor({ member }: { member: TUser }) {
+	const {
+		user: self, fetchUser,
+	} = useUser();
+	const [userData, setUserData] = useState(member);
 	const [password, setPassword] = useState("");
 	const [passwordVisible, setPasswordVisible] = useState(false);
-
 	const [confirm, setConfirm] = useState(false);
-
-	useEffect(() => {
-		if (user.data !== undefined) { setUserData(user.data); }
-	}, [user]);
-
+	const [busy, setBusy] = useState<"save" | "delete">();
 	const navigate = useNavigate();
-
-	useEffect(() => {
-		if (!isUserIdValid) {
-			navigate("/not-found", { replace: true });
-		}
-	}, [isUserIdValid, navigate]);
-
-	useEffect(() => {
-		if (user.status === 404 || user.status === 400) {
-			navigate("/not-found", { replace: true });
-		}
-	}, [user.status, navigate]);
-
-	if (!isUserIdValid || user.status === 404 || user.status === 400) {
-		return null;
-	}
+	const ownProfile = member.id === self?.id;
 
 	return (
 		<div className={"grid gap-4 sm:gap-6 grid-cols-1 xl:grid-cols-2"}>
 			<Card>
-				<div className={"grid gap-4 grid-cols-1 sm:grid-cols-2 items-center"}>
+				<fieldset disabled={!!busy} className={"grid gap-4 min-w-0 grid-cols-1 sm:grid-cols-2 items-center"}>
 					<p className={"text-sm font-medium text-subtext-1"}>Nom de l'utilisateur</p>
 					<Input
 						placeholder={"Nom d’utilisateur"} value={userData.username} onInput={e => setUserData(prev => ({
-							...prev!,
+							...prev,
 							username: e.currentTarget.value,
 						}))}
 					/>
@@ -101,14 +76,14 @@ export function UserDetail() {
 						placeholder={"Fonction"}
 						value={userData.role ?? ""}
 						onInput={e => setUserData(prev => ({
-							...prev!,
+							...prev,
 							role: e.currentTarget.value,
 						}))}
 					/>
 					<p className={"text-sm font-medium text-subtext-1"}>Email</p>
 					<Input
 						placeholder={"Adresse e-mail"} value={userData.email} onInput={e => setUserData(prev => ({
-							...prev!,
+							...prev,
 							email: e.currentTarget.value,
 						}))}
 					/>
@@ -147,10 +122,12 @@ export function UserDetail() {
 						options={EUserStatusOptions}
 						default={userData.status}
 					/>
-				</div>
+				</fieldset>
 				<div className={"flex flex-col sm:flex-row gap-3 sm:justify-between mt-4"}>
 					<Button
 						className={"w-full sm:w-auto"}
+						loading={busy === "save"}
+						disabled={!!busy || !userData.username.trim() || !userData.email.trim()}
 						onClick={() => {
 							const data: TUserUpdate = {
 								username: userData.username,
@@ -161,16 +138,21 @@ export function UserDetail() {
 								association: userData.association.id,
 								role: userData.role,
 							};
-							api(`/users/${userData.id}`, {
+							setBusy("save");
+							api<TUser>(`/users/${member.id}`, {
 								method: "PATCH",
 								body: data,
 							}).then((res) => {
-								if (res.status === 200) {
-									doReload();
-									if (userData.id === self?.id) {
+								setBusy(undefined);
+								if (res.status === 200 && res.data) {
+									setUserData(res.data);
+									setPassword("");
+									setPasswordVisible(false);
+									if (ownProfile) {
+										fetchUser();
 										completeOnboardingStep("update_default_user");
 									}
-									toast("L'utilisateur à été mis à jour", { type: "success" });
+									toast.success("Utilisateur mis à jour");
 								} else if (res.status === 404) {
 									toast(res.message, { type: "warning" });
 								} else {
@@ -183,12 +165,17 @@ export function UserDetail() {
 					</Button>
 					<ButtonDanger
 						className={"w-full sm:w-auto"}
+						loading={busy === "delete"}
+						disabled={!!busy}
 						onClick={() => {
+							if (ownProfile) {
+								navigate("/account/delete");
+								return;
+							}
 							if (confirm) {
-								api(`/users/${user.data?.id}`, {
-									method: "DELETE",
-									if: user.data !== undefined,
-								}).then((res) => {
+								setBusy("delete");
+								api(`/users/${member.id}`, { method: "DELETE" }).then((res) => {
+									setBusy(undefined);
 									if (res.status === 204) {
 										toast("Utilisateur supprimé", { type: "success" });
 										navigate("/users");
@@ -205,11 +192,11 @@ export function UserDetail() {
 							}
 						}}
 					>
-						{ confirm ? "Confirmer" : "Supprimer l'utilisateur" }
+						{ ownProfile ? "Supprimer mon compte" : confirm ? "Confirmer" : "Supprimer l'utilisateur" }
 					</ButtonDanger>
 				</div>
 			</Card>
-			{ user.data && <ListUserJourney key={user.data.id} userId={user.data.id}/> }
+			<ListUserJourney userId={member.id}/>
 		</div>
 	);
 }

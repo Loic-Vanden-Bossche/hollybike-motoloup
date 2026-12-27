@@ -3,6 +3,7 @@ import {
 } from "preact/compat";
 import { Polls } from "./club/Polls";
 import { Inbox } from "./club/Inbox";
+import { Feedback } from "./club/shared";
 import "@fontsource-variable/inter";
 /*
   Hollybike Back-office web application
@@ -53,9 +54,20 @@ import { EUserScope } from "./types/EUserScope.ts";
 
 const RideTools = lazy(() => import("./club/RideTools"));
 const Garage = lazy(() => import("./club/Garage"));
+function InitialSetup() {
+	const {
+		confMode, configurationStatus, reloadConfMode,
+	} = useConfMode();
+	if (confMode === undefined) { return <Feedback status={configurationStatus} retry={reloadConfMode}/>; }
+	return confMode ? <Navigate to="/conf" replace/> : <Conf/>;
+}
+
 function WorkspaceGate() {
 	const auth = useAuth();
 	const { user } = useUser();
+	const {
+		onPremise, installationStatus, reloadConfMode,
+	} = useConfMode();
 	const {
 		pathname, search, hash,
 	} = useLocation();
@@ -77,6 +89,14 @@ function WorkspaceGate() {
 	if (user.scope !== EUserScope.Admin && user.scope !== EUserScope.Root &&
 		!matchPath("/account", pathname) && !matchPath("/account/delete", pathname)) {
 		return <Navigate to={"/account"} replace/>;
+	}
+	if (matchPath("/associations", pathname) || matchPath("/associations/new", pathname)) {
+		if (user.scope !== EUserScope.Root || onPremise) {
+			return <Navigate to={`/associations/${user.association.id}`} replace/>;
+		}
+		if (onPremise === undefined) {
+			return <Feedback status={installationStatus} retry={reloadConfMode}/>;
+		}
 	}
 	return <Root/>;
 }
@@ -224,7 +244,7 @@ export function App() {
 		},
 		{
 			path: "/conf-mode",
-			element: <Conf/>,
+			element: <InitialSetup/>,
 		},
 		{
 			path: "/privacy-policy",
