@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const book = require('../assets/ride_map/roadbook_plan.js');
+const geo = require('../assets/ride_map/fuel_plan.js');
 
 const a = [5.9, 45.55],
   b = [5.87, 45.58],
@@ -20,6 +21,76 @@ function draft() {
   };
 }
 const leg = ({ start, end }) => ({ shape: [start, end], meters: 6500, seconds: 900, alternatives: 2 });
+
+test('flight smooths hairpins independently of the exact route marker and preserves the zoom envelope', () => {
+  const track = [[5, 45, 0], [5, 45.045, 5000], [5.0001, 45.045, 5008], [5.0001, 45, 10008]];
+  const original = JSON.stringify(track);
+  const total = track.at(-1)[2];
+  for (const fps of [15, 30, 60]) {
+    let angle;
+    for (let frame = 0; frame <= 12 * fps; frame++) {
+      const progress = frame / (12 * fps);
+      const distance = total * progress;
+      const {point, camera} = book.flightPose(track, distance, angle, 1 / fps);
+      assert.deepEqual(point, geo.at(track, distance));
+      if (frame === 0 || progress === 1) assert.deepEqual(camera.center, point);
+      if (progress === .5) assert.ok(geo.distance(camera.center, point) > 10);
+      const expected = 17.6 - Math.log2(total / 1000 + 1) + .32 * Math.sin(Math.PI * progress);
+      assert.ok(Math.abs(camera.zoom - expected) < 1e-8);
+      const metresPerPixel = 40075016 * Math.cos(point[1] * Math.PI / 180) / (512 * 2 ** camera.zoom);
+      assert.ok(geo.distance(camera.center, point) < 21 * metresPerPixel);
+      if (angle != null) assert.ok(Math.abs(camera.bearing - angle) <= 15 / fps + 1e-8);
+      angle = camera.bearing;
+    }
+  }
+  assert.equal(JSON.stringify(track), original);
+});
+
+test('flight handles the bearing wrap and holds its course across a folded lookahead', () => {
+  const south = [[5, 45, 0], [4.9998, 44.99, 1112]];
+  const pose = book.flightPose(south, 550, 179, .1);
+  assert.ok(pose.camera.bearing > 179 && pose.camera.bearing < 180);
+  const loop = [[5, 45, 0], [5, 45.0045, 500], [5, 45, 1000]];
+  assert.equal(book.flightPose(loop, 490, 73, .1).camera.bearing, 73);
+});
+
+test('a real pan or pinch takes over the viewport while flight progress continues', async () => {
+  const vm = require('node:vm');
+  const route = await book.routing(leg).calculate(draft());
+  const events = {}, cameras = [], positions = [];
+  let tick;
+  const node = {classList: {add() {}}, setAttribute() {}};
+  const context = vm.createContext({
+    Roadbook: book, FuelPlan: geo, route, devicePixelRatio: 2,
+    document: {querySelectorAll: () => [], getElementById: () => node, createElement: () => ({})},
+    readMapEconomy: () => false,
+    requestAnimationFrame: callback => { tick = callback; },
+    setTimeout() {}, ResizeObserver: class { observe() {} },
+    rideStyle: () => ({sources: {route: {}}, layers: [{id: 'cities'}, {id: 'path', paint: {}}]}),
+    maplibregl: {
+      Map: class {
+        doubleClickZoom = {disable() {}};
+        on(event, handler) { events[event] = handler; }
+        stop() {} resize() {} setPixelRatio() {}
+        jumpTo(camera) { cameras.push(camera); events.movestart({}); }
+      },
+      Marker: class {
+        setLngLat(point) { positions.push(point); return this; }
+        addTo() { return this; }
+      },
+    },
+  });
+  vm.runInContext(require('node:fs').readFileSync(require.resolve('../assets/ride_map/roadbook.js'), 'utf8'), context);
+  vm.runInContext('plan=route; doc=plan.doc; createMap(); loaded=true; fly()', context);
+  tick(1000);
+  tick(1040);
+  assert.equal(cameras.length, 2);
+  events.movestart({originalEvent: {type: 'touchmove'}});
+  tick(1080);
+  assert.equal(cameras.length, 2);
+  assert.deepEqual(positions.at(-1), geo.at(route.track, route.length * node.value));
+  assert.notDeepEqual(positions.at(-1), positions.at(-2));
+});
 
 test('roadbook includes first, intermediate and final stops across midnight', async () => {
   const doc = draft();

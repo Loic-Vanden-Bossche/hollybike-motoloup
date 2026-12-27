@@ -295,6 +295,39 @@ const Roadbook = (() => {
     if (start !== coords.length - 1) throw new Error('Tracé incomplet');
     return assemble(data.doc, legs);
   }
+  // Sample metres, not vertices. The bike stays on the route while the
+  // camera crosses the insides of tight bends. Taper at both endpoints.
+  function flightPose(track, distance, previous, seconds) {
+    const total = track.at(-1)[2];
+    const point = geo.at(track, distance);
+    const wave = Math.sin(Math.PI * distance / total);
+    const zoom = Math.min(15, Math.max(10, 17.6 - Math.log2(total / 1000 + 1))) + .32 * wave;
+    const cosine = Math.cos(point[1] * Math.PI / 180);
+    const metresPerPixel = 40075016 * cosine / (512 * 2 ** zoom);
+    const span = Math.min(total * .014, 48 * metresPerPixel, distance, total - distance);
+    const center = point.slice();
+    for (let i = 1; i <= 3 && span > 0; i++) {
+      const before = geo.at(track, distance - i * span / 3);
+      const after = geo.at(track, distance + i * span / 3);
+      for (let j = 0; j < 2; j++) {
+        center[j] += (4 - i) / 16 * (before[j] + after[j] - 2 * point[j]);
+      }
+    }
+
+    // A hairpin may put both ends of the chord on top of each other.
+    // Hold that bearing and limit the shortest turn by elapsed time.
+    const back = geo.at(track, distance - total * .025);
+    const ahead = geo.at(track, distance + total * .045);
+    const course = Math.atan2((ahead[0] - back[0]) * cosine, ahead[1] - back[1]) * 180 / Math.PI;
+    let bearing = previous ?? course;
+    if (previous != null && geo.distance(back, ahead) > total * .003) {
+      const delta = course - previous;
+      const turn = delta - 360 * Math.round(delta / 360);
+      const limit = 15 * seconds;
+      bearing += Math.max(-limit, Math.min(limit, turn * (1 - Math.exp(-seconds / .95))));
+    }
+    return { point, camera: { center, bearing, zoom, pitch: 48 + 9 * wave } };
+  }
   const xml = (s) =>
     s
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
@@ -331,6 +364,6 @@ const Roadbook = (() => {
     out.push('</trkseg></trk></gpx>');
     return out.join('\n');
   }
-  return { valid, profiles, kinds, limits, routing, assemble, read, feature, gpx, insertion, move, retime };
+  return { valid, profiles, kinds, limits, routing, assemble, read, feature, gpx, insertion, move, retime, flightPose };
 })();
 if (typeof module !== 'undefined') module.exports = Roadbook;

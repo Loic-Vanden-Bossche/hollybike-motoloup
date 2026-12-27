@@ -489,6 +489,11 @@ function createMap() {
       fit();
       club?.ready();
     });
+    map.on('movestart', (event) => {
+      // Programmatic jumpTo events have no original gesture. A real pan or
+      // pinch takes over the viewport, while the bike continues on its route.
+      if (flight && event.originalEvent) flight.manual = true;
+    });
     map.on('moveend', () => {
       groupPins();
       club?.render();
@@ -726,7 +731,8 @@ function fly() {
   });
   const total = plan.length,
     span = Math.min(45000, Math.max(12000, total * 0.45));
-  let angle = 0,
+  let angle,
+    rendered = 0,
     last = 0,
     previous = 0,
     elapsed = 0,
@@ -735,6 +741,7 @@ function fly() {
     light = eco;
     slow = 0;
     last = 0;
+    angle = undefined;
     $('flightEco').setAttribute('aria-pressed', light);
     map.setPixelRatio(light ? 1 : Math.min(devicePixelRatio, 2));
     if (!light) {
@@ -748,6 +755,7 @@ function fly() {
       return;
     }
     clearFlightTerrain();
+    if (ride.manual) return;
     const bounds = plan.line.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds());
     map.fitBounds(bounds, {
       padding: { left: 44, right: 44, top: 65, bottom: 132 },
@@ -770,24 +778,13 @@ function fly() {
       const i = plan.sections.findIndex((section) => plan.track[section.end][2] >= distance);
       $('flyingTo').textContent = doc.stops[i + 1].name + ' · ' + km(distance);
       $('flight').value = t;
-      const point = FuelPlan.at(plan.track, distance);
-      ride.marker.setLngLat(point);
-      if (!light) {
-        const look = FuelPlan.at(plan.track, Math.min(distance + Math.max(500, total * 0.045), total));
-        const bearing =
-          distance >= total - 1
-            ? angle
-            : (Math.atan2((look[0] - point[0]) * Math.cos((point[1] * Math.PI) / 180), look[1] - point[1]) *
-                180) /
-              Math.PI;
-        angle += (((bearing - angle + 540) % 360) - 180) * (last ? 0.06 : 1);
-        map.jumpTo({
-          center: point,
-          bearing: angle,
-          zoom: Math.min(15, Math.max(10, 17.6 - Math.log2(total / 1000 + 1))) + 0.32 * Math.sin(Math.PI * t),
-          pitch: 48 + 9 * Math.sin(Math.PI * t),
-        });
-      }
+      if (!light && !ride.manual) {
+        const pose = Roadbook.flightPose(plan.track, distance, angle, (elapsed - rendered) / 1000);
+        angle = pose.camera.bearing;
+        rendered = elapsed;
+        ride.marker.setLngLat(pose.point);
+        map.jumpTo(pose.camera);
+      } else ride.marker.setLngLat(FuelPlan.at(plan.track, distance));
       last = now;
     }
     if (t < 1) ride.frame = requestAnimationFrame(tick);
