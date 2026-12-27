@@ -2,6 +2,10 @@
 
 Huit affiches de téléphone, une couverture et deux films muets de 30 s en français. Trois autres montages verticaux présentent la relecture 3D, les scènes de route et la visite complète. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, quatre photographies du massif, six portraits de motards et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
 
+## Faire une démo du club
+
+Le [parcours de démonstration HollyBike](demo/README.md) reprend les personnages et les lieux du studio. Il contient le calendrier, le générateur et les instructions de réemploi. Chaque campagne a sa propre galerie hors ligne dans `marketing/output/club/`.
+
 ## Voir la campagne
 
 La [fiche française](google-play/fr-FR/README.md) regroupe les textes, les crédits et l’aperçu des 24 captures pour téléphone et tablettes. Le [manifeste du lot complet](google-play/fr-FR/manifest.json) identifie les fichiers de la livraison locale. Le ZIP du studio décrit ci-dessous couvre les formats téléphone et les deux bandes-annonces.
