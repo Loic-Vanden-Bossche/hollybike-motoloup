@@ -1,0 +1,3 @@
+Revivez votre balade en 3D dans le film souvenir. La caméra suit le groupe sur le relief et se rapproche des rues au départ et à l’arrivée quand les données sont disponibles. Chaque motard avance au rythme de son enregistrement GPS.
+
+En guidage, la caméra suit les virages plus en douceur, même hors connexion. Pendant le survol du roadbook, vous pouvez déplacer la carte ou zoomer à tout moment.

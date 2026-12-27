@@ -1,0 +1,3 @@
+Relive your ride in 3D. Your ride film follows the group over the terrain and zooms in on streets at the start and finish where map data is available. Each rider moves at the pace recorded by their GPS.
+
+During navigation, the camera follows bends more smoothly, even offline. Pan or zoom at any time during a roadbook flyover.
