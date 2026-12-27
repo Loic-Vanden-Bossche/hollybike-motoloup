@@ -4,7 +4,6 @@ import json
 import struct
 import subprocess
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -19,21 +18,15 @@ else:
 class IdentityTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.events = [
-            dict(
-                slug=slug,
-                title=title,
-                city=city,
-                end_city=end,
-                km=65.1,
-                begin=datetime(2026, 7, 17, 7, 30, tzinfo=timezone.utc),
-            )
-            for slug, title, city, end in (
-                ("galibier", "La route du Galibier", "La Grave", "Valloire"),
-                ("live", "Deux jours sur la Corniche d’Or", "Saint-Raphaël", "Mandelieu"),
-                ("lacs", "Les rives du Bourget", "Chambéry", "Chambéry"),
-            )
-        ]
+        from datetime import datetime
+
+        if __package__:
+            from .programme import programme
+            from .tracks import routes
+        else:
+            from programme import programme
+            from tracks import routes
+        cls.events = programme(routes(), datetime.fromisoformat("2026-12-27T02:21:40Z"))
         cls.media = identity.render(MEMBERS, cls.events)
 
     def test_club_studio_contract(self):
@@ -46,39 +39,71 @@ class IdentityTest(unittest.TestCase):
         self.assertEqual(set(brand["images"]), {"darkLogo", "cover", "eventCover"})
         self.assertEqual(set(brand["images"].values()), set(self.media["assets"]))
         for image in [self.media["logo"], *self.media["assets"].values()]:
-            self.assertTrue(32 <= len(image) <= 175000)
+            self.assertTrue(32 <= len(image) <= 1000000)
             self.assertTrue(image.startswith((b"\x89PNG", b"\xff\xd8")))
 
     def test_credit_and_portrait_bindings(self):
-        avatars, photos = self.media["avatars"], self.media["photos"]
+        avatars = self.media["avatars"]
         self.assertEqual(set(avatars), set(range(1, len(MEMBERS))))
         self.assertEqual(len(set(avatars.values())), len(avatars))
         for i, first in enumerate(identity.RIDERS):
             self.assertEqual(MEMBERS[i + 1].split()[0], first)
-            self.assertEqual(avatars[i + 1], photos[f"rider{i}"][0])
-            self.assertIn("CC0", photos[f"rider{i}"][3])
-        for i, key in enumerate(("galibier", "grave", "alpages"), 2):
-            data, width, height, credit = photos[key]
-            self.assertEqual(data, self.media["places"][f"place-{i}"])
-            self.assertEqual(width, 960)
-            self.assertGreater(height, 500)
-            self.assertIn(credit.split(" · ")[0], self.media["brand"]["about"])
-            self.assertIn("CC BY", credit)
+            self.assertEqual(avatars[i + 1], (identity.MEDIA / f"rider{i}.jpg").read_bytes())
+        sources = self.media["sources"]
+        for i, key in self.media["portraits"].items():
+            record = sources[key]
+            self.assertTrue(record["license"].startswith("CC0"))
+            self.assertLess(record["published"], "2022")
+            self.assertTrue(avatars[i].startswith(b"\xff\xd8"))
+        for key, entry in sources.items():
+            with self.subTest(key=key):
+                self.assertTrue(entry.get("date") or entry.get("published"))
+                self.assertTrue(entry["source"].startswith("https://"))
+                self.assertIn("creativecommons.org/", entry["licenseUrl"])
+                self.assertTrue(entry["author"])
 
-    def test_event_art_and_storage_budgets(self):
+    def test_real_covers_and_souvenirs(self):
         photos, covers = self.media["photos"], self.media["covers"]
-        self.assertEqual(covers["galibier"], photos["galibier"][0])
+        self.assertEqual(covers["galibier"], photos["studio-galibier"][0])
         self.assertEqual(len(set(covers.values())), len(self.events))
-        for event in self.events:
-            card = photos["carte-" + event["slug"]]
-            self.assertEqual(card[1:3], (1200, 800))
-            self.assertNotEqual(card[0], covers[event["slug"]])
-        self.assertEqual(set(self.media["bikes"]), {"b0", "archive", "spare"})
+        for slug, (key, first, second) in self.media["scenes"].items():
+            self.assertNotEqual(covers[slug], photos[first][0])
+            self.assertNotEqual(covers[slug], photos[second][0])
+            self.assertIn(key, self.media["sources"])
+        for key, (data, width, height) in photos.items():
+            with self.subTest(key=key):
+                self.assertGreaterEqual(max(width, height), 1200)
+                self.assertTrue(data.startswith(b"\xff\xd8"))
+                self.assertLessEqual(len(data), 1000000)
+        self.assertEqual(len(self.media["bikes"]), len(MEMBERS) + 2)
         self.assertEqual(len(self.media["places"]), len(identity.PLACES))
         for images in (self.media["bikes"], self.media["places"]):
-            for image in images.values():
+            for key, image in images.items():
                 self.assertTrue(image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9"))
                 self.assertLessEqual(len(image), 196608)
+                source = self.media["sources"][key]
+                if not source["license"].startswith("CC0"):
+                    self.assertIn(source["licenseUrl"].encode(), image)
+
+    def test_photo_selection_survives_other_editions(self):
+        if __package__:
+            from .programme import programme
+            from .tracks import routes
+        else:
+            from programme import programme
+            from tracks import routes
+        from datetime import datetime
+
+        roads = routes()
+        for month in range(1, 13):
+            stamp = datetime.fromisoformat(f"2027-{month:02}-09T10:00:00Z")
+            events = programme(roads, stamp)
+            photos = identity.scenes.selections(events)
+            self.assertEqual(len(photos), len(events))
+            for keys in photos.values():
+                self.assertEqual(len(keys), 3)
+                for key in keys:
+                    self.assertIn(key, self.media["sources"])
 
 
 class PreviewTest(unittest.TestCase):

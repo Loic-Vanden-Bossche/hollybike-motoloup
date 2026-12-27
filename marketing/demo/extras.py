@@ -39,7 +39,7 @@ BIKES = [
     ("Yamaha", "MT-07", 2021, 689, 140, 43, "E10"),
     ("Suzuki", "V-Strom 800DE", 2024, 776, 200, 48, "SP95"),
     ("Royal Enfield", "Himalayan 450", 2024, 452, 170, 36, "SP98"),
-    ("Triumph", "Street Triple R", 2023, 765, 150, 51, "SP95"),
+    ("Triumph", "Street Triple 765 RS", 2022, 765, 174, 52, "SP95"),
     ("KTM", "890 Adventure", 2023, 889, 200, 49, "SP98"),
     ("BMW", "F 900 XR", 2022, 895, 155, 48, "E10"),
     ("Honda", "XL750 Transalp", 2024, 755, 169, 45, "SP95"),
@@ -51,7 +51,7 @@ BIKES = [
     ("Suzuki", "GSX-8S", 2024, 776, 140, 45, "E10"),
     ("Honda", "CBR 650 R", 2022, 649, 154, 49, "SP95"),
     ("Yamaha", "XSR 700", 2020, 689, 140, 45, "SP98"),
-    ("Ducati", "Multistrada V2", 2023, 937, 200, 57, "SP98"),
+    ("Ducati", "Multistrada 950", 2019, 937, 200, 57, "SP98"),
     ("Kawasaki", "Ninja 650", 2021, 649, 150, 43, "SP95"),
     ("Honda", "Africa Twin", 2024, 1084, 188, 53, "SP98"),
     ("Triumph", "Trident 660", 2022, 660, 140, 46, "E10"),
@@ -386,11 +386,8 @@ def places(db, now, member_count, media):
         )
         for j, comment in enumerate((first, second)):
             photo = media.get(tag) if j == 0 else None
-            if photo and i in (2, 3, 4):
-                source = ("galibier", "grave", "alpages")[i - 2]
-                credit = db.media["photos"][source][3]
-                if credit:
-                    comment += "\n" + credit
+            if photo and (credit := db.media.get("placeCredits", {}).get(tag)):
+                comment += "\nPhoto · " + credit
             db.add(
                 "club_place_posts",
                 dict(

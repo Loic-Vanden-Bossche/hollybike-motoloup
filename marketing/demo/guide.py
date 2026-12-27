@@ -9,6 +9,11 @@ from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+if __package__:
+    from . import phototheque
+else:
+    import phototheque
+
 PARIS = ZoneInfo("Europe/Paris")
 MONTHS = "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.".split()
 SCENES = [
@@ -93,6 +98,7 @@ def generate(folder: Path) -> Path:
     folder = Path(folder)
     summary = json.loads((folder / "agenda.json").read_text())
     model = json.loads((folder / "campaign.json").read_text())
+    phototheque.generate(folder, model, CSS)
     brand, counts = model["brand"], summary["records"]
     items = {e["slug"]: e for e in summary["agenda"]}
     events, journeys, steps = {}, {}, defaultdict(list)
@@ -115,14 +121,14 @@ def generate(folder: Path) -> Path:
         return "media/" + key
 
     def album(slug):
-        return f"{model['prefix']}/albums/{slug}-1-0.jpg"
+        return f"{model['prefix']}/photos/albums/{slug}-1-0.jpg"
 
     html = [
         f"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HollyBike · Guide de démonstration</title><style>{CSS}</style></head>
 <body id="haut"><header><a class="logo" href="#haut"><img src="{asset(brand["images"]["darkLogo"])}" alt="">HollyBike</a>
-<nav><a href="#demo">Parcours de démo</a><a href="#agenda">Agenda</a><a href="#credits">Crédits</a></nav></header>
+<nav><a href="#demo">Parcours de démo</a><a href="#agenda">Agenda</a><a href="photos.html">Photothèque</a><a href="#credits">Crédits</a></nav></header>
 <main><section class="hero"><img src="{asset(brand["images"]["cover"])}" alt="">
 <small>Guide de démonstration</small><h1>{escape(brand["tagline"])}</h1>
 <div>État du club au {stamp(summary["at"])}</div><a class="start" href="#demo">Commencer la visite ↓</a></section>
@@ -141,7 +147,7 @@ def generate(folder: Path) -> Path:
 <p><strong>{tab}.</strong> {note}</p><a href="#{slug}">Voir la fiche et les étapes ↓</a></div></article>""")
     html.append(f"""</div><aside><div><small>Profil · Mon espace moto</small>
 <p>Dans le carnet, partez des {km(summary["km"])} enregistrés. Comparez les départements et les cols, puis montrez les badges et le suivi de la moto active dans le garage.</p>
-<a href="{asset(album("lights"))}">Carte postale des quais ↗</a></div>
+<a href="{asset(album("lights"))}">Souvenir des quais ↗</a></div>
 <div><small>Explorer · Lieux du club</small><p>Parmi les {counts["club_places"]} lieux partagés, retrouvez les arrêts du Galibier, puis comparez leur position au tracé de la sortie.</p>
 <a href="{asset(model["previews"]["route-galibier"][0])}">Aperçu de nuit ↗</a></div></aside>
 <h2 id="agenda">Tout le calendrier</h2><p>Heure de Paris. Dépliez une sortie pour voir les étapes et télécharger les tracés.</p>
@@ -162,7 +168,7 @@ def generate(folder: Path) -> Path:
 <div class="info"><p>{escape(event["description"].split(chr(10))[0])}</p>
 <div class="links">{item["members"]} inscrit{"s" if item["members"] != 1 else ""} · {km(item["km"])}<a href="{cover}">Couverture</a>""")
         if album(slug) in model["files"]:
-            html.append(f'<a href="{asset(album(slug))}">Carte postale</a>')
+            html.append(f'<a href="{asset(album(slug))}">Souvenir</a>')
         html.append('<a href="#demo">Retour au parcours ↑</a></div><ol>')
         for _, tag in sorted(steps[slug]):
             route = journeys[tag]
@@ -171,7 +177,7 @@ def generate(folder: Path) -> Path:
 <a href="{light}">Jour</a><a href="{dark}">Nuit</a><a href="{asset(route["file"])}" download>GeoJSON</a></li>""")
         html.append("</ol></div></details>")
     html.append(
-        """</main><footer id="credits"><a href="#haut">Haut de page ↑</a>
+        """</main><footer id="credits"><a href="#haut">Haut de page ↑</a> · <a href="photos.html">Photos, auteurs et licences</a>
 <p>Club de démonstration. Personnages et sorties fictifs. Courbes de fond décoratives. Tracés © contributeurs OpenStreetMap, ODbL 1.0.</p>
 <p>"""
         + "<br>".join(escape(s) for s in brand["about"].splitlines()[-3:])

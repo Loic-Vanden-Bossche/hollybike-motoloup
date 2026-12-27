@@ -1,40 +1,26 @@
-# Visuels de la campagne du club
+# Photographies de démonstration
 
-Depuis la racine, `python3 -B marketing/demo/build.py` produit le jeu de données et ses médias dans `marketing/output/club/<date UTC>/`. Les fichiers publiables se trouvent sous `media/galibier-<date UTC>/`. Les dépendances Node `@napi-rs/canvas` et `sharp` sont déclarées dans le [manifeste racine](../../package.json). La génération fonctionne hors ligne avec les dépendances installées.
+Ouvrir **Photothèque** depuis le guide local. Cliquer sur une photo pour afficher le JPEG à sa définition de diffusion, sur l’auteur pour consulter la source ou sur la licence pour en lire les conditions. La photothèque et le fichier `credits.json` accompagnent l’archive. Les fiches de lieux et de garage disposent de leur propre copie décompressée dans `collection/`.
 
-- `club/` contient les logos jour et nuit, la bannière du club et la couverture par défaut. [identity.py](identity.py) reprend la [palette de la marque](../assets/brand.json) et calcule les couleurs lisibles sur chaque thème.
-- `portraits/` reprend les six portraits du studio dans l’ordre Lou, Maxime, Léa, Nora, Hugo et Jules. Les autres membres fictifs ont des monogrammes. Le compte de présentation conserve son portrait.
-- `covers/` et `albums/` contiennent les couvertures et les souvenirs. [art.mjs](art.mjs) compose des paysages et des cartes postales de 1 200 × 800 pixels. Le choix du décor dépend du titre, des villes, de la saison et de l’identifiant stable de la sortie. Les motos du garage sont des illustrations stylisées.
-- `previews/` contient les miniatures de jour et de nuit. La ligne suit les points du [roadbook](data/README.md) en projection Mercator, nord en haut. Les courbes de fond sont décoratives.
+Les photos illustrent une histoire fictive. Les activités, noms, dates de sortie et positions de prise de vue dans le carnet sont simulés. Les photos de lieux montrent les environs des points de rencontre. Des détails de finition et de millésime des motos peuvent varier. Les personnes photographiées ne sont pas présentées comme des membres réels ou des ambassadeurs de HollyBike. Aucune autorisation individuelle de témoignage publicitaire n’a été recueillie.
 
-## Régénérer uniquement les miniatures
+## Sélection de référence du 27 décembre 2026
 
-Depuis la racine, préparer un fichier JSON indexé par identifiant de trajet. Chaque point porte la longitude, la latitude, puis l’altitude. Cet exemple réduit illustre le format.
+| Collection | Sélection |
+| --- | --- |
+| Club | Deux vues de motards sur des routes alpines. Le logo officiel et ses déclinaisons jour et nuit restent les signes d’identité du club. |
+| Sorties | 53 couvertures différentes, choisies selon la région, les étapes et l’activité. Les rééditions alternent entre plusieurs sujets. |
+| Souvenirs | 70 photos, dont un doublon volontaire dans « Les quais au crépuscule » pour présenter le traitement des signalements. Le film du Galibier reprend les trois vues du studio et les photos de motards en grand format. |
+| Membres | Les 36 profils fictifs ont des portraits distincts. Les six premiers sont ceux de la campagne de référence, dans l’ordre Lou, Maxime, Léa, Nora, Hugo et Jules. L’avatar personnel est conservé. |
+| Garage et lieux | Les 39 motos et les 18 lieux disposent d’une photo. La base accepte au plus 192 Kio par pièce jointe. Les images du carnet conservent leur propre définition. |
 
-```json
-{
-  "test": {
-    "city": "Chambéry",
-    "end_city": "Chambéry",
-    "coords": [[5.92, 45.57, 270], [5.89, 45.63, 310], [5.95, 45.61, 282], [5.92, 45.57, 270]],
-    "km": 17
-  }
-}
-```
+## Sources et réemploi
 
-```sh
-mkdir -p marketing/.cache/vignettes
-node marketing/demo/previews.mjs marketing/.cache/vignettes < routes.json
-python3 -B -m unittest marketing.demo.test_identity
-```
+Les photographies ont été sélectionnées manuellement. Aucun générateur d’images ni agrandissement artificiel n’est utilisé. Les JPEG sont issus des fichiers d’origine ou des versions diffusées par la photothèque. Les dates, les crédits et les liens des sources accompagnent les images. Pour chaque nouveau choix, contrôler le fichier, le photographe, la provenance, la date de publication ou de prise de vue et la licence. Écarter les images synthétiques ou de provenance incertaine.
 
-Le moteur écrit `test.png` (nuit) et `test-light.png` (jour) en 1 000 × 600 pixels dans le dossier indiqué. Une seule étiquette marque la boucle lorsque les deux points coïncident.
+- [Alpes, littoral et lieux du club](photos/alps.json) et [motos](photos/bikes.json) regroupent les fiches de Wikimedia Commons. Les crédits, les licences et les liens vers les originaux des photographies sous attribution sont aussi intégrés aux JPEG de diffusion dans un bloc XMP. Les opérations techniques comprennent le redimensionnement et la compression JPEG.
+- [Motards, routes et pauses](photos/ride.json) et [portraits](photos/people.json) réunissent les clichés de PxHere publiés avant 2022 et indiqués CC0 par leurs fiches. Les liens renvoient à chaque photo. Les portraits sont cadrés au format carré.
+- Le [manifeste du studio](../assets/manifest.json) référence les six premiers portraits et les trois photos historiques du massif. Le [catalogue](photos/alps.json) documente aussi leurs versions haute définition. Le [générateur](identity.py) charge ces sources locales. Le fichier [scenes.py](scenes.py) associe chaque sortie à ses photos.
+- Les tracés et les miniatures cartographiques sont distincts des photos. Les [sources des tracés](data/README.md) indiquent les crédits OpenStreetMap et les conditions de réemploi. Les courbes de fond des miniatures sont décoratives.
 
-## Crédits à conserver lors du réemploi
-
-Les [sources de la campagne](../assets/manifest.json) répertorient les fichiers d’origine, les auteurs et les licences. Les photos de Wikimedia Commons ont été redimensionnées en JPEG.
-
-- [Galibier](https://commons.wikimedia.org/wiki/File:Col_du_Galibier,_France_(7956727872).jpg) © Robbie Shade et [alpages](https://commons.wikimedia.org/wiki/File:20190625_10_Col_du_Galibier_(48127375947).jpg) © Sjaak Kempe, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
-- [La Grave](https://commons.wikimedia.org/wiki/File:La_Grave_-531.jpg) © MOSSOT, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- Portraits du studio issus de PxHere, [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Les personnages et leurs activités sont fictifs.
-- Tracés © [contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0. Les détails figurent dans les [sources des tracés](data/README.md).
+Pour recalculer la galerie seule après génération, lancer `python3 marketing/demo/guide.py marketing/output/club/20261227-022140-photos` depuis la racine du dépôt. Les dossiers de campagne incluent toutes les photos utilisées et ne nécessitent aucune connexion pour leur affichage.

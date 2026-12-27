@@ -44,9 +44,13 @@ class Campaign:
         self.folder, self.now, self.media = folder, now, media
         self.prefix = "galibier-" + now.strftime("%Y%m%d-%H%M%S")
         self.rows, self.files, self.positions, self.previews = [], {}, {}, {}
+        self.photographs = {}
         self.brand = media["brand"].copy()
         self.brand["images"] = {
-            slot: self.file(path, media["assets"][path]) for slot, path in self.brand["images"].items()
+            slot: self.photo(path, media["assets"][path], media["clubShots"][slot])
+            if slot in media["clubShots"]
+            else self.file(path, media["assets"][path])
+            for slot, path in self.brand["images"].items()
         }
         self.logo = self.file("club/logo.png", media["logo"])
 
@@ -69,6 +73,11 @@ class Campaign:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
         self.files[key] = digest
+        return key
+
+    def photo(self, path, data, source):
+        key = self.file("photos/" + path, data)
+        self.photographs[key] = source
         return key
 
     def add(self, table, values, tag=None):
@@ -112,7 +121,9 @@ def riders(db):
                 status=1,
                 scope=1,
                 last_login=db.now - timedelta(minutes=43 * i * i),
-                profile_picture=db.file(f"portraits/{i}.jpg", db.media["avatars"][i]),
+                profile_picture=db.photo(
+                    f"portraits/{i}.jpg", db.media["avatars"][i], db.media["portraits"][i]
+                ),
             ),
             f"u{i}",
         )
@@ -250,14 +261,15 @@ def outing(db, routes, e):
     slug, legs, count = e["slug"], e["routes"], e["limit"]
     changed = min(db.now - timedelta(hours=2), e["finish"])
     published = e["status"] != 1
+    description = e["description"] + "\n\nHollyBike · Sortie fictive pour la démonstration."
     db.add(
         "events",
         dict(
             name=e["title"],
             association=db.ref("club"),
             owner=db.ref(f"u{e['owner']}"),
-            description=e["description"] + "\n\nHollyBike · Sortie fictive pour la démonstration.",
-            image=db.file("covers/" + slug + ".jpg", db.media["covers"][slug]),
+            description=description,
+            image=db.photo("covers/" + slug + ".jpg", db.media["covers"][slug], db.media["scenes"][slug][0]),
             status=e["status"],
             start_date_time=e["begin"],
             end_date_time=e["finish"],
@@ -290,27 +302,28 @@ def outing(db, routes, e):
 
 def album(db, e, r, i, series):
     slug = e["slug"]
-    photos = [("carte-" + slug, 0.07, None)]
+    _, first, second = db.media["scenes"][slug]
+    photos = [(first, 0.07, None)]
     if slug == "galibier":
         photos += [
-            ("rider0", 0.18, None),
-            ("grave", 0.44, 28750),
-            ("galibier", 0.7, 45100),
-            ("alpages", 0.76, 49700),
-            ("rider2", 0.93, None),
+            ("1641431", 0.18, None),
+            ("studio-grave", 0.44, 28750),
+            ("studio-galibier", 0.7, 45100),
+            ("studio-alpages", 0.76, 49700),
+            ("660299", 0.93, None),
         ]
     elif r["slug"] == "grave":
-        photos.append(("grave", 0.32, 28750))
+        photos.append((second, 0.32, 28750))
     elif i == 1:
         portraits = [u for u in series if 1 <= u <= 6]
         if portraits:
-            photos.append((f"rider{portraits[0] - 1}", 0.92, None))
+            photos.append((second, 0.92, None))
     elif i == len(e["routes"]):
         photos = []
     else:
         return
     if slug == "lights" and i == 1:
-        photos.append(("carte-lights", 0.07, None))
+        photos.append((first, 0.07, None))
     for n, (name, frac, meters) in enumerate(photos):
         authors = [u for u in series if u not in (27, 33, 14)]
         duplicate = slug == "lights" and n == len(photos) - 1
@@ -337,14 +350,14 @@ def album(db, e, r, i, series):
                 meters, r["name"]
             ),
         )
-        data, w, h, _ = db.media["photos"][name]
+        data, w, h = db.media["photos"][name]
         photo = db.add(
             "event_images",
             dict(
                 owner=db.ref(f"u{u}"),
                 event=db.ref(slug),
                 position=pos,
-                path=db.file(f"albums/{slug}-{i}-{n}.jpg", data),
+                path=db.photo(f"albums/{slug}-{i}-{n}.jpg", data, name),
                 size=len(data),
                 width=w,
                 height=h,
@@ -436,6 +449,16 @@ def generate(folder, now):
     extras.populate(db, now, MEMBERS, events)
     for event in events:
         logbook(db, routes, event)
+    # Only credit the photographs actually attached to each event.
+    pictures = {tag: [row["image"]] for table, row, tag in db.rows if table == "events"}
+    for table, row, tag in db.rows:
+        if table == "event_images":
+            pictures[row["event"]["$ref"]].append(row["path"])
+    for table, row, tag in db.rows:
+        if table == "events":
+            credits = [db.media["credits"][db.photographs[key]] for key in pictures[tag]]
+            if line := " / ".join(dict.fromkeys(filter(None, credits))):
+                row["description"] += "\nPhotos · " + line
     model = dict(
         version=1,
         now=now,
@@ -445,6 +468,8 @@ def generate(folder, now):
         rows=db.rows,
         files=db.files,
         previews=db.previews,
+        photographs=db.photographs,
+        sources=db.media["sources"],
     )
     (folder / "campaign.json").write_bytes(packed(model))
     counts = Counter(t for t, _, _ in db.rows)
@@ -479,7 +504,7 @@ if __name__ == "__main__":
     if not args.at.tzinfo:
         cli.error("Include a UTC offset or Z in --at")
     now = args.at.astimezone(UTC).replace(microsecond=0)
-    folder = OUT / now.strftime("%Y%m%d-%H%M%S")
+    folder = OUT / now.strftime("%Y%m%d-%H%M%S-photos")
     folder.mkdir(parents=True, exist_ok=False)
     generate(folder, now)
     print(folder)
