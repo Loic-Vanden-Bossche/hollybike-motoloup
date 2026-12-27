@@ -47,6 +47,34 @@ def verify_elf(name, data):
     require(loads, f"{name}: missing load segments")
 
 
+def check_android_auto(root):
+    """Check the merged base manifest, including the host discovery filter."""
+    android = "{http://schemas.android.com/apk/res/android}"
+    name = android + "name"
+    app = root.find("application")
+    metadata = {entry.get(name): entry for entry in app.findall("meta-data")}
+    descriptor = metadata.get("com.google.android.gms.car.application")
+    require(descriptor is not None and descriptor.get(android + "resource"),
+            "Missing Android Auto app descriptor")
+    level = metadata.get("androidx.car.app.minCarApiLevel")
+    require(level is not None and level.get(android + "value"),
+            "Missing Android Auto minimum API level")
+    permissions = {entry.get(name) for entry in root.findall("uses-permission")}
+    require({"androidx.car.app.NAVIGATION_TEMPLATES", "androidx.car.app.ACCESS_SURFACE"}
+            <= permissions, "Missing Android Auto navigation permissions")
+    for service in app.findall("service"):
+        if (service.get(android + "exported") != "true" or
+                service.get(android + "enabled") == "false"):
+            continue
+        for intent in service.findall("intent-filter"):
+            actions = {entry.get(name) for entry in intent.findall("action")}
+            categories = {entry.get(name) for entry in intent.findall("category")}
+            if ("androidx.car.app.CarAppService" in actions and
+                    "androidx.car.app.category.NAVIGATION" in categories):
+                return
+    raise SystemExit("Missing exported Android Auto navigation service")
+
+
 def check_manifest(xml):
     root = ET.fromstring(xml)
     android = "{http://schemas.android.com/apk/res/android}"
@@ -55,6 +83,7 @@ def check_manifest(xml):
     require(target >= 37, f"Unexpected target SDK {target}")
     app = root.find("application")
     require(app.get(android + "debuggable", "false") == "false", "Debug build")
+    check_android_auto(root)
     require(any(s.get(android + "name", "").endswith(".TrackingForegroundService")
                 and s.get(android + "foregroundServiceType") in {"location", "0x00000008"}
                 for s in app.findall("service")), "Missing location service type")
