@@ -83,6 +83,14 @@
       "changes": "Redimensionnement JPEG, métadonnées retirées, recadrage et voile coloré sur les fonds."
     },
     {
+      "name": "The French Alps",
+      "origin": "https://commons.wikimedia.org/wiki/File:The_French_Alps_(Unsplash).jpg",
+      "owner": "Thomas Jarrand (tom32i)",
+      "rights": "CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/",
+      "files": ["packages/app/tool/studio/data/romanche.jpg"],
+      "changes": "JPEG redimensionné à 1 600 × 1 067. Position de démonstration dans la vallée de la Romanche."
+    },
+    {
       "name": "La_Grave_-531.jpg",
       "origin": "https://commons.wikimedia.org/wiki/File:La_Grave_-531.jpg",
       "owner": "MOSSOT",

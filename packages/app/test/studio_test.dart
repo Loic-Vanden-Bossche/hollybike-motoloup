@@ -45,8 +45,10 @@ void main() {
       final photos = photoStops((track, pass.album));
       expect(photos.length, 3);
       expect(photos[1], closeTo(.693, .002));
+      expect(photos[4], closeTo(.366, .002));
+      expect(photos[2], closeTo(.441, .002));
       expect(
-        photos[3]! - photos[1]!,
+        photos[2]! - photos[4]!,
         greaterThan(.065),
         reason: 'Les vignettes seraient regroupées dans la relecture.',
       );

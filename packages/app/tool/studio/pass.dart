@@ -32,13 +32,13 @@ import 'fixtures.dart';
 
 const local = 'http://127.0.0.1:8431';
 const title = 'La route du Galibier';
-const covers = ['galibier', 'grave', 'alpages'];
+const covers = ['galibier', 'grave', 'alpages', 'romanche'];
 const riders = ['Lou', 'Maxime', 'Léa', 'Nora', 'Hugo', 'Jules'];
 final start = DateTime.utc(2026, 7, 18, 7, 30);
 const landmarks = [
   (0.0, 'Bourg-d’Oisans'),
   (13200.0, 'Lac du Chambon'),
-  (28750.0, 'La Grave'),
+  (29050.0, 'La Grave'),
   (39815.0, 'Col du Lautaret'),
   (47560.0, 'Tunnel du Galibier'),
   (55020.0, 'Plan Lachat'),
@@ -87,7 +87,7 @@ class Pass extends ReadOnly
         ],
       },
       'schedule': [
-        {'meters': 28750, 'pause': 15, 'kind': 'view', 'name': 'La Grave'},
+        {'meters': 29050, 'pause': 15, 'kind': 'view', 'name': 'La Grave'},
         {
           'meters': turnAt + 3250,
           'pause': 10,
@@ -101,7 +101,7 @@ class Pass extends ReadOnly
     elapsed = [0];
     for (final (i, m) in route.distances.indexed) {
       final bend = turnDelta(heading(m - 25), heading(m + 25)).abs();
-      final cruise = m < 1300 || m > 63400 || (m - 28750).abs() < 1100
+      final cruise = m < 1300 || m > 63400 || (m - 29050).abs() < 1100
           ? 8.5
           : m > turnAt
           ? 12.4
@@ -157,7 +157,7 @@ class Pass extends ReadOnly
   Map<String, dynamic> get roadbook {
     final stops = [
       (0, 'Bourg-d’Oisans', 'via', 0),
-      (index(28750), 'La Grave', 'pause', 15),
+      (index(29050), 'La Grave', 'pause', 15),
       (index(turnAt), 'Col du Lautaret', 'via', 0),
       (index(turnAt + 3250), 'Belvédère du Galibier', 'view', 10),
       (index(63900), 'Valloire', 'fuel', 0),
@@ -270,7 +270,9 @@ class Pass extends ReadOnly
     ],
   );
   late final album = [
-    for (final (i, m) in [45100.0, 28750.0, 49700.0].indexed)
+    // Keep the Galibier panorama for the still. The film follows two
+    // separate photo stops on the approach to La Grave in the valley.
+    for (final (i, m) in [(0, 45100.0), (1, 28700.0), (3, 23800.0)])
       GeolocatedEventImage(
         id: i + 1,
         key: covers[i],
