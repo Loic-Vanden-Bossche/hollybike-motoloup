@@ -65,9 +65,10 @@ jobs:
           terraform fmt -check -recursive
           terraform init -backend=false -input=false -lockfile=readonly
           terraform validate
+          terraform test -filter=tests/frontend.tftest.hcl
 
   deploy:
-    name: Terraform Deploy
+    name: ${{ inputs.externall_call && github.event_name != 'push' && 'Terraform Deploy' || 'Terraform Plan' }}
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     environment: hollybike-production
     env:
@@ -76,7 +77,7 @@ jobs:
       REGISTRY: ghcr.io
       FRONTEND_IMAGE_NAME: ${{ github.repository }}-frontend
       BACKEND_IMAGE_NAME: ${{ github.repository }}-backend
-      # Required by the root module, unused by the two deployment targets.
+      # Required by the root module, unused by the targeted resources.
       TF_VAR_storage_s3_username: ""
       TF_VAR_storage_s3_password: ""
       TF_VAR_database_username: ""
@@ -147,24 +148,35 @@ jobs:
       - name: Plan and reject resource deletions or replacements
         working-directory: packages/infrastructure/k8s
         run: |
+          # Keep the plan and the update-only allowlist in sync. The two
+          # ingress rules must preserve the paths of the embedded tools.
+          targets=(
+            module.backend.kubernetes_deployment_v1.backend
+            module.frontend.kubernetes_deployment_v1.frontend
+            module.frontend.kubernetes_ingress_v1.hollybike_frontend_assets
+            module.frontend.kubernetes_ingress_v1.hollybike_frontend_spa
+          )
           terraform plan -input=false -no-color -lock-timeout=2m \
-            -target=module.backend.kubernetes_deployment_v1.backend \
-            -target=module.frontend.kubernetes_deployment_v1.frontend \
+            "${targets[@]/#/-target=}" \
             -out="$RUNNER_TEMP/deploy.tfplan" > "$RUNNER_TEMP/plan.log"
           terraform show -json "$RUNNER_TEMP/deploy.tfplan" | jq -r '
             .resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"]) |
             [.address, (.change.actions | join(","))] | @tsv' | tee "$RUNNER_TEMP/changes.tsv"
           cat "$RUNNER_TEMP/changes.tsv" >> "$GITHUB_STEP_SUMMARY"
-          # Only the two existing application deployments may be updated.
-          awk -F '\t' '$1 !~ /^module\.(frontend|backend)\.kubernetes_deployment_v1\.(frontend|backend)$/ || $2 != "update" {print "Unexpected change: " $0; exit 1}' "$RUNNER_TEMP/changes.tsv"
+          while IFS=$'\t' read -r address actions; do
+            if [[ "$actions" != update ]] || ! printf '%s\n' "${targets[@]}" | grep -Fxq -- "$address"; then
+              echo "::error::Unexpected change: $address ($actions)"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/changes.tsv"
 
       - name: Terraform apply
-        if: inputs.externall_call
+        if: inputs.externall_call && github.event_name != 'push'
         working-directory: packages/infrastructure/k8s
         run: terraform apply -lock-timeout=2m -input=false -no-color "$RUNNER_TEMP/deploy.tfplan"
 
       - name: Check the deployed API and web application
-        if: inputs.externall_call
+        if: inputs.externall_call && github.event_name != 'push'
         run: |
           curl -fsS --retry 5 --retry-all-errors --max-time 10 http://hollybike-backend.hollybike.svc:8080/api/conf-done | jq -e '.conf_done == true'
           curl -fsS --retry 5 --retry-all-errors --max-time 10 http://hollybike-frontend.hollybike.svc/ | grep -i '<title>Hollybike</title>'
