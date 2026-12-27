@@ -1,3 +1,4 @@
+import { rideToolPath } from "./rideToolPath";
 import {
 	useEffect, useRef, useState,
 } from "preact/hooks";
@@ -255,7 +256,7 @@ function Live({ detail }: { detail: TEventDetail }) {
 				<iframe
 					className="hb-maps"
 					title="Position du groupe"
-					src="/ride-tools/index.html"
+					src={`${rideToolPath}index.html`}
 					onLoad={e => ready(e.currentTarget.contentWindow as LiveScreen)}
 				/> }
 		</>

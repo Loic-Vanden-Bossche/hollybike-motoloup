@@ -23,6 +23,7 @@ tasks:
       - "/packages/app/fonts/Inter-Variable.ttf"
       - "rideAssets.test.ts"
       - "rideAssets.ts"
+      - "src/club/rideToolPath.ts"
       - "radarTimeline.test.ts"
       - "src/club/radarTimeline.ts"
       - "riderProgress.test.ts"

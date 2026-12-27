@@ -1,3 +1,4 @@
+import { rideToolPath } from "../club/rideToolPath";
 import {
 	useEffect, useLayoutEffect, useRef, useState,
 } from "preact/hooks";
@@ -166,7 +167,7 @@ export function ClubIdentity({
 						</div> }
 					{ phase !== "failed" &&
 						<iframe
-							ref={frame} title="Identité du club" src="/ride-tools/club_brand.html" hidden={phase !== "ready"}
+							ref={frame} title="Identité du club" src={`${rideToolPath}club_brand.html`} hidden={phase !== "ready"}
 							onLoad={connect} onError={() => setPhase("failed")}
 						/> }
 				</dialog> }

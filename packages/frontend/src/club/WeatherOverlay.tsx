@@ -1,3 +1,4 @@
+import { rideToolPath } from "./rideToolPath";
 import {
 	useEffect, useState,
 } from "preact/hooks";
@@ -183,7 +184,7 @@ function Radar({
 				</Button>
 			</div>
 			<iframe
-				src="/ride-tools/radar.html" title="Précipitations sur le parcours"
+				src={`${rideToolPath}radar.html`} title="Précipitations sur le parcours"
 				className="w-full h-[42dvh] rounded-2xl"
 				onLoad={(e) => {
 					try {

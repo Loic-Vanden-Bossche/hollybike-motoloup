@@ -51,7 +51,7 @@ export async function browserScenario(origin, dir, account) {
       for (const [tool, script] of Object.entries({
         roadbook: 'roadbook', fuel: 'fuel', rider: 'rider', index: 'motion', weather: 'weather', radar: 'radar'
       })) {
-        const response = await page.request.get(new URL('/ride-tools/' + tool + '.html', page.url()).href)
+        const response = await page.request.get(new URL('/assets/ride-tools/maps/' + tool + '.html', page.url()).href)
         if (!response.ok() || !(await response.text()).includes('src="' + script + '.js"')) {
           throw Error('Missing tool ' + tool)
         }

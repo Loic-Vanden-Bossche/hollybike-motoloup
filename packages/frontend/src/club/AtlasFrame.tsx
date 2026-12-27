@@ -1,3 +1,4 @@
+import { rideToolPath } from "./rideToolPath";
 import {
 	useEffect, useRef, useState,
 } from "preact/hooks";
@@ -108,7 +109,7 @@ export function AtlasFrame({
 					retry={() => setState("opening")}
 				/> :
 				<iframe
-					ref={iframe} src="/ride-tools/rider.html" title="Mes routes" className="hb-maps"
+					ref={iframe} src={`${rideToolPath}rider.html`} title="Mes routes" className="hb-maps"
 					style={{ height: "clamp(20rem, 52dvh, 38rem)" }} onLoad={connect}
 				/> }
 		</div>

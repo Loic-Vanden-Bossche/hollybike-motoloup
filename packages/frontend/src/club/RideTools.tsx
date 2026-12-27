@@ -1,3 +1,4 @@
+import { rideToolPath } from "./rideToolPath";
 import type { TJourney } from "../types/TJourney";
 import type { Bike } from "./Garage";
 import { useMemo } from "preact/hooks";
@@ -644,7 +645,7 @@ function Tool({
 							key={tool + dark + tick}
 							title={replay ? "Relecture 3D" : club ? "Carte du club" : tool}
 							className="hb-maps"
-							src={`/ride-tools/${tool}.html`}
+							src={`${rideToolPath}${tool}.html`}
 							onLoad={(e) => {
 								try {
 									start(e.currentTarget.contentWindow as Screen);
@@ -703,7 +704,7 @@ function StationPicker({
 				<iframe
 					title="Choisir une station"
 					className="hb-maps"
-					src="/ride-tools/fuel.html"
+					src={`${rideToolPath}fuel.html`}
 					onError={() => fail(true)}
 					onLoad={(e) => {
 						try {
