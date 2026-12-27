@@ -60,6 +60,36 @@ function shell(script, env = {}) {
   return {code: result.exitCode, output: result.stdout.toString().trim()}
 }
 
+test('release notes keep product changes after a large marketing gallery', () => {
+  const files = mode => shell(`
+    mktemp() { echo /dev/null; }
+    git() {
+      case "$1" in
+        tag) echo 2.7.2 ;;
+        rev-list) echo 1 ;;
+        log) printf 'abc1234\\tSmooth the camera\\n' ;;
+        show) echo packages/app/film.dart ;;
+        diff)
+          printf 'marketing/photo-%s.jpg\\n' {1..350}
+          echo packages/app/film.dart
+          echo packages/backend/src/main/kotlin/club/routing/Rides.kt
+          echo packages/frontend/site.ts ;;
+      esac
+    }
+    source .github/scripts/generate-release-notes.sh 2.7.3 /dev/null "$SCOPE"
+    printf '%s\\n' "$changed_files"
+  `, {SCOPE: mode})
+  const mobile = ['- packages/app/film.dart', '- packages/backend/src/main/kotlin/club/routing/Rides.kt']
+  expect(files('app')).toEqual({code: 0, output: mobile.join('\n')})
+  for (const mode of ['full', 'image']) {
+    const result = files(mode)
+    expect(result.code).toBe(0)
+    const lines = result.output.split('\n')
+    expect(lines).toHaveLength(300)
+    expect(lines.slice(0, 3)).toEqual([...mobile, '- packages/frontend/site.ts'])
+  }
+})
+
 test('plugin download retries switch hosts once and never hide a build failure', () => {
   const retry = (error, succeedOnMirror = false) => shell(`
     sleep() { :; }

@@ -6,6 +6,26 @@ OUTPUT_FILE="${2:-RELEASE_NOTES.md}"
 MODE="${3:-full}" # full | app | image
 OPENAI_MODEL="${OPENAI_MODEL:-gpt-4o-mini}"
 
+app_paths='^(packages/app/|packages/backend/src/main/kotlin/.*/(route|routes|routing|controller|controllers|api|dto|model)/|packages/backend/src/main/resources/openapi)'
+
+# A large gallery can sort before every product file. Apply the limits after
+# selecting mobile paths, and give packages priority for the other summaries.
+release_files() {
+  awk -v mode="$MODE" -v mobile="$app_paths" '
+    mode == "app" {
+      if ($0 ~ mobile && ++selected <= 150) print "- " $0
+      next
+    }
+    /^packages\// {
+      if (++selected <= 300) print "- " $0
+      next
+    }
+    n < 300 { other[++n] = $0 }
+    END {
+      for (i = 1; i <= n && selected + i <= 300; i++) print "- " other[i]
+    }'
+}
+
 previous_tag="$({
   git tag --merged HEAD --sort=-v:refname \
     | grep -E '^v?[0-9]' \
@@ -18,13 +38,13 @@ if [ -n "${previous_tag}" ]; then
   range_label="${range}"
   commit_count="$(git rev-list --count "${range}" || echo 0)"
   commit_log="$(git log --no-merges --pretty=format:'- %s (%h)' "${range}")"
-  changed_files="$(git diff --name-only "${range}" | sed -n '1,300s/^/- /p')"
+  changed_files="$(git diff --name-only "${range}" | release_files)"
 else
   range="HEAD~200..HEAD"
   range_label="last 200 commits"
   commit_count="$(git rev-list --count HEAD~200..HEAD 2>/dev/null || git rev-list --count HEAD || echo 0)"
   commit_log="$(git log --no-merges --pretty=format:'- %s (%h)' -n 200)"
-  changed_files="$(git diff --name-only HEAD~200..HEAD 2>/dev/null | sed 's/^/- /' | head -n 300 || true)"
+  changed_files="$(git diff --name-only "${range}" 2>/dev/null | release_files || true)"
 fi
 
 if [ "${MODE}" = "app" ]; then
@@ -32,18 +52,10 @@ if [ "${MODE}" = "app" ]; then
   while IFS=$'\t' read -r hash subject; do
     [ -z "${hash}" ] && continue
     files="$(git show --name-only --pretty='' "${hash}" | tr -d '\r' || true)"
-    if printf '%s\n' "${files}" | grep -Eq '^(packages/app/|packages/backend/src/main/kotlin/.*/(route|routes|routing|controller|controllers|api|dto|model)/|packages/backend/src/main/resources/openapi)'; then
+    if grep -Eq "$app_paths" <<< "$files"; then
       app_commit_log="${app_commit_log}"$'\n'"- ${subject} (${hash:0:7})"
     fi
-  done < <(git log --no-merges --pretty=format:'%H%x09%s' "${range}" 2>/dev/null || true)
-
-  app_changed_files="$(
-    printf '%s\n' "${changed_files}" \
-      | sed 's/^- //' \
-      | grep -E '^(packages/app/|packages/backend/src/main/kotlin/.*/(route|routes|routing|controller|controllers|api|dto|model)/|packages/backend/src/main/resources/openapi)' \
-      | sed 's/^/- /' \
-      | head -n 150 || true
-  )"
+  done < <(git log --no-merges --pretty=tformat:'%H%x09%s' "${range}" 2>/dev/null || true)
 
   if [ -n "${app_commit_log}" ]; then
     commit_log="${app_commit_log#"$'\n'"}"
@@ -52,8 +64,6 @@ if [ "${MODE}" = "app" ]; then
     commit_count=0
     commit_log=""
   fi
-
-  changed_files="${app_changed_files}"
 fi
 
 if [ -z "${commit_log}" ]; then
