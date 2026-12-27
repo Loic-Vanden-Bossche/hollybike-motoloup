@@ -69,6 +69,40 @@ test('a sparse route follows the mesh between fixes and retains distance-based p
   assert.equal(path.at(-1), 1);
 });
 
+test('the camera filters small GPS zigzags without moving the rider or drifting after a seek', () => {
+  const grid = mesh(1000, 1000, 20, 20, () => 10);
+  const route = (t) => ({ x: 500 + 8 * Math.sin(100 * Math.PI * t), y: 800 - 600 * t });
+  const plan = flight(grid, route);
+  for (const t of [0, 1]) assert.deepEqual(plan(t).aim, { ...route(t), z: 10 });
+  const pose = plan(0.505);
+  const rider = route(0.505);
+  assert.ok(Math.abs(pose.aim.x - 500) < 0.1);
+  assert.ok(Math.abs(pose.aim.y - rider.y) < 0.01);
+  const view = camera(grid, rider, pose.heading, pose.approach, focus, viewport, pose.pitch, pose.bank, pose.aim);
+  assert.ok(view.project(rider).x > focus.x + 20);
+  assert.equal(view.obscured(rider), false);
+  plan(0.9);
+  plan(0.1);
+  assert.deepEqual(plan(0.505), pose);
+});
+
+test('zooming in on tight bends limits the offset without snapping back to the rider', () => {
+  const grid = mesh(1250, 1250, 20, 20, () => 0);
+  const route = (t) => ({ x: 625 + 200 * Math.sin(8 * Math.PI * t), y: 950 - 650 * t });
+  const plan = flight(grid, route);
+  let previous;
+  for (let i = 0; i <= 5000; i++) {
+    const t = i / 5000;
+    const { heading, approach, pitch, bank, aim } = plan(t);
+    const rider = route(t);
+    const view = camera(grid, rider, heading, 2.4 * approach, focus, viewport, pitch, bank, aim);
+    const marker = view.project(rider);
+    assert.ok(Math.abs(marker.x - focus.x) <= viewport.width * 0.32);
+    if (previous) assert.ok(Math.hypot(marker.x - previous.x, marker.y - previous.y) < 10);
+    previous = marker;
+  }
+});
+
 test('the flight anticipates ridges and keeps the rider visible through switchbacks', () => {
   const grid = mesh(1000, 1000, 100, 100, (x, y) =>
     Math.max(0, 75 - Math.abs(y - 500) - Math.abs(x - 500) / 4),
@@ -79,13 +113,17 @@ test('the flight anticipates ridges and keeps the rider visible through switchba
   for (let i = 1; i <= 1000; i++) {
     const next = plan(i / 1000);
     const rider = route(i / 1000);
-    const view = camera(grid, rider, next.heading, next.approach, focus, viewport, next.pitch, next.bank);
-    assert.deepEqual(view.project(rider), focus);
-    assert.ok(next.approach >= 1 && next.approach <= 1.45);
-    assert.ok(Math.abs(next.bank) <= 0.053);
+    const { heading, approach, pitch, bank, aim } = next;
+    const view = camera(grid, rider, heading, approach, focus, viewport, pitch, bank, aim);
+    const marker = view.project(rider);
+    assert.ok(Math.abs(marker.x - focus.x) < viewport.width * 0.32);
+    assert.ok(Math.abs(marker.y - focus.y) < viewport.height * 0.18);
+    assert.ok(next.aim.z >= grid.elevation(next.aim.x, next.aim.y) - 1e-6);
+    assert.ok(next.approach >= 1.14 && next.approach <= 1.26);
+    assert.ok(Math.abs(next.bank) <= 0.012);
     assert.equal(view.obscured(rider), false);
-    assert.ok(Math.abs(next.heading - prev.heading) <= 0.056001);
-    assert.ok(Math.abs(next.pitch - prev.pitch) <= 0.011001);
+    assert.ok(Math.abs(next.heading - prev.heading) <= 0.010001);
+    assert.ok(Math.abs(next.pitch - prev.pitch) <= 0.003001);
     prev = next;
   }
 });

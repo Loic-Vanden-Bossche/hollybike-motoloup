@@ -347,6 +347,7 @@ let renderer,
   view,
   viewport,
   flight,
+  cameraTarget,
   heading,
   pitch,
   bank = 0,
@@ -547,13 +548,18 @@ function drawScene() {
   const scale = zoom * approach * (flyIn ? mix(flyIn.zoom, 1, t) : 1);
   const tilt = flyIn ? mix(flyIn.pitch, pitch, t) : pitch;
   const bearing = flyIn ? heading + flyIn.offset * (1 - t) : heading;
-  view = RideTerrain.camera(terrain, lastPoint, bearing, scale, focus, viewport, tilt, bank);
+  view = RideTerrain.camera(terrain, lastPoint, bearing, scale, focus, viewport, tilt, bank, cameraTarget);
+  // Keep the actual rider visible even if a ridge gets in the way.
+  if (cameraTarget && view.obscured(lastPoint)) {
+    view = RideTerrain.camera(terrain, lastPoint, bearing, scale, focus, viewport, tilt, bank);
+  }
+  const pilot = view.project(lastPoint);
   if (t === 1) flyIn = null;
   renderer.draw(terrain, view, fraction, day, transition);
   for (const [index, pin] of pins.entries()) {
     const point = xy[index ? xy.length - 1 : 0];
     const p = screen(point);
-    pin.hidden = view.obscured(point) || Math.hypot(p.x - focus.x, p.y - focus.y) < 33;
+    pin.hidden = view.obscured(point) || Math.hypot(p.x - pilot.x, p.y - pilot.y) < 33;
     pin.style.transform = 'translate3d(' + p.x + 'px,' + p.y + 'px,0)';
   }
 }
@@ -574,8 +580,11 @@ function rider() {
   $('rider').style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + angle + 'deg)';
 }
 function follow() {
-  if (!relief || !captured || !following) return;
+  if (!relief || !captured) return;
   const planned = flight(fraction);
+  // A switch to Eco changes map coordinates, even during a manual orbit.
+  cameraTarget = planned.aim;
+  if (!following) return;
   heading = planned.heading;
   pitch = planned.pitch;
   approach = reduced || economy ? 1.14 : planned.approach;
@@ -831,7 +840,7 @@ function mode(next, local = next) {
   const panorama = relief && !street;
   following = true;
   captured = false;
-  view = heading = null;
+  view = heading = cameraTarget = null;
   zoom = approach = 1;
   bank = 0;
   $('replay').hidden = true;

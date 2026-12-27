@@ -210,7 +210,7 @@ const RideTerrain = (() => {
   function clearance(grid, aim, heading) {
     const dx = Math.sin(heading),
       dy = -Math.cos(heading);
-    const z = grid.elevation(aim.x, aim.y);
+    const z = aim.z ?? grid.elevation(aim.x, aim.y);
     const range = distance(grid) / 0.8;
     let slope = 0;
     for (let i = 1; i <= 96; i++) {
@@ -221,52 +221,79 @@ const RideTerrain = (() => {
     return Math.min(71 * rad, Math.atan2(1, slope + 0.12));
   }
 
-  // Plan the entire flight once. Unwrap headings before smoothing so a
-  // hairpin through north never causes a full spin. The two pitch passes
-  // start climbing before a ridge and ease the descent on the other side.
+  // A centred filter uses both sides of a bend. Unlike a running average
+  // of rendered frames it adds no lag and gives the same view after a seek.
+  function smoothPath(values, radius, passes) {
+    const n = values.length - 1;
+    for (let pass = 0; pass < passes; pass++) {
+      let sum = values[0] * radius;
+      for (let j = 0; j <= radius; j++) sum += values[j];
+      values = values.map((_, i) => {
+        const result = sum / (2 * radius + 1);
+        sum += values[Math.min(i + radius + 1, n)] - values[Math.max(0, i - radius)];
+        return result;
+      });
+    }
+    return values;
+  }
+
+  // Compute a separate camera path once, in map pixels. The ribbon and
+  // all riders still use the original, unsmoothed GPS samples.
   function flight(grid, sample) {
     const n = 1000;
     const points = Array.from({ length: n + 1 }, (_, i) => sample(i / n));
+    const xs = smoothPath(points.map((p) => p.x), 18, 3);
+    const ys = smoothPath(points.map((p) => p.y), 18, 3);
+    const radius = distance(grid) * 0.13;
+    const targets = points.map((p, i) => {
+      // Bound the offset on very long tracks and land exactly on both pins.
+      const delta = Math.hypot(xs[i] - p.x, ys[i] - p.y);
+      const weight = Math.min(1, i / 30, (n - i) / 30, radius / Math.max(delta, 1e-6));
+      return { x: mix(p.x, xs[i], weight), y: mix(p.y, ys[i], weight) };
+    });
+    const ground = targets.map((p) => grid.elevation(p.x, p.y));
+    const altitude = smoothPath(ground, 13, 3);
+    const aims = targets.map((p, i) => ({ ...p, z: Math.max(ground[i], altitude[i]) }));
     let heading = [];
     for (let i = 0; i <= n; i++) {
-      const a = points[Math.max(0, i - 10)],
-        b = points[Math.min(i + 22, n)];
+      const a = targets[Math.max(0, i - 20)],
+        b = targets[Math.min(i + 35, n)];
       const target = Math.atan2(b.x - a.x, a.y - b.y);
       const prev = heading[i - 1] ?? target;
       const turn = Math.atan2(Math.sin(target - prev), Math.cos(target - prev));
       heading.push(prev + turn);
     }
-    for (let pass = 0; pass < 2; pass++) {
-      heading = heading.map((_, i) => {
-        let sum = 0;
-        for (let j = -18; j <= 18; j++) sum += heading[clamp(i + j, 0, n)];
-        return sum / 37;
-      });
+    // Let the camera follow the valley instead of steering into every hairpin.
+    // Limit yaw to ~13 degrees/second at the fastest panoramic replay speed.
+    heading = smoothPath(heading, 52, 3);
+    for (let i = 1; i <= n; i++) {
+      const prev = heading[i - 1];
+      heading[i] = clamp(heading[i], prev - 0.01, prev + 0.01);
     }
-    // Limit angular velocity through tight switchbacks.
-    for (let i = n - 1; i >= 0; i--) {
-      const next = heading[i + 1];
-      heading[i] = clamp(heading[i], next - 0.056, next + 0.056);
-    }
-    const pitch = points.map((aim, i) => clearance(grid, aim, heading[i]));
-    for (let i = 1; i <= n; i++) pitch[i] = Math.min(pitch[i], pitch[i - 1] + 0.011);
-    for (let i = n - 1; i >= 0; i--) pitch[i] = Math.min(pitch[i], pitch[i + 1] + 0.011);
+    heading = smoothPath(heading, 18, 2);
+    const safe = aims.map((aim, i) =>
+      Math.min(clearance(grid, aim, heading[i]), clearance(grid, points[i], heading[i])),
+    );
+    // Anticipate ridges in both directions. Never smooth through the safe pitch.
+    for (let i = 1; i <= n; i++) safe[i] = Math.min(safe[i], safe[i - 1] + 0.003);
+    for (let i = n - 1; i >= 0; i--) safe[i] = Math.min(safe[i], safe[i + 1] + 0.003);
+    const pitch = smoothPath(safe, 16, 3).map((value, i) => Math.min(value, safe[i]));
     // Frame the road ahead. The wider window looks a little further into
     // the bend than the rider so the camera pulls back before the turn.
     const turns = heading.map((_, i) => heading[Math.min(n, i + 30)] - heading[Math.max(0, i - 12)]);
-    const bend = turns.map((_, i) => {
-      let sum = 0;
-      for (let j = -11; j <= 11; j++) sum += turns[clamp(i + j, 0, n)];
-      return sum / 23;
-    });
+    const bend = smoothPath(turns, 11, 1);
     return (fraction) => {
       const x = fraction * n,
         i = Math.min(n - 1, Math.floor(x));
       const turn = mix(bend[i], bend[i + 1], x - i);
-      const curve = clamp(Math.abs(turn) / 1.4, 0, 1);
+      const curve = clamp(Math.abs(turn) / 0.5, 0, 1);
+      const a = aims[i],
+        b = aims[i + 1],
+        t = x - i;
       return {
-        approach: 1.44 - 0.43 * curve * curve * (3 - 2 * curve),
-        bank: 0.052 * Math.tanh(turn),
+        aim: { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t) },
+        approach: 1.26 - 0.12 * curve * curve * (3 - 2 * curve),
+        bank: 0.012 * Math.tanh(turn),
         heading: mix(heading[i], heading[i + 1], x - i),
         pitch: mix(pitch[i], pitch[i + 1], x - i),
       };
@@ -274,13 +301,25 @@ const RideTerrain = (() => {
   }
 
   // Perspective projection in map pixels. Pitch is measured from the vertical.
-  function camera(grid, aim, heading, zoom, focus, viewport, pitch, bank = 0) {
+  function camera(grid, rider, heading, zoom, focus, viewport, pitch, bank = 0, target) {
     const forward = [Math.sin(heading), -Math.cos(heading)];
     const { width, height, elevation } = grid;
     const span = Math.min(width, height);
     const range = distance(grid) / zoom;
     const focal = Math.max(viewport.width * 0.72, viewport.height * 0.64);
-    const z = elevation(aim.x, aim.y);
+    // At high zoom, reduce the offset continuously instead of snapping back
+    // to the rider. Even at minimum depth, focal * offset / (range - offset)
+    // must fit inside the central part of the screen.
+    let aim = rider;
+    if (target) {
+      const limit = Math.min(viewport.width * 0.32, viewport.height * 0.18);
+      const radius = (range * limit) / (focal + limit);
+      const ground = elevation(rider.x, rider.y);
+      const delta = Math.hypot(target.x - rider.x, target.y - rider.y, (target.z - ground) * exaggeration);
+      const t = Math.min(1, radius / Math.max(delta, 1e-6));
+      aim = { x: mix(rider.x, target.x, t), y: mix(rider.y, target.y, t), z: mix(ground, target.z, t) };
+    }
+    const z = aim.z ?? elevation(aim.x, aim.y);
     pitch = Math.min(pitch ?? Infinity, clearance(grid, aim, heading));
     const sin = Math.sin(pitch),
       cos = Math.cos(pitch);
