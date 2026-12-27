@@ -105,10 +105,34 @@ test('plugin download retries switch hosts once and never hide a build failure',
   const recovered = retry(marker, true)
   expect(recovered.code).toBe(0)
   expect(recovered.output.match(/mirror=\w+/g)).toEqual(['mirror=false', 'mirror=true'])
+  const limited = retry('Received status code 429 from server: Too Many Requests', true)
+  expect(limited.code).toBe(0)
+  expect(limited.output.match(/mirror=\w+/g)).toEqual(['mirror=false', 'mirror=true'])
   const failed = retry(marker)
   expect(failed.code).toBe(23)
   expect(failed.output.match(/mirror=\w+/g)).toEqual(['mirror=false', 'mirror=true', 'mirror=false'])
   expect(retry('Compilation failed')).toEqual({code: 23, output: 'mirror=false\nCompilation failed'})
+})
+
+test('both Android packages have the Gradle retry hook before invoking Flutter', () => {
+  const steps = workflow('app-build').build.steps
+  const hook = steps.find(step => step.run?.includes('android-central-mirror.init.gradle'))
+  expect(hook.if).toBe("github.event_name != 'pull_request'")
+  for (const task of ['app:package-aab', 'app:package-apk']) {
+    const build = steps.find(step => step.run?.endsWith(task))
+    expect(steps.indexOf(hook)).toBeLessThan(steps.indexOf(build))
+    expect(build.run).toContain('retry-download.sh')
+  }
+  const installed = shell(`
+    GRADLE_USER_HOME=$(mktemp -d)
+    export GRADLE_USER_HOME
+    dest="$GRADLE_USER_HOME/init.d/hollybike-android.gradle"
+    trap 'rm -f "$dest"; rmdir "$GRADLE_USER_HOME/init.d" "$GRADLE_USER_HOME"' EXIT
+    cd packages/app
+    ${hook.run}
+    cmp "$dest" ../../.github/scripts/android-central-mirror.init.gradle
+  `)
+  expect(installed.code).toBe(0)
 })
 
 test('only an explicit single-file request at the tip of main passes validation', () => {

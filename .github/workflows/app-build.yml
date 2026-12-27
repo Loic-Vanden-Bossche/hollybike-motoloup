@@ -27,6 +27,8 @@ on:
     paths:
       - "packages/app/**"
       - ".github/workflows/app-build.yml"
+      - ".github/scripts/android-central-mirror.init.gradle"
+      - ".github/scripts/retry-download.sh"
 
 concurrency:
   group: app-build-${{ github.workflow }}-${{ github.ref }}
@@ -63,6 +65,12 @@ jobs:
         with:
           distribution: corretto
           java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            packages/app/android/**/*.gradle.kts
+            packages/app/android/gradle/wrapper/gradle-wrapper.properties
+            packages/app/pubspec.lock
+            .github/workflows/app-build.yml
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -98,6 +106,12 @@ jobs:
 
       - name: Run tests
         run: cd ../.. && bunx @moonrepo/cli@${{ env.MOON_VERSION }} run app:test
+
+      - name: Enable the Maven Central mirror on Android download retries
+        if: github.event_name != 'pull_request'
+        run: |
+          install -Dm644 ../../.github/scripts/android-central-mirror.init.gradle \
+            "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/hollybike-android.gradle"
 
       - name: Decode Android keystore
         if: github.event_name != 'pull_request'

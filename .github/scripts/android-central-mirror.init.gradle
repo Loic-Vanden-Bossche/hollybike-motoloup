@@ -1,0 +1,28 @@
+// Flutter runs its own included Gradle build. Its plugin classpath cannot be
+// configured from android/settings.gradle.kts or the app's repositories.
+if (System.getenv('HOLLYBIKE_MIRROR_PLUGINS') != 'true') return
+
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def redirectCentral = { repositories ->
+    repositories.withType(MavenArtifactRepository).all { repo ->
+        if (repo.url?.host == 'repo.maven.apache.org') repo.url = mirror
+    }
+}
+
+gradle.beforeSettings { settings ->
+    // The plugin portal redirects Kotlin artifacts to Central. Consult the
+    // mirror first, retaining the portal for Gradle-only plugin markers.
+    settings.pluginManagement.repositories.maven { url = mirror }
+    redirectCentral(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.settingsEvaluated { settings ->
+    def plugins = settings.pluginManagement.repositories
+    // Adding a repository disables the implicit portal in Flutter's build.
+    if (plugins.size() == 1) plugins.gradlePluginPortal()
+}
+
+gradle.beforeProject { project ->
+    redirectCentral(project.buildscript.repositories)
+    redirectCentral(project.repositories)
+}
