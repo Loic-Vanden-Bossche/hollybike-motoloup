@@ -2,6 +2,10 @@
 
 Huit affiches de téléphone, une couverture et deux films muets de 30 s en français. Deux autres montages verticaux montrent les trois scènes en mouvement et la visite complète. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, trois photographies du massif, six portraits de motards et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
 
+## Faire une démo du club
+
+Le [parcours de démonstration HollyBike](demo/README.md) reprend les personnages et les lieux du studio. Il contient le calendrier, le générateur et les instructions de réemploi. Chaque campagne a sa propre galerie hors ligne dans `marketing/output/club/`.
+
 ## Voir la campagne
 
 Depuis la racine du dépôt, sur le poste de rendu avec les sorties déjà produites, lancer `bun run marketing:studio` puis ouvrir [le studio local](http://127.0.0.1:4381/). Arrêter avec Ctrl+C dans le terminal qui l’a lancé. Le [fichier HTML](output/fr-FR/qa/index.html) est aussi consultable directement. Comparer les sources avec « Captures brutes », changer l’espacement, cliquer sur une affiche pour l’ouvrir à sa taille native et utiliser les chapitres du film. Les marges de contrôle et le masque de lecture restent dans la galerie.
