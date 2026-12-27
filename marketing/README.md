@@ -1,6 +1,8 @@
 # HollyBike · studio Google Play
 
-Huit affiches de téléphone, une couverture et deux films muets de 30 s en français. Trois autres montages verticaux présentent la relecture 3D, les scènes de route et la visite complète. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, quatre photographies du massif, six portraits de motards et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les captures, les films et les archives restent locaux dans `marketing/output`.
+[Voir la bande-annonce sonorisée](https://www.youtube.com/watch?v=FqwB0uIFPao) · [Ouvrir le film souvenir Android](../docs/medias/galibier.mp4?raw=true) · [Présentation de HollyBike](../README.md)
+
+Le studio produit huit affiches de téléphone, une couverture et deux montages muets de 30 s en français. Trois autres montages verticaux présentent la relecture 3D, les scènes de route et la visite complète. Les écrans, la navigation et la relecture 3D proviennent de l’app. Une sortie de démonstration associe un itinéraire routier du Galibier, quatre photographies du massif, six portraits de motards et des données simulées. Le studio compose les prises sur une fresque et les anime avec Bun, TypeScript, Skia et FFmpeg. Les originaux et les archives restent locaux dans `marketing/output`. Les [médias du README](../docs/medias/) sont des versions allégées.
 
 ## Faire une démo du club
 

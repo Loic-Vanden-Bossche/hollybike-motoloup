@@ -1,184 +1,128 @@
-# HollyBike Monorepo
+<h1 align="center">
+  <a href="https://www.youtube.com/watch?v=FqwB0uIFPao">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/medias/hollybike-fixe.webp">
+      <img src="docs/medias/hollybike.webp" width="100%" alt="HollyBike — Voir la bande-annonce de 30 secondes sur la route du Galibier">
+    </picture>
+  </a>
+</h1>
 
-HollyBike is a multi-package repository orchestrated with [Moonrepo](https://moonrepo.dev/).
+<p align="center">
+  <strong>HollyBike, le GPS moto de votre club</strong><br>
+  Préparez la balade ensemble, retrouvez le groupe sur la carte et revivez la route en 3D.
+</p>
 
-## Packages
+<p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.hollybike.hollybike&amp;hl=fr"><strong>Google Play</strong></a> · <a href="https://www.youtube.com/watch?v=FqwB0uIFPao">Bande-annonce</a>
+  &emsp;
+  <a href="#le-film-souvenir">Film souvenir</a> · <a href="#développement">Développement</a>
+</p>
 
-- `packages/frontend`: Preact + TypeScript + Vite (Bun)
-- `packages/backend`: Kotlin + Ktor + Gradle + GraalVM native build
-- `packages/app`: Flutter Android app
-- `packages/infrastructure`: Terraform (`k8s`, `aws`, `init_backend`)
+## Du Bourg-d’Oisans à Valloire
 
-## Monorepo Tooling
+**6 motards · 65,1 km · 56 virages · 22 épingles**
 
-- Task orchestrator: `moon` (`@moonrepo/cli` pinned to `2.6.10`)
-- JavaScript runtime: Bun `1.5.0`
-- Node runtime: Node `26.15.1`
-- Git hooks: Husky + lint-staged + commitlint
+Le club a rendez-vous à 9 h 30 au Bourg-d’Oisans. Après une pause à La Grave, le groupe devrait passer le col du Lautaret vers 10 h 38. Faut-il partir plus tôt pour éviter la pluie ?
 
-Moon configuration lives in `.moon/` and each package defines tasks in `packages/*/moon.yml`.
+### Avant le départ
 
-## Prerequisites
+<p align="center">
+  <a href="docs/medias/agenda.webp"><img src="docs/medias/agenda.webp" width="33%" alt="Agenda du club avec les sorties du Galibier, de La Grave et de Valloire"></a><a href="docs/medias/roadbook.webp"><img src="docs/medias/roadbook.webp" width="33%" alt="Roadbook en six points avec pause de quinze minutes à La Grave et export GPX"></a><a href="docs/medias/meteo.webp"><img src="docs/medias/meteo.webp" width="33%" alt="Prévision de 13 °C au Lautaret à 10 h 38 et comparaison des heures de départ"></a>
+</p>
 
-Install these tools locally:
+L’organisateur propose des dates, ouvre les inscriptions et place les pauses sur le **roadbook**. Chaque membre peut survoler le tracé, récupérer le GPX et consulter la [météo au passage de chaque col](docs/meteo.md). Ici, avancer le départ à 7 h 30 fait passer le risque de pluie annoncé de 15 % à 9 %.
 
-- Bun `1.5.0`
-- Node `26` (LTS)
-- Java 21 (backend)
-- Flutter `3.50.4` stable (Dart 3.14.4, Android SDK 37, NDK 30.0.16248370)
-- Terraform `1.17.3` (infrastructure)
-- Docker + Buildx (image/package tasks)
+### Sur la route
 
-## Getting Started
+<p align="center">
+  <a href="docs/medias/guidage.webp"><img src="docs/medias/guidage.webp" width="33%" alt="Guidage en mode sombre avec virage à gauche dans 180 m et pause au belvédère dans 3,4 km"></a><a href="docs/medias/groupe.webp"><img src="docs/medias/groupe.webp" width="33%" alt="Positions partagées de cinq compagnons sur la carte du groupe"></a><a href="docs/medias/souvenirs.webp"><img src="docs/medias/souvenirs.webp" width="33%" alt="Photo des lacets au kilomètre 45,1 sur le parcours en relief"></a>
+</p>
 
-Install root dependencies:
+Le **guidage virage par virage** annonce la prochaine manœuvre et la distance jusqu’à la pause. Au belvédère, un coup d’œil à la carte suffit pour retrouver les compagnons qui partagent leur position. Chacun peut couper le partage à tout moment.
 
-```bash
-bun install
+**Dans la bande-annonce** · [Guidage 0:10](https://www.youtube.com/watch?v=FqwB0uIFPao&t=10s) · [Groupe 0:17](https://www.youtube.com/watch?v=FqwB0uIFPao&t=17s) · [Photos 0:21](https://www.youtube.com/watch?v=FqwB0uIFPao&t=21s)
+
+### Le film souvenir
+
+Au retour, les six motards reprennent la route à l’écran, chacun au rythme de sa trace GPS. La caméra quitte les rues du Bourg-d’Oisans, prend de la hauteur au-dessus des cols et redescend entre les bâtiments de Valloire. Au kilomètre 45,1, la photo de Léa réapparaît là où elle l’a prise.
+
+[![Quatre plans du film exporté sur Android, du départ en ville à l’arrivée en passant par le relief et la photo de Léa](marketing/google-play/fr-FR/film-souvenir.webp)](docs/medias/galibier.mp4?raw=true)
+
+<p align="center">
+  <a href="docs/medias/galibier.mp4?raw=true"><strong>Voir le film souvenir du Galibier</strong></a><br>
+  1 min · MP4 vertical sans son · 4,6 Mo
+</p>
+
+Les inscrits peuvent enregistrer le film en MP4 sur Android. Dans l’app, les modes **Panorama** et **Rues** permettent aussi d’explorer le parcours en 3D. Le bilan détaille le temps en selle, le dénivelé, les virages et les courbes de vitesse.
+
+*Les écrans proviennent de l’app Android. Les participants, les positions, les horaires et les prévisions sont simulés sur un itinéraire réel.* [Voir les 24 captures téléphone et tablette](marketing/google-play/fr-FR/galeries.webp)
+
+## Rouler avec HollyBike
+
+Pour créer votre compte, ouvrez le lien d’invitation du club ou scannez son QR code dans [l’app Android](https://play.google.com/store/apps/details?id=com.hollybike.hollybike&hl=fr). Un compte est aussi nécessaire pour le mode Libre.
+
+<details>
+<summary><strong>Organiser un week-end avec le club</strong></summary>
+
+Dans le [back-office web](docs/back-office.md), les organisateurs peuvent transformer un sondage en sortie, répartir les pilotes et les passagers, suivre la liste d’attente et préparer les étapes de chaque journée. Hébergements, repas, chambres et dépenses restent associés au voyage.
+
+</details>
+
+<details>
+<summary><strong>Partir en solo et garder sa trace privée</strong></summary>
+
+Le mode Libre enregistre la balade sur le téléphone, même hors connexion. La position reste privée. La recherche d’une destination et le calcul d’itinéraire en mode Libre couvrent la France. La météo et le partage en direct nécessitent une connexion.
+
+</details>
+
+<details>
+<summary><strong>Photos et carnet moto</strong></summary>
+
+Dans l’album de la sortie, chacun choisit qui peut voir ses clichés. Le garage permet de rattacher les trajets à une moto et de retrouver ses révisions, ses factures et ses prochaines échéances.
+
+</details>
+
+### Explorer le club de démonstration
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="marketing/demo/data/maps/bourget.png">
+    <img src="marketing/demo/data/maps/bourget-light.png" width="49%" alt="Itinéraire le long de la rive est du lac du Bourget">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="marketing/demo/data/maps/galibier.png">
+    <img src="marketing/demo/data/maps/galibier-light.png" width="49%" alt="Tracé du Bourg-d’Oisans à Valloire par les cols du Lautaret et du Galibier">
+  </picture>
+</p>
+
+Du lac du Bourget au Galibier, le [club de démonstration](marketing/demo/README.md) propose 53 sorties et 32 roadbooks. Générez son agenda et sa galerie hors ligne pour explorer les trajets sans compte de production. Les [cartes jour et nuit](marketing/demo/data/README.md) ci-dessus suivent le thème d’affichage.
+
+## Développement
+
+[Moon](.moon/workspace.yml) orchestre les quatre projets du dépôt. Le [studio de démonstration](marketing/README.md) assemble les [captures Android](marketing/docs/capture-guide.md) avec Bun, Skia et FFmpeg.
+
+| Projet | Technologies et documentation |
+| --- | --- |
+| [Android](packages/app/) | Flutter, Dart et BLoC · [Guidage GPS](docs/navigation-tests.md) · [Notifications](docs/notifications-android.md) |
+| [Web](packages/frontend/) | Preact, TypeScript et Vite · [Gestion du club](docs/back-office.md) |
+| [API](packages/backend/) | Kotlin, Ktor, PostgreSQL et Liquibase · [Reconstruction des trajets GPS](docs/journey.md) |
+| [Infrastructure](packages/infrastructure/) | Terraform, Kubernetes et AWS · [Tâches Moon](packages/infrastructure/moon.yml) |
+
+### Lancer le projet en local
+
+Avec Bun, Node.js, Docker et le JDK 21, commencez à la racine du dépôt.
+
+```sh
+bun install --frozen-lockfile
+docker compose up -d database
 ```
 
-List all Moon projects:
+Le [guide de développement](docs/developpement.md) détaille la configuration du secret local, le démarrage de l’API et de l’interface web, la connexion de l’émulateur Android et les commandes de test.
 
-```bash
-bunx @moonrepo/cli projects
-```
+## Licence et crédits
 
-List all Moon tasks:
+Le code est sous [licence MIT](LICENSE). Les [sources et licences des médias](marketing/assets/manifest.json) détaillent les photos, les portraits et les adaptations réalisées pour la démonstration.
 
-```bash
-bunx @moonrepo/cli tasks
-```
+Cartes et relief · [© contributeurs OpenStreetMap](https://www.openstreetmap.org/copyright) · [OSRM](https://project-osrm.org/) · [OpenFreeMap](https://openfreemap.org/) · [OpenMapTiles](https://openmaptiles.org/) · [Mapzen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 
-## Run locally
-
-Start PostgreSQL from the repository root with `docker compose up -d database`.
-Copy `packages/backend/app.exemple.json` to `packages/backend/app.json` and give
-`security.secret` a unique value for local development. The API applies Liquibase
-migrations on startup. Point `db.url` at a separate local database if the Compose
-database already contains data you want to keep. This example stores files on disk.
-
-In IntelliJ, link `packages/backend` as a Gradle project, set its Gradle JVM to
-JDK 21, and select **Run backend**. From a terminal with Java 21, run
-`./gradlew run -Pis_on_premise=true -PlocalPort=18080` from `packages/backend`
-(`.\gradlew.bat` on Windows). The API is ready when
-`http://127.0.0.1:18080/api/conf-done` returns `{"conf_done":true}`.
-
-In `packages/frontend`, run `bun install --frozen-lockfile`. Copy
-`environnement/.env.example` to `environnement/.env.development.local`, then run
-`bun run dev` or select **frontend** in IntelliJ. Open `http://localhost:5173`.
-
-For Android, point IntelliJ's Flutter settings at the same SDK as the terminal
-and run `flutter pub get` in `packages/app`. With `android/app/google-services.json`
-in place, start an emulator and select **app** in IntelliJ or run
-`flutter run --dart-define-from-file=lib/config.json` from `packages/app`. On the
-Android emulator, enter `http://10.0.2.2:18080` as the server URL.
-
-## Common Commands
-
-### Frontend
-
-```bash
-bunx @moonrepo/cli run frontend:lint
-bunx @moonrepo/cli run frontend:build
-```
-
-### Backend
-
-```bash
-bunx @moonrepo/cli run backend:test
-bunx @moonrepo/cli run backend:package
-```
-
-### Mobile App
-
-```bash
-bunx @moonrepo/cli run app:test
-bunx @moonrepo/cli run app:lint
-```
-
-### Infrastructure
-
-```bash
-bunx @moonrepo/cli run infrastructure:lint
-bunx @moonrepo/cli run infrastructure:validate
-bunx @moonrepo/cli run infrastructure:plan
-```
-
-## Packaging and Deploy Tasks
-
-These tasks require environment variables/secrets (usually from CI):
-
-### Frontend image publish
-
-```bash
-REGISTRY=ghcr.io IMAGE_NAME=<owner/repo-frontend> VERSION=v1.2.3 \
-  bunx @moonrepo/cli run frontend:package
-```
-
-### Backend native + image publish
-
-```bash
-IMAGE_NAME=hollybike_server bunx @moonrepo/cli run backend:package
-
-REGISTRY=ghcr.io IMAGE_NAME=<owner/repo-backend> VERSION=v1.2.3 EXECUTABLE=hollybike_server \
-  bunx @moonrepo/cli run backend:publish
-```
-
-### App artifacts
-
-```bash
-VERSION=v1.2.3 \
-  bunx @moonrepo/cli run app:package-aab
-
-VERSION=v1.2.3 \
-  bunx @moonrepo/cli run app:package-apk
-```
-
-### Infrastructure apply
-
-```bash
-bunx @moonrepo/cli run infrastructure:deploy
-```
-
-## Git Hooks
-
-- Pre-commit runs `lint-staged`.
-- Commit messages are validated by commitlint (`@commitlint/config-conventional`).
-
-Manual run:
-
-```bash
-bun run lint-staged
-```
-
-## CI/CD
-
-GitHub Actions workflows remain split by domain and call Moon tasks internally:
-
-- `.github/workflows/build-frontend.yml`
-- `.github/workflows/build-backend.yml`
-- `.github/workflows/build-backend-on-premises.yml`
-- `.github/workflows/app-build.yml` and `.github/workflows/app-deploy.yml`
-- `.github/workflows/infrastructure.yml`
-- `.github/workflows/release.yml`
-
-PR workflows use Moon affected/CI mode where configured (`moon ci ...`), while release/deploy paths use explicit `moon run ...` task targets.
-
-Use **Release Pipeline** on `main` for every publication, including changes confined to Android. The API, web app, GitHub release and Google Play internal track share a version. Play uploads require a published GitHub release tagged at the tested commit. If the Play upload fails, retry the failed jobs in that release run.
-
-An authorized release request can also start the same pipeline from GitHub. On `main`, change only `.github/release-request` in a single commit. Its contents must be the requested version and the commit subject must be `chore(release): request <version>`. This starts a full deployment. Use `check` in both places to test dispatch without deploying. The request job verifies the commit, and a separate job uses a temporary GitHub Actions token to dispatch the workflow. No personal token is required.
-
-## Dependabot
-
-Dependabot is configured in `.github/dependabot.yml` for:
-
-- Gradle (`/packages/backend`)
-- Bun (`/` and `/packages/frontend`)
-- Pub (`/packages/app`)
-- Terraform (`/packages/infrastructure/k8s`, `/aws`, `/init_backend`)
-
-## Notes
-
-- Liquibase changelog file is `packages/backend/src/main/resources/liquibase-changelog.sql`.
-- Flutter generated files are committed in this repo (`*.g.dart`, `*.freezed.dart`, `*.gr.dart`).
-- Terraform apply is expected to run in CI unless explicitly needed locally.
+Photographies recadrées et redimensionnées, fonds assombris · [Robbie Shade](https://commons.wikimedia.org/wiki/File:Col_du_Galibier,_France_(7956727872).jpg) et [Sjaak Kempe](https://commons.wikimedia.org/wiki/File:20190625_10_Col_du_Galibier_(48127375947).jpg) ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)) · [MOSSOT](https://commons.wikimedia.org/wiki/File:La_Grave_-531.jpg) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) · [Thomas Jarrand](https://commons.wikimedia.org/wiki/File:The_French_Alps_(Unsplash).jpg) et portraits via PxHere (CC0)

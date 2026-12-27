@@ -1,8 +1,8 @@
 # HollyBike · Google Play · fr-FR
 
-**Préparation locale · non publiée**
+[Fiche Google Play](https://play.google.com/store/apps/details?id=com.hollybike.hollybike&hl=fr) · [Bande-annonce sonorisée](https://www.youtube.com/watch?v=FqwB0uIFPao) · [Présentation du projet](../../../README.md)
 
-Ce dossier reprend la fiche 2.7.1 et les nouvelles vues de la version de travail. Vérifier la version distribuée avant diffusion. Le brouillon Play Console et la vidéo YouTube existante restent inchangés.
+Le texte ci-dessous et le [manifeste](manifest.json) documentent le lot de travail 2.7.1. La fiche envoyée à Google le 27 décembre 2026 utilise la bande-annonce sonorisée et omet la phrase sur les bâtiments en 3D dans l’export MP4.
 
 ## Nom de l’application
 
@@ -73,9 +73,9 @@ L’icône et la bannière mesurent respectivement 512 × 512 et 1 024 × 500 pi
 
 ## Bande-annonce
 
-`trailer-16x9.mp4` · 30 s · 1 920 × 1 080 · 30 i/s · sans son
+Montage original du studio · `trailer-16x9.mp4` · 30 s · 1 920 × 1 080 · 30 i/s · sans son
 
-Le nouveau montage montre les rues de Valloire entre 5,1 et 8,1 s. Les souvenirs de la vallée apparaissent entre 21 et 28 s. Ce montage n’a pas encore d’URL YouTube.
+La [version sonorisée](https://www.youtube.com/watch?v=FqwB0uIFPao) conserve le même montage. Les rues de Valloire apparaissent entre 5,1 et 8,1 s, puis les souvenirs de la vallée entre 21 et 28 s.
 
 ### Titre
 

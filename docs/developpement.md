@@ -1,0 +1,112 @@
+# Développer HollyBike en local
+
+[Présentation](../README.md) · [API](#api) · [Interface web](#interface-web) · [Android](#android) · [Tests](#tests-et-analyse) · [Publication](#publication)
+
+Les commandes partent de la racine du dépôt sauf indication contraire. Pour travailler sur le web et l’API, les outils Android et Terraform sont facultatifs.
+
+## Prérequis
+
+| Usage | Outils de référence |
+| --- | --- |
+| Dépôt et web | Bun 1.5.0, Node.js 26.15.1 et Moon 2.6.10 via les [dépendances du projet](../package.json) |
+| API | JDK 21, wrapper Gradle du dépôt et Docker Compose pour PostgreSQL 16 |
+| Android | Flutter stable 3.50.4, Dart 3.14.4, Android SDK 37 et NDK 30.0.16248370 |
+| Images et compilation native | Docker Buildx et GraalVM pour la cible native de l’API |
+| Infrastructure | Terraform 1.17.3 |
+
+Les [versions de Node et Bun](../.moon/toolchains.yml) et les [quatre projets](../.moon/workspace.yml) sont déclarés dans `.moon/`. Chaque projet décrit ses tâches dans son fichier `moon.yml`.
+
+```sh
+bun install --frozen-lockfile
+bunx @moonrepo/cli projects
+bunx @moonrepo/cli tasks
+```
+
+## API
+
+1. Démarrez PostgreSQL avec `docker compose up -d database`. Cette commande ne démarre que le service de base de données du [fichier Compose](../docker-compose.yml).
+2. Copiez [app.exemple.json](../packages/backend/app.exemple.json) dans `packages/backend/app.json`. Remplacez `security.secret` par un secret propre à votre installation. Le fichier local est ignoré par Git.
+3. Vérifiez `db.url` avant le démarrage. L’API applique les [migrations Liquibase](../packages/backend/src/main/resources/liquibase-changelog.sql) automatiquement. Si la base contient déjà des données à préserver, utilisez une base de développement séparée. L’exemple stocke les fichiers sur disque.
+4. Avec le JDK 21, lancez le serveur depuis `packages/backend`.
+
+```sh
+./gradlew run -Pis_on_premise=true -PlocalPort=18080
+```
+
+Sous Windows, utilisez `.\gradlew.bat` avec les mêmes arguments. Dans IntelliJ, liez `packages/backend` comme projet Gradle, sélectionnez le JDK 21 pour Gradle puis la configuration **Run backend** si elle est disponible.
+
+Vérifiez que [la route de configuration](http://127.0.0.1:18080/api/conf-done) renvoie `{"conf_done":true}`. Laissez le processus actif et ouvrez un second terminal pour le web.
+
+## Interface web
+
+Dans `packages/frontend`, copiez [environnement/.env.example](../packages/frontend/environnement/.env.example) vers `environnement/.env.development.local`. La variable `VITE_BACKEND_BASE_URL` doit pointer vers `http://127.0.0.1:18080/api`.
+
+```sh
+bun install --frozen-lockfile
+bun run dev
+```
+
+Ouvrez [localhost:5173](http://localhost:5173) ou l’adresse affichée par Vite. La configuration IntelliJ **frontend** lance aussi le serveur de développement.
+
+## Android
+
+Placez le fichier Firebase de votre environnement dans `packages/app/android/app/google-services.json`. Il reste hors du dépôt. Démarrez un émulateur Android puis, depuis `packages/app`, exécutez les commandes suivantes.
+
+```sh
+flutter pub get
+flutter run
+```
+
+Dans l’émulateur, saisissez `http://10.0.2.2:18080` comme adresse du serveur. L’adresse `10.0.2.2` correspond à la machine hôte de l’émulateur Android.
+
+Si votre poste utilise déjà des définitions locales dans `lib/config.json`, vous pouvez lancer `flutter run --dart-define-from-file=lib/config.json`. Dans IntelliJ, sélectionnez le même SDK Flutter que dans le terminal et la configuration **app**.
+
+Les fichiers Dart générés (`*.g.dart`, `*.freezed.dart`, `*.gr.dart`) sont versionnés. Après une modification de leurs sources, régénérez-les depuis `packages/app` avec `dart run build_runner build --delete-conflicting-outputs`.
+
+## Tests et analyse
+
+Depuis la racine, exécutez les vérifications de la partie modifiée.
+
+| Projet | Commandes |
+| --- | --- |
+| Android | `bunx @moonrepo/cli run app:test` · `bunx @moonrepo/cli run app:lint` |
+| Web | `bunx @moonrepo/cli run frontend:lint` · `bunx @moonrepo/cli run frontend:test` · `bunx @moonrepo/cli run frontend:build` |
+| API | `bunx @moonrepo/cli run backend:test` · `bunx @moonrepo/cli run backend:build` |
+| Infrastructure | `bunx @moonrepo/cli run infrastructure:lint` · `bunx @moonrepo/cli run infrastructure:validate` · `bunx @moonrepo/cli run infrastructure:plan` |
+| Studio | `bun run marketing:test` · [Guide des captures Android](../marketing/docs/capture-guide.md) |
+
+Pour cibler un test de l’API, utilisez par exemple `./gradlew test --tests "hollybike.api.EventTest" --no-daemon` dans `packages/backend`.
+
+Husky exécute `lint-staged` avant le commit. Pour relancer les mêmes vérifications, utilisez `bun run lint-staged`. Commitlint vérifie les messages selon la convention Conventional Commits.
+
+## Publication
+
+La [Release Pipeline](../.github/workflows/release.yml) sur `main` publie l’API, le web, la version GitHub et la piste de test interne Google Play depuis le même commit avec le même numéro de version, y compris pour un changement limité à Android. Le paramètre `expected_sha` permet de vérifier que la branche pointe toujours sur le commit testé.
+
+La publication sur Google Play exige une version GitHub publiée et étiquetée sur ce commit. Si l’envoi échoue, relancez les tâches en échec de cette même exécution.
+
+<details>
+<summary><strong>Compilation, images et déploiement</strong></summary>
+
+Les tâches de publication nécessitent les identifiants et variables de l’environnement cible. Les tâches d’envoi d’images et de déploiement modifient cet environnement.
+
+| Tâche Moon | Effet et variables |
+| --- | --- |
+| [frontend:package](../packages/frontend/moon.yml) | Construit et envoie l’image du web avec `REGISTRY`, `IMAGE_NAME` et `VERSION`. |
+| [backend:package](../packages/backend/moon.yml) | Compile l’exécutable natif. `IMAGE_NAME` vaut `hollybike_server` par défaut. |
+| [backend:publish](../packages/backend/moon.yml) | Envoie l’image de l’API avec `REGISTRY`, `IMAGE_NAME`, `VERSION` et `EXECUTABLE`. |
+| [app:package-aab et app:package-apk](../packages/app/moon.yml) | Produisent les fichiers Android avec la variable `VERSION` et la configuration de signature. |
+| [Infrastructure](../packages/infrastructure/moon.yml) | La tâche `deploy` applique les changements Terraform. Réservez-la aux déploiements autorisés. |
+
+Les tâches suivent la syntaxe `bunx @moonrepo/cli run projet:tâche`. Les [workflows GitHub Actions](../.github/workflows/) utilisent aussi le mode CI de Moon pour les projets concernés par une pull request. [Dependabot](../.github/dependabot.yml) suit les dépendances Gradle, Bun, Pub et Terraform.
+
+</details>
+
+<details>
+<summary><strong>Demande de publication depuis GitHub</strong></summary>
+
+Une [demande de version](../.github/workflows/release-request.yml) autorisée peut déclencher le déploiement complet. Sur `main`, le commit doit modifier uniquement `.github/release-request`, contenir la version demandée dans ce fichier et porter le message `chore(release): request <version>`.
+
+Pour vérifier le déclenchement sans déployer, utilisez `check` à la place de la version dans le fichier et dans le message. Le workflow valide la demande et utilise un jeton GitHub Actions temporaire.
+
+</details>
