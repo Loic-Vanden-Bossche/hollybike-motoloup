@@ -40,6 +40,7 @@ internal class AutoMapPainter {
     private val pins = mutableListOf<Pin>()
     private val occupied = mutableListOf<RectF>()
     private val names = mutableSetOf<String>()
+    private val labelGrid = AutoLabelGrid()
     private var dp = 1f
     private var night = false
 
@@ -64,7 +65,7 @@ internal class AutoMapPainter {
         for ((at, tile) in ready) tile(canvas, camera, at, tile)
         occupied.clear()
         names.clear()
-        if (ready.isNotEmpty()) attribution(canvas, view)
+        labelGrid.reset(view)
         val location = ride.position?.let { World.from(it).near(camera.focus) }
         if (location != null) {
             val x = camera.xAt(location).toFloat()
@@ -77,14 +78,29 @@ internal class AutoMapPainter {
             val y = camera.yAt(destination).toFloat()
             occupied.add(RectF(x - 11 * dp, y - 11 * dp, x + 11 * dp, y + 11 * dp))
         }
+        // Keep the attribution away from the rider, including when panning.
+        val credit = if (ready.isEmpty()) null else {
+            val left = view.left.toFloat()
+            val bottom = (view.top + view.height).toFloat()
+            val strip = RectF(left, bottom - 19 * dp, left + view.width, bottom)
+            if (occupied.any { RectF.intersects(it, strip) }) {
+                strip.offsetTo(left, view.top.toFloat())
+                if (location != null && RectF.intersects(occupied.first(), strip)) {
+                    strip.offsetTo(left, bottom - strip.height())
+                }
+            }
+            occupied.add(strip)
+            strip
+        }
         placePins(camera, view, ride)
-        for ((at, tile) in ready) labels(canvas, view, camera, at, tile)
         route(canvas, camera, line, ride.progress ?: 0.0)
         for (pin in pins) {
             if (pin.x == pin.box.centerX() && pin.y == pin.box.centerY()) continue
+            labelGrid.add(pin.x, pin.y, pin.box.centerX(), pin.box.centerY())
             canvas.drawLine(pin.x, pin.y, pin.box.centerX(), pin.box.centerY(), pen(Color.WHITE, 4 * dp))
             canvas.drawLine(pin.x, pin.y, pin.box.centerX(), pin.box.centerY(), pen(0x102630, 2 * dp))
         }
+        for ((at, tile) in ready) labels(canvas, view, camera, at, tile)
         if (destination != null) {
             val x = camera.xAt(destination).toFloat()
             val y = camera.yAt(destination).toFloat()
@@ -109,6 +125,7 @@ internal class AutoMapPainter {
             }
             canvas.restore()
         }
+        if (credit != null) attribution(canvas, credit)
     }
 
     // Reserve room before town labels. Keep the rider arrow, attribution
@@ -253,6 +270,7 @@ internal class AutoMapPainter {
                     done.moveTo(x, y)
                     lift = false
                 }
+                labelGrid.add(x, y, nx, ny)
                 trace.lineTo(nx, ny)
                 val a = line.distances[i - 1]
                 val b = line.distances[i]
@@ -281,26 +299,83 @@ internal class AutoMapPainter {
             val size = (if (label.rank < 3) 18 else 14) * dp
             pen.textSize = size
             val half = pen.measureText(label.name) / 2 + 5 * dp
-            val box = RectF(x - half, y - size, x + half, y + size)
-            if (box.left < area.left || box.right > area.left + area.width ||
-                box.top < area.top || box.bottom > area.top + area.height ||
-                occupied.any { RectF.intersects(it, box) }) continue
-            occupied.add(box)
-            names.add(label.name)
-            val baseline = y + size * .34f
-            canvas.drawText(label.name, x, baseline, pen(if (night) 0x10252b else Color.WHITE, 3 * dp))
-            canvas.drawText(label.name, x, baseline, pen(if (night) 0xe9f9f4 else 0x344c50))
+            if (half * 2 > area.width) continue
+            val box = RectF()
+            val gap = 8 * dp // route casing plus the label halo
+            // Prefer the original anchor, then try the four adjacent positions.
+            for (slot in 0..4) {
+                val cx = when (slot) { 3 -> x + half + size; 4 -> x - half - size; else -> x }
+                val cy = when (slot) { 1 -> y - 2 * size; 2 -> y + 2 * size; else -> y }
+                box.set(cx - half, cy - size, cx + half, cy + size)
+                if (box.left < area.left || box.right > area.left + area.width ||
+                    box.top < area.top || box.bottom > area.top + area.height ||
+                    labelGrid.intersects(box.left - gap, box.top - gap, box.right + gap, box.bottom + gap) ||
+                    occupied.any { RectF.intersects(it, box) }) continue
+                occupied.add(box)
+                names.add(label.name)
+                val baseline = cy + size * .34f
+                canvas.drawText(label.name, cx, baseline, pen(if (night) 0x10252b else Color.WHITE, 3 * dp))
+                canvas.drawText(label.name, cx, baseline, pen(if (night) 0xe9f9f4 else 0x344c50))
+                break
+            }
         }
     }
 
-    private fun attribution(canvas: Canvas, area: MapWindow) {
+    private fun attribution(canvas: Canvas, area: RectF) {
         val credit = "OpenFreeMap · © OpenMapTiles · © OpenStreetMap"
         pen.textSize = 11 * dp
-        pen.textSize *= min(1f, (area.width - 8 * dp).coerceAtLeast(1f) / pen.measureText(credit))
-        val x = area.cx.toFloat()
-        val y = area.top + area.height - 4 * dp
+        pen.textSize *= min(1f, (area.width() - 8 * dp).coerceAtLeast(1f) / pen.measureText(credit))
+        val x = area.centerX()
+        val y = area.bottom - 4 * dp
         canvas.drawText(credit, x, y, pen(if (night) 0x122934 else Color.WHITE, 2 * dp))
         canvas.drawText(credit, x, y, pen(if (night) 0xf2f9f5 else 0x254244))
-        occupied.add(RectF(0f, y - 15 * dp, canvas.width.toFloat(), y + 4 * dp))
+    }
+}
+
+/** Conservative 64×64 screen mask. Reuse 512 bytes instead of allocating a
+ * rectangle per route segment or rescanning a long track for every name. */
+internal class AutoLabelGrid {
+    private val rows = LongArray(64)
+    private lateinit var area: MapWindow
+
+    fun reset(view: MapWindow) {
+        area = view
+        rows.fill(0L)
+    }
+
+    private fun row(y: Float) = floor((y - area.top) * 64 / area.height).toInt()
+    private fun mask(left: Float, right: Float): Long {
+        val from = ((left - area.left) * 64 / area.width).toInt().coerceIn(0, 63)
+        val to = ((right - area.left) * 64 / area.width).toInt().coerceIn(0, 63)
+        return (-1L shl from) and (-1L ushr (63 - to))
+    }
+
+    fun add(x: Float, y: Float, nx: Float, ny: Float) {
+        if (max(x, nx) < area.left || min(x, nx) > area.left + area.width) return
+        val first = max(0, row(min(y, ny)))
+        val last = min(63, row(max(y, ny)))
+        if (first > last) return
+        if (first == last) {
+            rows[first] = rows[first] or mask(min(x, nx), max(x, nx))
+            return
+        }
+        // Only span the horizontal extent of the segment in each band.
+        val slope = (nx - x) / (ny - y)
+        var a = if (y < ny) x else nx
+        for (r in first..last) {
+            val b = if (r == last) {
+                if (y < ny) nx else x
+            } else x + (area.top + (r + 1) * area.height / 64f - y) * slope
+            rows[r] = rows[r] or mask(min(a, b), max(a, b))
+            a = b
+        }
+    }
+
+    fun intersects(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+        val bits = mask(left, right)
+        for (r in max(0, row(top))..min(63, row(bottom))) {
+            if ((rows[r] and bits) != 0L) return true
+        }
+        return false
     }
 }

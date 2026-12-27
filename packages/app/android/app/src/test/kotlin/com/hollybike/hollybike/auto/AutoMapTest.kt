@@ -9,6 +9,22 @@ class AutoMapTest {
     private val point = AutoPoint(45.06, 6.4)
     private val offsetArea = MapWindow(432, 12, 618, 450)
 
+    @Test fun labelsAvoidProjectedRouteAndLeaderLinesWithoutBlockingAnEntireLoop() {
+        val grid = AutoLabelGrid()
+        grid.reset(offsetArea)
+        grid.add(1050f, 462f, 432f, 12f)
+        assertTrue(grid.intersects(720f, 230f, 760f, 244f))
+        assertFalse(grid.intersects(720f, 90f, 760f, 115f))
+        grid.add(400f, 100f, 1200f, 100f)
+        assertTrue(grid.intersects(720f, 90f, 760f, 115f))
+        assertTrue(grid.intersects(1045f, 90f, 1050f, 115f))
+        grid.reset(offsetArea)
+        assertFalse(grid.intersects(720f, 90f, 760f, 115f))
+        grid.add(738f, -1000f, 738f, 1800f)
+        assertTrue(grid.intersects(720f, 90f, 760f, 115f))
+        assertFalse(grid.intersects(790f, 90f, 810f, 115f))
+    }
+
     @Test fun headingUpLeavesMoreRoomAheadAndUsesOnlyTheHostsSafeArea() {
         val camera = AutoMapCamera.follow(point, offsetArea, 90.0, 5.0)
         val dueEast = World.from(point.copy(lon = point.lon + .001))
