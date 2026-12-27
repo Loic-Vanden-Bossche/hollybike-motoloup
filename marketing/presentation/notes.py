@@ -1,0 +1,27 @@
+"""Présenter les choix du club, sans lire les libellés de l’écran."""
+notes=[
+"Demandez au public de suivre deux fils. Comment préparer une sortie à plusieurs et comment en garder un souvenir commun ? Le fil rouge est la traversée du Galibier. Les sorties autour de Chambéry illustrent d’autres moments de la saison.",
+"Le premier contact peut se faire depuis un lien de l’association. Sur le téléphone, montrez où le nouvel arrivant retrouve son compte et le bon club. Sur le web, attirez l’attention sur les accès que le bureau peut administrer.",
+"Montrez comment retrouver le prochain départ sans parcourir le calendrier. Puis partez d’un autre besoin, retrouver une ancienne sortie ou une personne dont on ne connaît que le prénom.",
+"Un responsable invite les membres et organise les rôles. Distinguez le bureau du club de l’administrateur qui gère plusieurs associations. Faites une pause sur la personnalisation du club.",
+"Une date seule ne suffit pas toujours. Demandez qui serait disponible pour chaque destination et montrez comment le résultat du vote évite de ressaisir la sortie.",
+"Partir d’une sortie existante fait gagner du temps. Faites remarquer ce que l’organisateur peut encore corriger avant publication et comment il distingue une annulation de la clôture du trajet.",
+"Huit personnes peuvent venir avec sept motos. Faites compter les selles disponibles, puis suivez une demande sur la liste d’attente. Terminez par la répartition des rôles et le pointage.",
+"Repérez La Grave entre le Bourg-d’Oisans et Valloire. Observez la différence entre le temps de roulage et l’heure d’arrivée une fois les pauses ajoutées. Les variantes sont des exemples séparés sur ce même axe.",
+"Le programme s’organise par journée. Faites apparaître tour à tour la réservation, le logement et les personnes attendues. Demandez au public qui doit disposer de ces informations au départ.",
+"Comparez deux heures de départ sur le même trajet. Distinguez les observations passées du radar des prévisions calculées aux heures de passage. Les valeurs sont simulées pour la présentation.",
+"La consommation de la moto active aide à préparer le plein. Pour un groupe, faites relever la plus petite autonomie, puis le détour nécessaire pour rejoindre la station.",
+"Montrez ce que le pilote peut retrouver en arrivant sur place sans réseau. Les essais de son et les réglages se font à l’arrêt. Cette séquence montre les commandes à l’écran, sans reproduction de l’intercom.",
+"Regardez la distance qui diminue et le changement de direction annoncé pour le virage suivant. Les données GPS sont rejouées. Gardez les échanges sur les réglages pour un arrêt sur image.",
+"Demandez quelle information aide le serre-file à distinguer un arrêt d’une position ancienne. Sur la carte, les équipages avancent chacun à leur rythme.",
+"Faites distinguer les nouvelles de l’association des informations de trajet. L’application montre un aperçu de la présentation verrouillée. Son affichage effectif dépend de l’appareil et de ses réglages.",
+"Une balade peut rester dans le carnet du téléphone. Montrez le choix entre rouler librement et préparer une boucle, puis la pause et la sauvegarde. Le partage au club est une action à part.",
+"Commencez par le choix du public. La localisation d’une photo constitue un second choix. Demandez qui doit pouvoir retrouver ce souvenir après la sortie.",
+"Retrouvez le même trajet à trois échelles. D’abord son profil, ensuite le relief dans les lacets, enfin les bâtiments à l’entrée de Valloire. Faites une pause au moment où la photo apparaît.",
+"Le studio web produit un fichier vidéo. Le lecteur mobile illustre une autre sélection de photos. Laissez ensuite jouer la traversée à six jusqu’au générique, les positions de chacun et les photos racontent la sortie.",
+"Comparez deux secteurs du même trajet et regardez le temps réellement passé en selle. Évitez les comparaisons entre sorties dont les distances ou les conditions seraient trop différentes.",
+"Qui a avancé le repas et qui y a participé ? Suivez le montant jusqu’au solde. Une participation individualisée change la répartition sans changer le montant de la dépense.",
+"Revenez à la moto retenue pour la sortie. Le kilométrage aide à situer l’entretien et les trajets alimentent le carnet. Repérez le prochain palier de progression.",
+"Le dernier exemple suit un trajet interrompu jusqu’à son retour dans le carnet. Le contexte est local et le rétablissement du réseau est simulé.",
+"Revenez à la question de départ. Quelle étape prend le plus de temps dans votre club aujourd’hui ? Utilisez la recherche pour y revenir directement et discuter du prochain essai."
+]

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HollyBike · La route du Galibier</title>
+<style>
+@font-face{font-family:Inter;src:url('assets/Inter.ttf');font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--base:#0a151c;--panel:#13252e;--ink:#ecf7f6;--soft:#a7bfc3;--line:#29434c;--mint:#55e1c3;--orange:#ff9456}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,system-ui,sans-serif;background:var(--base);color:var(--ink)}button,select,input{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:11px 15px}button,select{cursor:pointer;font-weight:650}button:hover,select:hover{border-color:var(--mint)}:focus-visible{outline:3px solid var(--orange);outline-offset:3px}a{color:var(--mint)}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{padding:18px 0 23px}header img{height:62px}body>div{max-width:2100px;margin:auto;padding:0 3vw}h1,h2,p{margin:0}h1{font-size:clamp(23px,2.1vw,41px);letter-spacing:-.04em}h2{font-size:20px;letter-spacing:-.03em}.label{font-size:12px;color:var(--mint);letter-spacing:.115em;text-transform:uppercase;font-weight:750}.soft,small{color:var(--soft)}main{display:grid;grid-template-columns:minmax(0,1fr) clamp(315px,25vw,450px);gap:24px}#stage{min-width:0}video{display:block;width:100%;aspect-ratio:16/9;border-radius:20px;background:#020609}#player{position:relative}#player:fullscreen{display:flex;align-items:center;justify-content:center;background:black}#player:fullscreen video{max-height:100vh;object-fit:contain;border-radius:0}#detail{padding:20px 2px 14px;align-items:flex-start}#notes{border:1px solid var(--line);padding:19px 24px;border-radius:18px;background:var(--panel);font-size:17px}#notes p{margin-top:8px;max-width:78ch}aside{min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#0e1e26;height:clamp(600px,calc(100vh - 147px),1120px);position:sticky;top:15px}aside>div:first-child{padding:20px 17px 13px}#q{width:100%;margin:16px 0 10px;font-size:16px}#rows{overflow:auto;scrollbar-color:#45636d transparent;padding:2px 10px 12px}.jump{display:flex;border:0;text-align:left;width:100%;gap:13px;align-items:center;margin:3px 0;background:none;padding:10px 9px}.jump img{width:30%;border-radius:9px;display:block}.jump em{font-size:12px;color:var(--mint);display:block;font-weight:550;font-style:normal;font-variant-numeric:tabular-nums}.jump:hover,.jump[aria-current=true]{background:#1b383e}.jump[aria-current=true]{box-shadow:inset 3px 0 var(--mint)}.jump span{font-size:14px}.compact{padding:7px 10px;font-size:13px}.jump.active,.on{background:var(--mint);color:var(--base)}.results{padding:16px}#rail{display:flex;gap:14px;overflow:auto;scrollbar-width:thin;padding:12px 0 25px}.shot{flex-shrink:0;width:clamp(210px,21vw,340px);padding:0;overflow:hidden;position:relative;text-align:left}.shot[aria-current=true]{border-color:var(--mint)}.shot img{width:100%;display:block}.shot span{display:block;padding:9px 13px;font-size:13px}.shot time{color:var(--mint);margin-right:8px;font-variant-numeric:tabular-nums}section h2{margin-top:26px}footer{padding:20px 0 37px;border-top:1px solid var(--line);font-size:13px}footer a{text-decoration:none}#full{color:var(--base);background:var(--orange)}[hidden]{display:none!important}.tools{gap:9px}#instant{max-width:68ch}.titlebox{display:flex;align-items:center;gap:16px}@media(max-width:980px){main{grid-template-columns:1fr}aside{position:static;height:490px}.tools>button,.tools>select{font-size:13px}#detail .row{width:100%}header{padding:10px 0}video{border-radius:12px}aside .jump img{max-width:110px}}@media(prefers-reduced-motion:no-preference){button{transition:.18s background-color,.18s border-color}}
+</style></head>
+<body><div>
+<header><div class="titlebox"><img src="assets/logo.png" alt="HollyBike"><div><p class="label">HollyBike &nbsp; / &nbsp; Le film du club</p><h1>La route du Galibier</h1></div></div>
+<div class="row tools"><select id="mix" aria-label="Version sonore"><option value="Client">Présentation orale</option><option value="Complete">Cinéma</option><option value="Sans-Musique">Ambiances seules</option><option value="Silencieuse">Silencieuse</option></select><button id="toggle" aria-pressed="false">Afficher les notes</button><button id="full">Plein écran</button></div></header>
+<main><div id="stage"><div id="player"><video id="film" controls playsinline preload="metadata" poster="HollyBike-Couverture.jpg"></video></div>
+<div id="detail" class="row"><div><p class="label" id="now"></p><h1 id="current"></h1><p class="soft" id="instant"></p></div><div class="row tools"><button id="prev" aria-label="Chapitre précédent">←</button><button id="next" aria-label="Chapitre suivant">→</button></div></div>
+<div id="notes" hidden><div class="label">Notes pour la présentation</div><p id="say"></p><p id="comment" class="soft"></p></div>
+<section><h2>Dans ce chapitre</h2><div id="rail"></div></section></div>
+<aside><div><div class="row"><h2>Sommaire</h2><button class="compact" id="list">Fonctions</button></div>
+<input id="q" aria-label="Rechercher une fonctionnalité" placeholder="Rechercher une fonction…" type="search"><small id="count" aria-live="polite"></small></div><div id="rows"></div></aside></main>
+<footer><span class="soft">HollyBike &nbsp;·&nbsp; Scénarios de démonstration &nbsp;·&nbsp; Données simulées</span><div class="row"><a href="Guide-Presentation-Client.md">Guide de présentation</a><a href="coverage-matrix.md">Couverture</a><a href="credits.md">Crédits</a></div></footer>
+</div>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id), v=$('film'), all=data.shots;
+const fmt=t=>new Date(Math.max(0,t)*1000).toISOString().slice(11,19);
+let ch=-1,position=-1,functions=false,pending=null;
+function normal(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function jump(sec,play=true){
+ if(!Number.isFinite(sec))return
+ sec=Math.min(data.duration,Math.max(sec,0))
+ if(v.readyState===0||pending!==null)pending=sec
+ else v.currentTime=sec
+ render(sec);if(play)v.play().catch(()=>{})
+}
+function change(){
+ const t=pending??(v.src?v.currentTime:Number(location.hash.slice(1))),resume=!v.paused
+ pending=Number.isFinite(t)?Math.min(data.duration,Math.max(0,t)):0
+ v.src='HollyBike-Presentation-'+$('mix').value+'.mp4'
+ render(pending)
+ if(resume)v.play().catch(()=>{})
+}
+v.onloadedmetadata=()=>{
+ if(pending===null)return
+ const t=pending;pending=null
+ if(t)v.currentTime=t
+}
+function node(tag,a,b){const n=document.createElement(tag);if(a)n.className=a;if(b)n.textContent=b;return n}
+function showlist(){
+ const query=normal($('q').value.trim()),target=$('rows')
+ const items=(query||functions?data.features:data.chapters).filter(e=>normal([e.title,e.info,e.role,e.module].join(' ')).includes(query))
+ target.replaceChildren();$('count').textContent=items.length+(query||functions?' fonctions vérifiées':' chapitres')+'   ·   '+fmt(data.duration)
+ $('list').textContent=functions||query?'Chapitres':'Fonctions'
+ for(const e of items){
+ const b=node('button','jump');b.onclick=()=>jump(e.sec);b.dataset.ch=e.ch;if(e.module)b.dataset.sec=e.sec
+ const im=node('img');im.alt='';im.src=e.jpg;im.loading='lazy'
+ const title=node('span');title.append(node('em','',fmt(e.sec)+'  /  '+(e.module||'Chapitre '+e.ch)),document.createTextNode(e.title))
+ b.append(im,title);target.append(b)
+ }
+ if(!items.length)target.append(node('p','soft results','Aucun passage vérifié. Essayez un autre mot.'))
+ mark()
+}
+function mark(){
+ for(const b of document.querySelectorAll('#rows button')){
+  const current=b.dataset.sec===undefined?Number(b.dataset.ch)===ch:Math.abs(Number(b.dataset.sec)-(all[position]?.sec??-1))<.01
+  b.setAttribute('aria-current',String(current))
+ }
+}
+function render(t){
+ let i=all.findLastIndex(e=>e.sec<=t+.001)
+ if(i<0||i===position)return
+ position=i;const s=all[i],c=data.chapters.find(d=>d.ch===s.ch)
+ $('now').textContent='Chapitre '+String(c.ch).padStart(2,'0')+'    /    '+c.title
+ $('current').textContent=s.title;$('instant').textContent=s.caption;$('say').textContent=c.note;$('comment').textContent=s.note
+ const changed=ch!==s.ch;ch=s.ch;mark()
+ if(changed){
+ $('rail').replaceChildren()
+ for(const a of all.filter(e=>e.ch===ch)){
+  const b=node('button','shot'),im=node('img');b.dataset.sec=a.sec;im.alt='';im.src=a.jpg;im.loading='lazy';const lab=node('span');lab.append(node('time','',fmt(a.sec)),document.createTextNode(a.title));b.append(im,lab);b.onclick=()=>jump(a.sec);$('rail').append(b)
+ }
+ const active=document.querySelector('#rows [aria-current=true]')
+ if(active)$('rows').scrollTop=Math.max(0,active.offsetTop-170)
+ }
+ for(const b of $('rail').children){
+  const on=Number(b.dataset.sec)===s.sec
+  b.setAttribute('aria-current',String(on))
+  if(on)$('rail').scrollLeft=Math.max(0,b.offsetLeft-$('rail').offsetLeft-10)
+ }
+}
+$('q').oninput=showlist;$('list').onclick=()=>{functions=$('q').value?false:!functions;$('q').value='';showlist()}
+$('prev').onclick=()=>jump((data.chapters.filter(e=>e.ch<ch).at(-1)||data.chapters[0]).sec)
+$('next').onclick=()=>jump((data.chapters.find(e=>e.ch>ch)||data.chapters.at(-1)).sec)
+$('toggle').onclick=()=>{const hide=$('notes').hidden=!$('notes').hidden;$('toggle').setAttribute('aria-pressed',String(!hide));$('toggle').textContent=hide?'Afficher les notes':'Masquer les notes'}
+$('full').onclick=()=>{if(v.requestFullscreen)v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen()}
+$('mix').onchange=change;v.ontimeupdate=()=>render(pending??v.currentTime)
+window.onhashchange=()=>jump(Number(location.hash.slice(1)),false)
+showlist();change()
+</script></body></html>
