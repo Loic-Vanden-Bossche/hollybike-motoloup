@@ -16,10 +16,8 @@ export type Screen = Window & {
 	openFuel: (track: { points: Point[] }, options: object) => boolean;
 	openWeather: (plan: object, options: object) => boolean;
 	fuelPosition: (point: Point | null) => void;
-	openRides: (day: boolean, reduced: boolean) => void;
-	addRide: (line: Point[]) => void;
 };
-export function themeOptions(frame: Screen, day: boolean) {
+export function themeOptions(frame: Window, day: boolean) {
 	for (const a of frame.document.links) {
 		a.target = "_blank";
 		a.rel = "noopener noreferrer";

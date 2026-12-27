@@ -4,93 +4,63 @@
 */
 import { Card } from "../components/Card/Card.tsx";
 import { Input } from "../components/Input/Input.tsx";
-import {
-	useCallback, useEffect, useMemo, useState,
-} from "preact/hooks";
-import { useUser } from "../user/useUser.tsx";
-import { EUserScope } from "../types/EUserScope.ts";
-import {
-	Option, Select,
-} from "../components/Select/Select.tsx";
+import { useState } from "preact/hooks";
+import { useTargetAssociation } from "../associations/useTargetAssociation";
 import { FileInput } from "../components/Input/FileInput.tsx";
 import {
-	api, apiRaw, useApi,
+	api, apiRaw,
 } from "../utils/useApi.ts";
-import { TList } from "../types/TList.ts";
-import { TAssociation } from "../types/TAssociation.ts";
 import { TJourney } from "../types/TJourney.ts";
 import { Button } from "../components/Button/Button.tsx";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 
 export function NewJourney() {
-	const { user } = useUser();
+	const target = useTargetAssociation();
 	const navigate = useNavigate();
 	const [name, setName] = useState("");
 	const [journeyFile, setJourneyFile] = useState<File | null>(null);
-	const [association, setAssociation] = useState(-1);
-
+	const [pendingId, setPendingId] = useState<number>();
 	const [loading, setLoading] = useState(false);
 
-	const [total, setTotal] = useState(20);
-
-	const associations = useApi<TList<TAssociation>>(
-		`/associations?per_page=${total}`,
-		[],
-		{ if: user?.scope === EUserScope.Root },
-	);
-
-	const options: Option[] | undefined = useMemo(() => associations.data?.data?.map(a => ({
-		name: a.name,
-		value: a.id,
-	})), [associations]);
-
-	useEffect(() => {
-		if (associations.data?.total_data !== undefined) { setTotal(associations.data?.total_data); }
-	}, [associations.data?.total_data]);
-
-	useEffect(() => {
-		if (user?.scope === EUserScope.Admin) {
-			setAssociation(user.association.id);
-		}
-	}, [user]);
-
-	const createJourney = useCallback(() => {
-		api<TJourney>("/journeys", {
-			method: "POST",
-			body: {
-				name: name,
-				association: association,
-			},
-		}).then((res) => {
-			if (res.data !== undefined && res.status === 201) {
-				const fd = new FormData();
-				fd.append("file", journeyFile!);
-				const { id } = res.data;
-				apiRaw(`/journeys/${id}/file`, undefined, {
+	async function createJourney() {
+		if (loading || !target.ready || !name.trim() || !journeyFile) { return; }
+		setLoading(true);
+		try {
+			// Creation and file upload are separate requests. Reuse the journey on retry.
+			let id = pendingId;
+			if (id === undefined) {
+				const result = await api<TJourney>("/journeys", {
 					method: "POST",
-					body: fd,
-				}).then((res) => {
-					if (res.status === 200) {
-						toast("Trajet créé", { type: "success" });
-						navigate("/journeys");
-					} else {
-						toast(res.message, { type: "error" });
-					}
-					setLoading(false);
+					body: {
+						name: name.trim(),
+						association: target.association,
+					},
 				});
-			} else {
-				setLoading(false);
-				toast(res.message, { type: "error" });
+				if (result.status !== 201 || !result.data) {
+					toast.error(result.message ?? "Impossible de créer le trajet.");
+					return;
+				}
+				({ id } = result.data);
+				setPendingId(id);
 			}
-		});
-	}, [
-		name,
-		association,
-		journeyFile,
-		setLoading,
-		navigate,
-	]);
+			const body = new FormData();
+			body.append("file", journeyFile);
+			const upload = await apiRaw(`/journeys/${id}/file`, undefined, {
+				method: "POST",
+				body,
+			});
+			if (upload.status === 200) {
+				toast.success("Trajet créé");
+				navigate("/journeys");
+			} else {
+				if (upload.status === 404) { setPendingId(undefined); }
+				toast.error(upload.message ?? "Impossible d’importer le tracé.");
+			}
+		} finally {
+			setLoading(false);
+		}
+	}
 
 	return (
 		<div className={"flex flex-col gap-6"}>
@@ -101,32 +71,24 @@ export function NewJourney() {
 					<h2 className={"mt-1 text-xl font-bold"}>Importer un trajet</h2>
 					<p className={"text-sm text-subtext-1 mt-1"}>Choisissez un fichier GPX ou GeoJSON pour retrouver le tracé dans vos sorties.</p>
 				</div>
-				<p className={"text-sm font-medium text-subtext-1"}>Nom</p>
-				<Input value={name} onInput={e => setName(e.currentTarget.value)} placeholder={"Nom"}/>
-				<p className={"text-sm font-medium text-subtext-1"}>Fichier</p>
-				<FileInput placeholder={"Choisir le tracé"} accept={".geojson,.gpx"} value={journeyFile} setValue={setJourneyFile}/>
-				{ user?.scope === EUserScope.Root &&
-					<>
-						<p className={"text-sm font-medium text-subtext-1"}>Association</p>
-						<Select
-							label={"Association"}
-							default={association}
-							options={options ?? []}
-							value={association}
-							placeholder={"Association"}
-							onChange={v => setAssociation(v as number)}
-						/>
-					</> }
+				<fieldset disabled={loading || pendingId !== undefined} className="contents">
+					<label for="journey-name" className="text-sm font-medium text-subtext-1">Nom</label>
+					<Input id="journey-name" value={name} onInput={e => setName(e.currentTarget.value)} placeholder="Nom"/>
+					{ target.field }
+				</fieldset>
+				<fieldset disabled={loading} className="contents">
+					<label for="journey-file" className="text-sm font-medium text-subtext-1">Fichier</label>
+					<FileInput id="journey-file" placeholder="Choisir le tracé" accept=".geojson,.gpx" value={journeyFile} setValue={setJourneyFile}/>
+				</fieldset>
+				{ pendingId !== undefined && !loading &&
+					<p className="sm:col-span-2 text-subtext-1 text-sm" role="status">Le trajet est créé. Vérifiez le fichier et réessayez l’import du tracé.</p> }
 				<Button
-					disabled={name === "" || association === -1 || journeyFile === null}
+					disabled={!name.trim() || !target.ready || !journeyFile}
 					loading={loading}
 					className={"sm:col-span-2 sm:justify-self-end"}
-					onClick={() => {
-						setLoading(true);
-						createJourney();
-					}}
+					onClick={createJourney}
 				>
-					Créer
+					{ pendingId === undefined ? "Créer" : "Réessayer l’import" }
 				</Button>
 			</Card>
 		</div>

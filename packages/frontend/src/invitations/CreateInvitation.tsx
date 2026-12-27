@@ -3,7 +3,7 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import {
-	useEffect, useMemo, useState,
+	useMemo, useState,
 } from "preact/hooks";
 import { TInvitationCreation } from "../types/TInvitationCreation.ts";
 import { Input } from "../components/Input/Input.tsx";
@@ -11,16 +11,13 @@ import { useUser } from "../user/useUser.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { useNavigate } from "react-router-dom";
 import { TInvitation } from "../types/TInvitation.ts";
-import {
-	api, useApi,
-} from "../utils/useApi.ts";
+import { api } from "../utils/useApi.ts";
 import { Card } from "../components/Card/Card.tsx";
 import { toast } from "react-toastify";
 import {
 	Option, Select,
 } from "../components/Select/Select.tsx";
-import { TAssociation } from "../types/TAssociation.ts";
-import { TList } from "../types/TList.ts";
+import { useTargetAssociation } from "../associations/useTargetAssociation";
 import {
 	EUserScope, scopes, scopesName,
 } from "../types/EUserScope.ts";
@@ -73,31 +70,8 @@ export function CreateInvitation() {
 	const navigate = useNavigate();
 
 	const [saving, setSaving] = useState(false);
-	const [total, setTotal] = useState(20);
-
-	const associations = useApi<TList<TAssociation>>(
-		`/associations?per_page=${total}`,
-		[],
-		{ if: user?.scope === EUserScope.Root },
-	);
-
-	const options: Option[] | undefined = useMemo(() => associations.data?.data?.map(a => ({
-		name: a.name,
-		value: a.id,
-	})), [associations]);
-
-	useEffect(() => {
-		if (associations.data?.total_data !== undefined) { setTotal(associations.data?.total_data); }
-	}, [associations.data?.total_data]);
-
+	const target = useTargetAssociation();
 	const [expire, setExpire] = useState<number>(1);
-
-	useEffect(() => {
-		setInvitation(prev => ({
-			...prev,
-			expiration: getDate(expire)?.toISOString(),
-		}));
-	}, [expire]);
 
 	const scopeOptions: Option[] = useMemo(() =>
 		scopes.filter(s => user?.scope === EUserScope.Root || s !== "Root").map(s => ({
@@ -144,37 +118,29 @@ export function CreateInvitation() {
 					type={"number"}
 					value={invitation.maxUses?.toString() ?? ""} onInput={e => setInvitation(prev => ({
 						...prev,
-						maxUses: e.currentTarget.value === "" ? undefined : parseInt(e.currentTarget.value),
+						maxUses: e.currentTarget.value === "" ? undefined : Number(e.currentTarget.value),
 					}))}
 				/>
-				{ user?.scope === "Root" &&
-				<>
-					<p className={"text-sm font-medium text-subtext-1"}>Association <RedStar/></p>
-					<Select
-						label={"Association"}
-						options={options ?? []}
-						searchable={(associations.data?.total_data ?? 0) > 5}
-						value={invitation.association}
-						onChange={v => setInvitation(prev => ({
-							...prev,
-							association: v as number,
-						}))}
-					/>
-				</> }
+				{ target.field }
 				<Button
 					loading={saving}
-					disabled={!invitation.label.trim() || invitation.maxUses !== undefined && !(invitation.maxUses > 0) || user?.scope === EUserScope.Root && invitation.association === undefined}
+					disabled={!invitation.label.trim() || invitation.maxUses !== undefined && (!Number.isInteger(invitation.maxUses) || invitation.maxUses < 1) || !target.ready}
 					className={"sm:col-span-2 sm:justify-self-end"}
 					onClick={() => {
 						setSaving(true);
 						api<TInvitation>("/invitation", {
 							method: "POST",
-							body: invitation,
+							body: {
+								...invitation,
+								label: invitation.label.trim(),
+								association: target.association,
+								expiration: getDate(expire)?.toISOString(),
+							},
 						}).then((res) => {
 							if (res.status === 200) {
 								if (
 									user?.association?.id !== undefined &&
-									(invitation.association === undefined || invitation.association === user.association.id)
+									(target.association === undefined || target.association === user.association.id)
 								) {
 									completeOnboardingStep("create_invitation");
 								}

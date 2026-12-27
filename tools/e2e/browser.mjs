@@ -41,6 +41,22 @@ export async function browserScenario(origin, dir, account) {
     // The dashboard briefly shows the same button before redirecting to the profile.
     await cli('run-code', "async page => { await page.waitForURL('**/users/*') }")
     await click(/button "Continuer vers l’étape Personnaliser/)
+    await cli('run-code', `async page => {
+      await page.getByRole('button', {name: 'Personnaliser', exact: true}).click()
+      const studio = page.frameLocator('iframe[title="Identité du club"]')
+      await studio.getByRole('button', {name: 'Présentation', exact: true}).click()
+      await studio.locator('#tagline').waitFor()
+      await studio.locator('#back').click()
+      await page.locator('iframe[title="Identité du club"]').waitFor({state: 'hidden'})
+      for (const [tool, script] of Object.entries({
+        roadbook: 'roadbook', fuel: 'fuel', rider: 'rider', index: 'motion', weather: 'weather', radar: 'radar'
+      })) {
+        const response = await page.request.get(new URL('/assets/ride-tools/maps/' + tool + '.html', page.url()).href)
+        if (!response.ok() || !(await response.text()).includes('src="' + script + '.js"')) {
+          throw Error('Missing tool ' + tool)
+        }
+      }
+    }`)
     await click(/button "Continuer vers l’étape Créer/)
     await click(/button "Créer une invitation"/)
     await fill(/textbox "Nom de l’invitation"/, 'InvitationChrome')

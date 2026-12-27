@@ -46,7 +46,12 @@ const kinds: Record<string, string> = {
 	insurance: "Assurance",
 };
 const iso = (date?: Date) => date?.toISOString().slice(0, 10) ?? "";
-export function Maintenance({ bike }: { bike: number }) {
+export function Maintenance({
+	bike, onChange,
+}: {
+	bike: number;
+	onChange: () => void;
+}) {
 	const url = `/rider/maintenance/${ bike}`;
 	const [tick, refresh] = useState(0);
 	const {
@@ -79,6 +84,7 @@ export function Maintenance({ bike }: { bike: number }) {
 			...change,
 		}, () => {
 			toast.success("Entretien mis à jour");
+			onChange();
 			retry();
 		});
 	}

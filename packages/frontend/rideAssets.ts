@@ -6,8 +6,8 @@ import type { Plugin } from "vite";
 export function rideAssets(): Plugin {
 	const root = fileURLToPath(new URL("../app/assets/ride_map/", import.meta.url));
 	const files = new Map<string, string>();
-	const add = (name: string) => files.set("/ride-tools/" + name, root + name);
-	for (const name of ["index", "roadbook", "fuel", "rider", "weather", "club_brand"]) {
+	const add = (name: string) => files.set("/assets/ride-tools/maps/" + name, root + name);
+	for (const name of ["index", "roadbook", "fuel", "rider", "weather", "radar", "club_brand"]) {
 		add(name + ".html");
 		for (const [, asset] of readFileSync(root + name + ".html", "utf8").matchAll(
 			/(?:href|src)="([a-z0-9_-]+\.(?:css|js))"/g,
@@ -15,7 +15,7 @@ export function rideAssets(): Plugin {
 			add(asset);
 	}
 	add("maplibre-license.txt");
-	files.set("/fonts/Inter-Variable.ttf", fileURLToPath(new URL("../app/fonts/Inter-Variable.ttf", import.meta.url)));
+	files.set("/assets/fonts/Inter-Variable.ttf", fileURLToPath(new URL("../app/fonts/Inter-Variable.ttf", import.meta.url)));
 	for (const name of readdirSync(root + "fuel_brands")) {
 		if (/^[a-z0-9_-]+\.(svg|png)$/i.test(name)) add("fuel_brands/" + name);
 	}

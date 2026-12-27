@@ -1,3 +1,19 @@
+// Edits to the itinerary also advance the event revision. Merge untouched
+// fields from the new snapshot, but never silently overwrite another edit.
+export function mergeEventFields<T extends Record<string, string>>(original: T, draft: T, latest: T) {
+	const form = { ...latest };
+	const conflicts: (keyof T)[] = [];
+	for (const key in original) {
+		if (draft[key] === original[key]) { continue; }
+		if (latest[key] !== original[key] && draft[key] !== latest[key]) { conflicts.push(key); }
+		form[key] = draft[key];
+	}
+	return {
+		form,
+		conflicts,
+	};
+}
+
 export function cents(text: string): number | undefined {
 	const parts = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(text.trim());
 	if (!parts) { return undefined; }

@@ -89,3 +89,28 @@ test('selection at a stage boundary centers the chosen passage and sends its ind
   get('fit').onclick();
   assert.equal(frames.at(-1), 'fit');
 });
+
+test('web passage selection updates the forecast and the radar receives the selected stop', () => {
+  const {context, get, frames, intents, load} = weather();
+  const lines = [[[4,44,0],[5,45,1000]]];
+  const stops = lines[0].map(([x,y,at],i) => ({
+    stage:0, seconds:i*600, meters:at, at, name:'Point '+i, point:[x,y], hours:{},
+  }));
+  let details;
+  context.openWeather({start:7200, duration:600, distance:1000, title:'Cols', lines, stops},
+    {reduced:true, zone:'UTC', onDetails: value => {details=value;}});
+  load();
+  get('passages').onclick();
+  assert.equal(details.kind, 'passages');
+  assert.equal(details.index, 0);
+  assert.equal(details.stops[1].time, '02:10');
+  details.jump(1);
+  assert.equal(get('place').textContent, 'Point 1');
+  assert.deepEqual(frames.at(-1).center, stops[1].point);
+  get('radar').onclick();
+  assert.equal(details.kind, 'radar');
+  assert.deepEqual(details.focus, stops[1].point);
+  assert.equal(details.focusLabel, 'Point 1');
+  assert.deepEqual(details.lines, lines);
+  assert.deepEqual(intents, []);
+});

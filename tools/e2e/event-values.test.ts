@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { cents, instant, localMinute } from '../../packages/frontend/src/events/eventValues'
+import { cents, instant, localMinute, mergeEventFields } from '../../packages/frontend/src/events/eventValues'
 
 test('Event currency accepts cents in both decimal conventions without rounding', () => {
   for (const [input, expected] of [['45,50', 4550], ['45.5', 4550], ['0', 0], ['0.29', 29]] as const) {
@@ -24,4 +24,15 @@ test('Paris calendar rejects skipped hours and retains either offset of the repe
     if (previous == null) delete process.env.TZ
     else process.env.TZ = previous
   }
+})
+
+test('Event draft survives itinerary refresh without overwriting concurrent edits', () => {
+  const origin = { name: 'Alpes', budget: '15' }
+  const draft = { ...origin, budget: '20' }
+  expect(mergeEventFields(origin, draft, origin)).toEqual({ form: draft, conflicts: [] })
+  expect(mergeEventFields(origin, draft, { ...origin, name: 'Col' })).toEqual({
+    form: { name: 'Col', budget: '20' }, conflicts: []
+  })
+  expect(mergeEventFields(origin, draft, { ...origin, budget: '25' }).conflicts).toEqual(['budget'])
+  expect(mergeEventFields(origin, draft, draft).conflicts).toEqual([])
 })

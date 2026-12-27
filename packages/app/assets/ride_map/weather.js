@@ -366,8 +366,24 @@ function openWeather(plan,options) {
   $('scrub').max=data.duration;
   $('scrub').oninput=e=>{pause();move(+e.target.value);};
   $('play').onclick=play;
-  $('radar').onclick=()=>{pause();console.info('weather:radar:'+index);};
-  $('passages').onclick=()=>{pause();console.info('weather:passages:'+selected.offset);};
+  $('radar').onclick=()=>{
+    pause();
+    if (!options.onDetails) return console.info('weather:radar:'+index);
+    options.onDetails({
+      kind:'radar', lines:data.lines, focus:rows[index].stop.point, focusLabel:label(index),
+    });
+  };
+  $('passages').onclick=()=>{
+    pause();
+    if (!options.onDetails) return console.info('weather:passages:'+selected.offset);
+    options.onDetails({
+      kind:'passages', jump, index, simulated:!!selected.offset,
+      stops:rows.map((r,i)=>({
+        name:label(i), time:datedTime(r.time), distance:km(r.stop.meters),
+        condition:r.description+' · '+degrees(r.temp), rain:riskText(r.risk), warning:r.warning,
+      })),
+    });
+  };
   $('compare').onclick=()=>{
     compare=WeatherPlan.departures(data, Date.now()/1000);
     selected=compare.options.find(o=>o.offset===selected.offset) || compare.original;

@@ -43,6 +43,7 @@ type InboxPage = {
 	next?: number;
 	settings: Partial<Settings>;
 	push: boolean;
+	weatherAlerts: boolean;
 };
 const labels: Record<string, string> = {
 	club: "Nouvelles sorties",
@@ -50,6 +51,7 @@ const labels: Record<string, string> = {
 	registration: "Inscriptions",
 	day: "La veille",
 	hour: "Une heure avant",
+	weather: "Météo de mes sorties",
 	recap: "Bilans",
 };
 const defaults: Settings = {
@@ -258,7 +260,7 @@ export function Inbox() {
 						</div> }
 					<h3>Recevoir les alertes pour</h3>
 					<div className="hb-grid">
-						{ Object.entries(labels).map(([k, label]) =>
+						{ Object.entries(labels).filter(([k]) => k !== "weather" || data.weatherAlerts).map(([k, label]) =>
 							<label key={k}>
 								<input
 									type="checkbox"
@@ -292,7 +294,7 @@ export function Inbox() {
 					<article key={id} className="hb-item" data-active={!seen}>
 						<div className="hb-between">
 							<div className="hb-row">
-								<span className="hb-chip">{ labels[n.category] }</span>
+								<span className="hb-chip">{ labels[n.category] ?? "Sortie du club" }</span>
 								{ !seen && <strong>Non lue</strong> }
 							</div>
 							<small>{ dateLabel(created) }</small>

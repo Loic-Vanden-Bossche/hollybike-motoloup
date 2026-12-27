@@ -235,12 +235,12 @@ export function EventWaitlist({
 					<div className={"grid gap-4 px-4 pb-4"}>
 						<div className={"flex items-center flex-wrap gap-3 text-teal font-semibold"}>
 							<span>
-								{ data.registered }
-								{ data.people && ` / ${data.people}` } inscrits
+								{ data.registered } inscrit{ data.registered > 1 ? "s" : "" }
+								{ data.people && ` sur ${data.people}` }
 							</span>
 							<span>
-								{ data.motorcycles }
-								{ data.bikes && ` / ${data.bikes}` } motos
+								{ data.motorcycles } moto{ data.motorcycles > 1 ? "s" : "" }
+								{ data.bikes && ` sur ${data.bikes}` }
 							</span>
 							<Button tone={"secondary"} disabled={busy} onClick={() => reload(t => t + 1)}>
 								Actualiser

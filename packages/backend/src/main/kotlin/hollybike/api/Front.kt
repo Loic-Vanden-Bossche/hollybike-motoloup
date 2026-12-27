@@ -24,11 +24,19 @@ fun Application.frontend() {
 						call.respondBytes(it, ContentType.Image.JPEG)
 					}
 				} else {
-					println("INDEX ${call.request.uri}")
 					this::class.java.getResource("/front/index.html")?.readText()?.let {
 						call.respondText(it, ContentType.Text.Html)
 					}
 				}
+			}
+			// These paths must win over the catch-all even for HTML documents.
+			staticResources("/ride-tools", "front/ride-tools")
+			staticResources("/fonts", "front/fonts")
+			// staticResources interprets dots in its base package as separators.
+			get("/.well-known/assetlinks.json") {
+				val links = this::class.java.getResource("/front/.well-known/assetlinks.json")
+				if (links == null) call.respond(HttpStatusCode.NotFound)
+				else call.respondBytes(links.readBytes(), ContentType.Application.Json)
 			}
 			staticResources("/assets", "front/assets")
 			staticResources("/", "front")

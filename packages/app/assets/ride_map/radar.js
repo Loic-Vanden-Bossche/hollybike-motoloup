@@ -2,13 +2,14 @@
 
 let radarMap, radarOverlay, radarPosition, radarBounds, radarCenter;
 let radarReduced, radarAutoFit = true, radarFailed = false;
+let radarNotify = (event, time) => console.info('radar:' + event + (time == null ? '' : ':' + time));
 const radarPoint = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
   Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 85.051129;
 
 function radarError() {
   if (radarFailed) return;
   radarFailed = true;
-  console.info('radar:error');
+  radarNotify('error');
   radarOverlay?.dispose();
 }
 
@@ -78,8 +79,9 @@ function radarStyle(day) {
   return style;
 }
 
-function openRadar({day, reduced, lines = [], focus, focusLabel, marker}) {
+function openRadar({day, reduced, lines = [], focus, focusLabel, marker, onStatus}) {
   if (radarMap || radarFailed) return false;
+  if (onStatus) radarNotify = onStatus;
   try {
     radarReduced = reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.body.classList.toggle('day', day);
@@ -142,11 +144,11 @@ function openRadar({day, reduced, lines = [], focus, focusLabel, marker}) {
         radarMap.addImage('clearance', new ImageData(16, 16));
         radarOverlay = window.RideRadar.create(radarMap, {
           beforeId: 'radar-coast',
-          loaded: time => console.info('radar:loaded:' + time),
-          failed: time => console.info('radar:failed:' + time),
+          loaded: time => radarNotify('loaded', time),
+          failed: time => radarNotify('failed', time),
           busy: loading => { document.getElementById('busy').hidden = !loading; },
         });
-        console.info('radar:ready');
+        radarNotify('ready');
       } catch { radarError(); }
     });
     radarMap.on('movestart', e => { if (e.originalEvent) radarAutoFit = false; });
@@ -161,7 +163,7 @@ function openRadar({day, reduced, lines = [], focus, focusLabel, marker}) {
         document.getElementById('land').hidden = true;
       }
     });
-    // Flutter owns suspend/resume and refreshes the manifest before resuming.
+    // The host refreshes the manifest before resuming.
     window.addEventListener('pagehide', () => radarOverlay?.dispose());
     return true;
   } catch {

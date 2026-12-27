@@ -1,5 +1,6 @@
+import { rideToolPath } from "../club/rideToolPath";
 import {
-	useEffect, useRef, useState,
+	useEffect, useLayoutEffect, useRef, useState,
 } from "preact/hooks";
 import { Button } from "../components/Button/Button";
 import { useTheme } from "../theme/context";
@@ -52,30 +53,49 @@ export function ClubIdentity({
 	club: TAssociation,
 	reload?: () => void
 }) {
-	const [open, setOpen] = useState(false);
+	const [phase, setPhase] = useState<"closed" | "loading" | "ready" | "failed">("closed");
+	const open = phase !== "closed";
 	const { dark } = useTheme();
 	const {
 		user, fetchUser,
 	} = useUser();
 	const modal = useRef<HTMLDialogElement>(null);
 	const frame = useRef<HTMLIFrameElement>(null);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!open) { return; }
 		const dialog = modal.current!;
+		const trigger = document.activeElement;
 		dialog.showModal();
-		return () => dialog.close();
+		return () => {
+			dialog.close();
+			if (trigger instanceof HTMLElement && trigger.isConnected) { trigger.focus({ preventScroll: true }); }
+		};
 	}, [open]);
+	useEffect(() => {
+		if (phase !== "loading") { return; }
+		const timeout = setTimeout(() => setPhase("failed"), 20000);
+		return () => clearTimeout(timeout);
+	}, [phase]);
+
+	function back() {
+		const target = frame.current?.contentDocument?.defaultView as StudioWindow | undefined;
+		if (phase === "ready" && target?.clubBack) { target.clubBack(); } else { setPhase("closed"); }
+	}
 
 	function connect() {
-		const target = frame.current?.contentWindow as StudioWindow | undefined;
-		if (!target?.openClubStudio) { setOpen(false);return; }
+		const target = frame.current?.contentDocument?.defaultView as StudioWindow | undefined;
+		if (typeof target?.openClubStudio !== "function") { setPhase("failed"); return; }
 		const endpoint = `/associations/${ club.id }/branding`;
 		let studio: Studio | undefined;
 		target.flutter_inappwebview = {
 			async callHandler(channel, command, data) {
 				if (channel !== "clubBrand" || frame.current?.contentWindow !== target) { return; }
 				if (command === "read") {
-					const result = await api<Studio>(endpoint);
+					const result = await api<Studio>(endpoint, { signal: AbortSignal.timeout?.(20000) });
+					if (result.data && result.data.id !== club.id) {
+						studio = undefined;
+						return { status: 403 };
+					}
 					studio = result.data;
 					return studio ?? { status: result.status };
 				}
@@ -83,6 +103,7 @@ export function ClubIdentity({
 					const result = await api<{ revision: number }>(endpoint, {
 						method: "PATCH",
 						body: data,
+						signal: AbortSignal.timeout?.(60000),
 					});
 					if (result.data) {
 						studio.brand = data as ClubBrand;
@@ -100,13 +121,18 @@ export function ClubIdentity({
 						window.open(data === "email" ? `mailto:${ value}` : value, "_blank", "noopener,noreferrer");
 					}
 				}
-				if (command === "close") { setOpen(false); }
+				if (command === "close") { setPhase("closed"); }
 			},
 		};
-		target.openClubStudio({
-			day: !dark,
-			edit: !!reload,
-		});
+		try {
+			target.openClubStudio({
+				day: !dark,
+				edit: !!reload,
+			});
+			setPhase("ready");
+		} catch {
+			setPhase("failed");
+		}
 	}
 
 	return (
@@ -118,16 +144,32 @@ export function ClubIdentity({
 				<p className="font-bold text-xl break-words">{ club.name }</p>
 				<p className="text-sm break-words">{ club.brand?.tagline || (reload ? "Logos, photos, couleurs et présentation" : "") }</p>
 			</div>
-			<Button onClick={() => setOpen(true)}>{ reload ? "Personnaliser" : "Voir le club" }</Button>
+			<Button type="button" onClick={() => setPhase("loading")}>{ reload ? "Personnaliser" : "Voir le club" }</Button>
 			{ open &&
 				<dialog
 					className="club-dialog" ref={modal} aria-label="Identité du club" onCancel={(e) => {
 						e.preventDefault();
-						const target = frame.current?.contentWindow as StudioWindow | undefined;
-						if (target?.clubBack) { target.clubBack(); } else { setOpen(false); }
+						back();
+					}}
+					onClick={(e) => {
+						if (e.target === e.currentTarget) { back(); }
 					}}
 				>
-					<iframe ref={frame} title="Identité du club" src="/ride-tools/club_brand.html" onLoad={connect}/>
+					{ phase !== "ready" &&
+						<div className="flex flex-col items-center justify-center h-full gap-4 p-5 text-center text-text">
+							{ phase === "loading" ?
+								<p role="status">Ouverture de la fiche du club…</p> :
+								<>
+									<p role="alert">Impossible d’ouvrir la fiche du club.</p>
+									<Button onClick={() => setPhase("loading")}>Réessayer</Button>
+								</> }
+							<Button tone="secondary" onClick={back}>Fermer</Button>
+						</div> }
+					{ phase !== "failed" &&
+						<iframe
+							ref={frame} title="Identité du club" src={`${rideToolPath}club_brand.html`} hidden={phase !== "ready"}
+							onLoad={connect} onError={() => setPhase("failed")}
+						/> }
 				</dialog> }
 		</section>
 	);

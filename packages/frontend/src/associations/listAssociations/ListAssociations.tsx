@@ -3,7 +3,6 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import { ClubLogo } from "../ClubIdentity";
-import { useUser } from "../../user/useUser.tsx";
 import { useEffect } from "preact/hooks";
 import { useNavigate } from "react-router-dom";
 import { TAssociation } from "../../types/TAssociation.ts";
@@ -16,19 +15,12 @@ import { Card } from "../../components/Card/Card.tsx";
 import { EAssociationStatusToString } from "../../types/EAssociationStatus.ts";
 
 export function ListAssociations() {
-	const { user } = useUser();
 	const navigate = useNavigate();
 	const { setAssociation } = useSideBar();
 
 	useEffect(() => {
 		setAssociation(undefined);
 	}, [setAssociation]);
-
-	useEffect(() => {
-		if (user?.scope !== "Root") {
-			navigate("/");
-		}
-	}, [user, navigate]);
 
 	return (
 		<Card>

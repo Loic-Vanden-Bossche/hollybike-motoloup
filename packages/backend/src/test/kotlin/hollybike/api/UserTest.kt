@@ -14,6 +14,7 @@ import hollybike.api.types.lists.TLists
 import hollybike.api.types.user.EUserScope
 import hollybike.api.types.user.EUserStatus
 import hollybike.api.types.user.TUser
+import hollybike.api.types.user.TUserUpdate
 import hollybike.api.types.user.TUserUpdateSelf
 import io.kotest.matchers.equality.shouldBeEqualToIgnoringFields
 import io.kotest.matchers.shouldBe
@@ -356,6 +357,33 @@ class UserTest : IntegrationSpec({
 					status shouldBe HttpStatusCode.NotFound
 					bodyAsText() shouldBe "Utilisateur inconnu"
 				}
+			}
+		}
+	}
+
+	context("Update a member from another association") {
+		test("Only root can update the member without changing their club") {
+			onPremiseTestApp { client ->
+				val path = "/api/users/${UserStore.user1.id}"
+				val update = TUserUpdate(
+					role = "Ouvreur",
+					association = AssociationStore.association1.id,
+					scope = EUserScope.User
+				)
+				client.patch(path) {
+					auth(UserStore.admin2)
+					contentType(ContentType.Application.Json)
+					setBody(update)
+				}.status shouldBe HttpStatusCode.NotFound
+				client.patch(path) {
+					auth(UserStore.root)
+					contentType(ContentType.Application.Json)
+					setBody(update)
+				}.status shouldBe HttpStatusCode.OK
+				val member = client.get(path) { auth(UserStore.admin1) }.body<TUser>()
+				member.role shouldBe update.role
+				member.association.id shouldBe AssociationStore.association1.id
+				member.scope shouldBe EUserScope.User
 			}
 		}
 	}

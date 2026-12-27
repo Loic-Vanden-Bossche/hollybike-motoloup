@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/profile/rider/atlas_paper.dart';
 import 'package:hollybike/profile/rider/logbook.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_progress.dart';
@@ -48,6 +52,20 @@ extension on RiderProgress {
 }
 
 void main() {
+  test('Flutter embeds the same catalogue and map inks as the website', () {
+    for (final (name, embedded) in [
+      ('rider_badges', riderCatalogue),
+      ('atlas_paper', atlasInks),
+    ]) {
+      final source = File('assets/ride_map/$name.json').readAsStringSync();
+      expect(
+        embedded,
+        jsonDecode(source),
+        reason: 'Regenerate $name with build_runner',
+      );
+    }
+  });
+
   test(
     'Le bilan attribue chaque badge au bon trajet même entre deux étapes',
     () {

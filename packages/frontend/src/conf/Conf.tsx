@@ -17,8 +17,8 @@ import { ConfS3 } from "./ConfS3.tsx";
 import { ConfFTP } from "./ConfFTP.tsx";
 import { ConfLocal } from "./ConfLocal.tsx";
 import { toast } from "react-toastify";
-import { TOnPremise } from "../types/TOnPremise.ts";
-import { useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
+import { Feedback } from "../club/shared";
 import { useConfMode } from "../utils/useConfMode.tsx";
 import { useReload } from "../utils/useReload.ts";
 
@@ -33,21 +33,19 @@ export function Conf() {
 		reload, doReload,
 	} = useReload();
 	const [conf, setConf] = useState<TConf>();
-	const onPremise = useApi<TOnPremise>("/on-premise");
-	const confAPI = useApi<TConf>("/conf", [reload]);
-	const navigate = useNavigate();
-	const { reloadConfMode } = useConfMode();
+	const {
+		onPremise, installationStatus, reloadConfMode,
+	} = useConfMode();
+	const confAPI = useApi<TConf>("/conf", [reload], { if: onPremise === true });
 	const [loading, setLoading] = useState(false);
-
-	useEffect(() => {
-		if (onPremise.data?.is_on_premise === false) {
-			navigate("/");
-		}
-	}, [onPremise, navigate]);
 
 	useEffect(() => {
 		setConf(confAPI.data);
 	}, [setConf, confAPI]);
+
+	if (onPremise === false) { return <Navigate to="/" replace/>; }
+	if (onPremise === undefined) { return <Feedback status={installationStatus} retry={reloadConfMode}/>; }
+	if (!confAPI.data) { return <Feedback status={confAPI.status} retry={doReload}/>; }
 
 	return (
 		<div className={"flex gap-5 flex-col"}>

@@ -102,37 +102,51 @@ export function TrackMap({
 		);
 	}
 
-	const {
-		segments, point,
-	} = route;
-	const last = segments[segments.length - 1];
 	return (
 		<div className={"ui-glass-panel overflow-hidden relative min-h-80 grow"}>
 			{ fallback ?
-				<div className={"grid place-items-center py-6"}>
-					<svg className={"w-full max-h-[58dvh] text-blue"} viewBox={"0 0 900 480"} role={"img"} aria-label={"Aperçu du tracé"}>
-						{ segments.map((segment, i) =>
-							<polyline
-								key={i} className={"ride-line"} pathLength="1" stroke={"currentColor"} strokeLinecap={"round"} strokeLinejoin={"round"}
-								strokeWidth={7} fill={"none"} points={segment.map((p) => {
-									const {
-										cx, cy,
-									} = point(p);
-									return `${cx.toFixed(1)},${cy.toFixed(1)}`;
-								}).join(" ")}
-							/>) }
-						<circle {...point(segments[0][0])} r={13} fill={"currentColor"}/>
-						<circle {...point(last[last.length - 1])} r={11} fill={"rgb(var(--color-copper))"} stroke={"rgb(var(--color-mantle))"} strokeWidth={4}/>
-					</svg>
-					<p className={"text-sm text-subtext-0 text-center px-3"}>Aperçu du tracé · fond de carte indisponible</p>
-					<Button tone={"secondary"} onClick={() => setFallback(false)}>Réessayer la carte</Button>
-				</div> :
+				<TrackPreview coordinates={route.segments} retry={() => setFallback(false)}/> :
 				<div
 					ref={canvas} style={{
 						position: "absolute",
 						inset: 0,
 					}} aria-label={"Carte du trajet"}
 				/> }
+		</div>
+	);
+}
+
+export function TrackPreview({
+	coordinates, retry,
+}: {
+	coordinates: Position[][];
+	retry: () => void;
+}) {
+	const {
+		segments, point,
+	} = track({
+		type: "MultiLineString",
+		coordinates,
+	});
+	const last = segments[segments.length - 1];
+	return (
+		<div className={"grid place-items-center py-6"}>
+			<svg className={"w-full max-h-[58dvh] text-blue"} viewBox={"0 0 900 480"} role={"img"} aria-label={"Aperçu du tracé"}>
+				{ segments.map((segment, i) =>
+					<polyline
+						key={i} className={"ride-line"} pathLength="1" stroke={"currentColor"} strokeLinecap={"round"} strokeLinejoin={"round"}
+						strokeWidth={7} fill={"none"} points={segment.map((p) => {
+							const {
+								cx, cy,
+							} = point(p);
+							return `${cx.toFixed(1)},${cy.toFixed(1)}`;
+						}).join(" ")}
+					/>) }
+				<circle {...point(segments[0][0])} r={13} fill={"currentColor"}/>
+				<circle {...point(last[last.length - 1])} r={11} fill={"rgb(var(--color-copper))"} stroke={"rgb(var(--color-mantle))"} strokeWidth={4}/>
+			</svg>
+			<p className={"text-sm text-subtext-0 text-center px-3"}>Aperçu du tracé · fond de carte indisponible</p>
+			<Button tone={"secondary"} onClick={retry}>Réessayer la carte</Button>
 		</div>
 	);
 }

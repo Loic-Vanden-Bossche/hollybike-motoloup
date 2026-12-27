@@ -2,6 +2,12 @@
 let atlasMap, atlasBounds, atlasReduced, atlasSelection, atlasRoutes, atlasPasses, atlasVisits;
 let atlasPaper, atlasDepartments;
 const selectedLayers = ['route-clearance','routeShade','outline','path','stitches'];
+// The Android WebView listens to the console. The web host connects the iframe directly.
+function notifyAtlas(event, index) {
+  console.info('rider:' + event + (index == null ? '' : ':' + index));
+  globalThis.onAtlasEvent?.(event, index);
+}
+
 function resetRides() {
   atlasRoutes = [];
   atlasSelection = null;
@@ -59,8 +65,12 @@ function fitRides(first = false) {
   // Same Mercator frame as AtlasSketch (78% of width, 73% of height).
   const x = canvas.clientWidth * .11;
   const y = canvas.clientHeight * .135;
+  // In a narrow iframe attribution can wrap over the last route marker.
+  const bottom = globalThis.onAtlasEvent
+    ? Math.max(y, (document.querySelector('footer')?.offsetHeight ?? 0) + 22)
+    : y;
   atlasMap.fitBounds(atlasBounds[atlasSelection ?? 'all'], {
-    padding: {top:y,right:x,left:x,bottom:y},
+    padding: {top:y,right:x,left:x,bottom},
     maxZoom:15, duration: first || atlasReduced ? 0 : 550,
   });
 }
@@ -214,7 +224,7 @@ function recolorRides(day, colors) {
   try {
     atlasPaper.colors = colors;
     atlasMap.setStyle(paperStyle(day, atlasSelection, atlasPaper, atlasDepartments), {diff:false});
-  } catch { console.info('rider:failed'); }
+  } catch { notifyAtlas('failed'); }
 }
 
 function paperIcon(c, kind) {
@@ -279,9 +289,11 @@ function openRides(day, reduced, selected, passes, paper, departments) {
     });
     // The first vector tile may arrive well before the locally indexed atlas.
     atlasMap.on('render', () => {
-      if (!ready && land && ['departments','route','stops','visited'].every(id => atlasMap.isSourceLoaded(id))) {
+      // The web atlas can already be explored with the bundled geography when tiles are offline.
+      if (!ready && (land || globalThis.onAtlasEvent) &&
+          ['departments','route','stops','visited'].every(id => atlasMap.isSourceLoaded(id))) {
         ready = true;
-        console.info('rider:ready');
+        notifyAtlas('ready');
       }
     });
     atlasMap.on('click', ({point: {x,y}}) => {
@@ -290,12 +302,12 @@ function openRides(day, reduced, selected, passes, paper, departments) {
         const hits = atlasMap.queryRenderedFeatures([[x-r,y-r],[x+r,y+r]],{layers:['network']});
         const hit = hits.find(h => h.properties.index !== atlasSelection) ?? hits[0];
         if (hit) {
-          console.info('rider:select:' + hit.properties.index);
+          notifyAtlas('select', hit.properties.index);
           break;
         }
       }
     });
     atlasMap.on('resize', () => fitRides(!ready));
-    atlasMap.on('webglcontextlost', () => console.info('rider:failed'));
-  } catch { console.info('rider:failed'); }
+    atlasMap.on('webglcontextlost', () => notifyAtlas('failed'));
+  } catch { notifyAtlas('failed'); }
 }

@@ -2,73 +2,43 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:json_annotation/json_annotation.dart';
 import 'package:material_ui/material_ui.dart';
+
+part 'atlas_paper.g.dart';
+
+@JsonLiteral('../../../assets/ride_map/atlas_paper.json', asConst: true)
+Map<String, dynamic> get atlasInks => _$atlasInksJsonLiteral;
 
 /// Printing inks for both the Flutter atlas and the WebGL street map.
 class AtlasPaper {
-  final bool day;
-  const AtlasPaper(this.day);
+  static final _day = AtlasPaper._(atlasInks['day']);
+  static final _night = AtlasPaper._(atlasInks['night']);
+  factory AtlasPaper(bool day) => day ? _day : _night;
 
-  Color get land => day ? const Color(0xfff1ecd9) : const Color(0xff253639);
-  Color get water => day ? const Color(0xffacd6d7) : const Color(0xff102b40);
-  Color get paper => day ? const Color(0xfffff9e9) : const Color(0xff0c202a);
-  Color get ink => day ? const Color(0xff234744) : const Color(0xffe6eddb);
-  Color get edge => day ? const Color(0xff45665c) : const Color(0xff94b9b3);
-  Color get shade => day ? const Color(0xff66553a) : const Color(0xff050d14);
-  Color get light => day ? const Color(0xfffffbed) : const Color(0xff658a89);
-  Color get trail => day ? const Color(0xff005950) : const Color(0xff6ef0d2);
-  Color get copper => day ? const Color(0xff93401a) : const Color(0xffffc38e);
-  Color get pin => day ? const Color(0xffef8345) : const Color(0xffffab6b);
+  final Map<String, dynamic> _palette;
+  AtlasPaper._(this._palette);
 
-  // The same hue becomes richer on the departments crossed by the ride.
-  List<Color> get tints => day
-      ? const [
-          Color(0xffc2e0d1),
-          Color(0xfff4e3ba),
-          Color(0xffc9dfe4),
-          Color(0xffdce4bc),
-          Color(0xffefd0b9),
-        ]
-      : const [
-          Color(0xff244d49),
-          Color(0xff514639),
-          Color(0xff29445a),
-          Color(0xff394b39),
-          Color(0xff533f3c),
-        ];
-  List<Color> get visited => day
-      ? const [
-          Color(0xff70bea9),
-          Color(0xffe7be70),
-          Color(0xff83bdca),
-          Color(0xffa4c67f),
-          Color(0xffe69d76),
-        ]
-      : const [
-          Color(0xff176c63),
-          Color(0xff826031),
-          Color(0xff2e617d),
-          Color(0xff546934),
-          Color(0xff884e3b),
-        ];
+  static Color _color(String hex) =>
+      Color(0xff000000 | int.parse(hex.substring(1), radix: 16));
 
-  Map<String, Object> toJson() {
-    String hex(Color c) => '#${c.toARGB32().toRadixString(16).substring(2)}';
-    return {
-      'land': hex(land),
-      'water': hex(water),
-      'paper': hex(paper),
-      'ink': hex(ink),
-      'edge': hex(edge),
-      'shade': hex(shade),
-      'light': hex(light),
-      'trail': hex(trail),
-      'copper': hex(copper),
-      'pin': hex(pin),
-      'tints': tints.map(hex).toList(),
-      'visited': visited.map(hex).toList(),
-    };
-  }
+  List<Color> _swatches(String key) =>
+      List.unmodifiable((_palette[key] as List).cast<String>().map(_color));
+
+  late final land = _color(_palette['land']);
+  late final water = _color(_palette['water']);
+  late final paper = _color(_palette['paper']);
+  late final ink = _color(_palette['ink']);
+  late final edge = _color(_palette['edge']);
+  late final shade = _color(_palette['shade']);
+  late final light = _color(_palette['light']);
+  late final trail = _color(_palette['trail']);
+  late final copper = _color(_palette['copper']);
+  late final pin = _color(_palette['pin']);
+  late final tints = _swatches('tints');
+  late final visited = _swatches('visited');
+
+  Map<String, dynamic> toJson() => _palette;
 }
 
 /// One fixed sheet over the map, so its grain doesn't swim when panning.
@@ -115,8 +85,8 @@ class AtlasSheet extends CustomPainter {
     return shader;
   }
 
-  static final _light = _grain(const AtlasPaper(true).ink);
-  static final _dark = _grain(const AtlasPaper(false).ink);
+  static final _light = _grain(AtlasPaper(true).ink);
+  static final _dark = _grain(AtlasPaper(false).ink);
 
   @override
   void paint(Canvas canvas, Size size) {

@@ -8,49 +8,26 @@ import {
 } from "./eventValues.ts";
 import { useUnsavedEvent } from "./useUnsavedEvent.ts";
 import { Button } from "../components/Button/Button.tsx";
-import {
-	useEffect, useState,
-} from "preact/hooks";
-import {
-	api, useApi,
-} from "../utils/useApi.ts";
+import { useState } from "preact/hooks";
+import { api } from "../utils/useApi.ts";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import { TEvent } from "../types/TEvent.ts";
-import { useUser } from "../user/useUser.tsx";
-import { EUserScope } from "../types/EUserScope.ts";
-import { Select } from "../components/Select/Select.tsx";
-import { TList } from "../types/TList.ts";
-import { TAssociation } from "../types/TAssociation.ts";
+import { useTargetAssociation } from "../associations/useTargetAssociation";
 import { RedStar } from "../components/RedStar/RedStar.tsx";
 
 export function CreateEvent() {
 	const navigate = useNavigate();
-	const { user } = useUser();
+	const target = useTargetAssociation();
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [initialStart] = useState(() => localMinute(new Date(Date.now() + 3600000)));
 	const [start, setStart] = useState(initialStart);
 	const [end, setEnd] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [association, setAssociation] = useState<number>();
 	const {
 		allowLeave, leaveDialog,
-	} = useUnsavedEvent(!!(name || description || end || association || start !== initialStart));
-
-	const [total, setTotal] = useState(20);
-
-	const associations = useApi<TList<TAssociation>>(
-		`/associations?per_page=${total}`,
-		[],
-		{ if: user?.scope === EUserScope.Root },
-	);
-
-	useEffect(() => {
-		if (associations.data?.total_data !== undefined) {
-			setTotal(associations.data?.total_data);
-		}
-	}, [associations.data?.total_data]);
+	} = useUnsavedEvent(!!(name || description || end || target.association || start !== initialStart));
 
 	const departure = instant(start);
 	const arrival = instant(end);
@@ -78,22 +55,10 @@ export function CreateEvent() {
 							<input className={"ui-control p-3"} aria-invalid={!!departure && invalid} type={"datetime-local"} value={end} onInput={e => setEnd(e.currentTarget.value)}/>
 						</label>
 						{ invalid && <p className={"sm:col-span-2 text-red text-sm"} role={"alert"}>{ departure ? "La fin doit être après le départ." : "Indiquez le départ." }</p> }
-						{ user?.scope === EUserScope.Root &&
-						<>
-							<p className={"text-sm font-medium text-subtext-1"}>Association <RedStar/></p>
-							<Select
-								label={"Association"}
-								value={association} onChange={value => setAssociation(value as number)}
-								searchable={total > 5}
-								options={associations.data?.data?.map(a => ({
-									name: a.name,
-									value: a.id,
-								})) ?? []}
-							/>
-						</> }
+						{ target.field }
 						<Button
 							type={"submit"}
-							loading={busy} disabled={invalid || !name.trim() || user?.scope === EUserScope.Root && association === undefined}
+							loading={busy} disabled={invalid || !name.trim() || !target.ready}
 							className={"sm:col-span-2 sm:justify-self-end"} onClick={() => {
 								if (busy) { return; }
 								if (!departure || invalid) { return; }
@@ -105,7 +70,7 @@ export function CreateEvent() {
 										description: description.trim() || undefined,
 										start_date: departure.toISOString(),
 										end_date: arrival?.toISOString(),
-										association: user?.scope === EUserScope.Root ? association : undefined,
+										association: target.association,
 									},
 								}).then((res) => {
 									if (res.status === 201 && res.data !== undefined) {

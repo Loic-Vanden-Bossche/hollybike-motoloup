@@ -3,17 +3,16 @@
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
 import {
-	useNavigate, useParams,
+	Navigate, useNavigate, useParams,
 } from "react-router-dom";
 import {
 	api, useApi,
 } from "../utils/useApi.ts";
-import {
-	dummyAssociation, TAssociation,
-} from "../types/TAssociation.ts";
+import { TAssociation } from "../types/TAssociation.ts";
+import { useConfMode } from "../utils/useConfMode.tsx";
 import { useSideBar } from "../sidebar/useSideBar.tsx";
 import {
-	useEffect, useMemo, useState,
+	useEffect, useState,
 } from "preact/hooks";
 import { Card } from "../components/Card/Card.tsx";
 import { Input } from "../components/Input/Input.tsx";
@@ -32,147 +31,146 @@ import {
 	EAssociationStatus, EAssociationStatusOptions,
 } from "../types/EAssociationStatus.ts";
 import { completeOnboardingStep } from "../home/onboardingActions.ts";
+import {
+	Feedback, problem,
+} from "../club/shared.tsx";
 
 export function Association() {
-	const {
-		user, fetchUser,
-	} = useUser();
-
 	const { id } = useParams();
-	const isAssociationIdValid = useMemo(() => id !== undefined && /^[0-9]+$/.test(id), [id]);
-
+	const valid = id !== undefined && /^[0-9]+$/.test(id);
 	const {
 		reload, doReload,
 	} = useReload();
-
-	const association = useApi<TAssociation>(`/associations/${id}`, [reload], { if: isAssociationIdValid });
-
-	const [associationData, setAssociationData] = useState(dummyAssociation);
-
+	const association = useApi<TAssociation>(`/associations/${id}`, [reload], { if: valid });
 	const { setAssociation } = useSideBar();
 
+	useEffect(() => {
+		setAssociation(association.data);
+	}, [association.data, setAssociation]);
 
+	if (!valid || association.status === 404 || association.status === 400) {
+		return <Navigate to="/not-found" replace/>;
+	}
+	if (!association.data || association.data.id !== Number(id)) {
+		return <Feedback status={association.status} retry={doReload}/>;
+	}
+	return <AssociationDetails key={association.data.id} club={association.data} reload={doReload}/>;
+}
+
+function AssociationDetails({
+	club, reload,
+}: {
+	club: TAssociation,
+	reload: () => void
+}) {
+	const {
+		user, fetchUser,
+	} = useUser();
+	const root = user?.scope === EUserScope.Root;
+	const {
+		onPremise, installationStatus, reloadConfMode,
+	} = useConfMode();
+	const manageStatus = root && onPremise === false;
+	const own = user?.association.id === club.id;
+	const canEdit = manageStatus || own && (user?.scope === EUserScope.Admin || root && onPremise === true);
+	const [name, setName] = useState(club.name);
+	const [status, setStatus] = useState(club.status);
+	const [saving, setSaving] = useState(false);
+	const [deleting, setDeleting] = useState(false);
 	const [visible, setVisible] = useState(false);
-
 	const navigate = useNavigate();
 
-	useEffect(() => {
-		if (association.data) {
-			setAssociation(association.data);
-			setAssociationData(association.data);
+	async function save() {
+		if (saving || deleting || !name.trim() || !canEdit) { return; }
+		setSaving(true);
+		const endpoint = manageStatus ? `/associations/${club.id}` : "/associations/me";
+		const response = await api<TAssociation>(endpoint, {
+			method: "PATCH",
+			body: {
+				name: name.trim(),
+				status: manageStatus ? status : undefined,
+			},
+		});
+		setSaving(false);
+		if (!response.data) {
+			toast.error(response.status === 409 ? "Ce nom d’association est déjà utilisé." : problem(response.status));
+			return;
 		}
-	}, [association, setAssociation]);
-
-	useEffect(() => {
-		if (!isAssociationIdValid) {
-			navigate("/not-found", { replace: true });
+		setName(response.data.name);
+		setStatus(response.data.status);
+		if (own) {
+			void completeOnboardingStep("update_association");
+			void fetchUser();
 		}
-	}, [isAssociationIdValid, navigate]);
+		toast.success("Association mise à jour");
+		reload();
+	}
 
-	useEffect(() => {
-		if (association.status === 404 || association.status === 400) {
-			navigate("/not-found", { replace: true });
+	async function remove() {
+		if (deleting || !manageStatus) { return; }
+		setDeleting(true);
+		const response = await api(`/associations/${club.id}`, { method: "DELETE" });
+		setDeleting(false);
+		setVisible(false);
+		if (response.status === 200) {
+			toast.success("Association supprimée");
+			navigate("/associations");
+		} else {
+			toast.error(problem(response.status));
 		}
-	}, [association.status, navigate]);
-
-	if (!isAssociationIdValid || association.status === 404 || association.status === 400) {
-		return null;
 	}
 
 	return (
-		<div className={"w-full grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6"}>
-			{ association.data && <ClubIdentity key={association.data.id} club={association.data} reload={doReload}/> }
+		<div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+			<ClubIdentity club={club} reload={reload}/>
 			<Card>
-				<form className={"grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"} onSubmit={e => e.preventDefault()}>
-					<p className={"text-sm font-medium text-subtext-1"}>Nom de l'association</p>
+				<form
+					className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"
+					onSubmit={(e) => {
+						e.preventDefault();
+						void save();
+					}}
+				>
+					<label className="text-sm font-medium text-subtext-1" htmlFor="association-name">Nom de l’association</label>
 					<Input
-						placeholder={"Nom de l’association"} value={associationData?.name} onInput={(e) => {
-							setAssociationData(prev => ({
-								...prev,
-								name: e.currentTarget.value,
-							}));
-						}}
+						id="association-name" value={name} onInput={e => setName(e.currentTarget.value)}
+						required disabled={!canEdit || saving || deleting}
 					/>
-					<p className={"text-sm font-medium text-subtext-1"}>Statut</p>
+					<p className="text-sm font-medium text-subtext-1">Statut</p>
 					<Select
-						label={"Statut"}
-						disabled={user?.scope !== EUserScope.Root}
-						value={associationData?.status}
-						options={EAssociationStatusOptions}
-						default={associationData?.status}
-						onChange={v => setAssociationData(prev => ({
-							...prev,
-							status: v as EAssociationStatus,
-						}))}
+						label="Statut" disabled={!manageStatus || saving || deleting} value={status} options={EAssociationStatusOptions}
+						onChange={v => setStatus(v as EAssociationStatus)}
 					/>
 					<Button
-						type={"submit"}
-						className={"justify-self-center col-span-1 sm:col-span-2 w-full sm:w-auto"}
-						onClick={() => {
-							const url = user?.scope !== EUserScope.Root ? "/associations/me" : `/associations/${associationData.id}`;
-							api<TAssociation>(url, {
-								method: "PATCH",
-								body: {
-									name: associationData.name,
-									status: associationData.status,
-								},
-							}).then((res) => {
-								if (res.status === 200 && res.data) {
-									setAssociationData(res.data);
-									if (associationData.id === user?.association?.id) {
-										completeOnboardingStep("update_association");
-										void fetchUser();
-									}
-									toast("Association mise à jour", { type: "success" });
-									doReload();
-								} else if (res.status === 409) {
-									toast("Ce nom d'association est déjà utilisé", { type: "warning" });
-								} else {
-									toast(`Erreur: ${res.message}`, { type: "error" });
-								}
-							});
-						}}
-					>
-						Sauvegarder
+						type="submit" className="justify-self-center sm:col-span-2 w-full sm:w-auto"
+						loading={saving} disabled={!name.trim() || !canEdit || deleting}
+					>Sauvegarder
 					</Button>
 				</form>
+				{ root && onPremise === undefined && <Feedback status={installationStatus} retry={reloadConfMode}/> }
 			</Card>
-			<AssociationData association={association.data}/>
-			<Report association={association.data ?? dummyAssociation}/>
-			{ user?.scope === EUserScope.Root &&
-			<Card className={"!border-red/30 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 lg:col-span-2"}>
-				<p className={"text-sm font-medium text-red"}>Zone de danger</p>
-				<ButtonDanger className={"w-full sm:w-auto"} onClick={() => { setVisible(true); }}>
-					Supprimer
-				</ButtonDanger>
-				<Modal
-					visible={visible}
-					width={"xl:w-2/5"}
-					setVisible={setVisible}
-					title={`Supprimer l'association ${association.data?.name}`}
-				>
-					<div className={"flex flex-col sm:flex-row gap-3 sm:justify-between"}>
-						<ButtonDanger
-							className={"w-full sm:w-auto"}
-							onClick={() => {
-								api(`/associations/${association.data?.id}`, { method: "DELETE" }).then((res) => {
-									if (res.status === 200) {
-										toast("Association supprimé", { type: "success" });
-										navigate("/associations");
-									} else {
-										toast(res.message, { type: "error" });
-									}
-								});
-							}}
-						>
-							Oui, supprimer
-						</ButtonDanger>
-						<Button tone={"secondary"} className={"w-full sm:w-auto"} onClick={() => { setVisible(false); }}>
-							Annuler
-						</Button>
-					</div>
-				</Modal>
-			</Card> }
+			<AssociationData association={club}/>
+			<Report association={club}/>
+			{ manageStatus &&
+				<Card className="!border-red/30 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 lg:col-span-2">
+					<p className="text-sm font-medium text-red">Zone de danger</p>
+					<ButtonDanger className="w-full sm:w-auto" disabled={saving || deleting} onClick={() => setVisible(true)}>
+						Supprimer
+					</ButtonDanger>
+					<Modal
+						visible={visible} width="xl:w-2/5" setVisible={setVisible}
+						title={`Supprimer l’association ${club.name}`}
+					>
+						<div className="flex flex-col sm:flex-row gap-3 sm:justify-between">
+							<ButtonDanger className="w-full sm:w-auto" loading={deleting} onClick={remove}>
+								Oui, supprimer
+							</ButtonDanger>
+							<Button tone="secondary" className="w-full sm:w-auto" disabled={deleting} onClick={() => setVisible(false)}>
+								Annuler
+							</Button>
+						</div>
+					</Modal>
+				</Card> }
 		</div>
 	);
 }

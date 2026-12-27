@@ -205,7 +205,7 @@ class UserService(
 		if (!authorizeUpdate(caller, user, update)) {
 			return Result.failure(NotAllowedException("Opération impossible"))
 		}
-		if(getUserByEmailAndAssociation(caller, user.email, caller.association.id.value) == null) {
+		if (getUserByEmailAndAssociation(caller, user.email, user.association.id.value)?.id != user.id) {
 			return Result.failure(UserNotFoundException())
 		}
 		update.password?.validPassword()?.onFailure {

@@ -16,7 +16,7 @@ import {
 } from "../types/TEventDetail.ts";
 import { EEventStatus } from "../types/EEventStatus.ts";
 import {
-	cents, euros, instant, localMinute,
+	cents, euros, instant, localMinute, mergeEventFields,
 } from "./eventValues.ts";
 import { useUnsavedEvent } from "./useUnsavedEvent.ts";
 
@@ -45,15 +45,26 @@ export function EventInfo({
 	event, steps, participants, editable, organizer, onSaved, onClosing, doReload,
 }: Props) {
 	const navigate = useNavigate();
-	const [draft, setDraft] = useState<ReturnType<typeof fields>>();
-	const form = draft ?? fields(event);
+	const [draft, setDraft] = useState<{
+		original: ReturnType<typeof fields>;
+		values: ReturnType<typeof fields>
+	}>();
+	const latest = fields(event);
+	const {
+		form, conflicts,
+	} = draft ? mergeEventFields(draft.original, draft.values, latest) : {
+		form: latest,
+		conflicts: [],
+	};
 	const {
 		ask, dialog,
 	} = useEventDecision();
 	const stages = useStages(steps);
 	const [pauses, setPauses] = useState<Pauses>({});
-	const [revision, setRevision] = useState<number>();
-	const dirty = Object.keys(pauses).length > 0 || JSON.stringify(form) !== JSON.stringify(fields(event));
+	const [pauseRevision, setPauseRevision] = useState<number>();
+	const stalePauses = pauseRevision != null && pauseRevision !== event.update_date_time.getTime();
+	const conflict = stalePauses || conflicts.length > 0;
+	const dirty = Object.keys(pauses).length > 0 || JSON.stringify(form) !== JSON.stringify(latest);
 	const {
 		allowLeave, leaveDialog,
 	} = useUnsavedEvent(dirty);
@@ -67,16 +78,18 @@ export function EventInfo({
 		timeStyle: "short",
 	});
 	const shift = delta ? `${(delta > 0 ? "+" : "−") + Math.abs(delta) } min · ${count(participants)}` : "";
-	const remember = () => setRevision(old => old ?? event.update_date_time.getTime());
 	const [busy, setBusy] = useState(false);
 	const url = `/events/${event.id}`;
 	const {
 		Pending, Cancelled, Scheduled, Now,
 	} = EEventStatus;
 	const update = (key: keyof typeof form, value: string) => {
-		remember(); setDraft({
-			...form,
-			[key]: value,
+		setDraft({
+			original: draft?.original ?? latest,
+			values: {
+				...draft?.values ?? latest,
+				[key]: value,
+			},
 		});
 	};
 	async function submit(action: "save" | "schedule" | "finish" | "cancel" | "delete") {
@@ -143,7 +156,7 @@ export function EventInfo({
 					method: "PUT",
 					body: {
 						publish: publishing,
-						revision: revision ?? event.update_date_time.getTime(),
+						revision: event.update_date_time.getTime(),
 						pauses,
 						name: form.name.trim(),
 						description: form.description.trim() || null,
@@ -152,11 +165,14 @@ export function EventInfo({
 						budget: budget ?? null,
 					},
 				});
-				if (!res.data || res.status !== 200) { return toast.error(res.message ?? "Enregistrement impossible"); }
+				if (!res.data || res.status !== 200) {
+					if (res.status === 400 || res.status === 409) { doReload(); }
+					return toast.error(res.message ?? "Enregistrement impossible");
+				}
 				onSaved(res.data);
 				setDraft(undefined);
 				setPauses({});
-				setRevision(undefined);
+				setPauseRevision(undefined);
 				doReload();
 				return toast.success(publishing ? "Sortie publiée" : "Modifications enregistrées");
 			}
@@ -183,6 +199,38 @@ export function EventInfo({
 			{ dialog }
 			{ leaveDialog }
 			<h2 className={"text-xl font-bold mb-4"}>Sortie <EventStatus status={event.status}/></h2>
+			{ conflict &&
+				<div className="hb-stack mb-4" role="alert">
+					<p>La sortie a changé depuis votre saisie.</p>
+					{ conflicts.map(key =>
+						<p key={key}>Valeur enregistrée · {{
+							name: "Nom",
+							description: "Description",
+							budget: "Budget",
+							start: "Départ",
+							end: "Fin",
+						}[key]} · { latest[key] || "Non renseigné" }
+						</p>) }
+					{ stalePauses && <p>Vérifiez à nouveau les pauses du programme actualisé.</p> }
+					<div className="hb-row">
+						<Button
+							tone="secondary" onClick={() => {
+								setDraft(undefined); setPauses({}); setPauseRevision(undefined);
+							}}
+						>Reprendre la version enregistrée
+						</Button>
+						<Button
+							onClick={() => {
+								if (stalePauses) { setPauses({}); setPauseRevision(undefined); }
+								setDraft({
+									original: latest,
+									values: form,
+								});
+							}}
+						>{ stalePauses ? "Garder ma saisie et réinitialiser les pauses" : "Garder ma saisie" }
+						</Button>
+					</div>
+				</div> }
 			<fieldset disabled={busy || !editable} className={"grid gap-4 sm:grid-cols-2 min-w-0"}>
 				<label>Nom<input className={input} value={form.name} maxLength={100} onInput={e => update("name", e.currentTarget.value)}/></label>
 				<label>Budget (€)<input className={input} inputMode={"decimal"} value={form.budget} onInput={e => update("budget", e.currentTarget.value)}/></label>
@@ -198,7 +246,7 @@ export function EventInfo({
 	<EventSchedule
 		rows={rows} change={editable && event.status !== Now && event.status !== EEventStatus.Finished ?
 			(id, values) => {
-				remember(); setPauses(old => ({
+				setPauseRevision(old => old ?? event.update_date_time.getTime()); setPauses(old => ({
 					...old,
 					[id]: values,
 				}));
@@ -212,11 +260,11 @@ export function EventInfo({
 								Pending,
 								Cancelled,
 								Now,
-							].includes(event.status) ? "secondary" : "primary"} disabled={!dirty || !validPauses || !stages} onClick={() => submit("save")}
+							].includes(event.status) ? "secondary" : "primary"} disabled={!dirty || conflict || !validPauses || !stages} onClick={() => submit("save")}
 						>Enregistrer
 						</Button>
 						{ organizer && (event.status === Pending || event.status === Cancelled) &&
-							<Button disabled={!validPauses || !stages} onClick={() => submit("schedule")}>{ event.status === Cancelled ? "Enregistrer et republier" : "Enregistrer et publier" }</Button> }
+							<Button disabled={conflict || !validPauses || !stages} onClick={() => submit("schedule")}>{ event.status === Cancelled ? "Enregistrer et republier" : "Enregistrer et publier" }</Button> }
 						{ organizer && event.status === Scheduled && <ButtonDanger disabled={dirty} onClick={() => submit("cancel")}>Annuler la sortie</ButtonDanger> }
 						{ organizer && event.status === Now && <Button disabled={dirty} onClick={() => submit("finish")}>Clôturer la sortie pour tous</Button> }
 						{ event.status !== Now && <ButtonDanger onClick={() => submit("delete")}>Supprimer</ButtonDanger> }

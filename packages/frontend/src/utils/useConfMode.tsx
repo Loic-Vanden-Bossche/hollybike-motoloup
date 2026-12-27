@@ -5,20 +5,24 @@
 import {
 	ComponentChildren, createContext,
 } from "preact";
-import {
-	useContext, useEffect, useState,
-} from "preact/hooks";
+import { useContext } from "preact/hooks";
 import { useApi } from "./useApi.ts";
 import { useReload } from "./useReload.ts";
 import { TConfDone } from "../types/GConfDone.ts";
+import { TOnPremise } from "../types/TOnPremise.ts";
 
 interface ConfModeContext {
 	confMode?: boolean,
+	configurationStatus: number,
+	onPremise?: boolean,
+	installationStatus: number,
 	reloadConfMode: () => void
 }
 
 const ConfMode = createContext<ConfModeContext>({
 	confMode: undefined,
+	configurationStatus: 0,
+	installationStatus: 0,
 	reloadConfMode: () => {},
 });
 
@@ -27,26 +31,20 @@ export const useConfMode = () => useContext(ConfMode);
 interface ConfModeProviderProps { children: ComponentChildren }
 
 export function ConfModeProvider(props: ConfModeProviderProps) {
-	const [confMode, setConfMode] = useState<boolean>();
-
 	const {
 		reload, doReload,
 	} = useReload();
 
 	const apiConfMode = useApi<TConfDone>("/conf-done", [reload]);
-
-	useEffect(() => {
-		if (apiConfMode.status === 200 && apiConfMode.data) {
-			setConfMode(apiConfMode.data.conf_done);
-		} else {
-			setConfMode(undefined);
-		}
-	}, [apiConfMode, setConfMode]);
+	const installation = useApi<TOnPremise>("/on-premise", [reload]);
 
 	return (
 		<ConfMode.Provider
 			value={{
-				confMode,
+				confMode: apiConfMode.data?.conf_done,
+				configurationStatus: apiConfMode.status,
+				onPremise: installation.data?.is_on_premise,
+				installationStatus: installation.status,
 				reloadConfMode: doReload,
 			}}
 		>

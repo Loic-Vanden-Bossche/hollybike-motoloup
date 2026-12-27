@@ -32,6 +32,7 @@ export function Root() {
 	const { user } = useUser();
 	const location = useLocation();
 	const navigate = useNavigate();
+	const accountPage = !!matchPath("/account", location.pathname) || !!matchPath("/account/delete", location.pathname);
 	const [onboarding, setOnboarding] = useState<TOnboarding | undefined>(undefined);
 	const [onboardingLoading, setOnboardingLoading] = useState(false);
 	const [advancing, setAdvancing] = useState(false);
@@ -78,7 +79,7 @@ export function Root() {
 	}, [refreshOnboarding]);
 
 	useEffect(() => {
-		if (onboardingLoading) {
+		if (onboardingLoading || accountPage) {
 			return;
 		}
 
@@ -97,6 +98,7 @@ export function Root() {
 		}
 	}, [
 		location.pathname,
+		accountPage,
 		navigate,
 		onboarding,
 		onboardingLoading,
@@ -165,7 +167,7 @@ export function Root() {
 				<Contours/>
 				<Header/>
 				<WorkspaceScroll>
-					{ onboardingMode &&
+					{ onboardingMode && !accountPage &&
 							<div className={"ui-glass-panel border-blue/30 bg-blue/10 px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3"}>
 								<div className={"min-w-0"}>
 									<h2 className={"text-base md:text-lg font-bold tracking-tight text-blue"}>

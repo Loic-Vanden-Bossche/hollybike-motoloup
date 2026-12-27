@@ -15,9 +15,21 @@ tasks:
       - "lint"
 
   test:
-    command: "bun test androidAppLinks.test.ts"
+    command: "bun test ./androidAppLinks.test.ts ./apiDates.test.ts ./rideAssets.test.ts ./riderProgress.test.ts ./radarTimeline.test.ts"
     inputs:
       - "androidAppLinks.test.ts"
+      - "apiDates.test.ts"
+      - "src/utils/apiDates.ts"
+      - "/packages/app/fonts/Inter-Variable.ttf"
+      - "rideAssets.test.ts"
+      - "rideAssets.ts"
+      - "src/club/rideToolPath.ts"
+      - "radarTimeline.test.ts"
+      - "src/club/radarTimeline.ts"
+      - "riderProgress.test.ts"
+      - "src/club/riderProgress.ts"
+      - "src/club/atlas.ts"
+      - "/packages/app/assets/ride_map/**/*"
       - "public/.well-known/assetlinks.json"
     deps:
       - "lint"
