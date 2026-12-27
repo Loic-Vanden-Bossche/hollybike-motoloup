@@ -13,8 +13,38 @@ const RideStreets = (() => {
 
   function bearing(previous, target, elapsed) {
     if (previous == null || elapsed == null) return target;
-    const delta = turn(previous, target) * (1 - Math.exp(-elapsed / 315));
-    return previous + clamp(delta, -.063 * elapsed, .063 * elapsed);
+    const delta = turn(previous, target) * (1 - Math.exp(-elapsed / 460));
+    return previous + clamp(delta, -.036 * elapsed, .036 * elapsed);
+  }
+
+  // Filter in travelled metres, not frames. The weighted centre looks one
+  // step ahead and the slope of the same window gives the street bearing.
+  // Only the camera uses this path. All markers retain their exact fixes.
+  function framing(sample, total, f, point, zoom) {
+    const latitude = Math.cos(clamp(point[1], -85, 85) * rad);
+    const step = Math.min(.025, 22 / Math.max(1, total));
+    let x = 0, y = 0, dx = 0, dy = 0;
+    for (let i = -8; i <= 8; i++) {
+      const p = sample(clamp(f + (i + 1) * step, 0, 1));
+      const weight = 9 - Math.abs(i);
+      const east = turn(point[0], p[0]) * latitude * weight;
+      const north = (p[1] - point[1]) * weight;
+      x += east;
+      y += north;
+      dx += i * east;
+      dy += i * north;
+    }
+    // The triangular weights sum to 81. Keep the rider within 52 map
+    // pixels at any manual zoom and settle exactly on the endpoint pins.
+    x /= 81;
+    y /= 81;
+    const limit = 52 * 360 * latitude / (512 * 2 ** zoom);
+    const scale = Math.min(1, f / (4 * step), (1 - f) / (4 * step),
+      limit / Math.max(1e-12, Math.hypot(x, y)));
+    return {
+      center: [point[0] + x * scale / latitude, point[1] + y * scale],
+      heading: Math.atan2(dx, dy) / rad,
+    };
   }
 
   function camera(point, heading, padding, eco, reduced, customZoom) {
@@ -122,8 +152,13 @@ const RideStreets = (() => {
         slow = elapsed > 80 ? slow + 1 : Math.max(0, slow - 1);
         if (slow >= 6) simplify();
       }
-      heading = bearing(heading, course(sample, total, f, 140), elapsed);
-      map.jumpTo(camera(sample(f), heading, padding, economy, reduced, customZoom));
+      const point = sample(f);
+      const view = camera(point, 0, padding, economy, reduced, customZoom);
+      const target = framing(sample, total, f, point, view.zoom);
+      heading = bearing(heading, target.heading, elapsed);
+      view.center = target.center;
+      if (!reduced) view.bearing = heading;
+      map.jumpTo(view);
     }
     function progress(f, now, palette) {
       if (palette) colors = palette;

@@ -33,7 +33,7 @@ test('course wraps through north, avoids long spins at turns and snaps after see
   }
 });
 
-function replay(renderer) {
+function replay(renderer, sample = f => [5,45+f*.036]) {
   const ctx = vm.createContext({navigator: {deviceMemory: 6, hardwareConcurrency: 8}});
   for (const name of ['cartography','streets']) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + name + '.js'),'utf8'),ctx);
@@ -58,8 +58,56 @@ function replay(renderer) {
     setTerrain(terrain) { this.terrain = terrain; },
     jumpTo(pos) { this.camera = pos; },
   };
-  return { map, ride: vm.runInContext('RideStreets',ctx).create(map, 4000, f=>[5,45+f*.036]) };
+  return { map, ride: vm.runInContext('RideStreets',ctx).create(map, 4000, sample) };
 }
+
+test('street follow filters jitter, anticipates travel and seeks independently of previous frames', () => {
+  const sample = f => [5 + .00008 * Math.cos(160 * Math.PI * f), 45 + f * .036, f * 4000];
+  const {map,ride} = replay('GPU', sample);
+  ride.enter(true);
+  ride.layout({},false,false);
+  ride.follow(.5);
+  const middle = map.camera;
+  assert.ok(Math.abs(middle.center[0] - 5) < .00001);
+  assert.ok(middle.center[1] > sample(.5)[1]);
+  assert.ok(Math.abs(middle.bearing) < 1);
+  for (const f of [0,1]) {
+    ride.follow(f);
+    assert.deepEqual([...map.camera.center], sample(f).slice(0,2));
+  }
+  ride.follow(.5);
+  assert.deepEqual(map.camera, middle);
+  for (const eco of [true,false]) {
+    ride.layout({},eco,false);
+    ride.zoom(19);
+    ride.follow(.5);
+    const [lon,lat] = map.camera.center;
+    const [x,y] = sample(.5);
+    const latitude = Math.cos(y * Math.PI / 180);
+    const pixels = Math.hypot(lon - x, (lat - y) / latitude) * 512 * 2 ** 19 / 360;
+    assert.ok(pixels > 0 && pixels <= 52.001);
+    assert.equal(map.camera.zoom,19);
+  }
+  ride.zoom(null);
+  ride.follow(.5);
+  assert.deepEqual(map.camera, middle);
+});
+
+test('hairpins limit yaw in real time, while seeks and reduced motion stay predictable', () => {
+  const {map,ride} = replay('GPU', f => [5 + .05 * Math.abs(.5 - f), 45 + .001 * f]);
+  ride.enter(false);
+  ride.layout({},false,false);
+  ride.follow(.4);
+  const before = map.camera.bearing;
+  ride.follow(.6, 33);
+  assert.ok(Math.abs(map.camera.bearing - before) <= 1.19);
+  ride.follow(.6);
+  assert.ok(map.camera.bearing > 85 && before < -85);
+  ride.layout({},true,true);
+  ride.follow(.6);
+  assert.equal(map.camera.bearing,0);
+  assert.equal(map.camera.pitch,38);
+});
 
 test('terrain degrades independently from buildings; eco and exit restore the overview', () => {
   const {map,ride} = replay('GPU');
