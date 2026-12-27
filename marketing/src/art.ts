@@ -306,6 +306,5 @@ export function feature(art: Art) {
   c.fillStyle = ramp(c, 0, 375, 0, 500, ['#0a151c00', '#0a151c94'])
   c.fillRect(0, 375, 1024, 125)
   brand(c, art, 129, 186, 115, false)
-  line(c, 'Robbie Shade · CC BY 2.0', 131, 427, 15, night.ink, 380, false, 600)
   return result
 }

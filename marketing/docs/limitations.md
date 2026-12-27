@@ -17,7 +17,7 @@ Le [registre](../assets/manifest.json) répertorie les fichiers, auteurs et lien
 | [20190625 10 Col du Galibier](https://commons.wikimedia.org/wiki/File:20190625_10_Col_du_Galibier_(48127375947).jpg) | Sjaak Kempe | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | [La Grave -531](https://commons.wikimedia.org/wiki/File:La_Grave_-531.jpg) | MOSSOT | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
-Sources Wikimedia Commons. JPEG redimensionnés à 1 600 px de large, sans métadonnées. Recadrage, fondu et assombrissement des fonds. L’attribution courte accompagne les compositions. Conserver les liens et les mentions des adaptations dans les descriptions publiées. Les prises brutes et planches servent à l’inspection.
+Sources Wikimedia Commons. JPEG redimensionnés à 1 600 px de large, sans métadonnées. Recadrage, fondu et assombrissement des fonds. Les affiches et les films portent une attribution courte. Le crédit de la bannière figure dans la description de la fiche. Pour toute diffusion séparée de la bannière, joindre le titre, le nom du photographe, la source, le lien de licence et les adaptations indiquées dans la [checklist de publication](publishing-checklist.md). Les prises brutes et planches servent à l’inspection.
 
 Six portraits de motards casqués proviennent de [PxHere](https://pxhere.com/en/license) sous [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Le registre indique les pages des six clichés et leurs recadrages. Des marques de casque peuvent rester visibles. Les prénoms de démonstration sont fictifs, sans association revendiquée avec les personnes photographiées ou les fabricants.
 
