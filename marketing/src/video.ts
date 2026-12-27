@@ -17,7 +17,7 @@ import {
   type Art,
   type Picture,
 } from './art'
-import { credit, photos, fps, frames, panels, type Panel, W, H } from './campaign'
+import { credit, photos, fps, frames, trailer, takeFile, type TrailerShot, W, H } from './campaign'
 import {
   cache,
   check,
@@ -40,12 +40,13 @@ export const formats = ['16x9', '9x16'] as const
 export type Format = (typeof formats)[number]
 export const movie = (format: Format) => 'trailer-' + format + '.mp4'
 export const recordFile = (format: Format) => listing + '/trailer-' + format + '.json'
-const clip = (p: Panel) => source + '/' + p.id + '.mp4'
+const clip = (p: TrailerShot) => source + '/' + takeFile(p.id)
+const replayShot = (p: TrailerShot) => ['immersion', 'rues', 'souvenirs'].includes(p.id)
 const transition = 9
 const masterCrf = 11
 const offsets = [0, 1000, 1750, 2590, 3400, 4550, 5570, 6660]
 type Setup = {
-  stills: Map<number, Picture>
+  weather?: Picture
   art: Art
   vertical: boolean
   back: Picture
@@ -54,14 +55,14 @@ type Setup = {
   ratio: number
 }
 
-// The live crops share the handset frame. Only the weather and itinerary
-// have a complementary still while the handset drills into the details.
+// The live crops share the handset frame. Only weather uses a complementary
+// still while the handset drills into the details.
 // Rectangles refer to the unscaled 1080 x 2160 Android recording.
 function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
   const rects = [
     [0, 821, 1080, 664],
     null,
-    [0, 310, 1080, 575],
+    [0, 555, 1080, 765],
     [0, 295, 1080, 360],
     [26, 143, 1028, 480],
     [0, 298, 1080, 1018],
@@ -81,10 +82,11 @@ function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
     c.drawImage(texture, rect![0] * scale, rect![1] * scale, rect![2] * scale, rect![3] * scale, x, 465, w, h)
   } else if (rect && i !== 0) {
     const scale = texture.width / 1080
-    const width = i === 6 ? 578 : i === 5 ? 715 : i === 3 ? 1080 : 992
+    // Keep the bottom of each live crop above the first line of the title.
+    const width = i === 6 ? 578 : i === 5 ? 715 : i === 3 ? 1080 : w
     const height = (width * rect[3]) / rect[2]
-    const left = i === 6 ? 281 : i === 5 ? 212 : i === 3 ? 53 : 91
-    const top = i === 6 || i === 5 ? 22 : i === 3 ? 181 : 73
+    const left = i === 6 ? 281 : i === 5 ? 212 : i === 3 ? 53 : x
+    const top = i === 3 ? 181 : 22
     c.beginPath()
     c.roundRect(left, top, width, height, 42)
     c.clip()
@@ -133,12 +135,16 @@ function closeUp(c: C, texture: Picture, i: number, t: number, art: Art) {
   }
   c.restore()
 }
-function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, slide: number) {
+function layer(c: C, setup: Setup, p: TrailerShot, texture: Picture, frame: number, slide: number) {
   const { w, art, vertical } = setup
   const i = p.index,
     t = Math.max(0, frame - p.start) / (p.end - p.start)
   const turn = i % 2 ? -1 : 1
-  const dw = vertical ? mix(731, 758, smooth(t)) : 486 + 8 * Math.sin(Math.PI * t)
+  // Keep the frame still while the landscape and the portraits move.
+  const replay = replayShot(p)
+  const dw = replay
+    ? vertical ? 752 : 486
+    : vertical ? mix(731, 758, smooth(t)) : 486 + 8 * Math.sin(Math.PI * t)
   const cx = vertical ? 540 : 1498
   const cy = vertical ? 1094 : 540
   const accent = [3, 4, 7].includes(i) ? '#ffab6b' : night.accent
@@ -147,7 +153,7 @@ function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, sl
     c.globalAlpha = 1 - smooth(Math.abs(slide) * 1.6)
     heading(c, p.lines, 540, 132 + (1 - smooth(t * 3)) * 21, sizes[i] * 0.72, 961, true, accent)
   } else {
-    closeUp(c, setup.stills.get(i) ?? texture, i, t, art)
+    closeUp(c, p.id === 'meteo' ? setup.weather! : texture, i, t, art)
     const y = i === 4 ? 258 : 808
     if (![2, 3, 5, 6].includes(i)) brand(c, art, 107, y - 209, 78)
     if (i === 4) line(c, 'GPS simulé en accéléré', 112, 945, 31, night.ink, 900, false, 600)
@@ -164,17 +170,20 @@ function layer(c: C, setup: Setup, p: Panel, texture: Picture, frame: number, sl
     cx + slide * w,
     cy,
     dw,
-    vertical ? turn * (5 - 6 * smooth(t)) : 3.2 * tilt,
-    vertical ? turn * (1.55 - 1.95 * smooth(t)) : tilt,
+    replay ? 0 : vertical ? turn * (5 - 6 * smooth(t)) : 3.2 * tilt,
+    replay ? 0 : vertical ? turn * (1.55 - 1.95 * smooth(t)) : tilt,
     false,
   )
   c.restore()
 }
-function draw(c: C, setup: Setup, p: Panel, current: Picture, next: Picture | undefined, f: number) {
+function draw(c: C, setup: Setup, p: TrailerShot, current: Picture, next: Picture | undefined, f: number) {
   const { w, h, back, ratio, vertical } = setup
   const t = (f - p.start) / (p.end - p.start)
-  const shift = p.index < panels.length - 1 ? smooth((f - p.end + transition) / transition) : 0
-  const x = mix(offsets[p.index] + t * 182, offsets[p.index + 1] ?? offsets[p.index] + 182, shift)
+  const shift = p.index < trailer.length - 1 && !replayShot(p) && !replayShot(trailer[p.index + 1])
+    ? smooth((f - p.end + transition) / transition)
+    : 0
+  const travel = replayShot(p) ? 0 : t * 182
+  const x = mix(offsets[p.index] + travel, offsets[p.index + 1] ?? offsets[p.index] + 182, shift)
   const span = (H * w) / h
   const offset = x + (vertical ? 1250 : 0)
   c.drawImage(back, offset * ratio, 0, span * ratio, H * ratio, 0, 0, w, h)
@@ -183,7 +192,7 @@ function draw(c: C, setup: Setup, p: Panel, current: Picture, next: Picture | un
     c.fillRect(0, 0, w, h)
   }
   layer(c, setup, p, current, f, vertical ? -shift : 0)
-  if (vertical && next && shift > 0) layer(c, setup, panels[p.index + 1], next, f, 1 - shift)
+  if (vertical && next && shift > 0) layer(c, setup, trailer[p.index + 1], next, f, 1 - shift)
   const size = vertical ? 24 : 21
   c.fillStyle = ramp(c, 0, h - 94, 0, h, ['#0a151c00', '#0a151cec', night.base])
   c.fillRect(0, h - 94, vertical ? w : 1140, 94)
@@ -214,9 +223,8 @@ export async function video(format: Format, preview = false, force = false) {
   bg.scale(ratio, ratio)
   valley(bg, 8 * W, art)
   trail(bg, 8 * W)
-  const stills = new Map<number, Picture>()
-  if (!vertical) for (const i of [2, 3]) stills.set(i, await loadImage(source + '/' + panels[i].id + '.png'))
-  const setup = { art, back, w, h, ratio, vertical, stills }
+  const weather = vertical ? undefined : await loadImage(source + '/meteo.png')
+  const setup = { art, back, w, h, ratio, vertical, weather }
   const frame = canvas(w * scale, h * scale),
     c = frame.getContext('2d')
   c.scale(scale, scale)
@@ -226,10 +234,10 @@ export async function video(format: Format, preview = false, force = false) {
     sc = screen.getContext('2d')
   const bytes = new Uint8ClampedArray(sw * sh * 4)
   const raw = cache + '/input-' + format + '.rgba'
-  const edits = panels.map((p) => playback(clip(p), p.end - p.start))
+  const edits = trailer.map((p) => playback(clip(p), p.end - p.start))
   const headers: Picture[] = []
   if (vertical)
-    for (const p of panels) {
+    for (const p of trailer) {
       const start = cache + '/' + format + '-' + p.id + '.png'
       ff('-i', clip(p), '-vf', 'scale=' + sw + ':-1:flags=lanczos', '-frames:v', '1', start)
       headers.push(await loadImage(start))
@@ -281,7 +289,7 @@ export async function video(format: Format, preview = false, force = false) {
   )
   const begin = performance.now()
   try {
-    for (const p of panels) {
+    for (const p of trailer) {
       console.log(format, p.id, p.start, p.end)
       // Preserve Android timing within each shot, then sample at the delivery rate.
       ff(
@@ -337,7 +345,7 @@ export async function video(format: Format, preview = false, force = false) {
     '-pix_fmt',
     'yuv420p',
     '-force_key_frames',
-    'expr:' + panels.map((p) => 'eq(n,' + p.start + ')').join('+'),
+    'expr:' + trailer.map((p) => 'eq(n,' + p.start + ')').join('+'),
     '-movflags',
     '+faststart',
     output,
@@ -350,7 +358,7 @@ export async function video(format: Format, preview = false, force = false) {
     seconds: (performance.now() - begin) / 1000,
     file: fileInfo(output),
     master: fileInfo(archive),
-    clips: panels.map((p) => ({
+    clips: trailer.map((p) => ({
       id: p.id,
       start: p.start,
       end: p.end,

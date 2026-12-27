@@ -1,4 +1,5 @@
 import { web, watch, quality } from './webview'
+import { takeFile } from './campaign'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, renameSync } from 'node:fs'
@@ -60,8 +61,11 @@ export const scenarios = [
       'web-metric:2',
       'detail-pente',
       'web-metric:0',
+      'web-seek:9820',
       'web-street',
+      'web-town',
       'detail-rues',
+      'web-seek:6470',
       'web-panorama',
       'web-warm',
     ],
@@ -150,7 +154,7 @@ const details: Record<string, string[]> = {
   immersion: ['web-check:relief', 'web-group', 'detail-motards', 'web-closeGroup'],
   roadbook: ['detail-survol'],
   meteo: ['detail-creneaux'],
-  souvenirs: ['web-seek:7635', 'web-postcard:49.7', 'web-moment', 'web-albumReady', 'detail-album'],
+  souvenirs: ['web-seek:4410', 'web-postcard:28.7', 'web-moment', 'web-albumReady', 'detail-album'],
   bilan: ['detail-comparaison', 'tap-Bilan moto', 'scroll', 'detail-temps'],
 }
 export const sourcesFile = source + '/captures.json'
@@ -195,6 +199,7 @@ function install() {
     'grave.jpg',
     'galibier.jpg',
     'alpages.jpg',
+    'romanche.jpg',
     ...Array.from({ length: 6 }, (_, i) => 'rider' + i + '.jpg'),
   ]) {
     const tmp = '/data/local/tmp/hb-' + name
@@ -244,8 +249,18 @@ function grab(file: string) {
 }
 // Start the long takes after the camera, tiles, portraits and souvenirs
 // have settled. The exported films only use moving portions of these takes.
-const runIn: Record<string, string[]> = {
-  immersion: ['web-seek:5920', 'web-loaded', 'web-play'],
+export const runIn: Record<string, string[]> = {
+  immersion: ['web-seek:7240', 'web-loaded', 'web-play'],
+  // Warm the next tiles northwards through Valloire, then seek back to
+  // the straight approach. The entire recorded interval is in motion.
+  rues: [
+    'web-seek:9960', 'web-tiles',
+    'web-seek:9930', 'web-tiles',
+    'web-seek:9900', 'web-tiles',
+    'web-seek:9860', 'web-tiles',
+    'web-seek:9820', 'web-tiles',
+    'web-seek:9805', 'web-town', 'web-play',
+  ],
   roadbook: ['web-fly', 'web-loaded'],
   guidage: [
     'home',
@@ -262,25 +277,37 @@ const runIn: Record<string, string[]> = {
   ],
   groupe: ['park', 'web-loaded', 'convoy'],
   souvenirs: [
-    'web-seek:7635',
-    'web-postcard:49.7',
-    'web-seek:6927',
-    'web-postcard:45.1',
-    'web-seek:6490',
+    'web-seek:4410',
+    'web-postcard:28.7',
+    'web-seek:3658',
+    'web-postcard:23.8',
+    'web-seek:3190',
     'web-loaded',
     'web-play',
   ],
 }
 const lengths: Record<string, number> = {
-  immersion: 7,
+  immersion: 4,
+  rues: 4,
   agenda: 3,
   roadbook: 8,
   meteo: 5,
   guidage: 24,
-  groupe: 8,
-  souvenirs: 13,
+  groupe: 9,
+  souvenirs: 10,
   bilan: 4,
   profil: 7,
+}
+
+const replayDetails = ['profil', 'rues']
+async function recordDetail(id: string, play: string[]) {
+  const sceneInfo = scene(id, ['day'], 'Agenda', 'UserJourneyMapScreen', play, 'Agenda')
+  const path = cache + '/' + id + '.mp4'
+  const stats = await record(sceneInfo, path)
+  dir(source + '/details')
+  const file = source + '/' + takeFile(id)
+  renameSync(path, file)
+  return { ...fileInfo(file), ...stats, theme: sceneInfo.theme, scenario: id }
 }
 
 async function record(s: Scenario, file: string) {
@@ -355,10 +382,11 @@ export function trusted(video: boolean) {
     }
   }
   if (video) {
-    for (const id of ['profil', ...scenarios.map((s) => s.id)]) {
-      const name = (id === 'profil' ? 'details/' : '') + id + '.mp4'
+    for (const id of [...replayDetails, ...scenarios.map((s) => s.id)]) {
+      const name = takeFile(id)
       const media = m.files[name]
-      check(media?.sha256 === sha(source + '/' + name), 'Prise invalide ' + name)
+      check(media?.scenario === id && media.file === source + '/' + name &&
+        media.sha256 === sha(media.file), 'Prise invalide ' + name)
       check(Array.isArray(media.samples), 'Mesures absentes ' + name)
       quality(id, media.samples)
     }
@@ -403,7 +431,10 @@ export async function capture(mode: string) {
     for (const s of [scenarios[1], ...scenarios.filter((p) => p.id !== 'agenda')]) {
       if (
         together &&
-        (s.id !== 'immersion' || existsSync(source + '/details/profil.mp4')) &&
+        (s.id !== 'immersion' || replayDetails.every((id) => {
+          const item = files[takeFile(id)]
+          return item && existsSync(item.file) && item.sha256 === sha(item.file)
+        })) &&
         ['png', 'mp4'].every((ext) => {
           const item = files[s.id + '.' + ext]
           return item && existsSync(item.file) && item.sha256 === sha(item.file)
@@ -412,31 +443,15 @@ export async function capture(mode: string) {
         continue
       console.log('Android', s.id)
       for (const action of s.setup) {
-        if (action === 'web-street' && s.id === 'immersion' && video) {
-          const profile = scene(
-            'profil',
-            ['day'],
-            'Agenda',
-            'UserJourneyMapScreen',
-            ['web-play', 'web-metric:1', 'web-metric:2'],
-            'Agenda',
-          )
+        if (action === 'web-seek:9820' && s.id === 'immersion' && video) {
           await act('web-seek:4140')
-          const path = cache + '/profil.mp4'
-          const stats = await record(profile, path)
-          dir(source + '/details')
-          const file = source + '/details/profil.mp4'
-          renameSync(path, file)
-          files['details/profil.mp4'] = {
-            ...fileInfo(file),
-            ...stats,
-            theme: profile.theme,
-            scenario: profile.id,
-          }
-          await act('web-seek:6470')
+          files[takeFile('profil')] = await recordDetail('profil', ['web-play', 'web-metric:1', 'web-metric:2'])
           await act('web-metric:0')
         }
         await act(action)
+        if (action === 'detail-rues' && s.id === 'immersion' && video) {
+          files[takeFile('rues')] = await recordDetail('rues', ['web-play'])
+        }
       }
       await waitFor(s.visible, s.widget)
       await delay(1150)

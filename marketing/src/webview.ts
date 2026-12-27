@@ -72,6 +72,9 @@ export async function web(action: string) {
     await click('#mountain')
     await ready("street && relief && $('preparing').hidden && !$('group').hidden && " + faces)
     await delay(780)
+  } else if (name === 'tiles' || name === 'town') {
+    await ready(streetReady + ' && map.areTilesLoaded()')
+    if (name === 'town') await ready('(' + streetFeatures + ').buildings >= 3')
   } else if (name === 'panorama') {
     await click('#perspective')
     await ready(readyForReplay)
@@ -122,6 +125,22 @@ const terrain =
   "captured && relief && !street && !$('replay').hidden && ['loading','preparing','warning','reliefStatus','preview'].every(id=>$(id).hidden)"
 const people = 'riders.size===5 && [...riders.values()].every(r=>r.badge.complete && r.badge.naturalWidth)'
 const readyForReplay = '(' + terrain + ') && (' + faces + ')'
+const streetReady =
+  "ready && street && relief && !economy && following && !$('rider').hidden && " +
+  "['loading','preparing','warning','reliefStatus','preview'].every(id=>$(id).hidden) && " +
+  "map.getLayer('street-buildings')?.type==='fill-extrusion' && " +
+  "map.getLayoutProperty('street-buildings','visibility')==='visible' && " + faces
+// Only count features inside the unobstructed map between the toolbars.
+// Flat footprints and polygons with zero visible height do not qualify.
+export const streetFeatures = `(()=>{
+  const box = [[12,document.querySelector('header').getBoundingClientRect().bottom+8],
+    [$('map').clientWidth-12,$('controls').offsetTop-8]]
+  const buildings = map.queryRenderedFeatures(box,{layers:['street-buildings']})
+    .filter(({properties:p})=>Number(p.render_height)>Math.max(0,Number(p.render_min_height)||0)).length
+  const roads = map.queryRenderedFeatures(box,{layers:['streets','secondary','artery']}).length
+  const {lng,lat} = map.getCenter()
+  return {buildings,roads,lng,lat,pitch:map.getPitch(),zoom:map.getZoom(),fraction:Math.round(fraction*10000)}
+})()`
 const guards: Record<string, string> = {
   index: readyForReplay,
   roadbook: "!!flight && loaded && $('noMap').hidden",
@@ -135,6 +154,13 @@ type Sample = {
   direction?: string
   photo?: string
   fraction?: number
+  bearing?: number
+  pitch?: number
+  buildings?: number
+  roads?: number
+  zoom?: number
+  lng?: number
+  lat?: number
   positions?: number[][]
 }
 export async function watch(id: string, begin: number, isActive: () => boolean) {
@@ -143,15 +169,17 @@ export async function watch(id: string, begin: number, isActive: () => boolean) 
   const metrics: Record<string, string> = {
     guide: 'direction:frame.direction',
     live: 'positions:[...riders.values()].map(({marker})=>{const p=map.project(marker.getLngLat());return [Math.round(p.x),Math.round(p.y)]})',
-    index:
+    index: (id === 'profil' ? '' :
+      'bearing:Math.atan2(view.forward[0],-view.forward[1])*180/Math.PI,pitch:Math.asin(view.sin)*180/Math.PI,') +
       "fraction:Math.round(fraction*10000),photo:$('moment').classList.contains('visible')&&!$('moment').disabled&&$('momentImage').querySelector('img')?.naturalWidth?$('momentLabel').textContent:''",
   }
-  const ok = id === 'profil' ? "ready && $('warning').hidden && $('loading').hidden" : guards[current]
+  const ok = id === 'profil' ? "ready && $('warning').hidden && $('loading').hidden"
+    : id === 'rues' ? streetReady + ' && playing' : guards[current]
   const expression =
     '({ok:!!(' +
     ok +
     ')&&!/chargement|préparation|chargement du relief|signal gps perdu|indisponible|réessayer/i.test(document.body.innerText),' +
-    (metrics[current] ?? '') +
+    (id === 'rues' ? '...' + streetFeatures : metrics[current] ?? '') +
     '})'
   while (isActive()) {
     const data = (await inspect(expression)) as Sample
@@ -173,6 +201,15 @@ export function quality(id: string, samples: Sample[]) {
       'Trois virages du Galibier attendus',
     )
   }
+  if (id === 'rues') {
+    check(samples.every((s) => s.buildings! >= 3 && s.pitch! >= 45 && s.zoom! >= 14),
+      'Bâtiments 3D absents de la traversée de Valloire')
+    check(samples.every((s) => s.roads! > 0 && Math.abs(s.lng! - 6.422) < .01 &&
+      Math.abs(s.lat! - 45.161) < .01), 'Rues de Valloire hors champ')
+    const first = samples[0], last = samples.at(-1)!
+    check(last.fraction! - first.fraction! >= 30 && last.lat! - first.lat! > .0015,
+      'Traversée immobile dans la vue Rues')
+  }
   if (id === 'groupe') {
     // On the 440 dpi studio AVD the status strip starts at y=395 CSS px.
     check(
@@ -193,9 +230,30 @@ export function quality(id: string, samples: Sample[]) {
   }
   if (id === 'souvenirs') {
     const labels = new Set(samples.map((s) => s.photo).filter(Boolean))
-    check([...labels].join('|') === '45,1 km|49,7 km', 'Deux souvenirs distincts attendus')
+    check([...labels].join('|') === '23,8 km|28,7 km', 'Deux souvenirs distincts attendus')
   }
   if (['immersion', 'souvenirs', 'profil'].includes(id)) {
-    check(samples.at(-1)!.fraction! - samples[0].fraction! > 700, 'Relecture immobile')
+    const progress = samples.at(-1)!.fraction! - samples[0].fraction!
+    check(progress > (id === 'immersion' ? 400 : 700), 'Relecture immobile')
+  }
+}
+
+// Evaluate the actual camera in the final cut. The unused end of a take
+// may already enter the next turn. Compare angles across north correctly.
+export function steadyReplay(id: string, samples: Sample[], speed: number) {
+  if (id !== 'immersion' && id !== 'souvenirs') return
+  let travel = 0
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i]
+    const turn = Math.abs(((b.bearing! - a.bearing! + 540) % 360) - 180)
+    travel += turn
+    check(turn * 1000 * speed <= 18 * (b.ms - a.ms), 'Rotation trop rapide en immersion')
+  }
+  check(travel <= (id === 'immersion' ? 12 : 26), 'Cap instable en immersion')
+  if (id === 'souvenirs') {
+    for (const label of ['23,8 km', '28,7 km']) {
+      const visible = samples.filter((s) => s.photo === label)
+      check(visible.length && visible.at(-1)!.ms - visible[0].ms >= 1450 * speed, 'Souvenir trop bref ' + label)
+    }
   }
 }

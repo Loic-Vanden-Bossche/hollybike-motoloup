@@ -1,8 +1,8 @@
-import { checkTour, tourFile, actionFile } from './tour'
+import { checkTour, tourFile, actionFile, immersionFile } from './tour'
 import { existsSync, readdirSync } from 'node:fs'
 import sharp from 'sharp'
 import { artwork, canvas, heading, night, sizes } from './art'
-import { contract, panels, frames, fps, W, H, featureAlt, videoText } from './campaign'
+import { contract, panels, trailer, takeFile, frames, fps, W, H, featureAlt, videoText } from './campaign'
 import { scenarios, trusted } from './capture'
 import {
   dir,
@@ -25,6 +25,7 @@ import {
 } from './common'
 import { listingFile, panorama, phone, renderKey } from './stills'
 import { formats, movie, recordFile, type Format } from './video'
+import { playback } from './playback'
 import { makeStudio } from './studio'
 
 export const report = qa + '/validation.json'
@@ -235,7 +236,7 @@ export function fingerprint() {
       sha(listing + '/feature-graphic.png'),
       sha(panorama),
       ...formats.flatMap((f) => [sha(listing + '/' + movie(f)), sha(master + '/' + movie(f))]),
-      ...[tourFile, actionFile].filter((file) => existsSync(file)).map(sha),
+      ...[tourFile, actionFile, immersionFile].filter((file) => existsSync(file)).map(sha),
       sha(studio + '/assets/manifest.json'),
       sha(listing + '/alt-text.json'),
       JSON.stringify(videoText),
@@ -264,7 +265,7 @@ function actionProof() {
   const tiles = [
     { seconds: [0.1, 2.5, 5, 7.3], y: 366, height: 812 },
     { seconds: [8.6, 12.2, 15.1, 20.25], y: 248, height: 1130 },
-    { seconds: [23.53, 25.9, 28.36, 30.6], y: 368, height: 960 },
+    { seconds: [23.53, 26.4, 31.4, 34.6], y: 368, height: 960 },
   ]
   const rows = tiles.map(({ seconds, y, height }, i) => {
     const pick = seconds.map((t) => 'eq(n\\,' + Math.round(t * fps) + ')').join('+')
@@ -303,7 +304,7 @@ export async function validate(strict = false) {
   try {
     checkConfig()
     id = fingerprint()
-    if (existsSync(tourFile) || existsSync(actionFile)) {
+    if (existsSync(tourFile) || existsSync(actionFile) || existsSync(immersionFile)) {
       checkTour()
       actionProof()
       motion = {
@@ -349,7 +350,7 @@ export async function validate(strict = false) {
         'Métadonnées ' + p.id,
       )
       await inspectImage(entry.source.file, 1080, 2160, false)
-      const video = probe(source + '/' + p.id + '.mp4').streams
+      const video = probe(source + '/' + takeFile(trailer[p.index].id)).streams
       check(
         video[0].width === 1080 &&
           video[0].height === 2160 &&
@@ -357,7 +358,7 @@ export async function validate(strict = false) {
           +video[0].nb_frames >= 8 &&
           +video[0].duration >= 1 &&
           !video.some((s: { codec_type: string }) => s.codec_type === 'audio'),
-        'Prise Android ' + p.id,
+        'Prise Android ' + trailer[p.index].id,
       )
       const info = await inspectImage(file, W, H)
       check(!entries.some((item) => item.sha256 === info.sha256), 'Doublon ' + file)
@@ -387,13 +388,16 @@ export async function validate(strict = false) {
         info.format === format &&
           info.frames === frames &&
           info.fps === fps &&
-          panels.every((p) => {
+          trailer.every((p) => {
             const clip = info.clips[p.index]
+            const take = takeFile(p.id)
             return (
               clip.id === p.id &&
               clip.start === p.start &&
               clip.end === p.end &&
-              clip.sha256 === m.files[p.id + '.mp4'].sha256
+              clip.file === source + '/' + take &&
+              clip.filter === playback(source + '/' + take, p.end - p.start).filter &&
+              clip.sha256 === m.files[take].sha256
             )
           }),
         'Montage inattendu ' + format,

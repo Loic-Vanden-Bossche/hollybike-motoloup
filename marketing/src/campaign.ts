@@ -60,11 +60,12 @@ export const campaign = {
 export const videoText = {
   title: 'HollyBike | À moto sur la route du Galibier',
   description: [
-    'Du Bourg-d’Oisans à Valloire, préparez la sortie du club, consultez la météo et suivez le guidage. Retrouvez vos photos et vos compagnons dans la relecture 3D.',
+    'Du Bourg-d’Oisans à Valloire, préparez la sortie du club, consultez la météo et suivez le guidage. Revivez la traversée de Valloire en 3D et retrouvez vos photos et vos compagnons sur la carte.',
     'Captures Android. Guidage GPS et relecture en accéléré. Sorties, participants, positions, horaires, trafic et prévisions simulés pour la démonstration.',
     'Carte et tracé © contributeurs OpenStreetMap (ODbL) https://www.openstreetmap.org/copyright • OSRM https://project-osrm.org • OpenFreeMap © OpenMapTiles https://openfreemap.org • relief Mapzen https://github.com/tilezen/joerd/blob/master/docs/attribution.md',
     'Portraits de motards casqués, recadrés à partir de photographies sous CC0 via PxHere.',
     'Photos recadrées et redimensionnées, fonds assombris, via Wikimedia Commons.',
+    'La Meije, The French Alps, Thomas Jarrand (CC0) https://commons.wikimedia.org/wiki/File:The_French_Alps_(Unsplash).jpg',
     'Robbie Shade https://commons.wikimedia.org/wiki/File:Col_du_Galibier,_France_(7956727872).jpg',
     'Sjaak Kempe https://commons.wikimedia.org/wiki/File:20190625_10_Col_du_Galibier_(48127375947).jpg',
     'Ces deux photos sont sous licence https://creativecommons.org/licenses/by/2.0/',
@@ -83,7 +84,7 @@ const cameras = [
   [10, 3.4, 798, 473, 949],
   [0, 0, 720, 446, 989],
 ]
-export const cuts = [0, 93, 147, 204, 276, 489, 630, 834, frames]
+export const cuts = [0, 105, 153, 243, 306, 504, 630, 840, frames]
 export const panels = campaign['fr-FR'].map(([id, line1, line2, alt], index) => {
   const [yaw, roll, x, top, width] = cameras[index]
   return {
@@ -103,6 +104,14 @@ export const panels = campaign['fr-FR'].map(([id, line1, line2, alt], index) => 
   }
 })
 export type Panel = (typeof panels)[number]
+// The third poster remains a roadbook. Its trailer slot is a moving
+// street-level replay, recorded separately from the itinerary flyover.
+export const trailer = panels.map((p) =>
+  p.id === 'roadbook' ? { ...p, id: 'rues', lines: ['Valloire', 'en 3D'] } : p,
+)
+export type TrailerShot = (typeof trailer)[number]
+export const takeFile = (id: string) =>
+  (id === 'rues' || id === 'profil' ? 'details/' : '') + id + '.mp4'
 export function contract() {
   check(
     brand.version === 1 &&

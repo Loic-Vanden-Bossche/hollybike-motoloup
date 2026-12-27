@@ -309,7 +309,7 @@
         a.append(img)
         rail.append(a)
         const cut = document.createElement('button')
-        cut.textContent = p.id
+        cut.textContent = p.shot
         cut.onclick = () => {
           film.currentTime = (p.start + (p.index ? 9 : 0)) / 30
           film.pause()
@@ -353,8 +353,8 @@
       film.ontimeupdate = () => {
         const p = panels.find((p) => p.end > film.currentTime * 30) || panels.at(-1)
         for (const node of el('cuts').children)
-          node.setAttribute('aria-pressed', String(node.textContent === p.id))
-        el('clip').href = '../../sources/@@LOCALE@@/' + p.id + '.mp4'
+          node.setAttribute('aria-pressed', String(node.textContent === p.shot))
+        el('clip').href = '../../sources/@@LOCALE@@/' + p.clip
       }
       el('aspect').onclick = () => change(!film.classList.contains('vertical'))
       document.querySelectorAll('input,select').forEach((x) => (x.oninput = update))

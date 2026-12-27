@@ -22,20 +22,22 @@ import {
 
 // A slower, full-screen walkthrough for the product gallery, kept outside the Play ZIP.
 export const chapters = [
-  ['immersion.mp4', 'Le Galibier en 3D', 3],
+  ['immersion.mp4', 'Le Galibier en 3D', 3.5],
   ['agenda.mp4', 'Les sorties du club', 2],
   ['roadbook.mp4', 'Survol du parcours', 6],
+  ['details/rues.mp4', 'Les rues de Valloire', 3],
   ['meteo.mp4', 'Comparer les départs', 3.5],
   ['guidage.mp4', 'Guidage en accéléré', 16],
   ['groupe.mp4', 'Positions du groupe', 7.5],
-  ['details/profil.mp4', 'Altitude, vitesse et pente', 6],
-  ['details/motards.png', 'Les six motards', 2],
+  ['details/profil.mp4', 'Altitude, vitesse et pente', 4.5],
   ['souvenirs.mp4', 'Souvenirs en 3D', 11.5],
   ['bilan.mp4', 'Le bilan moto', 2.5],
 ] as const
 export const tourFile = listing + '/visite-galibier.mp4'
 export const actionFile = listing + '/sur-la-route.mp4'
+export const immersionFile = listing + '/immersion-3d.mp4'
 const action = ['groupe.mp4', 'guidage.mp4', 'souvenirs.mp4']
+const immersion = ['immersion.mp4', 'details/rues.mp4', 'souvenirs.mp4']
 const info = listing + '/visite-galibier.json'
 function key() {
   trusted(true)
@@ -55,12 +57,14 @@ function key() {
 export function checkTour() {
   const data = read(info)
   check(
-    data.key === key() && data.media.sha256 === sha(tourFile) && data.action?.sha256 === sha(actionFile),
+    data.key === key() && data.media.sha256 === sha(tourFile) &&
+      data.action?.sha256 === sha(actionFile) && data.immersion?.sha256 === sha(immersionFile),
     'Visite périmée',
   )
   for (const [file, seconds] of [
     [tourFile, 60],
     [actionFile, 35],
+    [immersionFile, 18],
   ] as const) {
     const { streams } = probe(file)
     const v = streams[0]
@@ -164,22 +168,24 @@ export async function tour(force = false) {
   }
   check(at === 60, 'Durée de visite')
   joinShots(segments, tourFile)
-  const indices = action.map((name) => chapters.findIndex(([file]) => file === name))
-  joinShots(
-    indices.map((i) => segments[i]),
-    actionFile,
-  )
-  let start = 0
-  const sequence = indices.map((i) => {
-    const clip = { ...shots[i], start }
-    start += clip.duration
-    return clip
-  })
+  function excerpt(names: string[], file: string) {
+    const indices = names.map((name) => chapters.findIndex(([src]) => src === name))
+    check(indices.every((i) => i >= 0), 'Chapitre absent de ' + file)
+    joinShots(indices.map((i) => segments[i]), file)
+    let start = 0
+    const sequence = indices.map((i) => {
+      const clip = { ...shots[i], start }
+      start += clip.duration
+      return clip
+    })
+    return { ...fileInfo(file), sequence }
+  }
   save(info, {
     key: fingerprint,
     media: fileInfo(tourFile),
     shots,
-    action: { ...fileInfo(actionFile), sequence },
+    action: excerpt(action, actionFile),
+    immersion: excerpt(immersion, immersionFile),
     description: videoText.description,
   })
   checkTour()

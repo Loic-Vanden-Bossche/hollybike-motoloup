@@ -1,15 +1,16 @@
-import { quality } from '../src/webview'
+import { quality, steadyReplay, streetFeatures } from '../src/webview'
 import { chapters } from '../src/tour'
 import { test, expect } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import sharp from 'sharp'
 import brand from '../assets/brand.json'
 import review from '../review.json'
 import { artwork, canvas, heading, sizes, night, rad } from '../src/art'
-import { W, H, panels, frames, fps, campaign, featureAlt } from '../src/campaign'
-import { scenarios } from '../src/capture'
+import { W, H, panels, trailer, takeFile, frames, fps, campaign, featureAlt } from '../src/campaign'
+import { runIn, scenarios } from '../src/capture'
 import { png, sha, tree, inputs, hash, brandFile, locale } from '../src/common'
 import { checkConfig, compareCrop, inspectImage, times, edges, matchingReview } from '../src/validation'
 import { formats, movie, recordFile } from '../src/video'
@@ -61,7 +62,7 @@ test('Marges de la fresque et mesures Inter sur les trois formats', async () => 
   await artwork()
   const ctx = canvas(W, 500).getContext('2d')
   expect([W * panels.length, H]).toEqual([11520, 2560])
-  for (const p of panels) {
+  for (const p of [...panels, ...trailer]) {
     expect(p.left).toBe(W * p.index)
     const extent = p.width * (0.5 + Math.sin(rad(Math.abs(p.roll)))) + brand.poster.bezel
     expect(p.x - extent).toBeGreaterThan(0)
@@ -119,12 +120,50 @@ test('Raccord pixel exact, opacité et contrôle des dimensions', async () => {
 test('Visite verticale, cartes natives et tour des huit fonctions', () => {
   expect(chapters.reduce((acc, [, , s]) => acc + s, 0)).toBe(60)
   expect(new Set(chapters.map(([file]) => file)).size).toBe(10)
-  expect(chapters.filter(([name]) => name.endsWith('.png')).map(([name]) => name)).toEqual([
-    'details/motards.png',
-  ])
+  expect(chapters.every(([name]) => name.endsWith('.mp4'))).toBe(true)
+  expect(chapters.some(([name]) => name === 'details/rues.mp4')).toBe(true)
   for (const p of panels) expect(chapters.some(([file]) => file === p.id + '.mp4')).toBe(true)
   expect(scenarios.filter((s) => s.setup.some((cmd) => cmd.startsWith('web-map:'))).length).toBe(6)
   expect(scenarios.filter((s) => s.setup.includes('web-street')).length).toBe(2)
+})
+
+test('Les deux bandes-annonces gardent le panorama et les rues animées, l’affiche reste le roadbook', () => {
+  expect(panels[2].id).toBe('roadbook')
+  expect(trailer.map((p) => p.id)).toEqual(panels.map((p) => p.index === 2 ? 'rues' : p.id))
+  expect(takeFile(trailer[2].id)).toBe('details/rues.mp4')
+  expect(runIn.immersion[0]).toBe('web-seek:7240')
+  expect(runIn.rues.slice(-2)).toEqual(['web-town', 'web-play'])
+  expect(trailer.map(({start,end}) => (end-start) / fps)).toEqual([3.5,1.6,3,2.1,6.6,4.2,7,2])
+})
+
+test('La vue Rues vérifie la hauteur rendue et le déplacement réel dans Valloire', () => {
+  const trace = Array.from({length: 9}, (_, i) => {
+    const data = runInNewContext(streetFeatures, {
+      document: {querySelector: () => ({getBoundingClientRect: () => ({bottom: 75})})},
+      $: () => ({clientWidth: 393, offsetTop: 412}),
+      fraction: .975 + i * .0007,
+      map: {
+        getCenter: () => ({lng: 6.422, lat:45.156 + i * .0004}),
+        getPitch: () => 59,
+        getZoom: () => 15.75,
+        queryRenderedFeatures(box: number[][], {layers}: {layers: string[]}) {
+          expect(JSON.stringify(box)).toBe('[[12,83],[381,404]]')
+          if (layers[0] === 'street-buildings')
+            return [0,5,8,13,16].map(render_height => ({properties:{render_height,render_min_height:5}}))
+          expect(layers).toContain('streets')
+          return [{}]
+        },
+      },
+    })
+    expect(data.buildings).toBe(3)
+    return { ...data, ms:i*200, ok:true }
+  })
+  quality('rues', trace)
+  for (const [field, value] of [['buildings',0],['pitch',0],['roads',0],['lng',6.03],['ok',false]] as const) {
+    expect(() => quality('rues', trace.map((s,i) => i===4 ? {...s,[field]:value} : s))).toThrow()
+  }
+  for (const field of ['fraction','lat'])
+    expect(() => quality('rues', trace.map((s) => ({...s,[field]:trace[0][field]})))).toThrow('immobile')
 })
 
 test('Le convoi ne peut pas être remplacé par des portraits immobiles ou masqués', () => {
@@ -147,7 +186,7 @@ test('Le guidage change de virage et les souvenirs se succèdent sans attente', 
     ok: true,
     direction,
     fraction: 6500 + 200 * i,
-    photo: ['', '45,1 km', '45,1 km', '', '49,7 km', ''][i],
+    photo: ['', '23,8 km', '23,8 km', '', '28,7 km', ''][i],
   }))
   quality('guidage', trace)
   quality('souvenirs', trace)
@@ -160,7 +199,7 @@ test('Le guidage change de virage et les souvenirs se succèdent sans attente', 
   expect(() =>
     quality(
       'souvenirs',
-      trace.map((t) => ({ ...t, photo: '45,1 km' })),
+      trace.map((t) => ({ ...t, photo: '23,8 km' })),
     ),
   ).toThrow('souvenirs')
   expect(() =>
@@ -171,4 +210,19 @@ test('Le guidage change de virage et les souvenirs se succèdent sans attente', 
   ).toThrow('immobile')
   trace[3].ok = false
   expect(() => quality('souvenirs', trace)).toThrow('Chargement')
+})
+
+test('La caméra suit la vallée sans pivoter brusquement ni écourter les photos', () => {
+  const samples = Array.from({ length: 40 }, (_, i) => ({
+    ms: i * 200,
+    ok: true,
+    bearing: ((538 + i * 0.3) % 360) - 180,
+    photo: i < 5 ? '' : i < 21 ? '23,8 km' : i < 28 ? '' : '28,7 km',
+  }))
+  steadyReplay('souvenirs', samples, 1.18)
+  expect(() => steadyReplay('souvenirs', samples.slice(0, 33), 1.18)).toThrow('trop bref')
+  const restless = samples.map((s, i) => ({ ...s, bearing: i % 2 ? 80 : 81 }))
+  expect(() => steadyReplay('souvenirs', restless, 1)).toThrow('instable')
+  samples[4].bearing += 4
+  expect(() => steadyReplay('immersion', samples, 1)).toThrow('rapide')
 })
