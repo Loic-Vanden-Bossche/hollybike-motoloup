@@ -5,6 +5,7 @@ import 'dart:ui';
 import '../utils/replay_track.dart';
 
 typedef Sample = ({Offset xy, double at});
+typedef _Lead = ({Offset xy, Offset direction});
 
 const filmGpsGapMs = 180000;
 const _blockSize = 16;
@@ -62,6 +63,7 @@ class FilmPath {
   late final double span;
   late final double meters;
   final _riderBounds = Map<List<Sample>, List<Rect>>.identity();
+  final _clocks = <int, List<double?>>{};
 
   FilmPath(this.legs, this.riders) {
     final lines = legs.isEmpty ? riders : legs;
@@ -92,15 +94,17 @@ class FilmPath {
     return (legs.length - 1, legs.last.last.at);
   }
 
-  ({Offset xy, Offset direction}) _lead(double fraction) {
-    final (index, at) = cursor(fraction);
+  _Lead _lead(int index, double at) {
     final l = legs[index];
     final i = segment(l, at);
     return (xy: between(l[i - 1], l[i], at), direction: l[i].xy - l[i - 1].xy);
   }
 
-  Offset focus(double fraction) =>
-      legs.isEmpty ? Offset.zero : local(_lead(fraction).xy);
+  Offset focus(double fraction) {
+    if (legs.isEmpty) return Offset.zero;
+    final (index, at) = cursor(fraction);
+    return local(_lead(index, at).xy);
+  }
 
   /// Smooth the camera without averaging locations on disconnected stages.
   Offset cameraFocus(double fraction) {
@@ -117,10 +121,90 @@ class FilmPath {
     return center / 11;
   }
 
-  /// With no planned route, the recordings' shared clock is the only cursor.
+  // Match a stage once, in route order, independently of playback and seeks.
+  // Keep at least the interactive replay's 120 intervals. On long stages
+  // use the track's resolution to avoid hiding riders long before a GPS gap.
+  List<double?> _stageClock(int index) {
+    if (riders.length < 2) return [];
+    final end = legs[index].last.at;
+    final steps = math.max(120, legs[index].length - 1);
+    final leads = List.generate(
+      steps + 1,
+      (i) => _lead(index, end * (i / steps)),
+    );
+    final matches = <List<double?>>[];
+    for (final line in riders) {
+      final times = <double?>[];
+      var from = double.negativeInfinity;
+      for (final lead in leads) {
+        final stamp = _alongRoute(line, lead, from: from)?.at;
+        if (stamp != null) from = stamp;
+        times.add(stamp);
+      }
+      matches.add(times);
+    }
+    // Use one forward recording covering at least a tenth of the stage,
+    // and only if a second rider was there at the same time.
+    var best = (steps / 10).ceil() - 1;
+    var clock = <double?>[];
+    for (final times in matches) {
+      final count = times.nonNulls.length;
+      if (count <= best) continue;
+      if (matches.any((other) => other != times && _concurrent(times, other))) {
+        best = count;
+        clock = times;
+      }
+    }
+    return clock;
+  }
+
+  // Two recordings may overlap only during a GPS outage. Compare their
+  // actual, ordered intervals, not just the first and last timestamps.
+  bool _concurrent(List<double?> a, List<double?> b) {
+    var i = 1, j = 1;
+    while (i < a.length && j < b.length) {
+      final start = a[i - 1], end = a[i];
+      final other = b[j - 1], until = b[j];
+      if (start == null ||
+          end == null ||
+          end <= start ||
+          end - start > filmGpsGapMs) {
+        i++;
+      } else if (other == null ||
+          until == null ||
+          until <= other ||
+          until - other > filmGpsGapMs) {
+        j++;
+      } else if (end <= other) {
+        i++;
+      } else if (until <= start) {
+        j++;
+      } else {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Offset? riderAt(List<Sample> line, double fraction) {
-    if (legs.isNotEmpty) return _alongRoute(line, fraction);
-    final t = first + (last - first) * fraction;
+    if (legs.isEmpty) return _atTime(line, first + (last - first) * fraction);
+    final (index, at) = cursor(fraction);
+    final clock = _clocks.putIfAbsent(index, () => _stageClock(index));
+    if (clock.isEmpty) {
+      // Separate rides have no common time. Keep their lateral offsets.
+      final crossing = _alongRoute(line, _lead(index, at));
+      return crossing == null ? null : local(crossing.xy);
+    }
+    final step =
+        (at / legs[index].last.at).clamp(0.0, 1.0) * (clock.length - 1);
+    final i = step.floor();
+    final j = step.ceil();
+    final a = clock[i], b = clock[j];
+    if (a == null || b == null || b - a > filmGpsGapMs) return null;
+    return _atTime(line, a + (b - a) * (step - i));
+  }
+
+  Offset? _atTime(List<Sample> line, double t) {
     if (t < line.first.at || t > line.last.at) return null;
     final i = segment(line, t);
     if (line[i].at - line[i - 1].at > filmGpsGapMs &&
@@ -132,11 +216,13 @@ class FilmPath {
   }
 
   /// Intersect the line perpendicular to the lead with each nearby GPS
-  /// recording. A rider advances at the exact same distance along the route,
-  /// retaining the recorded lateral offset. Only consider forward crossings
-  /// so a return leg cannot move a rider backwards along the outbound track.
-  Offset? _alongRoute(List<Sample> line, double fraction) {
-    final lead = _lead(fraction);
+  /// recording. Only consider forward crossings so a return leg cannot
+  /// move a rider backwards along the outbound track.
+  Sample? _alongRoute(
+    List<Sample> line,
+    _Lead lead, {
+    double from = double.negativeInfinity,
+  }) {
     final radius = 250 * span / meters;
     // Cull blocks of consecutive segments before doing per-frame projections.
     final blocks = _riderBounds.putIfAbsent(line, () {
@@ -152,7 +238,7 @@ class FilmPath {
       return result;
     });
     final d = lead.direction;
-    Offset? nearest;
+    Sample? nearest;
     var best = radius * radius;
     for (final (block, box) in blocks.indexed) {
       if (!box.contains(lead.xy)) continue;
@@ -166,15 +252,17 @@ class FilmPath {
         final t = (v.dx * d.dx + v.dy * d.dy) / forward;
         if (t < 0 || t > 1) continue;
         if (b.at - a.at > filmGpsGapMs && t > 0 && t < 1) continue;
+        final stamp = a.at + t * (b.at - a.at);
+        if (stamp < from) continue;
         final xy = a.xy + delta * t;
         final distance = (xy - lead.xy).distanceSquared;
         if (distance < best) {
-          nearest = xy;
+          nearest = (xy: xy, at: stamp);
           best = distance;
         }
       }
     }
-    return nearest == null ? null : local(nearest);
+    return nearest;
   }
 
   double? photoAt(Offset xy) => photoPin(xy)?.progress;

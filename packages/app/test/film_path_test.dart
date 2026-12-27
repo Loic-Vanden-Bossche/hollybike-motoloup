@@ -7,6 +7,76 @@ Sample point(num lon, num at, {num lat = 45}) =>
 void main() {
   final route = [point(5, 0), point(5.04, 4000)];
 
+  test('six riders on the same road keep their own start and pace', () {
+    const delays = [0, -42, 34, -79, 68, 96];
+    const start = 1784359800000;
+    final riders = [
+      for (final (i, delay) in delays.indexed)
+        [
+          for (var j = 0; j <= 40; j++)
+            point(5 + .001 * j, start + delay * 1000 + (15000 + i * 100) * j),
+        ],
+    ];
+    final path = FilmPath([route], riders);
+    for (final p in [.25, .6, .8, .25]) {
+      final positions = <Offset>{};
+      for (final (i, rider) in riders.indexed) {
+        final position = path.riderAt(rider, p)!;
+        final progress = (p * 600 - delays[i]) / (600 + i * 4);
+        expect((position - path.focus(progress)).distance, lessThan(1e-8));
+        positions.add(position);
+      }
+      expect(positions, hasLength(6));
+    }
+    expect(path.riderAt(riders.last, 0), isNull);
+    expect(path.riderAt(riders[3], 1), isNull);
+  });
+
+  test(
+    'the clock belongs to its stage, excluding reverse and unrelated tracks',
+    () {
+      final back = [point(5.04, 0), point(5, 4000)];
+      final outbound = [point(5, 1000), point(5.04, 101000)];
+      final later = [point(5, 21000), point(5.04, 121000)];
+      final home = [point(5.04, 301000), point(5, 401000)];
+      final together = [point(5.04, 311000), point(5, 411000)];
+      final path = FilmPath([route, back], [home, outbound, later, together]);
+      expect(
+        (path.riderAt(later, .25)! - path.focus(.15)).distance,
+        lessThan(1e-8),
+      );
+      expect(
+        (path.riderAt(together, .75)! - path.focus(.70)).distance,
+        lessThan(1e-8),
+      );
+      expect(path.riderAt(outbound, .75), isNull);
+      expect(path.riderAt(home, .25), isNull);
+    },
+  );
+
+  test('neither the stage clock nor rider positions bridge GPS outages', () {
+    final clock = [
+      point(5, 0),
+      point(5.01, 100000),
+      point(5.02, 400000),
+      point(5.03, 500000),
+      point(5.04, 600000),
+    ];
+    final rider = [
+      point(5, 10000),
+      point(5.01, 110000),
+      point(5.02, 210000),
+      point(5.03, 520000),
+      point(5.04, 620000),
+    ];
+    final path = FilmPath([route], [clock, rider]);
+    expect(path.riderAt(rider, .125), isNotNull);
+    expect(path.riderAt(clock, .375), isNull);
+    expect(path.riderAt(rider, .375), isNull);
+    expect(path.riderAt(rider, .625), isNull);
+    expect(path.riderAt(clock, .625), isNotNull);
+  });
+
   test('riders share route progress despite staggered clocks and stops', () {
     final early = [
       point(5, 0),
@@ -42,6 +112,20 @@ void main() {
     expect(path.riderAt(line, .625), isNull);
     expect(path.riderAt(line, .8), isNotNull);
     expect(path.riderAt(line, .95), isNull);
+  });
+
+  test('a recording entirely inside another outage keeps distance mode', () {
+    final interrupted = [
+      point(5, 0),
+      point(5.01, 10000),
+      point(5.03, 400000),
+      point(5.04, 410000),
+    ];
+    final separate = [point(5, 100000), point(5.04, 200000)];
+    final path = FilmPath([route], [interrupted, separate]);
+    expect(path.riderAt(interrupted, .5), isNull);
+    expect(path.riderAt(separate, .5), path.focus(.5));
+    expect(path.riderAt(interrupted, .125), isNotNull);
   });
 
   test('a return leg uses only recordings in its own direction', () {
