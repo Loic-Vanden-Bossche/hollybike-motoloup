@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:hollybike/event/group/crew_watch.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/solo/solo_trace.dart';
@@ -27,11 +28,13 @@ String _signed(num n) => n > 0
 
 class RoadCheckPage extends StatefulWidget {
   final EventDetails? event;
+  final CrewWatch? Function(int? step)? variantCrew;
   final Future<RoadReport> Function() load;
   final Future<Detour> Function(RoadReport, RoadAlert) detour;
   const RoadCheckPage({
     super.key,
     this.event,
+    this.variantCrew,
     required this.load,
     required this.detour,
   });
@@ -74,7 +77,12 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
           : steps[alert.stage].id;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => _VariantPage(result, widget.event?.event.id, step),
+          builder: (_) => _VariantPage(
+            result,
+            widget.event?.event.id,
+            step,
+            widget.variantCrew,
+          ),
         ),
       );
     } catch (e) {
@@ -537,7 +545,8 @@ class _AlertCard extends StatelessWidget {
 class _VariantPage extends StatefulWidget {
   final Detour result;
   final int? eventId, stepId;
-  const _VariantPage(this.result, this.eventId, this.stepId);
+  final CrewWatch? Function(int? step)? variantCrew;
+  const _VariantPage(this.result, this.eventId, this.stepId, this.variantCrew);
 
   @override
   State<_VariantPage> createState() => _VariantPageState();
@@ -619,6 +628,8 @@ class _VariantPageState extends State<_VariantPage> {
                   title: report.plan['title'],
                   eventId: eventId,
                   stepId: stepId,
+                  variant: true,
+                  crew: widget.variantCrew?.call(stepId),
                   track: Future.value(jsonEncode(report.stages.single.track)),
                 );
               },

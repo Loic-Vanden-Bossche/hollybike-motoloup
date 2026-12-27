@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auto/auto_live.dart';
 import 'package:hollybike/journey/navigation/guide_audio.dart';
 import 'package:hollybike/journey/navigation/guide_notification.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
@@ -51,10 +52,12 @@ class ServiceGuide {
   final String id;
   final GuideSession session;
   final GuideOptions options;
+  final bool _online;
   final Future<void> Function(String, Map<String, Object>) send;
   final int Function() _now;
   final _announcements = GuideAnnouncements();
   final _frames = GuideNotificationFrames();
+  late final AutoLive _live;
   static const _voice = MethodChannel('com.hollybike/guidance');
   bool voice;
   bool _closed = false;
@@ -65,11 +68,15 @@ class ServiceGuide {
   ServiceGuide(this.id, Map data, this.send, {int Function()? clock})
     : session = GuideTransfer.restore(data),
       options = GuideOptions.read(data['options']),
+      _online = data['online'] == true,
       voice = data['voice'] == true,
       _now = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     if (data['announcements'] case final Map saved) {
       _announcements.restore(saved, _now());
     }
+    _live = AutoLive(session, data, _now, _publish, (key, value) {
+      if (!_closed) unawaited(send('guideFrame', {'id': id, key: value}));
+    });
     _timer = Timer.periodic(const Duration(seconds: 2), (_) => tick());
     tick();
   }
@@ -83,8 +90,11 @@ class ServiceGuide {
         unawaited(_audio('stop'));
       }
     }
+    _live.refresh();
     _publish();
   }
+
+  GuideScene _scene(int now) => _live.scene(now, gpsLost: _issue != null);
 
   void accept(Position position) {
     if (_closed || session.arrived) return;
@@ -102,7 +112,8 @@ class ServiceGuide {
       return;
     }
     _issue = null;
-    final scene = GuideScene.read(session, now);
+    _live.accept(now);
+    final scene = _scene(now);
     if (voice && now >= _retry) {
       final text = _announcements.next(
         session,
@@ -114,7 +125,7 @@ class ServiceGuide {
       _retry = 0;
       if (text != null) unawaited(_say(text));
     }
-    _publish(scene);
+    _publish(scene: scene);
   }
 
   Future<Object?> _audio(String command, [String? text]) async {
@@ -139,9 +150,15 @@ class ServiceGuide {
   }
 
   Future<void> action(String command) async {
-    if (_closed ||
-        session.arrived ||
-        !const {'voice', 'repeat'}.contains(command)) {
+    if (_closed) return;
+    if (command == 'autoOn' || command == 'autoOff') {
+      _frames.project(command == 'autoOn');
+      if (command == 'autoOn') _publish(force: true);
+      _live.project(command == 'autoOn' && options.autoMap);
+      return;
+    }
+    if (command.startsWith('auto')) return _live.action(command);
+    if (session.arrived || !const {'voice', 'repeat'}.contains(command)) {
       return;
     }
     final repeat = command == 'repeat';
@@ -171,7 +188,7 @@ class ServiceGuide {
         ? _announcements.repeat(session, now)
         : _announcements.next(
                 session,
-                GuideScene.read(session, now),
+                _scene(now),
                 now,
                 repeatTurn: true,
                 options: options,
@@ -180,14 +197,20 @@ class ServiceGuide {
     if (text != null) await _say(text);
   }
 
-  void _publish([GuideScene? scene]) {
+  void _publish({GuideScene? scene, bool force = false}) {
+    if (_closed) return;
     final now = _now();
     final frame = _frames.next(
       session,
-      scene ?? GuideScene.read(session, now),
+      scene ?? _scene(now),
       now,
+      force: force,
       voice: voice,
       discreet: options.discreet,
+      autoMap: options.autoMap,
+      online: _online,
+      onMapOnly: (data) =>
+          unawaited(send('guideFrame', {'id': id, 'auto': data})),
       issue: _issue,
       audioIssue: _audioIssue,
     );
@@ -204,10 +227,12 @@ class ServiceGuide {
   Map<String, Object?> snapshot() => {
     ...GuideTransfer().save(session, options, voice),
     'announcements': _announcements.checkpoint(_now()),
+    'weather': _live.weather,
   };
 
   void dispose() {
     _closed = true;
+    _live.dispose();
     _timer?.cancel();
     _finish?.cancel();
   }

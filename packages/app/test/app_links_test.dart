@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/app/app_links.dart';
 import 'package:hollybike/app/app_router.gr.dart';
@@ -88,11 +89,13 @@ class _Harness {
     ],
   );
   late final links = AppLinks(router, auth);
-  String? pending;
+  Object? pending;
+  final searches = <String>[];
+  List<Map> places = [];
 
   Future<void> start(
     WidgetTester tester,
-    String? initial, {
+    Object? initial, {
     bool connected = false,
   }) async {
     if (connected) {
@@ -102,6 +105,10 @@ class _Harness {
     pending = initial;
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(AppLinks.channel, (call) async {
+      if (call.method == 'resolveNavigation') {
+        searches.add(call.arguments as String);
+        return places;
+      }
       expect(call.method, 'take');
       final next = pending;
       pending = null;
@@ -115,14 +122,17 @@ class _Harness {
     links.start();
     await tester.pump();
     await tester.pumpWidget(
-      MaterialApp.router(
-        routerConfig: router.config(navigatorObservers: () => [links]),
+      RepositoryProvider<AuthBloc>.value(
+        value: auth,
+        child: MaterialApp.router(
+          routerConfig: router.config(navigatorObservers: () => [links]),
+        ),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  Future<void> deliver(WidgetTester tester, String? raw) async {
+  Future<void> deliver(WidgetTester tester, Object? raw) async {
     pending = raw;
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
       AppLinks.channel.name,
@@ -136,6 +146,78 @@ class _Harness {
 }
 
 void main() {
+  const pass = {
+    'name': 'Col du Galibier',
+    'point': [6.4, 45.06],
+  };
+
+  testWidgets(
+    'NAVIGATE attend la connexion puis propose le guidage sans recherche',
+    (tester) async {
+      final app = _Harness();
+      await app.start(tester, pass);
+      expect(find.text('Col du Galibier'), findsNothing);
+      await tester.tap(find.text('Connexion'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rejoindre ce lieu'), findsOneWidget);
+      expect(find.text('Col du Galibier'), findsOneWidget);
+      expect(find.text('45.06,6.4'), findsOneWidget);
+      expect(app.searches, isEmpty);
+      await tester.tap(find.byTooltip('Fermer'));
+      await tester.pumpAndSettle();
+      await app.deliver(tester, null);
+      expect(find.text('Accueil'), findsOneWidget);
+      expect(find.text('Col du Galibier'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'NAVIGATE à chaud demande l’accord avant la recherche et laisse choisir le lieu',
+    (tester) async {
+      final app = _Harness();
+      await app.start(tester, null, connected: true);
+      const query = {'name': 'Galibier', 'point': null};
+      await app.deliver(tester, query);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(app.searches, isEmpty);
+      app.places = [
+        pass,
+        {
+          'name': 'Refuge du Galibier',
+          'point': [6.4, 45.07],
+        },
+      ];
+      await app.deliver(tester, query);
+      expect(app.searches, isEmpty);
+      await tester.tap(find.text('Rechercher'));
+      await tester.pumpAndSettle();
+      expect(app.searches, ['Galibier']);
+      await tester.tap(find.text('Refuge du Galibier'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rejoindre ce lieu'), findsOneWidget);
+      expect(find.text('45.07,6.4'), findsOneWidget);
+    },
+  );
+
+  testWidgets('NAVIGATE ne recouvre pas un écran de guidage', (tester) async {
+    final app = _Harness();
+    await app.start(tester, null, connected: true);
+    final nav = Navigator.of(tester.element(find.text('Accueil')));
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('En route')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await app.deliver(tester, pass);
+    expect(find.text('En route'), findsOneWidget);
+    expect(find.text('Rejoindre ce lieu'), findsNothing);
+    nav.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Rejoindre ce lieu'), findsNothing);
+  });
+
   test('Un lien d’invitation signé reste intact, y compris si réencodé', () {
     for (final url in [
       _invite,

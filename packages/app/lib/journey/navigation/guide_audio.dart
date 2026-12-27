@@ -13,7 +13,7 @@ String spokenDistance(int meters) {
 }
 
 final class GuideOptions {
-  final bool background, keepAwake, discreet, alertsOnly;
+  final bool background, keepAwake, discreet, alertsOnly, autoMap;
   final Set<GuideSound> _muted;
 
   const GuideOptions({
@@ -21,6 +21,7 @@ final class GuideOptions {
     this.keepAwake = true,
     this.discreet = true,
     this.alertsOnly = false,
+    this.autoMap = true,
   }) : _muted = const {};
 
   GuideOptions._(
@@ -28,6 +29,7 @@ final class GuideOptions {
     this.keepAwake,
     this.discreet,
     this.alertsOnly,
+    this.autoMap,
     this._muted,
   );
 
@@ -38,11 +40,13 @@ final class GuideOptions {
     bool? keepAwake,
     bool? discreet,
     bool? alertsOnly,
+    bool? autoMap,
   }) => GuideOptions._(
     background ?? this.background,
     keepAwake ?? this.keepAwake,
     discreet ?? this.discreet,
     alertsOnly ?? this.alertsOnly,
+    autoMap ?? this.autoMap,
     _muted,
   );
 
@@ -51,6 +55,7 @@ final class GuideOptions {
     keepAwake,
     discreet,
     alertsOnly,
+    autoMap,
     {..._muted.where((sound) => sound != category), if (!enabled) category},
   );
 
@@ -59,6 +64,7 @@ final class GuideOptions {
     'keepAwake': keepAwake,
     'discreet': discreet,
     'alertsOnly': alertsOnly,
+    'autoMap': autoMap,
     'muted': [
       for (final sound in GuideSound.values)
         if (!allows(sound)) sound.name,
@@ -72,6 +78,7 @@ final class GuideOptions {
       data['keepAwake'] != false,
       data['discreet'] != false,
       data['alertsOnly'] == true,
+      data['autoMap'] == null || data['autoMap'] == true,
       {
         if (muted is List)
           for (final sound in GuideSound.values)

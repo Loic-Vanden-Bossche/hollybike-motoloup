@@ -43,6 +43,7 @@ class LocationBackgroundRunner {
   Future<void>? _pendingWrite;
   String? _guideId;
   ServiceGuide? _guide;
+  Timer? _testDrive;
   bool get _hasOwner => _running || _local != null || _guideId != null;
   bool _retryingProvider = false;
   bool _running = false, _guiding = false, _fast = false, _writing = false;
@@ -82,6 +83,57 @@ class LocationBackgroundRunner {
 
   Future<void> handle(MethodCall call) async {
     switch (call.method) {
+      case 'startAutoGuide':
+      case 'simulateGuide':
+        await _enqueue(() async {
+          final data = call.arguments as Map;
+          final simulate = call.method == 'simulateGuide';
+          if (_guideId != null || simulate && _hasOwner) {
+            throw StateError('Navigation déjà active');
+          }
+          final guide = ServiceGuide(
+            data['id'] as String,
+            simulate ? {...data, 'simulation': true} : data,
+            _post,
+          );
+          _retryingProvider = false;
+          _guideId = guide.id;
+          _guiding = true;
+          _guide = guide;
+          if (simulate) {
+            // The host's AUTO_DRIVE mode bypasses the real provider. These
+            // samples go only to the matcher, never to the journal or club.
+            _testDrive = Timer.periodic(const Duration(seconds: 1), (timer) {
+              if (guide != _guide || guide.session.arrived) {
+                timer.cancel();
+                return;
+              }
+              final route = guide.session.original;
+              final at = ((timer.tick - 1) * 14.0).clamp(0.0, route.length);
+              final point = route.point(at);
+              guide.accept(
+                Position(
+                  latitude: point.y,
+                  longitude: point.x,
+                  timestamp: DateTime.now(),
+                  accuracy: 3,
+                  altitude: 0,
+                  altitudeAccuracy: 0,
+                  heading:
+                      point.heading(
+                        route.point((at + 12).clamp(0.0, route.length)),
+                      ) %
+                      360,
+                  headingAccuracy: 0,
+                  speed: at == route.length ? 0 : 14,
+                  speedAccuracy: 0,
+                ),
+              );
+            });
+          } else if (_positionSubscription == null || !_fast) {
+            await _listen(_generation);
+          }
+        });
       case 'beginGuide':
         await _enqueue(() async {
           _retryingProvider = false;
@@ -104,6 +156,8 @@ class LocationBackgroundRunner {
       case 'stopGuide':
         await _enqueue(() async {
           if (call.arguments != _guideId) return;
+          _testDrive?.cancel();
+          _testDrive = null;
           _guide?.dispose();
           _guide = null;
           _guideId = null;
@@ -157,6 +211,8 @@ class LocationBackgroundRunner {
           }
         });
       case _methodStop:
+        _testDrive?.cancel();
+        _testDrive = null;
         ++_generation;
         _guiding = false;
         _guideId = null;

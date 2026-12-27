@@ -106,6 +106,11 @@ class RideService {
   String? _session;
   bool active = false;
   bool shared = false;
+  // Host callbacks can race with the start/takeGuide reply. Retain them
+  // only for this ride until GuidancePage has installed its action handler.
+  bool _projecting = false, _stoppedByAuto = false;
+  bool get projecting => _projecting;
+  bool get stoppedByAuto => _stoppedByAuto;
 
   static Future<void> _release(String id, String method) async {
     try {
@@ -165,6 +170,9 @@ class RideService {
   Future<void> update(
     Map<String, Object?>? frame, {
     Map<String, Object?>? transfer,
+    Map<String, Object?>? auto,
+    Map<String, Object?>? fuel,
+    String? groupFeedback,
   }) async {
     final id = _session;
     if (!active || id == null) return;
@@ -172,6 +180,9 @@ class RideService {
       final accepted = await _channel.invokeMethod<bool>('update', {
         'id': id,
         'frame': ?frame,
+        'auto': ?auto,
+        'fuel': ?fuel,
+        'groupFeedback': ?groupFeedback,
         'transfer': ?transfer,
       });
       if (accepted == true) return;
@@ -184,6 +195,10 @@ class RideService {
   Future<void> _handle(MethodCall call) async {
     final args = call.arguments;
     if (_session == null || args is! Map || args['id'] != _session) return;
+    if (call.method == 'autoOn' || call.method == 'autoOff') {
+      _projecting = call.method == 'autoOn';
+    }
+    if (call.method == 'autoStop') _stoppedByAuto = true;
     if (call.method == 'fix') {
       final raw = args['data'];
       if (!shared || raw is! Map) return;
@@ -216,7 +231,7 @@ class RideService {
   void stop() {
     final id = _session;
     _session = null;
-    active = shared = false;
+    active = shared = _projecting = _stoppedByAuto = false;
     if (_owner == this) {
       _owner = null;
       _channel.setMethodCallHandler(null);

@@ -25,6 +25,9 @@ class GuidePack {
   bool get available =>
       !_library.closed && _library.copyOf(_pack.id, _pack.day) == _pack;
 
+  Map<String, Object>? get projectedTiles =>
+      available ? _pack.projectedTiles : null;
+
   static GuidePack? resolve(
     OfflineLibrary? library,
     SessionKey session,

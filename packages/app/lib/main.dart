@@ -13,6 +13,7 @@ import 'package:hollybike/notification/background/app_notifications.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:hollybike/app/app.dart';
+import 'package:hollybike/auto/auto_planner.dart';
 import 'package:hollybike/auth/services/auth_api.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
@@ -293,4 +294,10 @@ Future<void> locationServiceMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   final service = LocationBackgroundRunner();
   await service.initialize();
+}
+
+@pragma('vm:entry-point')
+Future<void> autoPlannerMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AutoPlanner.start();
 }

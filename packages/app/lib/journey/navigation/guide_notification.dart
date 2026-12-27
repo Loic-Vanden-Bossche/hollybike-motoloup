@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:hollybike/positions/background/ride_points.dart';
 
 import 'guide_audio.dart';
+import 'guide_auto.dart';
 import 'guide_route.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
@@ -14,6 +15,15 @@ class GuideNotificationFrames {
   GuideRoute? _route;
   int _revision = 0;
   bool? _private;
+  GuideAuto? _auto;
+
+  void project(bool enabled) {
+    if (enabled) {
+      _auto ??= GuideAuto();
+    } else {
+      _auto = null;
+    }
+  }
 
   // Sample by distance, not by density of GPX points.
   List<List<double>> _preview(GuideRoute route) {
@@ -35,8 +45,30 @@ class GuideNotificationFrames {
     String? issue,
     String? audioIssue,
     bool force = false,
+    bool autoMap = true,
+    bool online = false,
+    void Function(Map<String, Object?>)? onMapOnly,
   }) {
     final fresh = issue == null && session.fresh(now);
+    final auto = _auto;
+    // Projection-only GPS updates never invalidate the Android notification.
+    Map<String, Object?>? projectFrame(bool card) => auto?.read(
+      session,
+      scene,
+      now,
+      map: autoMap,
+      online: online,
+      fresh: fresh,
+      card: card,
+    );
+
+    void updateMap() {
+      if (onMapOnly != null && auto != null) {
+        final data = projectFrame(false);
+        if (data != null) onMapOnly(data);
+      }
+    }
+
     final done = session.arrived;
     final gps = !fresh
         ? (issue == null && session.awaitingFix ? 'searching' : 'lost')
@@ -87,6 +119,9 @@ class GuideNotificationFrames {
       voice,
       discreet,
       audioIssue,
+      auto,
+      auto != null && autoMap,
+      auto != null && autoMap && online,
     );
     final elapsed = now - (_sent ?? now);
     // Send a new maneuver, alert or GPS state immediately. Leave unchanged
@@ -105,7 +140,10 @@ class GuideNotificationFrames {
           : distance <= 800
           ? 2000
           : 5000;
-      if (elapsed < interval) return null;
+      if (elapsed < interval) {
+        updateMap();
+        return null;
+      }
     }
 
     final String title, detail, direction, chip;
@@ -156,7 +194,10 @@ class GuideNotificationFrames {
     final summary = guiding ? _summary(session, scene, discreet) : '';
     final notice = _notice(alert);
     final content = (title, detail, summary, notice);
-    if (coalesce && _content == content) return null;
+    if (coalesce && _content == content) {
+      updateMap();
+      return null;
+    }
     _sent = now;
     _event = event;
     _content = content;
@@ -169,6 +210,7 @@ class GuideNotificationFrames {
     return {
       'version': 1,
       'routeRevision': _revision,
+      'auto': ?projectFrame(true),
       'canEnd': canEnd,
       'gps': gps,
       'pending': session.pending != null,

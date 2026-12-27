@@ -575,6 +575,19 @@ class _GuideSettings extends StatelessWidget {
                 onChanged: (v) => onOptions(options.copyWith(background: v)),
               ),
               SwitchListTile(
+                title: const Text('Carte sur Android Auto'),
+                subtitle: Text(
+                  options.background
+                      ? 'Ouvrez HollyBike sur l’écran connecté. Désactivez la carte pour masquer tracé, voies et positions du groupe.'
+                      : 'Activez le guidage écran éteint pour retrouver la sortie sur Android Auto.',
+                  style: info,
+                ),
+                value: options.background && options.autoMap,
+                onChanged: options.background
+                    ? (v) => onOptions(options.copyWith(autoMap: v))
+                    : null,
+              ),
+              SwitchListTile(
                 title: const Text('Notification discrète'),
                 subtitle: Text(
                   'Masquer les noms de voie et le nombre de pilotes, même téléphone déverrouillé.',

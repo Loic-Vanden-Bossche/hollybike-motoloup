@@ -47,6 +47,16 @@ class Pack {
   List<Json> get people => (data['people'] as List).cast<Json>();
   List<Json> get stations => (data['stations'] as List).cast<Json>();
   Json get map => data['map'];
+  // The host renderer can only request vector tiles in this account's
+  // completed download. Never hand it arbitrary paths or the event manifest.
+  Map<String, Object> get projectedTiles => {
+    'download': dir.uri.pathSegments.lastWhere((s) => s.isNotEmpty),
+    'vectorTiles': {
+      for (final entry in (map['files'] as Map).entries)
+        if ((entry.key as String).startsWith('v-')) entry.key: entry.value,
+    },
+  };
+
   bool stale(EventDetails d) {
     final event = d.event;
     if (event.updatedAt.millisecondsSinceEpoch != data['revision'] ||
@@ -110,7 +120,9 @@ class Pack {
     return null;
   }
 
-  static Future<Pack?> open(Directory dir) async {
+  /// Route pickers need the same manifest and track checks, without scanning
+  /// thousands of tiles. No tile coverage is advertised in this mode.
+  static Future<Pack?> open(Directory dir, {bool routesOnly = false}) async {
     try {
       final file = File('${dir.path}/pack.json');
       final data = jsonDecode(await file.readAsString()) as Json;
@@ -121,11 +133,29 @@ class Pack {
         return null;
       }
       final sizes = <String, int>{};
-      await for (final f in dir.list(followLinks: false)) {
-        if (f is File) sizes[f.uri.pathSegments.last] = await f.length();
+      if (routesOnly) {
+        pack.data['map'] = <String, dynamic>{
+          'vector': 0,
+          'terrain': 0,
+          'labels': false,
+          'files': <String, dynamic>{},
+        };
+        for (final (i, step) in pack.steps.indexed) {
+          if (step['lines'] == 0) continue;
+          final path = '${dir.path}/step-$i';
+          if (await FileSystemEntity.type(path, followLinks: false) ==
+              FileSystemEntityType.file) {
+            sizes['step-$i'] = await File(path).length();
+          }
+        }
+      } else {
+        await for (final f in dir.list(followLinks: false)) {
+          if (f is File) sizes[f.uri.pathSegments.last] = await f.length();
+        }
       }
       for (final (i, step) in pack.steps.indexed) {
-        if (step['lines'] > 0 && sizes['step-$i'] != step['bytes']) {
+        if (step['lines'] > 0 &&
+            (sizes['step-$i'] == null || sizes['step-$i'] != step['bytes'])) {
           step['lines'] = 0;
         }
       }

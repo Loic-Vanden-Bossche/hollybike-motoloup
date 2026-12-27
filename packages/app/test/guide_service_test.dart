@@ -69,7 +69,8 @@ void main() {
   Iterable<MethodCall> named(String method) =>
       calls.where((c) => c.method == method);
   String id(String method) => named(method).last.arguments['id'] as String;
-  Map getFrame() => named('update').last.arguments['frame'] as Map;
+  Map getFrame() =>
+      named('update').map((c) => c.arguments['frame']).whereType<Map>().last;
   Future<void> send(String event, {String? owner, Map? data}) =>
       messenger.handlePlatformMessage(
         ride.name,
@@ -156,6 +157,44 @@ void main() {
     );
     await t.pump();
   }
+
+  testWidgets(
+    'Android Auto follows the current owner and stops guidance only',
+    (t) async {
+      await open(t);
+      await visible(t, false);
+      await send('autoOn', owner: 'expired-id');
+      expect(named('update'), isEmpty);
+      await send('autoOn');
+      // The independent fuel state does not repaint the phone notification.
+      final fuel = named('update').last.arguments as Map;
+      expect(fuel['fuel']['status'], 'idle');
+      expect(fuel, isNot(contains('frame')));
+      expect(getFrame()['auto']['route'], isNotEmpty);
+      input.add(_fix(0, 60, at: now));
+      await t.pump();
+      expect(getFrame()['auto']['turn'], 'Tournez à droite');
+      now = now.add(const Duration(seconds: 1));
+      input.add(_fix(0, 70, at: now));
+      await t.pump();
+      final update = named('update').last.arguments as Map;
+      expect(update, isNot(contains('frame')));
+      expect(update['auto']['turnMeters'], closeTo(230, .1));
+      expect(update['auto'], isNot(contains('route')));
+      await send('autoOff');
+      await send('autoOn');
+      expect(getFrame()['auto']['route'], isNotEmpty);
+      await send('autoStop', owner: 'expired-id');
+      expect(named('stop'), isEmpty);
+      await send('autoStop');
+      await visible(t, true);
+      await t.pumpAndSettle();
+      expect(input.hasListener, isFalse);
+      expect(named('stop'), hasLength(1));
+      expect(named('localStop'), isEmpty);
+      expect(find.text('Balade'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'locked screen keeps GPS and audio, ignores old actions and ends only guidance',

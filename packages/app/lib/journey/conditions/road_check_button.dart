@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auto/auto_crew.dart';
+import 'package:hollybike/event/group/crew_watch.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
@@ -46,6 +49,35 @@ class RoadCheckButton extends StatelessWidget {
     );
     final public = http.Client();
     final weather = RouteWeather(public);
+    AutoCrew? owned;
+    int? ownedStep;
+    CrewWatch? variantCrew(int? step) {
+      final event = details;
+      if (event == null ||
+          !context.mounted ||
+          auth.state.authSession?.key != session) {
+        return null;
+      }
+      // Share the event screen's live stream if present. Direct links have
+      // no event provider, so own a read-only watch for this screen only.
+      final people = context.read<UserPositionsBloc?>();
+      if (people == null) {
+        if (owned != null) return ownedStep == step ? owned : null;
+        ownedStep = step;
+        return owned = AutoCrew.variant(service.client, session, event, step);
+      }
+      final crew = people.crew;
+      if (people.isClosed ||
+          !people.canSeeUserPositions ||
+          crew == null ||
+          crew.api.eventId != event.event.id ||
+          crew.self != event.callerParticipation?.userId) {
+        return null;
+      }
+      final current = crew.currentStage();
+      return current != null && current.stepId == step ? crew : null;
+    }
+
     try {
       await nav.push<void>(
         MaterialPageRoute(
@@ -57,6 +89,7 @@ class RoadCheckButton extends StatelessWidget {
             },
             child: RoadCheckPage(
               event: details,
+              variantCrew: variantCrew,
               load: () async {
                 final plan = solo == null
                     ? await weather.itinerary(details!, navigation: true)
@@ -75,6 +108,7 @@ class RoadCheckButton extends StatelessWidget {
         ),
       );
     } finally {
+      owned?.dispose();
       public.close();
       service.close();
     }

@@ -13,6 +13,7 @@ import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/journey/conditions/road_check_button.dart';
 import 'package:hollybike/journey/film/film_screen.dart';
+import 'package:hollybike/journey/navigation/directions.dart';
 import 'package:hollybike/journey/roadbook/roadbook_screen.dart';
 import 'package:hollybike/notification/inbox_bell.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -20,13 +21,14 @@ import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_router.gr.dart';
 import 'holly_link.dart';
 
-/// The native side keeps the last VIEW intent until Flutter takes it. Keep a
+/// Android keeps the last VIEW or NAVIGATE intent until Flutter takes it. Keep a
 /// protected destination in memory until the login guard has finished.
 class AppLinks extends NavigatorObserver {
   final StackRouter router;
@@ -35,7 +37,7 @@ class AppLinks extends NavigatorObserver {
 
   static const channel = MethodChannel('com.hollybike/app_links');
   ModalRoute<dynamic>? _top;
-  String? _pending;
+  Object? _pending;
   bool _scheduled = false;
   bool _disposed = false;
   int _revision = 0;
@@ -56,10 +58,10 @@ class AppLinks extends NavigatorObserver {
 
   Future<void> _take() async {
     try {
-      final url = await channel.invokeMethod<String>('take');
-      if (_disposed || url == null) return;
+      final link = await channel.invokeMethod<Object>('take');
+      if (_disposed || link == null) return;
       _revision++;
-      _pending = url;
+      _pending = link;
       _schedule();
     } on MissingPluginException {
       // The Android channel is absent on other platforms.
@@ -107,10 +109,9 @@ class AppLinks extends NavigatorObserver {
         state is AuthStorageUnavailable) {
       return;
     }
-    final link = HollyLink.parse(raw);
+    final link = raw is String ? HollyLink.parse(raw) : null;
     final session = state.authSession;
-    if (link != null &&
-        link.target != LinkTarget.invitation &&
+    if ((raw is Map || link != null && link.target != LinkTarget.invitation) &&
         (session == null ||
             route.settings.name == LoginRoute.name ||
             route.settings.name == SignupRoute.name)) {
@@ -124,7 +125,13 @@ class AppLinks extends NavigatorObserver {
         auth.state.authSession?.key == session?.key &&
         route.isCurrent;
     try {
-      if (link == null) {
+      if (raw is Map) {
+        // Guidance can run without a foreground service on an unnamed route.
+        // Never cover it with a destination from another application.
+        if (route.settings.name != null) {
+          await _navigate(context, raw, active);
+        }
+      } else if (link == null) {
         _message(context, 'Lien HollyBike invalide ou incomplet.');
       } else if (link.target == LinkTarget.invitation) {
         if (route.settings.name == SignupRoute.name &&
@@ -157,6 +164,61 @@ class AppLinks extends NavigatorObserver {
   void _message(BuildContext context, String message) {
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _navigate(
+    BuildContext context,
+    Map query,
+    bool Function() active,
+  ) async {
+    // The usual directions sheet asks the rider to choose a navigation app.
+    // Coordinates need no geocoding and never start a route automatically.
+    if (query['point'] != null) {
+      await RideDestination.club(query)?.open(context);
+      return;
+    }
+    final name = query['name'];
+    if (name is! String || name.trim().isEmpty || name.length > 150) return;
+    final ok = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Rechercher une destination',
+      message: 'Envoyer « $name » au service de recherche d’adresses Android ?',
+      confirmLabel: 'Rechercher',
+    );
+    if (ok != true || !context.mounted || !active()) return;
+    final results = await channel.invokeListMethod<Map>(
+      'resolveNavigation',
+      name,
+    );
+    if (results == null || !context.mounted || !active()) return;
+    final places = results.map(RideDestination.club).nonNulls.toList();
+    if (places.isEmpty) {
+      _message(
+        context,
+        'Destination introuvable. Vérifiez l’adresse ou votre connexion.',
+      );
+      return;
+    }
+    final selected = places.length == 1
+        ? places.first
+        : await showRideSheet<RideDestination>(
+            context: context,
+            builder: (sheet) => ListView(
+              shrinkWrap: true,
+              children: [
+                const RideSheetHeader(title: 'Choisir une destination'),
+                for (final place in places)
+                  RideSheetOption(
+                    title: place.name,
+                    subtitle: place.coordinates,
+                    onTap: () => Navigator.pop(sheet, place),
+                  ),
+              ],
+            ),
+          );
+    if (selected != null && context.mounted && active()) {
+      await selected.open(context);
+    }
   }
 
   Future<void> _open(

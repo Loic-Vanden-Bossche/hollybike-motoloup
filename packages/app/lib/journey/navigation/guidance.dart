@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auto/auto_crew.dart';
+import 'package:hollybike/auto/auto_fuel.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/group/crew_watch.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
@@ -46,6 +48,13 @@ import 'guide_session.dart';
   return (route, GuideFuel.scope(route, input.$3));
 }
 
+String _fuelTrack(GuideRoute route) => jsonEncode({
+  'points': [
+    for (final (i, point) in route.path.indexed)
+      [point.x, point.y, route.distances[i]],
+  ],
+});
+
 GuideRoute _readLink(Map<String, dynamic> response) {
   final raw = jsonEncode({
     'type': 'Feature',
@@ -75,6 +84,7 @@ Future<void> restoreGuidance(BuildContext context) async {
   bool current() => !library.closed && auth.state.authSession?.key == session;
   if (id is! String || !current() || !context.mounted) return;
   final service = RideService((_) {});
+  AutoCrew? crew;
   try {
     final transfer = await service.rejoin(id, account);
     if (transfer == null || !current() || !context.mounted) return;
@@ -96,6 +106,11 @@ Future<void> restoreGuidance(BuildContext context) async {
     final client = transfer['network'] == true
         ? context.read<DioClient?>()
         : null;
+    crew = client == null
+        ? null
+        : AutoCrew.restore(client, session, transfer, restored.original);
+    final preferences = FuelPreferences.current(context);
+    final fuelKey = GuideFuel.scope(restored.original, step);
     final nav = Navigator.of(context);
     final origin = ModalRoute.of(context);
     await nav.push<bool>(
@@ -109,6 +124,28 @@ Future<void> restoreGuidance(BuildContext context) async {
           child: GuidancePage(
             title: transfer['title'] as String? ?? 'Guidage GPS',
             route: restored.original,
+            crew: crew,
+            onFuel: client == null
+                ? null
+                : (tool, progress) => FuelButton.open(
+                    tool,
+                    guidance: true,
+                    track: compute(_fuelTrack, restored.original),
+                    title: transfer['title'] as String?,
+                    along: true,
+                    progress: progress,
+                    stepId: step,
+                    privateGps: library.active == null
+                        ? null
+                        : library.localPositions,
+                  ),
+            readFuel: preferences == null
+                ? null
+                : () async => GuideFuel.read(
+                    await preferences.read(),
+                    fuelKey,
+                    DateTime.now().millisecondsSinceEpoch,
+                  ),
             recording: recording,
             options: GuideOptions.read(transfer['options']),
             authorize: _authorize,
@@ -137,8 +174,11 @@ Future<void> restoreGuidance(BuildContext context) async {
                 'step',
                 'solo',
                 'regrouping',
+                'variant',
                 'online',
                 'network',
+                'crewEnabled',
+                'crewSelf',
                 'weather',
                 'autoReturn',
                 'announcements',
@@ -166,6 +206,7 @@ Future<void> restoreGuidance(BuildContext context) async {
       );
     }
   } finally {
+    crew?.dispose();
     service.stop();
   }
 }
@@ -184,6 +225,7 @@ Future<bool> openGuidance(
   int? eventId,
   int? stepId,
   bool regrouping = false,
+  bool variant = false,
   bool onlineMap = true,
   VoidCallback? onGroup,
   VoidCallback? onArrival,
@@ -229,7 +271,7 @@ Future<bool> openGuidance(
   final stream =
       positions ?? (library?.active == null ? null : library!.localPositions);
   final client = context.read<DioClient>();
-  final preferences = offline ? null : FuelPreferences.current(context);
+  final preferences = FuelPreferences.current(context);
   final localPack = GuidePack.resolve(
     library,
     session,
@@ -256,6 +298,7 @@ Future<bool> openGuidance(
             'step': ?stepId,
             'solo': ?ride?.id,
             'regrouping': regrouping,
+            'variant': variant,
             'network': !offline,
           },
           title: title,
@@ -375,6 +418,10 @@ class _GuidancePageState extends State<GuidancePage>
     if (initial) _transfer = GuideTransfer();
     return {
       if (initial) ...identity,
+      if (initial) 'crewEnabled': widget.crew != null,
+      if (initial) 'crewSelf': ?widget.crew?.self,
+      if (initial && identity['network'] == false && _options.autoMap)
+        ...?widget.saved?.projectedTiles,
       'online': _map,
       'weather': _weather,
       'autoReturn': _autoReturn,
@@ -492,17 +539,26 @@ class _GuidancePageState extends State<GuidancePage>
     loading: _request != null,
   );
 
-  Map<String, Object?>? _frame({bool force = false, GuideScene? scene}) =>
-      _frames.next(
-        _session,
-        scene ?? _scene(),
-        now,
-        issue: _issue,
-        audioIssue: _audioIssue,
-        voice: _speaking,
-        discreet: _options.discreet,
-        force: force,
-      );
+  Map<String, Object?>? _frame({
+    bool force = false,
+    GuideScene? scene,
+    void Function(Map<String, Object?>)? onMapOnly,
+  }) {
+    _frames.project(_service.projecting);
+    return _frames.next(
+      _session,
+      scene ?? _scene(),
+      now,
+      issue: _issue,
+      audioIssue: _audioIssue,
+      voice: _speaking,
+      discreet: _options.discreet,
+      autoMap: _options.autoMap,
+      online: _map,
+      onMapOnly: onMapOnly,
+      force: force,
+    );
+  }
 
   int _lastCheckpoint = 0;
 
@@ -510,7 +566,8 @@ class _GuidancePageState extends State<GuidancePage>
     if (!mounted || !_active) return;
     if (_visible) setState(() {});
     if (_service.active) {
-      final data = _frame(scene: scene);
+      Map<String, Object?>? auto;
+      final data = _frame(scene: scene, onMapOnly: (value) => auto = value);
       // Hand over progress even on a long straight where the same card
       // remains visible. Spoken cues must be remembered immediately.
       final fix = _session.fix?.time;
@@ -518,7 +575,9 @@ class _GuidancePageState extends State<GuidancePage>
           widget.identity != null &&
               (spoken || fix != null && fix - _lastCheckpoint >= 3000)) {
         _lastCheckpoint = fix ?? 0;
-        unawaited(_service.update(data, transfer: _checkpoint()));
+        unawaited(_service.update(data, transfer: _checkpoint(), auto: auto));
+      } else if (auto != null) {
+        unawaited(_service.update(null, auto: auto));
       }
     }
   }
@@ -537,9 +596,90 @@ class _GuidancePageState extends State<GuidancePage>
     _requestExit();
   }
 
+  void _stopFromAuto() {
+    // The host can withdraw navigation focus even when the phone is locked.
+    // End only this guidance route. Never finish the independent GPS journal
+    // or accidentally pop a route that covered the guide in the meantime.
+    _ended = true;
+    _finish?.cancel();
+    if (!_active) _detach();
+    _sync();
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive && !route.isFirst) {
+      Navigator.of(context).removeRoute(route);
+    }
+  }
+
+  final _autoSignal = AutoSignal();
+  AutoFuel? _autoFuel;
+  Record? _lastFuelState;
+  void _publishFuel({bool force = false}) {
+    if (!_active || !mounted || !_service.projecting || !_options.autoMap) {
+      return;
+    }
+    final source = _autoFuel ??= AutoFuel(
+      session: _session,
+      data: widget.identity ?? const {},
+      changed: (changed) {
+        if (!mounted || !_active || !_service.projecting) return;
+        if (changed) {
+          _routeChanged();
+          _saveChoices();
+        }
+        _publishFuel(force: true);
+      },
+    );
+    final state = source.state;
+    final key = (
+      state['active'],
+      state['canAdd'],
+      state['canCancel'],
+      (state['stations'] as List).length,
+    );
+    if (!force && _lastFuelState == key) return;
+    _lastFuelState = key;
+    unawaited(_service.update(null, fuel: state));
+  }
+
+  Future<void> _signalGroup(String command) async {
+    final feedback = await _autoSignal.send(
+      widget.crew,
+      command,
+      _session,
+      now,
+    );
+    if (mounted && _active && _service.projecting) {
+      await _service.update(null, groupFeedback: feedback);
+    }
+  }
+
   void _action(String action) {
     if (!_active || !mounted || _ended) return;
+    if (_service.projecting && _options.autoMap) {
+      if (action.startsWith('autoFuel')) {
+        _publishFuel();
+        unawaited(_autoFuel?.action(action));
+        return;
+      }
+      if (action.startsWith('autoSignal:')) {
+        unawaited(_signalGroup(action));
+        return;
+      }
+      if (action == 'autoWeather' && widget.conditions != null) {
+        _setWeather(!_weather, projected: true);
+        return;
+      }
+    }
     switch (action) {
+      case 'autoOn':
+        _refresh();
+        _publishFuel(force: true);
+      case 'autoOff':
+        _autoFuel?.reset();
+        _lastFuelState = null;
+        _frames.project(false);
+      case 'autoStop':
+        _stopFromAuto();
       case 'voice':
         unawaited(_toggleVoice());
       case 'repeat':
@@ -570,6 +710,8 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   void _detach() {
+    _autoFuel?.reset();
+    _lastFuelState = null;
     _service.stop();
     widget.crew?.guidance(false);
   }
@@ -626,10 +768,16 @@ class _GuidancePageState extends State<GuidancePage>
         GuideSound.values.any(
           (sound) => _options.allows(sound) != options.allows(sound),
         );
+    final projectionChanged = _options.autoMap != options.autoMap;
     _options = options;
-    if (soundChanged && _service.active) {
+    if (projectionChanged && !options.autoMap) {
+      _autoFuel?.reset();
+      _lastFuelState = null;
+    }
+    if ((soundChanged || projectionChanged) && _service.active) {
       unawaited(_service.update(_frame(force: true)!, transfer: _checkpoint()));
     }
+    if (projectionChanged && options.autoMap) _publishFuel(force: true);
     if (changed) {
       _backgroundIssue = null;
       _askedNotifications = false;
@@ -718,9 +866,10 @@ class _GuidancePageState extends State<GuidancePage>
     if (state != null) unawaited(_service.update(null, transfer: state));
   }
 
-  void _setWeather(bool enabled) {
-    if (_locked || !_active) return;
+  void _setWeather(bool enabled, {bool projected = false}) {
+    if ((!projected && _locked) || !_active) return;
     setState(() => _weather = enabled);
+    _refresh();
     _saveChoices();
     unawaited(_conditions(force: true));
   }
@@ -748,6 +897,7 @@ class _GuidancePageState extends State<GuidancePage>
     widget.crew?.addListener(_crewChanged);
     if (widget.restored case final restored?) {
       _service.action = _action;
+      widget.crew?.guidance(true);
       _speaking = restored.voice;
       _autoReturn =
           widget.router != null && widget.identity?['autoReturn'] == true;
@@ -807,6 +957,10 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   void _sync() {
+    if (!_ended && _service.stoppedByAuto) {
+      _stopFromAuto();
+      return;
+    }
     if (_ended || !_visible) {
       _tool = null;
       _clearFeedback();
@@ -844,6 +998,10 @@ class _GuidancePageState extends State<GuidancePage>
       return;
     }
     _issue = null;
+    if (_service.projecting) {
+      _refresh();
+      _publishFuel(force: true);
+    }
     if (_session.arrived) {
       _finish ??= Timer(const Duration(seconds: 12), () {
         if (!mounted) return;
@@ -956,6 +1114,8 @@ class _GuidancePageState extends State<GuidancePage>
             return;
           }
           _issue = null;
+          _autoSignal.accept(_session, now);
+          _publishFuel();
           if (_session.moving || _session.arrived) {
             _tool = null;
             _details = false;
@@ -1252,6 +1412,7 @@ class _GuidancePageState extends State<GuidancePage>
     widget.crew?.removeListener(_crewChanged);
     _finish?.cancel();
     _clearFeedback();
+    _autoFuel?.dispose();
     _service.dispose();
     widget.crew?.guidance(false);
     _cancelRequest();
@@ -1305,6 +1466,10 @@ class _GuidancePageState extends State<GuidancePage>
             _mapUnavailable = false;
           });
           _saveChoices();
+          if (_service.projecting) {
+            _publishFuel(force: true);
+            _refresh();
+          }
         },
         onWeather: _setWeather,
         onRadar: (value) {

@@ -16,15 +16,21 @@ CrewStage _parseStage((String, List<int>?, String) data) =>
 /// One local observer per participating account and event. The roster supplies
 /// its existing refreshes; Ride only polls if the roster isn't already doing so.
 class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
-  CrewWatch(this.api, this.self, this.currentStage, {http.Client? client})
-    : _client = client ?? http.Client();
+  CrewWatch(
+    this.api,
+    this.self,
+    this.currentStage, {
+    http.Client? client,
+    this.restoredStage,
+  }) : _client = client ?? http.Client();
+  final CrewStage? restoredStage;
   final RideGroupApi api;
   final int self;
   final RideStage? Function() currentStage;
   final http.Client _client;
   final _tracker = CrewTracker();
   final _elapsed = Stopwatch();
-  Timer? _timer;
+  Timer? _timer, _positionsDue;
   RideGroup? _group;
   int _revision = 0;
   bool _closed = false, _busy = false, _foreground = true, _loading = false;
@@ -107,6 +113,8 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _stop() {
+    _positionsDue?.cancel();
+    _positionsDue = null;
     if (_timer == null) return;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
@@ -182,6 +190,12 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _syncStage() {
+    // When the activity has gone away, the service already holds the
+    // authorized stage in memory. Do not fetch it again from a signed URL.
+    if (restoredStage != null) {
+      _tracker.stage = restoredStage;
+      return;
+    }
     final stage = currentStage();
     final key = stage == null
         ? null
@@ -255,6 +269,13 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     _tracker.accept(p, _now);
+    // Batch simultaneous riders without waiting for the next roster poll.
+    if (_guiding) {
+      _positionsDue ??= Timer(const Duration(milliseconds: 350), () {
+        _positionsDue = null;
+        if (_guiding && available && connected) tick();
+      });
+    }
   }
 
   void withdraw(int id) {
