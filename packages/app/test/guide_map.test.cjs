@@ -19,7 +19,7 @@ function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
   });
   const tools = node(), eco = node(), follow = node(), layers = new Map(), timers = new Map();
   tools.classList.remove = name => tools.classList.delete(name);
-  let settings, ratio, maxPitch, nextTimer = 0, moving = false;
+  let settings, ratio, maxPitch, nextTimer = 0, moving = false, now = 0;
   let arrow = false, tip;
   const drawing = {
     setTransform() {}, beginPath() {}, fill() {}, fillRect() {}, save() {}, restore() {},
@@ -58,6 +58,7 @@ function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
     stop() {}
     setPaintProperty(id, name, value) { paints.push(value); }
     easeTo(options) { moves.push(options); }
+    jumpTo(options) { moves.push({...moves.at(-1), ...options, duration: 0}); }
     getCenter() {
       const [lng, lat] = moves.at(-1).center;
       return {lng, lat};
@@ -77,6 +78,7 @@ function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
     atob, devicePixelRatio: 2, ImageData: class {},
     Path2D: class { constructor(data) { this.data = data; } },
     console: {info: message => messages.push(message)},
+    performance: {now: () => now},
     setTimeout(cb, delay) {
       timers.set(++nextTimer, {cb, delay});
       return nextTimer;
@@ -103,7 +105,10 @@ function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
     vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
   }
   context.ripples = () => ({});
-  const update = changes => context.guideUpdate({...frame, saved, ...changes});
+  const update = (changes, elapsed = 1000) => {
+    now += elapsed;
+    return context.guideUpdate({...frame, saved, ...changes});
+  };
   assert.equal(update({route, resume: []}), true);
   const ready = () => {
     events['style.load']();
@@ -344,10 +349,60 @@ test('Short camera moves cross north smoothly without cutting turns or bridging 
   };
   move(359, [5, 45]);
   assert.equal(move(1, [5, 45.0001]), 620);
-  assert.equal(move(-89, [5, 45.0002]), 0);
+  assert.equal(move(-89, [5, 45.0002]), 300);
+  assert.deepEqual(moves.at(-2).center, [5, 45.0002]);
+  assert.equal(moves.at(-2).duration, 0); // No diagonal through the junction.
+  assert.equal(moves.at(-2).bearing, 1);
+  assert.equal(moves.at(-1).bearing, -89);
   assert.equal(move(-89, [4.9993, 45.0002]), 620); // 55 m west
   assert.equal(move(-89, [4.9984, 45.0002]), 0); // 71 m west
   assert.equal(move(91, [4.9984, 45.0002]), 0);
+});
+
+test('Live and downloaded maps follow the fix cadence and preserve the heading mid-turn', () => {
+  for (const saved of [undefined, {vector: 12, terrain: 10}]) {
+    const {events, moves, update, circles, tip} = map(10000, saved);
+    events['style.load']();
+    const start = {aligned: true, heading: 350};
+    update(start);
+    update({...start, pins: [[[5.009, 45], 'lead', 'AA']]}, 70);
+    const center = [5, 45.00002];
+    update({...start, heading: 5, center}, 30);
+    const motion = moves.at(-1);
+    assert.equal(motion.duration, 100); // Marker updates don't reset the clock.
+    assert.equal(motion.easing(0), 0);
+    assert.ok(motion.easing(.1) >= .1);
+    assert.ok(motion.easing(.9) < 1);
+    assert.equal(motion.easing(1), 1);
+
+    update({...start, center, heading: 75}, 80);
+    assert.equal(moves.at(-1).duration, 80);
+    moves.push({...moves.at(-1), bearing: 30}); // MapLibre partway through the turn.
+    events.move({});
+    const rider = circles.find(p => p.radius === 30);
+    assert.ok(Math.abs(tip().x - rider.x - Math.sqrt(200)) < .001);
+    assert.ok(Math.abs(tip().y - rider.y + Math.sqrt(200)) < .001);
+    update({...start, center, heading: 140}, 100);
+    assert.equal(moves.at(-1).duration, 0); // Actual camera is still 110° away.
+  }
+});
+
+test('Uncertain corners, reduced motion and Éco never start a pivot', () => {
+  const {ready, moves, update, eco} = map();
+  ready();
+  const snap = (heading, center, options = {}) => {
+    const count = moves.length;
+    update({heading, center, ...options});
+    assert.equal(moves.length, count + 1);
+    assert.equal(moves.at(-1).duration, 0);
+    assert.equal(moves.at(-1).bearing, heading);
+  };
+  snap(70, [5, 45.0001]); // Raw GPS.
+  snap(70, [5, 45.0001], {aligned: true});
+  snap(0, [5, 45.0005], {aligned: true}); // More than 30 m away.
+  snap(70, [5, 45.0006], {aligned: true, reduced: true});
+  eco.onclick();
+  snap(0, [5, 45.0007], {aligned: true});
 });
 
 test('Warnings win collisions and old riders disappear without moving the camera', () => {

@@ -1,6 +1,6 @@
 'use strict';
 
-let guideMap, frame, routeWindow, lastCamera, lastProgress, lastLink, viewport;
+let guideMap, frame, routeWindow, lastCamera, lastCameraTime, lastProgress, lastLink, viewport;
 let styled = false, streets = false, trackReady = false, ready = false, failed = false;
 let streetErrors = 0;
 let economy = readMapEconomy(true) ?? false;
@@ -159,15 +159,37 @@ function cameraPosition(f) {
   };
 }
 
-// Match the native camera. A tween across a turn, a GPS correction or the
-// start of a return leg would briefly put the arrow on a different street.
-function canEaseGuide(prev, next) {
-  if (!prev?.valid || !next.valid || economy || next.reduced || prev.approach || next.approach ||
-      prev.aligned !== next.aligned || prev.link !== next.link) return false;
-  const turn = Math.abs((next.heading - prev.heading) % 360);
-  const east = (next.center[0] - prev.center[0]) * Math.cos(prev.center[1] * Math.PI / 180);
-  const north = next.center[1] - prev.center[1];
-  return Math.min(turn, 360 - turn) <= 35 && Math.hypot(east, north) * 111195 <= 60;
+// Move immediately on a new fix and only brake near the end. Repeated
+// ease-ins at GPS cadence can leave a moving rider almost stationary.
+function followEase(t) {
+  return t < .8 ? t / .9 : 1 - (1 - t) ** 2 / .36;
+}
+
+function followGuide(prev, next, reset) {
+  const now = performance.now();
+  const interval = now - lastCameraTime;
+  lastCameraTime = now;
+  const target = cameraPosition(next);
+  let duration = 0;
+  if (!reset && prev?.valid && next.valid && !economy && !next.reduced && !document.hidden &&
+      !prev.approach && !next.approach && prev.aligned === next.aligned && prev.link === next.link) {
+    // Measure from the displayed pose. A faster fix can interrupt easeTo.
+    const {lng, lat} = guideMap.getCenter();
+    const bearing = guideMap.getBearing();
+    const delta = Math.abs((next.heading - bearing) % 360);
+    const turn = Math.min(delta, 360 - delta);
+    const east = (next.center[0] - lng) * Math.cos(lat * Math.PI / 180);
+    const distance = Math.hypot(east, next.center[1] - lat) * 111195;
+    if (distance <= 60 && turn <= 35) {
+      duration = Math.min(620, interval);
+    } else if (next.aligned && distance <= 30 && turn <= 90) {
+      // Never interpolate a chord through a corner. Place the rider on
+      // the new road immediately, then turn the map around that point.
+      guideMap.jumpTo({center: next.center});
+      duration = Math.min(300, interval);
+    }
+  }
+  guideMap.easeTo({...target, duration, easing: followEase});
 }
 
 function updateGuide(first = false) {
@@ -200,11 +222,7 @@ function updateGuide(first = false) {
       frame.reduced && !prev.reduced ||
       prev.heading !== frame.heading || x !== prev.center[0] || y !== prev.center[1];
   if (following && !returning && cameraChanged) {
-    const ease = !first && !layoutChanged && canEaseGuide(prev, frame);
-    guideMap.easeTo({
-      ...cameraPosition(frame),
-      duration: ease ? 620 : 0,
-    });
+    followGuide(prev, frame, first || layoutChanged);
     lastCamera = frame;
   }
   drawGuide();
@@ -533,7 +551,8 @@ function drawGuide() {
     return;
   }
   if (!inside(me.x, me.y)) return;
-  const angle = freeCamera ? (frame.heading - guideMap.getBearing()) * Math.PI / 180 : 0;
+  // The arrow keeps the current road heading while the camera catches up.
+  const angle = (frame.heading - guideMap.getBearing()) * Math.PI / 180;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const point = (x, y) => [me.x + x * cos - y * sin, me.y + x * sin + y * cos];
   dot(me.x, me.y, 30, '#ff9d5040');
