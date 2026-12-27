@@ -157,19 +157,24 @@ test('quota stops new fetches while permitting replay, and HTTP 429 extends cool
 });
 
 test('the map preserves separate route legs, measures loops and recenters after manual location', () => {
-  const frames = [], markers = [], fits = [];
-  let style;
+  const frames = [], markers = [], fits = [], events = {}, statuses = [];
+  let style, overlay;
   const context = vm.createContext({
-    window: {addEventListener() {}}, document: {
+    window: {
+      addEventListener() {},
+      RideRadar: {create(_map, options) { overlay = options; return {dispose() {}}; }},
+    },
+    document: {
       body: {classList: {toggle() {}}},
       createElement: () => ({style: {}, setAttribute() {}, append(b) { this.label = b.textContent; }}),
       addEventListener() {},
     },
-    devicePixelRatio: 2, console, maplibregl: {
+    devicePixelRatio: 2, console, ImageData: class {}, maplibregl: {
       Map: class {
         constructor(options) { style = options.style; }
         touchZoomRotate = {disableRotation() {}};
-        on() {}
+        on(event, handler) { events[event] = handler; }
+        addImage() {}
         getCanvas() { return {clientWidth: 360, clientHeight: 420}; }
         project() { return {x: 40, y: 25}; }
         fitBounds(bounds, options) { fits.push({bounds, options}); }
@@ -190,8 +195,14 @@ test('the map preserves separate route legs, measures loops and recenters after 
   });
   vm.runInContext(source('cartography'), context);
   vm.runInContext(source('radar'), context);
+  context.ripples = () => ({});
   const point = [6, 45], lines = [[point, [6.8, 45.4]], [[6.2, 45.1], point]];
-  assert.ok(context.openRadar({day: true, reduced: true, lines, focus: point, focusLabel: 'Savoie'}));
+  assert.ok(context.openRadar({day: true, reduced: true, lines, focus: point, focusLabel: 'Savoie',
+    onStatus: (...status) => statuses.push(status)}));
+  events['style.load']();
+  overlay.loaded(30);
+  overlay.failed(40);
+  assert.deepEqual(statuses, [['ready'], ['loaded', 30], ['failed', 40]]);
   assert.equal(style.sources.route.data.type, 'MultiLineString');
   assert.deepEqual(style.sources.route.data.coordinates, lines);
   assert.equal(markers.length, 1);
@@ -207,4 +218,14 @@ test('the map preserves separate route legs, measures loops and recenters after 
   assert.deepEqual(frames[0].center, point);
   assert.deepEqual(frames.at(-1).center, point);
   assert.equal(frames.at(-1).duration, 0);
+  events.webglcontextlost();
+  assert.deepEqual(statuses.at(-1), ['error']);
+});
+
+test('the mobile radar keeps its existing console protocol', () => {
+  const messages = [];
+  const context = vm.createContext({console: {info: s => messages.push(s)}});
+  vm.runInContext(source('radar'), context);
+  vm.runInContext("radarNotify('ready'); radarNotify('loaded', 30); radarNotify('failed', 40); radarError();", context);
+  assert.deepEqual(messages, ['radar:ready', 'radar:loaded:30', 'radar:failed:40', 'radar:error']);
 });

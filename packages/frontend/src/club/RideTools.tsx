@@ -1,9 +1,13 @@
 import type { TJourney } from "../types/TJourney";
+import type { Bike } from "./Garage";
 import { useMemo } from "preact/hooks";
 import {
 	attachMemories, replayTrack,
 } from "./replay";
 import { TrackMap } from "../journey/TrackMap";
+import {
+	WeatherOverlay, WeatherDetails,
+} from "./WeatherOverlay";
 import {
 	useState, useRef, useEffect,
 } from "preact/hooks";
@@ -253,7 +257,7 @@ export default function RideTools() {
 	return (
 		<Tool
 			key={pathname + search + user.id}
-			name={pathname.slice(1)}
+			name={pathname.split("/")[1].toLowerCase()}
 			library={library.data}
 			details={details.data}
 		/>
@@ -312,28 +316,20 @@ function Tool({
 		resolve: (v: unknown) => void;
 	}>();
 	const [plan, preview] = useState<object>();
+	const [weatherDetails, showWeatherDetails] = useState<WeatherDetails>();
 	const [time, change] = useState(localMinute(event?.start_date_time ?? new Date()));
 	const [fetching, wait] = useState(false);
 	const [departure, select] = useState<Date>();
 	const publish = useRef(publisher(event?.association.id ?? user!.association.id, event?.id));
 	const frameRef = useRef<HTMLIFrameElement>(null);
+	const [fuelReady, setFuelReady] = useState(false);
 	const fuelKey = `${key}fuel`;
 	const close = () => navigate(base);
-	const bikes = useApi<{
-		bikes: {
-			active: boolean;
-			spec: {
-				brand: string;
-				model: string;
-				tankDl: number;
-				consumptionDl: number;
-				fuel: string;
-			};
-		}[];
-	}>("/rider", [], { if: fuel });
-	const bike = bikes.data?.bikes.find(b => b.active)?.spec;
+	const bikes = useApi<{ bikes: Bike[] }>("/rider?garage=2", [], { if: fuel });
+	const bike = bikes.data?.bikes.find(b => b.active && !b.archived)?.spec;
+	const canImport = !!(bike?.tankDl && bike.consumptionDl && bike.fuel);
 	function applyBike() {
-		if (!bike) {
+		if (!bike?.tankDl || !bike.consumptionDl || !bike.fuel) {
 			return;
 		}
 		const saved = keep(fuelKey, {
@@ -350,6 +346,7 @@ function Tool({
 		if (!saved) {
 			return toast.error("Stockage local indisponible.");
 		}
+		setFuelReady(false);
 		retry(t => t + 1);
 		toast.success("Moto importée. Indiquez votre autonomie restante dans Ma moto.");
 	}
@@ -426,10 +423,13 @@ function Tool({
 			return;
 		}
 		if (weather) {
-			frame.openWeather(plan!, {
+			if (!frame.openWeather(plan!, {
 				...options,
 				zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-			});
+				onDetails: showWeatherDetails,
+			})) {
+				throw Error();
+			}
 			frame.document.getElementById("back")!.onclick = close;
 			return;
 		}
@@ -439,7 +439,7 @@ function Tool({
 					step.id :
 					undefined;
 			fuelBridge(frame, fuelKey, close, stepId);
-			frame.openFuel(
+			if (!frame.openFuel(
 				{ points: line?.points ?? []},
 				{
 					...options,
@@ -448,7 +448,8 @@ function Tool({
 					title: step?.name ?? "Stations à proximité",
 					stepId,
 				},
-			);
+			)) { throw Error(); }
+			setFuelReady(true);
 			return;
 		}
 		const file = line?.feature?.properties?.roadbook?.version === 1 ? line.feature : undefined;
@@ -570,8 +571,12 @@ function Tool({
 							tone="secondary"
 							onClick={() => {
 								if (window.confirm("Effacer le brouillon local de ce parcours ?")) {
-									localStorage.removeItem(draftKey);
-									reset();
+									try {
+										localStorage.removeItem(draftKey);
+										reset();
+									} catch {
+										toast.error("Impossible d’effacer le brouillon. Vérifiez le stockage du navigateur.");
+									}
 								}
 							}}
 						>
@@ -580,11 +585,11 @@ function Tool({
 					</div> }
 				{ name === "roadbook" && line && editable && !params.has("copy") &&
 					<Link to={nameWithQuery(params, "copy")}>Modifier une copie</Link> }
-				{ fuel && bike &&
+				{ fuel && canImport && bike &&
 					<Button tone="secondary" onClick={applyBike}>
 						Utiliser ma { bike.brand } { bike.model }
 					</Button> }
-				{ fuel &&
+				{ fuel && fuelReady && !error &&
 					<Button
 						tone="secondary"
 						onClick={() => frameRef.current?.contentDocument?.getElementById("center")?.click()}
@@ -644,11 +649,13 @@ function Tool({
 								try {
 									start(e.currentTarget.contentWindow as Screen);
 								} catch {
-									fail("Impossible d’ouvrir cet outil.");
+									fail("Cet outil n’a pas pu démarrer. Vérifiez la connexion et réessayez.");
 								}
 							}}
 						/> }
 							</> }
+			{ weatherDetails &&
+				<WeatherOverlay details={weatherDetails} day={!dark} close={() => showWeatherDetails(undefined)} /> }
 			{ picker &&
 				<StationPicker
 					points={picker.points}
@@ -676,6 +683,7 @@ function StationPicker({
 	finish: (v: unknown) => void;
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
+	const [failed, fail] = useState(false);
 	const { dark } = useTheme();
 	useEffect(() => {
 		const dialog = ref.current!;
@@ -683,25 +691,35 @@ function StationPicker({
 		return () => dialog.close();
 	}, []);
 	return (
-		<dialog ref={ref} className="m-auto bg-mantle rounded-3xl w-[min(95vw,62rem)]" onCancel={() => finish(null)}>
-			<iframe
-				title="Choisir une station"
-				className="hb-maps"
-				src="/ride-tools/fuel.html"
-				onLoad={(e) => {
-					const frame = e.currentTarget.contentWindow as Screen;
-					fuelBridge(frame, fuelKey, () => finish(null), undefined, finish);
-					frame.openFuel(
-						{ points },
-						{
-							...themeOptions(frame, !dark),
-							picker: true,
-							along: true,
-							preferences: stored(fuelKey) ?? {},
-						},
-					);
-				}}
-			/>
+		<dialog ref={ref} aria-label="Choisir une station" className="m-auto bg-mantle rounded-3xl w-[min(95vw,62rem)]" onCancel={() => finish(null)}>
+			{ failed ?
+				<div className="hb-stack p-6">
+					<p role="alert">La carte des stations est indisponible.</p>
+					<div className="hb-row">
+						<Button onClick={() => fail(false)}>Réessayer</Button>
+						<Button tone="secondary" onClick={() => finish(null)}>Retour au parcours</Button>
+					</div>
+				</div> :
+				<iframe
+					title="Choisir une station"
+					className="hb-maps"
+					src="/ride-tools/fuel.html"
+					onError={() => fail(true)}
+					onLoad={(e) => {
+						try {
+							const frame = e.currentTarget.contentWindow as Screen;
+							fuelBridge(frame, fuelKey, () => finish(null), undefined, finish);
+							if (!frame.openFuel({ points }, {
+								...themeOptions(frame, !dark),
+								picker: true,
+								along: true,
+								preferences: stored(fuelKey) ?? {},
+							})) { fail(true); }
+						} catch {
+							fail(true);
+						}
+					}}
+				/> }
 		</dialog>
 	);
 }

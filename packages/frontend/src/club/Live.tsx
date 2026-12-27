@@ -38,6 +38,7 @@ function Live({ detail }: { detail: TEventDetail }) {
 	const [data, show] = useState<Fix[]>([]);
 	const [frame, ready] = useState<LiveScreen>();
 	const [mapError, fail] = useState(false);
+	const [mapReady, setMapReady] = useState(false);
 	const [now, clock] = useState(Date.now);
 	useEffect(() => {
 		const ctl = new AbortController();
@@ -160,6 +161,10 @@ function Live({ detail }: { detail: TEventDetail }) {
 	}, [id, generation]);
 	useEffect(() => {
 		if (!frame) { return; }
+		if (!frame.openRide || !frame.syncEvent || !frame.fit) {
+			fail(true);
+			return;
+		}
 		const ctl = new AbortController();
 		const { signal } = ctl;
 		let timer: number | undefined;
@@ -190,6 +195,7 @@ function Live({ detail }: { detail: TEventDetail }) {
 						clearInterval(timer);
 						frame.syncEvent({ positions: latest.current });
 						frame.fit();
+						setMapReady(true);
 					} else if (++attempts > 100) {
 						clearInterval(timer);
 						fail(true);
@@ -207,7 +213,7 @@ function Live({ detail }: { detail: TEventDetail }) {
 	const latest = useRef<Fix[]>([]);
 	useEffect(() => {
 		latest.current = data;
-		if (frame?.document.getElementById("loading")?.hidden) { frame.syncEvent({ positions: data }); }
+		if (mapReady) { frame?.syncEvent({ positions: data }); }
 	}, [data, frame]);
 	return (
 		<>
@@ -221,9 +227,8 @@ function Live({ detail }: { detail: TEventDetail }) {
 					</Button>
 					<Button
 						tone="secondary"
-						onClick={() => {
-							if (frame?.document.getElementById("loading")?.hidden) { frame.fit(); }
-						}}
+						disabled={!mapReady}
+						onClick={() => frame?.fit()}
 					>
 						Recentrer
 					</Button>
@@ -236,13 +241,23 @@ function Live({ detail }: { detail: TEventDetail }) {
 						{ p.name } · il y a { Math.max(0, Math.floor((now - p.time) / 1000)) } s
 					</span>) }
 			</div>
-			{ mapError && <p role="status">Carte indisponible. Fermez puis rouvrez le suivi pour réessayer.</p> }
-			<iframe
-				className="hb-maps"
-				title="Position du groupe"
-				src="/ride-tools/index.html"
-				onLoad={e => ready(e.currentTarget.contentWindow as LiveScreen)}
-			/>
+			{ mapError ?
+				<div className="hb-row" role="status">
+					Carte indisponible.
+					<Button
+						tone="secondary" onClick={() => {
+							ready(undefined);
+							fail(false);
+						}}
+					>Réessayer
+					</Button>
+				</div> :
+				<iframe
+					className="hb-maps"
+					title="Position du groupe"
+					src="/ride-tools/index.html"
+					onLoad={e => ready(e.currentTarget.contentWindow as LiveScreen)}
+				/> }
 		</>
 	);
 }
