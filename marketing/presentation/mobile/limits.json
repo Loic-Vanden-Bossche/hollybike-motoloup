@@ -1,0 +1,7 @@
+{
+  "app.scan": "Le bouton Scanner un QR code est visible dans 02-04-qr.png. SignupLinkDialog passe ensuite par le canal natif com.hollybike/qr. La caméra Android et sa fenêtre système ne sont pas disponibles sous flutter_tester. La lecture optique n’a pas été filmée.",
+  "app.identity": "ClubStudio ouvre club_brand.html au moyen d’InAppWebView. Le moteur Android n’est pas chargé par flutter_tester et aucun émulateur accéléré n’est disponible sur cet hôte. L’identité et sa modification sont montrées dans le navigateur, de 0401-club.jpg à 0404-presentation.jpg. La fiche embarquée sur téléphone reste à vérifier.",
+  "app.replay": "UserJourneyMapScreen confie le rendu à RideMap, qui instancie InAppWebView. L’action depuis les détails photo est visible dans 18-a00.png. Le véritable moteur cartographique a été enregistré séparément, notamment dans panorama.mp4 et rues.mp4. La bascule Tracé vers Immersion dans la WebView Android n’a pas été filmée.",
+  "app.links": "AppLinks reçoit les liens de la plateforme. L’invitation et sa saisie sont visibles au chapitre 2. La résolution d’un lien par Android avec installation et signature vérifiées nécessite le système Android. L’hôte de test Flutter ne dispose ni du sélecteur système ni d’une installation liée au domaine.",
+  "app.film-export": "19-a06.png montre l’export réel engagé dans FilmScreen, à 0 %. Le pilote déclenche puis annule la tâche lors de la validation des droits, avant l’encodeur natif com.hollybike/film. Le choix du fichier et l’écriture MP4 sur un appareil Android n’ont pas été filmés."
+}

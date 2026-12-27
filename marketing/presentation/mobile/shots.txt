@@ -1,0 +1,212 @@
+new-poll|a01|poll-create|Une idée de sortie|Camille lance une consultation avant de fixer le parcours.
+poll-calendar|a02|poll-date|Les créneaux possibles|Chaque proposition indique une heure de départ et de retour.
+poll-place|a03|poll-place|Une halte dans le Vercors|Le prix et la difficulté aident les membres à choisir.
+poll-create|a04|poll-edit|Deux dates pour une destination|Camille vérifie les propositions avant de lancer le vote.
+published|a05|poll-send|Le sondage est ouvert|Les membres peuvent maintenant communiquer leurs disponibilités.
+poll-list|b01|poll-list|Du côté des membres|La liste du club donne accès aux consultations en cours.
+poll-member|b02|vote|La traversée des Bauges|Deux itinéraires et deux dates se croisent dans cette consultation.
+picks|b03|vote vote-guest|À deux sur la moto|Un seul vote peut inclure un passager qui ne répond pas lui-même.
+answer|b04|vote|Réponse enregistrée|Le membre peut revoir ses choix tant que le vote est ouvert.
+ceiling|b05|vote-price|Un plafond personnel|Le trajet qui dépasse 25,50 € sort de la sélection.
+absence|b06|vote-none|Aucune date ne convient|Une réponse explicite permet au club de compter les absents.
+undo-vote|b07|vote-update|Retirer son vote|Le membre peut aussi retirer sa réponse et voter de nouveau.
+results-night|c01|poll-result|Une option se détache|Le décompte tient compte des pilotes et de leurs passagers.
+confirm-night|c02|poll-draft|Le choix de l’organisation|Le club peut retenir une autre proposition et relire le budget.
+draft|c03|poll-draft|Du vote à la sortie|Le sondage se ferme et donne accès au brouillon.
+signup-dark|a01|wait|Le quota de motos est atteint|Une place de passager peut rester libre quand toutes les motos sont inscrites.
+option|a02|passenger|Une selle disponible|Anouk propose une place sur sa moto.
+passenger|a03|passenger|Voyager en passager|Le pilote choisi apparaît avant la confirmation.
+waiting-dark|b01|wait|En deuxième position|Pour venir sur sa propre moto, le membre rejoint la liste d’attente.
+offer-dark|b02|offer|Une moto se libère|La place est réservée pendant un délai limité.
+joined|b03|offer join|Place confirmée|La demande laisse place à une inscription.
+seat|c01|seat|Partager sa selle|Un pilote inscrit peut proposer sa place arrière.
+capacity|c02|capacity|Régler la capacité|Le club distingue les personnes, les motos et les réservations.
+saved-capacity|c03|capacity|De 16 à 18 personnes|Le nombre de motos reste limité à douze. Le délai passe à 90 minutes.
+capacity-queue|c04|priority|Les demandes en attente|La liste distingue la place déjà réservée des demandes en attente.
+priority|c05|priority|Une demande prioritaire|Le club peut modifier la priorité sans annuler une place réservée.
+extended|c06|extend|Prolonger une réservation|L’organisateur peut laisser un délai supplémentaire pour répondre.
+inscrits|d01|people|Retrouver les inscrits|L’effectif, les rôles et les noms sont réunis dans la même liste.
+member|d02|people|Une recherche sans accents|La recherche continue au-delà des premiers résultats et retrouve Élodie.
+ajouter-inscrits|d03|people|Ajouter des membres|La sélection distingue les personnes déjà inscrites.
+trip-night|a01|program trip-recap|Trois jours dans les Alpes|L’organisation retrouve le programme, les nuitées et les dépenses du séjour.
+trip-day-night|a02|booking rooms|La première journée|Le groupe retrouve l’étape, le repas et la chambre attribuée.
+trip-editor-night|a03|day trip-budget|Préparer le vendredi|L’organisateur vérifie les horaires, le budget et les étapes du jour.
+day-saved|a04|day|Briançon par le Galibier|Le nom choisi pour la journée apparaît dans le programme.
+groupe-preparation|a01|board|Avant le départ|Chaque équipage connaît son rythme et ses rôles sur la route.
+groupe-repartition|a02|assignment|Répartir les rôles|L’organisation choisit le rythme et la fonction de Marine.
+replace|a03|assignment|Changer d’ouvreur|Le remplacement de Camille doit être confirmé.
+groupe-retard|a04|attendance|Prévenir d’un retard|Le groupe connaît l’heure d’arrivée prévue, quinze minutes après le rendez-vous.
+groupe-live|b01|board|En route avec le groupe|Les statuts et l’ancienneté des positions restent visibles.
+help|b02|board|Qui a besoin d’aide ?|Le filtre isole la panne mécanique et le besoin d’essence.
+late|b03|board|Repérer un retard|Le groupe distingue un retard annoncé d’une présence à confirmer.
+groupe-statuts|b04|signals|Envoyer son statut à l’arrêt|Une pause, un plein ou un problème peuvent être signalés au groupe.
+meteo-sortie|a01|weather|Avant de prendre la route|À Chambéry, le départ est prévu sous 8 °C.
+meteo-heures|a02|hourly|Une heure à surveiller|Le bulletin signale des rafales à partir de 16 heures.
+meteo-pluie|a03|hourly|À 16 heures|La sélection détaille les rafales et les précipitations prévues.
+arrival|a04|hourly|Comparer avec l’arrivée|Le bulletin change de lieu et affiche 4 °C à destination.
+meteo-voyage|b01|hourly|Le lendemain à 15 heures|Sur plusieurs jours, le groupe choisit aussi la date à consulter.
+meteo-nuit|b015|hourly|Prévoir le retour de nuit|La frise déroule les conditions jusqu’à 21 heures.
+expense-main|b01|expense split|Le déjeuner au col|Camille a avancé 60 €. Les trois participants ne doivent pas la même somme.
+expense-check|b02|exact|Un centime manque|Le montant restant signale une erreur de répartition.
+shares-night|b03|exact|Les parts sont équilibrées|Les trois montants correspondent au total du déjeuner.
+balance-night|b04|balance transfer|42,50 € à recevoir|Thomas et Julie peuvent régler leur part à Camille en dehors de HollyBike.
+profil-nuit|h01|profile|Mon profil|Camille peut modifier le nom et la présentation visibles par le club.
+profil-import|h02|profile|Changer de photo|L’appareil photo et la galerie sont accessibles sans quitter le profil.
+photo-profil-selection|h03|portrait|Vérifier le portrait|Le cercle montre la partie que le club verra.
+photo-recadrage|h04|portrait|Déplacer la photo|Une autre photo peut être ajustée à l’intérieur du cercle.
+portrait-centered|h05|portrait|Recentrer en deux pressions|Deux touches rapides rétablissent le cadrage initial.
+mot-de-passe-nuit|h06|password|Protéger son compte|La mise à jour distingue le mot de passe actuel et sa nouvelle confirmation.
+menu-nuit|i01|quick-settings theme|Les préférences du compte|Le panneau réunit les notifications, l’apparence et le carburant.
+menu-jour|i02|theme|Passer au thème clair|Les couleurs changent dès que Camille sélectionne le soleil.
+menu-carburant|i03|fuel-filter|Choisir le carburant|Le filtre permet de retrouver les stations adaptées à sa moto.
+fuel-selected|i04|fuel-filter|Le filtre est enregistré|Le carburant choisi apparaît dans les préférences.
+menu-comptes|i05|account|Plusieurs comptes|La session active reste identifiable quand plusieurs comptes sont enregistrés.
+menu-deconnexion|i06|logout|Quitter le bon compte|La confirmation précise quelle session va être fermée.
+photo-cover|b01|cover|Une couverture pour la sortie|La photo choisie apparaît avant que le club ne la publie.
+maintenance-night|e01|service|Le carnet d’entretien|Deux échéances approchent. Les interventions réalisées restent dans l’historique.
+odometer-edit|e02|odometer|Le relevé du compteur|Le pilote indique le kilométrage lu sur sa moto.
+odometer|e03|odometer|Un calcul à jour|Le compteur corrigé sert au calcul des prochains entretiens.
+maintenance-editor-night|e04|reminder|Programmer une opération|Une date ou un kilométrage peut servir d’échéance.
+maintenance-done-night|e05|invoice|Valider un entretien|Le pilote renseigne l’intervention et peut joindre sa facture.
+inbox-dark|a01|inbox|Mes notifications|Les demandes à traiter et les rappels sont regroupés par date.
+settings-dark|a02|alerts|Choisir les alertes|Le membre choisit les informations qu’il souhaite recevoir.
+discreet-dark|a03|alerts|Rester discret|L’aperçu remplace les détails de la sortie par un message neutre.
+quiet|a04|quiet|Horaires silencieux|Le début et la fin du silence se règlent pour les alertes du club.
+depart-dark|a05|inbox|Les messages à lire|Après la lecture d’une première alerte, deux messages restent à consulter.
+all-read|a06|read|Tout est lu|Le membre efface le compteur sans supprimer ses messages.
+unread|a07|read|Y revenir plus tard|Un message déjà consulté peut redevenir non lu.
+ride-settings-dark|b01|live|Le cockpit personnalisé|L’aperçu du suivi regroupe les mesures et la silhouette du parcours.
+cockpit|b02|live|Passer au guidage|L’aperçu donne la priorité à la prochaine manœuvre.
+lock|b03|lock|Sur écran verrouillé|La distance, la direction et le GPS restent visibles. Le tracé est masqué.
+modes|b04|live|Choisir une présentation|L’app présente les options disponibles selon l’appareil.
+metrics|b05|metrics|Les mesures à garder|Une à trois mesures composent le suivi GPS.
+phone|b06|summary|Le bilan après la sortie|Le bilan personnel peut être désactivé sur cet appareil.
+headset|w01|audio|Voix et intercom|Le pilote peut tester les annonces avant de partir.
+mes-balades-jour|x01|history|Le carnet privé|Le kilométrage et les balades privées sont conservés sur ce téléphone.
+photo-ride|x02|private-photo|Une photo personnelle|La photo choisie pour cette balade reste sur le téléphone.
+photo-partage-nuit|a01|photo-source|Ajouter des souvenirs|L’écran explique le partage avant même la sélection.
+photo-souvenirs-nuit|a02|photo-source|Vérifier les images|Trois photos sont prêtes à rejoindre l’album.
+private|a03|visibility|Limiter l’audience|Le membre peut réserver ses photos aux inscrits.
+location|a04|metadata|Choisir les informations transmises|La sélection est réduite à une photo et les données de localisation sont retirées.
+bilan-night|a01|debrief|Relire son parcours|Le bilan des balcons du Vercors compte 110 virages.
+sector|a02|turns|Examiner un secteur|Une pression sur le graphique isole la première portion de route.
+temps|a03|debrief|Temps en selle|Le détail sépare les pauses du temps passé à rouler.
+comparaison-night|a04|compare|Se situer dans le groupe|La comparaison place le trajet face à la médiane des autres participants.
+participant-night|a05|compare|Comparer deux trajets|Les chiffres de Camille remplacent les valeurs de référence du groupe.
+journal-night|a01|journal|Mon carnet de route|Les kilomètres et les compagnons se retrouvent autour des trajets.
+carnet-prive|a02|scope|Isoler le carnet privé|Le filtre Privés exclut les trajets du club.
+departements|b01|atlas|Les départements explorés|Les trajets enregistrés servent à estimer les zones traversées.
+department|b02|atlas|Retrouver l’Isère|La recherche fonctionne même sans saisir les accents.
+pays|b03|atlas|Les pays traversés|Le même carnet regroupe les découvertes par pays.
+cols|b04|atlas|Les cols repérés|Chaque col donne accès aux trajets qui passent à proximité.
+assign|c01|record|Quelle moto ce jour-là ?|Une balade peut être associée à la moto réellement utilisée.
+badges-night|d01|badges level|Les badges et les niveaux|Le profil indique les objectifs atteints et la progression restante.
+niveaux|d02|level|Les vingt niveaux|Le détail des paliers permet de situer son prochain objectif.
+future|d03|badge-filter|Les objectifs à venir|Le filtre masque les badges déjà obtenus.
+badge-serie|d04|badge-detail|Les paliers d’un badge|Chaque objectif précise la progression encore nécessaire.
+badges-themes|d05|badge-filter|Choisir un thème|Balades, exploration, groupe, calendrier et garage se parcourent séparément.
+garage-night|a01|garage active|Les motos du garage|La Honda est active. La Triumph reste disponible pour la prochaine sortie.
+archive-bike|a02|archive|Avant d’archiver|Une confirmation explique ce qui changera pour les prochains trajets.
+bike-sheet|a03|bike range|Modifier la fiche technique|La capacité du réservoir et la consommation servent à estimer l’autonomie.
+switch-bike|a04|active|Changer de moto active|Le garage confirme la sélection de la Triumph.
+pace|b015|filter|Le groupe à son rythme|Chaque membre peut se concentrer sur les motards de son groupe.
+before-launch|b015|publish|Relire avant publication|L’équipe vérifie les limites, le lieu et le parcours avant de prévenir les membres.
+limits|c015|capacity|Ajuster les limites|Les quotas restent modifiables depuis le récapitulatif.
+edit-ride|b03|edit|Préciser le rendez-vous|L’adresse et les consignes restent accessibles depuis le brouillon.
+plan|a01|budget|Définir un budget|La sortie dispose d’une enveloppe pour suivre les dépenses du groupe.
+plan-saved|a02|budget|Un montant de référence|Le montant enregistré apparaît dans le récapitulatif.
+steps|a01|step|Ajouter une étape|Le club peut décrire une sortie en plusieurs tronçons.
+routes|a02|route-source|Trois façons de préparer le trajet|Créer un tracé, reprendre un itinéraire ou importer un fichier.
+build|a03|roadbook|Partir de la carte|L’organisateur peut placer des étapes ou demander une proposition de parcours.
+library|a04|library|Retrouver un ancien parcours|Le club et le pilote disposent chacun de leur historique.
+import|a05|import|Importer un tracé|Un fichier GPX ou GeoJSON permet de reprendre une préparation existante.
+publish|c01|publish|La dernière validation|Seule l’organisation peut publier la sortie auprès du club.
+details-dark-411|c01|event|Les rives du Bourget|Une fiche rassemble les informations utiles avant de partir.
+actions|c02|share|Partager la sortie|Le menu donne accès au lien de la sortie et aux actions du membre.
+infos-scrolled-dark-411|c03|event|Des informations à portée de main|Les onglets restent accessibles pendant la lecture de la fiche.
+preparation-dark|e01|checklist|La préparation du voyage|La fiche rapproche le parcours, la moto et les vérifications avant le départ.
+visibilite-publique|a05|visibility|Choisir son public|Le partage peut s’étendre à toute l’association.
+souvenirs-association|a06|visibility|Le réglage de la galerie|Le membre retrouve la visibilité de ses propres images.
+gallery-portrait|d01|photo-details|Une halte au Galibier|Le plein écran permet de revoir le paysage avant d’ouvrir les détails.
+details-nuit|d02|photo-details|Retrouver le moment|La date, l’auteur et le lieu donnent accès au passage en 3D.
+downloaded|d03|photo-share|Conserver le souvenir|Quand la photo est accessible, le membre peut la télécharger.
+details-proprietaire|d04|photo-details|Mes propres images|Sans position connue, la fiche conserve les actions utiles à l’auteur.
+delete-photo|d05|photo-select|Supprimer une photo|La suppression de sa propre photo demande une confirmation.
+recap-dark-411|f01|debrief|De retour au port|Les membres retrouvent le bilan de la sortie après l’arrivée.
+route-dark-411|f02|timeline|Le parcours en étapes|Une sortie peut contenir plusieurs itinéraires ordonnés.
+breakdown-dark-411|b00|balance|Le bilan financier|L’équipe compare les dépenses de la sortie au budget prévu.
+galerie-390|b01|album|Les photos du groupe|Les images de la sortie se retrouvent dans un album commun.
+own-album|b02|album|Mes propres contributions|Le membre peut se concentrer sur ses photos et gérer leur visibilité.
+own-single|b03|photo-select|Un appui prolongé|Une première photo est sélectionnée.
+own-two|b04|photo-select|Sélectionner plusieurs images|Un simple toucher ajoute ou retire une photo à la sélection.
+own-delete|b05|photo-select|La confirmation groupée|La boîte de dialogue précise le nombre de photos concernées.
+budget-value|a015|budget|Une première estimation|Camille saisit le budget du groupe avant de l’enregistrer.
+passage-entry|a00|photo-passage|Depuis une image géolocalisée|La fiche donne accès au passage en 3D lorsque le tracé le permet.
+check-dark|c01|risk|Vérifier la route|Le contrôle rapproche les alertes routières des conditions prévues.
+check-passage|c02|risk|Le point à surveiller|Le marqueur renvoie à un endroit précis du parcours.
+road-gust|c03|passage risk|Les rafales au passage|Les prévisions correspondent à l’heure estimée du passage.
+offer-variant|c04|risk|Chercher une alternative|Le pilote peut comparer un autre itinéraire avant de se décider.
+variant-dark|c05|risk|La variante proposée|Le temps et la distance supplémentaires aident à choisir.
+meteo-passages|b02|passage|Une prévision par étape|La météo évolue avec le parcours et les arrêts prévus.
+groupe-inscrits|a015|board|Les rôles par groupe|Chaque rythme dispose d’un ouvreur et d’un serre-file.
+groupe-equipage|a005|board|L’équipage de chacun|Le passager retrouve le nom de son pilote et le point de regroupement.
+trip-types|b01|booking|Préparer une nuitée|L’équipe ajoute une réservation à une journée du programme.
+trip-hotel|b02|booking|Hôtel des Cimes|Une réservation confirmée se distingue des démarches à terminer.
+trip-room|b03|rooms|Répartir les chambres|Léa et Jules partageront une chambre.
+trip-saved|b04|booking day|Le programme mis à jour|L’étape conserve les choix de l’organisation.
+trip-confirm|b05|day|Retirer une journée|L’équipe peut vérifier son choix avant de retirer la journée du programme.
+navigation-nuit|h01|maneuver|Sur le tracé local|Même sans fond de carte, le tracé et les consignes restent visibles.
+trajet-nuit|h02|guide-details|Le détail à l’arrêt|On retrouve les conditions de route, les étapes et les outils du guidage.
+guide-group|h03|guide-details|Les autres équipages|Les informations du groupe précisent les besoins signalés en route.
+guide-weather|h04|guide-weather|Prévisions en route|Le pilote choisit les données météo à afficher sur la carte.
+guide-traffic|h05|traffic|Les incidents routiers|Les alertes précisent le lieu et l’heure de passage estimée.
+guide-stops|h06|guide-details|Les prochaines étapes|Le pilote peut consulter les étapes restantes et les pauses prévues.
+real-details|i01|guide-details|Les réglages du guidage|Les réglages restent accessibles en ouvrant le panneau Trajet à l’arrêt.
+guide-audio|i02|voice|Voix et intercom|Une commande permet de répéter la consigne et de choisir les annonces.
+station|i03|station|Ajouter une pause essence|Le raccourci des stations se trouve dans les options du trajet.
+stop-added|i04|station|La pause est prévue|Le pilote conserve ses commandes et peut annuler le détour.
+leave-guide|i05|exit|Quitter le guidage|Une confirmation évite de quitter le guidage par inadvertance.
+participant-menu|b01|organizer|Déléguer l’organisation|Le menu d’un inscrit donne accès à ses droits sur cette sortie.
+promote|b02|organizer|Nommer un organisateur|Le club peut déléguer les inscriptions sans modifier les rôles sur la route.
+remove-member|d04|remove|Retirer un participant|L’organisateur vérifie les conséquences d’un retrait avant de confirmer.
+decline|b04|leave|Décliner une place|Le membre peut laisser une place réservée à la personne suivante.
+remove-wait|c07|remove|Retirer une demande|Un geste involontaire ne suffit pas à supprimer une demande.
+stop-poll|c015|poll-close|Clore sans créer de sortie|Le club peut abandonner le projet après confirmation.
+group-finished-light-390|g01|group-stats|Après la sortie|Le bilan rassemble les résultats du groupe et les contributions de chacun.
+group-riders-light-390|g02|group-stats|Retrouver les autres membres|La liste reste disponible pour retrouver les personnes qui ont participé.
+trajets-nuit|h01|trips|Les trajets du profil|Chaque carte indique les principales mesures de l’étape.
+found-col|h02|trips|Retrouver un col|Une recherche cible le col du Granier dans l’historique.
+tri|h03|trips|Changer l’ordre|Les critères du tri permettent de parcourir les trajets autrement.
+tri-distance|h04|trips|Les trajets les plus longs|La distance peut prendre la place de la date pour classer les trajets.
+explorer-gpx|b03|gpx|Emporter une trace|Le membre choisit le trajet dont il souhaite exporter le GPX.
+radar-commandes|e01|radar-settings|Lire les couleurs|La légende distingue les intensités de pluie et de neige.
+radar-opacity|e02|radar-settings|Ajuster la transparence|Le curseur règle la visibilité des précipitations sur le fond de carte.
+crew-night|c01|watch|Veiller sur le groupe|Le responsable distingue une position ancienne d’un arrêt prolongé.
+meeting|c02|watch|Mise à jour des alertes|La veille actualise ses indications lorsque le partage d’une position s’arrête.
+detour|i025|detour|En cas de sortie du tracé|Le retour automatique nécessite une autorisation du pilote.
+detour-live|i026|detour|Retour automatique activé|La commande confirme le mode choisi.
+leave-ride|e01|leave|Se désinscrire|Le membre peut encore rester inscrit après avoir lu les conséquences de son départ.
+suivi-dark-411|d01|status|Une sortie en cours|L’organisateur retrouve l’état du suivi et le nombre d’enregistrements ouverts.
+organizer-menu|d02|status|Gérer le départ et le retour|Le menu d’organisation donne accès à la clôture de la sortie.
+finish|d03|status|Avant de clôturer|Le club peut attendre le retour des pilotes qui enregistrent encore leur trajet.
+steps-list|g01|timeline|Organiser l’itinéraire|L’organisateur retrouve les étapes et leur ordre.
+current-step|g02|current|L’étape actuelle|L’organisateur peut changer l’étape de référence ou modifier son nom.
+rename-step|g03|step|Un nom plus précis|Le titre de chaque étape reste modifiable indépendamment de la sortie.
+equal|a03|split|Partager le café|Le prix est réparti à parts égales entre trois personnes.
+expense-sheet|a04|balance|Les remboursements à prévoir|Le bilan actualise le montant dû à la personne qui a payé.
+expense-list|a05|expense|Le journal des dépenses|L’équipe retrouve le montant du café et sa répartition.
+expense-menu|a06|proof|Les actions de la dépense|Une fois la dépense enregistrée, le membre peut joindre un justificatif.
+expense-proof|a07|proof|Joindre un justificatif|Le ticket peut être photographié ou retrouvé dans la galerie.
+radar-playback|e015|radar|Lire les observations|La lecture remonte aux premières observations disponibles avant de revenir vers le présent.
+film-source|a01|film-import|Enrichir le film|Depuis le lecteur, ouvrez la galerie ou prenez une nouvelle photo.
+film-privacy|a02|film-import|Choisir ce que l’on partage|Vérifiez la visibilité et les informations associées avant d’ajouter la photo.
+film-start|a03|film|Le film de la sortie|Le montage intègre la photo ajoutée et s’ouvre sur le titre de la sortie.
+film-play|a04|film|Revoir un moment|Pendant la lecture, les photos apparaissent avec le nom de leur auteur.
+film-paused|a05|film|Les participants au générique|Mettez en pause et déplacez le curseur pour retrouver un moment de la sortie.
+film-export|a06|film-export|Lancer un export MP4|L’export affiche sa progression et peut être annulé depuis le lecteur.
+login-data|08-saisie|login|Retrouver son compte|Camille renseigne son adresse et son mot de passe.
+login-eye|09-oeil|password-eye|Vérifier sa saisie|L’œil permet de contrôler le texte, puis de le masquer avant la connexion.
+reset-sent|07a-envoi|reset|Demander un lien de réinitialisation|Un message dans l’application confirme l’envoi des instructions de récupération.
+locked|11-session|session|Après un verrouillage|Si le téléphone est verrouillé, déverrouillez-le avant de réessayer.
+recover|12-reprise|session|Retrouver ses accès|Après une réinstallation, l’application peut proposer une nouvelle connexion.
+recover-confirm|13-confirmation|session|Préserver les souvenirs locaux|Avant de retirer les sessions, l’application précise ce qui restera sur le téléphone.

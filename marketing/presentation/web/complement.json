@@ -1,0 +1,122 @@
+[
+  {
+    "id": "web.upload",
+    "chapter": 23,
+    "module": "Souvenirs",
+    "feature": "Ajout de photo",
+    "platform": "Web",
+    "role": "Organisateur",
+    "source": "packages/frontend/src/events/EventGallery.tsx · EventGallery",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Sélectionner puis valider une image dans la galerie de sortie",
+    "result": "La nouvelle photo apparaît en tête de la galerie"
+  },
+  {
+    "id": "web.memberpwd",
+    "chapter": 23,
+    "module": "Membres",
+    "feature": "Changement de mot de passe",
+    "platform": "Web",
+    "role": "Administrateur",
+    "source": "packages/frontend/src/user/userDetail/UserDetail.tsx · UserDetail",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Renseigner le nouveau mot de passe du profil de démonstration",
+    "result": "La confirmation apparaît et la saisie masquée est effacée"
+  },
+  {
+    "id": "web.memberdelete",
+    "chapter": 23,
+    "module": "Membres",
+    "feature": "Suppression de compte fictif",
+    "platform": "Web",
+    "role": "Administrateur",
+    "source": "packages/frontend/src/user/userDetail/UserDetail.tsx · UserDetail",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Confirmer le retrait du compte de démonstration",
+    "result": "La confirmation puis la liste à jour apparaissent"
+  },
+  {
+    "id": "web.invitemail",
+    "chapter": 23,
+    "module": "Invitations",
+    "feature": "Invitation par courriel",
+    "platform": "Web",
+    "role": "Administrateur",
+    "source": "packages/frontend/src/invitations/ListInvitations.tsx · ListInvitations",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Choisir un lien et renseigner le courriel de démonstration",
+    "result": "Le service local confirme la demande sans envoi externe"
+  },
+  {
+    "id": "web.spotcreate",
+    "chapter": 23,
+    "module": "Bonnes adresses",
+    "feature": "Partage d’une adresse",
+    "platform": "Web",
+    "role": "Membre",
+    "source": "packages/app/assets/ride_map/places_editor.js · editor",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Choisir un repère sur la carte et remplir la fiche",
+    "result": "La fiche du nouveau point apparaît avec le conseil"
+  },
+  {
+    "id": "web.spotcomment",
+    "chapter": 23,
+    "module": "Bonnes adresses",
+    "feature": "Avis des membres",
+    "platform": "Web",
+    "role": "Membre",
+    "source": "packages/app/assets/ride_map/places_editor.js · contribute",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Publier un avis à propos de ce point",
+    "result": "Le nom de l’auteur et son avis apparaissent sur la fiche"
+  },
+  {
+    "id": "web.spotpass",
+    "chapter": 23,
+    "module": "Bonnes adresses",
+    "feature": "Confirmation de passage",
+    "platform": "Web",
+    "role": "Membre",
+    "source": "packages/app/assets/ride_map/places_editor.js · confirmAction",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Confirmer le passage sur la fiche du repère",
+    "result": "Le nom et la date du dernier passage apparaissent"
+  },
+  {
+    "id": "web.sitecreate",
+    "chapter": 23,
+    "module": "Lieux du club",
+    "feature": "Nouveau lieu officiel",
+    "platform": "Web",
+    "role": "Administrateur",
+    "source": "packages/app/assets/ride_map/club_locations.js · edit",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Choisir un repère de départ et préciser les horaires",
+    "result": "La fiche du lieu nommé s’ouvre"
+  },
+  {
+    "id": "web.siteprimary",
+    "chapter": 23,
+    "module": "Lieux du club",
+    "feature": "Lieu de départ principal",
+    "platform": "Web",
+    "role": "Administrateur",
+    "source": "packages/app/assets/ride_map/club_locations.js · promote",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Désigner un local comme lieu principal",
+    "result": "Le badge de lieu principal apparaît sur sa fiche"
+  },
+  {
+    "id": "web.sitephoto",
+    "chapter": 23,
+    "module": "Lieux du club",
+    "feature": "Galerie du lieu",
+    "platform": "Web",
+    "role": "Administrateur",
+    "source": "packages/app/assets/ride_map/club_locations.js · addPhoto",
+    "conditions": "Espace de démonstration isolé avec les droits du rôle",
+    "action": "Ajouter une photo au lieu du club",
+    "result": "La photo apparaît sur sa fiche"
+  }
+]

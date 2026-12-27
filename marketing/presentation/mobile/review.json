@@ -1,0 +1,13 @@
+{
+  "app.fuel-filter": "Le sélecteur et la préférence E10 se voient. Les stations filtrées en conséquence ne figurent pas dans cette séquence.",
+  "app.share": "Le menu propose le partage de la sortie. Le sélecteur Android et l’ouverture de la fiche par un destinataire ne sont pas visibles.",
+  "app.photo-passage": "18-a00 montre le raccourci de la fiche photo. La position atteinte après ouverture de cette même photo en immersion n’est pas enregistrée.",
+  "app.film-export": "L’export a été lancé, puis annulé lors du contrôle des droits à 0 %. L’encodage et la sauvegarde Android n’ont pas été capturés.",
+  "app.proof": "Le menu de la dépense et le choix appareil photo ou galerie sont montrés. Aucun justificatif ajouté à la dépense n’est visible.",
+  "app.session": "La nouvelle tentative et les deux états de récupération sont proposés. La réaction du système après déverrouillage n’est pas montrée.",
+  "app.status": "Les commandes de départ et de clôture s’affichent. Le passage effectif d’un état au suivant n’est pas enregistré sur la même sortie.",
+  "app.audio": "Le réglage vocal et la commande de test sont accessibles. La restitution dans un casque et la réception d’une annonce ne sont pas démontrées.",
+  "app.solo-ride": "L’enregistrement libre et son bouton GPS sont visibles. La carte en mode Ride sans itinéraire imposé n’est pas ouverte.",
+  "app.guide-weather": "Les prévisions et les réglages de la carte sont visibles dans le panneau. Le passage de l’interrupteur à la couche de la carte en cours de guidage n’est pas montré dans ce parcours.",
+  "app.photo-share": "La commande de téléchargement est déclenchée et la confirmation de lancement est visible. L’enregistrement du fichier et le partage système ne sont pas démontrés."
+}

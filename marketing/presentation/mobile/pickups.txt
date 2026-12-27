@@ -1,0 +1,55 @@
+masked|09a-masque|password-eye|Masquer à nouveau|Une seconde pression protège la saisie avant la connexion.
+link-entered|04a-lien|invitation|Coller l’invitation|Camille continue avec le lien reçu du club.
+link-host|04b-serveur|host invitation|Vérifier le serveur|Pour un serveur indépendant, l’application précise où les informations seront envoyées.
+link-approved|04c-accord|host invitation|Serveur confirmé|Après confirmation, l’inscription s’ouvre sur le serveur indiqué.
+registration-warning|05a-saisie|signup|Les informations à compléter|Le formulaire signale les champs manquants et rappelle le consentement nécessaire.
+registration-ready|05b-accord|signup|Préparer son profil|Camille renseigne son nom, ses accès et accepte les conditions du club.
+profil-modifie|h015|profile|Personnaliser sa présentation|Camille indique les massifs où elle aime rouler.
+bad-confirm|h07|password|Deux saisies différentes|Une erreur signale que la confirmation ne correspond pas au nouveau mot de passe.
+good-confirm|h08|password|Une confirmation corrigée|Camille corrige sa saisie avant de demander la mise à jour.
+password-updated|h09|password profile|Le profil reste en cours d’édition|Après validation du mot de passe, les modifications du profil restent disponibles.
+other-user|i055|account|Un autre compte actif|Le profil de Noémie affiche son propre club, Les Virages du Vercors.
+minimal|b045|live|Une présentation allégée|L’aperçu minimaliste se concentre sur la consigne de guidage.
+metrics-changed|b055|live metrics|La durée en tête|Le cockpit reflète le nouvel ordre et remplace la vitesse par l’altitude.
+summary-on|b07|summary|Le bilan à la sauvegarde|Le bilan personnel se règle indépendamment des rappels du club.
+summary-off|b08|summary|Suspendre le bilan|Le bouton désactive la notification de bilan sur ce téléphone.
+summary-enabled|b09|summary|Revenir au bilan automatique|Une seconde pression réactive le bilan à la sauvegarde.
+record-changed|c02|record|Une moto pour ce trajet|Le trajet et ses kilomètres sont maintenant associés à la Honda.
+record-cleared|c03|record|Revenir sur l’association|La commande Annuler retire la moto du trajet.
+bike-selected|a05|active|La Triumph prend le relais|La moto active du garage change pour les prochaines balades.
+bike-archived|a06|archive|Retirer une moto du garage actif|La Honda passe dans les archives et conserve son historique.
+bike-restored|a07|archive|Retrouver sa Honda|Restaurer la moto la remet dans la liste du garage.
+day-amount|a035|trip-budget|Ajuster le budget du jour|Le groupe prévoit 245,50 € pour la journée vers Briançon.
+day-result|a045|trip-budget|Le budget de l’étape|La somme enregistrée accompagne cette journée du voyage.
+roles-changed|a035|assignment|Marine ouvre la route|Le groupe Tranquille retrouve sa nouvelle ouvreuse.
+arrival-changed|a045|attendance|Une arrivée prévue à 9 h 35|Les autres membres retrouvent le retard annoncé par Nina.
+signal-changed|b05|signals|Une pause à prévoir|Le groupe peut repérer une demande de carburant parmi les statuts.
+trip-previous|a05|program|Consulter une autre journée|Camille revient au programme du premier jour du séjour.
+trip-now|a06|program|Revenir à aujourd’hui|Le calendrier se replace sur les étapes de la journée en cours.
+maintenance-prepare|e041|reminder|Choisir le kilométrage cible|La prochaine vidange est prévue à 19 000 km.
+maintenance-planned|e042|reminder|L’échéance rejoint le carnet|Le carnet indique les kilomètres qui restent avant l’intervention.
+attached-invoice|e06|invoice|Associer une facture|Le PDF sélectionné peut être remplacé avant de valider l’intervention.
+invoice-done|e07|invoice|L’historique de la moto|L’opération terminée et sa facture rejoignent le carnet de la moto.
+poll-correct|a045|poll-edit|Ajuster le prix proposé|Avant le lancement, Camille corrige le prix par personne.
+poll-corrected|a046|poll-edit|Une proposition corrigée|Le tarif de Pont-en-Royans passe à 18,50 € avant l’ouverture du vote.
+night-start|a045|quiet|Régler le début du silence|Le membre choisit à quelle heure les alertes doivent s’interrompre.
+night-end|a046|quiet|Une nuit sans alertes du club|Les horaires retenus couvrent la période de 21 h à 7 h.
+solo-resumed|07a-reprise|pause|Reprendre le fil de la balade|Le GPS repart sur le même trajet privé et conserve la distance enregistrée.
+solo-paused|07b-arret|pause|De retour à l’arrêt|Après une dernière pause, Camille peut nommer sa balade.
+avatar-shortcut|i00|quick-settings|Un raccourci vers le compte|Un appui long sur l’avatar en bas de l’écran ouvre les réglages.
+alerts-only|i021|voice|Garder les alertes vocales|Les virages restent visibles sur la carte lorsque le pilote choisit les alertes seules.
+balance-copied|b05|transfer|Copier le montant|La confirmation apparaît à côté du montant copié, prêt à servir pour un virement externe.
+rename-entry|g04|step|Nommer la seconde étape|L’équipe précise le rendez-vous du soir au belvédère.
+rename-changed|g05|step|Le nouvel intitulé|Le nom choisi se retrouve maintenant dans la liste des étapes.
+current-changed|g06|current|Passer à l’étape suivante|Le repère de l’étape actuelle passe au trajet du belvédère.
+new-day|a026|dates|Le jour de la balade|Le calendrier sert à fixer la date du rendez-vous.
+new-hour|a027|dates|Choisir le départ|Camille saisit directement l’heure du rendez-vous.
+new-hours|a028|dates|Un créneau clair|Le formulaire récapitule le départ à 9 h 30 et la fin prévue à 16 h 30.
+loop-kept|05a-circuit|loop-choice|Prêt pour la boucle|Le circuit choisi permet de démarrer le guidage ou de lancer le seul enregistrement.
+personal-saved|x03|private-photo|La photo dans le carnet|La miniature rejoint les informations de la balade privée.
+personal-view|x04|private-photo|Ouvrir son souvenir|La photo est consultable depuis cette balade sur le téléphone.
+gpx-source|b025|gpx|Retrouver l’export dans Explorer|L’outil GPX permet de choisir une trace enregistrée.
+gpx-sent|b04|gpx|Télécharger le GPX|L’application confirme le lancement du téléchargement après le choix du trajet.
+before-seat|c005|seat|Une place à proposer|Un pilote inscrit peut rendre sa selle disponible.
+new-seat|c011|seat|Une selle pour un autre membre|Depuis son compte, un autre membre retrouve la place proposée par Anouk.
+seat-taken|c012|seat passenger|Une personne de plus|L’inscription comme passager augmente le nombre de personnes et laisse le total de motos inchangé.

@@ -1,0 +1,6 @@
+{
+  "web.radar": "Le radar Preact est traité dans les prises cartographiques dédiées. Le lot Web ne comporte pas de seconde séquence du radar.",
+  "web.calendar": "Le clic produit un fichier ICS vérifié et ouvert dans Chrome. La capture brute agenda.jpg est conservée en annexe car le navigateur présente le fichier comme du texte technique. Aucun calendrier externe connecté.",
+  "web.csv": "Le CSV de la sortie est téléchargé et rouvert en texte brut dans Chrome. La capture comptes.jpg est conservée en annexe pour ne pas afficher le format technique à l’écran.",
+  "web.reportcsv": "Le rapport de juillet est téléchargé et vérifié. La capture rapport.jpg montre l’ouverture brute dans Chrome et reste en annexe. Un lecteur de tableur externe n’a pas été utilisé."
+}

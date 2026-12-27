@@ -1,0 +1,24 @@
+gps-retour.jpg|suite-origine.jpg|13|Pilote|La liaison prend fin|À La Grave, le tracé du club reprend sa couleur verte. Le guidage retrouve la pause et le prochain virage.|rejoin|4.5
+groupe.mp4|suite-pause.jpg|14|Pilote|Prévoir une pause personnelle|À l’arrêt, Lou peut choisir une distance pour sa prochaine pause.|rest|4
+suite-pause.jpg|suite-pause-result.jpg|14|Pilote|Un repère à un kilomètre|Le repère personnel de Lou apparaît à la place du prochain arrêt collectif.|rest|4
+suite-pause-result.jpg|suite-pause-clear.jpg|14|Pilote|Conserver la pause du club|Lou retire son repère. La halte de dix minutes au belvédère revient à l’écran.|rest stops|4
+suite-pause-clear.jpg|suite-ride.mp4|14|Pilote|Lou reprend la route|La vitesse et l’arrivée estimée s’affichent. Les distances jusqu’au belvédère et à la station diminuent.|live stops|7
+souvenir.jpg|suite-photo.jpg|18|Participant|La photo suivante|Depuis La Grave, une pression sur la flèche emmène le groupe jusqu’à la photo des lacets du Galibier.|album|4
+suite-photo.jpg|suite-passage.jpg|18|Participant|Retrouver le virage de la photo|Revivre ce passage replace le groupe au kilomètre 45,1 sur le tracé.|album|4
+suite-passage.jpg|suite-angle.jpg|18|Participant|Prendre de la hauteur|Le panorama situe les motos et les lacets dans le relief du col.|modes angle|4
+suite-angle.jpg|suite-angle2.jpg|18|Participant|Observer la pente sous un autre angle|La caméra pivote autour du même instant. La position et l’altitude restent fixes.|angle|4
+book-stages.jpg|suite-inverse.jpg|8|Organisateur|Et si on partait de Valloire ?|L’organisateur inverse les six points pour examiner le parcours dans l’autre sens.|order|4
+suite-inverse.jpg|suite-valide.jpg|8|Organisateur|La feuille de route se recalcule|Une fois l’ordre validé, le départ est à Valloire et La Grave passe à 10 h 44.|order|4.5
+suite-valide.jpg|suite-edit.jpg|8|Organisateur|Préciser le lieu de pause|Au cinquième point, l’organisateur ajoute « pause café » au nom de La Grave.|edit|4
+suite-edit.jpg|suite-renomme.jpg|8|Organisateur|Le nouveau nom apparaît|La feuille de route affiche le repère modifié et conserve la pause de quinze minutes.|edit draft|4
+suite-renomme.jpg|suite-reprise.jpg|8|Organisateur|Rouvrir le brouillon|À la réouverture, les six points sont toujours dans l’ordre choisi, avec la mention « pause café ».|draft|4.5
+suite-reprise.jpg|suite-ordre-initial.jpg|8|Organisateur|Le club retient le sens initial|La nouvelle inversion remet le départ au Bourg-d’Oisans. La pause de La Grave retrouve son horaire de 10 h 07.|order|4.5
+suite-ordre-initial.jpg|suite-grave.jpg|8|Organisateur|Garder le nom du village|L’organisateur abrège le nom de la halte avant de revoir sa durée.|edit|3.5
+fuel-near.jpg|suite-pompe-depart.jpg|11|Motard|Prendre le départ comme référence|Depuis le début du parcours, la première station se trouve à 1,6 km. La commande GPS permet de changer de point de référence.|near|4.5
+suite-pompe-depart.jpg|suite-pompe-gps.jpg|11|Motard|Chercher autour de sa moto|Avec la position GPS de la pilote, il reste 795 mètres pour rejoindre cette même station.|near|4.5
+suite-pompe-gps.jpg|suite-pompe-e10.jpg|11|Motard|Vérifier le tarif de l’E10|Les prix de la carte et de la liste suivent le carburant choisi. Ici, le litre d’E10 coûte 1,803 €.|near price|4
+suite-angle2.jpg|suite-centre.jpg|18|Participant|Revenir sur le groupe|Le recentrage rétablit le point de vue initial au kilomètre 45,1. La lecture reste en pause.|angle|4
+suite-ride.mp4|suite-libre-roule.jpg|16|Pilote|Sans itinéraire prévu|Sur une balade libre à La Grave, le mode Ride montre la trace déjà parcourue, la vitesse et le dénivelé.|app.solo-ride|4
+suite-libre-roule.jpg|suite-libre-arret.jpg|16|Pilote|Choisir la suite à l’arrêt|Une fois la moto arrêtée, on peut choisir une destination ou chercher une station.|app.solo-ride|4
+radar.mp4|suite-radar-libre.jpg|10|Administrateur|Déplacer la carte du radar|En décalant la carte vers l’est, le club examine la zone de pluie simulée près de l’arrivée.|web.radar|4
+suite-radar-libre.jpg|suite-radar-centre.jpg|10|Administrateur|Recentrer sur le départ|La commande Recentrer ramène Le Bourg-d’Oisans au milieu de la carte, à la même heure d’observation.|web.radar|4

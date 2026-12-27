@@ -1,0 +1,52 @@
+gps-depart.jpg|13|Pilote|Prendre ses repères au départ|La pilote vérifie les premiers virages avant de quitter Le Bourg-d’Oisans.|guide|4
+gps-explore.jpg|13|Pilote|Explorer la suite à l’arrêt|Un déplacement de la carte suspend le suivi de la caméra.|recenter|4
+gps-recenter.jpg|13|Pilote|Recentrer la carte|La commande de recentrage ramène la position et le prochain virage dans l’axe du trajet.|recenter|4
+gps-station.jpg|13|Pilote|Ajouter la station au guidage|La pause essence s’insère avant La Grave sur le parcours personnel de la pilote.|detour|4.5
+gps-annuler.jpg|13|Pilote|Retirer le détour|À l’arrêt, la pilote peut retirer la station pour retrouver le parcours du groupe.|resume|4
+gps-nuit.jpg|13|Pilote|La bonne sortie au giratoire|À l’approche du pont, la carte annonce le rond-point et la route à suivre.|circle|4.5
+gps-jour.jpg|13|Pilote|Passer en mode jour|La carte et les commandes basculent ensemble. Le prochain changement de direction reste en vue.|theme circle|4
+gps-rond.jpg|13|Pilote|La D 1091 en ligne de mire|À trente mètres du giratoire, la consigne indique toujours la route à prendre.|circle|4
+gps-avance.jpg|13|Pilote|À l’approche de La Grave|Le guidage indique aussi la durée et la distance avant la prochaine pause.|maneuver|4
+gps-perte.jpg|13|Pilote|Le signal GPS se perd|Faute de position fiable, les consignes sont suspendues. La vitesse et l’heure d’arrivée s’effacent.|lost|4.5
+gps-reprise.jpg|13|Pilote|Le signal revient|La position est à nouveau fiable. Le guidage reprend avec un virage serré à gauche.|lost|4
+gps-ecart.jpg|13|Pilote|En dehors du tracé|Lorsque l’écart se confirme, le bandeau indique la distance qui sépare la moto du parcours.|off|4.5
+gps-liaison.jpg|13|Pilote|Rejoindre le tracé|Un itinéraire de liaison guide la pilote vers le parcours initial.|rejoin|4.5
+gps-retour.jpg|13|Pilote|De retour sur la route|La liaison retrouve le parcours à La Grave et annonce le virage serré à gauche.|off|4
+guide.mp4|13|Pilote|Les épingles du Galibier|Le guidage annonce le virage qui vient et montre déjà le suivant. La carte accompagne chaque changement de cap.|guide camera maneuver dashboard|22.4
+eco.jpg|13|Pilote|Une carte plus légère|En mode Éco, la carte passe à plat et conserve les indications de guidage.|economy|4.5
+gps-travaux.jpg|13|Pilote|Travaux sur la D 902|À l’approche de Plan Lachat, la carte situe la perturbation sur le parcours.|hazards|4.5
+gps-radar.jpg|13|Pilote|La pluie sur la carte de guidage|Le radar de 11 h 10 colore la carte en bleu. Le tracé, les indications et l’alerte travaux restent visibles.|radarLayer hazards|5
+gps-finale.jpg|13|Pilote|Les derniers mètres|La distance à parcourir diminue jusqu’au point d’arrivée à Valloire.|arrival|4
+gps-arrivee.jpg|13|Pilote|Arrivée à Valloire|Le guidage confirme la fin du trajet lorsque la moto atteint la destination.|arrival|4
+groupe.mp4|14|Pilote|Chacun à son rythme|Maxime s’arrête. Nora ralentit. Depuis sa moto à l’arrêt, Lou suit la progression du groupe vers la prochaine pause.|live crew riders stops|16
+profil.jpg|18|Participant|Les kilomètres et le relief|Le profil replace les grands cols et les vallées sur l’ensemble de la sortie.|trace|4
+vitesse.jpg|18|Participant|Relire les changements d’allure|En changeant de mesure, on retrouve les portions roulantes et les ralentissements.|metric|4
+panorama.mp4|18|Participant|La vallée de la Romanche|En immersion, la caméra suit le relief. Les compagnons et les photos reviennent au fil des kilomètres.|terrain play cohort memory modes|12
+souvenir.jpg|18|Participant|Un arrêt à La Grave|Depuis la carte, le groupe retrouve la photo prise à cet endroit.|album|4
+equipage.jpg|18|Participant|Qui roulait avec moi ?|Les traces datées permettent de choisir les compagnons à revoir ensemble.|cohort|4
+sommet.mp4|18|Participant|Sur les hauteurs du Galibier|Le panorama révèle la montée et la vallée derrière chaque épingle.|terrain angle|8
+rues.mp4|18|Participant|Les rues de Valloire|À l’approche du village, la vue Rues suit les derniers virages entre les bâtiments jusqu’à la mairie.|streets end modes|8.266667
+book-start.jpg|8|Organisateur|Un départ au Bourg-d’Oisans|Le motard recherche le lieu de départ et le sélectionne dans les résultats.|origin search|4.5
+book-pair.jpg|8|Organisateur|Direction Valloire|Avec le point d’arrivée, le roadbook calcule la distance et l’heure de fin.|origin time|4.5
+book-pick.jpg|8|Organisateur|Un arrêt sur la carte|L’organisateur pointe le secteur de La Grave directement sur le tracé.|pick|4
+book-add.jpg|8|Organisateur|Quinze minutes à La Grave|Il nomme le lieu, choisit une pause et lui donne sa place entre le départ et l’arrivée.|via break|5
+book-result.jpg|8|Organisateur|Le temps de la pause|La feuille de route indique une reprise à 10 h 22. Le brouillon conserve cette étape.|time draft|4.5
+book-stages.jpg|8|Organisateur|Mettre les haltes dans l’ordre|Les six points sont réunis dans une liste. Chaque halte peut changer de place.|order|4
+book-pause.jpg|8|Organisateur|Ajuster l’arrêt|L’organisateur peut allonger la pause sans déplacer le point de rendez-vous.|edit break|4
+book-pause-long.jpg|8|Organisateur|Et si on restait une demi-heure ?|Avec trente minutes à La Grave, l’arrivée passe à 11 h 51.|time|4.5
+roadbook.jpg|8|Organisateur|Un programme à partager|Le club retient quinze minutes à La Grave et dix au belvédère. Le GPX exporté contient six repères.|export time|6
+book-save.jpg|8|Organisateur|Garder le parcours|Avant l’enregistrement, un dernier contrôle réunit le tracé, les durées et l’heure d’arrivée.|review|4.5
+loop-form.jpg|8|Organisateur|Une boucle au départ d’Annecy|Cinq heures disponibles, dont une heure de pause, et un maximum de 155 km. Le club demande une boucle.|loop|5
+loop-ready.jpg|8|Organisateur|Un tour par les Aravis|La boucle de 122,1 km tient en 3 h 43, avec une pause café à Doussard et un déjeuner à La Clusaz.|loop|6
+weather-start.jpg|10|Motard|Une éclaircie au départ|La météo du parcours suit sept points, du Bourg-d’Oisans à Valloire.|weather|4
+weather.mp4|10|Motard|Le ciel change en montant|Le curseur avance selon le temps de route. Le bulletin évolue avec l’heure de passage.|forecast passage|6
+weather-compare.jpg|10|Motard|Comparer neuf départs|Le risque moyen de pluie passe de 15 % à 43 % si le départ est retardé de deux heures.|compare|6
+weather-late.jpg|10|Motard|Le risque d’un départ tardif|En partant à 11 h 30, le groupe atteindrait le Galibier sous la pluie, avec des rafales à 62 km/h.|when passage|6
+weather-better.jpg|10|Motard|Le groupe garde le départ à 9 h 30|Au même endroit, deux heures plus tôt, le risque de précipitations tombe de 67 % à 19 %.|when passage|6
+fuel-near.jpg|11|Motard|Où faire le plein ?|Au Bourg-d’Oisans, trois stations proposent du SP98 dans un rayon de dix kilomètres.|near|5
+fuel-route.jpg|11|Motard|Regarder un peu plus loin|Sur la route du Galibier, cinq stations sont accessibles. La portion orange dépasse la marge du groupe.|routeFuel|5
+fuel-price.jpg|11|Motard|Comparer le prix au litre|Pour les motos compatibles, le filtre E10 affiche les prix des stations sur le parcours.|price|4.5
+fuel-range.jpg|11|Motard|Reporter la jauge de sa moto|La pilote revient au SP98, saisit les 82 km du compteur et conserve une réserve de 35 km.|range|5
+fuel-group.jpg|11|Motard|Prévoir un arrêt pour cinq motos|La moto la plus limitée donne au groupe 21 km de marge. La station conseillée se trouve à 1,5 km.|range groupFuel|6
+fuel-stop.jpg|11|Motard|Un détour d’une minute|La fiche précise le prix du plein et le point de retour sur le tracé, au kilomètre 2,9.|price routeFuel|5
+radar.mp4|10|Motard|Le radar des deux dernières heures|Ces observations simulées montrent la pluie qui s’éloigne du départ. Pour les heures à venir, le groupe consulte les prévisions.|radar radarPlay|8.666667
