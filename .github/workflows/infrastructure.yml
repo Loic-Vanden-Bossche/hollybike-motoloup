@@ -148,13 +148,11 @@ jobs:
       - name: Plan and reject resource deletions or replacements
         working-directory: packages/infrastructure/k8s
         run: |
-          # Keep the plan and the update-only allowlist in sync. The two
-          # ingress rules must preserve the paths of the embedded tools.
+          # The release identity manages only these two existing deployments.
+          # Keep the plan targets and the update-only allowlist in sync.
           targets=(
             module.backend.kubernetes_deployment_v1.backend
             module.frontend.kubernetes_deployment_v1.frontend
-            module.frontend.kubernetes_ingress_v1.hollybike_frontend_assets
-            module.frontend.kubernetes_ingress_v1.hollybike_frontend_spa
           )
           terraform plan -input=false -no-color -lock-timeout=2m \
             "${targets[@]/#/-target=}" \
