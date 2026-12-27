@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../../theme/widgets/holly_mark.dart';
 import 'film_path.dart';
+import 'film_streets.dart';
 import 'ride_film.dart';
 
 const _ink = Color(0xff06121b);
@@ -195,12 +196,14 @@ class _Frame {
     }
     wash(
       [
-        const Color(0xe206121b),
+        const Color(0xf306121b),
+        const Color(0xb606121b),
         const Color(0x0806121b),
         const Color(0x0406121b),
+        const Color(0xa806121b),
         const Color(0xf906121b),
       ],
-      [0, .28, .58, 1],
+      [0, .19, .34, .64, .83, 1],
     );
     if (intro > 0) {
       fade(intro, () {
@@ -264,8 +267,12 @@ class _Frame {
       fade(credits, roll);
     }
     wordmark();
-    if (film.terrain != null && opacity < 1) {
-      text('Relief © Mapzen', 607, 9, color: _fog, weight: 500, center: true);
+    if (opacity < 1 && (film.map != null || film.terrain != null)) {
+      final sources = [
+        if (film.map != null) 'OpenFreeMap · © OpenMapTiles · © OpenStreetMap',
+        if (film.terrain != null) 'Mapzen',
+      ];
+      text(sources.join(' · '), 607, 9, color: _fog, weight: 500, center: true);
     }
   }
 
@@ -326,7 +333,7 @@ class _Frame {
         bottomRight: const Radius.circular(4),
       ),
     );
-    photo(item.image, imageRect, 0);
+    photo(item.image, imageRect, .65 * _ease(moment.phase));
     c.restore();
     final known = owner != null && owner >= 0 && owner < film.credits.length;
     if (known) {
@@ -363,7 +370,11 @@ class _Frame {
     if (path.legs.isNotEmpty) {
       final index = path.cursor(p).$1;
       text(
-        'ÉTAPE  ${index + 1}  /  ${path.legs.length}',
+        film.departure > 0 && p < film.departure
+            ? 'DÉPART  ·  VUE RUES'
+            : film.arrival > 0 && p > 1 - film.arrival
+            ? 'ARRIVÉE  ·  VUE RUES'
+            : 'ÉTAPE  ${index + 1}  /  ${path.legs.length}',
         91,
         10,
         spacing: 2,
@@ -509,60 +520,165 @@ class _Frame {
   }
 
   Offset? map(double intro, double end, Offset? photoPoint, double mix) {
+    final arrival = film.arrival > 0 && p >= 1 - film.arrival;
+    final departure = film.departure > 0 && p <= film.departure;
+    final streetTime = departure
+        ? film.timeAt(film.departure) - film.timeAt(p)
+        : arrival
+        ? film.timeAt(p) - film.timeAt(1 - film.arrival)
+        : 0.0;
+    final street = _ease(streetTime / .55) * (1 - end);
+    Offset? anchor;
+    if (street < 1) anchor = panorama(intro, end, photoPoint, mix);
+    if (street > 0) {
+      final from = departure ? 0.0 : 1 - film.arrival;
+      final to = departure ? film.departure : 1.0;
+      final course = path.focus(to) - path.focus(from);
+      final angle =
+          -math.atan2(course.dx, -course.dy) +
+          .32 -
+          .26 * _ease((p - from) / (to - from));
+      final center = path.cameraPose(p, null, street: true).center;
+      fade(street, () {
+        final project = drawFilmStreets(
+          c,
+          film.map!.districts[departure ? 0 : 1],
+          center,
+          path.meters,
+          angle,
+        );
+        final point = overlay(project, 1 - intro, photoPoint, street: true);
+        if (street >= .5) anchor = point;
+      });
+    }
+    return anchor;
+  }
+
+  Offset? panorama(double intro, double end, Offset? photoPoint, double mix) {
     final terrain = film.terrain;
-    final angle =
-        -.39 + .86 * p + .23 * math.sin(7 * p) + .06 * math.sin(t * .45);
+    // The camera glides on the scale of the stage, never on a rider's
+    // bearing. The same pose is computed for seeking and for every MP4 frame.
+    final angle = -.48 + .20 * _ease(p) + .011 * (t - RideFilm.opening);
     final a = math.cos(angle);
     final b = math.sin(angle);
-    final follow = (1 - intro) * (1 - end);
+    final follow =
+        _ease((t - 2.5) / 3.2) * (1 - _ease((t - film.recap + .6) / 2.7));
+    final pose = path.cameraPose(p, terrain?.height);
+    final travel = follow * pose.follow;
     final zoom =
-        210 +
-        32 * _ease(t / 4) +
-        (path.legs.isEmpty ? 0 : (518 + 126 * math.sin(p * 10)) * follow);
-    final focus = path.cameraFocus(p) * follow * .92;
-    final look = photoPoint == null
-        ? focus
-        : Offset.lerp(focus, photoPoint, mix)!;
-    final base = (terrain?.height(look) ?? 0) * follow + intro * .042;
+        212 + 28 * _ease(t / 4) + (850 + 60 * math.sin(p * math.pi)) * travel;
+    final focus = pose.center * travel;
+    // A planned shot is already on the route. Pulling the camera back to
+    // its exact pin would undo the smoothing each time a photo appeared.
+    final look = photoPoint != null && path.legs.isEmpty
+        ? Offset.lerp(focus, photoPoint, mix)!
+        : focus;
+    final base = pose.height * travel + intro * .042;
+    final pitch = .68 + .46 * travel;
+    final sin = math.sin(pitch), cos = math.cos(pitch);
     Offset project(Offset xy, double z) {
       final v = xy - look;
       final x = v.dx * a - v.dy * b;
       final y = v.dy * a + v.dx * b;
-      final scale = zoom / (1 - y * .4).clamp(.24, 2.4);
+      final dz = z - base;
+      final depth = 1 - (y * sin + dz * cos) * zoom / 560;
+      final scale = zoom / depth.clamp(.22, 6);
       return Offset(
         180 + x * scale,
-        333 +
-            32 * follow -
-            108 * intro +
-            (y * (.76 - .18 * follow) - (z - base) * .92) * scale,
+        333 + 29 * travel - 108 * intro + (y * cos - dz * sin) * scale,
       );
     }
 
     if (terrain != null) {
+      wash(
+        [
+          const Color(0xff478fbe),
+          const Color(0xffc7dce5),
+          const Color(0xffffd6a4),
+        ],
+        [0, .17, .29],
+      );
       terrain.draw(c, project);
     } else {
       contours();
     }
     wash(
       [
-        const Color(0xff081b25),
-        const Color(0x38298285),
+        const Color(0xb0081b25),
+        const Color(0x49ffddac),
         const Color(0x0006131c),
         const Color(0x0006131c),
         _ink,
       ],
-      [0, .24, .38, .61, .91],
+      [0, .23, .36, .69, .93],
     );
     Offset pin(Offset local) => project(local, terrain?.height(local) ?? 0);
+    final roads = film.map?.roads;
+    if (roads != null) {
+      final major = Path(), minor = Path();
+      for (final road in roads) {
+        final layer = road.major ? major : minor;
+        var start = true;
+        for (final point in road.points) {
+          final delta = point - look;
+          if (delta.distanceSquared > .85 ||
+              delta.dy * a + delta.dx * b < -.44) {
+            start = true;
+            continue;
+          }
+          final q = pin(point);
+          if (start) {
+            layer.moveTo(q.dx, q.dy);
+          } else {
+            layer.lineTo(q.dx, q.dy);
+          }
+          start = false;
+        }
+      }
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round;
+      c.drawPath(
+        minor,
+        paint
+          ..color = const Color(0x69f3efe0)
+          ..strokeWidth = .75,
+      );
+      c.drawPath(
+        major,
+        paint
+          ..color = const Color(0x63394d53)
+          ..strokeWidth = 2.4,
+      );
+      c.drawPath(
+        major,
+        paint
+          ..color = const Color(0xa6fff6d8)
+          ..strokeWidth = 1.35,
+      );
+    }
+    return overlay(pin, follow, photoPoint);
+  }
+
+  Offset? overlay(
+    Offset Function(Offset) pin,
+    double follow,
+    Offset? photoPoint, {
+    bool street = false,
+  }) {
     final route = Path();
     final traveled = Path();
     var distance = 0.0;
     for (final l in path.legs) {
-      final start = pin(path.local(l.first.xy));
+      final target = path.length * p - distance;
+      distance += l.last.at;
+      if (street && (target < -700 || target > l.last.at + 700)) continue;
+      final first = street ? segment(l, target - 700) - 1 : 0;
+      final last = street ? segment(l, target + 700) : l.length - 1;
+      final start = pin(path.local(l[first].xy));
       route.moveTo(start.dx, start.dy);
       traveled.moveTo(start.dx, start.dy);
-      final target = path.length * p - distance;
-      for (var i = 1; i < l.length; i++) {
+      for (var i = first + 1; i <= last; i++) {
         final q = pin(path.local(l[i].xy));
         route.lineTo(q.dx, q.dy);
         if (l[i].at <= target) {
@@ -572,7 +688,6 @@ class _Frame {
           traveled.lineTo(tip.dx, tip.dy);
         }
       }
-      distance += l.last.at;
     }
 
     if (path.legs.isEmpty) {
@@ -595,26 +710,26 @@ class _Frame {
     c.drawPath(
       route,
       brush
-        ..color = const Color(0xaa041923)
-        ..strokeWidth = 6,
+        ..color = const Color(0xfff6fbf7)
+        ..strokeWidth = street ? 9 : 6,
     );
     c.drawPath(
       route,
       brush
-        ..color = Color.lerp(const Color(0xffbbe0dc), _mint, intro + end)!
-        ..strokeWidth = 2.6,
+        ..color = const Color(0xff006857)
+        ..strokeWidth = street ? 6 : 3.5,
     );
     c.drawPath(
       traveled,
       brush
-        ..color = const Color(0x4356ffce)
-        ..strokeWidth = 9,
+        ..color = const Color(0xffeff8f6)
+        ..strokeWidth = street ? 9 : 6,
     );
     c.drawPath(
       traveled,
       brush
-        ..color = _mint
-        ..strokeWidth = 3.8,
+        ..color = const Color(0xff607d81)
+        ..strokeWidth = street ? 6 : 3.5,
     );
     void dot(Offset v, Color color, double r) {
       c.drawCircle(v, r * 2.7, Paint()..color = color.withValues(alpha: .24));
@@ -623,11 +738,34 @@ class _Frame {
     }
 
     final head = path.legs.isEmpty ? null : pin(path.focus(p));
-    if (head != null) dot(pin(path.focus(1)), _copper, 4);
+    if (head != null && (!street || (1 - p) * path.length < 500)) {
+      dot(pin(path.focus(1)), _copper, 4);
+    }
     final anchor = photoPoint == null ? null : pin(photoPoint);
-    drawRiders(pin, follow, dot);
+    drawRiders(pin, follow, dot, street);
     // Keep the tip legible when the group rides exactly over it.
-    if (head != null) dot(head, _mint, 5.5 + math.sin(5 * t) * .7);
+    if (head != null) {
+      final step = street ? math.min(.002, 20 / path.length) : .002;
+      final direction =
+          pin(path.focus(math.min(1, p + step))) -
+          pin(path.focus(math.max(0, p - step)));
+      c.save();
+      c.translate(head.dx, head.dy);
+      c.rotate(math.atan2(direction.dx, -direction.dy));
+      c.drawCircle(Offset.zero, 14, Paint()..color = const Color(0x44be4a16));
+      c.drawCircle(Offset.zero, 11, Paint()..color = _white);
+      c.drawCircle(Offset.zero, 9.5, Paint()..color = const Color(0xffb34513));
+      c.drawPath(
+        Path()
+          ..moveTo(0, -6)
+          ..lineTo(5, 5)
+          ..lineTo(0, 2.5)
+          ..lineTo(-5, 5)
+          ..close(),
+        Paint()..color = _white,
+      );
+      c.restore();
+    }
     if (anchor != null && (head == null || (head - anchor).distance > 10)) {
       dot(anchor, _copper, 4.5);
     }
@@ -638,70 +776,94 @@ class _Frame {
     Offset Function(Offset) pin,
     double follow,
     void Function(Offset, Color, double) dot,
+    bool street,
   ) {
-    final active = <int, Offset>{};
-    for (final (i, line) in path.riders.indexed) {
+    // Keep a stable lane per rider, even when two GPS tracks cross or a
+    // recording drops out. Only the portraits move apart, never the fixes.
+    const rims = [
+      _mint,
+      _copper,
+      Color(0xffa1d9ff),
+      Color(0xffffd78d),
+      Color(0xffd5c1ff),
+      Color(0xfff9f8f2),
+    ];
+    final tags = <({int owner, Offset point, Offset badge, Color rim})>[];
+    final count = math.min(rims.length, path.riders.length);
+    final seen = <int>{};
+    for (final (rank, i) in film.portraitOrder.indexed) {
+      final line = path.riders[i];
       final rider = path.riderAt(line, p);
       if (rider == null) continue;
       final q = pin(rider);
-      if (!const Rect.fromLTRB(17, 232, 343, 483).contains(q)) continue;
+      if (!const Rect.fromLTRB(12, 190, 348, 496).contains(q)) continue;
       final owner = i < film.trackOwners.length ? film.trackOwners[i] : null;
-      if (owner == null || owner < 0 || owner >= film.credits.length) {
-        dot(q, _white, 3.2);
-      } else {
-        active[owner] = q;
+      if (owner == null ||
+          owner < 0 ||
+          owner >= film.credits.length ||
+          !seen.add(owner) ||
+          tags.length >= count ||
+          follow < .1) {
+        dot(q, _white, 2.4);
+        continue;
       }
-    }
-    // A rotating close-up gives tightly grouped riders room without moving their GPS pins.
-    if (active.isEmpty || follow < .15) return;
-    final slot = p * active.length;
-    final chosen = active.keys.elementAt(
-      math.min(slot.floor(), active.length - 1),
-    );
-    final q = active[chosen]!;
-    final pins = <Offset>[q];
-    final group = <int>[];
-    for (final entry in active.entries) {
-      if (entry.key == chosen) continue;
-      final at = entry.value;
-      if ((at - q).distanceSquared < 960) {
-        if (group.length < 2) group.add(entry.key);
-      } else if (pins.any((a) => (a - at).distanceSquared < 960)) {
-        dot(at, _white, 2.2);
+      final Offset badge;
+      if (street || path.legs.isEmpty) {
+        // In a street shot the riders can be several blocks apart. Keep
+        // each short leader beside its own fix, clear of the main arrow.
+        final positions = [
+          for (final dx in [32.0, -32.0, 0.0, 48.0, -48.0])
+            for (final dy in [-32.0, 32.0])
+              Offset(
+                (q.dx + dx).clamp(19.0, 341.0),
+                (q.dy + dy).clamp(185.0, 482.0),
+              ),
+        ];
+        final free = positions.where(
+          (v) =>
+              (v - const Offset(180, 360)).distance > 35 &&
+              !tags.any((tag) => (v - tag.badge).distance < 34),
+        );
+        if (free.isEmpty) {
+          dot(q, rims[i % rims.length], 3);
+          continue;
+        }
+        badge = free.first;
       } else {
-        pins.add(at);
-        face(entry.key, at, 11 * follow);
+        final slot = path.riders.length <= count ? rank : tags.length;
+        final lane = slot - (count - 1) / 2;
+        final left = tags.isEmpty ? 21.0 : tags.last.badge.dx + 33;
+        final right = 339.0 - (count - 1 - slot) * 33;
+        final x = (q.dx + lane * 32).clamp(left, right);
+        final y = (q.dy + 64 - lane.abs() * 12).clamp(370.0, 465.0);
+        badge = Offset(x, y);
       }
+      tags.add((
+        owner: owner,
+        point: q,
+        badge: badge,
+        rim: rims[i % rims.length],
+      ));
     }
-    final k = follow * (.85 + .15 * math.sin(math.pi * (slot % 1)));
-    // Reserve the area above the progress point for map photos.
-    final direction = q.dy < 416 ? 1.0 : -1.0;
-    final top = Offset(q.dx.clamp(60.0, 300.0), q.dy + direction * 41 * k);
-    c.drawLine(
-      q,
-      top,
-      Paint()
-        ..color = _copper
-        ..strokeWidth = 1.5,
-    );
-    dot(q, _copper, 3);
-    for (final (i, owner) in group.indexed) {
-      face(owner, top + Offset((i == 0 ? -23 : 23) * k, 0), 11 * k);
+    for (final tag in tags) {
+      c.drawLine(
+        tag.point,
+        tag.badge,
+        Paint()
+          ..color = _ink.withValues(alpha: .75 * follow)
+          ..strokeWidth = 2.5,
+      );
+      c.drawLine(
+        tag.point,
+        tag.badge,
+        Paint()
+          ..color = tag.rim.withValues(alpha: .95 * follow)
+          ..strokeWidth = 1.15,
+      );
+      dot(tag.point, tag.rim, 3.1);
     }
-    face(chosen, top, 17 * k, rim: _copper);
-    final labelCenter = top + Offset(0, direction * 32);
-    final label = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: labelCenter, width: 110, height: 21),
-      const Radius.circular(12),
-    );
-    c.drawRRect(label, Paint()..color = const Color(0xdf06121b));
-    text(
-      film.credits[chosen],
-      labelCenter.dy - 6,
-      10.5,
-      x: top.dx - 50,
-      width: 100,
-      center: true,
-    );
+    for (final tag in tags) {
+      face(tag.owner, tag.badge, 14 * follow, rim: tag.rim);
+    }
   }
 }

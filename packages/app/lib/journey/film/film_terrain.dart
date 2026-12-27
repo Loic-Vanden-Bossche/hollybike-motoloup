@@ -23,7 +23,9 @@ List<Tile> terrainTiles(FilmPath path) {
   ];
 }
 
-const _grid = 144;
+// Keep the full mesh inside the 16-bit index buffer, with enough samples
+// for close passes through a valley. The tile footprint stays unchanged.
+const _grid = 216;
 const _n = _grid + 1;
 
 class FilmTerrain {
@@ -38,8 +40,14 @@ class FilmTerrain {
     final i = y.floor() * _n + x.floor();
     final dx = x - x.floor();
     final dy = y - y.floor();
-    double row(int j) => heights[j] * (1 - dx) + heights[j + 1] * dx;
-    return row(i) * (1 - dy) + row(i + _n) * dy;
+    // Sample the very same triangle as drawVertices, including the road
+    // and photo pins that lie between elevation samples.
+    final left = heights[i + _n], right = heights[i + 1];
+    return dx + dy <= 1
+        ? (1 - dx - dy) * heights[i] + dx * right + dy * left
+        : (dx + dy - 1) * heights[i + _n + 1] +
+              (1 - dy) * right +
+              (1 - dx) * left;
   }
 
   /// Perspective-correct camera on an elevation mesh, painted back to front.
@@ -98,16 +106,28 @@ FilmTerrain buildTerrain((FilmPath, Map<Tile, Uint8List>) input) {
       final altitude = (h[i] - low) / relief;
       final slope =
           (dx * .8 + dy * .6) / math.max(1.0, path.meters * 6 / _grid);
-      final light = (.14 + altitude * .45 + slope * 1.35).clamp(0.0, 1.0);
-      final tone = Color.lerp(
-        const Color(0xff0a2432),
-        const Color(0xff5ebba7),
-        light,
-      )!;
+      // Grazing sunlight, cool valleys and warmer high ridges. Compress
+      // steep slopes to preserve detail on both faces of the mountain.
+      final light = (.24 + altitude * .41 + .34 * math.atan(slope * 3.6)).clamp(
+        0.0,
+        1.0,
+      );
+      final rock = ((h[i] - 1150) / 1150).clamp(0.0, 1.0);
+      final shade = Color.lerp(
+        const Color(0xff163a40),
+        const Color(0xff303e56),
+        rock,
+      );
+      final sun = Color.lerp(
+        const Color(0xff74ac84),
+        const Color(0xffccd1cb),
+        rock,
+      );
+      final tone = Color.lerp(shade, sun, light)!;
       colors[i] = Color.lerp(
         tone,
-        const Color(0xffffdda1),
-        (altitude * light * .93).clamp(0.0, 1.0),
+        const Color(0xffffe8bf),
+        (altitude * light * light * .84).clamp(0.0, 1.0),
       )!.toARGB32();
     }
   }

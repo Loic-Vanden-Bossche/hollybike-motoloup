@@ -7,6 +7,35 @@ Sample point(num lon, num at, {num lat = 45}) =>
 void main() {
   final route = [point(5, 0), point(5.04, 4000)];
 
+  test(
+    'film camera damps GPS wiggles and heights, with deterministic seeks',
+    () {
+      final bends = [
+        for (var i = 0; i <= 200; i++)
+          point(5 + i * .0002, i * 20, lat: i.isEven ? 45.0002 : 44.9998),
+      ];
+      final path = FilmPath([bends], []);
+      final pose = path.cameraPose(.5, (p) => p.dy);
+      expect(path.focus(.5).dy.abs(), greaterThan(.005));
+      expect(pose.center.dy.abs(), lessThan(.001));
+      expect(pose.height.abs(), lessThan(.001));
+      expect(path.cameraFocus(0), path.focus(0));
+      expect(path.cameraFocus(1), path.focus(1));
+      path.cameraFocus(.9);
+      expect(path.cameraFocus(.5), pose.center);
+    },
+  );
+
+  test('a distant stage change pulls back on both sides of the cut', () {
+    final path = FilmPath([
+      route,
+      [point(6, 0), point(6.04, 4000)],
+    ], []);
+    expect(path.cameraPose(.5, null).follow, 0);
+    expect(path.cameraPose(.50001, null).follow, lessThan(.001));
+    expect(path.cameraPose(.75, null).follow, 1);
+  });
+
   test('six riders on the same road keep their own start and pace', () {
     const delays = [0, -42, 34, -79, 68, 96];
     const start = 1784359800000;

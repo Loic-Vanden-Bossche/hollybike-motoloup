@@ -26,9 +26,18 @@ List<Sample> filmLine((String, bool) input) {
       ? prepareCompanion(raw)
       : jsonDecode(prepareReplay(raw))['points'];
   if (points.length < 2) return [];
-  final n = math.min(points.length, 1000);
+  // Keep the detailed street geometry at either end of a long stage.
+  final edge = !recording && points.length > 1192 ? 96 : 0;
+  final n = math.min(points.length, 1000 + edge * 2);
   return List.generate(n, (i) {
-    final p = points[(i * (points.length - 1) / (n - 1)).round()];
+    final index = i < edge
+        ? i
+        : i >= n - edge
+        ? points.length - n + i
+        : edge +
+              ((i - edge) * (points.length - 2 * edge - 1) / (n - 2 * edge - 1))
+                  .round();
+    final p = points[index];
     return (xy: world(p[0], p[1]), at: (p[2] as num).toDouble());
   });
 }
@@ -106,19 +115,59 @@ class FilmPath {
     return local(_lead(index, at).xy);
   }
 
-  /// Smooth the camera without averaging locations on disconnected stages.
-  Offset cameraFocus(double fraction) {
-    if (legs.isEmpty) return Offset.zero;
+  Offset cameraFocus(double fraction) => cameraPose(fraction, null).center;
+
+  /// Follow the valley on both sides of the cursor. The filter is symmetric
+  /// in distance, so playback, a seek and the encoder see the same scenery.
+  ({Offset center, double height, double follow}) cameraPose(
+    double fraction,
+    double Function(Offset)? elevation, {
+    bool street = false,
+  }) {
+    if (legs.isEmpty) return (center: Offset.zero, height: 0, follow: 0);
     final (index, at) = cursor(fraction);
     final line = legs[index];
-    final step = line.last.at * .009;
+    final end = line.last.at;
+    final radius = math.min(end * .066, street ? 85.0 : meters * .095);
+    final lead = local(_lead(index, at).xy);
+    if (radius <= 0) return (center: lead, height: 0, follow: 0);
     var center = Offset.zero;
-    for (var j = -5; j <= 5; j++) {
-      final distance = (at + j * step).clamp(0.0, line.last.at);
-      final i = segment(line, distance);
-      center += local(between(line[i - 1], line[i], distance));
+    var altitude = 0.0;
+    var sum = 0.0;
+    for (var j = -20; j <= 20; j++) {
+      final distance = (at + j * radius / 20).clamp(0.0, end);
+      final point = local(_lead(index, distance).xy);
+      final weight = 1 + math.cos(j * math.pi / 20);
+      center += point * weight;
+      altitude += (elevation?.call(point) ?? 0) * weight;
+      sum += weight;
     }
-    return center / 11;
+    final offset = center / sum - lead;
+    final blend = math.min(
+      1.0,
+      math.min(
+        math.min(at, end - at) * 2 / radius,
+        .052 / math.max(offset.distance, 1e-8),
+      ),
+    );
+    // Pull out over disconnected stage changes instead of flying across
+    // fictitious kilometres or jumping from one end of the map to the other.
+    double frame(double distance, Offset a, Offset b) {
+      if ((a - b).distance <= span * .005) return 1;
+      final f = (distance / radius).clamp(0.0, 1.0);
+      return f * f * (3 - 2 * f);
+    }
+
+    var follow = 1.0;
+    if (index > 0) follow = frame(at, legs[index - 1].last.xy, line.first.xy);
+    if (index + 1 < legs.length) {
+      follow *= frame(end - at, line.last.xy, legs[index + 1].first.xy);
+    }
+    return (
+      center: lead + offset * blend,
+      height: altitude / sum,
+      follow: follow,
+    );
   }
 
   // Match a stage once, in route order, independently of playback and seeks.

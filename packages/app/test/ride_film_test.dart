@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/journey/film/film_export.dart';
+import 'package:hollybike/journey/film/film_map.dart';
 import 'package:hollybike/journey/film/film_painter.dart';
 import 'package:hollybike/journey/film/film_path.dart';
 import 'package:hollybike/journey/film/film_screen.dart';
@@ -76,6 +77,94 @@ class FakeFilm implements FilmService {
 
 void main() {
   loadVisualFonts();
+
+  testWidgets(
+    'a street shot exports even when the group crosses the edge of the frame',
+    (tester) async {
+      final leg = route();
+      final riders = [
+        for (var i = 0; i < 6; i++)
+          [
+            for (final fix in leg)
+              (xy: fix.xy + Offset(0, i * .0000025), at: fix.at * 80 + i * 250),
+          ],
+      ];
+      final path = FilmPath([leg], riders);
+      final start = path.focus(0);
+      final district = FilmDistrict(
+        start,
+        [
+          FilmRoad([start, path.focus(.1)], true),
+        ],
+        [
+          FilmBuilding(
+            [
+              start,
+              start + const Offset(.007, 0),
+              start + const Offset(0, .01),
+            ],
+            9,
+            0,
+          ),
+        ],
+      );
+      final film = RideFilm(
+        revision: 'street',
+        title: 'Valloire',
+        date: '18 juillet',
+        credits: const ['A', 'B', 'C', 'D', 'E', 'F'],
+        participants: 6,
+        path: path,
+        terrain: null,
+        shots: const [],
+        trackOwners: const [0, 1, 2, 3, 4, 5],
+        map: FilmMap([], [district, FilmDistrict(path.focus(1), [], [])]),
+      );
+      await tester.runAsync(() async {
+        for (final second in [5.1, 7.0, 8.5, 9.25, 7.0]) {
+          final frame = await FilmPainter(film, second).frame();
+          expect((frame.width, frame.height), (720, 1280));
+          frame.dispose();
+        }
+      });
+    },
+  );
+
+  test(
+    'street passes require nearby buildings and preserve distance after a seek',
+    () {
+      final path = FilmPath([route()], []);
+      final district = FilmDistrict(
+        path.focus(0),
+        [
+          FilmRoad([path.focus(0), path.focus(.1)], true),
+        ],
+        [
+          FilmBuilding([path.focus(0), path.focus(.01), path.focus(.02)], 7, 0),
+        ],
+      );
+      final film = RideFilm(
+        revision: 'street',
+        title: 'Valloire',
+        date: '18 juillet',
+        credits: const [],
+        participants: 0,
+        path: path,
+        terrain: null,
+        shots: const [],
+        map: FilmMap([], [district, FilmDistrict(path.focus(1), [], [])]),
+      );
+      expect(film.departure, greaterThan(0));
+      expect(film.arrival, 0);
+      expect(film.timeAt(film.departure), greaterThan(3));
+      for (final p in [0.0, .1, film.departure, .75, .25, 1.0]) {
+        expect(
+          film.moment(RideFilm.opening + film.timeAt(p)).progress,
+          closeTo(p, 1e-8),
+        );
+      }
+    },
+  );
 
   testWidgets(
     'a missing asset never shifts the cast, camera or photo credits',

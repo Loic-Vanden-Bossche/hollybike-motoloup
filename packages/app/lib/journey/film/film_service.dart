@@ -16,6 +16,7 @@ import 'package:hollybike/shared/http/downloader.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
+import 'film_map.dart';
 import 'film_path.dart';
 import 'film_terrain.dart';
 import 'ride_film.dart';
@@ -208,6 +209,7 @@ class FilmService {
     }
     final path = FilmPath(legs, riders);
     final terrain = _terrain(path);
+    final map = loadFilmMap(path, _download);
     final album = data['photos'] as List;
     final selected = album.length <= RideFilm.maxPhotos
         ? album
@@ -245,6 +247,7 @@ class FilmService {
       }
       photos.sort((a, b) => (a.stop ?? 2.0).compareTo(b.stop ?? 2.0));
       final relief = await terrain;
+      final streets = await map;
       await checkAccount();
       return RideFilm(
         revision: data['revision'],
@@ -260,6 +263,7 @@ class FilmService {
         trackOwners: owners,
         participants: data['participants'],
         path: path,
+        map: streets,
         terrain: relief,
         shots: photos,
         incomplete: incomplete,
