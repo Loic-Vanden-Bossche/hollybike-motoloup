@@ -3,7 +3,7 @@ import {
 } from "preact/hooks";
 import { Link } from "react-router-dom";
 import {
-	Bike as Motorcycle, Plus, Wrench, Check, Medal,
+	Bike as Motorcycle, Plus, Wrench, Check, Archive, ArchiveRestore, ArrowLeft,
 } from "lucide-preact";
 import { toast } from "react-toastify";
 import { Button } from "../components/Button/Button";
@@ -12,38 +12,34 @@ import {
 	useApi, api,
 } from "../utils/useApi";
 import { useEventDecision } from "../events/EventDecision";
-import { useTheme } from "../theme/context";
 import { useUser } from "../user/useUser";
 import {
 	Field, Feedback, Tabs, dateLabel, picture, useAction,
 } from "./shared";
+import { AtlasFrame } from "./AtlasFrame";
+import { RiderBadges } from "./RiderBadges";
+import { AtlasTrace } from "./atlas";
 import {
-	Screen, Point, themeOptions,
-} from "./mapBridge";
+	Atlas, outing, RecordLine, Trace,
+} from "./riderProgress";
 import { Maintenance } from "./Maintenance";
 import { distance } from "../journey/metrics";
 
-type Bike = {
+export type Bike = {
 	id: number;
 	active: boolean;
+	archived?: boolean;
+	services?: number | null;
 	photo?: string;
 	spec: {
 		brand: string;
 		model: string;
-		year: number;
-		cc: number;
-		tankDl: number;
-		consumptionDl: number;
-		fuel: string;
+		year?: number | null;
+		cc?: number | null;
+		tankDl?: number | null;
+		consumptionDl?: number | null;
+		fuel?: string | null;
 	};
-};
-type RecordLine = {
-	id: number;
-	event?: number;
-	date: number;
-	bike?: number;
-	title?: string;
-	meters?: number
 };
 type GarageBook = {
 	owner: number;
@@ -52,164 +48,115 @@ type GarageBook = {
 	companions: number
 };
 const title = (b: Bike) => `${b.spec.brand } ${ b.spec.model}`;
-type Atlas = {
-	countries: string[];
-	departments: string[];
-	passes: string[]
-};
-function AtlasMap({ records }: { records: RecordLine[] }) {
-	const { dark } = useTheme();
+function specifications({ spec }: Bike) {
+	return [
+		spec.year,
+		spec.cc == null ? null : `${spec.cc} cm³`,
+		spec.fuel,
+		spec.tankDl == null ? null : `${(spec.tankDl / 10).toLocaleString("fr-FR")} L`,
+		spec.consumptionDl == null ? null : `${(spec.consumptionDl / 10).toLocaleString("fr-FR")} L/100 km`,
+	].filter(Boolean).join(" · ");
+}
+
+function AtlasMap({ book }: { book: GarageBook }) {
+	const { records } = book;
 	const [tick, retry] = useState(0);
-	const [lines, load] = useState<Point[][]>();
+	const [traces, load] = useState<AtlasTrace[]>([]);
 	const [regions, show] = useState<Atlas>();
 	const [error, fail] = useState("");
 	const [progress, count] = useState(0);
 	useEffect(() => {
-		if (!records.length) {
-			return;
-		}
+		if (!records.length) { return; }
 		const controller = new AbortController();
-		const worker = new Worker(new URL("./regions.worker.ts", import.meta.url), { type: "module" });
-		worker.onmessage = (e) => {
-			if (e.data) {
-				show(e.data);
-			} else {
-				fail("Atlas indisponible.");
-			}
-		};
-		worker.onerror = () => fail("Atlas indisponible.");
 		const { signal } = controller;
+		let worker: Worker | undefined;
+		const unavailable = () => fail("Analyse géographique indisponible.");
 		async function read() {
-			const result: Point[][] = [];
+			const result: AtlasTrace[] = [];
 			for (let i = 0; i < records.length; i += 16) {
-				const ids = records.slice(i, i + 16).map(r => r.id);
-				const r = await api<{ lines: Point[][] }[]>(`/rider/outlines?ids=${ ids.join(",")}`, { signal });
-				if (signal.aborted) {
-					return;
-				}
+				const page = records.slice(i, i + 16);
+				const ids = page.map(r => r.id);
+				const r = await api<Trace[]>(`/rider/outlines?ids=${ids.join(",")}`, { signal });
+				if (signal.aborted) { return; }
 				if (!r.data) {
 					fail("Carte du carnet indisponible.");
 					return;
 				}
-				for (const trace of r.data) {
-					result.push(...trace.lines.filter(l => l.length > 1));
+				const byId = new Map(r.data.map(t => [t.id, t.lines]));
+				for (const record of page) {
+					const lines = byId.get(record.id)?.filter(l => l.length > 1);
+					if (lines?.length) {
+						result.push({
+							id: record.id,
+							title: record.title,
+							event: record.event,
+							lines,
+						});
+					}
 				}
 				count(i + ids.length);
 			}
+			if (!result.length) {
+				fail("Aucun tracé GPS disponible pour ces trajets.");
+				return;
+			}
 			load(result);
+			worker = new Worker(new URL("./regions.worker.ts", import.meta.url), { type: "module" });
+			worker.onmessage = (e) => {
+				if (signal.aborted) { return; }
+				if (e.data) { show(e.data); } else { unavailable(); }
+				worker?.terminate();
+			};
+			worker.onerror = unavailable;
 			worker.postMessage(result);
 		}
-		read();
+		read().catch(unavailable);
 		return () => {
 			controller.abort();
-			worker.terminate();
+			worker?.terminate();
 		};
 	}, [records, tick]);
-	const n = new Set(records.map(r => r.event ?? -r.id)).size;
-	const km = Math.floor(records.reduce((sum, r) => sum + (r.meters ?? 0), 0) / 1000);
-	const anniversary = new Date(records[records.length - 1]?.date);
-	anniversary.setFullYear(anniversary.getFullYear() + 1);
 	return (
 		<>
 			{ error &&
 				<div className="hb-row" role="alert">
 					{ error }
 					<Button
+						tone="secondary"
 						onClick={() => {
 							fail("");
+							count(0);
 							retry(t => t + 1);
 						}}
 					>
 						Réessayer
 					</Button>
 				</div> }
-			{ records.length > 0 && !lines && !error &&
+			{ !records.length && <p>La carte apparaîtra après votre premier trajet enregistré avec le club.</p> }
+			{ records.length > 0 && !regions && !error &&
 				<span role="status">
 					Préparation de la carte · { progress } / { records.length }
 				</span> }
-			{ lines && lines.length > 0 &&
-				<iframe
-					key={String(dark) + tick}
-					src="/ride-tools/rider.html"
-					title="Mes routes"
-					className="hb-maps"
-					style={{ height: "22rem" }}
-					onLoad={(e) => {
-						const frame = e.currentTarget.contentWindow as Screen;
-						for (const l of lines) {
-							frame.addRide(l);
-						}
-						frame.openRides(!dark, themeOptions(frame, !dark).reduced);
-					}}
-				/> }
 			{ regions &&
-				<div className="hb-grid">
-					{ Object.entries({
-						Pays: regions.countries,
-						Départements: regions.departments,
-						Cols: regions.passes,
-					}).map(([name, items]) =>
-						<details key={name} className="hb-item">
-							<summary>
-								{ name } · { items.length }
-							</summary>
-							{ items.join(" · ") || "Aucune découverte" }
-						</details>) }
+				<div className="hb-stack">
+					<AtlasFrame traces={traces} atlas={regions} />
+					{ regions.charted < records.length &&
+					<small>Exploration calculée sur { regions.charted } tracés disponibles sur { records.length }.</small> }
+					<div className="hb-grid">
+						{ Object.entries({
+							Pays: regions.countries,
+							Départements: regions.departments,
+							Cols: regions.passes,
+						}).map(([name, items]) =>
+							<details key={name} className="hb-item">
+								<summary>
+									{ name } · { items.length }
+								</summary>
+								{ items.join(" · ") || "Aucune découverte" }
+							</details>) }
+					</div>
 				</div> }
-			<div className="hb-grid">
-				{ (
-					[
-						[
-							"Premiers tours",
-							n,
-							1,
-						],
-						[
-							"Au sommet",
-							regions?.passes.length,
-							1,
-						],
-						[
-							"Curiosité locale",
-							regions?.departments.length,
-							3,
-						],
-						[
-							"Sans frontières",
-							regions?.countries.length,
-							2,
-						],
-						[
-							"Grand tourisme",
-							km,
-							1000,
-						],
-						[
-							"Habitué du club",
-							n,
-							10,
-						],
-						[
-							"Premier anniversaire",
-							Number(+anniversary <= Date.now()),
-							1,
-						],
-					] as const
-				).map(([
-					name,
-					value,
-					goal,
-				]) =>
-					<div key={name} className="hb-item" data-active={value != null && value >= goal}>
-						<div className="hb-row">
-							<Medal className={value != null && value >= goal ? "text-copper" : "text-subtext-0"} />
-							<strong>{ name }</strong>
-						</div>
-						<small>
-							{ value == null ? "En attente de l’atlas" : value >= goal ? "Débloqué" : `${value } / ${ goal}` }
-						</small>
-					</div>) }
-			</div>
+			<RiderBadges book={book} atlas={regions} />
 		</>
 	);
 }
@@ -219,7 +166,7 @@ export default function Garage() {
 	const [tick, refresh] = useState(0);
 	const {
 		data, status,
-	} = useApi<GarageBook>("/rider", [tick]);
+	} = useApi<GarageBook>("/rider?garage=2", [tick, user?.id]);
 	const {
 		ask, dialog,
 	} = useEventDecision();
@@ -238,13 +185,16 @@ export default function Garage() {
 		bikes, records, companions,
 	} = data;
 	function change(body: object) {
-		run<GarageBook>("/rider", body, () => {
+		run<GarageBook>("/rider?garage=2", body, () => {
 			select(undefined);
 			retry();
 			toast.success("Carnet mis à jour");
 		});
 	}
 	const bike = bikes.find(b => b.id === edit);
+	const available = bikes.filter(b => !b.archived);
+	const outings = new Set(records.map(outing)).size;
+	const atCapacity = available.length >= 12;
 	const filtered = filter ? records.filter(r => (r.bike ?? 0) === +filter) : records;
 	return (
 		<div className="hb-stack hb-enter">
@@ -254,13 +204,13 @@ export default function Garage() {
 					<strong>{ distance(records.reduce((n, r) => n + (r.meters ?? 0), 0)) }</strong>Distance cumulée
 				</div>
 				<div>
-					<strong>{ new Set(records.map(r => r.event ?? -r.id)).size }</strong>Balades
+					<strong>{ outings }</strong>{ outings > 1 ? "Balades" : "Balade" }
 				</div>
 				<div>
-					<strong>{ companions }</strong>Compagnons
+					<strong>{ companions }</strong>{ companions > 1 ? "Compagnons" : "Compagnon" }
 				</div>
 				<div>
-					<strong>{ bikes.length }</strong>Motos
+					<strong>{ available.length }</strong>{ available.length > 1 ? "Motos" : "Moto" }
 				</div>
 			</div>
 			<div className="hb-between">
@@ -277,7 +227,8 @@ export default function Garage() {
 						select(undefined);
 					}}
 				/>
-				{ mode === "garage" && edit == null &&
+				{ mode === "garage" && atCapacity && <small>Limite de 12 motos atteinte. Archivez une moto pour libérer une place.</small> }
+				{ mode === "garage" && edit == null && maintain == null && !atCapacity &&
 					<Button
 						onClick={() => {
 							select(0);
@@ -292,7 +243,7 @@ export default function Garage() {
 				<>
 					{ edit != null &&
 						<BikeEditor key={edit} bike={bike} busy={busy} close={() => select(undefined)} save={change} /> }
-					{ edit == null &&
+					{ edit == null && maintain == null &&
 						<div className="grid gap-4 xl:grid-cols-2">
 							{ !bikes.length &&
 								<Card>Ajoutez une première moto pour suivre son kilométrage et ses entretiens.</Card> }
@@ -307,76 +258,108 @@ export default function Garage() {
 										<Motorcycle size={40} className="text-teal" /> }
 									<div className="hb-between">
 										<h2>{ title(b) }</h2>
+										{ b.archived && <span className="hb-chip"><Archive/>Archivée</span> }
 										{ b.active &&
 											<span className="hb-chip">
 												<Check />
 												Moto active
 											</span> }
 									</div>
-									<small>
-										{ b.spec.year } · { b.spec.cc } cm³ · { b.spec.fuel } · { (b.spec.tankDl / 10).toLocaleString("fr-FR") } L ·{ " " }
-										{ (b.spec.consumptionDl / 10).toLocaleString("fr-FR") } L/100 km
-									</small>
+									<small>{ specifications(b) }</small>
 									<strong>
 										{ distance(records.reduce((s, r) => s + (r.bike === b.id ? r.meters ?? 0 : 0), 0)) }{ " " }
 										enregistrés
 									</strong>
 									<div className="hb-row">
 										<Button
-											tone={maintain === b.id ? "primary" : "secondary"}
-											onClick={() => open(maintain === b.id ? undefined : b.id)}
+											tone="secondary"
+											onClick={() => open(b.id)}
 										>
-											<Wrench size={16} />
-											Entretien
+											<Wrench size={16}/>Entretien
 										</Button>
-										{ !b.active &&
+										{ b.archived ?
 											<Button
 												tone="secondary"
-												disabled={busy}
+												disabled={busy || atCapacity}
 												onClick={() => change({
-													action: "select",
+													action: "restore",
 													bike: b.id,
 												})}
 											>
-												Activer
-											</Button> }
-										<Button
-											tone="secondary"
-											onClick={() => {
-												select(b.id);
-												open(undefined);
-											}}
-										>
-											Modifier
-										</Button>
-										<button
-											className="text-red py-2"
-											disabled={busy}
-											onClick={async () => {
-												if (
-													await ask({
-														title: "Supprimer cette moto ?",
-														description:
-															`${title(b)
-															} · Son entretien et ses factures seront supprimés. Les trajets seront conservés sans cette moto.`,
-														danger: true,
-														action: "Supprimer",
-													})
-												) {
-													open(undefined);
-													change({
-														action: "delete",
-														bike: b.id,
-													});
-												}
-											}}
-										>
-											Supprimer
-										</button>
+												<ArchiveRestore size={16}/>Restaurer
+											</Button> :
+											<>
+												<Button
+													tone="secondary"
+													disabled={busy}
+													onClick={() => change({
+														action: "select",
+														bike: b.active ? null : b.id,
+													})}
+												>
+													{ b.active ? "Désactiver" : "Activer" }
+												</Button>
+												<Button
+													tone="secondary"
+													onClick={() => {
+														select(b.id);
+														open(undefined);
+													}}
+												>
+													Modifier
+												</Button>
+												<Button
+													tone="secondary"
+													disabled={busy}
+													onClick={async () => {
+														if (await ask({
+															title: `Archiver ${title(b)} ?`,
+															description: "Ses trajets et son historique d’entretien seront conservés. Vous pourrez la restaurer à tout moment.",
+															action: "Archiver",
+														})) {
+															open(undefined);
+															change({
+																action: "archive",
+																bike: b.id,
+															});
+														}
+													}}
+												>
+													<Archive size={16}/>Archiver
+												</Button>
+												<button
+													className="text-red py-2"
+													disabled={busy}
+													onClick={async () => {
+														if (
+															await ask({
+																title: "Supprimer cette moto ?",
+																description: `${title(b)} · Son entretien et ses factures seront supprimés. Les trajets seront conservés sans cette moto.`,
+																danger: true,
+																action: "Supprimer",
+															})
+														) {
+															open(undefined);
+															change({
+																action: "delete",
+																bike: b.id,
+															});
+														}
+													}}
+												>
+													Supprimer
+												</button>
+											</> }
 									</div>
 								</Card>) }
 						</div> }
-					{ maintain != null && <Maintenance key={maintain} bike={maintain} /> }
+					{ maintain != null &&
+						<div className="hb-stack">
+							<Button className="justify-self-start" tone="secondary" onClick={() => open(undefined)}>
+								<ArrowLeft size={16}/>Retour au garage
+							</Button>
+							<Maintenance key={maintain} bike={maintain} onChange={retry} />
+						</div> }
 				</> }
 			{ mode === "carnet" &&
 				<Card className="hb-stack">
@@ -386,7 +369,7 @@ export default function Garage() {
 							<option value="0">Sans moto</option>
 							{ bikes.map(b =>
 								<option key={b.id} value={b.id}>
-									{ title(b) }
+									{ title(b) }{ b.archived && " (archivée)" }
 								</option>) }
 						</select>
 					</Field>
@@ -397,7 +380,7 @@ export default function Garage() {
 								<div className="hb-list">
 									<Link to={`/user-journey/${ r.id}`}>{ r.title || "Trajet personnel" }</Link>
 									<small>
-										{ dateLabel(r.date) } · { distance(r.meters) }
+										{ dateLabel(r.date) } · { distance(r.meters ?? undefined) }
 									</small>
 									{ r.event && <Link to={`/events/${ r.event}`}>Ouvrir la sortie →</Link> }
 								</div>
@@ -415,7 +398,7 @@ export default function Garage() {
 										<option value="">Sans moto</option>
 										{ bikes.map(b =>
 											<option key={b.id} value={b.id}>
-												{ title(b) }
+												{ title(b) }{ b.archived && " (archivée)" }
 											</option>) }
 									</select>
 								</Field>
@@ -426,10 +409,7 @@ export default function Garage() {
 				<Card className="hb-stack">
 					<h2>Mes routes</h2>
 					<small>Les zones et cols sont estimés localement à partir des tracés disponibles.</small>
-					<AtlasMap records={records} />
-					<div className="hb-item" data-active={companions >= 5}>
-						En bonne compagnie · { companions >= 5 ? "Débloqué" : `${companions } / 5 compagnons` }
-					</div>
+					<AtlasMap key={`${data.owner}-${tick}`} book={data} />
 				</Card> }
 		</div>
 	);
@@ -463,11 +443,11 @@ function BikeEditor({
 						spec: {
 							brand: text("brand"),
 							model: text("model"),
-							year: +text("year"),
-							cc: +text("cc"),
-							tankDl: Math.round(+text("tank") * 10),
-							consumptionDl: Math.round(+text("consumption") * 10),
-							fuel: text("fuel"),
+							year: text("year") ? +text("year") : null,
+							cc: text("cc") ? +text("cc") : null,
+							tankDl: text("tank") ? Math.round(+text("tank") * 10) : null,
+							consumptionDl: text("consumption") ? Math.round(+text("consumption") * 10) : null,
+							fuel: text("fuel") || null,
 						},
 					});
 				}}
@@ -480,43 +460,41 @@ function BikeEditor({
 					<Field name="Modèle">
 						<input name="model" required maxLength={65} defaultValue={s?.model} />
 					</Field>
-					<Field name="Année">
+					<Field name="Année (facultative)">
 						<input
 							type="number"
 							name="year"
-							required
 							min={1885}
 							max={new Date().getFullYear() + 1}
-							defaultValue={s?.year}
+							defaultValue={s?.year ?? ""}
 						/>
 					</Field>
-					<Field name="Cylindrée (cm³)">
-						<input type="number" name="cc" min={1} max={10000} required defaultValue={s?.cc} />
+					<Field name="Cylindrée (cm³, facultative)">
+						<input type="number" name="cc" min={1} max={10000} defaultValue={s?.cc ?? ""} />
 					</Field>
-					<Field name="Réservoir (L)">
+					<Field name="Réservoir (L, facultatif)">
 						<input
 							type="number"
 							name="tank"
 							min={1}
 							max={200}
 							step=".1"
-							required
-							defaultValue={s ? s.tankDl / 10 : undefined}
+							defaultValue={s?.tankDl == null ? "" : s.tankDl / 10}
 						/>
 					</Field>
-					<Field name="Consommation (L/100 km)">
+					<Field name="Consommation (L/100 km, facultative)">
 						<input
 							type="number"
 							name="consumption"
 							min={0.5}
 							max={40}
 							step=".1"
-							required
-							defaultValue={s ? s.consumptionDl / 10 : undefined}
+							defaultValue={s?.consumptionDl == null ? "" : s.consumptionDl / 10}
 						/>
 					</Field>
 					<Field name="Carburant">
-						<select name="fuel" defaultValue={s?.fuel}>
+						<select name="fuel" defaultValue={s?.fuel ?? ""}>
+							<option value="">Non renseigné</option>
 							{ [
 								"SP98",
 								"E10",
