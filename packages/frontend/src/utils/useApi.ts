@@ -7,6 +7,7 @@ import {
 } from "preact/hooks";
 import { backendBaseUrl } from "../config";
 import { TAuthInfo } from "../auth/types";
+import { reviveApiValue } from "./apiDates";
 import { externalDisconnect } from "../auth/context.tsx";
 
 interface UseApiOptions {
@@ -184,18 +185,7 @@ export async function apiRaw<T>(url: string, type?: string, options?: ApiRawOpti
 	try {
 		return {
 			status: response.status,
-			data: JSON.parse(responseText, (key, value) => {
-				// Free-form identity text can itself be a calendar date.
-				if (key === "tagline" || key === "about" || key === "name") { return value; }
-				if (typeof value === "string") {
-					if (isISODateTime(value)) {
-						return new Date(value);
-					} else if (isISODate(value)) {
-						return new Date(value);
-					}
-				}
-				return value;
-			}),
+			data: JSON.parse(responseText, reviveApiValue),
 		};
 	} catch {
 		return {
@@ -221,15 +211,4 @@ export async function apiResponseRaw(url: string, type?: string, options?: ApiRa
 		credentials: "same-origin",
 	};
 	return await fetch(backendBaseUrl + url, init);
-}
-
-export function isISODateTime(date: string): boolean {
-	const regex =
-		/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$/i;
-	return regex.test(date);
-}
-
-export function isISODate(date: string): boolean {
-	const regex = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/i;
-	return regex.test(date);
 }
