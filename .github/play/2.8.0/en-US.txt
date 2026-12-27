@@ -1,0 +1,3 @@
+HollyBike comes to Android Auto. On a compatible display, start a club ride, choose a destination or plan a motorcycle loop. Get voice guidance and follow downloaded routes.
+
+See riders in your group who share their location. Check traffic, weather and fuel stations along the way. When stopped, add a fuel detour that rejoins your route or send a status update to your group.
