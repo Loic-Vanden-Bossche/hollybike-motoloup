@@ -132,9 +132,18 @@ def prepare(folder, state):
             refs[tag] = counters[table]
         if table in PK:
             counters[table] += 1
+    # Older archives contain sketches. Leave them eligible for the API's automatic map refresh.
+    preview_format = model.get("previewFormat", "route-v3")
+    require(preview_format in ("route-v3", "map-v3"), "Format d’aperçu inconnu")
     remap = {}
     for tag, (dark, light) in model["previews"].items():
-        key = f"j/{refs[tag]}/route-v3-{uuid5(NAMESPACE_URL, dark)}"
+        require(dark != light and dark not in remap and light not in remap, "Paire d’aperçus invalide")
+        require(dark in model["files"] and light in model["files"], "Aperçus incomplets")
+        # Both signed URLs share a cache identity. Change it if either theme changes.
+        identity = dark
+        if preview_format == "map-v3":
+            identity += ":" + model["files"][dark] + ":" + model["files"][light]
+        key = f"j/{refs[tag]}/{preview_format}-{uuid5(NAMESPACE_URL, identity)}"
         remap.update({dark: key, light: key + "-light"})
     files = {}
     for key, expected in model["files"].items():

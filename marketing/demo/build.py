@@ -5,11 +5,9 @@ import base64
 import hashlib
 import json
 import re
-import subprocess
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 if __package__:
     from . import extras, guide, identity, tracks
@@ -144,46 +142,54 @@ def departure(routes, event, slug):
     return start + timedelta(seconds=offset)
 
 
+MAPS = Path(__file__).with_name("data") / "maps"
+
+
+def map_pair(slug, geometry, catalog):
+    """Use only the original JourneyPreview PNGs for this exact route, regardless of departure date."""
+    expected = catalog.get(slug)
+    shape = json.dumps(geometry, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if not expected or hashlib.sha256(shape).hexdigest() != expected["geometry"]:
+        raise ValueError(f"Cartes à régénérer pour le tracé {slug}")
+    pair = {}
+    for theme, suffix in (("dark", ""), ("light", "-light")):
+        filename = slug + suffix + ".png"
+        image = (MAPS / filename).read_bytes()
+        if hashlib.sha256(image).hexdigest() != expected[theme]:
+            raise ValueError(f"Carte modifiée ou incorrecte : {filename}")
+        pair[filename] = image
+    return pair
+
+
 def library(db, routes, events):
-    payload = {
-        k: dict(
-            city=r["city"], end_city=r["end_city"], coords=r["coords"], km=r["stats"]["total_distance"] / 1000
+    catalog = json.loads((MAPS / "index.json").read_text())
+    for i, (slug, r) in enumerate(routes.items()):
+        uses = [e for e in events if slug in e["routes"]]
+        first = min((e["created"] for e in uses), default=db.now - 40 * DAY) - DAY
+        planned = next((e for e in uses if e["begin"] > db.now and e["status"] == 2), None)
+        if planned:
+            itinerary = r["file"]["properties"]["roadbook"]["doc"]
+            itinerary["start"] = extras.millis(departure(routes, planned, slug))
+        start = db.position(r["coords"][0], r["city"], r["county"], first)
+        end = db.position(r["coords"][-1], r["end_city"], r["end_county"], first)
+        tag = "route-" + slug
+        pair = map_pair(slug, r["file"]["geometry"], catalog)
+        db.previews[tag] = [db.file("previews/" + name, image) for name, image in pair.items()]
+        db.add(
+            "journeys",
+            dict(
+                name=r["name"],
+                created_at=first,
+                association=db.ref("club"),
+                creator=db.ref("u" + str([0, 7, 2, 4, 0, 8][i % 6])),
+                start=start,
+                end=end,
+                destination=end,
+                file=db.file("roadbooks/" + slug + ".geojson", packed(r["file"])),
+                **r["stats"],
+            ),
+            tag,
         )
-        for k, r in routes.items()
-    }
-    with TemporaryDirectory(dir=ROOT / ".cache") as tmp:
-        subprocess.run(
-            ["node", str(Path(__file__).with_name("previews.mjs")), tmp], input=packed(payload), check=True
-        )
-        for i, (slug, r) in enumerate(routes.items()):
-            uses = [e for e in events if slug in e["routes"]]
-            first = min((e["created"] for e in uses), default=db.now - 40 * DAY) - DAY
-            planned = next((e for e in uses if e["begin"] > db.now and e["status"] == 2), None)
-            if planned:
-                itinerary = r["file"]["properties"]["roadbook"]["doc"]
-                itinerary["start"] = extras.millis(departure(routes, planned, slug))
-            start = db.position(r["coords"][0], r["city"], r["county"], first)
-            end = db.position(r["coords"][-1], r["end_city"], r["end_county"], first)
-            tag = "route-" + slug
-            db.previews[tag] = [
-                db.file("previews/" + slug + s + ".png", (Path(tmp) / (slug + s + ".png")).read_bytes())
-                for s in ("", "-light")
-            ]
-            db.add(
-                "journeys",
-                dict(
-                    name=r["name"],
-                    created_at=first,
-                    association=db.ref("club"),
-                    creator=db.ref("u" + str([0, 7, 2, 4, 0, 8][i % 6])),
-                    start=start,
-                    end=end,
-                    destination=end,
-                    file=db.file("roadbooks/" + slug + ".geojson", packed(r["file"])),
-                    **r["stats"],
-                ),
-                tag,
-            )
 
 
 def groups(db, e):
@@ -468,6 +474,7 @@ def generate(folder, now):
         rows=db.rows,
         files=db.files,
         previews=db.previews,
+        previewFormat="map-v3",
         photographs=db.photographs,
         sources=db.media["sources"],
     )
@@ -504,7 +511,7 @@ if __name__ == "__main__":
     if not args.at.tzinfo:
         cli.error("Include a UTC offset or Z in --at")
     now = args.at.astimezone(UTC).replace(microsecond=0)
-    folder = OUT / now.strftime("%Y%m%d-%H%M%S-photos")
+    folder = OUT / now.strftime("%Y%m%d-%H%M%S-cartes")
     folder.mkdir(parents=True, exist_ok=False)
     generate(folder, now)
     print(folder)

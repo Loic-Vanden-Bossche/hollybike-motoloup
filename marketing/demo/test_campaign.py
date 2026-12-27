@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import struct
 import unittest
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +38,34 @@ class ScenarioTest(unittest.TestCase):
                 self.assertFalse(set(e["pax"]) & set(e["pax"].values()))
                 if 0 in e["members"]:
                     self.assertNotIn(0, e["pax"])
+
+
+class PreviewTest(unittest.TestCase):
+    def test_api_maps_for_every_roadbook(self):
+        catalog = json.loads((build.MAPS / "index.json").read_text())
+        routes = build.tracks.routes()
+        self.assertEqual(set(catalog), set(routes))
+        hashes = set()
+        for slug, route in routes.items():
+            with self.subTest(slug=slug):
+                pair = build.map_pair(slug, route["file"]["geometry"], catalog)
+                self.assertEqual(list(pair), [slug + ".png", slug + "-light.png"])
+                for image in pair.values():
+                    self.assertEqual(image[:8], b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(struct.unpack(">II", image[16:24]), (1000, 600))
+                    hashes.add(hashlib.sha256(image).hexdigest())
+        self.assertEqual(len(hashes), 64)
+
+    def test_stale_geometry_or_swapped_themes_cannot_ship(self):
+        catalog = json.loads((build.MAPS / "index.json").read_text())
+        shape = build.tracks.routes()["lac"]["file"]["geometry"]
+        for slug in ("../lac", "galibier"):
+            with self.assertRaises(ValueError):
+                build.map_pair(slug, shape, catalog)
+        row = catalog["lac"]
+        row["dark"], row["light"] = row["light"], row["dark"]
+        with self.assertRaises(ValueError):
+            build.map_pair("lac", shape, catalog)
 
 
 class InstallerTest(unittest.TestCase):
@@ -85,6 +114,17 @@ class InstallerTest(unittest.TestCase):
             self.assertEqual(set(plan["files"]), {preview, preview + "-light"})
             install.stage(root, plan)
             self.assertEqual(json.loads((root / "plan.json").read_text()), plan)
+            fixture["previewFormat"] = "map-v3"
+            (root / "campaign.json").write_text(json.dumps(fixture))
+            mapped, plan = install.prepare(root, self.state)
+            key = mapped["rows"][0][1]["preview_image"]
+            self.assertTrue(key.startswith("j/101/map-v3-"))
+            self.assertEqual(plan["files"], {key: names[0], key + "-light": names[1]})
+            (root / "media" / names[1]).write_bytes(b"new light")
+            files[names[1]] = hashlib.sha256(b"new light").hexdigest()
+            (root / "campaign.json").write_text(json.dumps(fixture))
+            updated, _ = install.prepare(root, self.state)
+            self.assertNotEqual(updated["rows"][0][1]["preview_image"], key)
             (root / "media" / names[0]).write_bytes(b"broken")
             with self.assertRaises(ValueError):
                 install.prepare(root, self.state)

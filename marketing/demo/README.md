@@ -28,13 +28,14 @@ python3 -m unittest discover -s marketing/demo
 python3 marketing/demo/build.py
 ```
 
-La commande génère dans `marketing/output/club/<date UTC>-photos/` une édition à la date courante. Les sorties suivent l’heure de Paris. Les cols restent au calendrier d’été. Pour reconstituer la campagne de référence et en faire une archive, sur un poste où ce dossier n’existe pas encore, utiliser les commandes suivantes.
+La commande génère dans `marketing/output/club/<date UTC>-cartes/` une édition à la date courante. Les sorties suivent l’heure de Paris. Les cols restent au calendrier d’été. Pour reconstituer la campagne de référence et en faire une archive, sur un poste où ce dossier n’existe pas encore, utiliser les commandes suivantes.
 
 ```sh
 python3 marketing/demo/build.py --at 2026-12-27T02:21:40Z
-python3 marketing/demo/archive.py marketing/output/club/20261227-022140-photos
+python3 marketing/demo/archive.py marketing/output/club/20261227-022140-cartes
 ```
 
+- `index.html` affiche les cartes du club dans les fiches des sorties. Les liens **Jour** et **Nuit** ouvrent les mêmes PNG de 1 000 × 600 pixels que dans la bibliothèque de l’application. Les [cartes de référence](data/README.md) sont disponibles dès l’import, hors ligne.
 - `photos.html` permet d’ouvrir les photos en grand, de vérifier leur provenance et de consulter les licences. Les crédits et les chemins de chaque photo sont regroupés dans `credits.json`.
 - `agenda.json` contient les dates, les distances, les effectifs et les inscriptions du présentateur.
 - `campaign.json` contient les données portables, les empreintes des fichiers et des références symboliques. Le compte existant est représenté par `u0`. L’archive exclut le plan de la base et la copie destinée au stockage.

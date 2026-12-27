@@ -1,11 +1,7 @@
-"""Contrats des médias diffusés par le club et des miniatures des roadbooks."""
+"""Contrats des médias diffusés par le club."""
 
 import json
-import struct
-import subprocess
 import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 if __package__:
     from . import identity
@@ -104,26 +100,3 @@ class IdentityTest(unittest.TestCase):
                 self.assertEqual(len(keys), 3)
                 for key in keys:
                     self.assertIn(key, self.media["sources"])
-
-
-class PreviewTest(unittest.TestCase):
-    def test_route_and_loop_day_night(self):
-        points = [[5.9, 45.6, 270], [6.1, 45.7, 510], [6, 45.9, 440]]
-        data = {
-            "lac": dict(city="Chambéry", end_city="Annecy", coords=points, km=46),
-            "tour": dict(city="Chambéry", end_city="Chambéry", coords=points + points[:1], km=92),
-        }
-        cache = identity.MARKETING / ".cache"
-        cache.mkdir(exist_ok=True)
-        with TemporaryDirectory(dir=cache) as folder:
-            command = ["node", str(Path(__file__).with_name("previews.mjs")), folder]
-            subprocess.run(command, input=json.dumps(data), text=True, check=True)
-            generated = {p.name: p.read_bytes() for p in Path(folder).iterdir()}
-            self.assertEqual(set(generated), {"tour.png", "tour-light.png", "lac.png", "lac-light.png"})
-            self.assertEqual(len(set(generated.values())), 4)
-            for image in generated.values():
-                self.assertEqual(image[:4], b"\x89PNG")
-                self.assertEqual(struct.unpack(">II", image[16:24]), (1000, 600))
-            for invalid in [{"../other": data["lac"]}, {"bad": dict(data["tour"], coords=points[:1])}]:
-                result = subprocess.run(command, input=json.dumps(invalid), text=True, capture_output=True)
-                self.assertNotEqual(result.returncode, 0)

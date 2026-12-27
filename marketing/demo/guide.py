@@ -77,7 +77,10 @@ p,footer{color:#bccfd3}article a,summary,aside a{font-weight:650}aside{padding:1
 details{border-radius:14px;margin:.45rem 0}summary{cursor:pointer;display:grid;grid-template-columns:85px 10rem 1fr 8rem 7rem 1rem;align-items:center;gap:.85rem;padding:.75rem;list-style:none}summary::-webkit-details-marker{display:none}
 summary:after{content:'+';color:#62e8cf;font-size:1.35rem}details[open] summary:after{content:'−'}summary:hover,details[open] summary{background:#18333c}
 summary img{width:100%;aspect-ratio:1.55;object-fit:cover;border-radius:9px}time,.distance{color:#bcd3d5;font-size:.89rem;font-weight:500}.tag{color:#6ee6cc;font-size:.84rem}
-.info{padding:1rem 1.3rem}.links{gap:.6rem 1rem;margin-top:.7rem;font-size:.92rem}ol{margin-bottom:0}li{margin:.55rem 0}li a{margin-left:.5rem}
+.info{padding:1rem 1.3rem}.links{gap:.6rem 1rem;margin-top:.7rem;font-size:.92rem}
+.legs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem;list-style:none;padding:0;margin:1rem 0 0}
+.legs li{max-width:520px;display:grid;grid-template-rows:auto 1fr auto;gap:.45rem}.legs img{width:100%;height:auto;display:block;border-radius:12px}
+.legs .links{margin:0}.legs .links a:last-child{margin-left:auto}
 footer{overflow-wrap:anywhere;padding:2rem 0;font-size:.85rem}footer p{margin-top:.7rem}
 @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}summary{grid-template-columns:64px 1fr auto 1rem;gap:.22rem .7rem}summary img{grid-row:1/3;aspect-ratio:1}summary time{grid-row:2;grid-column:2}summary .distance{grid-column:3}summary:after{grid-column:4;grid-row:1/3}.facts div{padding:.8rem}}
 @media(max-width:620px){.grid,aside{grid-template-columns:1fr}.facts{grid-template-columns:1fr 1fr}.hero:after{background:#06141db0}nav{font-size:.9rem}
@@ -169,16 +172,20 @@ def generate(folder: Path) -> Path:
 <div class="links">{item["members"]} inscrit{"s" if item["members"] != 1 else ""} · {km(item["km"])}<a href="{cover}">Couverture</a>""")
         if album(slug) in model["files"]:
             html.append(f'<a href="{asset(album(slug))}">Souvenir</a>')
-        html.append('<a href="#demo">Retour au parcours ↑</a></div><ol>')
+        html.append('<a href="#demo">Retour au parcours ↑</a></div><ol class="legs">')
         for _, tag in sorted(steps[slug]):
             route = journeys[tag]
             dark, light = map(asset, model["previews"][tag])
-            html.append(f"""<li>{escape(route["name"])} · {km(route["total_distance"] / 1000)}
-<a href="{light}">Jour</a><a href="{dark}">Nuit</a><a href="{asset(route["file"])}" download>GeoJSON</a></li>""")
+            title = escape(route["name"])
+            html.append(f"""<li><a href="{dark}">
+<img loading="lazy" decoding="async" width="1000" height="600" src="{dark}" alt="Carte de nuit en grand · {title}"></a>
+<strong>{title} <span class="distance">{km(route["total_distance"] / 1000)}</span></strong>
+<div class="links"><a href="{light}">Jour</a><a href="{dark}">Nuit</a>
+<a href="{asset(route["file"])}" download>GeoJSON</a></div></li>""")
         html.append("</ol></div></details>")
     html.append(
         """</main><footer id="credits"><a href="#haut">Haut de page ↑</a> · <a href="photos.html">Photos, auteurs et licences</a>
-<p>Club de démonstration. Personnages et sorties fictifs. Courbes de fond décoratives. Tracés © contributeurs OpenStreetMap, ODbL 1.0.</p>
+<p>Club de démonstration. Personnages et sorties fictifs. Cartes HollyBike · OpenFreeMap · © OpenMapTiles · © contributeurs OpenStreetMap, ODbL 1.0 · Relief Mapzen.</p>
 <p>"""
         + "<br>".join(escape(s) for s in brand["about"].splitlines()[-3:])
         + """</p></footer>

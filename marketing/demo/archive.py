@@ -17,7 +17,8 @@ def archive(folder: Path) -> Path:
     state = dict(club=1, owner=1, next={t: 2 for t in install.PK})
     install.prepare(folder, state)
     guide.generate(folder)
-    target = folder.parent / f"HollyBike-{model['prefix']}-photos.zip"
+    edition = "cartes" if model.get("previewFormat") == "map-v3" else "photos"
+    target = folder.parent / f"HollyBike-{model['prefix']}-{edition}.zip"
     src = Path(__file__).parent
     with ZipFile(target, "x", ZIP_DEFLATED, compresslevel=6) as result:
         for name in ("index.html", "photos.html", "credits.json", "agenda.json", "campaign.json"):

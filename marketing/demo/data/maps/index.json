@@ -1,0 +1,162 @@
+{
+  "adrets": {
+    "dark": "fcc26a4097565b609a0c12f956d3fe579950d768e3585ce9cc37329888fede43",
+    "geometry": "b0ab605cfba6f66c37453b2bd7996a339516b89f14216f355141ed681272ab91",
+    "light": "5c8dd4bbdfaa2263cf926bd6faf8db7587f4cff3bc7d2e296cb5c77ba87f037a"
+  },
+  "alpages": {
+    "dark": "08c541b57f8506f154d761496e323a53ef7e332dbcd701b0a2e65c3df7028666",
+    "geometry": "e4288c981f234ba854c7b59cdb42451c04346d167531b1760efc6e3d7ed57597",
+    "light": "d26f68b2cdaeafbd8b419e45bc23537b75d5e4c3c7981c676fbbfee9a238f04b"
+  },
+  "annecy": {
+    "dark": "dcfbc2f8674b19c7ad4348e3b93ac53ec8f8bb9566734c37b08ae2eb39f637d6",
+    "geometry": "768a1a04d829f82a819e40eb362b61e65cbffddbfc347fb690d556a6c66c9f45",
+    "light": "5a90ec11d52190cfe86edae3066dfa845f1768f1160f852b5c533c98fb7c1204"
+  },
+  "aravis": {
+    "dark": "c03a5f6dfe2685e3039c91201b76a1ac8bb9c75109ee0d183bbc3f00660e7db9",
+    "geometry": "3ae9f892182f1352c350f299241b7708c186b37fb442de9da1928432d98ab706",
+    "light": "ae3ba6d619d3f27c5e9cf3b4aaf87d412779a1b865c74cd70b95a5f93b6ed01c"
+  },
+  "arly": {
+    "dark": "e896b71b532838eff00c983033bd721a70b488ae8d3f95c8007b7c2b24b8d5ab",
+    "geometry": "2d8ad0cb9649bb76ce4ff52401d361b0575cb43e96d8ab467647892ddeb315e6",
+    "light": "f40c995bbe7c113f201f1028f82fc04f92915dc3d563c354cdeda0728813e430"
+  },
+  "avantpays": {
+    "dark": "7ce20e552e2b0024ab143f2ffa943ee12b156542f77ed8d7e7e5c23aeff06a7c",
+    "geometry": "163d80f66c120ffad7255b1685b773efef06386031f692d5343358f52161765d",
+    "light": "6d90ff08181fb83110177ef28ab6be562b0e4a687f15751d5a6abad8e1553568"
+  },
+  "bauges": {
+    "dark": "8fcc05ed5b8fc6e5df1badf0c4c99763ab37c1aa08cce7343c087be0155fbba7",
+    "geometry": "d0a7e729636b20675f106ee01bfca4b6d976ae5bff4c035c78439b61f5410088",
+    "light": "503b0be2b585a1e16410ee759df73ea36943086351a25a6bf1b1e379adddb002"
+  },
+  "bourget": {
+    "dark": "e8727cc087ec5194ab61f3ae486f2c8fea340703e7de7158a669981b7d35e30c",
+    "geometry": "223526f694ec1274f992d66e487b4ce70a01235cc523434c9aab66847266b14e",
+    "light": "67f12a7529b2bcf2080a938fd8ded1451f0b6709afef5029569c6d7a4971ecf4"
+  },
+  "bourne": {
+    "dark": "87950b200e59c9446fed0de89f835df1d724cb2ebd66b266f02b8aa257f6b580",
+    "geometry": "c5b7fd2fdb54bf8e96a17df536df63ca2d63ff777e0233f144f6a75ac6c71d93",
+    "light": "be7bbc90147b8d60e0ee89f6efc8de3a01e11272c372c346fce7cade58d82c1b"
+  },
+  "chalets": {
+    "dark": "718a64ba193044ea31eb738a8bd811fab21c7b8fa3d75d33386b98bbe75bc2ec",
+    "geometry": "45aa0b5608f84af8980b78fb5933960001a09c37b21c50eebe2e5ec1fe218a83",
+    "light": "64c4da426a88f5d52d1937654f95c1f7eb10aede780e08a07f6825d7de764678"
+  },
+  "chat": {
+    "dark": "40c21479ac4323b033088a67984687ae47e0fbeec6be42112807720c4f950b52",
+    "geometry": "28896327b28026428763813a5ce6cb29e3f2756c4e4577303d8e573c5c7e267e",
+    "light": "695f4c14d3f3ec0483ce4831a11966ab900833f97e822ea515b3816aae8a7b3e"
+  },
+  "chautagne": {
+    "dark": "c0c24a3d6c1c3c3ff8d1ac6d3e7b191a4df749c643dfd9f686b4d899659ceed0",
+    "geometry": "f75699caf4893ed6a7c0feda48c875827f72b15e448d712901ed557b89a9844f",
+    "light": "aa4eb9a545eb49d6146fc0ee173838d4e19ebe792fe8f461431d2a0327f43751"
+  },
+  "colombiere": {
+    "dark": "5b6a95bb6ec9cab55206eb8dfabaa2ce6eea415a80c3ef765122b690e4d722fd",
+    "geometry": "f63db1ff6ca3aa6065f39ff5623eda520d1a6e2d2d9b3651ff3f9c9dcc8035a8",
+    "light": "8bd26d0b0ee2dfabd4f15c74c44bb04d886188ab284a326234f7edcfc90532d7"
+  },
+  "duingt": {
+    "dark": "81584371eb89f143d85feac611df4bdaa487daa9baebd4aa17c52e9f7d3e4e64",
+    "geometry": "d577d8f22cb3262abb302308c8753423dfcd106c20b653175312e691186356ce",
+    "light": "51a5bf5890b95dfe836bceb6c2b15df00426c42d386c8529ff6efd4b91c64a64"
+  },
+  "esterel": {
+    "dark": "32ffbc3bb38d168d0166216e900539f810192cf8e3bad8477354edaf44d47770",
+    "geometry": "7fe87363b3184f8f1de0fcd54ce5eca27d86decac8dc0b79322844643e0d820c",
+    "light": "ac8a0ac23355aba36d8934842bca984dbcac543d50d098286c775ee6f300f4b4"
+  },
+  "galibier": {
+    "dark": "589e261c91e562934fd447d58d3a68f3af81171b54feec659727d90dc4d890a1",
+    "geometry": "72f1f7b9ba6355627712faf5e0cf2b82d0d6d0cd98bc1d5754656daf2559e66a",
+    "light": "5923c91fb26fd7983f8837d4b18e77552f394b9c900f156904b6ee2dcf9ad257"
+  },
+  "granier": {
+    "dark": "bd8b6045d1a92646d5d42c53b1d9af0cf86ad042c3d0d2f47f26292027127c22",
+    "geometry": "427818d277bb7fe7008a1886593640d698acc20fe26b913e1f0c46b9a3d4d680",
+    "light": "435e200df218cc3e345ef2f7c8a140a09a7fa9f5390463e0a6fbd18600cc4021"
+  },
+  "grave": {
+    "dark": "469ce863ef73ca86fd1fe2ff7bfe3fbf2ede701eb4372e85d938b4387483f270",
+    "geometry": "5261d36806d4c66406ab61f76502ec12e37bfafe522a07c9d1cde626cb354d6e",
+    "light": "b8a544e7c2aea24d0e63fbfa2062aa8aec35761c1e4c75f10c5326073d9ffaf5"
+  },
+  "lac": {
+    "dark": "67770163551d685e0c05d296852b370fca6d3a8ae662893a491d2846d73247fe",
+    "geometry": "7312c56ca0dc075c088007735568a5e224d6b9175af69b0a9623c44413998ae0",
+    "light": "a89d05653bfd678b3f1e69d2e062b460b6fa07d1420adf0f3f9aa1444f1543fa"
+  },
+  "lumieres": {
+    "dark": "f399505754aeebc25566a543788d1b5ad25708a58063cba644bf1825aca8a924",
+    "geometry": "09b16c065bcd3f1c8d596a7336b3ea1b908e6bc114da7649f116c24d00f3db56",
+    "light": "7b040d8b6c05df96e9b0e48349bab4a9b22c7969bcb9a7e238e5068fb16eba40"
+  },
+  "montblanc": {
+    "dark": "ad51dcdb68ad039140a004edb8809a4edd7e6e6f0cbef8a795a9ddafa8d42ae6",
+    "geometry": "85a34754ec086d3cea0d1c99c102664a83d9f977c7ca325ebc131b96c7ca11bc",
+    "light": "6f0f92a2c7cc3b2a50f390f9838afc471272ce285c74be588a9651b329751e98"
+  },
+  "porte": {
+    "dark": "a0d49a6d0e12b8e0d0630fd0fa64d8df46cdaf980b1a580c84a385dee2321df9",
+    "geometry": "0d2feccd0ead429c46c524633ee4922f17868f46189adaccae9cc1de394ef2c8",
+    "light": "eef6411f4e769deeaeb10a76c66eb0ef881dbf41d308f14faec8b5980946f749"
+  },
+  "prealpes": {
+    "dark": "5907fd51e985e8a148ddefd52deef009b3ecf01b19e88043aea0980438617588",
+    "geometry": "cbf3e9ae9c6cece03004e444c41c3f95861472f3340e02fbb656900a8dd1426e",
+    "light": "ef146e2c2637e129d4e21a38b51c981aaf4dcfcfe2d47d41a6b01505559f3a09"
+  },
+  "quais": {
+    "dark": "c7fe336e271396fc11a7ec52aa3516b72aa0c6808d3d72a3700845a27d852bef",
+    "geometry": "267b6b64ab2680034ea5b882e0ea03b6e3693c6be966a2c5c08b1530b874ceeb",
+    "light": "f9e106e242fef390c2e1d07d70cfb530be49368eeb4f4709caeffce68c5dcdaf"
+  },
+  "revard": {
+    "dark": "64cf5351ad2af0b53c08618c5c2be49cb5bbe2a292ebddfc2533959c605325ed",
+    "geometry": "d714d946e07d3003f60cf746f7e6bb9885c4d8cd2adb17a20a9a6c9b88096cfb",
+    "light": "1f3479c1ff68bdbb4baeb331adef5eb2de79eda1142d806386e512bcf19fca1c"
+  },
+  "roselend": {
+    "dark": "1996b4c5f5936bac861e75fb2400b1a5610de413a2e1a8292c09829b6fb1ddc8",
+    "geometry": "5a8dfc621530e29fafaba5d7f412aba0a9f3c2e7aa69f555f4b1d397c271d243",
+    "light": "74b839f600b7d070db7a1e6aec896c12b35322dc6c8c061fc60720457cfb2ba7"
+  },
+  "traversee": {
+    "dark": "21487cead31b5eb5a35e0e247a37e54f07446d5722275f7ba2339f78b6788f95",
+    "geometry": "f0da0a11cc44738aec6d14eeb1cbd7ae2fe445a48c8f87cef60ffdb399fb6615",
+    "light": "d3c96382585ca492c25c3134db5eb916921cb825012de1e226bd4e759dd0bea7"
+  },
+  "valensole": {
+    "dark": "25e4928936cf749b216859c1fd3b13ec514f8bde2b87cf00295488a979846838",
+    "geometry": "583e454e84ab70c538f688d21fbe111eabae8048d4a41be9f10a04a17a89a4c7",
+    "light": "11d5d3b7cbf45105582efc7bbe6350f5f1bf95a34c29488477dc4accdf2e8081"
+  },
+  "vanoise": {
+    "dark": "3ce1d10d8e9cddfbda439f0ef0f9b1a8dbbe064b88ca56e96f10bf93c5b2ad05",
+    "geometry": "a29ce0cf6427d2bd6f9cf65e1f86cfeed4c3e1c9480a59f236faac7b8158c3de",
+    "light": "15e54bf88166fb12a931da7f7a5a9b2991b77f7ceab5f5926d976b25e05f0442"
+  },
+  "vercors": {
+    "dark": "60bb51428c480e1acffb82afae4c15d4261b63f747ecde9eca8eec77e680288b",
+    "geometry": "8f0d4cba68aca47f582ac3e148ccb4d2c833b1439421a9d5640717980bc78db9",
+    "light": "cb6b939243f0b97710d9a7282fc12141f72be1d84981e477107af9f943f72892"
+  },
+  "verdon": {
+    "dark": "5282d02a6f880ea67b71efa9884ca71699e6c14f4ca592596430a5ce120fd129",
+    "geometry": "0f83ca55f8aaafd8e2bc577eb5f73955481ef826b1f5057c1e760c98bd4f3980",
+    "light": "ff1379e441570198c21edf99c2c5f451b1fd1487c651098e16e648c59ddfd6c9"
+  },
+  "vignes": {
+    "dark": "8d54029e54f2afce6b50305b2b36ee3416fb60173937c682e42c0052bf3a35af",
+    "geometry": "bf31d3a4f78f9e31c3db607ede52d69e48ed653826d0bcc339ba342735c78fe8",
+    "light": "c439b2f7a2ab76bd00e86ba3b3d7b47649a9f3d21ea668f65669ead40ee5ce71"
+  }
+}
