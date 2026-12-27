@@ -43,6 +43,21 @@ function frameBox() {
   return { left: wide ? sheet.right + 8 : 0, bottom: wide ? 0 : innerHeight - sheet.top,
     top: Math.min(90, innerHeight * .2), right: 0 };
 }
+// Filter only the camera. The heading and the position used by the rider's
+// arrow, the trip computer and the journal remain the measured ones.
+function followView(free, speed, heading, duration) {
+  if (eco) return { zoom: free ? 15 : 14, bearing: 0 };
+  const pace = clamp(((speed ?? 0) - 13) / 14);
+  const zoom = mix(free ? 16.4 : 15.1, free ? 15.2 : 14.3, pace * pace * (3 - 2 * pace));
+  if (!duration || !lastCenter) return { zoom, bearing: reduced ? 0 : heading };
+  // Use the rendered pose, not the previous target. A new fix can interrupt
+  // an ease halfway through, and 359° to 1° is only a two-degree turn.
+  const bearing = map.getBearing();
+  const delta = ((heading - bearing + 540) % 360) - 180;
+  const turn = Math.abs(delta) < 2 ? 0 : Math.sign(delta) * Math.min(Math.abs(delta) * .65, duration * .032);
+  const current = map.getZoom();
+  return { zoom: current + Math.max(-.22, Math.min(.22, (zoom - current) * .5)), bearing: bearing + turn };
+}
 function camera(immediate = false) {
   if (!loaded || sleeping) return;
   if (stage.free && !session.fix) return;
@@ -64,24 +79,22 @@ function camera(immediate = false) {
     const scale = Math.min(width / (se.x - nw.x), height / (se.y - nw.y));
     const zoom = Math.min(15, Math.max(1, Math.log2(scale / 512)));
     const center = new maplibregl.MercatorCoordinate((nw.x + se.x) / 2, (nw.y + se.y) / 2);
-    map.easeTo({ center: center.toLngLat(), pitch: 0, bearing: 0, zoom, padding, duration });
+    map.easeTo({ center: center.toLngLat(), pitch: 0, bearing: 0, zoom, padding, duration,
+      easing: t => 1 - (1 - t) ** 2 });
     lastCenter = null;
-    if (session.fix) me.setLngLat(session.fix.point);
     return;
   }
   // With asymmetric padding the camera centre stays above the instruments.
   padding.top += Math.max(0, (innerHeight - padding.top - padding.bottom) * .23);
   if (!immediate && lastCenter && !session.moving && FuelPlan.distance(lastCenter, session.fix.point) < 3) return;
-  lastCenter = session.fix.point;
   cameraStarted = true;
   const free = stage.free;
   map.easeTo({
     center: session.fix.point, padding, duration, easing: (t) => t,
-    zoom: free ? eco ? 15 : session.speed > 20 ? 15.2 : 16.4
-      : eco ? 14 : session.speed > 20 ? 14.3 : 15.1,
+    ...followView(free, session.speed, session.heading, duration),
     pitch: eco ? 0 : reduced ? 40 : free ? 43 : 59,
-    bearing: eco || reduced ? 0 : session.heading,
   });
+  lastCenter = session.fix.point;
 }
 // A moving camera needs a bounded frame cost. Keep the terrain shading
 // and 3D buildings, without re-draping every vector tile on each GPS fix.
@@ -120,7 +133,6 @@ function initMap(day) {
   });
   map.on('move', () => {
     if (!session.fix || !loaded) return;
-    if (cameraStarted && !group) me.setLngLat(map.getCenter());
     me.setRotation(session.heading - map.getBearing());
     if (stage.free) $('compass').firstElementChild.style.transform = 'rotate(' + -map.getBearing() + 'deg)';
   });
@@ -199,7 +211,9 @@ function paintFix(immediate) {
   if (!$('sketch').hidden) return drawSketch();
   if (!loaded) return;
   if (session.fix) {
-    if (!me.getElement().isConnected) me.setLngLat(session.fix.point).addTo(map);
+    me.setLngLat(session.fix.point);
+    if (!me.getElement().isConnected) me.addTo(map);
+    me.setRotation(session.heading - map.getBearing());
     if (stage.free) {
       me.getElement().hidden = !!gpsIssue || !session.read(Date.now()).valid;
       me.getElement().classList.toggle('noCourse', !session.hasHeading);
@@ -253,7 +267,10 @@ function refreshGroup() {
   }))) {
     syncEvent({ positions: active });
     for (const p of active) delete p.image;
-    if (!active.length && group) overview(false);
+    if (group) {
+      if (active.length) camera();
+      else overview(false);
+    }
   }
 }
 function overview(value) {
@@ -464,7 +481,6 @@ function liveFix(fix) {
   if (sleeping) return;
   const previous = session.fix;
   const priorTail = session.tail.length;
-  const moving = session.moving;
   const reset = stage.free && (gpsIssue || !session.read(Date.now()).valid);
   if (!session.accept(fix, Date.now())) {
     if (fix.accuracy > 65 && !session.read(Date.now()).valid) liveIssue('GPS trop imprécis');
@@ -478,8 +494,7 @@ function liveFix(fix) {
   }
   if (stage.free && loaded && session.tail.length !== priorTail) drawTrail();
   update();
-  paintFix(reset || (stage.free && (moving !== session.moving ||
-    previous && FuelPlan.distance(previous.point, fix.point) > 60)));
+  paintFix(reset || (stage.free && previous && FuelPlan.distance(previous.point, fix.point) > 60));
 }
 function liveIssue(message) {
   gpsIssue = message;
