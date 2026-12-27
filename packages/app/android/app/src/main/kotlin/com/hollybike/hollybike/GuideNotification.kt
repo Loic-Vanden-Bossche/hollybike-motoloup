@@ -5,6 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.notification.CarPendingIntent
+import com.hollybike.hollybike.auto.AutoConnection
+import com.hollybike.hollybike.auto.HollyBikeCarService
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.text.format.DateFormat
@@ -61,6 +66,7 @@ internal class GuideNotification(
                 redacted.addAction(action(voiceAction, voice))
                 if (publicInfo.distance != null) redacted.addAction(action(R.string.ride_repeat, repeat))
             }
+            extendForAuto(redacted, frame)
             return redacted.finishRide(layout, eligible, publicInfo.chip, dismiss)
         }
 
@@ -73,7 +79,8 @@ internal class GuideNotification(
         val label = context.getString(R.string.ride_guidance)
         val distance = frame.number("turnMeters", 0.0, 10000000.0)
         val distanceChip = distance?.let(::turnDistance)
-        val title = text("title") ?: context.getString(R.string.ride_search)
+        val instruction = text("title") ?: context.getString(R.string.ride_search)
+        val title = if (frame["simulation"] == true) "Simulation · $instruction" else instruction
         val color = context.rideColor(frame["urgent"] == true)
         val card = context.rideBuilder(CHANNEL, open, title, turn, guidance = true)
             .setPublicVersion(redacted.build())
@@ -125,10 +132,33 @@ internal class GuideNotification(
             else if (progress != null) card.setProgress(ROUTE_MAX, progress, false)
             if (lines.isNotEmpty()) card.setStyle(Notification.BigTextStyle().bigText(lines.joinToString("\n")))
         }
+        extendForAuto(card, frame)
         return card.finishRide(layout, eligible, chip, dismiss) {
             if (prefs.mode == "auto") {
                 build(frame, open, voice, repeat, end, recording, tryPromotion = false)
             } else null
+        }
+    }
+
+    // Extend the same foreground card. Only the maneuver and distance are
+    // mirrored in the host rail, never street names, the plan or account data.
+    private fun extendForAuto(builder: Notification.Builder, frame: Map<*, *>) {
+        if (!AutoConnection.connected) return
+        try {
+            val intent = CarPendingIntent.getCarApp(context, 446,
+                Intent(context, HollyBikeCarService::class.java), PendingIntent.FLAG_UPDATE_CURRENT)
+            val direction = frame["direction"] as? String
+            val title = (frame["title"] as? String)?.take(100) ?: "Guidage GPS"
+            builder.setCategory(Notification.CATEGORY_NAVIGATION)
+            CarAppExtender.Builder()
+                .setContentTitle(title)
+                .setContentText(if (frame["simulation"] == true) "Simulation" else "HollyBike")
+                .setSmallIcon(turnIcon(direction))
+                .setContentIntent(intent)
+                .setImportance(NotificationManager.IMPORTANCE_LOW)
+                .build().extend(builder)
+        } catch (_: RuntimeException) {
+            // The phone's foreground notification must survive a host failure.
         }
     }
 
@@ -177,27 +207,27 @@ internal class GuideNotification(
         return action.build()
     }
 
-    // Resource IDs let System UI tint the same vectors as the map, including
-    // the status chip, without transferring bitmaps for every distance update.
-    private fun turnIcon(direction: String?) = when (direction) {
-        "straight" -> R.drawable.ic_guide_straight
-        "left" -> R.drawable.ic_guide_left
-        "right" -> R.drawable.ic_guide_right
-        "bearLeft" -> R.drawable.ic_guide_bear_left
-        "bearRight" -> R.drawable.ic_guide_bear_right
-        "sharpLeft" -> R.drawable.ic_guide_sharp_left
-        "sharpRight" -> R.drawable.ic_guide_sharp_right
-        "turnBack" -> R.drawable.ic_guide_turn_back
-        "circle" -> R.drawable.ic_guide_circle
-        "finish" -> R.drawable.ic_guide_finish
-        "merge" -> R.drawable.ic_guide_merge
-        "gps" -> R.drawable.ic_guide_gps
-        "off" -> R.drawable.ic_guide_off
-        "wrong" -> R.drawable.ic_guide_wrong
-        else -> R.drawable.ic_stat_hollybike
-    }
-
     companion object {
+        // Resource IDs let System UI tint the same vectors as the map, including
+        // the status chip, without transferring bitmaps for every distance update.
+        internal fun turnIcon(direction: String?) = when (direction) {
+            "straight" -> R.drawable.ic_guide_straight
+            "left" -> R.drawable.ic_guide_left
+            "right" -> R.drawable.ic_guide_right
+            "bearLeft" -> R.drawable.ic_guide_bear_left
+            "bearRight" -> R.drawable.ic_guide_bear_right
+            "sharpLeft" -> R.drawable.ic_guide_sharp_left
+            "sharpRight" -> R.drawable.ic_guide_sharp_right
+            "turnBack" -> R.drawable.ic_guide_turn_back
+            "circle" -> R.drawable.ic_guide_circle
+            "finish" -> R.drawable.ic_guide_finish
+            "merge" -> R.drawable.ic_guide_merge
+            "gps" -> R.drawable.ic_guide_gps
+            "off" -> R.drawable.ic_guide_off
+            "wrong" -> R.drawable.ic_guide_wrong
+            else -> R.drawable.ic_stat_hollybike
+        }
+
         const val CHANNEL = "ride_guidance"
 
         fun ensureChannel(context: Context) {

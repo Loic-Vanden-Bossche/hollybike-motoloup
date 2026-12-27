@@ -14,6 +14,9 @@ import androidx.core.view.WindowCompat
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.hollybike.hollybike.auto.AutoPoint
+import com.hollybike.hollybike.auto.AutoQuery
+import com.hollybike.hollybike.auto.resolveAutoQuery
 import com.hollybike.hollybike.tracking.RecordingNotification
 import com.hollybike.hollybike.tracking.TrackingForegroundService
 import io.flutter.embedding.android.FlutterActivity
@@ -25,6 +28,9 @@ import java.io.FileOutputStream
 
 private const val NAV_INTENT_CHANNEL = "com.hollybike/nav_intent"
 private const val APP_LINK_CHANNEL = "com.hollybike/app_links"
+
+private fun destination(name: String, point: AutoPoint?) =
+	mapOf("name" to name, "point" to point?.let { listOf(it.lon, it.lat) })
 
 // Explicit intents can bypass the manifest. Match the entire, unmodified URL
 // so that alternate authorities, escaped path separators and fragments fail.
@@ -57,7 +63,7 @@ class MainActivity : FlutterActivity() {
 	private var pendingNavEventId: Int? = null
 	private var pendingStopOwner: String? = null
 	private var appLinkChannel: MethodChannel? = null
-	private var pendingAppLink: String? = null
+	private var pendingAppLink: Any? = null
 
 	companion object {
 		@JvmStatic
@@ -65,16 +71,26 @@ class MainActivity : FlutterActivity() {
 	}
 
 	private fun prepareIntent(incoming: Intent, restored: Boolean = false): Intent {
-		if (incoming.action != Intent.ACTION_VIEW) return incoming
+		val navigate = when (incoming.action) {
+			"androidx.car.app.action.NAVIGATE", "android.intent.action.NAVIGATE" -> true
+			Intent.ACTION_VIEW -> false
+			else -> return incoming
+		}
 		if (!restored && (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
 			val url = incoming.dataString
-			if (url != null && url.length <= 4096 && APP_LINK.matches(url)) {
-				pendingAppLink = url
+			val link = when {
+				navigate -> AutoQuery.parse(url)?.takeIf { TrackingForegroundService.current?.guideId == null }
+					?.let { destination(it.text, it.point) }
+				url != null && url.length <= 4096 && APP_LINK.matches(url) -> url
+				else -> null
+			}
+			if (link != null) {
+				pendingAppLink = link
 				appLinkChannel?.invokeMethod("available", null)
 			}
 		}
-		// Browser extras must never be treated as tracking or notification taps.
-		// Keep invitation tokens out of the intent seen by Flutter and its plugins.
+		// External extras must never be treated as tracking or notification taps.
+		// Keep tokens and destinations out of the intent seen by Flutter plugins.
 		return Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
 	}
 
@@ -154,6 +170,17 @@ class MainActivity : FlutterActivity() {
 		appLinkChannel?.setMethodCallHandler { call, result ->
 			when (call.method) {
 				"take" -> result.success(pendingAppLink.also { pendingAppLink = null })
+				"resolveNavigation" -> {
+					val query = (call.arguments as? String)?.let { AutoQuery.search(it) }
+					if (query == null || !isUiResumed || TrackingForegroundService.current?.guideId != null) {
+						result.success(null)
+					} else {
+						resolveAutoQuery(applicationContext, query) { places ->
+							result.success(if (isUiResumed && TrackingForegroundService.current?.guideId == null)
+								places.map { destination(it.label, it.point) } else null)
+						}
+					}
+				}
 				else -> result.notImplemented()
 			}
 		}

@@ -25,6 +25,8 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     defaultConfig {
         applicationId = "com.hollybike.hollybike"
         minSdk = flutter.minSdkVersion
@@ -59,7 +61,12 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.car.app:app:1.8.0")
+    implementation("androidx.car.app:app-projected:1.8.0")
+    implementation("com.google.protobuf:protobuf-javalite:4.37.1")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.car.app:app-testing:1.8.0")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

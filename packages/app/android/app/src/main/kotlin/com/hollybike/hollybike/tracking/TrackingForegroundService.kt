@@ -13,6 +13,9 @@ import android.content.Intent
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import com.hollybike.hollybike.auto.AutoConnection
+import com.hollybike.hollybike.auto.AutoOffline
+import com.hollybike.hollybike.auto.AutoRide
 import com.hollybike.hollybike.GuideActions
 import com.hollybike.hollybike.GuideBridge
 import com.hollybike.hollybike.GuideNotification
@@ -80,6 +83,9 @@ class TrackingForegroundService : Service() {
 	private var recording: RecordingNotification? = null
 	private var controls: GuideControls? = null
 	val guideId: String? get() = controls?.id
+	private var projection: AutoRide? = null
+	private var offline: AutoOffline? = null
+	private var simulation = false
 	private var frame: Map<*, *> = emptyMap<String, Any>()
 	private var notice: GuideNotification? = null
 	private var sharedEvent: Int? = null
@@ -197,6 +203,11 @@ class TrackingForegroundService : Service() {
 
 	override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 		lastStartId = startId
+		if (intent?.action == AutoConnection.START) {
+			val request = AutoConnection.pending(intent.getStringExtra("id"))
+			if (request == null) refreshOwners() else startProjectedGuide(request)
+			return START_NOT_STICKY
+		}
 		if (intent?.action == GuideBridge.START) {
 			val id = intent.getStringExtra("id")
 			if (id == null || GuideBridge.current?.attach(this, id) != true) refreshOwners()
@@ -211,7 +222,7 @@ class TrackingForegroundService : Service() {
 		val host = intent.getStringExtra(EXTRA_HOST) ?: ""
 		val eventId = intent.getIntExtra(EXTRA_EVENT_ID, 0)
 		val account = intent.getStringExtra("account")
-		if (account.isNullOrBlank() || guideId != null && account != checkpoint["account"] ||
+		if (simulation || account.isNullOrBlank() || guideId != null && account != checkpoint["account"] ||
 			running || stopping || localId != null || token.isBlank() || host.isBlank() || eventId <= 0) {
 			refreshOwners()
 			return START_NOT_STICKY
@@ -288,7 +299,7 @@ class TrackingForegroundService : Service() {
 	internal fun attach(id: String, args: Map<*, *>, result: MethodChannel.Result) {
 		val journal = args["local"] == true
 		if (journal) {
-			if (running || stopping || localId != null || args["version"] != 1 ||
+			if (simulation || running || stopping || localId != null || args["version"] != 1 ||
 				args["account"] !is String || guideId != null && args["account"] != checkpoint["account"]) return reject(result)
 			pendingRequest = null
 			local = args
@@ -305,7 +316,8 @@ class TrackingForegroundService : Service() {
 			controls = GuideControls(this, id)
 			notice = GuideNotification(this, onPreviewReady = ::previewReady,
 				dismiss = dismiss, canPromote = { !dismissed })
-			frame = initial
+			frame = initial.filterKeys { it != "auto" }
+			offline = AutoOffline.read(this, transfer)
 			saveTransfer(transfer)
 			armWatchdog()
 		}
@@ -315,20 +327,90 @@ class TrackingForegroundService : Service() {
 			if (ok == null || id != (if (journal) localId else guideId)) {
 				release(id)
 				result.success("unavailable")
-			} else result.success(if (journal) "active" else "shared")
+			} else {
+				result.success(if (journal) "active" else "shared")
+				if (!journal && AutoConnection.connected) projection(true)
+			}
 		}
+	}
+
+	// Same foreground slot and Dart matcher as a guide launched on the phone.
+	private fun startProjectedGuide(request: AutoConnection.Request) {
+		val data = request.transfer
+		val initial = data["frame"] as? Map<*, *>
+		val id = request.id
+		val account = data["account"] as? String
+		if (guideId != null || stopping || initial?.get("version") != 1 || data["version"] != 1 ||
+			data["plan"] !is ByteArray || account.isNullOrBlank() ||
+			localId != null && local?.get("account") != account || running && sharedAccount != account ||
+			request.simulation && (running || localId != null) ||
+			!getSystemService(NotificationManager::class.java)!!.areNotificationsEnabled()) {
+			refreshOwners()
+			return AutoConnection.finish(request, false)
+		}
+		fun fail() {
+			if (guideId == id) release(id) else refreshOwners()
+			AutoConnection.finish(request, false)
+		}
+		try {
+			controls = GuideControls(this, id)
+			notice = GuideNotification(this, onPreviewReady = ::previewReady,
+				dismiss = dismiss, canPromote = { !dismissed })
+			if (notice?.enabled() != true) return fail()
+			simulation = request.simulation
+			offline = AutoOffline.read(this, data)
+			detached = true
+			frame = initial.filterKeys { it != "auto" }
+			saveTransfer(data)
+			refreshOwners()
+			armWatchdog()
+			if (engine == null) startEngine()
+			this.request(if (simulation) "simulateGuide" else "startAutoGuide", checkpoint) { ok ->
+				if (guideId != id || ok == null || AutoConnection.pending(id) !== request) fail()
+				else {
+					AutoConnection.finish(request, true)
+					projection(true)
+				}
+			}
+		} catch (_: RuntimeException) {
+			fail()
+		}
+	}
+
+	internal fun projection(enabled: Boolean) {
+		val id = guideId ?: return
+		if (simulation && !enabled) return stopProjectedGuide(id)
+		if (!enabled) {
+			projection = null
+			publish()
+		}
+		action(id, if (enabled) "autoOn" else "autoOff")
+		if (enabled) AutoConnection.publish(projection ?: AutoRide(id, simulation = simulation, offline = offline))
+	}
+
+	internal fun stopProjectedGuide(id: String) {
+		if (guideId != id) return
+		if (!detached) GuideBridge.current?.send(id, "autoStop")
+		release(id)
+	}
+
+	private fun project(id: String, data: Map<*, *>) {
+		if (!AutoConnection.connected) return
+		val ride = projection ?: AutoRide(id, simulation = simulation, offline = offline)
+		projection = ride.update(frame, data, System.currentTimeMillis())
+		AutoConnection.publish(projection)
 	}
 
 	private fun saveTransfer(data: Map<*, *>) {
 		if (data["version"] != 1) return
 		val next = checkpoint.toMutableMap()
-		for ((key, value) in data) if (key is String) next[key] = value
+		for ((key, value) in data) if (key is String && key != "frame" && key != "vectorTiles" && key != "download") next[key] = value
 		next["id"] = guideId
 		checkpoint = next
 	}
 
 	internal fun peekGuide(account: String): Map<String, Any?>? =
-		if (detached && checkpoint["account"] == account) mapOf("id" to guideId) else null
+		if (detached && !simulation && checkpoint["account"] == account) mapOf("id" to guideId) else null
 
 	internal fun peekLocal(account: String): Map<*, *>? = local?.takeIf { it["account"] == account }
 
@@ -346,6 +428,7 @@ class TrackingForegroundService : Service() {
 			armWatchdog()
 			result.success(checkpoint + ("confirm" to confirmExit))
 			confirmExit = false
+			if (AutoConnection.connected) action(id, "autoOn")
 		}
 	}
 
@@ -354,9 +437,17 @@ class TrackingForegroundService : Service() {
 		if (detached) return
 		detached = true
 		request("detachGuide", checkpoint) { ok ->
-			if (ok == null && detached && guideId == id) release(id)
+			if (detached && guideId == id) {
+				if (ok == null) release(id)
+				else if (AutoConnection.connected) action(id, "autoOn")
+			}
 		}
 	}
+
+	internal fun sharingWithGroup(id: String) = guideId == id && running && !stopping &&
+		sharedEvent != null && sharedEvent == checkpoint["event"] && sharedAccount == checkpoint["account"]
+
+	internal fun onlineGuide(id: String) = guideId == id && checkpoint["network"] == true && !simulation
 
 	internal fun action(id: String, command: String) {
 		if (command == "dismiss") {
@@ -382,13 +473,22 @@ class TrackingForegroundService : Service() {
 	private fun guidance(simple: Boolean): Notification {
 		val actions = checkNotNull(controls)
 		return checkNotNull(notice).build(
-			frame + ("recording" to (running || localId != null)),
+			frame + ("recording" to (running || localId != null)) + ("simulation" to simulation),
 			actions.open, actions.voice, actions.repeat, actions.end, recording = recording, simple = simple,
 		)
 	}
 
 	internal fun updateGuide(id: String, args: Map<*, *>, headless: Boolean = false): Boolean {
 		if (id != guideId || detached != headless) return false
+		if ("fuel" in args || "groupFeedback" in args) {
+			AutoConnection.tools(id, args)
+			if ("frame" !in args && "auto" !in args && "transfer" !in args) return true
+		}
+		// Position-only projection updates must not wake the notification renderer.
+		if ("frame" !in args && args["auto"] is Map<*, *>) {
+			project(id, args["auto"] as Map<*, *>)
+			if ("transfer" !in args) return true
+		}
 		// A progress checkpoint need not wake the notification renderer.
 		if (!headless && "frame" !in args) {
 			val transfer = args["transfer"] as? Map<*, *> ?: return false
@@ -398,7 +498,8 @@ class TrackingForegroundService : Service() {
 		}
 		val next = args["frame"] as? Map<*, *> ?: return false
 		if (next["version"] != 1) return false
-		frame = next
+		frame = next.filterKeys { it != "auto" }
+		(next["auto"] as? Map<*, *>)?.let { project(id, it) }
 		(args["transfer"] as? Map<*, *>)?.let(::saveTransfer)
 		if (notice?.enabled() != true) {
 			release(id)
@@ -482,6 +583,10 @@ class TrackingForegroundService : Service() {
 		when (id) {
 			guideId -> {
 				controls = null
+				projection = null
+				offline = null
+				simulation = false
+				AutoConnection.publish(null)
 				notice?.close()
 				notice = null
 				checkpoint = emptyMap()
@@ -553,7 +658,10 @@ class TrackingForegroundService : Service() {
 
 	override fun onDestroy() {
 		unregisterReceiver(screen)
-		if (current === this) current = null
+		if (current === this) {
+			current = null
+			if (guideId != null) AutoConnection.publish(null)
+		}
 		notice?.close()
 		if (guideId != null) NavigationVoice.endGuide()
 		main.removeCallbacks(expireGuide)
