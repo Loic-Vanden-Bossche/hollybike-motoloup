@@ -4,6 +4,10 @@ Huit affiches de téléphone, une couverture et deux films muets de 30 s en fran
 
 ## Voir la campagne
 
+La [fiche française](google-play/fr-FR/README.md) regroupe les textes, les crédits et l’aperçu des 24 captures pour téléphone et tablettes. Le [manifeste du lot complet](google-play/fr-FR/manifest.json) identifie les fichiers de la livraison locale. Le ZIP du studio décrit ci-dessous couvre les formats téléphone et les deux bandes-annonces.
+
+![Film souvenir sur Android, du Bourg-d’Oisans à Valloire](google-play/fr-FR/film-souvenir.webp)
+
 Depuis la racine du dépôt, sur le poste de rendu avec les sorties déjà produites, lancer `bun run marketing:studio` puis ouvrir [le studio local](http://127.0.0.1:4381/). Arrêter avec Ctrl+C dans le terminal qui l’a lancé. Le [fichier HTML](output/fr-FR/qa/index.html) est aussi consultable directement. Comparer les sources avec « Captures brutes », changer l’espacement, cliquer sur une affiche pour l’ouvrir à sa taille native et utiliser les chapitres du film. Les marges de contrôle et le masque de lecture restent dans la galerie.
 
 | Contenu local | Accès |
