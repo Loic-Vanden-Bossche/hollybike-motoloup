@@ -7,7 +7,7 @@ export function rideAssets(): Plugin {
 	const root = fileURLToPath(new URL("../app/assets/ride_map/", import.meta.url));
 	const files = new Map<string, string>();
 	const add = (name: string) => files.set("/ride-tools/" + name, root + name);
-	for (const name of ["index", "roadbook", "fuel", "rider", "weather", "club_brand"]) {
+	for (const name of ["index", "roadbook", "fuel", "rider", "weather", "radar", "club_brand"]) {
 		add(name + ".html");
 		for (const [, asset] of readFileSync(root + name + ".html", "utf8").matchAll(
 			/(?:href|src)="([a-z0-9_-]+\.(?:css|js))"/g,
