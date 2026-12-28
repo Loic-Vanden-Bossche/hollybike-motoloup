@@ -10,6 +10,7 @@ import hollybike.api.database.now
 import hollybike.api.exceptions.*
 import hollybike.api.repository.*
 import hollybike.api.services.group.invalidateRidePlans
+import hollybike.api.services.group.resetRideTiming
 import hollybike.api.repository.Event
 import hollybike.api.repository.EventParticipation
 import hollybike.api.services.storage.StorageService
@@ -881,6 +882,9 @@ class EventService(
 						}
 					}
 
+					if (hasDateChanges || publish) {
+						(connection.connection as java.sql.Connection).resetRideTiming(eventId)
+					}
 					changes.forEach { (step, values) ->
 						val pauses = values.joinToString(",")
 						if (step.pauseMinutes != pauses) {
@@ -894,8 +898,12 @@ class EventService(
 						if (publish) status = EEventStatus.Scheduled
 						this.name = name
 						this.description = description
-						this.startDateTime = startDate
-						this.endDateTime = endDate
+						// A text-only edit must not move an active sharing deadline
+						// when a web calendar normalizes the seconds.
+						if (hasDateChanges || EEventStatus.fromEvent(this) != EEventStatus.Now) {
+							this.startDateTime = startDate
+							this.endDateTime = endDate
+						}
 						this.budget = budget
 					}
 
@@ -920,6 +928,7 @@ class EventService(
 	}
 
 	suspend fun updateEventStatus(caller: User, eventId: Int, status: EEventStatus): Result<Unit> = suspendTransaction(db = db) {
+		Events.select(Events.id).where { Events.id eq eventId }.forUpdate().firstOrNull()
 		val event = Event.find {
 			Events.id eq eventId and eventUserCondition(caller)
 		}.firstOrNull() ?: return@suspendTransaction Result.failure(EventNotFoundException("Event $eventId introuvable"))
@@ -974,6 +983,9 @@ class EventService(
 
 		event.updateDateTime = Clock.System.now()
 		event.status = status
+		if (status != EEventStatus.Now) {
+			(connection.connection as java.sql.Connection).resetRideTiming(eventId)
+		}
 		if (status != EEventStatus.Scheduled) {
 			event.flush()
 			hollybike.api.services.waitlist.Registration.close(connection.connection as java.sql.Connection, eventId)

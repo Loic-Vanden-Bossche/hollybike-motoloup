@@ -11,6 +11,7 @@ import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/positions/background/background_location_facade.dart';
 import 'package:hollybike/positions/background/recording_progress.dart';
 import 'package:hollybike/positions/background/ride_service.dart';
+import 'package:hollybike/positions/service/ride_sharing.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/profile/rider/rider_service.dart';
@@ -602,6 +603,12 @@ class OfflineLibrary extends ChangeNotifier {
           );
       if (closed) throw StateError('Compte modifié');
       if (previous == null) recordings.add(log);
+      await RideSharing(key, id).prepare(
+        journal: log.filename,
+        start: details.event.startDate.millisecondsSinceEpoch,
+        end: details.event.endDate?.millisecondsSinceEpoch,
+      );
+      if (closed) throw StateError('Compte modifié');
       await log.select(key);
       return log;
     } finally {

@@ -11,13 +11,13 @@ export const groupTopics: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"À l’arrêt, ouvrez **Groupe** dans la sortie puis **Messages de la sortie**. Réglez **Alertes des messages** pour cette sortie uniquement.",
+			"À l’arrêt, ouvrez **Groupe** dans la sortie puis **Messages de la sortie**. Le réglage **Alertes du groupe** concerne cette sortie uniquement.",
 			"Touchez **Écrire un message**. Pour faire voter le groupe, activez **Ajouter un sondage** et saisissez deux à cinq choix. Terminez par **Envoyer**.",
 			"Si vous organisez la sortie, choisissez **Changement de rendez-vous** pour indiquer l’ancien et le nouveau lieu. Vérifiez les **Destinataires**, activez **Demander une confirmation de lecture** et envoyez l’annonce.",
 			"Après lecture, touchez **J’ai lu la version 2** si la consigne est à sa deuxième version. Chaque modification du texte demande une nouvelle confirmation.",
 			"L’organisateur peut voir qui manque et toucher **Relancer les personnes en attente**. Attendez quinze minutes entre deux rappels.",
 		],
-		tip: "Une annonce ne change pas automatiquement l’horaire de la fiche. Pour modérer la discussion, ouvrez les options du message à retirer.",
+		tip: "Couper les alertes met en sourdine les messages, les appels aux pauses, l’assistance et le plan B. Les changements d’horaire restent actifs.",
 		related: ["groupe", "web-messages"],
 	},
 	{
@@ -34,6 +34,7 @@ export const groupTopics: Article[] = [
 			"Pour retirer un message, cliquez sur **Supprimer** et confirmez. Les organisateurs peuvent aussi épingler une annonce.",
 		],
 		related: ["web-groupe", "messages-sortie"],
+		tip: "Le bouton **Couper les alertes** s’applique aux messages, aux regroupements, à l’assistance et au plan B de cette sortie. Les changements d’horaire restent actifs.",
 	},
 	{
 		id: "appel",
@@ -49,7 +50,11 @@ export const groupTopics: Article[] = [
 			"Vérifiez les **Présences reçues**. Les deux derniers choix retirent la personne du décompte attendu pour cette pause. L’organisateur peut ensuite clôturer l’appel.",
 		],
 		tip: "Un passager compte pour une personne. Seul le pilote compte pour la moto. L’absence de réponse ne permet pas de déduire une position.",
-		related: ["groupe", "web-appel"],
+		related: [
+			"groupe",
+			"web-appel",
+			"incident",
+		],
 	},
 	{
 		id: "web-appel",
@@ -81,7 +86,11 @@ export const groupTopics: Article[] = [
 			"La personne qui a demandé de l’aide ou un organisateur peut ensuite toucher **Confirmer la résolution**.",
 		],
 		tip: "Le point partagé disparaît à la clôture, à la fin de la sortie ou au bout de deux heures au plus tard. Il n’active aucun suivi en direct.",
-		related: ["groupe", "web-assistance"],
+		related: [
+			"groupe",
+			"web-assistance",
+			"messages-sortie",
+		],
 	},
 	{
 		id: "web-assistance",
@@ -140,6 +149,46 @@ export const groupTopics: Article[] = [
 			"web-groupe",
 			"plan-b",
 			"web-appel",
+		],
+	},
+	{
+		id: "fin-sortie",
+		section: "club",
+		title: "Prolonger une sortie et choisir la fin du partage GPS",
+		intro: "La fin de la sortie et la limite de votre partage GPS sont deux horaires distincts. Seul l’organisateur peut prolonger la sortie.",
+		audience: "membre",
+		platform: "android",
+		steps: [
+			"À la création, vérifiez la **Fin prévue**. Par défaut, elle se situe quatre heures après le départ. Activez **Définir une durée** pour préciser une autre heure.",
+			"Pendant la sortie, à l’arrêt, ouvrez **Groupe**, puis **Fin de la sortie**. L’organisateur peut toucher **Ajouter 30 min** ou **Ajouter 60 min**, vérifier la nouvelle heure et confirmer avant l’échéance. Le cumul est limité à trois heures.",
+			"Dans **Mon partage GPS**, vérifiez votre propre limite. Pour l’étendre à la nouvelle fin, touchez **Prolonger mon autorisation GPS** puis **Autoriser**. Cette action ne démarre aucun partage.",
+			"Si la sortie est à nouveau prolongée, votre autorisation conserve sa limite précédente. Pour revenir à la fin initiale, touchez **Retirer mon accord** et confirmez. Si cette heure est passée, la diffusion cesse.",
+		],
+		tip: "L’enregistrement du trajet sur votre téléphone peut continuer après la fin du partage en direct. Vous pouvez l’arrêter depuis la sortie.",
+		related: [
+			"groupe",
+			"web-prolonger",
+			"plan-b",
+		],
+	},
+	{
+		id: "web-prolonger",
+		section: "gestion",
+		title: "Décaler la fin d’une sortie en cours",
+		intro: "Avant la fin prévue, un organisateur inscrit peut ajouter jusqu’à trois heures en plusieurs fois. Les inscrits sont prévenus du changement.",
+		audience: "admin",
+		platform: "web",
+		steps: [
+			"À la création, si vous laissez **Date de fin** vide, HollyBike affiche une fin prévue quatre heures après le départ.",
+			"Dans **Participants**, ouvrez **Groupe**, puis **Horaires**. Comparez la **Fin prévue** avec la **Fin initiale** si la sortie a déjà été prolongée.",
+			"Cliquez sur **Ajouter 30 min** ou **Ajouter 60 min**, vérifiez la nouvelle fin puis cliquez sur **Confirmer la prolongation**.",
+			"Vérifiez **Échéance de mon partage GPS**. Chaque membre décide dans l’application Android s’il souhaite prolonger sa propre autorisation.",
+		],
+		tip: "Une prolongation reste annoncée même si les alertes du groupe sont coupées. Les réglages généraux de notification continuent de s’appliquer.",
+		related: [
+			"web-groupe",
+			"fin-sortie",
+			"web-plan-b",
 		],
 	},
 ];
@@ -236,7 +285,7 @@ export const groupViews: Record<string, GuideView[]> = {
 				],
 				[
 					4,
-					46,
+					44.5,
 					61.5,
 					9,
 					5,
@@ -535,6 +584,90 @@ export const groupViews: Record<string, GuideView[]> = {
 					39,
 					11,
 					"Repérez les pilotes sans réponse.",
+				],
+			],
+		},
+	],
+	"fin-sortie": [
+		{
+			image: "fin-prolonger",
+			title: "Ajouter du temps à la sortie",
+			pins: [
+				[
+					1,
+					6,
+					9,
+					87,
+					17,
+					"Sans fin précisée, la durée est de quatre heures.",
+				],
+				[
+					2,
+					6,
+					36,
+					87,
+					15,
+					"L’organisateur vérifie la nouvelle heure avant confirmation.",
+				],
+			],
+		},
+		{
+			image: "fin-gps",
+			title: "Décider pour sa propre position",
+			pins: [
+				[
+					3,
+					6,
+					47.5,
+					88,
+					8,
+					"Ici, la sortie est prolongée jusqu’à 13 h 20. L’autorisation s’arrête encore à 12 h 20.",
+				],
+			],
+		},
+		{
+			image: "fin-revoquer",
+			title: "Revenir à l’échéance initiale",
+			pins: [
+				[
+					4,
+					6,
+					55,
+					88,
+					7,
+					"Retirez votre accord pour la durée ajoutée.",
+				],
+			],
+		},
+	],
+	"web-prolonger": [
+		{
+			image: "web-prolonger",
+			title: "Comparer les heures avant une nouvelle prolongation",
+			pins: [
+				[
+					2,
+					18,
+					31,
+					52,
+					8,
+					"La fin prévue inclut le temps déjà ajouté.",
+				],
+				[
+					3,
+					18,
+					55,
+					29,
+					7,
+					"Choisissez la durée supplémentaire.",
+				],
+				[
+					4,
+					18,
+					39,
+					62,
+					11,
+					"Cette échéance est personnelle.",
 				],
 			],
 		},

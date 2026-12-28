@@ -22,14 +22,25 @@ class BoardMessages extends StatelessWidget {
       if (index == 0) {
         return SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Alertes des messages'),
+          title: const Text('Alertes du groupe'),
           subtitle: Text(
             data.group.live
                 ? 'Consultez les messages à l’arrêt.'
                 : 'Pour cette sortie uniquement',
           ),
           value: !data.muted,
-          onChanged: (value) => save({'action': 'mute', 'value': !value}),
+          onChanged: (value) async {
+            if (!value) {
+              final accepted = await showGlassConfirmationDialog(
+                context: context,
+                title: 'Couper les alertes du groupe ?',
+                message: 'Vous ne recevrez plus les alertes des messages, des demandes d’assistance, des regroupements et du plan B de cette sortie. Les changements d’horaire restent actifs.',
+                confirmLabel: 'Couper les alertes',
+              );
+              if (!context.mounted || accepted != true) return;
+            }
+            await save({'action': 'mute', 'value': !value});
+          },
         );
       }
       if (data.posts.isEmpty) {

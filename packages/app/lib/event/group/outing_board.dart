@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/offline/group_plan_store.dart';
 import 'package:hollybike/offline/recording.dart' show recordingRoot;
+import 'package:hollybike/positions/service/ride_sharing.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 
@@ -15,6 +16,7 @@ typedef BoardSave = Future<String?> Function(BoardData change);
 
 class OutingBoard {
   final RideGroup group;
+  final int? finish, originalFinish, sharingUntil;
   final bool muted;
   final List<BoardPost> posts;
   final Map<int, String> steps;
@@ -25,6 +27,9 @@ class OutingBoard {
 
   OutingBoard.fromJson(BoardData data)
     : group = RideGroup.fromJson(data['group']),
+      finish = data['finish'],
+      originalFinish = data['originalFinish'],
+      sharingUntil = data['sharingUntil'],
       muted = data['muted'],
       steps = {
         for (final s in data['steps'] ?? [])
@@ -214,6 +219,17 @@ class OutingBoardApi {
         board.group.byId(self) == null ||
         !const {'Scheduled', 'Now'}.contains(board.group.phase)) {
       throw GroupSessionChanged();
+    }
+    if (board.finish != null &&
+        board.originalFinish != null &&
+        board.sharingUntil != null) {
+      await RideSharing(session, event).observe(
+        start: board.group.start,
+        now: board.group.now,
+        finish: board.finish!,
+        originalFinish: board.originalFinish!,
+        sharingUntil: board.sharingUntil!,
+      );
     }
     if (data.containsKey('plans')) await _syncPlans(board.plans);
     return board;

@@ -15,11 +15,13 @@ import { Messages } from "./Messages";
 import { RollCall } from "./RollCall";
 import { Assistance } from "./Assistance";
 import { PlanB } from "./PlanB";
+import { EndTime } from "./EndTime";
 
 export const plannedTabs = {
 	people: "Présences",
 	messages: "Messages",
 	plan: "Plan B",
+	timing: "Horaires",
 };
 
 export const groupTabs = {
@@ -33,10 +35,11 @@ interface Props {
 	self: number;
 	active: boolean;
 	tab: Exclude<keyof typeof groupTabs, "people">;
+	onChange?: () => void;
 }
 
 export function EventBoard({
-	event, self, active, tab,
+	event, self, active, tab, onChange,
 }: Props) {
 	const path = `/events/${event}/group/board`;
 	const [data, setData] = useState<Board>();
@@ -108,7 +111,11 @@ export function EventBoard({
 				body,
 			});
 			if (!mounted.current) { return false; }
-			if (result.data) { return accept(result); }
+			if (result.data) {
+				const accepted = accept(result);
+				if (accepted && body.action === "extend") { onChange?.(); }
+				return accepted;
+			}
 			conflict = result.status === 409;
 			if (result.status !== 400 && !conflict) { accept(result); }
 			toast.error(result.status === 409 ?
@@ -121,7 +128,10 @@ export function EventBoard({
 			writing.current = false;
 			if (mounted.current) {
 				setBusy(false);
-				if (conflict) { void refresh(); }
+				if (conflict) {
+					void refresh();
+					if (body.action === "extend") { onChange?.(); }
+				}
 			}
 		}
 	}
@@ -143,6 +153,7 @@ export function EventBoard({
 			{ status !== 200 &&
 				<p role="alert" className="text-red">Dernière mise à jour impossible. Actualisez pour vérifier les informations.</p> }
 			{ tab === "messages" && <Messages {...props}/> }
+			{ tab === "timing" && active && <EndTime {...props} current={status === 200}/> }
 			{ tab === "plan" && active && <PlanB {...props} event={event}/> }
 			{ tab === "stops" && active && <RollCall {...props}/> }
 			{ tab === "incidents" && active && <Assistance {...props} current={status === 200}/> }

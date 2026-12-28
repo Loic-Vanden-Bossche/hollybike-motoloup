@@ -39,6 +39,9 @@ internal data class RideGroup(
     val start: Long,
     val now: Long,
     val members: List<RideMember>,
+    val finish: Long? = null,
+    val originalFinish: Long? = null,
+    val sharingUntil: Long? = null,
 ) {
     // All times on the wire are Unix milliseconds. A missing check-in is
     // deliberately distinct from a delay reported by the rider.

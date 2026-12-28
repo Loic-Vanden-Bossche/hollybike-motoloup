@@ -160,7 +160,9 @@ class _PublicationReviewState extends State<_PublicationReview> {
             subtitle: [
               'Départ ${formatReadableDate(event.startDate)}',
               if (event.endDate != null)
-                'Fin ${formatReadableDate(event.endDate!)}',
+                'Fin ${formatReadableDate(event.endDate!)}'
+              else
+                'Fin prévue ${formatReadableDate(event.startDate.add(const Duration(hours: 4)))} · 4 h par défaut',
               if (location != null) 'Départ du parcours · $location',
               if (event.description?.trim().isNotEmpty == true)
                 event.description!,

@@ -61,6 +61,7 @@ class RideGroup {
   final int self;
   final String phase;
   final int start;
+  final int? finish;
   final int now;
   final List<RideMember> members;
 
@@ -68,6 +69,7 @@ class RideGroup {
     : self = json['self'],
       phase = json['phase'],
       start = json['start'],
+      finish = json['finish'],
       now = json['now'],
       members = (json['members'] as List)
           .map((m) => RideMember.fromJson(m))

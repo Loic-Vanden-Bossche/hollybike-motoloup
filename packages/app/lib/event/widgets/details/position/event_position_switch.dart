@@ -92,13 +92,13 @@ class EventPositionSwitch extends StatelessWidget {
         Icons.gps_fixed_rounded,
         scheme.secondary,
         'Suivi GPS activé',
-        'Partage avec les participants',
+        'Partage limité à l’échéance indiquée dans Groupe',
       ),
       _ => (
         Icons.location_on_outlined,
         scheme.onPrimaryContainer,
         'Partager ma position',
-        'Avec les participants',
+        'Avec les participants, jusqu’à l’échéance dans Groupe',
       ),
     };
 
@@ -154,6 +154,8 @@ class EventPositionSwitch extends StatelessWidget {
           'de votre association pour enregistrer votre trajet et le partager '
           'en direct avec les participants de cette sortie, même lorsque '
           'l’application est en arrière-plan ou l’écran éteint. '
+          'Le partage s’arrête au plus tard à l’heure autorisée dans Groupe → Fin de la sortie. '
+          'L’enregistrement local peut continuer après cette heure. '
           'Le trajet reste sur ce téléphone jusqu’à sa synchronisation. '
           'Vous pouvez arrêter le partage à tout moment.',
       confirmLabel: 'Partager',

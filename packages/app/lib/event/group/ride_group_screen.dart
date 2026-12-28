@@ -23,6 +23,7 @@ import 'crew_watch.dart';
 import 'crew_route.dart';
 import 'crew_panel.dart';
 import 'group_board.dart';
+import 'group_finish.dart';
 import 'group_sheets.dart';
 import 'ride_group.dart';
 import 'signal_sheet.dart';
@@ -256,7 +257,8 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         _group = null;
         error = 'Ce groupe n’est plus accessible.';
       } else {
-        phaseChanged = previous != null && previous.phase != group.phase;
+        phaseChanged = previous != null &&
+            (previous.phase != group.phase || previous.finish != group.finish);
         _denied = false;
         _group = group;
         if (_visible) _crew?.update(group);
@@ -533,6 +535,19 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                             tool: BoardTool.rollCall,
                           ),
                         ),
+                      RideAction(
+                        icon: Icons.schedule_outlined,
+                        label: BoardTool.finish.title,
+                        detail: Text(group.finish == null
+                            ? 'Horaires et partage GPS'
+                            : 'Fin prévue · ${finishTime(group.finish!)}'),
+                        onTap: () => BoardPage.open(
+                          context,
+                          _api,
+                          widget.self,
+                          tool: BoardTool.finish,
+                        ),
+                      ),
                     ],
                   ),
             crew: _crew == null

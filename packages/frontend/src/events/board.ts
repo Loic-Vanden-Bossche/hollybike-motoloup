@@ -76,6 +76,9 @@ export interface Board {
 	stops: Stop[];
 	incidents: Incident[];
 	plans: Plan[];
+	finish: number;
+	originalFinish: number;
+	sharingUntil: number;
 }
 
 export interface NewPost {
@@ -89,6 +92,11 @@ export interface NewPost {
 }
 export type BoardRequest =
 	NewPost | StopRequest | IncidentRequest | PlanRequest |
+	{
+		action: "extend";
+		minutes: 30 | 60;
+		expectedFinish: number;
+	} |
 	{
 		action: "mute";
 		value: boolean

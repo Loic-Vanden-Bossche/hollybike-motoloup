@@ -1002,3 +1002,14 @@ CREATE TABLE ride_plan_confirmations (
     PRIMARY KEY (step, participation)
 );
 CREATE INDEX ride_plans_participant ON ride_plan_confirmations(participation);
+
+--changeset hollybike:ride-extension
+-- UTC epoch milliseconds, shared with the Android and web clocks.
+ALTER TABLE events ADD COLUMN ride_original_finish BIGINT;
+ALTER TABLE event_ride_members
+    ADD COLUMN extra_from BIGINT,
+    ADD COLUMN extra_until BIGINT,
+    ADD CONSTRAINT ride_extension_window CHECK (
+        (extra_from IS NULL AND extra_until IS NULL)
+        OR (extra_from IS NOT NULL AND extra_until IS NOT NULL AND extra_from < extra_until)
+    );

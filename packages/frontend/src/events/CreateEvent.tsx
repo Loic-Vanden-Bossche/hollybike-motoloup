@@ -4,7 +4,7 @@
 */
 import { Card } from "../components/Card/Card.tsx";
 import {
-	instant, localMinute,
+	instant, localMinute, effectiveFinish,
 } from "./eventValues.ts";
 import { useUnsavedEvent } from "./useUnsavedEvent.ts";
 import { Button } from "../components/Button/Button.tsx";
@@ -54,6 +54,13 @@ export function CreateEvent() {
 						<label>Date de fin
 							<input className={"ui-control p-3"} aria-invalid={!!departure && invalid} type={"datetime-local"} value={end} onInput={e => setEnd(e.currentTarget.value)}/>
 						</label>
+						{ departure && !end &&
+							<p className="sm:col-span-2 text-sm text-subtext-0" role="status">
+								Fin prévue le { effectiveFinish(departure).toLocaleString("fr-FR", {
+									dateStyle: "medium",
+									timeStyle: "short",
+								}) } · 4 h après le départ par défaut.
+							</p> }
 						{ invalid && <p className={"sm:col-span-2 text-red text-sm"} role={"alert"}>{ departure ? "La fin doit être après le départ." : "Indiquez le départ." }</p> }
 						{ target.field }
 						<Button

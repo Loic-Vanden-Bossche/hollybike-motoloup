@@ -215,6 +215,13 @@ class _EventFormState extends State<EventForm> {
           onEnd: _showDates,
           child: buildDatesInputs(),
         ),
+      if (!_selectEndDate) ...[
+        const SizedBox(height: RideSpacing.inset),
+        Text(
+          'Fin prévue ${formatReadableDate(_start.add(const Duration(hours: 4)))} · 4 h par défaut',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     ];
   }
 

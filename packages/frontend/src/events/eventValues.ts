@@ -40,3 +40,12 @@ export function instant(text: string, original?: Date | null) {
 	const date = new Date(text);
 	return text && localMinute(date) === text ? date : undefined;
 }
+
+// The API counts elapsed hours, including across daylight-saving transitions.
+export function effectiveFinish(start: Date, end?: Date | null) {
+	return end ?? new Date(start.getTime() + 4 * 3600000);
+}
+
+export function remainingMinutes(finish: number, originalFinish: number) {
+	return Math.max(0, Math.min(180, 180 - Math.ceil((finish - originalFinish) / 60000)));
+}

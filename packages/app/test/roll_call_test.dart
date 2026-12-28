@@ -185,8 +185,11 @@ void main() {
     await tap(t, 'Axel · Vous');
     await tap(t, 'Présent');
     data['stops'][0]['marks'].add({'member': 2, 'state': 'left', 'version': 1});
+    data['stops'][0]['marks'].add({'member': 4, 'state': 'meet', 'version': 1});
     await t.pump(const Duration(seconds: 12));
     await t.pumpAndSettle();
+    // Both the group and the easy pace now expect just the pilot/passenger pair.
+    expect(find.text('2/2 personnes · 1/1 motos'), findsNWidgets(2));
     expect(find.text('À revoir · Présent'), findsOneWidget);
     await tap(t, 'Axel · Vous');
     await tap(t, 'Effacer la réponse locale');

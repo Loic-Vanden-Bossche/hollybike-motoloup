@@ -12,6 +12,7 @@ import '../widgets/event_workspace.dart';
 import 'board_editor.dart';
 import 'board_messages.dart';
 import 'group_plans.dart';
+import 'group_finish.dart';
 import 'incidents.dart';
 import 'outing_board.dart';
 import 'ride_group.dart';
@@ -21,6 +22,7 @@ enum BoardTool {
   messages('Messages de la sortie'),
   assistance('Incidents et assistance'),
   plans('Plan B collectif'),
+  finish('Fin de la sortie'),
   rollCall('Appel au regroupement');
 
   final String title;
@@ -240,6 +242,7 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
                       api: widget.planApi!,
                       refresh: _refresh,
                     ),
+                    BoardTool.finish => GroupFinish(data: data, save: _save),
                   },
                 ),
               ),

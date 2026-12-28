@@ -11,7 +11,6 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.sql.Connection
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -32,8 +31,9 @@ internal class RideSession(
     val group: RideGroup,
     val participants: Map<Int, Int>,
     val muted: Set<Int>,
-    val end: Long,
+    val timing: RideTiming,
 ) {
+    val end get() = timing.finish
     val caller = group.members.first { it.id == group.self }
     val participation = participants.getValue(group.self)
 
@@ -53,13 +53,11 @@ internal fun Connection.ensureRideMember(id: Int) {
     }
 }
 
-private data class RideWindow(val phase: EEventStatus, val start: Instant, val now: Instant, val end: Instant)
-
 internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideSession {
     // Serialize edits per event, including transfers of a role between two riders.
     val lock = if (edit) " FOR UPDATE OF e" else ""
-    val (phase, start, now, end) = prepareStatement("""
-        SELECT e.status, e.start_date_time, e.end_date_time
+    val (phase, timing, now) = prepareStatement("""
+        SELECT e.status, e.start_date_time, e.end_date_time, e.ride_original_finish
         FROM events e
         JOIN event_participations p ON p.event = e.id_event AND p.is_joined
         JOIN users u ON u.id_user = p."user" AND u.association = e.association
@@ -70,20 +68,24 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
         stmt.setInt(3, EUserStatus.Enabled.value)
         stmt.executeQuery().use { rs ->
             if (!rs.next()) throw GroupDenied()
-            val start = Instant.fromEpochMilliseconds(rs.getTimestamp(2).time)
-            val end = rs.getTimestamp(3)?.let { Instant.fromEpochMilliseconds(it.time) }
+            val timing = rs.rideTiming()
             val now = Clock.System.now()
-            RideWindow(EEventStatus.at(EEventStatus[rs.getInt(1)], start, end, now), start, now, end ?: start + 4.hours)
+            val phase = EEventStatus.at(EEventStatus[rs.getInt(1)], Instant.fromEpochMilliseconds(timing.start),
+                Instant.fromEpochMilliseconds(timing.finish), now)
+            Triple(phase, timing, now)
         }
     }
     if (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled) throw GroupDenied()
+    // Read the caller's consent after acquiring the event lock. A transaction
+    // we just waited for may have revoked or renewed it.
+    var currentTiming = timing
     val participants = mutableMapOf<Int, Int>()
     val members = mutableListOf<RideMember>()
     val muted = mutableSetOf<Int>()
     val guard = if (edit) " FOR SHARE OF p,u" else ""
     prepareStatement("""
         SELECT p.id_participation, u.id_user, u.username, p.role,
-               r.pace, r.duty, r.pilot, r.attendance, r.arrival, r.signal, r.reported, r.board_muted
+               r.pace, r.duty, r.pilot, r.attendance, r.arrival, r.signal, r.reported, r.board_muted, r.extra_from, r.extra_until
         FROM event_participations p
         JOIN events e ON p.event = e.id_event
         JOIN users u ON u.id_user = p."user" AND u.association = e.association
@@ -98,6 +100,7 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
                 val id = rs.getInt(2)
                 participants[id] = rs.getInt(1)
                 if (rs.getBoolean(12)) muted.add(id)
+                if (id == user) currentTiming = timing.withConsent(rs)
                 members.add(RideMember(
                     id, rs.getString(3), rs.getInt(4) == EEventRole.Organizer.value,
                     rs.getString(5) ?: "main", rs.getString(6) ?: "rider",
@@ -110,9 +113,10 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
     }
     if (user !in participants) throw GroupDenied()
     val ids = participants.entries.associate { it.value to it.key }
-    val original = RideGroup(user, phase, start.toEpochMilliseconds(), now.toEpochMilliseconds(),
-        members.map { it.copy(pilot = ids[it.pilot]) })
-    return RideSession(event, original, participants, muted, end.toEpochMilliseconds())
+    val original = RideGroup(user, phase, timing.start, now.toEpochMilliseconds(),
+        members.map { it.copy(pilot = ids[it.pilot]) }, timing.finish,
+        timing.originalFinish, currentTiming.sharingUntil)
+    return RideSession(event, original, participants, muted, currentTiming)
 }
 
 internal class RideGroupStore(private val db: Database) {

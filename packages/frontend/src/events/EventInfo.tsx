@@ -16,7 +16,7 @@ import {
 } from "../types/TEventDetail.ts";
 import { EEventStatus } from "../types/EEventStatus.ts";
 import {
-	cents, euros, instant, localMinute, mergeEventFields,
+	cents, euros, instant, localMinute, mergeEventFields, effectiveFinish,
 } from "./eventValues.ts";
 import { useUnsavedEvent } from "./useUnsavedEvent.ts";
 
@@ -113,7 +113,7 @@ export function EventInfo({
 						<>
 							<span className={"ride-kicker"}>Aperçu participant</span>
 							<h3 className={"text-xl font-bold"}>{ form.name }</h3>
-							<p>{ date(start) }{ end && ` → ${ date(end)}` }</p>
+							<p>{ date(start) } → { date(effectiveFinish(start, end)) }{ !end && " · 4 h par défaut" }</p>
 							{ shift && <p className={"text-teal font-semibold"}>{ shift }</p> }
 							<p>{ form.description.trim() }</p>
 							{ steps.length ? <EventSchedule rows={rows}/> : <p>Aucun itinéraire</p> }
@@ -236,6 +236,12 @@ export function EventInfo({
 				<label>Budget (€)<input className={input} inputMode={"decimal"} value={form.budget} onInput={e => update("budget", e.currentTarget.value)}/></label>
 				<label>Départ<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.start} onInput={e => update("start", e.currentTarget.value)}/></label>
 				<label>Fin<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.end} onInput={e => update("end", e.currentTarget.value)}/></label>
+				{ departure && !form.end && event.status !== EEventStatus.Finished &&
+					<p className="sm:col-span-2 text-sm text-subtext-0" role="status">
+						Fin prévue le { date(effectiveFinish(departure)) } · 4 h après le départ par défaut.
+					</p> }
+				{ organizer && event.status === Now &&
+					<p className="sm:col-span-2 text-sm text-subtext-0">Pour prolonger la sortie, ouvrez Groupe puis Horaires dans Participants.</p> }
 				<label className={"sm:col-span-2"}>Description<textarea className={input} maxLength={1000} value={form.description} onInput={e => update("description", e.currentTarget.value)}/></label>
 				{ steps.length > 0 &&
 <div className={"sm:col-span-2 grid gap-2 min-w-0"}>

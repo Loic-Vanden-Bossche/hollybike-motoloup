@@ -238,7 +238,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-suivi",
 			title: "Vérifier qui peut voir votre position",
-			pins: [pin(2, 3.9, 48.2, 92.5, 6.2, "« Partage avec les participants » confirme que le groupe peut vous suivre."), pin(3, 51.4, 28.5, 20, 4.6, "Ouvrez « Groupe » pour retrouver les autres pilotes.")],
+			pins: [pin(2, 3.9, 48.2, 92.5, 7.8, "Le suivi GPS est activé. Consultez la limite de partage dans « Groupe » puis « Fin de la sortie »."), pin(3, 51.4, 28.5, 20, 4.6, "Ouvrez « Groupe » pour retrouver les autres pilotes.")],
 		},
 		{
 			image: "ride-groupe",

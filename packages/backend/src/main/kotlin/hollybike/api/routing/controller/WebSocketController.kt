@@ -44,8 +44,9 @@ class WebSocketController(
 				subscriptions.put(eventId, subscription)?.second?.cancel()
 				try {
 					val members = userEventPositionService.participants(eventId)
-					userEventPositionService.lastPosition[eventId]?.forEach { (sender, point) ->
-						if (sender in members && user.id.value in members) respond(UserReceivePosition(point))
+					if (user.id.value !in members) return@onSubscribe
+					userEventPositionService.currentPositions(eventId, members).forEach { point ->
+						respond(UserReceivePosition(point))
 					}
 					userEventPositionService.getSendChannel(eventId).collect { position ->
 						if (user.id.value in position.participants) {

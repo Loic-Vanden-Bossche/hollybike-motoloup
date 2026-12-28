@@ -10,6 +10,7 @@ import 'dart:developer';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/websocket/recieve/websocket_subscribed.dart';
 import 'package:hollybike/shared/websocket/recieve/websocket_error.dart';
 import 'package:hollybike/shared/utils/exponential_backoff.dart';
@@ -19,6 +20,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import '../../auth/types/auth_session.dart';
 import '../../auth/types/expired_session_exception.dart';
 import '../../shared/websocket/send/websocket_send_position.dart';
+import 'ride_sharing.dart';
 
 class MyPositionServiceRepository {
   static final MyPositionServiceRepository _instance =
@@ -37,7 +39,10 @@ class MyPositionServiceRepository {
   String _channel = '';
   bool _shouldRun = false;
   bool get recording => _shouldRun;
-  bool get connected => _client != null;
+  RideSharing? _sharing;
+  Timer? _sharingRetry;
+  bool _sending = false;
+  bool get connected => _client != null && _sending;
   List<List<int>> get recordedFixes => _journal?.fixes ?? const [];
   int _connectionGeneration = 0;
   final ExponentialBackoff _reconnectBackoff = ExponentialBackoff(
@@ -78,6 +83,8 @@ class MyPositionServiceRepository {
     await _writing;
     _writeFailed = false;
     _journal = null;
+    _sharing = null;
+    _sending = false;
     _email = '';
     _shouldRun = true;
     _connectionGeneration += 1;
@@ -101,6 +108,7 @@ class MyPositionServiceRepository {
       throw StateError('Journal GPS indisponible');
     }
     _journal = journal;
+    _sharing = RideSharing(key, parsedEventId);
     // Location acquisition must not wait for a network handshake.
     unawaited(_attemptConnect(generation));
 
@@ -199,6 +207,7 @@ class MyPositionServiceRepository {
             _client = ws;
             _reconnectBackoff.reset();
             _syncCredentialsFromSession(ws.session);
+            unawaited(_refreshSharing(ws));
             if (!subscriptionReady.isCompleted) {
               subscriptionReady.complete();
             }
@@ -246,6 +255,32 @@ class MyPositionServiceRepository {
     );
   }
 
+  Future<void> _refreshSharing(WebsocketClient ws) async {
+    final sharing = _sharing;
+    final journal = _journal;
+    final owner = journal?.meta['owner'];
+    if (_client != ws ||
+        sharing == null ||
+        journal == null ||
+        owner is! int ||
+        sharing.session != ws.session.key) {
+      return;
+    }
+    _sharingRetry?.cancel();
+    final client = DioClient(authPersistence: _authPersistence);
+    try {
+      final verified = await sharing.refresh(client, journal.filename, owner);
+      if (!verified && _client == ws) {
+        _sharingRetry = Timer(
+          const Duration(seconds: 30),
+          () => unawaited(_refreshSharing(ws)),
+        );
+      }
+    } finally {
+      client.dio.close(force: true);
+    }
+  }
+
   Future<void> dispose() async {
     await _writing;
     _client?.stopSendPositions(_channel);
@@ -265,17 +300,30 @@ class MyPositionServiceRepository {
           if (journal == null || !await journal.append(position)) return;
           // Only a fresh fix may appear on the group's map. The complete journal
           // travels separately on explicit finish, even after a process restart.
-          if (_shouldRun &&
-              generation == _connectionGeneration &&
-              _client != null &&
-              DateTime.now().difference(position.timestamp).abs() <=
-                  const Duration(seconds: 30)) {
-            try {
+          final sharing = _sharing;
+          if (sharing == null || _client?.session.key != sharing.session) {
+            return;
+          }
+          final allowed = await sharing.permits(
+            journal.filename,
+            position.timestamp,
+          );
+          if (!_shouldRun ||
+              generation != _connectionGeneration ||
+              _client?.session.key != sharing.session) {
+            return;
+          }
+          try {
+            if (allowed) {
               _sendLocation(position);
-            } catch (_) {
-              // A socket may close between the connectivity check and send.
-              // Its disconnect listener reconnects. The fix is already durable.
+              _sending = true;
+            } else if (_sending) {
+              _sending = false;
+              _client?.stopSendPositions(_channel);
             }
+          } catch (_) {
+            // A socket may close between the connectivity check and send.
+            // Its disconnect listener reconnects. The fix is already durable.
           }
         })
         .catchError((Object error) {
@@ -340,6 +388,9 @@ class MyPositionServiceRepository {
     _connectionGeneration += 1;
     _reconnectBackoff.reset();
     _journal = null;
+    _sharingRetry?.cancel();
+    _sharing = null;
+    _sending = false;
     _client?.close();
     _client = null;
   }

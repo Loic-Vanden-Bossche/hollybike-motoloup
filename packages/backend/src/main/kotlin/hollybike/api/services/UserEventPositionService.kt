@@ -8,6 +8,7 @@ import hollybike.api.exceptions.BadRequestException
 import hollybike.api.exceptions.EventJourneyStepNotFoundException
 import hollybike.api.json
 import hollybike.api.repository.*
+import hollybike.api.services.group.maySharePosition
 import hollybike.api.services.storage.StorageService
 import hollybike.api.services.rider.attachRiderBike
 import hollybike.api.services.journey.roadProfile
@@ -47,7 +48,9 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
+import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlin.time.Duration.Companion.seconds
 
 class UserEventPositionService(
 	private val db: Database,
@@ -72,7 +75,22 @@ class UserEventPositionService(
 
 	private val sendChannels: MutableMap<Int, MutableSharedFlow<Broadcast>> = mutableMapOf()
 
-	val lastPosition = ConcurrentHashMap<Int, ConcurrentHashMap<Int, UserEventPosition>>()
+	private val lastPosition = ConcurrentHashMap<Int, ConcurrentHashMap<Int, UserEventPosition>>()
+
+	// Recheck consent when a new subscriber joins, even if a phone disconnected
+	// before it could send a stop message.
+	fun currentPositions(eventId: Int, members: Set<Int>): List<UserEventPosition> {
+		val positions = lastPosition[eventId] ?: return emptyList()
+		return transaction(db) {
+			val sql = connection.connection as java.sql.Connection
+			val now = Clock.System.now()
+			positions.mapNotNull { (sender, point) ->
+				if (sender in members && now - point.time < 60.seconds &&
+					sql.maySharePosition(eventId, sender, point.time, now)
+				) point else null
+			}
+		}
+	}
 
 	@Synchronized
 	fun getSendChannel(eventId: Int): MutableSharedFlow<Broadcast> {
@@ -118,6 +136,8 @@ class UserEventPositionService(
 		for (message in this) {
 			if(message is UserSendPosition) {
 				val entity = transaction(db) {
+					val sql = connection.connection as java.sql.Connection
+					if (!sql.maySharePosition(eventId, userId, message.time, Clock.System.now())) return@transaction null
 					val currentStep = when (val pinned = message.recordedStep) {
 						null -> getCurrentEventStep(eventId)
 						0 -> null
@@ -140,7 +160,11 @@ class UserEventPositionService(
 						this.accuracy = message.accuracy
 						this.speedAccuracy = message.speedAccuracy
 					}.load(UserEventPosition::user)
-				} ?: continue
+				}
+				if (entity == null) {
+					sendStopPosition(eventId, userId)
+					continue
+				}
 				lastPosition[eventId]!![userId] = entity
 				sendPosition(eventId, entity)
 			} else if(message is StopUserSendPosition) {

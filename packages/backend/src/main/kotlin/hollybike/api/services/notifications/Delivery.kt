@@ -124,7 +124,7 @@ internal class Delivery(private val db: Database) {
                     val joined = r.getBoolean(4)
                     fun time(i: Int) = r.getObject(i, LocalDateTime::class.java).toInstant(ZoneOffset.UTC).toEpochMilli()
                     when (body) {
-                        is BoardNotification -> if (!joined || r.getBoolean(6) || status !in setOf(2, 5) ||
+                        is BoardNotification -> if (!joined || (body.kind != "extension" && r.getBoolean(6)) || status !in setOf(2, 5) ||
                             time(3) <= now.toEpochMilli()) return null
                         is RideReminderNotification -> {
                             if (!joined) return null

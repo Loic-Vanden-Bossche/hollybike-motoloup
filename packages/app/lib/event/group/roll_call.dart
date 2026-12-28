@@ -19,10 +19,14 @@ const _states = {
 };
 
 String _summary(RollCall call, List<RideMember> members) {
-  final here = members.where((m) => call.marks[m.id]?.state == 'here');
+  final expected = members.where((m) {
+    final state = call.marks[m.id]?.state;
+    return state != 'left' && state != 'meet';
+  });
+  final here = expected.where((m) => call.marks[m.id]?.state == 'here');
   int bikes(Iterable<RideMember> people) =>
       people.where((m) => m.pilot == null).length;
-  return '${here.length}/${members.length} personnes · ${bikes(here)}/${bikes(members)} motos';
+  return '${here.length}/${expected.length} personnes · ${bikes(here)}/${bikes(expected)} motos';
 }
 
 class RollCallView extends StatefulWidget {

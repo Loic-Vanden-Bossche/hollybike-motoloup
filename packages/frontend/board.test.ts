@@ -157,3 +157,19 @@ test("plan B rejects malformed tracks and avoids inventing a schedule for GPX im
 	expect(validTrack({ ...track, schedule: track.schedule.slice(0, 2) })).toBe(false);
 	expect(validTrack({ ...track, schedule: track.schedule.map(s => ({ ...s, departure: s.departure + 60 })) })).toBe(false);
 });
+
+import { effectiveFinish, remainingMinutes } from "./src/events/eventValues";
+
+test("the four-hour fallback uses elapsed time across midnight and DST, preserving an explicit finish", () => {
+	const start = new Date("2026-03-28T23:15:00+01:00");
+	expect(effectiveFinish(start).toISOString()).toBe("2026-03-29T02:15:00.000Z");
+	const custom = new Date("2026-03-29T10:00:00+02:00");
+	expect(effectiveFinish(start, custom)).toEqual(custom);
+});
+
+test("extension choices are bounded by the initial deadline plus three hours", () => {
+	const initial = Date.parse("2026-03-28T23:15:00+01:00");
+	for (const [added, available] of [[0, 180], [30, 150], [120, 60], [150, 30], [180, 0], [240, 0]]) {
+		expect(remainingMinutes(initial + added * 60000, initial)).toBe(available);
+	}
+});

@@ -28,6 +28,7 @@ tasks:
       - "src/events/stopAttendance.ts"
       - "src/events/incident.ts"
       - "src/events/alternative.ts"
+      - "src/events/eventValues.ts"
       - "src/club/routePlan.ts"
       - "/packages/app/fonts/Inter-Variable.ttf"
       - "rideAssets.test.ts"

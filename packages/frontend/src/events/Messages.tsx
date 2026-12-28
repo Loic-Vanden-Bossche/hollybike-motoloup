@@ -17,25 +17,37 @@ export function Messages(props: BoardProps) {
 		data, busy, send,
 	} = props;
 	const [writing, compose] = useState(false);
+	const {
+		ask, dialog,
+	} = useEventDecision();
+	async function toggleAlerts() {
+		if (!data.muted && !await ask({
+			title: "Couper les alertes du groupe ?",
+			description: "Vous ne recevrez plus les alertes de messages, de regroupement, d’assistance ou de plan B pour cette sortie. Les changements d’horaire restent soumis à vos préférences habituelles.",
+			action: "Couper les alertes",
+		})) { return; }
+		await send({
+			action: "mute",
+			value: !data.muted,
+		});
+	}
 	return (
 		<>
+			{ dialog }
 			<div className="hb-row">
 				{ !writing &&
 					<Button onClick={() => compose(true)}><MessageSquarePlus size={17}/>Écrire un message</Button> }
 				<Button
 					tone="secondary"
 					disabled={busy}
-					onClick={() => send({
-						action: "mute",
-						value: !data.muted,
-					})}
+					onClick={toggleAlerts}
 				>
 					{ data.muted ?
 						<><Bell size={17}/>Réactiver les alertes</> :
 						<><BellOff size={17}/>Couper les alertes</> }
 				</Button>
 			</div>
-			{ data.muted && <small>Les alertes de la messagerie sont coupées pour cette sortie.</small> }
+			{ data.muted && <small>Alertes coupées pour les messages, les regroupements, l’assistance et le plan B de cette sortie.</small> }
 			{ writing && <Composer {...props} close={() => compose(false)}/> }
 			{ !data.posts.length && <p role="status">Aucun message pour cette sortie. Lancez la discussion entre inscrits.</p> }
 			{ data.posts.map(post => <Message key={post.id} post={post} {...props}/>) }

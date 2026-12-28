@@ -87,6 +87,8 @@ Avant le départ, « Chercher une variante » compare les routes IGN autour d’
 
 À l’arrêt, signaler une panne mécanique, une crevaison, un accident, une immobilisation ou un besoin d’assistance. Transmettre aux membres concernés l’heure, la dernière position partagée et les informations utiles. Permettre à un membre de se déclarer en route et de confirmer la résolution. Ce dispositif complète les services de secours.
 
+**Implémenté sur Android, sur le web et dans l’API, à valider en sortie.** Dans « Groupe », une demande est visible par les membres du même rythme, les organisateurs et la personne qui intervient. Le signalement peut inclure un point choisi explicitement. Il disparaît à la clôture, à la fin de la sortie ou après deux heures au plus tard. La personne qui intervient peut passer le relais ou signaler la résolution. Le déclarant ou un organisateur confirme la clôture. HollyBike ne contacte pas les secours.
+
 ## Préparation des sorties
 
 ### 14. Générateur automatique de balades
@@ -160,6 +162,8 @@ Dans « Notifications », la prochaine échéance est mise en avant parmi les me
 **Impact 5/5 · Complexité élevée**
 
 Réunir les annonces des organisateurs, la discussion entre inscrits et les sondages de la sortie. Ajouter messages épinglés, réactions, notifications configurables et modération. Pour un changement important, permettre à l’organisateur de demander une confirmation de lecture.
+
+**Implémenté sur Android, sur le web et dans l’API, à valider en sortie.** Dans « Groupe », les inscrits d’une sortie prévue ou en cours peuvent échanger et voter. Les organisateurs peuvent cibler un rythme, demander la lecture d’une annonce et relancer les destinataires en attente toutes les quinze minutes au maximum. Modifier le texte annule les confirmations précédentes. Couper les alertes du groupe concerne aussi les regroupements, l’assistance et le plan B. Les prolongations restent annoncées.
 
 ### 20. Dépenses partagées
 

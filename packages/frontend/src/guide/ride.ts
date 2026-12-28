@@ -290,14 +290,19 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Ouvrez la sortie en cours à laquelle vous êtes inscrit. Activez **Partager ma position** et lisez les données transmises avant de confirmer avec **Partager**.",
-			"Attendez **Suivi GPS activé** puis **Partage avec les participants**. La position précise est envoyée au serveur du club, y compris en arrière-plan et écran éteint.",
+			"Attendez **Suivi GPS activé**. Vérifiez dans **Groupe** puis **Fin de la sortie** jusqu’à quand vous autorisez le partage. Pendant ce délai, votre position précise peut être transmise au serveur du club, y compris en arrière-plan et écran éteint.",
 			"Dans **Groupe**, ouvrez le suivi du groupe. Seuls les pilotes qui partagent leur position apparaissent en direct. Vérifiez l’ancienneté du dernier point.",
 			"À l’arrêt, choisissez **Envoyer un statut** pour signaler par exemple un besoin d’essence. Une fois le problème réglé, utilisez **Modifier mon statut** puis **Effacer mon statut**.",
 			"Pour couper le partage, revenez à la sortie et désactivez l’interrupteur. En cas d’arrêt non confirmé, réessayez et vérifiez son état.",
 		],
 		tip: "Pour rejoindre le groupe, convenez ensemble d’un lieu puis ouvrez **Rejoindre le groupe** si un point est proposé. **Calculer et guider** ne change pas votre choix de partage.",
 		keywords: "direct position participants motards aide regroupement signalement statut GPS",
-		related: ["moto-hors-ligne", "moto-auto-groupe"],
+		related: [
+			"moto-hors-ligne",
+			"moto-auto-groupe",
+			"fin-sortie",
+			"incident",
+		],
 	},
 	{
 		id: "moto-voix",

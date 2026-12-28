@@ -114,7 +114,10 @@ void main() {
     await capture(t, key, 'messages-sortie');
     await tap(t, 'Relancer les personnes en attente');
     expect(sent, {'action': 'remind', 'version': 2, 'id': 16});
-    await tap(t, 'Alertes des messages');
+    await tap(t, 'Alertes du groupe');
+    expect(find.textContaining('demandes d’assistance'), findsOneWidget);
+    expect(sent?['action'], 'remind');
+    await tap(t, 'Couper les alertes');
     expect(sent, {'action': 'mute', 'value': true});
     await t.pumpWidget(const SizedBox());
   });

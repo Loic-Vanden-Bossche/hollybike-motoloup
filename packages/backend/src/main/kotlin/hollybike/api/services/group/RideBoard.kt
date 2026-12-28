@@ -11,6 +11,7 @@ internal data class RideBoard(
     val group: RideGroup, val muted: Boolean, val posts: List<RidePost>,
     val steps: List<BoardStep>, val stops: List<RideStop>, val incidents: List<RideIncident>,
     val plans: List<RidePlan>,
+    val finish: Long, val originalFinish: Long, val sharingUntil: Long,
 )
 
 @Serializable
@@ -36,6 +37,8 @@ internal data class BoardChange(
     val extraMeters: Int? = null,
     val extraSeconds: Int? = null,
     val track: PlanTrack? = null,
+    val minutes: Int? = null,
+    val expectedFinish: Long? = null,
 ) {
     fun body() = requireNotNull(text).trim().also {
         require(it.length in 1..1000 && it.none { c -> c.isISOControl() && c !in "\r\n\t" })
@@ -71,6 +74,7 @@ internal class RideBoardStore(private val db: Database) {
 
     fun board(event: Int, user: Int, change: BoardChange?): RideBoard = access(event, user, change != null) { sql, session ->
         var group = session.group
+        var timing = session.timing
         val plans = RidePlans(sql, session)
         val incidents = RideIncidents(sql, session)
         val posts = RidePosts(sql, session)
@@ -92,8 +96,11 @@ internal class RideBoardStore(private val db: Database) {
             "startStop", "endStop", "mark" -> stops.applyChange(change)
             "incident", "take", "release", "fixed", "closeIncident" -> group = incidents.applyChange(change)
             "preparePlan", "publishPlan", "withdrawPlan", "confirmPlan" -> plans.applyChange(change)
+            "extend", "allowExtra" -> timing = sql.updateRideTiming(session, change)
             else -> posts.applyChange(change)
         }
-        RideBoard(group, muted, posts.list(), stops.steps(), stops.list(), incidents.list(), plans.list())
+        RideBoard(group.copy(finish = timing.finish, originalFinish = timing.originalFinish, sharingUntil = timing.sharingUntil),
+            muted, posts.list(), stops.steps(), stops.list(), incidents.list(), plans.list(),
+            timing.finish, timing.originalFinish, timing.sharingUntil)
     }
 }

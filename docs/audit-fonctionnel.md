@@ -2,6 +2,20 @@
 
 28 décembre 2026 · Code local `8ee4f4cc` · Android, Android Auto, web et API.
 
+## Suivi des cinq fonctionnalités retenues
+
+Les cinq parcours sont intégrés dans le code Android, web et API. Les constats de l’audit ci-dessous décrivent la version examinée avant ces ajouts. Les [articles du guide](../packages/frontend/src/guide/groupTopics.ts) détaillent chaque parcours.
+
+| Ordre | Fonctionnalité | Vérification à faire en sortie |
+|---|---|---|
+| 19 | [Messages et annonces](mdr.md#19-messagerie-dédiée-à-chaque-sortie) | Modifier une consigne ciblée et vérifier que seule la dernière version compte pour les confirmations. |
+| 28 | Appel au regroupement | Compter séparément un pilote et son passager, écarter les départs du total attendu et envoyer les pointages locaux au retour du réseau. |
+| 13 | [Incidents et assistance](mdr.md#13-incidents-et-assistance) | Reprendre une demande, passer le relais et vérifier la disparition du point facultatif à la clôture. |
+| 30 | Plan B collectif | Préparer une variante sur Android ou depuis deux roadbooks avec horaires sur le web. Publier, comparer les choix et ouvrir une copie téléchargée hors connexion. |
+| 29 | Prolongation de sortie | Ajouter 30 ou 60 minutes avant la fin, dans la limite de trois heures cumulées. Vérifier sur deux téléphones que seul celui qui renouvelle son accord peut continuer à partager sa position en direct. |
+
+## Recommandations initiales
+
 **Je commencerais par l’appel à chaque regroupement, puis la prolongation d’une sortie et le plan B collectif.** Ces trois fonctions répondent à une même difficulté. Lorsque la balade change en chemin, l’ouvreur et le serre-file doivent pouvoir vérifier qui repart, jusqu’à quelle heure et sur quel tracé. HollyBike dispose déjà des groupes d’allure, des pauses, du guidage et des cartes hors ligne.
 
 Si le frein principal du club est le recrutement, **l’espace web membre (32)** passe en tête. L’invitation actuelle oriente vers Android et le site réserve presque tout le parcours aux administrateurs.

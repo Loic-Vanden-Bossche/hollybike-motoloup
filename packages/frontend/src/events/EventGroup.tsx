@@ -126,9 +126,9 @@ export function EventGroup({
 								if (value === "people") { setTick(t => t + 1); }
 							}}
 						/> :
-						<Tabs items={plannedTabs} current={tab === "messages" || tab === "plan" ? tab : "people"} onSelect={setTab}/> }
+						<Tabs items={plannedTabs} current={tab === "incidents" || tab === "stops" ? "people" : tab} onSelect={setTab}/> }
 					{ tab !== "people" &&
-						<EventBoard key={`${id}-${self}`} event={id} self={self} active={expanded} tab={tab}/> }
+						<EventBoard key={`${id}-${self}`} event={id} self={self} active={expanded} tab={tab} onChange={onChange}/> }
 				</div> }
 			<div className={active && tab !== "people" ? "hidden" : "px-4 pb-4 grid gap-3"}>
 				<div className="hb-stack">

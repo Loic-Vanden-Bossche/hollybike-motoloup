@@ -585,7 +585,7 @@ void main() {
           matching: failed
               ? find.text('Suivi GPS indisponible')
               : recorded
-              ? find.text('Partage avec les participants')
+              ? find.text('Partage limité à l’échéance indiquée dans Groupe')
               : waiting,
         ),
         findsOneWidget,

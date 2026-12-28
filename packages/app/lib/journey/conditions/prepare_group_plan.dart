@@ -101,8 +101,9 @@ class _PrepareGroupPlanState extends State<PrepareGroupPlan> {
       if (!mounted || meeting == null) return;
       _meeting = meeting;
       if (board.group.live &&
-          !await confirmGroupStop(context, 'Préparer le plan B'))
+          !await confirmGroupStop(context, 'Préparer le plan B')) {
         return;
+      }
       if (!mounted) return;
       _verify();
       final result = widget.result;

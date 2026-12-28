@@ -18,6 +18,7 @@ import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
 import 'package:hollybike/event/widgets/event_form/event_time_input.dart';
 import 'package:hollybike/event/polls/poll_forms.dart';
 import 'package:hollybike/event/widgets/details/status/confirm_publication.dart';
+import 'package:hollybike/shared/utils/dates.dart';
 import 'package:hollybike/journey/service/journey_repository.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
@@ -198,7 +199,13 @@ void main() {
           .widget<EventTimeInput>(find.byType(EventTimeInput))
           .onTimeChanged(TimeOfDay.fromDateTime(start));
       await t.pumpAndSettle();
+      final automatic = start.add(const Duration(hours: 4));
+      expect(
+        find.text('Fin prévue ${formatReadableDate(automatic)} · 4 h par défaut'),
+        findsOneWidget,
+      );
       await _tap(t, 'Définir une durée');
+      expect(find.textContaining('4 h par défaut'), findsNothing);
       final end = t.widget<EventTimeInput>(find.byType(EventTimeInput).last);
       expect(DateUtils.isSameDay(end.date, finish), isTrue);
       expect(end.time, TimeOfDay.fromDateTime(finish));
