@@ -232,9 +232,12 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
   assert.equal((await request('GET', base, member)).status, 'Now')
   const rider = await subscribe(event.id, member, true)
   const viewer = await subscribe(event.id, admin, true)
-  let received = 0
+  const joinedAt = Date.parse(restored.callerParticipation.joinedDateTime)
+  assert.ok(Number.isFinite(joinedAt) && joinedAt <= Date.now())
+  const received = []
   viewer.onmessage = ({data}) => {
-    if (JSON.parse(data).data.type === 'receive-user-position') received++
+    const position = JSON.parse(data).data
+    if (position.type === 'receive-user-position') received.push(Date.parse(position.time))
   }
   try {
     let seconds = 0
@@ -243,11 +246,20 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
       await request('PATCH', stepPath + '/current', admin)
       const points = []
       for (let i = 0; i < 5; i++) {
+        // The API and this scenario run on the same host. Keep the five-second
+        // cadence inside the current membership and never send a future fix.
+        const time = joinedAt + 1 + (index * 30 + i * 5) * 1000
+        await Bun.sleep(Math.max(0, time - Date.now()))
         const sample = {
           type: 'send-user-position', latitude: 45.19 + i * 0.0002, longitude: 5.72 + index * 0.01,
           altitude: 220 + i, speed: 5, heading: 0, acceleration_x: 0, acceleration_y: 0,
           acceleration_z: 9.81, accuracy: 3, speed_accuracy: 1,
-          time: new Date(+now - 120000 + (index * 30 + i * 5) * 1000).toISOString(),
+          time: new Date(time).toISOString(),
+        }
+        if (index === 0 && i === 0) {
+          // A fix from before rejoining must not reach the other participant.
+          const stale = {...sample, time: new Date(joinedAt - 1).toISOString()}
+          rider.send(JSON.stringify({channel: '/event/' + event.id, data: stale}))
         }
         if (index === 1) {
           sample.recordedStep = step.id
@@ -255,8 +267,9 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
             Math.round(sample.latitude * 1e5), sample.altitude * 10, 30, 500])
         }
         rider.send(JSON.stringify({channel: '/event/' + event.id, data: sample}))
-        for (let wait = 0; received <= index * 5 + i && wait < 100; wait++) await Bun.sleep(50)
-        assert.equal(received, index * 5 + i + 1, 'Position not received by the second participant')
+        for (let wait = 0; received.length <= index * 5 + i && wait < 100; wait++) await Bun.sleep(50)
+        assert.equal(received.length, index * 5 + i + 1, 'Unexpected number of live positions')
+        assert.equal(received.at(-1), time, 'Unexpected live position timestamp')
       }
       assert.equal((await request('GET', base + '/summary', admin)).openRecordings, 1)
       const participants = await request('GET', base + '/participations', admin)
@@ -271,13 +284,14 @@ export async function runScenarios(origin, { prepareRide = false, mailbox, web }
         // twice and check it does not broadcast any old positions or count it twice.
         const [time, lon, lat] = points.at(-1)
         points.push([time + 5000, lon, lat + 20, 2250, 30, 500])
+        await Bun.sleep(Math.max(0, time + 5000 - Date.now()))
         const log = {owner: profile.id, event: event.id, step: step.id, points, bike: 0, shared: true}
         const receipt = await request('POST', '/rider/recordings', member, log)
         assert.deepEqual(await request('POST', '/rider/recordings', member, log), receipt)
         const rides = await request('GET', '/user-journeys/user/' + profile.id, member)
         savedRide = rides.data.find(j => j.id === receipt.journey)
         assert.equal(savedRide.total_time, 25)
-        assert.equal(received, 10)
+        assert.equal(received.length, 10)
       }
       assert.ok(savedRide.total_distance > 0 && savedRide.total_time > 0)
       // The replay player must resolve the same recording from either entry point.
