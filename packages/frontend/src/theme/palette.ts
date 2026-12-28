@@ -1,3 +1,7 @@
+import type {
+	ClubBrand, ClubPalette,
+} from "../types/TAssociation";
+
 // Virage. The Tailwind "blue" utilities are the historical action colour.
 const day = {
 	base: "#eff5f4",
@@ -55,7 +59,7 @@ const night: typeof day = {
 	rosewater: "#ffc4bc",
 };
 
-function makeTheme(palette: typeof day) {
+function makeTheme(palette: typeof day, style?: ClubBrand["style"], onAction?: string) {
 	const colors = {
 		...palette,
 		blue: palette.teal,
@@ -63,8 +67,10 @@ function makeTheme(palette: typeof day) {
 		marron: palette.maroon,
 	};
 	const variables = Object.fromEntries(Object.entries(colors).map(([name, hex]) => [`--color-${name}`, hex.slice(1).match(/../g)!.map(pair => parseInt(pair, 16)).join(", ")]));
+	if (onAction) { variables["--on-copper"] = onAction; }
 	return {
 		variables,
+		style,
 		charts: {
 			...colors,
 			text: colors["subtext-1"],
@@ -79,13 +85,29 @@ function makeTheme(palette: typeof day) {
 	};
 }
 
-export function clubTheme(dark: boolean, colors?: {
-	accent?: string,
-	action?: string
-}) {
-	if (!colors?.accent && !colors?.action) { return dark ? themes.night : themes.day; }
+export function clubTheme(dark: boolean, colors?: ClubPalette, style?: ClubBrand["style"]) {
 	const base = dark ? night : day;
 	const safe = (value: string | undefined, fallback: string) => value && /^#[a-f0-9]{6}$/i.test(value) ? value : fallback;
+	if (style === "roadbook" || style === "modern") {
+		const text = dark ? "#f5f2e9" : "#101112";
+		const button = safe(colors?.action, "");
+		const label = safe(colors?.onAction, "");
+		return makeTheme({
+			...base,
+			base: dark ? "#101112" : "#f5f2e9",
+			mantle: dark ? "#232425" : "#ffffff",
+			crust: dark ? "#080909" : "#e8e5db",
+			text,
+			"subtext-1": dark ? "#deded6" : "#343531",
+			"subtext-0": dark ? "#c3c4bd" : "#555650",
+			"surface-0": dark ? "#303130" : "#e3e1d9",
+			"surface-1": dark ? "#444543" : "#cecdc5",
+			"surface-2": dark ? "#60615d" : "#a6a69e",
+			teal: safe(colors?.accent, dark ? "#ffda1a" : text),
+			copper: button && label ? button : "#ffda1a",
+		}, style, button && label ? label : "#101112");
+	}
+	if (!colors?.accent && !colors?.action) { return dark ? themes.night : themes.day; }
 	return makeTheme({
 		...base,
 		teal: safe(colors.accent, base.teal),

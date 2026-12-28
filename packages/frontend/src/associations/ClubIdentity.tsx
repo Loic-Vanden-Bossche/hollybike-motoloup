@@ -28,16 +28,19 @@ type StudioWindow = Window & {
 };
 
 export function ClubLogo({
-	club, fallback,
+	club, fallback, compact,
 }: {
 	club: TAssociation,
-	fallback?: preact.ComponentChildren
+	fallback?: preact.ComponentChildren,
+	compact?: boolean
 }) {
 	const { dark } = useTheme();
-	const url = dark && club.brand?.images?.darkLogo || club.picture || club.brand?.images?.darkLogo;
-	const [failed, setFailed] = useState("");
-	if (url && failed !== url) {
-		return <img className="club-logo" alt={club.name} src={url} onError={() => setFailed(url)}/>;
+	const [failed, setFailed] = useState<string[]>([]);
+	const full = dark && club.brand?.images?.darkLogo || club.picture || club.brand?.images?.darkLogo;
+	const badge = club.brand?.images?.compactLogo;
+	const url = (compact ? [badge, full] : [full, badge]).find(src => src && !failed.includes(src));
+	if (url) {
+		return <img className="club-logo" alt={club.name} src={url} onError={() => setFailed(items => [...items, url])}/>;
 	}
 	return fallback ?? <span className="club-logo">{ club.name.trim().split(/\s+/).slice(0, 2).map(word => word.charAt(0)).join("").toUpperCase() }</span>;
 }

@@ -11,8 +11,8 @@ export const members: Article[] = [
 		steps: [
 			"Installez **HollyBike** depuis Google Play. Sur le téléphone, ouvrez le lien du club. Si la page web s’affiche, revenez au message d’origine et rouvrez le lien après l’installation.",
 			"Vous pouvez aussi ouvrir **J’ai une invitation** sur l’écran de connexion. Choisissez **Scanner un QR code** ou collez le lien complet puis touchez **Continuer**.",
-			"Vérifiez le club et le rôle proposés. Si seul le serveur est indiqué, faites confirmer l’invitation par le club en cas de doute.",
-			"Saisissez votre nom d’utilisateur, votre adresse e-mail et un mot de passe de huit caractères au moins, avec une majuscule, une minuscule et un chiffre. Lisez et acceptez les conditions avant de toucher **S’inscrire**.",
+			"Vérifiez le club et le rôle proposés. L’invitation peut afficher le logo et la devise du club. Si seul le serveur est indiqué, faites confirmer l’invitation par le club en cas de doute.",
+			"Saisissez votre nom d’utilisateur, votre adresse e-mail et un mot de passe de huit caractères au moins, avec une majuscule, une minuscule et un chiffre. Lisez et acceptez les conditions avant de toucher **S’inscrire** ou **Créer mon compte**, selon le club.",
 			"Une fois connecté, ouvrez **Sorties** puis **Club** pour voir les prochaines dates.",
 		],
 		tip: "Un lien de sortie permet de consulter une sortie du club. Pour créer votre compte, demandez une invitation au club.",
@@ -53,7 +53,7 @@ export const members: Article[] = [
 		audience: "membre",
 		steps: [
 			"Dans **Sorties**, ouvrez une date pour préparer le départ. Utilisez **Club** pour découvrir les autres sorties et **Archives** pour retrouver les anciennes.",
-			"Dans **Explorer**, recherchez un profil ou une sortie. Utilisez les raccourcis pour partir en balade personnelle ou ouvrir un outil de préparation.",
+			"Dans **Explorer**, recherchez un profil ou une sortie, lancez une balade personnelle ou ouvrez **Identité du club**. Votre association peut renommer les rubriques **Mon club** et **Profils**.",
 			"Dans **Profil**, consultez vos sorties, vos photos et vos trajets. **Mon espace moto** regroupe votre carnet, votre garage et vos badges.",
 			"Ouvrez la **cloche** pour accéder aux alertes. Le menu des **trois points** sur la fiche d’une sortie regroupe les actions disponibles pour votre rôle.",
 		],
@@ -62,6 +62,7 @@ export const members: Article[] = [
 		related: [
 			"agenda",
 			"moto-solo",
+			"web-identite",
 			"web-debut",
 		],
 	},
@@ -234,8 +235,8 @@ export const members: Article[] = [
 		audience: "membre",
 		steps: [
 			"Retrouvez la sortie terminée dans **Sorties** puis **Archives**. Dans **Souvenirs**, choisissez **Toutes** pour parcourir les photos auxquelles vous avez accès.",
-			"Touchez une photo pour l’ouvrir. Dans ses détails, utilisez la vue 3D si l’image peut être située sur le parcours.",
-			"Lancez le **film souvenir** lorsqu’il est proposé. Utilisez la lecture et la barre de progression pour retrouver un passage du trajet.",
+			"Touchez une photo pour l’ouvrir. Dans ses détails, utilisez la vue 3D si l’image peut être située sur le parcours. Le message de partage de la photo peut mentionner le nom du club.",
+			"Lancez le **film souvenir** lorsqu’il est proposé. Il peut afficher le nom et l’emblème du club. Utilisez la barre de progression pour retrouver un passage du trajet.",
 			"Si vous avez enregistré votre trace, ouvrez **Groupe** puis **Mon bilan moto** pour comparer votre parcours avec celui du groupe.",
 		],
 		tip: "Une photo peut apparaître dans la galerie sans figurer sur la carte. Vérifiez si son lieu et sa date étaient disponibles et partagés.",

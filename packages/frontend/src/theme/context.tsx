@@ -47,7 +47,7 @@ export function ThemeContextProvider(props: ThemeProps) {
 	const dark = theme === "os" ? systemDark : theme === "dark";
 
 	const brand = useUser().user?.association?.brand;
-	const palette = useMemo(() => clubTheme(dark, dark ? brand?.night : brand?.day), [dark, brand]);
+	const palette = useMemo(() => clubTheme(dark, dark ? brand?.night : brand?.day, brand?.style), [dark, brand]);
 	const set = useCallback((theme: Theme) => {
 		setTheme(theme);
 		localStorage.setItem("theme", theme);

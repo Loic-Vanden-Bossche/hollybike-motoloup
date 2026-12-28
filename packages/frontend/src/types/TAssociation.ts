@@ -4,26 +4,33 @@
 */
 import { EAssociationStatus } from "./EAssociationStatus.ts";
 
+export interface ClubPalette {
+	accent?: string,
+	action?: string,
+	onAction?: string
+}
+
 export interface ClubBrand {
 	revision?: number,
+	style?: "" | "roadbook" | "modern" | null,
+	membersLabel?: string | null,
+	clubLabel?: string | null,
+	meetup?: string | null,
+	accent?: string,
+	action?: string,
 	tagline?: string,
 	about?: string,
 	website?: string,
 	email?: string,
 	images?: {
 		darkLogo?: string,
+		compactLogo?: string,
 		cover?: string,
 		eventCover?: string,
 		logo?: string
 	},
-	day?: {
-		accent?: string,
-		action?: string
-	},
-	night?: {
-		accent?: string,
-		action?: string
-	}
+	day?: ClubPalette,
+	night?: ClubPalette
 }
 
 export interface TAssociation {

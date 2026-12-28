@@ -95,7 +95,7 @@ export function SideBar() {
 			>
 				{ /* Logo */ }
 				<Link className={"self-stretch py-3 text-center mr-9 md:mr-0"} onClick={() => setVisible(false)} to={"/"}>
-					{ user?.association ? <ClubLogo club={user.association} fallback={<Brand/>}/> : <Brand/> }
+					{ user?.association ? <ClubLogo compact club={user.association} fallback={<Brand/>}/> : <Brand/> }
 				</Link>
 
 				{ /* Close button (mobile) */ }

@@ -34,6 +34,7 @@
             <p id="bio"></p>
             <div id="links"></div>
           </div>
+          <p id="appointment" hidden></p>
         </div>
         <button id="places" class="primary" hidden>Voir les lieux du club</button>
         <button id="edit" hidden>Personnaliser le club</button>
@@ -44,15 +45,21 @@
         </nav>
         <section id="images"></section>
         <section id="colors" hidden>
+          <h3 id="styles-title">Style de l’application</h3>
+          <div id="styles" role="group" aria-labelledby="styles-title">
+            <button data-style="">HollyBike</button>
+            <button data-style="roadbook">Carnet de route</button>
+            <button data-style="modern">Moderne</button>
+          </div>
+          <p class="hint" id="style-description"></p>
           <h3>Palettes</h3>
           <div id="presets"></div>
           <h3>Couleurs sur mesure</h3>
           <div id="inks"></div>
-          <p class="hint">
-            Les nuances s’adaptent au thème clair ou sombre pour préserver la lisibilité. Les alertes gardent
-            leurs couleurs.
-          </p>
-          <div id="sample"><span>● &nbsp;Mon club</span><strong>Rejoindre</strong></div>
+          <p class="hint" id="contrast"></p>
+          <div id="sample">
+            <span id="compact"></span><span id="sample-label"></span><strong></strong>
+          </div>
         </section>
         <section id="copy" hidden>
           <label
@@ -76,6 +83,19 @@
               maxlength="160"
               placeholder="bonjour@monclub.fr"
           /></label>
+          <h3>Dans l’application</h3>
+          <label>Nom de la rubrique du club
+            <input id="clubLabel" maxlength="32" placeholder="Mon club" />
+            <small>Dans Explorer et les outils récents.</small>
+          </label>
+          <label>Titre de la liste des membres
+            <input id="membersLabel" maxlength="32" placeholder="Profils" />
+            <small>Dans les résultats de recherche.</small>
+          </label>
+          <label>Rendez-vous du club
+            <input id="meetup" maxlength="100" placeholder="Tous les vendredis à 21 h au local" />
+            <small>Une indication sous la carte de l’agenda. Elle ne crée aucune sortie.</small>
+          </label>
           <p class="hint">
             Utilisez uniquement des informations et des images du club destinées à être partagées.
           </p>

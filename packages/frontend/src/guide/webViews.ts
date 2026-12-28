@@ -67,9 +67,19 @@ export const webViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 2.1, 14.9, 11.8, 6.6, "Dans le menu de gauche, ouvrez « Mon association »."), pin(2, 87.1, 14.3, 9.7, 7, "Cliquez sur « Personnaliser » dans le bandeau illustré.")],
 		},
 		{
+			image: "web-0402",
+			title: "Les trois formats de logo et les photos du club",
+			pins: [pin(3, 52.3, 39.1, 44.6, 11.3, "Ajoutez ici un symbole qui reste lisible en petit dans l’agenda et sur les profils.")],
+		},
+		{
 			image: "web-0403",
-			title: "Le choix des couleurs du club",
-			pins: [pin(3, 51.1, 19.9, 30.2, 21.6, "Cliquez sur une palette et regardez le résultat à gauche."), pin(4, 69.6, 13.3, 11.4, 6.3, "Cliquez sur « Présentation » pour compléter les informations du club.")],
+			title: "Le style Carnet de route en mode clair",
+			pins: [pin(4, 52.3, 21.6, 44.6, 6.1, "Sélectionnez un style et regardez le résultat à gauche."), pin(5, 92.1, 1, 5, 6.1, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
+		},
+		{
+			image: "web-0404",
+			title: "Les titres des rubriques et le rendez-vous du club",
+			pins: [pin(6, 52.3, 44.2, 44.6, 36.7, "Dans « Présentation », faites défiler la page pour compléter ces trois champs facultatifs."), pin(7, 73.7, 92.6, 23.2, 6.4, "Cliquez sur « Enregistrer » pour appliquer les changements au club.")],
 		},
 	],
 	"web-invitation": [
