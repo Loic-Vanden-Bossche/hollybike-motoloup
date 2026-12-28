@@ -43,7 +43,11 @@ typedef RideNotice = ({
 /// Keep one chronological slot for an upcoming departure and its warning.
 /// The server returns newest first. Changes invalidate older bulletins, but a
 /// reminder cannot supersede a seat offer or another stage's weather report.
-List<RideNotice> rideNotices(List<InboxEntry> entries, DateTime now) {
+List<RideNotice> rideNotices(
+  List<InboxEntry> entries,
+  DateTime now, {
+  List<PendingOffer>? currentOffers,
+}) {
   final latest = <(int, DateTime?, String), InboxEntry>{};
   final closed = <int>{};
   final superseded = <InboxEntry>{};
@@ -58,7 +62,9 @@ List<RideNotice> rideNotices(List<InboxEntry> entries, DateTime now) {
     };
     final departure = kind == 'registration' ? null : item.departure;
     final key = (event, departure, kind);
-    if (closed.contains(event) || latest.containsKey(key)) {
+    if ((kind == 'registration' && item.due != null && currentOffers != null) ||
+        closed.contains(event) ||
+        latest.containsKey(key)) {
       superseded.add(item);
       continue;
     }
@@ -209,6 +215,8 @@ class NoticeCard extends StatelessWidget {
     };
     final message = switch (item.category) {
       _ when !actionable => item.body,
+      'registration' when superseded && offer =>
+        'Cette proposition n’est plus en attente.',
       _ when superseded && deadline != null =>
         'Une notification plus récente concerne cette sortie.',
       'registration' when offer && !upcoming =>

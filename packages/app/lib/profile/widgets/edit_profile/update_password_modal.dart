@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/auth/widgets/password_requirements.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_bloc.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_event.dart';
 import 'package:hollybike/profile/bloc/edit_profile_bloc/edit_profile_state.dart';
@@ -88,7 +89,7 @@ class _UpdatePasswordModalState extends State<UpdatePasswordModal> {
     if (!valid) {
       if (_current.text.isEmpty) {
         _currentFocus.requestFocus();
-      } else if (!_valid(_password.text)) {
+      } else if (!validPassword(_password.text)) {
         _passwordFocus.requestFocus();
       } else {
         _confirmationFocus.requestFocus();
@@ -243,7 +244,7 @@ class _UpdatePasswordModalState extends State<UpdatePasswordModal> {
                     controller: _password,
                     focus: _passwordFocus,
                     onComplete: _confirmationFocus.requestFocus,
-                    validator: (value) => _valid(value ?? '')
+                    validator: (value) => validPassword(value ?? '')
                         ? null
                         : 'Respectez les quatre critères ci-dessous.',
                   ),
@@ -251,7 +252,7 @@ class _UpdatePasswordModalState extends State<UpdatePasswordModal> {
                   ValueListenableBuilder(
                     valueListenable: _password,
                     builder: (_, value, _) =>
-                        _Requirements(password: value.text),
+                        PasswordRequirements(password: value.text),
                   ),
                   const SizedBox(height: RideSpacing.section),
                   _PasswordField(
@@ -350,68 +351,6 @@ class _PasswordFieldState extends State<_PasswordField> {
           ),
         ),
       ),
-    );
-  }
-}
-
-List<(String, bool)> _rules(String value) => [
-  ('8 caractères min.', value.length >= 8),
-  ('1 majuscule', value != value.toLowerCase()),
-  ('1 minuscule', value != value.toUpperCase()),
-  ('1 chiffre', value.contains(RegExp(r'\d'))),
-];
-
-bool _valid(String value) => _rules(value).every((rule) => rule.$2);
-
-class _Requirements extends StatelessWidget {
-  const _Requirements({required this.password});
-  final String password;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final paired =
-            width >= 300 * MediaQuery.textScalerOf(context).scale(13) / 13;
-        return Wrap(
-          runSpacing: 8,
-          children: [
-            for (final (label, valid) in _rules(password))
-              SizedBox(
-                width: paired ? width / 2 : width,
-                child: Row(
-                  children: [
-                    Icon(
-                      valid
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      size: 16,
-                      color: valid
-                          ? scheme.secondary
-                          : scheme.onPrimaryContainer,
-                      semanticLabel: valid ? 'Validé' : 'Requis',
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 13,
-                          color: valid
-                              ? scheme.secondary
-                              : scheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
     );
   }
 }

@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.dart';
+import 'package:hollybike/app/holly_link.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
 import 'package:hollybike/search/widgets/search_directory.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
+import 'package:hollybike/auth/services/auth_repository.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/auth/types/invitation_preview.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/widgets/profile_modal/profile_modal.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +43,18 @@ class _Recovery extends Fake implements ProfileRepository {
 class _Persistence extends Fake implements AuthPersistence {
   @override
   Future<List<AuthSession>> get sessions async => [];
+}
+
+class _Invitation extends Fake implements AuthRepository {
+  final requests = <Map<dynamic, dynamic>>[];
+
+  @override
+  Future<InvitationPreview?> previewInvitation(
+    Map<dynamic, dynamic> link,
+  ) async {
+    requests.add(link);
+    return const InvitationPreview('Les Virages', 'Membre', null);
+  }
 }
 
 class _Auth extends Fake implements AuthBloc {
@@ -342,6 +357,11 @@ void main() {
       addTearDown(bloc.close);
       final router = AppRouter(authPersistence: _Persistence());
       addTearDown(router.dispose);
+      final preview = _Invitation();
+      final invitation = HollyLink.parse(
+        'https://${HollyLink.site}/invite?host=https%3A%2F%2Fexample.invalid'
+        '&role=User&association=7&invitation=42&verify=${'a' * 43}',
+      )!;
       final key = GlobalKey();
       await tester.pumpWidget(
         RepaintBoundary(
@@ -351,12 +371,15 @@ void main() {
               BlocProvider<AuthBloc>.value(value: _Auth()),
               BlocProvider<ThemeBloc>.value(value: bloc),
             ],
-            child: MaterialApp.router(
-              debugShowCheckedModeBanner: false,
-              theme: theme,
-              routerConfig: router.config(
-                deepLinkBuilder: (_) =>
-                    DeepLink.path('/invite?host=https%3A%2F%2Fexample.invalid'),
+            child: RepositoryProvider<AuthRepository>.value(
+              value: preview,
+              child: MaterialApp.router(
+                debugShowCheckedModeBanner: false,
+                theme: theme,
+                routerConfig: router.config(
+                  deepLinkBuilder: (_) =>
+                      DeepLink.path(invitation.signupPath(connected: false)),
+                ),
               ),
             ),
           ),
@@ -364,6 +387,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Inscription'), findsOneWidget);
+      expect(preview.requests.single, {
+        ...invitation.invitation!,
+        'popContext': 'guard',
+      });
+      expect(find.text('Les Virages'), findsOneWidget);
+      expect(find.text('Membre'), findsOneWidget);
+      expect(find.text('https://example.invalid'), findsOneWidget);
       await capture(tester, key, 'signup-$name');
       final submit = find.text("S'inscrire");
       await tester.ensureVisible(submit);

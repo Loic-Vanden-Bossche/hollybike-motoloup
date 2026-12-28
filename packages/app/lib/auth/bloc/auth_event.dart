@@ -22,7 +22,14 @@ final class _SessionRevoked extends AuthEvent {
 final class AuthSessionExpired extends AuthEvent {
   final AuthSession expiredSession;
 
-  AuthSessionExpired({required this.expiredSession});
+  final SessionKey? successor;
+  final bool quitAll;
+
+  AuthSessionExpired({
+    required this.expiredSession,
+    this.successor,
+    this.quitAll = false,
+  });
 }
 
 final class AuthChangeCurrentSession extends AuthEvent {

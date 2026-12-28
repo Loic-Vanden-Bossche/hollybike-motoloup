@@ -26,6 +26,7 @@ import 'package:hollybike/auth/widgets/session_recovery.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/notification/background/notification_nav_intent.dart';
 import 'package:hollybike/notification/inbox_bell.dart';
+import 'package:hollybike/notification/permission.dart';
 
 import 'app_router.gr.dart';
 import 'app_links.dart';
@@ -121,6 +122,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _lastAuthSession != null) {
+      NotificationAccess.check();
       unawaited(widget.authPersistence.refreshIfNeeded());
       unawaited(
         context.read<NotificationBloc>().notifications.reconcileRecaps(),
@@ -351,6 +353,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         await _navigateFromNotification((
           event: event,
           target: NoticeTarget.info,
+          opening: null,
         ));
       }
       return;
@@ -370,6 +373,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
   Future<void> _navigateFromNotification(NoticeDestination destination) async {
     final eventId = destination.event;
+    final opening = destination.opening;
+    if (opening != null && opening.owner != _lastAuthSession?.key) return;
     if (eventId == null) {
       final nav = appRouter.navigatorKey.currentState?.overlay?.context;
       if (nav != null && nav.mounted) await showInbox(nav);
@@ -380,6 +385,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     // Keep Back on the originating screen and perform one refresh in the route.
     appRouter.push(
       EventDetailsRoute(
+        key: opening,
         event: null,
         notificationEventId: eventId,
         animate: false,

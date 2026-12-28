@@ -18,7 +18,7 @@ class InboxScreen extends StatefulWidget {
     required this.onPermissionGranted,
   });
   final InboxApi api;
-  final void Function(int, NoticeTarget) onEvent;
+  final void Function(int, NoticeTarget, VoidCallback) onEvent;
   final VoidCallback onPermissionGranted;
 
   @override
@@ -77,7 +77,11 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     _timer?.cancel();
     if (!_current || !_foreground || _settings) return;
     _checkPermission();
-    if (!_scroll.hasClients || _scroll.offset <= 0) _load();
+    if (!_scroll.hasClients || _scroll.offset <= 0) {
+      _load();
+    } else if (_offers?.isNotEmpty == true) {
+      _refreshOffers();
+    }
     if (_readFailed) _reportFailure();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted || _settings) return;
@@ -100,6 +104,11 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     if (_saving || _settings) return;
     if (_scroll.hasClients && _scroll.offset > 0) {
       setState(() => _pending = true);
+      // Keep the list at the current position. An offer may have been
+      // accepted or declined on another device while reading an older item.
+      if (_current && _foreground && _offers?.isNotEmpty == true) {
+        _refreshOffers();
+      }
     } else if (_current && _foreground) {
       _load();
     }
@@ -112,6 +121,20 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     InboxApi.changed.removeListener(_incoming);
     _scroll.dispose();
     super.dispose();
+  }
+
+  List<PendingOffer>? _offers;
+
+  Future<void> _refreshOffers() async {
+    final request = _request;
+    try {
+      final result = await widget.api.page();
+      if (mounted && request == _request) {
+        setState(() => _offers = result.offers);
+      }
+    } catch (_) {
+      // Keep the last deadlines visible when returning without a connection.
+    }
   }
 
   Future<void> _load({bool more = false}) async {
@@ -137,6 +160,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
           _pending = true;
         }
         _page = result;
+        _offers = result.offers;
         _loadedFilter = _onlyUnread;
         _items.addAll(result.items);
         _unread = result.unread;
@@ -161,8 +185,17 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   void _open(InboxEntry item, NoticeTarget target) {
     if (!_current) return;
     final event = item.event;
-    if (event != null) widget.onEvent(event, target);
-    if (!item.seen) unawaited(_mark(item: item));
+    void opened() {
+      if (!mounted) return;
+      final current = _items.where((entry) => entry.id == item.id).firstOrNull;
+      if (current != null && !current.seen) unawaited(_mark(item: current));
+    }
+
+    if (event == null) {
+      opened();
+    } else {
+      widget.onEvent(event, target, opened);
+    }
   }
 
   void _reportFailure() {
@@ -249,9 +282,19 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
         onClose: () => _settingsVisible(false),
       );
     }
-    final empty = _items.isEmpty;
     final now = DateTime.now();
-    final ordered = rideNotices(_items, now);
+    final offers =
+        _offers?.where((offer) => offer.due.isAfter(now)).toList() ?? [];
+    final matches = {
+      for (final offer in offers)
+        offer: _items.where(offer.matches).firstOrNull,
+    };
+    final ordered = rideNotices(
+      _items.where((item) => !matches.containsValue(item)).toList(),
+      now,
+      currentOffers: _offers,
+    );
+    final empty = _items.isEmpty && offers.isEmpty;
     return Scaffold(
       backgroundColor: c.primary,
       appBar: AppBar(
@@ -377,8 +420,61 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                       controller: _scroll,
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: ordered.length + 1,
-                      itemBuilder: (context, index) {
+                      itemCount: offers.length + ordered.length + 1,
+                      itemBuilder: (context, row) {
+                        final index = row - offers.length;
+                        if (index < 0) {
+                          final offer = offers[row];
+                          final entry = matches[offer];
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (row == 0)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  child: Text(
+                                    'Réponse attendue',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(color: c.secondary),
+                                  ),
+                                ),
+                              if (entry != null)
+                                NoticeCard(
+                                  key: ValueKey(entry.id),
+                                  item: entry,
+                                  now: now,
+                                  featured: true,
+                                  onToggle: (item) => _mark(item: item),
+                                  onOpen: _open,
+                                )
+                              else
+                                Card(
+                                  child: ListTile(
+                                    leading: Icon(
+                                      Icons.event_seat_outlined,
+                                      color: c.secondary,
+                                    ),
+                                    title: Text(offer.title),
+                                    subtitle: Text(
+                                      'Confirmer avant le ${DateFormat("d MMM · HH:mm", "fr_FR").format(offer.due)}',
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
+                                    onTap: () => widget.onEvent(
+                                      offer.event,
+                                      NoticeTarget.registration,
+                                      () {},
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        }
                         if (index == ordered.length) {
                           if (_loading) {
                             return const Center(

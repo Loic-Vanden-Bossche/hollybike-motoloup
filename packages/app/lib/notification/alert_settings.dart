@@ -1,7 +1,12 @@
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import 'bloc/notification_bloc.dart' show NotificationBloc;
+
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/notification/permission.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'inbox.dart';
@@ -76,7 +81,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
     try {
       if (request) setState(() => _requesting = true);
       final status = request
-          ? await Permission.notification.request()
+          ? await NotificationAccess.request()
           : await Permission.notification.status;
       if (!mounted) return;
       if (request && status.isPermanentlyDenied) {
@@ -232,6 +237,25 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                               'enabled',
                               hint: 'Ce réglage vaut pour tous vos appareils. Vos messages restent dans HollyBike.',
                             ),
+                            if (context.read<NotificationBloc?>()
+                                case final bloc?
+                                when enabled && _granted == true)
+                              ValueListenableBuilder(
+                                valueListenable: bloc.notifications.registered,
+                                builder: (context, session, _) => Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    0,
+                                    16,
+                                    12,
+                                  ),
+                                  child: Text(
+                                    session == widget.api.owner
+                                        ? 'Alertes du club connectées sur ce téléphone.'
+                                        : 'Notifications de guidage autorisées. Connexion aux alertes du club en attente.',
+                                  ),
+                                ),
+                              ),
                             if (enabled && _granted == false)
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(

@@ -12,6 +12,7 @@ import 'bloc/notification_bloc.dart'
     show NotificationBloc, StartNotificationService;
 import 'inbox.dart';
 import 'inbox_screen.dart';
+import 'permission.dart';
 
 Future<void> showInbox(BuildContext context) async {
   final auth = context.read<AuthBloc>();
@@ -31,14 +32,19 @@ Future<void> showInbox(BuildContext context) async {
             api: api,
             onPermissionGranted: () {
               if (auth.state.authSession?.key == session.key) {
+                NotificationAccess.check();
                 service.add(StartNotificationService(session));
               }
             },
-            onEvent: (event, target) {
+            onEvent: (event, target, opened) {
               if (auth.state.authSession?.key != session.key) return;
               // Details are pushed above the inbox. Back restores this exact
               // filter, including older pages and the current scroll offset.
-              NotificationNavIntent.push(event, target: target);
+              NotificationNavIntent.push(
+                event,
+                target: target,
+                opening: NoticeOpen(session.key, opened),
+              );
             },
           );
         },

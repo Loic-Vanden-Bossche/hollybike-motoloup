@@ -52,6 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
 
   bool _submitting = false;
+  RidePause? _paused;
 
   @override
   void initState() {
@@ -109,6 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _pendingEmail = _emailController.text.trim();
 
       setState(() => _submitting = true);
+      _paused = RidePause.capture(context);
       final allowed = await prepareSessionChange(context);
       if (!mounted) return;
       if (!allowed) {
@@ -156,6 +158,9 @@ class _LoginScreenState extends State<LoginScreen> {
       resizeToAvoidBottomInset: true,
       body: BlocConsumer<AuthBloc, AuthState>(
         listener: (context, state) {
+          if (_submitting && state is AuthFailure) {
+            _paused?.offerRecovery(context, state.message);
+          }
           if (_submitting && (state is AuthFailure || state is AuthConnected)) {
             setState(() => _submitting = false);
           }
@@ -169,7 +174,8 @@ class _LoginScreenState extends State<LoginScreen> {
         },
         builder: (context, state) {
           final isLoading = _submitting;
-          final error = !_submitting && state is AuthFailure
+          final error =
+              !_submitting && state is AuthFailure && state is! SignupFailure
               ? state.message
               : null;
 

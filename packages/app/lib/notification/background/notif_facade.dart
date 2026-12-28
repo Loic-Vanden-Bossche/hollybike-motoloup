@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../auth/services/auth_persistence.dart';
@@ -29,6 +30,8 @@ class RealtimeNotificationsFacade {
   Future<void> _registration = Future.value();
   bool _cloud = false;
   bool _reconciling = false;
+  bool _registrationFailed = false;
+  final registered = ValueNotifier<SessionKey?>(null);
 
   Future<bool> connectNotifications(AuthSession session) async {
     if (_activeSession != null) {
@@ -40,8 +43,10 @@ class RealtimeNotificationsFacade {
     _presentationId = await AppNotifications.activate(session.key);
     final local = await AppNotifications.launchTap();
     if (local != null) await _handleTap(local);
-    _cloud = !await _isOnPremiseBackend(session);
-    if (!_cloud) return false;
+    // Only the authenticated server can confirm that push delivery is enabled.
+    // In particular a timeout must never opt a self-hosted club into Firebase.
+    _cloud = (await _inbox(session).page(summary: true)).push;
+    if (!_cloud || !await _current(session)) return false;
     _onMessageSubscription = FirebaseMessaging.onMessage.listen(
       (message) => _receive(message.data),
     );
@@ -50,22 +55,52 @@ class RealtimeNotificationsFacade {
     final initial = await _messaging.getInitialMessage();
     if (initial != null) await _handleTap(PushTap.parse(initial.data));
 
-    // Permission is requested from the alerts screen only after an explicit tap.
+    return reconcilePermission(initial: true);
+  }
+
+  /// Called serially by NotificationBloc. Permission changes must not detach
+  /// local ride actions or replay the launch intent.
+  Future<bool> reconcilePermission({bool initial = false}) async {
+    final session = _activeSession;
+    if (!_cloud || session == null || !await _current(session)) return false;
     if (!await Permission.notification.isGranted) {
-      await _unregisterToken(session);
+      if (initial || _onRegisteredSubscription != null) {
+        registered.value = null;
+        _revision++;
+        _retry?.cancel();
+        await _onRegisteredSubscription?.cancel();
+        _onRegisteredSubscription = null;
+        await _registration;
+        await _unregisterToken(session);
+      }
       return false;
     }
+    if (_onRegisteredSubscription != null) {
+      if (!_registrationFailed) return true;
+      await _onRegisteredSubscription?.cancel();
+      _onRegisteredSubscription = null;
+    }
+    _registrationFailed = false;
+    _presentationId ??= await AppNotifications.activate(session.key);
     // onRegistered provides an installation ID, not a legacy FCM token.
     if (_presentationId == null) return false;
     unawaited(reconcileRecaps());
     _onRegisteredSubscription = _messaging.onRegistered.listen((token) {
       final current = _activeSession;
-      if (current == null) return;
+      if (current == null || !identical(current, session)) return;
       _retry?.cancel();
       _queueRegistration(current, token, ++_revision, 0);
     });
-    await _messaging.register();
-    return true;
+    try {
+      await _messaging.register().timeout(const Duration(seconds: 10));
+      return true;
+    } catch (_) {
+      _revision++;
+      _retry?.cancel();
+      await _onRegisteredSubscription?.cancel();
+      _onRegisteredSubscription = null;
+      rethrow;
+    }
   }
 
   Future<void> _receive(InboxJson data) async {
@@ -77,6 +112,7 @@ class RealtimeNotificationsFacade {
       return;
     }
     try {
+      if (!await Permission.notification.isGranted) return;
       await _inbox(session).change('verify', id: tap.id, receipt: tap.receipt);
       if (!await _current(session)) return;
       InboxApi.changed.value++;
@@ -91,8 +127,11 @@ class RealtimeNotificationsFacade {
       (await _authPersistence.currentSession)?.key == session.key &&
       identical(_activeSession, session);
 
-  InboxApi _inbox(AuthSession session) =>
-      InboxApi(DioClient(authPersistence: _authPersistence).dio, session.key);
+  InboxApi _inbox(AuthSession session) => InboxApi(
+    DioClient(authPersistence: _authPersistence).dio
+      ..options.connectTimeout = const Duration(seconds: 6),
+    session.key,
+  );
 
   /// Older or discreet payloads have no event ID. The authenticated inbox
   /// supplies the association without marking the notification as read.
@@ -170,12 +209,27 @@ class RealtimeNotificationsFacade {
     int? event;
     try {
       event = await _inbox(session)
-          .change('open', id: tap.id, receipt: tap.receipt);
+          .change('verify', id: tap.id, receipt: tap.receipt);
     } catch (_) {
       if (_lastTap == tap.receipt) _lastTap = null;
     }
     if (await _current(session) && sequence == _tapSequence) {
-      NotificationNavIntent.push(event, target: tap.target);
+      // Legacy servers verify the receipt but return no event. Open the inbox
+      // rather than marking an unseen offer read before we can display it.
+      NotificationNavIntent.push(
+        event,
+        target: tap.target,
+        opening: NoticeOpen(session.key, () async {
+          try {
+            if (!await _current(session)) return;
+            await _inbox(session)
+                .change('open', id: tap.id, receipt: tap.receipt);
+          } catch (_) {
+            // A failed receipt leaves the entry unread for the next inbox sync.
+          }
+        }),
+      );
+      _lastTap = null;
     }
   }
 
@@ -184,6 +238,7 @@ class RealtimeNotificationsFacade {
     final cloud = _cloud;
     _cloud = false;
     _activeSession = null;
+    registered.value = null;
     _tapSequence++;
     _lastTap = null;
     _presentationId = null;
@@ -204,25 +259,6 @@ class RealtimeNotificationsFacade {
     await _registration;
     if (signOut && cloud && activeSession != null) {
       await _unregisterToken(activeSession);
-    }
-  }
-
-  Future<bool> _isOnPremiseBackend(AuthSession session) async {
-    try {
-      final client = DioClient(host: session.host).dio;
-      client.options.connectTimeout = const Duration(seconds: 5);
-      client.options.receiveTimeout = const Duration(seconds: 5);
-      final response = await client.get('/api/on-premise');
-      final data = response.data;
-      if (data is Map<String, dynamic>) {
-        return data['is_on_premise'] == true;
-      }
-      if (data is Map) {
-        return data['is_on_premise'] == true;
-      }
-      return false;
-    } catch (_) {
-      return false;
     }
   }
 
@@ -264,6 +300,10 @@ class RealtimeNotificationsFacade {
         'host': session.host,
       },
     );
+    if (_revision == revision && identical(_activeSession, session)) {
+      registered.value = ok ? session.key : null;
+      _registrationFailed = !ok && attempt >= 5;
+    }
     if (!ok &&
         attempt < 5 &&
         _revision == revision &&

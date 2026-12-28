@@ -9,6 +9,7 @@ import '../group/crew_watch.dart';
 import '../group/ride_group.dart';
 import '../../shared/http/dio_client.dart';
 import '../../offline/entry.dart';
+import '../../notification/background/notification_nav_intent.dart';
 import '../../offline/library.dart';
 import '../../journey/film/film_screen.dart';
 import '../types/event_status_state.dart';
@@ -168,8 +169,10 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
   // Wait for membership and the current stage to be confirmed. This context
   // is below the event's existing images and live positions providers.
   void _handleLanding(BuildContext inner, EventDetails details) {
+    final opening = widget.key;
     if (_landingHandled ||
-        (widget.landing != EventLanding.registration &&
+        (opening is! NoticeOpen &&
+            widget.landing != EventLanding.registration &&
             widget.landing != EventLanding.weather &&
             widget.landing != EventLanding.radar &&
             widget.landing != EventLanding.ride &&
@@ -180,6 +183,11 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !inner.mounted || ModalRoute.isCurrentOf(inner) != true) {
         return;
+      }
+      if (opening is NoticeOpen) {
+        final session = inner.read<AuthBloc>().state.authSession?.key;
+        if (opening.owner != session) return;
+        opening.acknowledge(session);
       }
       if (widget.landing == EventLanding.registration) {
         RideRegistration.open(inner, details.event.id, fromOffer: true);
@@ -192,7 +200,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
         if (RideMap.supported && RideStage.current(details) != null) {
           RideMode.open(inner);
         }
-      } else if (details.isParticipating) {
+      } else if (widget.landing == EventLanding.addPhotos &&
+          details.isParticipating) {
         showEventImagesPicker(inner, details.event.id);
       }
     });

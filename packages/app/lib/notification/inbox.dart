@@ -35,6 +35,22 @@ class InboxEntry {
       ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
 }
 
+class PendingOffer {
+  final int event;
+  final String title;
+  final DateTime due;
+
+  PendingOffer.fromJson(InboxJson json)
+    : event = json['event'],
+      title = json['title'],
+      due = DateTime.fromMillisecondsSinceEpoch(json['due']);
+
+  bool matches(InboxEntry entry) =>
+      entry.event == event &&
+      entry.category == 'registration' &&
+      entry.due == due;
+}
+
 class InboxPage {
   final int unread;
   final int through;
@@ -42,6 +58,7 @@ class InboxPage {
   final bool push;
   final bool weatherAlerts;
   final List<InboxEntry> items;
+  final List<PendingOffer>? offers;
   final InboxJson settings;
 
   InboxPage.fromJson(InboxJson json)
@@ -51,6 +68,9 @@ class InboxPage {
       push = json['push'],
       weatherAlerts = json['weatherAlerts'] == true,
       settings = json['settings'],
+      offers = json['offers'] == null
+          ? null
+          : [for (final item in json['offers']) PendingOffer.fromJson(item)],
       items = [for (final item in json['items']) InboxEntry.fromJson(item)];
 }
 
@@ -81,6 +101,7 @@ class InboxApi {
         'before': ?before,
         if (unread) 'unread': true,
         if (summary) 'summary': true,
+        if (!summary) 'offers': true,
       },
       options: _options,
     );

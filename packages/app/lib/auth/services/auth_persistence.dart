@@ -80,12 +80,22 @@ class AuthPersistence {
         return all.first;
       });
 
-  Future<void> removeSession(AuthSession session) =>
-      _store.transaction((all) async {
-        all.removeWhere((s) => s.key == session.key);
-        await _store.save(all);
-        _connected = all.isNotEmpty && !_store.signedOut;
-      });
+  Future<AuthSession?> removeSession(
+    AuthSession session, {
+    SessionKey? successor,
+    bool quitAll = false,
+  }) => _store.transaction((all) async {
+    if (_store.signedOut || all.firstOrNull?.key != session.key) {
+      throw StateError('Le compte actif a changé.');
+    }
+    all.removeWhere((s) => quitAll || s.key == session.key);
+    if (!quitAll && all.firstOrNull?.key != successor) {
+      throw StateError('Les comptes enregistrés ont changé.');
+    }
+    await _store.save(all);
+    _connected = all.isNotEmpty;
+    return all.firstOrNull;
+  });
 
   Future<void> refreshIfNeeded() async {
     try {

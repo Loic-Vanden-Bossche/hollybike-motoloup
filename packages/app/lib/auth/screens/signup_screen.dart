@@ -10,8 +10,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/app/holly_link.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/services/auth_repository.dart';
 import 'package:hollybike/offline/ride_pause.dart';
 import 'package:hollybike/auth/types/signup_dto.dart';
+import 'package:hollybike/auth/types/invitation_preview.dart';
+import 'package:hollybike/auth/widgets/password_requirements.dart';
 import 'package:hollybike/auth/widgets/account_link.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 
@@ -42,6 +45,22 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _obscureConfirm = true;
 
   bool _submitting = false;
+  SignupFailure? _failure;
+  RidePause? _paused;
+  final _errorKey = GlobalKey();
+  late Future<InvitationPreview?> _preview = _loadPreview();
+
+  Future<InvitationPreview?> _loadPreview() => context
+      .read<AuthRepository>()
+      .previewInvitation(context.routeData.queryParams.rawMap);
+
+  void _login() {
+    if (context.routeData.queryParams.getString('popContext', '') == 'guard') {
+      context.router.maybePop();
+    } else {
+      context.router.replace(LoginRoute(canPop: true, onAuthSuccess: () {}));
+    }
+  }
 
   @override
   void initState() {
@@ -75,7 +94,11 @@ class _SignupScreenState extends State<SignupScreen> {
       values['email'] = _emailController.text;
       values['password'] = _passwordController.text;
 
-      setState(() => _submitting = true);
+      setState(() {
+        _submitting = true;
+        _failure = null;
+      });
+      _paused = RidePause.capture(context);
       final allowed = await prepareSessionChange(context);
       if (!context.mounted) return;
       if (!allowed) {
@@ -104,8 +127,18 @@ class _SignupScreenState extends State<SignupScreen> {
       resizeToAvoidBottomInset: true,
       body: BlocListener<AuthBloc, AuthState>(
         listener: (context, state) {
+          if (_submitting && state is AuthFailure) {
+            _paused?.offerRecovery(context, state.message);
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final error = _errorKey.currentContext;
+              if (error != null) Scrollable.ensureVisible(error);
+            });
+          }
           if (_submitting && (state is AuthFailure || state is AuthConnected)) {
-            setState(() => _submitting = false);
+            setState(() {
+              _submitting = false;
+              _failure = state is SignupFailure ? state : null;
+            });
           }
           if (state is AuthConnected) {
             if (popContext == 'connected') {
@@ -115,12 +148,8 @@ class _SignupScreenState extends State<SignupScreen> {
             }
           }
         },
-        child: BlocBuilder<AuthBloc, AuthState>(
-          builder: (context, state) {
-            final error = !_submitting && state is AuthFailure
-                ? state.message
-                : null;
-
+        child: Builder(
+          builder: (context) {
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -146,7 +175,57 @@ class _SignupScreenState extends State<SignupScreen> {
                           const SizedBox(height: 12),
                           const HollyBrand(),
                           const SizedBox(height: 24),
-                          _buildCard(context, error),
+                          FutureBuilder<InvitationPreview?>(
+                            future: _preview,
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState !=
+                                  ConnectionState.done) {
+                                return const AuthPanel(
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      semanticsLabel:
+                                          'Vérification de l’invitation',
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (snapshot.hasError) {
+                                final invalid =
+                                    snapshot.error is InvalidInvitation;
+                                return AuthPanel(
+                                  child: Column(
+                                    children: [
+                                      _buildErrorBanner(
+                                        context,
+                                        invalid
+                                            ? 'Cette invitation est invalide ou a expiré. Demandez un nouveau lien au club.'
+                                            : 'Impossible de vérifier l’invitation. Vérifiez votre connexion.',
+                                      ),
+                                      if (!invalid)
+                                        TextButton.icon(
+                                          icon: const Icon(
+                                            Icons.refresh_rounded,
+                                          ),
+                                          label: const Text('Réessayer'),
+                                          onPressed: () => setState(
+                                            () => _preview = _loadPreview(),
+                                          ),
+                                        ),
+                                      TextButton(
+                                        onPressed: _login,
+                                        child: const Text('Se connecter'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              return _buildCard(
+                                context,
+                                _failure,
+                                snapshot.data,
+                              );
+                            },
+                          ),
                           const SizedBox(height: RideSpacing.inset),
                           const ThemePicker(),
                         ],
@@ -162,7 +241,11 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  Widget _buildCard(BuildContext context, String? error) {
+  Widget _buildCard(
+    BuildContext context,
+    SignupFailure? error,
+    InvitationPreview? preview,
+  ) {
     final scheme = Theme.of(context).colorScheme;
 
     final formContent = Form(
@@ -179,6 +262,43 @@ class _SignupScreenState extends State<SignupScreen> {
               fontVariations: const [FontVariation.weight(750)],
             ),
           ),
+          if (preview != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (preview.logo case final logo?) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      logo,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.groups_outlined, size: 36),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        preview.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        preview.role,
+                        style: TextStyle(color: scheme.secondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            const Text('Ce serveur ne propose pas encore l’aperçu du club.'),
           if (!HollyLink.hosted(
             context.routeData.queryParams.getString('host'),
           ))
@@ -199,7 +319,12 @@ class _SignupScreenState extends State<SignupScreen> {
 
           // Error banner
           if (error != null) ...[
-            _buildErrorBanner(context, error),
+            KeyedSubtree(
+              key: _errorKey,
+              child: _buildErrorBanner(context, error.message),
+            ),
+            if (error.suggestLogin)
+              TextButton(onPressed: _login, child: const Text('Se connecter')),
             const SizedBox(height: 16),
           ],
 
@@ -210,7 +335,7 @@ class _SignupScreenState extends State<SignupScreen> {
             autofillHints: const [AutofillHints.newUsername],
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
-            autofocus: true,
+
             style: TextStyle(
               color: scheme.onPrimary,
               fontSize: 14,
@@ -269,7 +394,9 @@ class _SignupScreenState extends State<SignupScreen> {
               fontVariations: const [FontVariation.weight(500)],
             ),
             onEditingComplete: () => _confirmFocus.requestFocus(),
-            validator: _passwordValidator,
+            validator: (value) => validPassword(value ?? '')
+                ? null
+                : 'Respectez les quatre critères ci-dessous.',
             decoration: buildGlassInputDecoration(
               context,
               labelText: 'Mot de passe',
@@ -288,6 +415,12 @@ class _SignupScreenState extends State<SignupScreen> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(height: RideSpacing.gap),
+          ValueListenableBuilder(
+            valueListenable: _passwordController,
+            builder: (_, value, _) =>
+                PasswordRequirements(password: value.text),
           ),
           const SizedBox(height: RideSpacing.inset),
 
@@ -431,25 +564,6 @@ class _SignupScreenState extends State<SignupScreen> {
     if (!RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$')
         .hasMatch(value)) {
       return 'Adresse email invalide.';
-    }
-    return null;
-  }
-
-  String? _passwordValidator(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Ce champ ne peut pas être vide.';
-    }
-    if (value.length < 8) {
-      return 'Le mot de passe doit contenir au moins 8 caractères.';
-    }
-    if (value == value.toLowerCase()) {
-      return 'Le mot de passe doit contenir au moins une lettre majuscule.';
-    }
-    if (value == value.toUpperCase()) {
-      return 'Le mot de passe doit contenir au moins une lettre minuscule.';
-    }
-    if (!value.contains(RegExp(r'\d'))) {
-      return 'Le mot de passe doit contenir au moins un chiffre.';
     }
     return null;
   }

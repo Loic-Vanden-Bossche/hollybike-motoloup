@@ -4,6 +4,8 @@
 */
 import 'dart:ui';
 
+import 'search_profile_card.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/shared/widgets/loading_placeholders/text_loading_placeholder.dart';
 import 'package:hollybike/shared/widgets/profile_pictures/loading_profile_picture.dart';
@@ -16,8 +18,8 @@ class PlaceholderSearchProfileCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return SizedBox(
-      width: 90,
-      height: 120,
+      width: SearchProfileCard.cardWidth(context),
+      height: SearchProfileCard.cardHeight(context),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
         child: BackdropFilter(

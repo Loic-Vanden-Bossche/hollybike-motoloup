@@ -16,12 +16,20 @@ class SearchProfileCard extends StatelessWidget {
 
   const SearchProfileCard({super.key, required this.profile});
 
+  static double cardWidth(BuildContext context) =>
+      28 + 10 * MediaQuery.textScalerOf(context).scale(14);
+
+  static double cardHeight(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return 102 + 2.7 * scaler.scale(14) + 1.4 * scaler.scale(12);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
     return SizedBox(
-      width: 60 + MediaQuery.textScalerOf(context).scale(42),
+      width: cardWidth(context),
 
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -70,27 +78,32 @@ class SearchProfileCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         profile.username,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: scheme.onPrimary.withValues(alpha: 0.90),
-                          fontSize: 11,
+                          fontSize: 14,
+                          height: 1.25,
                           fontVariations: const [FontVariation.weight(700)],
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        profile.role ?? 'Rider',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: scheme.onPrimaryContainer,
-                          fontSize: 9,
-                          fontVariations: const [FontVariation.weight(500)],
+                      if (profile.role?.trim() case final role?
+                          when role.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          role,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: scheme.onPrimaryContainer,
+                            fontSize: 12,
+                            height: 1.25,
+                            fontVariations: const [FontVariation.weight(500)],
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

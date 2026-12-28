@@ -148,23 +148,47 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   void _onSignup(AuthSignup event, Emitter<AuthState> emit) async {
-    const defaultError =
-        "Il semble que le lien d'invitation que vous utilisez est invalide.";
-
+    final AuthSession session;
     try {
-      final session = await authRepository.signup(event.host, event.signupDto);
-
-      await authRepository.signIn(session);
-      emit(AuthConnected(authSession: session));
-    } on DioException catch (exception) {
+      session = await authRepository.signup(event.host, event.signupDto);
+    } on DioException catch (error) {
+      final code = error.response?.statusCode;
       emit(
-        AuthFailure(
-          message: _message(exception, defaultError),
+        SignupFailure(
+          message: switch (code) {
+            null => 'Connexion interrompue. Vérifiez le réseau et réessayez. Si votre compte a déjà été créé, connectez-vous.',
+            401 || 403 || 404 || 410 => 'Cette invitation est invalide ou a expiré. Demandez un nouveau lien au club.',
+            409 => 'Un compte existe déjà pour cette adresse. Connectez-vous.',
+            400 => _message(error, 'Vérifiez les informations saisies.'),
+            _ => 'Le serveur du club est indisponible. Réessayez plus tard.',
+          },
+          suggestLogin: code == 409 || code == null,
           authSession: state.authSession,
         ),
       );
+      return;
     } catch (_) {
-      emit(AuthFailure(message: defaultError, authSession: state.authSession));
+      emit(
+        SignupFailure(
+          message: 'Inscription non confirmée. Réessayez ou connectez-vous si le compte existe déjà.',
+          suggestLogin: true,
+          authSession: state.authSession,
+        ),
+      );
+      return;
+    }
+
+    try {
+      await authRepository.signIn(session);
+      emit(AuthConnected(authSession: session));
+    } catch (_) {
+      emit(
+        SignupFailure(
+          message: 'Votre compte est créé. Impossible d’ouvrir la session sur cet appareil. Connectez-vous pour continuer.',
+          suggestLogin: true,
+          authSession: state.authSession,
+        ),
+      );
     }
   }
 
@@ -174,8 +198,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     final AuthSession? currentSession;
     try {
-      await authRepository.removeSession(event.expiredSession);
-      currentSession = await authRepository.currentSession;
+      currentSession = await authRepository.removeSession(
+        event.expiredSession,
+        successor: event.successor,
+        quitAll: event.quitAll,
+      );
     } catch (_) {
       emit(
         AuthFailure(

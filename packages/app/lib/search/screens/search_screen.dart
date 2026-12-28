@@ -379,7 +379,7 @@ class _ExplorerState extends State<_Explorer> {
             ),
             SliverToBoxAdapter(
               child: SizedBox(
-                height: 96 + MediaQuery.textScalerOf(context).scale(36),
+                height: SearchProfileCard.cardHeight(context),
                 child: ListView(
                   controller: _horizontalScrollController,
                   scrollDirection: Axis.horizontal,

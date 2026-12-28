@@ -30,6 +30,15 @@ class AuthFailure extends AuthState {
   const AuthFailure({required this.message, required super.authSession});
 }
 
+class SignupFailure extends AuthFailure {
+  final bool suggestLogin;
+  const SignupFailure({
+    required super.message,
+    required super.authSession,
+    this.suggestLogin = false,
+  });
+}
+
 class AuthStorageUnavailable extends AuthState {
   final bool canReconnect;
 

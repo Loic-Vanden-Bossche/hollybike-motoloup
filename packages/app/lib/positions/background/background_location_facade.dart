@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/notification/permission.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -133,7 +134,7 @@ class BackgroundLocationFacade {
       return;
     }
 
-    final status = await Permission.notification.request();
+    final status = await NotificationAccess.request();
     if (status.isGranted) {
       return;
     }

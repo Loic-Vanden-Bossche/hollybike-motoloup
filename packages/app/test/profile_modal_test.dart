@@ -395,7 +395,9 @@ void main() {
     final nav = NotificationNavIntent.stream.listen(events.add);
     addTearDown(nav.cancel);
     await tap(t, find.text('Souvenirs'));
-    expect(events.single, (event: 12, target: NoticeTarget.photos));
+    expect(events.single.event, 12);
+    expect(events.single.target, NoticeTarget.photos);
+    expect(events.single.opening?.owner, _current.key);
     expect(find.byType(InboxScreen), findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
@@ -438,6 +440,31 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Une bascule en échec offre une reprise volontaire de la balade',
+    (t) async {
+      final ride = _Journal();
+      ride.active!.meta['personal'] = false;
+      ride.active!.meta['event'] = 7;
+      addTearDown(ride.dispose);
+      await open(t, multiple: true, ride: ride);
+      await tap(t, find.text('Noémie'));
+      ride.saving.complete(true);
+      await tap(t, find.text('Mettre en pause et changer'));
+      auth.state = AuthFailure(
+        message: 'Compte indisponible',
+        authSession: _current,
+      );
+      auth.changes.add(auth.state);
+      await t.pumpAndSettle();
+      expect(find.text('Balade en pause'), findsOneWidget);
+      expect(find.text('Retrouver ma balade'), findsOneWidget);
+      await tap(t, find.text('Rester ici'));
+      expect(ride.active, isNull);
+      expect(auth.events, hasLength(1));
+    },
+  );
+
   testWidgets('Déconnexion bloquée si la sauvegarde de la balade échoue', (
     t,
   ) async {
@@ -457,6 +484,10 @@ void main() {
     final key = await open(t, multiple: true);
     await tap(t, find.text('Se déconnecter'));
     await capture(t, key, 'menu-deconnexion');
+    expect(
+      find.textContaining('Vous continuerez avec ${_other.email}'),
+      findsOneWidget,
+    );
     expect(find.textContaining('compte Camille'), findsOneWidget);
     await tap(t, find.text('Annuler'));
     expect(auth.events, isEmpty);
@@ -474,6 +505,18 @@ void main() {
     expect(find.byType(ProfileBanner), findsOneWidget);
     expect(profiles.requests, 1);
   });
+
+  testWidgets(
+    'Quitter tous les comptes ne prévoit pas une bascule silencieuse',
+    (t) async {
+      await open(t, multiple: true);
+      await tap(t, find.text('Se déconnecter'));
+      await tap(t, find.text('Quitter tous les comptes'));
+      expect(find.textContaining('Vous continuerez avec'), findsNothing);
+      await tap(t, find.text('Se déconnecter').last);
+      expect((auth.events.single as AuthSessionExpired).quitAll, isTrue);
+    },
+  );
 
   testWidgets('Le menu reste parcourable avec le texte agrandi sur 320 px', (
     t,

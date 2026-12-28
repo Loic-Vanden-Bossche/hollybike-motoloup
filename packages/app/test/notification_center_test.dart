@@ -8,6 +8,7 @@ import 'package:hollybike/notification/background/notification_nav_intent.dart';
 import 'package:hollybike/notification/bloc/notification_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/notification/inbox.dart';
+import 'package:hollybike/notification/permission.dart';
 import 'package:hollybike/notification/inbox_screen.dart';
 import 'package:hollybike/notification/notice_card.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
@@ -32,6 +33,8 @@ class _Fixture {
   bool offline = false;
   Completer<void>? holdRead;
   bool weatherAlerts = false;
+  bool successfulOpen = true;
+  List<InboxJson>? offers;
   final now = DateTime.now();
   late final api = InboxApi(dio, owner);
 
@@ -59,8 +62,9 @@ class _Fixture {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (req, handler) async {
-          expect(req.extra[AuthInterceptor.sessionKey], owner);
-          expect(req.path, '/notifications/inbox');
+          // A receipt can trigger this interceptor during a tester pump.
+          expectSync(req.extra[AuthInterceptor.sessionKey], owner);
+          expectSync(req.path, '/notifications/inbox');
           if (offline) return handler.reject(DioException(requestOptions: req));
           if (req.method == 'POST') {
             final body = req.data as InboxJson;
@@ -126,6 +130,7 @@ class _Fixture {
                     .length,
                 'through': 4,
                 'settings': <String, dynamic>{},
+                'offers': ?offers,
                 'push': true,
                 if (weatherAlerts) 'weatherAlerts': true,
               },
@@ -138,9 +143,10 @@ class _Fixture {
 
   InboxScreen screen() => InboxScreen(
     api: api,
-    onEvent: (id, target) {
+    onEvent: (id, target, opened) {
       selected = id;
       destination = target;
+      if (successfulOpen) opened();
     },
     onPermissionGranted: () {},
   );
@@ -188,8 +194,112 @@ class _SlowRegistration extends Fake implements RealtimeNotificationsFacade {
   }
 }
 
+class _PermissionRegistration extends Fake
+    implements RealtimeNotificationsFacade {
+  bool granted = false;
+  int checks = 0;
+  @override
+  Future<bool> connectNotifications(AuthSession session) async => granted;
+  @override
+  Future<bool> reconcilePermission({bool initial = false}) async {
+    checks++;
+    return granted;
+  }
+
+  @override
+  Future<void> disconnect({bool signOut = true}) async {}
+}
+
 void main() {
   loadVisualFonts();
+
+  test('La permission accordée en guidage réactive les alertes, puis un retrait les arrête', () async {
+    final registration = _PermissionRegistration();
+    final bloc = NotificationBloc(notifications: registration);
+    addTearDown(bloc.close);
+    final first = bloc.stream.first;
+    bloc.add(
+      StartNotificationService(
+        AuthSession(
+          token: 'test',
+          refreshToken: '',
+          host: owner.host,
+          email: owner.email,
+          deviceId: owner.deviceId,
+        ),
+      ),
+    );
+    expect(await first, isA<NotificationServiceStopped>());
+    registration.granted = true;
+    final started = bloc.stream.first;
+    NotificationAccess.check();
+    expect(await started, isA<NotificationServiceRunning>());
+    registration.granted = false;
+    final stopped = bloc.stream.first;
+    NotificationAccess.check();
+    expect(await stopped, isA<NotificationServiceStopped>());
+    expect(registration.checks, 2);
+  });
+
+  test('La confirmation d’ouverture appartient à la session et ne part qu’une fois', () {
+    var count = 0;
+    final opening = NoticeOpen(owner, () => count++);
+    opening.acknowledge(null);
+    expect(count, 0);
+    opening.acknowledge(owner);
+    opening.acknowledge(owner);
+    expect(count, 1);
+  });
+
+  testWidgets('Une fiche indisponible ne retire pas l’offre du filtre À lire', (
+    t,
+  ) async {
+    final demo = _Fixture()..successfulOpen = false;
+    await t.pumpWidget(
+      MaterialApp(theme: HollyTheme.light, home: demo.screen()),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('À lire · 3'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Voir la place'));
+    await t.pumpAndSettle();
+    expect(demo.actions, isEmpty);
+    expect(find.text('À lire · 3'), findsOneWidget);
+    expect(find.text('Voir la place'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Une offre lue reste visible dans À lire jusqu’à la réponse', (
+    t,
+  ) async {
+    final demo = _Fixture();
+    demo.offers = [
+      {
+        'event': 4,
+        'title': 'Les balcons du Vercors',
+        'due': demo.now.add(const Duration(minutes: 28)).millisecondsSinceEpoch,
+      },
+    ];
+    await t.pumpWidget(
+      MaterialApp(theme: HollyTheme.light, home: demo.screen()),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('À lire · 3'));
+    await t.pumpAndSettle();
+    expect(find.text('Réponse attendue'), findsOneWidget);
+    await t.tap(find.text('Voir la place'));
+    await t.pumpAndSettle();
+    expect(find.text('À lire · 2'), findsOneWidget);
+    expect(find.text('Réponse attendue'), findsOneWidget);
+    expect(find.text('Les balcons du Vercors'), findsOneWidget);
+    demo.offers = [];
+    InboxApi.changed.value++;
+    await t.pumpAndSettle();
+    expect(find.text('Réponse attendue'), findsNothing);
+    expect(find.text('Les balcons du Vercors'), findsNothing);
+    expect(find.text('À lire · 2'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
   test('Serialise les changements de compte sans réinscrire lors du renouvellement', () async {
     final registration = _SlowRegistration();
     final bloc = NotificationBloc(notifications: registration);
@@ -498,12 +608,15 @@ void main() {
           home: InboxScreen(
             api: demo.api,
             onPermissionGranted: () {},
-            onEvent: (id, target) => nav.currentState!.push<void>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    Scaffold(appBar: AppBar(title: Text('Fiche $id'))),
-              ),
-            ),
+            onEvent: (id, target, opened) {
+              nav.currentState!.push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      Scaffold(appBar: AppBar(title: Text('Fiche $id'))),
+                ),
+              );
+              opened();
+            },
           ),
         ),
       );
@@ -667,7 +780,7 @@ void main() {
         theme: HollyTheme.light,
         home: InboxScreen(
           api: demo,
-          onEvent: (_, _) {},
+          onEvent: (_, _, _) {},
           onPermissionGranted: () {},
         ),
       ),

@@ -120,7 +120,11 @@ class GlassDialog extends StatelessWidget {
                     Flexible(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(16),
-                        child: body,
+                        // Paint interactive controls above the tinted panel.
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: body,
+                        ),
                       ),
                     ),
                     if (actions != null && actions!.isNotEmpty) ...[

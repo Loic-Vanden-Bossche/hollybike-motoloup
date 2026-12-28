@@ -16,3 +16,5 @@ class StartNotificationService extends NotificationEvent {
 class StopNotificationService extends NotificationEvent {
   StopNotificationService();
 }
+
+class _CheckPermission extends NotificationEvent {}

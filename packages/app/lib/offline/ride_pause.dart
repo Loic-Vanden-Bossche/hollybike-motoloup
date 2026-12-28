@@ -6,6 +6,8 @@ import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../solo/solo_page.dart';
+import 'entry.dart';
 import 'library.dart';
 import 'recording.dart';
 
@@ -44,6 +46,43 @@ class RidePause {
       library?.closed != true &&
       (library == null || library!.session == session) &&
       gps == context.read<MyPositionBloc?>();
+
+  /// A failed account change must never restart GPS or club sharing without
+  /// consent. Only allow recovery of the original journal in its own session.
+  Future<void> offerRecovery(BuildContext context, String error) async {
+    final store = library;
+    if (!active ||
+        store == null ||
+        !current(context) ||
+        store.active != null ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    final solo = local?.isPersonal == true ? store.personal : null;
+    final event = sharing ?? (local?.isPersonal == false ? local?.event : null);
+    if (solo == null && event == null) return;
+    final open = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Balade en pause',
+      message:
+          '$error\n\nLe GPS reste en pause. '
+          '${sharing == null ? '' : 'Le partage de position est arrêté. '}'
+          'Ouvrez la balade pour choisir de la reprendre.',
+      confirmLabel: 'Retrouver ma balade',
+      cancelLabel: 'Rester ici',
+    );
+    if (open != true ||
+        !context.mounted ||
+        !current(context) ||
+        store.active != null) {
+      return;
+    }
+    if (solo != null && store.personal == solo) {
+      await openPersonal(context, ride: solo);
+    } else if (event != null) {
+      await openOffline(context, store, event);
+    }
+  }
 
   Future<bool> pause(BuildContext context, {int? onlyEvent}) async {
     if (!current(context) ||
@@ -89,6 +128,8 @@ void showRideIssue(BuildContext context, String message) {
 Future<bool> prepareSessionChange(
   BuildContext context, {
   String? signOut,
+  AuthSession? successor,
+  ValueChanged<bool>? onQuitAll,
 }) async {
   final ride = RidePause.capture(context);
   if (ride.session == null) return signOut == null;
@@ -106,14 +147,39 @@ Future<bool> prepareSessionChange(
           ? null
           : ride.library?.sharedDraft(ride.sharing!)?.name);
   final action = signOut == null ? 'Changer de compte' : 'Déconnecter $signOut';
+  final message = ride.active
+      ? '${name == null ? '' : '$name\n\n'}$action mettra le GPS en pause. '
+            '${ride.sharing != null ? 'Le partage de position s’arrêtera. ' : ''}'
+            'Le tracé sera conservé sur ce téléphone. Vous pourrez le reprendre avec ce compte.'
+      : '$action ?';
+  var all = false;
   final confirmed = await showGlassConfirmationDialog(
     context: context,
     title: ride.active ? 'Balade en cours' : 'Déconnexion',
-    message: ride.active
-        ? '${name == null ? '' : '$name\n\n'}$action mettra le GPS en pause. '
-              '${ride.sharing != null ? 'Le partage de position s’arrêtera. ' : ''}'
-              'Le tracé sera conservé sur ce téléphone. Vous pourrez le reprendre avec ce compte.'
-        : '$action ?',
+    message: message,
+    content: successor == null || onQuitAll == null
+        ? null
+        : StatefulBuilder(
+            builder: (context, update) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message),
+                const SizedBox(height: 12),
+                Text(
+                  all
+                      ? 'Les sessions enregistrées sur ce téléphone seront déconnectées.'
+                      : 'Vous continuerez avec ${successor.email} sur ${Uri.tryParse(successor.host)?.authority ?? successor.host}.',
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: all,
+                  title: const Text('Quitter tous les comptes'),
+                  onChanged: (value) => update(() => all = value == true),
+                ),
+              ],
+            ),
+          ),
     cancelLabel: ride.active ? 'Rester sur la balade' : 'Annuler',
     confirmLabel: !ride.active
         ? 'Se déconnecter'
@@ -123,7 +189,10 @@ Future<bool> prepareSessionChange(
     destructiveConfirm: signOut != null,
   );
   if (confirmed != true || !context.mounted) return false;
-  if (await ride.pause(context)) return true;
+  if (await ride.pause(context)) {
+    onQuitAll?.call(all);
+    return true;
+  }
   if (context.mounted && ride.current(context)) {
     showRideIssue(
       context,

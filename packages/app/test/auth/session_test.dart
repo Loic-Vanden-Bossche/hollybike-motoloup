@@ -17,6 +17,8 @@ import 'package:hollybike/auth/services/auth_repository.dart';
 import 'package:hollybike/auth/services/auth_session_repository.dart';
 import 'package:hollybike/auth/services/session_store.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/auth/types/invitation_preview.dart';
+import 'package:hollybike/auth/types/signup_dto.dart';
 import 'package:hollybike/auth/types/expired_session_exception.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/services/profile_api.dart';
@@ -27,6 +29,16 @@ import 'package:hollybike/shared/websocket/websocket_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Profiles extends Fake implements ProfileRepository {}
+
+class _Signup extends Fake implements AuthApi {
+  DioException? error;
+
+  @override
+  Future<AuthSession> signup(String host, SignupDto dto) async {
+    if (error case final failure?) throw failure;
+    return _session('new');
+  }
+}
 
 class _Profile extends Fake implements Profile {
   @override
@@ -180,10 +192,10 @@ void main() {
     background: background,
   );
 
-  AuthBloc bloc() {
+  AuthBloc bloc([AuthApi? client]) {
     final auth = AuthBloc(
       authRepository: AuthRepository(
-        authApi: AuthApi(),
+        authApi: client ?? AuthApi(),
         authPersistence: persistence,
       ),
       authSessionRepository: AuthSessionRepository(),
@@ -204,6 +216,102 @@ void main() {
     );
     api.httpClientAdapter = _Api((_) => _reply(200));
     await persistence.signIn(alice);
+  });
+
+  test(
+    'seule la session annoncée peut prendre le relais après la déconnexion',
+    () async {
+      await persistence.signIn(bob);
+      await expectLater(persistence.removeSession(bob), throwsStateError);
+      expect((await engine().restore())?.key, bob.key);
+      await persistence.removeSession(bob, successor: alice.key);
+      expect((await engine().restore())?.key, alice.key);
+      await persistence.signIn(bob);
+      await persistence.removeSession(bob, quitAll: true);
+      expect(await engine().restore(), isNull);
+      expect(await persistence.sessions, isEmpty);
+    },
+  );
+
+  test(
+    'une invitation est vérifiée sans partager les informations de saisie',
+    () async {
+      const link = {
+        'host': 'https://club.invalid',
+        'verify': 'test',
+        'association': '2',
+        'invitation': '3',
+        'role': 'User',
+        'email': 'new@example.invalid',
+        'username': 'Test',
+        'password': 'test',
+      };
+      final client = Dio()
+        ..httpClientAdapter = _Api((request) {
+          expect(request.data, {
+            'verify': 'test',
+            'association': 2,
+            'invitation': 3,
+            'role': 'User',
+          });
+          expect(request.followRedirects, isFalse);
+          return _reply(200, {
+            'name': 'Les Virages',
+            'role': 'User',
+            'logo': 'file:///private',
+          });
+        });
+      final result = await InvitationPreview.load(link, client: client);
+      expect(result?.name, 'Les Virages');
+      expect(result?.role, 'Membre');
+      expect(result?.logo, isNull);
+      client.httpClientAdapter = _Api((_) => _reply(410));
+      await expectLater(
+        InvitationPreview.load(link, client: client),
+        throwsA(isA<InvalidInvitation>()),
+      );
+      client.httpClientAdapter = _Api((_) => _reply(404));
+      expect(await InvitationPreview.load(link, client: client), isNull);
+    },
+  );
+
+  test('un réseau indisponible, une invitation expirée et une session perdue sont distingués', () async {
+    final client = _Signup();
+    final auth = bloc(client);
+    await auth.stream.firstWhere((s) => s is AuthConnected);
+    Future<SignupFailure> submit() async {
+      final result = auth.stream.firstWhere((s) => s is SignupFailure);
+      auth.add(
+        AuthSignup(
+          host: alice.host,
+          signupDto: const SignupDto(
+            verify: 'test',
+            username: 'Test',
+            email: 'new@example.invalid',
+            password: 'test',
+            association: 1,
+            role: 'User',
+            invitation: 4,
+          ),
+        ),
+      );
+      return await result as SignupFailure;
+    }
+
+    final request = RequestOptions(path: '/api/auth/signin');
+    client.error = DioException(requestOptions: request);
+    expect((await submit()).message, contains('réseau'));
+    client.error = DioException(
+      requestOptions: request,
+      response: Response(requestOptions: request, statusCode: 404),
+    );
+    expect((await submit()).message, contains('expiré'));
+    client.error = null;
+    storage.blockWrites = true;
+    final created = await submit();
+    expect(created.authSession?.key, alice.key);
+    expect(created.suggestLogin, isTrue);
+    expect(created.message, contains('compte est créé'));
   });
 
   test(

@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/notification/permission.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'guide_preferences.dart';
@@ -64,7 +65,7 @@ class RideAccess {
       }
       if (notifications) {
         final status = ask == RideBlock.notification
-            ? await Permission.notification.request()
+            ? await NotificationAccess.request()
             : await Permission.notification.status;
         if (!status.isGranted) {
           return status.isPermanentlyDenied || status.isRestricted

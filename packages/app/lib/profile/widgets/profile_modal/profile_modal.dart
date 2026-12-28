@@ -5,6 +5,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
@@ -61,12 +62,9 @@ class _ProfileModalState extends State<ProfileModal> {
   late final _session = context.read<AuthBloc>().state.authSession;
   SessionKey? _pending;
   String? _error;
+  RidePause? _paused;
 
-  Future<void> _submit(
-    AuthSession session,
-    AuthEvent event, {
-    String? signOut,
-  }) async {
+  Future<void> _submit(AuthSession session, {String? signOut}) async {
     if (_pending != null ||
         context.read<AuthBloc>().state.authSession?.key != _session?.key) {
       return;
@@ -75,27 +73,60 @@ class _ProfileModalState extends State<ProfileModal> {
       _pending = session.key;
       _error = null;
     });
-    final allowed = await prepareSessionChange(context, signOut: signOut);
+    AuthSession? successor;
+    if (signOut != null) {
+      try {
+        final accounts = await context.read<AuthPersistence>().sessions;
+        successor = accounts
+            .where((account) => account.key != session.key)
+            .firstOrNull;
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _pending = null;
+            _error = 'Comptes indisponibles. Réessayez.';
+          });
+        }
+        return;
+      }
+    }
+    if (!mounted ||
+        context.read<AuthBloc>().state.authSession?.key != _session?.key) {
+      return;
+    }
+    _paused = RidePause.capture(context);
+    var quitAll = false;
+    final allowed = await prepareSessionChange(
+      context,
+      signOut: signOut,
+      successor: successor,
+      onQuitAll: (all) => quitAll = all,
+    );
     if (!mounted) return;
     if (!allowed ||
         context.read<AuthBloc>().state.authSession?.key != _session?.key) {
       setState(() => _pending = null);
       return;
     }
-    context.read<AuthBloc>().add(event);
+    context.read<AuthBloc>().add(
+      signOut == null
+          ? AuthChangeCurrentSession(newCurrentSession: session)
+          : AuthSessionExpired(
+              expiredSession: session,
+              successor: successor?.key,
+              quitAll: quitAll,
+            ),
+    );
   }
 
   Future<void> _signOut(AuthSession session, String name) async {
     final account = name.isEmpty ? 'ce compte' : 'le compte $name';
-    await _submit(
-      session,
-      AuthSessionExpired(expiredSession: session),
-      signOut: account,
-    );
+    await _submit(session, signOut: account);
   }
 
   void _onAuth(BuildContext context, AuthState state) {
     if (state is AuthFailure && _pending != null) {
+      _paused?.offerRecovery(context, state.message);
       setState(() {
         _pending = null;
         _error = state.message;
@@ -190,10 +221,7 @@ class _ProfileModalState extends State<ProfileModal> {
             ProfileModalList(
               current: session,
               pending: _pending,
-              onSwitch: (other) => _submit(
-                other,
-                AuthChangeCurrentSession(newCurrentSession: other),
-              ),
+              onSwitch: _submit,
             ),
             TextButton.icon(
               onPressed: _open(_Destination.add),
