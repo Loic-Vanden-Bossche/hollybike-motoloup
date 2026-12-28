@@ -21,7 +21,7 @@ class PollEntry extends StatelessWidget {
 
   static Future<void> open(
     BuildContext context, {
-    ({String title, String note})? proposal,
+    PollProposal? proposal,
     int? pollId,
     bool Function()? stillRequested,
   }) async {
@@ -102,6 +102,7 @@ class PollEntry extends StatelessWidget {
           create: service.create,
           title: proposal.title,
           note: proposal.note,
+          initialSlot: proposal.slot,
         ),
       );
       if (created == null || !active()) return;

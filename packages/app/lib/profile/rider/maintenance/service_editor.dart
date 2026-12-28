@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/event/trip/trip.dart' show tripDate;
-import 'package:hollybike/event/widgets/expenses/currency_input.dart';
+import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
@@ -59,11 +59,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
             ?.toString(),
   );
   late final note = TextEditingController(text: entry?.note);
-  late final price = TextEditingController(
-    text: entry?.cents == null
-        ? ''
-        : CurrencyInputFormatter.defaultFormat(entry!.cents.toString()),
-  );
+  late final price = TextEditingController(text: editableEuros(entry?.cents));
   final nextKm = TextEditingController();
   String? attachment;
   late String? format = entry?.invoice;
@@ -139,7 +135,7 @@ class _ServiceEditorState extends State<ServiceEditor> {
   Future<void> _save() async {
     if (busy) return;
     final value = int.tryParse(km.text), next = int.tryParse(nextKm.text);
-    final cents = CurrencyInputFormatter.cents(price.text);
+    final cents = euroCents(price.text);
     if (!done && day == null && value == null) {
       setState(() => error = 'Indiquez une date ou un kilométrage cible.');
       return;
@@ -331,13 +327,13 @@ class _ServiceEditorState extends State<ServiceEditor> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: price,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    CurrencyInputFormatter(),
-                  ],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'Montant payé',
+                    suffixText: '€',
+                    hintText: '25,50',
                     border: OutlineInputBorder(),
                   ),
                 ),

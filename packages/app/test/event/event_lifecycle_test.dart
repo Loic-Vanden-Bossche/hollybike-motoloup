@@ -12,7 +12,7 @@ import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
-import 'package:hollybike/event/widgets/expenses/currency_input.dart';
+import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/event/widgets/expenses/edit_budget_modal.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -241,16 +241,35 @@ void main() {
 
   test('Le montant reste en centimes et le champ accepte une suppression', () {
     for (final amount in [0, 1, 99, 4550, 2147483647]) {
-      expect(
-        CurrencyInputFormatter.cents(
-          CurrencyInputFormatter.defaultFormat('$amount'),
-        ),
-        amount,
-      );
+      expect(euroCents(editableEuros(amount)), amount);
     }
-    expect(CurrencyInputFormatter.cents('2147483648'), isNull);
-    expect(CurrencyInputFormatter.defaultFormat(''), '');
+    expect(euroCents('2147483648'), isNull);
+    expect(editableEuros(null), '');
   });
+
+  for (final (input, cents) in [
+    ('25', 2500),
+    ('25.50', 2550),
+    ('25,50', 2550),
+  ]) {
+    testWidgets('Le budget accepte $input en euros', (t) async {
+      int? saved;
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EditBudgetModal(
+              addMode: true,
+              onBudgetChange: (value) => saved = value,
+            ),
+          ),
+        ),
+      );
+      await t.enterText(find.byType(TextFormField), input);
+      await t.tap(find.text('Ajouter'));
+      await t.pump();
+      expect(saved, cents);
+    });
+  }
 
   testWidgets('Modifier un budget de 45,50 € conserve les centimes', (
     tester,

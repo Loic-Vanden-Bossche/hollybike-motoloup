@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show MaxLengthEnforcement;
+import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
@@ -13,18 +15,23 @@ import 'ride_poll.dart';
 class PollEditor extends StatefulWidget {
   final Future<RidePoll> Function(PollData) create;
   final String title, note;
+  final PollDate? initialSlot;
   const PollEditor({
     super.key,
     required this.create,
     this.title = '',
     this.note = '',
+    this.initialSlot,
   });
   @override
   State<PollEditor> createState() => _PollEditorState();
 }
 
 class _PollEditorState extends State<PollEditor> {
-  final dates = <PollDate>[];
+  late final initial = widget.initialSlot?.start.isAfter(DateTime.now()) == true
+      ? widget.initialSlot
+      : null;
+  late final dates = <PollDate>[?initial];
   final rides = <PollOption>[];
   late final title = TextEditingController(text: widget.title);
   late final note = TextEditingController(text: widget.note);
@@ -41,7 +48,9 @@ class _PollEditorState extends State<PollEditor> {
 
   Future<void> _leave() async {
     if (busy || ModalRoute.isCurrentOf(context) != true) return;
-    if (dates.isNotEmpty ||
+    if ((initial == null
+            ? dates.isNotEmpty
+            : dates.length != 1 || dates.first != initial) ||
         rides.isNotEmpty ||
         title.text != widget.title ||
         note.text != widget.note) {
@@ -188,10 +197,21 @@ class _PollEditorState extends State<PollEditor> {
                       ),
                       TextField(
                         maxLength: 600,
+                        // The source outing accepts a longer description.
+                        // Editing it here must not truncate its last lines.
+                        maxLengthEnforcement: widget.note.length > 600
+                            ? MaxLengthEnforcement.none
+                            : null,
                         minLines: 2,
                         maxLines: 4,
                         controller: note,
-                        onChanged: _clearError,
+                        onChanged: (value) {
+                          if (widget.note.length > 600) {
+                            setState(() => error = null);
+                          } else {
+                            _clearError(value);
+                          }
+                        },
                         buildCounter: _counter,
                         textCapitalization: TextCapitalization.sentences,
                         decoration:
@@ -201,12 +221,23 @@ class _PollEditorState extends State<PollEditor> {
                             ).copyWith(
                               alignLabelWithHint: true,
                               hintText: 'Rendez-vous, équipement… (facultatif)',
+                              errorText: note.text.length > 600
+                                  ? 'Raccourcissez les précisions à 600 caractères.'
+                                  : null,
+                              errorMaxLines: 2,
                             ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: RideSpacing.section),
+                if (widget.initialSlot != null &&
+                    initial == null &&
+                    dates.isEmpty)
+                  Text(
+                    'Le départ saisi est déjà passé. Choisissez une date à venir.',
+                    style: TextStyle(color: scheme.tertiary),
+                  ),
                 _Proposals(
                   title: 'Dates proposées',
                   icon: Icons.calendar_month_outlined,
@@ -621,10 +652,10 @@ class _OptionEditor extends StatefulWidget {
 class _OptionEditorState extends State<_OptionEditor> {
   late String destination = widget.initial?.destination ?? '';
   late String level = widget.initial?.level ?? 'easy';
-  late String cost = pollEuros(widget.initial?.cost);
+  late String cost = editableEuros(widget.initial?.cost);
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context), cents = pollCents(cost);
+    final theme = Theme.of(context), cents = euroCents(cost);
     final valid = cents != null && cents <= 10000000;
     return Column(
       spacing: 12,

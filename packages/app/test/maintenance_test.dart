@@ -457,7 +457,7 @@ void main() {
         find.byWidgetPredicate(
           (w) => w is TextField && w.decoration?.labelText == 'Montant payé',
         ),
-        '31590',
+        '315,90',
       );
       await tap(find.text('Enregistrer'));
       expect(source.last?['id'], 2);

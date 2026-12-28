@@ -247,7 +247,8 @@ class _RegistrationPanelState extends State<RegistrationPanel>
               : 'Votre demande n’est plus sur la liste.';
         }
         data = result;
-        if (!result.pilots.containsKey(pilot)) pilot = null;
+        // A missing seat is not consent to register as a driver.
+        if (result.joined || result.mine != null) pilot = null;
         error = null;
       });
     } catch (e) {
@@ -311,13 +312,6 @@ class _RegistrationPanelState extends State<RegistrationPanel>
       ),
     );
     if (!mounted || choice == null) return;
-    if (choice != 0 && data?.pilots.containsKey(choice) != true) {
-      setState(
-        () =>
-            error = 'Cette selle n’est plus disponible. Actualisez les places.',
-      );
-      return;
-    }
     setState(() => pilot = choice == 0 ? null : choice);
   }
 
@@ -348,7 +342,8 @@ class _RegistrationPanelState extends State<RegistrationPanel>
     final theme = Theme.of(context), c = theme.colorScheme;
     final d = data;
     final mine = d?.mine;
-    final managed = d == null || d.enabled;
+    final managed = d == null || d.enabled || pilot != null;
+    final seatLost = pilot != null && d?.pilots.containsKey(pilot) != true;
     final full = d?.full(pilot) == true;
     final offer = mine?.deadline != null && !expired;
     final closed = d != null && d.closed && (d.enabled || widget.fromOffer);
@@ -416,6 +411,8 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                                   ? 'Liste d’attente · rang ${mine.position}'
                                   : d.joined
                                   ? 'Inscriptions'
+                                  : seatLost
+                                  ? 'Place passager indisponible'
                                   : full
                                   ? (d.peopleFull
                                         ? 'Sortie complète'
@@ -486,13 +483,22 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                       child: Text(offer ? 'Décliner' : 'Quitter la liste'),
                     ),
                   ] else if (!d.joined && !closed) ...[
-                    if (d.pilots.isNotEmpty) ...[
-                      Text(
-                        pilot == null
-                            ? 'Avec ma moto'
-                            : 'Avec ${d.pilots[pilot]}',
-                        style: theme.textTheme.titleSmall,
-                      ),
+                    if (d.pilots.isNotEmpty || seatLost) ...[
+                      if (seatLost)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            'Cette selle n’est plus disponible. ${d.pilots.isEmpty ? 'Attendez une autre selle ou choisissez de venir avec votre moto.' : 'Choisissez une autre selle ou votre moto.'}',
+                            style: TextStyle(color: c.tertiary),
+                          ),
+                        )
+                      else
+                        Text(
+                          pilot == null
+                              ? 'Avec ma moto'
+                              : 'Avec ${d.pilots[pilot]}',
+                          style: theme.textTheme.titleSmall,
+                        ),
                       OutlinedButton.icon(
                         onPressed: busy ? null : () => _selectPilot(d),
                         icon: const Icon(
@@ -508,30 +514,31 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                         ),
                       ),
                     ],
-                    if (full)
+                    if (!seatLost && full)
                       Text(
                         '${d.waiting} en attente · ${d.responseTime} pour confirmer au maximum',
                         style: TextStyle(color: c.onPrimaryContainer),
                       ),
-                    FilledButton(
-                      onPressed: busy
-                          ? null
-                          : () => full
-                                ? _load(
-                                    change: {
-                                      'action': 'queue',
-                                      'pilot': ?pilot,
-                                    },
-                                  )
-                                : _join(),
-                      child: Text(
-                        full
-                            ? 'Rejoindre la liste d’attente'
-                            : pilot == null
-                            ? 'Rejoindre'
-                            : 'Rejoindre comme passager',
+                    if (!seatLost)
+                      FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () => full
+                                  ? _load(
+                                      change: {
+                                        'action': 'queue',
+                                        'pilot': ?pilot,
+                                      },
+                                    )
+                                  : _join(),
+                        child: Text(
+                          full
+                              ? 'Rejoindre la liste d’attente'
+                              : pilot == null
+                              ? 'Rejoindre'
+                              : 'Rejoindre comme passager',
+                        ),
                       ),
-                    ),
                   ] else if (d.joined && d.seatOpen && !d.canOfferSeat)
                     const Text('Une demande est en cours pour votre selle.')
                   else if (d.joined && d.canOfferSeat && !d.closed && d.enabled)

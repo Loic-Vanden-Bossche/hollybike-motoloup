@@ -51,7 +51,13 @@ class _PollDetailState extends State<PollDetail> {
     final result = await Navigator.push<RidePoll>(
       context,
       MaterialPageRoute(
-        builder: (_) => PollBallot(poll: poll, request: widget.request),
+        builder: (_) => PollBallot(
+          poll: poll,
+          request: widget.request,
+          onRefreshed: (updated) {
+            if (mounted) setState(() => poll = updated);
+          },
+        ),
       ),
     );
     if (!mounted || result == null) return;

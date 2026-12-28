@@ -96,8 +96,10 @@ void main() {
     expect(find.text('RÉGULIER'), findsNothing);
     await tester.tap(find.text('À aider'));
     await tester.pumpAndSettle();
-    expect(find.text('1 sur 8 membres'), findsOneWidget);
+    expect(find.text('2 sur 8 membres'), findsOneWidget);
+    expect(find.textContaining('dont 1 dans mon rythme'), findsOneWidget);
     expect(find.text('Alexis'), findsOneWidget);
+    expect(find.text('Gaël'), findsOneWidget);
     expect(find.text('Marine'), findsNothing);
     await tester.tap(find.text('En retard'));
     await tester.pumpAndSettle();
@@ -110,6 +112,24 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets(
+    'Même si personne de mon rythme ne demande d’aide, les autres restent accessibles',
+    (t) async {
+      final ride = fixture()..members.removeWhere((member) => member.id == 2);
+      await display(t, ride);
+      await t.tap(find.text('Mon rythme'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('1, dont 0 dans mon rythme'), findsOneWidget);
+      await t.tap(find.text('À aider'));
+      await t.pumpAndSettle();
+      expect(find.text('Gaël'), findsOneWidget);
+      await t.tap(find.text('À aider'));
+      await t.pumpAndSettle();
+      expect(t.widget<FilterChip>(find.byType(FilterChip)).selected, isTrue);
+      expect(find.text('Gaël'), findsNothing);
+    },
+  );
 
   testWidgets(
     'the embedded board puts my crew and active notices before the roster',

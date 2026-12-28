@@ -8,6 +8,7 @@ import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
+import 'package:hollybike/event/polls/ride_poll.dart';
 import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_description_field.dart';
 import 'package:hollybike/shared/widgets/switch_with_text.dart';
@@ -22,7 +23,7 @@ class EventForm extends StatefulWidget {
   final Future<bool> Function(EventFormData) onSubmit;
 
   final String submitButtonText;
-  final void Function(String title, String note)? onPoll;
+  final ValueChanged<PollProposal>? onPoll;
   final bool canEditDates;
   final bool enforceNoPastDates;
   final EventFormData? initialData;
@@ -173,7 +174,15 @@ class _EventFormState extends State<EventForm> {
                 icon: Icons.how_to_vote_outlined,
                 onTap: () {
                   FocusScope.of(context).unfocus();
-                  poll(_nameController.text, _descriptionController.text);
+                  final proposed =
+                      _selectEndDate ||
+                      _values.$3 != _original.$3 ||
+                      _startTime != _original.$4;
+                  poll((
+                    title: _nameController.text,
+                    note: _descriptionController.text,
+                    slot: proposed ? PollDate(_start, _end) : null,
+                  ));
                 },
               ),
             ],
@@ -233,7 +242,9 @@ class _EventFormState extends State<EventForm> {
   }
 
   void _initDefaultValues() {
-    final now = DateTime.now().add(const Duration(hours: 1));
+    final now = DateTime.now()
+        .add(const Duration(hours: 1))
+        .copyWith(second: 0, millisecond: 0, microsecond: 0);
     final oneHourLater = now.add(const Duration(hours: 1));
 
     _date = now;
@@ -242,44 +253,41 @@ class _EventFormState extends State<EventForm> {
     _dateRange = DateTimeRange(start: now, end: oneHourLater);
   }
 
-  void _onDateRangeChanged(DateTimeRange dateRange) {
+  DateTime get _start => _dateRange.start.copyWith(
+    hour: _startTime.hour,
+    minute: _startTime.minute,
+  );
+  DateTime get _end =>
+      _dateRange.end.copyWith(hour: _endTime.hour, minute: _endTime.minute);
+
+  // Keep the duration while the end is hidden, including across midnight.
+  // An explicit valid return time takes precedence while both dates are shown.
+  void _changeStart(VoidCallback change) {
+    final duration = _end.difference(_start);
     setState(() {
-      _dateRange = dateRange;
-      _date = _dateRange.start;
-    });
-  }
-
-  void _onDateChanged(DateTime date) {
-    setState(() {
-      _date = date;
-      _dateRange = DateTimeRange(start: date, end: date);
-    });
-  }
-
-  void _onStartTimeChanged(TimeOfDay time) {
-    if (_selectEndDate && checkSameDate(_dateRange.start, _dateRange.end)) {
-      if (time.hour > _endTime.hour ||
-          time.hour == _endTime.hour && time.minute >= _endTime.minute) {
-        if (time.hour == 23) {
-          if (time.minute == 59) {
-            showEventDateWarningDialog(
-              context,
-              "L'heure de début doit être avant l'heure de fin.",
-            );
-            return;
-          }
-
-          _onEndTimeChanged(const TimeOfDay(hour: 23, minute: 59));
-        } else {
-          _onEndTimeChanged(_endTime.replacing(hour: time.hour + 1));
-        }
+      change();
+      if (!_selectEndDate || !_end.isAfter(_start)) {
+        final end = _start.add(
+          duration > Duration.zero ? duration : const Duration(hours: 1),
+        );
+        _dateRange = DateTimeRange(start: _start, end: end);
+        _endTime = TimeOfDay.fromDateTime(end);
       }
-    }
-
-    setState(() {
-      _startTime = time;
     });
   }
+
+  void _onDateRangeChanged(DateTimeRange dateRange) => _changeStart(() {
+    _dateRange = dateRange;
+    _date = dateRange.start;
+  });
+
+  void _onDateChanged(DateTime date) => _changeStart(() {
+    _date = date;
+    _dateRange = DateTimeRange(start: date, end: date);
+  });
+
+  void _onStartTimeChanged(TimeOfDay time) =>
+      _changeStart(() => _startTime = time);
 
   void _onEndTimeChanged(TimeOfDay time) {
     if (_selectEndDate && checkSameDate(_dateRange.start, _dateRange.end)) {
@@ -320,9 +328,7 @@ class _EventFormState extends State<EventForm> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showDates());
     }
 
-    setState(() {
-      _selectEndDate = value;
-    });
+    _changeStart(() => _selectEndDate = value);
   }
 
   Future<void> _onSubmit() async {
@@ -336,17 +342,8 @@ class _EventFormState extends State<EventForm> {
     final DateTime startDate;
     final DateTime? endDate;
     if (widget.canEditDates) {
-      startDate = _dateRange.start.copyWith(
-        hour: _startTime.hour,
-        minute: _startTime.minute,
-      );
-
-      endDate = _selectEndDate
-          ? _dateRange.end.copyWith(
-              hour: _endTime.hour,
-              minute: _endTime.minute,
-            )
-          : null;
+      startDate = _start;
+      endDate = _selectEndDate ? _end : null;
 
       if (startDate.hour != _startTime.hour ||
           startDate.minute != _startTime.minute ||

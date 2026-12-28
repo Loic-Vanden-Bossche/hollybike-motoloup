@@ -37,8 +37,7 @@ class AddEventButton extends StatelessWidget {
               return await result is EventCreationSuccess;
             },
             submitButtonText: 'Enregistrer le brouillon',
-            onPoll: (title, note) =>
-                PollEntry.open(context, proposal: (title: title, note: note)),
+            onPoll: (proposal) => PollEntry.open(context, proposal: proposal),
           );
         },
       );

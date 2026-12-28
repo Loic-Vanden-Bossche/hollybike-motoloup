@@ -96,6 +96,35 @@ class _Api extends Fake implements EventApi {
 
 void main() {
   loadVisualFonts();
+  for (final (input, cents) in [
+    ('25', 2500),
+    ('25.50', 2550),
+    ('25,50', 2550),
+  ]) {
+    testWidgets('Montant en euros · $input', (t) async {
+      ExpenseDraft? submitted;
+      await t.pumpWidget(
+        MaterialApp(
+          home: AddExpenseModal(
+            statement: sample(),
+            save: (draft) async {
+              submitted = draft;
+            },
+          ),
+        ),
+      );
+      await t.enterText(
+        find.widgetWithText(TextField, 'Nom de la dépense'),
+        'Déjeuner',
+      );
+      await t.enterText(find.widgetWithText(TextField, 'Montant total'), input);
+      await t.pumpAndSettle();
+      expect(find.textContaining('Total · 25'), findsOneWidget);
+      await t.tap(find.text('Enregistrer'));
+      await t.pumpAndSettle();
+      expect(submitted?.amount, cents);
+    });
+  }
   test('Une dépense historique ne crée pas de dette. Les centimes suivent les identifiants.', () {
     final item = EventExpense.fromJson({
       'id': 1,
@@ -164,7 +193,7 @@ void main() {
       );
       await tester.enterText(
         find.widgetWithText(TextField, 'Montant total'),
-        '1001',
+        '10,01',
       );
       await tester.tap(find.text('Parts égales'));
       await tester.pumpAndSettle();
@@ -275,13 +304,13 @@ void main() {
       await tester.pumpAndSettle();
       await capture(tester, key, 'shares-$theme');
       final julie = find.widgetWithText(TextField, 'Part de Julie');
-      await tester.enterText(julie, '1499');
+      await tester.enterText(julie, '14,99');
       await tester.pumpAndSettle();
       expect(find.textContaining('Reste à répartir'), findsOneWidget);
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(submitted, isNull);
-      await tester.enterText(julie, '1500');
+      await tester.enterText(julie, '15');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();

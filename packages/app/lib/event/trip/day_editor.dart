@@ -1,3 +1,4 @@
+import 'package:hollybike/event/types/euros.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,9 +32,7 @@ class _DayEditorState extends State<DayEditor> {
   late DateTime date = DateTime.parse(widget.date);
   late final name = TextEditingController(text: original?.title);
   late final budget = TextEditingController(
-    text: original?.budget == null
-        ? ''
-        : CurrencyInputFormatter.defaultFormat(original!.budget.toString()),
+    text: editableEuros(original?.budget),
   );
   late final steps = <int>{...?original?.steps};
   late final bookings = [...?original?.bookings];
@@ -64,7 +63,7 @@ class _DayEditorState extends State<DayEditor> {
 
   Future<void> _save({bool delete = false}) async {
     if (saving) return;
-    final value = CurrencyInputFormatter.cents(budget.text);
+    final value = euroCents(budget.text);
     final day = TripDay(
       date: tripDate(date),
       title: name.text.trim(),
@@ -322,7 +321,7 @@ class _DayEditorState extends State<DayEditor> {
                         ),
                         CurrencyInput(
                           controller: budget,
-                          labelText: 'Budget du groupe',
+                          labelText: 'Budget du groupe (€)',
                         ),
                         title('Itinéraire'),
                         Text(

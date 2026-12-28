@@ -1,3 +1,4 @@
+import 'package:hollybike/event/types/euros.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -98,12 +99,12 @@ void main() {
   test(
     'decimal amounts stay in cents and only a chosen date/ride pair counts',
     () {
-      expect(pollCents('30'), 3000);
-      expect(pollCents('0,05'), 5);
-      expect(pollCents('1.5'), 150);
-      expect(pollCents('45.655'), isNull);
-      expect(pollCents('-2'), isNull);
-      expect(pollCents(''), isNull);
+      expect(euroCents('30'), 3000);
+      expect(euroCents('0,05'), 5);
+      expect(euroCents('1.5'), 150);
+      expect(euroCents('45.655'), isNull);
+      expect(euroCents('-2'), isNull);
+      expect(euroCents(''), isNull);
       final club = PollClub()
         ..answer = {
           'picks': [0, 3],
@@ -269,6 +270,113 @@ void main() {
       await tap(t, find.text('Retirer'));
       expect(club.answer, isNull);
       expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Un conflit recharge les dates sans perdre les choix valides, le plafond ou le passager',
+    (t) async {
+      final club = PollClub();
+      var conflict = true;
+      var refreshes = 0;
+      Future<RidePoll> request(int id, [PollData? change]) async {
+        if (change == null) {
+          refreshes++;
+          return RidePoll({
+            ...club.payload,
+            'now': DateTime(2032, 6, 6).millisecondsSinceEpoch,
+          });
+        }
+        if (conflict) {
+          conflict = false;
+          final options = RequestOptions(path: '/ride-polls/11');
+          throw DioException(
+            requestOptions: options,
+            response: Response<void>(requestOptions: options, statusCode: 409),
+          );
+        }
+        return club.request(id, change);
+      }
+
+      await show(
+        t,
+        PollDetail(initial: club.poll, request: request, openDraft: club.open),
+      );
+      await tap(t, find.text('Donner mes disponibilités'));
+      await t.enterText(find.byType(TextFormField), '40,50');
+      await t.pumpAndSettle();
+      await tap(t, find.byType(CheckboxListTile).at(1));
+      await tap(t, find.byType(CheckboxListTile).at(4));
+      await tap(t, find.text('Je viens avec un passager'));
+      await tap(t, find.text('Enregistrer ma réponse'));
+      expect(refreshes, 1);
+      expect(find.textContaining('Choix indisponibles'), findsOneWidget);
+      expect(find.text('1 choix retenu'), findsOneWidget);
+      expect(club.answer, isNull);
+      await tap(t, find.text('Enregistrer ma réponse'));
+      expect(club.answer, {
+        'picks': [3],
+        'maxCost': 4050,
+        'passenger': true,
+      });
+    },
+  );
+
+  testWidgets(
+    'Un départ passé déclenche une actualisation, récupérable sur place hors ligne',
+    (t) async {
+      final club = PollClub()
+        ..answer = {
+          'picks': [0, 1],
+        };
+      final departure = DateTime(2032, 6, 5, 9).millisecondsSinceEpoch;
+      var offline = true;
+      await show(
+        t,
+        PollBallot(
+          poll: RidePoll({...club.payload, 'now': departure - 3000}),
+          request: (id, [change]) async {
+            if (offline) throw StateError('offline');
+            return RidePoll({...club.payload, 'now': departure});
+          },
+        ),
+      );
+      await t.pump(const Duration(seconds: 4));
+      await t.pumpAndSettle();
+      // The retry button is below the lazy list's initial viewport.
+      await t.scrollUntilVisible(
+        find.text('Actualiser le sondage'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Impossible de joindre le club'),
+        findsOneWidget,
+      );
+      expect(find.text('Enregistrer ma réponse'), findsNothing);
+      offline = false;
+      await tap(t, find.text('Actualiser le sondage'));
+      expect(find.text('1 choix retenu'), findsOneWidget);
+      expect(find.text('Enregistrer ma réponse'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Une longue description de sortie reste intacte pendant le raccourcissement',
+    (t) async {
+      final club = PollClub();
+      final note = 'a' * 650;
+      await show(t, PollEditor(create: club.create, note: note));
+      final field = find.byType(TextField).last;
+      expect(find.textContaining('Raccourcissez'), findsOneWidget);
+      await t.enterText(field, note.substring(1));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).controller!.text.length, 649);
+      await t.enterText(field, 'Description courte');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Raccourcissez'), findsNothing);
     },
   );
 

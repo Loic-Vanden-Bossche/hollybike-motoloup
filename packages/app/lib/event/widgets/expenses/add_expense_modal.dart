@@ -1,11 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/event/types/expense_sharing.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:material_ui/material_ui.dart';
-
-import 'currency_input.dart';
 
 class AddExpenseModal extends StatefulWidget {
   final ExpenseStatement statement;
@@ -43,11 +42,8 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
   bool _saving = false;
   String? _error;
 
-  TextEditingController _money(int? value) => TextEditingController(
-    text: value == null
-        ? ''
-        : CurrencyInputFormatter.defaultFormat(value.toString()),
-  );
+  TextEditingController _money(int? value) =>
+      TextEditingController(text: editableEuros(value));
 
   @override
   void dispose() {
@@ -57,14 +53,11 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
     super.dispose();
   }
 
-  int get _cents => CurrencyInputFormatter.cents(_amount.text) ?? 0;
+  int get _cents => euroCents(_amount.text) ?? 0;
   bool get _custom => _mode == SplitMode.custom;
   bool get _individual => _mode == SplitMode.individual;
   Map<int, int> get _shares => _custom
-      ? {
-          for (final id in _selected)
-            id: CurrencyInputFormatter.cents(_parts[id]?.text) ?? 0,
-        }
+      ? {for (final id in _selected) id: euroCents(_parts[id]?.text) ?? 0}
       : ExpenseSplit.divide(_cents, _selected);
 
   void _switch(SplitMode mode) {
@@ -135,15 +128,25 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
   }) => TextField(
     controller: controller,
     enabled: !_saving,
-    keyboardType: money ? TextInputType.number : TextInputType.text,
+    keyboardType: money
+        ? const TextInputType.numberWithOptions(decimal: true)
+        : TextInputType.text,
     textCapitalization: money
         ? TextCapitalization.none
         : TextCapitalization.sentences,
-    inputFormatters: money
-        ? [FilteringTextInputFormatter.digitsOnly, CurrencyInputFormatter()]
-        : [LengthLimitingTextInputFormatter(2048)],
+    inputFormatters: money ? null : [LengthLimitingTextInputFormatter(2048)],
     onChanged: (_) => setState(() => _error = null),
-    decoration: buildGlassInputDecoration(context, labelText: label),
+    decoration: buildGlassInputDecoration(context, labelText: label).copyWith(
+      suffixText: money ? '€' : null,
+      hintText: money ? '25,50' : null,
+      errorText:
+          money &&
+              controller.text.isNotEmpty &&
+              euroCents(controller.text) == null
+          ? 'Montant attendu en euros, par exemple 25,50'
+          : null,
+      errorMaxLines: 2,
+    ),
   );
 
   String _person(int id) {
@@ -191,6 +194,12 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                       const SizedBox(height: 12),
                       _field('Description (facultatif)', _note),
                       const SizedBox(height: 20),
+                      if (_cents > 0)
+                        Text(
+                          'Total · ${formatEventMoney(_cents)}',
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(color: scheme.secondary),
+                        ),
                       Text(
                         'Répartition',
                         style: Theme.of(context).textTheme.titleMedium,

@@ -10,6 +10,7 @@ import 'package:hollybike/event/bloc/event_details_bloc/event_details_state.dart
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
+import 'package:hollybike/event/polls/ride_poll.dart';
 import 'package:hollybike/event/widgets/event_form/event_form.dart';
 import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
 
@@ -52,7 +53,7 @@ class EventFormModal extends StatelessWidget {
 
   final Future<bool> Function(EventFormData) onSubmit;
   final String submitButtonText;
-  final void Function(String title, String note)? onPoll;
+  final ValueChanged<PollProposal>? onPoll;
   final EventFormData? initialData;
   final bool canEditDates;
   final bool enforceNoPastDates;

@@ -3,8 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import 'package:hollybike/event/widgets/expenses/currency_input.dart';
+import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/modal/glass_dialog.dart';
 
@@ -41,7 +40,7 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
     if (widget.addMode || widget.budget == null) {
       return '';
     }
-    return CurrencyInputFormatter.defaultFormat(widget.budget!.toString());
+    return editableEuros(widget.budget);
   }
 
   @override
@@ -62,16 +61,15 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
         key: _formKey,
         child: TextFormField(
           controller: _budgetController,
-          keyboardType: TextInputType.number,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           autovalidateMode: AutovalidateMode.onUserInteraction,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            CurrencyInputFormatter(),
-          ],
-          decoration: buildGlassInputDecoration(context, labelText: 'Budget'),
+          decoration: buildGlassInputDecoration(
+            context,
+            labelText: 'Budget',
+          ).copyWith(suffixText: '€', hintText: '25,50'),
           validator: (value) {
-            if (CurrencyInputFormatter.cents(value) == null) {
-              return 'Veuillez entrer un budget';
+            if (euroCents(value) == null) {
+              return 'Indiquez un budget comme 25,50 €';
             }
             return null;
           },
@@ -98,9 +96,7 @@ class _EditBudgetModalState extends State<EditBudgetModal> {
   void _onSubmit() {
     if (!_formKey.currentState!.validate()) return;
 
-    final budget = int.parse(
-      _budgetController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-    );
+    final budget = euroCents(_budgetController.text)!;
 
     widget.onBudgetChange(budget);
     Navigator.of(context).pop();

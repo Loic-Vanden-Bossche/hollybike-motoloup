@@ -150,6 +150,7 @@ class _WaitManagerState extends State<WaitManager> {
   late final people = TextEditingController(text: data.people?.toString());
   late final bikes = TextEditingController(text: data.bikes?.toString());
   late final minutes = TextEditingController(text: data.minutes.toString());
+  final _conflicts = <TextEditingController>{};
   final form = GlobalKey<FormState>();
   bool busy = false;
   String? error;
@@ -176,11 +177,23 @@ class _WaitManagerState extends State<WaitManager> {
         Navigator.pop(context);
         return;
       }
-      if (change == null || change['action'] == 'limits') {
-        people.text = result.people?.toString() ?? '';
-        bikes.text = result.bikes?.toString() ?? '';
-        minutes.text = result.minutes.toString();
+      // Queue actions also return new limits. Merge each field against the
+      // last server snapshot without silently overwriting either side.
+      void merge(TextEditingController field, int? before, int? after) {
+        final incoming = after?.toString() ?? '';
+        if (change?['action'] == 'limits' ||
+            field.text == (before?.toString() ?? '') ||
+            field.text == incoming) {
+          if (field.text != incoming) field.text = incoming;
+          _conflicts.remove(field);
+        } else if (before != after) {
+          _conflicts.add(field);
+        }
       }
+
+      merge(people, data.people, result.people);
+      merge(bikes, data.bikes, result.bikes);
+      merge(minutes, data.minutes, result.minutes);
       setState(() => data = result);
       if (change != null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -202,7 +215,7 @@ class _WaitManagerState extends State<WaitManager> {
   }
 
   void _save() {
-    if (busy || !form.currentState!.validate()) return;
+    if (busy || _conflicts.isNotEmpty || !form.currentState!.validate()) return;
     _send({
       'action': 'limits',
       'version': data.version,
@@ -287,8 +300,53 @@ class _WaitManagerState extends State<WaitManager> {
                   'Les nouvelles propositions expirent au plus tard au départ. Un rappel est envoyé avant l’échéance.',
                   style: muted,
                 ),
+                if (_conflicts.isNotEmpty) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Limites modifiées par un autre organisateur',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: c.tertiary,
+                      ),
+                    ),
+                  ),
+                  for (final (field, label, value) in [
+                    (people, 'Personnes', data.people),
+                    (bikes, 'Motos', data.bikes),
+                    (minutes, 'Délai (min)', data.minutes),
+                  ])
+                    if (_conflicts.contains(field))
+                      Text('$label · Enregistré : ${value ?? 'sans limite'}'),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setState(() {
+                                if (_conflicts.contains(people)) {
+                                  people.text = data.people?.toString() ?? '';
+                                }
+                                if (_conflicts.contains(bikes)) {
+                                  bikes.text = data.bikes?.toString() ?? '';
+                                }
+                                if (_conflicts.contains(minutes)) {
+                                  minutes.text = data.minutes.toString();
+                                }
+                                _conflicts.clear();
+                              }),
+                        child: const Text('Reprendre les valeurs du club'),
+                      ),
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setState(_conflicts.clear),
+                        child: const Text('Garder ma saisie'),
+                      ),
+                    ],
+                  ),
+                ],
                 FilledButton.icon(
-                  onPressed: busy ? null : _save,
+                  onPressed: busy || _conflicts.isNotEmpty ? null : _save,
                   icon: const Icon(Icons.check_rounded, size: 20),
                   label: const Text(
                     'Enregistrer les limites',

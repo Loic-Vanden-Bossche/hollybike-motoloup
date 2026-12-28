@@ -157,22 +157,37 @@ void main() {
   );
 
   testWidgets(
-    'Un échec d’envoi après confirmation garde la nouvelle audience',
+    'L’album reste réservé aux inscrits jusqu’à la réussite de tout l’envoi',
     (t) async {
       images.failUpload = true;
       await open(t);
       await tap(t, find.text('Tout le club'));
       await tap(t, find.text('Ajouter 1 photo'));
-      expect(images.calls, ['audience 7 true', 'upload 7 1 true']);
-      expect(events.visibility.value, isTrue);
-      expect(find.textContaining('Visibilité mise à jour'), findsOneWidget);
+      expect(images.calls, ['upload 7 1 true']);
+      expect(events.visibility.value, isFalse);
+      expect(find.textContaining('reste réservé aux inscrits'), findsOneWidget);
       images.failUpload = false;
       await tap(t, find.text('Ajouter 1 photo'));
       expect(images.calls, [
+        'upload 7 1 true',
+        'upload 7 1 true',
         'audience 7 true',
-        'upload 7 1 true',
-        'upload 7 1 true',
       ]);
+      expect(events.visibility.value, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Un partage non confirmé après import ne redemande pas le fichier',
+    (t) async {
+      images.failVisibility = true;
+      await open(t);
+      await tap(t, find.text('Tout le club'));
+      await tap(t, find.text('Ajouter 1 photo'));
+      expect(images.calls, ['upload 7 1 true', 'audience 7 true']);
+      expect(events.visibility.value, isFalse);
+      expect(find.byType(EventImagePickerModal), findsNothing);
+      expect(find.textContaining('Partage non confirmé'), findsOneWidget);
     },
   );
 

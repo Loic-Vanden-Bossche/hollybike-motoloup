@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,20 +10,115 @@ import 'ride_poll.dart';
 class PollBallot extends StatefulWidget {
   final RidePoll poll;
   final PollRequest request;
-  const PollBallot({super.key, required this.poll, required this.request});
+  final ValueChanged<RidePoll>? onRefreshed;
+  const PollBallot({
+    super.key,
+    required this.poll,
+    required this.request,
+    this.onRefreshed,
+  });
   @override
   State<PollBallot> createState() => _PollBallotState();
 }
 
-class _PollBallotState extends State<PollBallot> {
-  RidePoll get poll => widget.poll;
+class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
+  late RidePoll poll = widget.poll;
   late final picks = poll.choices;
-  late String ceiling = pollEuros(poll.mine?['maxCost']);
+  late String ceiling = editableEuros(poll.mine?['maxCost']);
   late bool passenger = poll.mine?['passenger'] == true;
   late bool unavailable =
       poll.mine != null && (poll.mine!['picks'] as List).isEmpty;
   bool busy = false;
+  bool stale = false;
+  Timer? _expiration;
   String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _watchDates();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiration?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !busy) _refresh();
+  }
+
+  void _watchDates() {
+    _expiration?.cancel();
+    final starts =
+        poll.dates
+            .map((date) => date.start.millisecondsSinceEpoch)
+            .where((time) => time > poll.now)
+            .toList()
+          ..sort();
+    if (poll.open && starts.isNotEmpty) {
+      _expiration = Timer(Duration(milliseconds: starts.first - poll.now), () {
+        if (!busy) _refresh();
+      });
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      stale = true;
+      error = null;
+    });
+    try {
+      final latest = await widget.request(poll.id);
+      if (!mounted) return;
+      // Do not transfer a selection to a different ride if indices changed.
+      final retained = <int>{};
+      final removed = <String>[];
+      for (final id in picks) {
+        final date = poll.date(id), ride = poll.ride(id);
+        final day = latest.dates.indexWhere(
+          (d) =>
+              d.start == date.start &&
+              d.finish == date.finish &&
+              d.start.millisecondsSinceEpoch > latest.now,
+        );
+        final destination = latest.rides.indexWhere(
+          (r) =>
+              r.destination == ride.destination &&
+              r.level == ride.level &&
+              r.cost == ride.cost,
+        );
+        if (day < 0 || destination < 0) {
+          removed.add('${ride.destination} · ${date.label}');
+        } else {
+          retained.add(destination * latest.dates.length + day);
+        }
+      }
+      setState(() {
+        picks
+          ..clear()
+          ..addAll(retained);
+        poll = latest;
+        stale = false;
+        if (removed.isNotEmpty) {
+          error =
+              'Choix indisponibles, vérifiez votre réponse.\n${removed.join('\n')}';
+        }
+      });
+      widget.onRefreshed?.call(latest);
+      _watchDates();
+    } catch (e) {
+      if (mounted) setState(() => error = pollError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> _submit(List<int> accepted, int? amount) async {
     if (busy) return;
@@ -40,6 +139,11 @@ class _PollBallotState extends State<PollBallot> {
         Navigator.pop(context, saved);
       }
     } catch (e) {
+      if (mounted && e is DioException && e.response?.statusCode == 409) {
+        busy = false;
+        await _refresh();
+        return;
+      }
       if (mounted) {
         setState(() {
           busy = false;
@@ -50,16 +154,35 @@ class _PollBallotState extends State<PollBallot> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PopScope(canPop: !busy, child: _screen(context));
+
+  Widget _screen(BuildContext context) {
+    final bar = AppBar(
+      title: const FittedBox(child: Text('Mes disponibilités')),
+      actions: [
+        IconButton(
+          onPressed: busy ? null : _refresh,
+          icon: const Icon(Icons.refresh),
+          tooltip: 'Actualiser les dates',
+        ),
+      ],
+    );
+    if (!poll.open) {
+      return Scaffold(
+        appBar: bar,
+        body: const Center(child: Text('Ce sondage est clos.')),
+      );
+    }
     final theme = Theme.of(context), c = theme.colorScheme;
-    final limit = pollCents(ceiling);
+    final limit = euroCents(ceiling);
     final valid = ceiling.trim().isEmpty || limit != null;
     bool within(PollOption r) => limit == null || r.cost <= limit;
     final accepted = picks.where((id) => within(poll.ride(id))).toList()
       ..sort();
-    final ready = unavailable || valid && accepted.isNotEmpty;
+    final ready = !stale && (unavailable || valid && accepted.isNotEmpty);
     return Scaffold(
-      appBar: AppBar(title: const FittedBox(child: Text('Mes disponibilités'))),
+      appBar: bar,
       body: SafeArea(
         child: AbsorbPointer(
           absorbing: busy,
@@ -169,9 +292,18 @@ class _PollBallotState extends State<PollBallot> {
                 ),
               ],
               const SizedBox(height: 12),
-              if (error != null) Text(error!, style: TextStyle(color: c.error)),
+              if (error != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(error!, style: TextStyle(color: c.error)),
+                ),
               if (busy)
                 const LinearProgressIndicator()
+              else if (stale)
+                FilledButton(
+                  onPressed: _refresh,
+                  child: const Text('Actualiser le sondage'),
+                )
               else
                 FilledButton(
                   onPressed: ready ? () => _submit(accepted, limit) : null,

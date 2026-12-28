@@ -14,10 +14,14 @@ import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
 import 'package:hollybike/event/widgets/add_event_button.dart';
+import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
+import 'package:hollybike/event/widgets/event_form/event_time_input.dart';
+import 'package:hollybike/event/polls/poll_forms.dart';
 import 'package:hollybike/event/widgets/details/status/confirm_publication.dart';
 import 'package:hollybike/journey/service/journey_repository.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../waitlist_test.dart' show fixture;
@@ -177,6 +181,63 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('fr_FR'));
+  for (final (hour, minute) in [(15, 0), (23, 30)]) {
+    testWidgets('Fin masquée et créneau du sondage · $hour h $minute', (
+      t,
+    ) async {
+      await _open(t, _Details());
+      await _tap(t, 'Créer');
+      final start = DateTime(2032, 6, 12, hour, minute);
+      final finish = start.add(const Duration(hours: 1));
+      t
+          .widget<EventDateInput>(find.byType(EventDateInput))
+          .onDateChanged(DateUtils.dateOnly(start));
+      await t.pumpAndSettle();
+      t
+          .widget<EventTimeInput>(find.byType(EventTimeInput))
+          .onTimeChanged(TimeOfDay.fromDateTime(start));
+      await t.pumpAndSettle();
+      await _tap(t, 'Définir une durée');
+      final end = t.widget<EventTimeInput>(find.byType(EventTimeInput).last);
+      expect(DateUtils.isSameDay(end.date, finish), isTrue);
+      expect(end.time, TimeOfDay.fromDateTime(finish));
+      await _tap(t, 'Sonder le club');
+      final slot = t.widget<PollEditor>(find.byType(PollEditor)).initialSlot!;
+      expect(slot.start, start);
+      expect(slot.finish, finish);
+      expect(find.byTooltip('Retirer'), findsOneWidget);
+      final edit = find.byIcon(Icons.edit_outlined);
+      await t.ensureVisible(edit);
+      await t.pumpAndSettle();
+      await t.tap(edit);
+      await t.pumpAndSettle();
+      expect(find.text('Modifier la date'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('Enregistrer le brouillon'), findsOneWidget);
+    });
+  }
+
+  testWidgets(
+    'Un départ passé est expliqué au lieu de créer une proposition périmée',
+    (t) async {
+      await _open(t, _Details());
+      await _tap(t, 'Créer');
+      t
+          .widget<EventDateInput>(find.byType(EventDateInput))
+          .onDateChanged(DateTime(2020));
+      await t.pumpAndSettle();
+      await _tap(t, 'Sonder le club');
+      expect(
+        find.textContaining('Le départ saisi est déjà passé'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'Sonder le club reprend la saisie et le retour conserve le formulaire',
     (tester) async {
@@ -217,7 +278,7 @@ void main() {
       await _tap(tester, 'Sauvegarder');
       expect(find.textContaining('Parking du lac'), findsOneWidget);
       await _tap(tester, 'Budget');
-      await tester.enterText(find.byType(TextFormField), '4550');
+      await tester.enterText(find.byType(TextFormField), '45.50');
       await _tap(tester, 'Ajouter');
       expect(bloc.state.eventDetails!.event.budget, 4550);
       await _tap(tester, 'Budget');

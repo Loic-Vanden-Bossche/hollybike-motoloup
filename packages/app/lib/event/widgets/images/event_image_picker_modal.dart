@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/image/bloc/image_list_state.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:image_picker/image_picker.dart' show ImageSource;
@@ -56,12 +57,16 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
         'La visibilité a changé. Vérifiez qui peut voir les photos avant l’envoi.',
       );
     }
-    try {
-      await bloc.saveVisibility(audience, current: current);
-    } catch (_) {
-      throw const PhotoPickerFailure(
-        'Visibilité non confirmée. Aucune photo envoyée. Réessayez.',
-      );
+    // Narrow the album before sending even the first photo. Never widen
+    // access to old photos until the entire upload has succeeded.
+    if (!audience || !current) {
+      try {
+        await bloc.saveVisibility(false, current: current);
+      } catch (_) {
+        throw const PhotoPickerFailure(
+          'Visibilité non confirmée. Aucune photo envoyée. Réessayez.',
+        );
+      }
     }
     if (!mounted || widget.isImagesPublic == null || bloc.isClosed) {
       throw const PhotoPickerFailure('Participation indisponible.');
@@ -76,8 +81,28 @@ class _EventImagePickerModalState extends State<EventImagePickerModal> {
     } catch (_) {
       if (current == audience) rethrow;
       throw const PhotoPickerFailure(
-        'Visibilité mise à jour. Échec de l’envoi des photos. Réessayez.',
+        'Échec de l’envoi. Votre album reste réservé aux inscrits. Réessayez.',
       );
+    }
+    if (audience &&
+        mounted &&
+        !bloc.isClosed &&
+        widget.isImagesPublic != null) {
+      try {
+        await bloc.saveVisibility(true, current: current);
+      } catch (_) {
+        // The photos already exist. Close the picker rather than prompting
+        // another upload, and direct the rider to the album controls.
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Photos ajoutées. Partage non confirmé. Vérifiez la visibilité dans Souvenirs > Les miennes.',
+              ),
+            ),
+          );
+        }
+      }
     }
     if (mounted) widget.onUploaded?.call();
   }
@@ -117,13 +142,28 @@ class PhotoImportOptions extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final album = context.read<EventMyImagesBloc?>()?.state;
+    final count = album is ImageListPageLoadSuccess && !album.hasMore
+        ? album.images.length
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (isImagesPublic case final current?) ...[
-          Text('Qui peut voir mes photos ?', style: theme.textTheme.titleSmall),
+          Text(
+            count == null || count == 0
+                ? 'Visibilité de mon album'
+                : 'Visibilité de mon album · $count photo${count > 1 ? 's' : ''} déjà en ligne',
+            style: theme.textTheme.titleSmall,
+          ),
           const SizedBox(height: 8),
           PhotoAudienceChoices(isPublic: current, onChanged: onAudienceChanged),
+          Text(
+            current ? 'L’ouverture au club se fait après un envoi réussi.' : 'La restriction aux inscrits s’applique avant l’envoi, même en cas d’échec.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
           const SizedBox(height: 16),
         ],
         Material(

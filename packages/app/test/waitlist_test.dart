@@ -160,6 +160,72 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'Une selle disparue exige un nouveau choix, même sans autre pilote',
+    (t) async {
+      final source = _List();
+      await _mount(t, source);
+      await tap(t, '1 selle disponible');
+      await tap(t, 'Avec Anouk');
+      source.data['pilots'] = <String, String>{};
+      await t.pump(const Duration(seconds: 31));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Cette selle n’est plus disponible'),
+        findsOneWidget,
+      );
+      expect(find.text('Rejoindre la liste d’attente'), findsNothing);
+      expect(find.text('Rejoindre comme passager'), findsNothing);
+      await tap(t, 'Changer de place');
+      await tap(t, 'Avec ma moto');
+      expect(source.changes, isEmpty);
+      await tap(t, 'Rejoindre la liste d’attente');
+      expect(source.changes.single, {'action': 'queue'});
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'La saisie survit aux actualisations et les conflits sont explicites',
+    (t) async {
+      final source = _List();
+      source.data.addAll({
+        'manager': true,
+        'joined': true,
+        'queue': [ticket()],
+      });
+      await _mount(t, source);
+      await tap(t, 'Gérer les inscriptions · 1 en attente');
+      final fields = find.byType(TextField);
+      Future<void> refresh() async {
+        await t.tap(find.byTooltip('Actualiser la liste'));
+        await t.pumpAndSettle();
+      }
+
+      const edits = ['18', '14', '75'];
+      for (final (index, text) in edits.indexed) {
+        await t.enterText(fields.at(index), text);
+        await refresh();
+        expect(t.widget<TextField>(fields.at(index)).controller!.text, text);
+      }
+      source.data.addAll({'people': 20, 'version': 4});
+      await refresh();
+      expect(find.textContaining('Enregistré : 20'), findsOneWidget);
+      await tap(t, 'Enregistrer les limites');
+      expect(source.changes, isEmpty);
+      await tap(t, 'Garder ma saisie');
+      await tap(t, 'Enregistrer les limites');
+      expect(source.changes.single, {
+        'action': 'limits',
+        'version': 4,
+        'people': 18,
+        'bikes': 14,
+        'minutes': 75,
+      });
+      await t.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   for (final mode in ['dark', 'day', 'narrow']) {
     testWidgets('Liste, proposition automatique et confirmation · $mode', (
       tester,

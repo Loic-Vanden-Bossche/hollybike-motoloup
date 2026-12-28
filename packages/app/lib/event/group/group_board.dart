@@ -87,7 +87,8 @@ class _GroupBoardState extends State<GroupBoard> {
   }
 
   Iterable<RideMember> _matches(String? filter) => group.members.where((m) {
-    if (_myPace && m.pace != group.me.pace) return false;
+    // Help is ride-wide. Keep the rider's pace preference for other filters.
+    if (filter != 'help' && _myPace && m.pace != group.me.pace) return false;
     return switch (filter) {
       'here' => m.checkedIn,
       'late' => m.late,
@@ -111,6 +112,9 @@ class _GroupBoardState extends State<GroupBoard> {
         .where((key) => all.any((m) => m.pace == key))
         .toList();
     final me = group.me;
+    final help = group.live && _myPace
+        ? _matches('help').toList()
+        : const <RideMember>[];
     final list = AbsorbPointer(
       absorbing: widget.saving,
       child: RefreshIndicator(
@@ -159,6 +163,17 @@ class _GroupBoardState extends State<GroupBoard> {
           ] else if (!group.draft)
             const SizedBox(height: 14),
           if (!group.draft) _filters(),
+          if (help.isNotEmpty)
+            Semantics(
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'À aider sur la sortie · ${help.length}, dont ${help.where((m) => m.pace == me.pace).length} dans mon rythme.',
+                  style: TextStyle(color: c.error, fontSize: 13),
+                ),
+              ),
+            ),
           if (me.organizer && !group.live)
             Padding(
               padding: const EdgeInsets.only(top: 16),
