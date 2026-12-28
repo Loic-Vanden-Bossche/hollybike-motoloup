@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
@@ -46,6 +47,44 @@ const line = {
 };
 
 void main() {
+  test('a two-day overview uses each day’s start and never includes the night as riding time', () {
+    final start = DateTime(2026, 6, 6, 9);
+    final finish = DateTime(2026, 6, 7, 17);
+    final base = event(count: 2);
+    final details = base.copyWith(
+      event: base.event.copyWith(startDate: start, endDate: finish),
+    );
+    final trip = TripPlan(
+      revision: 1,
+      self: 1,
+      manager: false,
+      members: const {},
+      days: [
+        for (final n in [2, 1])
+          TripDay(
+            date: '2026-06-0${5 + n}',
+            title: 'J$n',
+            start: DateTime(2026, 6, 5 + n, 9),
+            finish: DateTime(2026, 6, 5 + n, 17),
+            steps: [n],
+          ),
+      ],
+    );
+    final days = RouteWeather.days(details, trip);
+    expect(days.map((day) => day.details.event.name), ['J1', 'J2']);
+    expect(days.last.details.journeySteps.single.id, 2);
+    expect(days.last.estimated, isFalse);
+    final plan = RouteWeather.timetable(days.last.details, [line]);
+    expect(
+      plan['start'] + plan['stops'][0]['seconds'],
+      DateTime(2026, 6, 7, 9).millisecondsSinceEpoch ~/ 1000,
+    );
+    final fallback = RouteWeather.days(details, null).single;
+    expect(fallback.estimated, isTrue);
+    expect(fallback.details.event.endDate, isNull);
+    expect(fallback.details.journeySteps, hasLength(2));
+  });
+
   test('roadbook pauses survive rescheduling, including later stages', () {
     final geo = {
       'type': 'Feature',

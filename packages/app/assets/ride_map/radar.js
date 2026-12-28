@@ -79,7 +79,32 @@ function radarStyle(day) {
   return style;
 }
 
-function openRadar({day, reduced, lines = [], focus, focusLabel, marker, onStatus}) {
+// Add stages independently of the precipitation layer. Never move a camera
+// the rider has already panned, or lose an explicitly selected forecast point.
+const radarStages = new Map();
+let radarFocus, radarStart, radarFinish;
+function radarStage(index, total, line) {
+  if (!radarMap || radarFailed || !Array.isArray(line) || line.length < 2 || !line.every(radarPoint)) return false;
+  radarStages.set(index, line);
+  const paths = [...radarStages.keys()].sort((a,b) => a-b).map(i => radarStages.get(i));
+  radarMap.getSource('route').setData({type:'MultiLineString', coordinates:paths});
+  radarBounds = new maplibregl.LngLatBounds();
+  for (const path of paths) for (const point of path) radarBounds.extend(point);
+  radarCenter = radarFocus;
+  if (!radarFocus && (index === 0 || index === total-1)) {
+    const start = radarStages.get(0)?.[0], finish = radarStages.get(total-1)?.at(-1);
+    radarStart?.remove();
+    radarFinish?.remove();
+    const loop = start && finish &&
+      maplibregl.LngLat.convert(start).distanceTo(maplibregl.LngLat.convert(finish)) < 150;
+    radarStart = start && (loop ? radarPin(start, 'loop', 'Départ et arrivée') : radarPin(start, 'start', 'Départ'));
+    radarFinish = finish && !loop ? radarPin(finish, 'finish', 'Arrivée') : null;
+  }
+  if (radarAutoFit && !radarFocus && (paths.length === 1 || paths.length === total)) radarFit();
+  return true;
+}
+
+function openRadar({day, reduced, lines = [], focus, fallback, focusLabel, marker, onStatus}) {
   if (radarMap || radarFailed) return false;
   if (onStatus) radarNotify = onStatus;
   try {
@@ -90,13 +115,14 @@ function openRadar({day, reduced, lines = [], focus, focusLabel, marker, onStatu
     // missing points. Each stage is its own line, including on loop rides.
     const paths = lines.filter(l => Array.isArray(l) && l.length >= 2 && l.every(radarPoint))
       .map(line => line.map(p => p.slice(0, 2)));
+    radarFocus = radarPoint(focus) ? focus : null;
     if (paths.length) {
       style.sources.route.data = {type: 'MultiLineString', coordinates: paths};
       radarBounds = new maplibregl.LngLatBounds();
       for (const line of paths) for (const p of line) radarBounds.extend(p);
       if (radarPoint(focus)) radarCenter = focus;
-    } else if (radarPoint(focus) || radarPoint(marker)) {
-      radarCenter = radarPoint(focus) ? focus : marker;
+    } else if (radarFocus || radarPoint(marker) || radarPoint(fallback)) {
+      radarCenter = radarFocus || (radarPoint(marker) ? marker : fallback);
     } else {
       radarBounds = new maplibregl.LngLatBounds([-5.3, 41.3], [9.7, 51.2]);
     }
@@ -155,7 +181,7 @@ function openRadar({day, reduced, lines = [], focus, focusLabel, marker, onStatu
     radarMap.on('resize', () => { if (radarAutoFit) radarFit(true); });
     radarMap.on('webglcontextlost', radarError);
     radarMap.on('error', e => {
-      if (e.sourceId === 'route') radarError();
+      if (e.sourceId === 'route' && !radarStages.size) radarError();
       if (e.sourceId === 'land') document.getElementById('land').hidden = false;
     });
     radarMap.on('sourcedata', e => {

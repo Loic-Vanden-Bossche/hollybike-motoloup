@@ -175,6 +175,7 @@ test('the map preserves separate route legs, measures loops and recenters after 
         touchZoomRotate = {disableRotation() {}};
         on(event, handler) { events[event] = handler; }
         addImage() {}
+        getSource(key) { return {setData: value => { style.sources[key].data = value; }}; }
         getCanvas() { return {clientWidth: 360, clientHeight: 420}; }
         project() { return {x: 40, y: 25}; }
         fitBounds(bounds, options) { fits.push({bounds, options}); }
@@ -208,6 +209,13 @@ test('the map preserves separate route legs, measures loops and recenters after 
   assert.equal(markers.length, 1);
   assert.equal(markers[0].className, 'pin loop');
   assert.equal(markers[0].label, 'Savoie');
+  // The precipitation layer is already available when slow GPX stages arrive.
+  assert.equal(context.radarStage(1, 2, lines[1]), true);
+  assert.equal(context.radarStage(0, 2, [[200, 80], point]), false);
+  assert.equal(context.radarStage(0, 2, lines[0]), true);
+  assert.equal(JSON.stringify(style.sources.route.data.coordinates), JSON.stringify(lines));
+  assert.equal(markers.length, 1);
+  assert.equal(statuses.length, 3);
   assert.equal(context.radarLocate([1, 150]), false);
   context.radarLocate([6.7, 45]);
   context.radarLocate([6.6, 45]);
@@ -220,6 +228,31 @@ test('the map preserves separate route legs, measures loops and recenters after 
   assert.equal(frames.at(-1).duration, 0);
   events.webglcontextlost();
   assert.deepEqual(statuses.at(-1), ['error']);
+});
+
+test('slow stages keep rider framing and restore loop pins even when the tail arrives first', () => {
+  const pins = new Set(), paths = [];
+  const context = vm.createContext({
+    map: {getSource: () => ({setData: data => paths.push(data.coordinates)})},
+    pin: (_, kind) => {
+      pins.add(kind);
+      return {remove: () => pins.delete(kind)};
+    },
+    maplibregl: {
+      LngLatBounds: class { extend() {} },
+      LngLat: {convert: p => ({point: p, distanceTo: q => String(p) === String(q.point) ? 0 : 500})},
+    },
+  });
+  vm.runInContext(source('radar'), context);
+  vm.runInContext('radarMap = map; radarPin = pin; radarAutoFit = false;', context);
+  const start = [6, 45], mid = [6.8, 45.4];
+  assert.ok(context.radarStage(1, 2, [mid, start]));
+  assert.deepEqual([...pins], ['finish']);
+  assert.ok(context.radarStage(0, 2, [start, mid]));
+  assert.deepEqual([...pins], ['loop']);
+  assert.equal(paths.length, 2);
+  assert.equal(paths[0].length, 1);
+  assert.equal(paths[1].length, 2);
 });
 
 test('the mobile radar keeps its existing console protocol', () => {

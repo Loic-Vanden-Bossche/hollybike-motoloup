@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
@@ -41,24 +42,69 @@ class RouteWeather {
     if (!available(details)) throw const FormatException('Tracé absent');
     final tracks = <Map<String, dynamic>>[];
     for (final ride in rides) {
-      final file = Uri.parse(ride.file!);
-      if (!{'https', 'http'}.contains(file.scheme) || file.host.isEmpty) {
-        throw const FormatException('Adresse du tracé invalide');
-      }
-      final response = await client
-          .get(file)
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) {
-        throw const FormatException('Tracé indisponible');
-      }
-      try {
-        tracks.add(await compute(_readTrack, response.bodyBytes));
-      } on FormatException {
-        throw const FormatException('Le tracé de cette étape est incomplet.');
-      }
+      tracks.add(await _track(ride));
     }
 
     return timetable(details, tracks, navigation: navigation);
+  }
+
+  Future<Map<String, dynamic>> _track(MinimalJourney ride) async {
+    final file = Uri.parse(ride.file ?? '');
+    if (!{'https', 'http'}.contains(file.scheme) || file.host.isEmpty) {
+      throw const FormatException('Adresse du tracé invalide');
+    }
+    final response = await client
+        .get(file)
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw const FormatException('Tracé indisponible');
+    }
+    try {
+      return await compute(_readTrack, response.bodyBytes);
+    } on FormatException {
+      throw const FormatException('Le tracé de cette étape est incomplet.');
+    }
+  }
+
+  /// The radar can draw individual stages even when another GPX is missing.
+  Future<List> radarLine(MinimalJourney ride) async {
+    final track = await _track(ride);
+    return [
+      for (final p in track['points']) [p[0], p[1]],
+    ];
+  }
+
+  /// Reuse the exact same start time and stage selection as Mon voyage.
+  /// Stages without a day remain visible as an explicit estimate.
+  static List<({EventDetails details, bool estimated})> days(
+    EventDetails details,
+    TripPlan? plan,
+  ) {
+    final days = [...?plan?.days]..sort((a, b) => a.start.compareTo(b.start));
+    final choices = <({EventDetails details, bool estimated})>[];
+    final assigned = <int>{};
+    for (final day in days) {
+      if (!day.within(details.event)) continue;
+      final item = day.forDay(details);
+      if (item.journeySteps.isEmpty) continue;
+      assigned.addAll(day.steps);
+      choices.add((details: item, estimated: false));
+    }
+    final missing = details.journeySteps
+        .where((s) => !assigned.contains(s.id))
+        .toList();
+    if (missing.isNotEmpty || choices.isEmpty) {
+      choices.add((
+        details: details.copyWith(
+          event: details.event.copyWith(endDate: null),
+          journeySteps: missing,
+          currentJourney:
+              missing.firstOrNull?.journey ?? details.currentJourney,
+        ),
+        estimated: true,
+      ));
+    }
+    return choices;
   }
 
   Future<void> forecast(Map<String, dynamic> plan) async {
@@ -189,7 +235,10 @@ class RouteWeather {
       stages(details),
       event.name,
       event.startDate,
-      event.endDate?.difference(event.startDate).inSeconds ?? 0,
+      dayCount(event) > 1 &&
+              event.endDate!.difference(event.startDate).inHours >= 12
+          ? 0
+          : event.endDate?.difference(event.startDate).inSeconds ?? 0,
       navigation,
     );
   }

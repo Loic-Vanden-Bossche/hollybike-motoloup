@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/weather/services/route_weather.dart';
@@ -68,12 +71,88 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
   int _version = 0;
   bool _placesRequested = false;
   bool _mapFailed = false;
+  List<({EventDetails details, bool estimated})>? _days;
   InAppWebViewController? _web;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    final details = widget.details;
+    if (details != null && dayCount(details.event) > 1) {
+      _loadDays(details);
+    } else {
+      _load();
+    }
+  }
+
+  Future<void> _loadDays(EventDetails details) async {
+    final library = context.read<OfflineLibrary?>();
+    TripPlan? plan;
+    if (library != null && details.callerParticipation != null) {
+      try {
+        plan = await library.tripFor(details);
+      } catch (_) {
+        if (!library.closed) {
+          plan = library.copyOf(details.event.id, null)?.trip;
+        }
+      }
+    }
+    if (mounted) setState(() => _days = RouteWeather.days(details, plan));
+  }
+
+  Widget _chooseDay(List<({EventDetails details, bool estimated})> days) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Météo par journée')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final day in days)
+              ListTile(
+                leading: Icon(
+                  day.estimated
+                      ? Icons.schedule
+                      : Icons.calendar_today_outlined,
+                ),
+                title: Text(
+                  day.estimated
+                      ? 'Étapes sans horaire · estimation'
+                      : day.details.event.name,
+                ),
+                subtitle: Text(
+                  [
+                    if (day.estimated) 'Programme indisponible ou incomplet. Estimation depuis le départ de la sortie.',
+                    DateFormat(
+                      'EEEE d MMMM · HH:mm',
+                      'fr_FR',
+                    ).format(day.details.event.startDate.toLocal()),
+                    if (!RouteWeather.available(day.details)) 'Tracé incomplet',
+                  ].join('\n'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                enabled: RouteWeather.available(day.details),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => RouteWeatherScreen(
+                      details: day.details,
+                      service: widget.service,
+                    ),
+                  ),
+                ),
+              ),
+            if (days.any((day) => day.estimated))
+              TextButton.icon(
+                onPressed: () {
+                  setState(() => _days = null);
+                  _loadDays(widget.details!);
+                },
+                icon: const Icon(Icons.refresh),
+                label: const Text('Vérifier le programme'),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -231,6 +310,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_days case final days?) return _chooseDay(days);
     final version = _version;
     return Scaffold(
       body: SafeArea(

@@ -32,13 +32,15 @@ class WeatherTrip {
   );
   late final early = now.isBefore(availableFrom);
   late final hasTrack = RouteWeather.available(details);
+  late final hasStage = RouteWeather.stages(details)
+      .any((ride) => ride.file?.trim().isNotEmpty == true);
 
   late final check =
       hasTrack &&
       !multiDay(details.event) &&
       start.isAfter(now.subtract(const Duration(minutes: 15)));
   late final route =
-      hasTrack &&
+      (hasTrack || dayCount(details.event) > 1 && hasStage) &&
       !early &&
       start.isAfter(now.subtract(const Duration(days: 6))) &&
       (end ?? start)

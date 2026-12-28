@@ -54,7 +54,7 @@ Future<void> openEventRadar(
   final location = trip.places.elementAtOrNull(place ?? 0)?.position;
   final stops = plan?['stops'] as List?;
   final stop = stopIndex == null ? null : stops?.elementAtOrNull(stopIndex);
-  final usePoint = place != null || !trip.hasTrack;
+  final usePoint = place != null || !trip.hasStage;
   final point = location == null
       ? null
       : [location.longitude, location.latitude];
@@ -63,7 +63,7 @@ Future<void> openEventRadar(
       builder: (_) => RadarScreen(
         title: trip.details.event.name,
         lines: plan?['lines'] as List? ?? const [],
-        trip: plan == null && trip.hasTrack ? trip : null,
+        trip: plan == null && trip.hasStage ? trip : null,
         focus: stop != null
             ? List<num>.from(stop['point'])
             : usePoint
@@ -136,7 +136,8 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
       _fetching = false,
       _noTrack = false;
   String? _error;
-  late Future<List> _lines;
+  final _stages = <int>{};
+  bool _loadingTrack = false;
   List<num>? _position;
 
   @override
@@ -147,14 +148,43 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
     _start();
   }
 
-  Future<List> _route(int version) async {
-    if (widget.trip == null) return widget.lines;
-    try {
-      final plan = await RouteWeather(_client).itinerary(widget.trip!.details);
-      return plan['lines'] as List;
-    } catch (_) {
-      if (version == _version) _noTrack = true;
-      return const [];
+  Future<void> _route() async {
+    final trip = widget.trip;
+    if (trip == null || _loadingTrack || !_ready || _error != null) return;
+    final version = _version;
+    final routes = RouteWeather.stages(trip.details);
+    final source = RouteWeather(_client);
+    final missing = [
+      for (var i = 0; i < routes.length; i++)
+        if (!_stages.contains(i)) i,
+    ].iterator;
+    setState(() {
+      _loadingTrack = true;
+      _noTrack = false;
+    });
+    bool current() => mounted && version == _version && _error == null;
+    Future<void> worker() async {
+      while (current() && missing.moveNext()) {
+        final index = missing.current;
+        try {
+          final line = await source.radarLine(routes[index]);
+          if (!current()) return;
+          final ok = await _web?.evaluateJavascript(
+            source: 'radarStage($index,${routes.length},${jsonEncode(line)})',
+          );
+          if (current() && ok == true) _stages.add(index);
+        } catch (_) {
+          // Keep the radar and previous stages visible. Retry only missing lines.
+        }
+      }
+    }
+
+    await Future.wait([worker(), worker()]);
+    if (current()) {
+      setState(() {
+        _loadingTrack = false;
+        _noTrack = _stages.length != routes.length;
+      });
     }
   }
 
@@ -167,7 +197,8 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
       _error = 'Le radar nécessite la carte interactive Android.';
       return;
     }
-    _lines = _route(_version);
+    _stages.clear();
+    _loadingTrack = false;
     final version = _version;
     _timeout = Timer(const Duration(seconds: 30), () => _fail(version));
   }
@@ -190,17 +221,16 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
     if (!mounted || version != _version || _web != null) return;
     _web = web;
     try {
-      final lines = await _lines;
-      if (!mounted || version != _version) return;
       final data = {
         'lines': [
-          for (final line in lines)
+          for (final line in widget.lines)
             if (line is List && line.length >= 2)
               [
                 for (final p in line) [p[0], p[1]],
               ],
         ],
-        'focus': widget.focus ?? (_noTrack ? widget.fallback : null),
+        'focus': widget.focus,
+        'fallback': widget.fallback,
         'focusLabel': widget.focusLabel,
         'marker': _position,
         'day': Theme.of(context).brightness == Brightness.light,
@@ -221,6 +251,7 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
       _timeout?.cancel();
       setState(() => _ready = true);
       _resume();
+      unawaited(_route());
     } else if (message == 'radar:error') {
       _fail(version);
     } else if (_active &&
@@ -417,8 +448,10 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
                     ? 'Radar indisponible · Réessayer'
                     : loading
                     ? 'Chargement du radar…'
+                    : _loadingTrack
+                    ? 'Chargement du tracé…'
                     : _noTrack
-                    ? 'Tracé indisponible · Carte seule'
+                    ? 'Tracé incomplet · Réessayer'
                     : null;
                 if (text == null) return const SizedBox.shrink();
                 return Center(
@@ -427,7 +460,11 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
                     elevation: 3,
                     borderRadius: BorderRadius.circular(18),
                     child: InkWell(
-                      onTap: missing ? () => _refresh(force: true) : null,
+                      onTap: missing
+                          ? () => _refresh(force: true)
+                          : _noTrack
+                          ? _route
+                          : null,
                       borderRadius: BorderRadius.circular(18),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
