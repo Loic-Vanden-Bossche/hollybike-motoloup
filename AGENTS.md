@@ -46,6 +46,12 @@ Root toolchain and automation:
    - commands run + pass/fail,
    - blockers/assumptions.
 
+### Keep the illustrated user guide current
+
+- Whenever a change affects what users see or do in the Android app, Android Auto or the back office, check the public `/guide`. Add, update or remove affected articles in `packages/frontend/src/guide/` in the same change. Use plain French, the exact on-screen labels and clear steps for non-technical readers.
+- Refresh outdated screenshots in `packages/frontend/public/assets/guide/` using the actual interface with fictional data. Keep numbered annotations, captions and cross-references aligned with the steps.
+- After guide changes, run `cd packages/frontend && bun test ./guide.test.ts` and check the affected pages at phone and desktop widths, including zoom and marker placement.
+
 ## 4) Hard Ignore Paths (unless explicitly requested)
 
 - `**/node_modules/**`
