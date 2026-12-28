@@ -33,6 +33,9 @@ export function Invite({ forbidden = false }: { forbidden?: boolean }) {
 						>Ouvrir Google Play
 						</a> }
 					<Link className={"text-blue font-semibold"} to={"/"}>{ forbidden ? "Retour à l’accueil" : "Accéder à mon compte" }</Link>
+					<Link className="text-blue font-semibold hover:underline" to={forbidden ? "/guide/web-debut" : "/guide/rejoindre"}>
+						{ forbidden ? "Comprendre les accès" : "Comment rejoindre mon club ?" }
+					</Link>
 				</Card>
 				<ThemePicker/>
 			</div>

@@ -125,6 +125,9 @@ export default function () {
 					>
 						Mot de passe oublié ?
 					</button>
+					<Link className="text-sm text-teal font-semibold hover:underline" to="/guide">
+						Guide d’utilisation
+					</Link>
 					<Link
 						className={"text-xs text-subtext-0 hover:text-text transition-colors"}
 						to={"/privacy-policy"}

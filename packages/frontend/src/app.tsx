@@ -52,6 +52,7 @@ import { Account } from "./account/Account.tsx";
 import { useUser } from "./user/useUser.tsx";
 import { EUserScope } from "./types/EUserScope.ts";
 
+const Guide = lazy(() => import("./guide/Guide"));
 const RideTools = lazy(() => import("./club/RideTools"));
 const Garage = lazy(() => import("./club/Garage"));
 function InitialSetup() {
@@ -235,6 +236,10 @@ export function App() {
 			children: protectedRoute,
 		},
 		{
+			path: "/guide/:articleId?",
+			element: <Suspense fallback={<p role="status">Ouverture du guide…</p>}><Guide/></Suspense>,
+		},
+		{
 			path: "/login",
 			element: <Login/>,
 		},
@@ -263,7 +268,8 @@ export function App() {
 	const { confMode } = useConfMode();
 	useEffect(() => () => router.dispose(), [router]);
 	useEffect(() => {
-		if (confMode === false && router.state.location.pathname !== "/conf-mode") {
+		if (confMode === false && router.state.location.pathname !== "/conf-mode" &&
+			!matchPath("/guide/*", router.state.location.pathname)) {
 			router.navigate("/conf-mode", { replace: true });
 		}
 	}, [confMode, router]);

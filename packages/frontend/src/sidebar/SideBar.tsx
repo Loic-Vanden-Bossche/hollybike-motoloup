@@ -13,7 +13,9 @@ import { useSideBar } from "./useSideBar.tsx";
 import { TAssociation } from "../types/TAssociation.ts";
 import { useConfMode } from "../utils/useConfMode.tsx";
 import { clsx } from "clsx";
-import { X } from "lucide-preact";
+import {
+	BookOpen, X,
+} from "lucide-preact";
 import { Link } from "react-router-dom";
 import { useOnboardingMode } from "../home/OnboardingModeContext.tsx";
 import { EUserScope } from "../types/EUserScope.ts";
@@ -135,7 +137,10 @@ export function SideBar() {
 							<SideBarMenu disabled={onboardingMode} to="/garage">Mon espace moto</SideBarMenu>
 						</> }
 				</div>
-				<div className={"mt-3 pt-3 border-t border-surface-2/30 px-2"}>
+				<div className={"pt-1 border-t border-surface-2/30 px-2"}>
+					<Link className="flex items-center gap-2 min-h-11 text-[13px] text-teal font-bold hover:underline" to="/guide" onClick={() => setVisible(false)}>
+						<BookOpen size={17} aria-hidden="true"/> Guide d’utilisation
+					</Link>
 					<Link
 						className={"block text-[11px] text-subtext-1 hover:text-subtext-0 transition-colors truncate"}
 						to={"/privacy-policy"}

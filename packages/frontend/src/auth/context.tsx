@@ -93,7 +93,8 @@ export const AuthContextProvider = ({ children }: Props) => {
 		localStorage.removeItem("deviceId");
 		setToken(undefined);
 		user.clean();
-		document.location.assign("/login");
+		// Expired sessions must not interrupt a public help article.
+		if (!/^\/guide(?:\/|$)/.test(window.location.pathname)) { document.location.assign("/login"); }
 	}, []);
 
 	externalDisconnect = disconnect;
