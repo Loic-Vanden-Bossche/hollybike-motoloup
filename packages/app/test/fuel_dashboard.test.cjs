@@ -55,7 +55,7 @@ async function dashboard(options = {}) {
   });
   vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/fuel.js'), 'utf8'), page);
   page.mount = () => {};
-  page.openFuel({points}, {reduced: true, ...options});
+  page.openFuel({points: options.noTrack ? [] : points}, {reduced: true, ...options});
   await new Promise(resolve => setImmediate(resolve));
   return {
     gps: page.fuelPosition, mode: page.setMode, areas, picks, get,
@@ -162,6 +162,35 @@ test('guidance adds only the previewed personal stop and shows the return kilome
   assert.equal(page.picks[0].entry, 10);
   assert.ok(page.picks[0].exit >= 1999);
   assert.equal(page.picks[0].shape, undefined);
+});
+
+test('Ride and solo offer a validated stop when starting guidance, never in nearby mode', async () => {
+  for (const progress of [undefined, 10]) {
+    const page = await dashboard({startGuidance: true, along: true, progress});
+    await page.station();
+    assert.equal(page.get('personal-stop').hidden, false);
+    assert.equal(page.get('add-stop').hidden, false);
+    assert.match(page.get('add-stop').textContent, /Démarrer le guidage/);
+    await page.get('add-stop').onclick();
+    assert.equal(page.picks[0].token, 9);
+  }
+  const nearby = await dashboard({startGuidance: true, along: false});
+  await nearby.station();
+  assert.equal(nearby.get('add-stop').hidden, true);
+});
+
+test('Explorer distinguishes permission, settings and a pending GPS fix', async () => {
+  const page = await dashboard({noTrack: true});
+  for (const [status, message] of [
+    ['blocked', /Android bloque/], ['disabled', /désactivée/],
+    ['denied', /Autorisez/], ['searching', /Recherche du signal/],
+  ]) {
+    page.gps(null, status);
+    assert.match(page.message(), message);
+  }
+  page.gps(point(14, 3));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.count(), 56);
 });
 
 test('missing route, stale progress, nearby and editor never add a personal stop', async () => {

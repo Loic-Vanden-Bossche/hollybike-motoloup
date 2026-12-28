@@ -4,6 +4,27 @@ import java.net.URLDecoder
 
 internal data class AutoPlace(val label: String, val point: AutoPoint)
 
+internal enum class AddressError(val label: String) {
+    UNAVAILABLE("Recherche d’adresses indisponible"),
+    TIMEOUT("La recherche a pris trop de temps"),
+}
+
+internal data class AutoMatches(val places: List<AutoPlace> = emptyList(), val error: AddressError? = null)
+
+internal fun journalLabel(recording: Boolean, simulate: Boolean): String = when {
+    simulate -> "Simulation"
+    recording -> "Journal actif"
+    else -> "Guidage seul"
+}
+
+/** Navigation is cyclic even for a host allowing a single row. */
+internal fun trackPage(count: Int, limit: Int, page: Int): IntRange {
+    if (count <= 0) return IntRange.EMPTY
+    val size = limit.coerceAtLeast(1)
+    val start = page.coerceAtLeast(0) % (1 + (count - 1) / size) * size
+    return start until minOf(start + size, count)
+}
+
 internal data class AutoQuery(val text: String, val point: AutoPoint?) {
     companion object {
         private val coordinates = Regex("""^([+-]?\d{1,3}(?:\.\d+)?),\s*([+-]?\d{1,3}(?:\.\d+)?)(?:\s*\((.{1,90})\))?$""")

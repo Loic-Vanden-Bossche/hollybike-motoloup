@@ -19,34 +19,36 @@ private val geoPool = ThreadPoolExecutor(0, 2, 15, TimeUnit.SECONDS, Synchronous
 
 /** Only explicit submissions use the device geocoder. Never send partial keystrokes or a track. */
 @Suppress("DEPRECATION")
-internal fun resolveAutoQuery(context: Context, query: AutoQuery, callback: (List<AutoPlace>) -> Unit) {
-    query.point?.let { return callback(listOf(AutoPlace(query.text, it))) }
-    if (!Geocoder.isPresent()) return callback(emptyList())
+internal fun resolveAutoQuery(context: Context, query: AutoQuery, callback: (AutoMatches) -> Unit) {
+    query.point?.let { return callback(AutoMatches(listOf(AutoPlace(query.text, it)))) }
+    val unavailable = AutoMatches(error = AddressError.UNAVAILABLE)
+    if (!runCatching { Geocoder.isPresent() }.getOrDefault(false)) return callback(unavailable)
     val main = Handler(Looper.getMainLooper())
     var pending = true
-    val timeout = Runnable { pending = false; callback(emptyList()) }
+    val timeout = Runnable { pending = false; callback(AutoMatches(error = AddressError.TIMEOUT)) }
     main.postDelayed(timeout, 10000)
     val app = context.applicationContext
     try {
         geoPool.execute {
             val places = runCatching {
-                Geocoder(app).getFromLocationName(query.text, 5).orEmpty().mapNotNull { address ->
+                Geocoder(app).getFromLocationName(query.text, 5)?.mapNotNull { address ->
                     if (!address.hasLatitude() || !address.hasLongitude()) return@mapNotNull null
                     val point = AutoPoint.read(address.latitude, address.longitude) ?: return@mapNotNull null
                     AutoPlace((address.getAddressLine(0) ?: query.text).take(100), point)
-                }.distinctBy { it.point }
-            }.getOrDefault(emptyList())
+                }?.distinctBy { it.point }
+            }.getOrNull()
             main.post {
                 if (pending) {
                     pending = false
                     main.removeCallbacks(timeout)
-                    callback(places)
+                    callback(if (places == null) unavailable else AutoMatches(places))
                 }
             }
         }
     } catch (_: RuntimeException) {
         main.removeCallbacks(timeout)
-        timeout.run()
+        pending = false
+        callback(unavailable)
     }
 }
 

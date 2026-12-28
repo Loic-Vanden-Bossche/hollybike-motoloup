@@ -6,29 +6,59 @@ import 'package:hollybike/journey/navigation/guide_route.dart';
 import 'package:hollybike/journey/navigation/guide_scene.dart';
 import 'package:hollybike/offline/pack.dart';
 
+/// One preference in the current account's offline folder. It deliberately
+/// follows a step across re-downloads and duplicate day/whole-trip packs.
+String autoStep(Pack pack, int index) =>
+    jsonEncode([pack.id, pack.steps[index]['id'], pack.steps[index]['route']]);
+
+File _pinFile(Directory root) => File('${root.path}/auto-step');
+
+Future<String?> pinnedAutoStep(Directory root) async {
+  try {
+    return await _pinFile(root).readAsString();
+  } on FileSystemException {
+    return null;
+  }
+}
+
+Future<void> pinAutoStep(Directory root, String? step) async {
+  final file = _pinFile(root);
+  if (step == null) {
+    if (await file.exists()) await file.delete();
+  } else {
+    await file.writeAsString(step, flush: true);
+  }
+}
+
 /// One independent segment. Gaps between two recorded lines are never routed.
 class AutoTrack {
   final Pack pack;
   final int index, line;
   final String key;
 
-  AutoTrack(this.pack, this.index, this.line, String account)
-    : key = sha256
-          .convert(
-            utf8.encode(
-              jsonEncode([
-                account,
-                pack.saved.millisecondsSinceEpoch,
-                pack.id,
-                pack.day,
-                pack.steps[index]['route'],
-                pack.steps[index]['id'],
-                index,
-                line,
-              ]),
-            ),
-          )
-          .toString();
+  final bool pinned;
+  AutoTrack(
+    this.pack,
+    this.index,
+    this.line,
+    String account, {
+    this.pinned = false,
+  }) : key = sha256
+           .convert(
+             utf8.encode(
+               jsonEncode([
+                 account,
+                 pack.saved.millisecondsSinceEpoch,
+                 pack.id,
+                 pack.day,
+                 pack.steps[index]['route'],
+                 pack.steps[index]['id'],
+                 index,
+                 line,
+               ]),
+             ),
+           )
+           .toString();
 
   Map get step => pack.steps[index];
   bool get split => step['lines'] > 1;
@@ -39,6 +69,7 @@ class AutoTrack {
     'key': key,
     'title': title,
     'detail': [
+      if (pinned) 'Épinglé',
       'Hors ligne',
       if (step['meters'] case final num meters when !split)
         guideDistance(meters.toDouble()),
@@ -73,7 +104,10 @@ Future<List<AutoTrack>> autoTracks(Directory root, String account) async {
       )
       .cast<Directory>()
       .toList();
-  dirs.sort((a, b) => b.path.compareTo(a.path));
+  int stamp(Directory dir) => int.tryParse(dir.path.split('-').last) ?? 0;
+  dirs.sort((a, b) => stamp(b).compareTo(stamp(a)));
+  final preferred = await pinnedAutoStep(root);
+  final pinned = <AutoTrack>[];
   final result = <AutoTrack>[];
   final seen = <(int, int?, int)>{};
   for (final dir in dirs) {
@@ -95,9 +129,11 @@ Future<List<AutoTrack>> autoTracks(Directory root, String account) async {
         // A trip may have been downloaded both as a whole and by day.
         final id = step['id'] as int?;
         if (!seen.add((pack.id, id, step['route'] as int))) continue;
+        final first = preferred != null && preferred == autoStep(pack, index);
         for (var line = 0; line < count; line++) {
-          result.add(AutoTrack(pack, index, line, account));
-          if (result.length == 6) return result;
+          (first ? pinned : result).add(
+            AutoTrack(pack, index, line, account, pinned: first),
+          );
         }
       }
     } catch (_) {
@@ -105,5 +141,5 @@ Future<List<AutoTrack>> autoTracks(Directory root, String account) async {
       continue;
     }
   }
-  return result;
+  return [...pinned, ...result];
 }

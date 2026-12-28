@@ -511,6 +511,7 @@ class TrackingForegroundService : Service() {
 	}
 
 	internal fun ownsLocal(id: String): Boolean = id == localId
+	internal val recordingActive: Boolean get() = !stopping && (running || localId != null)
 	internal fun canStopShared() = running && !stopping && recording?.canStop() == true
 	internal fun ownsShared(event: Int, id: String?): Boolean =
 		running && guideId == null && sharedEvent == event && recording?.owner == id && id != null

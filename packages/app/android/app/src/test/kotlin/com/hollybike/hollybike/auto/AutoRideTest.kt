@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AutoRideTest {
+    @Test fun everyDownloadedTrackIsReachableWithinTheHostRowLimit() {
+        assertTrue(trackPage(0, 6, 0).isEmpty())
+        for (limit in 1..6) {
+            val pages = List(1 + 12 / limit) { trackPage(13, limit, it) }
+            assertEquals((0..12).toList(), pages.flatten())
+            assertTrue(pages.all { it.count() <= limit })
+            assertEquals(pages.first(), trackPage(13, limit, pages.size))
+        }
+    }
+
+    @Test fun navigationAndRecordingAreSeparate() {
+        assertEquals("Journal actif", journalLabel(true, false))
+        assertEquals("Guidage seul", journalLabel(false, false))
+        assertEquals("Simulation", journalLabel(false, true))
+    }
+
     private val now = 12345678L
     private val frame = mapOf("gps" to "ok", "direction" to "left", "voice" to true)
     private val point = listOf(6.7, 45.1)

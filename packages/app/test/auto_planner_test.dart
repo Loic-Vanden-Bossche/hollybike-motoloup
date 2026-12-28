@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/auto/auto_planner.dart';
+import 'package:hollybike/auto/auto_tracks.dart';
 import 'package:hollybike/journey/navigation/guide_audio.dart';
 import 'package:hollybike/offline/pack.dart';
 import 'package:hollybike/positions/background/service_guide.dart';
@@ -229,15 +230,25 @@ void main() {
     },
   );
 
-  test('only six recent selections are offered', () async {
-    for (var i = 1; i < 9; i++) {
-      await _download(root, 100 + i, event: i);
-    }
-    final items = await list();
-    expect(items, hasLength(6));
-    expect(items.first['detail'], contains('Sortie 8'));
-    expect(items.last['detail'], contains('Sortie 3'));
-  });
+  test(
+    'all downloads can be started and a pinned step is listed first',
+    () async {
+      for (var i = 1; i < 9; i++) {
+        await _download(root, 100 + i, event: i);
+      }
+      final items = await list();
+      expect(items, hasLength(8));
+      expect(items.first['detail'], contains('Sortie 8'));
+      expect(items.last['detail'], contains('Sortie 1'));
+      expect((await plan({'key': items.last['key']}))['event'], 1);
+      final old = (await autoTracks(root, 'account')).last;
+      await pinAutoStep(root, autoStep(old.pack, old.index));
+      expect((await list()).first['detail'], contains('Épinglé'));
+      expect((await list()).first['key'], items.last['key']);
+      await pinAutoStep(root, null);
+      expect((await list()).first['key'], items.first['key']);
+    },
+  );
 
   test(
     'a route uses the selected profile, exclusions and private display',

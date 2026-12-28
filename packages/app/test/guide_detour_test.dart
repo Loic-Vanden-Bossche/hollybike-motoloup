@@ -59,6 +59,36 @@ FuelSelection choice({
 );
 
 void main() {
+  for (final speed in [0.0, 12.0]) {
+    testWidgets(
+      'a station passed from Ride is only attached at rest (speed $speed)',
+      (t) async {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        final positions = StreamController<gps.Position>.broadcast();
+        final original = plan();
+        final stop = GuideDetour.prepare((original, choice()));
+        await t.pumpWidget(
+          MaterialApp(
+            home: GuidancePage(
+              title: 'Trajet',
+              route: original,
+              positions: positions.stream,
+              initialStop: stop,
+            ),
+          ),
+        );
+        await t.pump();
+        final session = t.widget<GuidePanel>(find.byType(GuidePanel)).session;
+        expect(session.detour, isNull);
+        positions.add(club.myFix(speed: speed));
+        await t.pump();
+        expect(session.detour, speed == 0 ? same(stop) : isNull);
+        await t.pumpWidget(const SizedBox());
+        await positions.close();
+      },
+    );
+  }
+
   test('one local fuel stop, timed legs, then restore the exact plan after the join', () {
     final original = plan();
     final rider = GuideSession(original), other = GuideSession(original);

@@ -2,6 +2,7 @@ package com.hollybike.hollybike.auto
 
 import android.content.Context
 import androidx.car.app.model.CarIcon
+import androidx.car.app.model.CarText
 import androidx.car.app.model.DateTimeWithZone
 import androidx.car.app.model.Distance
 import androidx.car.app.navigation.model.Destination
@@ -42,7 +43,11 @@ private fun distance(meters: Double) = when {
 }
 
 /** A single set of steps drives both host templates and the cluster. */
-internal class AutoDirections(private val context: Context, private val ride: AutoRide) {
+internal class AutoDirections(
+    private val context: Context,
+    private val ride: AutoRide,
+    private val journal: String? = null,
+) {
     private val now = System.currentTimeMillis()
     private fun step(direction: String, text: String, road: String? = null): Step {
         val arrow = Maneuver.Builder(maneuverType(direction))
@@ -58,14 +63,16 @@ internal class AutoDirections(private val context: Context, private val ride: Au
         step(ride.nextDirection, ride.nextTurn)
     } else null
 
-    private fun estimate(meters: Double, seconds: Long): TravelEstimate {
+    private fun estimate(meters: Double, seconds: Long, status: String? = null): TravelEstimate {
         val eta = DateTimeWithZone.create(now + seconds * 1000, TimeZone.getDefault())
         return TravelEstimate.Builder(distance(meters), eta)
-            .setRemainingTimeSeconds(seconds).build()
+            .setRemainingTimeSeconds(seconds).apply {
+                if (status != null) setTripText(CarText.create(status))
+            }.build()
     }
 
     private val eta = if (current != null && ride.remaining != null && ride.seconds != null) {
-        estimate(ride.remaining, ride.seconds)
+        estimate(ride.remaining, ride.seconds, journal)
     } else null
 
     fun trip(): Trip {
@@ -92,6 +99,7 @@ internal class AutoDirections(private val context: Context, private val ride: Au
         } else {
             val msg = androidx.car.app.navigation.model.MessageInfo.Builder(ride.status)
             if (ride.stale && !ride.arrived) msg.setText("Indications suspendues")
+            else if (journal != null) msg.setText(journal)
             builder.setNavigationInfo(msg.build())
         }
     }

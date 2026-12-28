@@ -248,7 +248,8 @@ private class AutoHome(
         option("Sorties téléchargées", "Suivre une étape hors connexion", R.drawable.ic_auto_download) {
             screenManager.push(AutoTracks(carContext, simulate))
         }
-        option("Balade libre", "Carte en ligne · sans enregistrement", R.drawable.ic_track_moto) {
+        val free = if (TrackingForegroundService.current?.recordingActive == true) "Journal actif" else "Sans enregistrement"
+        option("Balade libre", "Carte en ligne · $free", R.drawable.ic_track_moto) {
             carContext.withGps(false) { if (screenManager.top === this) startFree() }
         }
         return ListTemplate.Builder().setTitle(if (simulate) "HollyBike · Simulation" else "HollyBike")
@@ -262,9 +263,10 @@ private class AutoHome(
             if (icon != null) button.setIcon(carContext.autoIcon(icon))
             strip.addAction(button.setOnClickListener { if (ride?.id == data.id) click() }.build())
         }
-        control(if (data.guided) "Terminer" else "Retour", null) {
-            if (data.guided) TrackingForegroundService.current?.stopProjectedGuide(data.id)
-            else update(null)
+        control(if (data.guided) "Arrêter le guidage" else "Retour", null) {
+            val service = TrackingForegroundService.current
+            if (data.guided) service?.stopProjectedGuide(data.id) else update(null)
+            if (service?.recordingActive == true) carContext.message("Le journal continue sur le téléphone.")
         }
         if (data.guided && !data.arrived) {
             control(if (data.voice) "Couper la voix" else "Activer la voix",
@@ -276,7 +278,7 @@ private class AutoHome(
             control("Essence", R.drawable.ic_auto_fuel) { tools.fuel() }
         }
         if (data.guided) {
-            control("Trajet", R.drawable.ic_auto_route) { tools.trip() }
+            control("Trajet · ${journalStatus(data.simulation)}", R.drawable.ic_auto_route) { tools.trip() }
         }
         val builder = NavigationTemplate.Builder().setActionStrip(strip.build())
             .setBackgroundColor(CarColor.createCustom(0xff006457.toInt(), 0xff134742.toInt()))
@@ -293,8 +295,11 @@ private class AutoHome(
                 if (!active) map.recenter()
             }
         }
-        if (data.guided) AutoDirections(carContext, data).apply(builder)
-        else if (data.stale) builder.setNavigationInfo(MessageInfo.Builder(data.status).build())
+        if (data.guided) {
+            val level = runCatching { carContext.carAppApiLevel }.getOrDefault(4)
+            val status = if (level >= 5) journalStatus(data.simulation) else null
+            AutoDirections(carContext, data, status).apply(builder)
+        } else if (data.stale) builder.setNavigationInfo(MessageInfo.Builder(data.status).build())
         return builder.build()
     }
 }

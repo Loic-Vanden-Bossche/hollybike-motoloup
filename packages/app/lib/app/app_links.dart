@@ -186,16 +186,27 @@ class AppLinks extends NavigatorObserver {
       confirmLabel: 'Rechercher',
     );
     if (ok != true || !context.mounted || !active()) return;
-    final results = await channel.invokeListMethod<Map>(
-      'resolveNavigation',
-      name,
-    );
+    List<Map>? results;
+    try {
+      results = await channel.invokeListMethod<Map>('resolveNavigation', name);
+    } on PlatformException catch (error) {
+      if (!error.code.startsWith('address_')) rethrow;
+      if (context.mounted && active()) {
+        _message(
+          context,
+          error.code == 'address_TIMEOUT'
+              ? 'La recherche a pris trop de temps. Réessayez.'
+              : 'Recherche d’adresses indisponible sur ce téléphone.',
+        );
+      }
+      return;
+    }
     if (results == null || !context.mounted || !active()) return;
     final places = results.map(RideDestination.club).nonNulls.toList();
     if (places.isEmpty) {
       _message(
         context,
-        'Destination introuvable. Vérifiez l’adresse ou votre connexion.',
+        'Destination introuvable. Précisez la ville ou l’adresse.',
       );
       return;
     }

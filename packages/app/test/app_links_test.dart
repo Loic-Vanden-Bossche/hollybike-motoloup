@@ -92,6 +92,7 @@ class _Harness {
   Object? pending;
   final searches = <String>[];
   List<Map> places = [];
+  String? searchError;
 
   Future<void> start(
     WidgetTester tester,
@@ -107,6 +108,7 @@ class _Harness {
     messenger.setMockMethodCallHandler(AppLinks.channel, (call) async {
       if (call.method == 'resolveNavigation') {
         searches.add(call.arguments as String);
+        if (searchError case final error?) throw PlatformException(code: error);
         return places;
       }
       expect(call.method, 'take');
@@ -146,6 +148,23 @@ class _Harness {
 }
 
 void main() {
+  for (final (code, message) in [
+    ('address_UNAVAILABLE', 'Recherche d’adresses indisponible'),
+    ('address_TIMEOUT', 'La recherche a pris trop de temps'),
+    (null, 'Destination introuvable'),
+  ]) {
+    testWidgets('la recherche Android distingue $code des lieux inconnus', (
+      tester,
+    ) async {
+      final app = _Harness()..searchError = code;
+      await app.start(tester, null, connected: true);
+      await app.deliver(tester, const {'name': 'Galibier', 'point': null});
+      await tester.tap(find.text('Rechercher'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(message), findsOneWidget);
+    });
+  }
+
   const pass = {
     'name': 'Col du Galibier',
     'point': [6.4, 45.06],

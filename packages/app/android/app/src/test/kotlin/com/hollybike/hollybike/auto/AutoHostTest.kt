@@ -45,6 +45,7 @@ class AutoHostTest {
 
     @Before fun connect() {
         ctx = TestCarContext.createCarContext(RuntimeEnvironment.getApplication())
+        ctx.updateHandshakeInfo(androidx.car.app.HandshakeInfo("test.host", 5))
         val session = HollyBikeCarService().onCreateSession(SessionInfo.DEFAULT_SESSION_INFO)
         controller = SessionController(session, ctx, Intent())
         // SessionController 1.8 drives the public lifecycle only. The real
@@ -91,7 +92,11 @@ class AutoHostTest {
         assertNotNull(nav.nextStep)
         assertEquals(4, template.mapActionStrip!!.actions.size)
         assertEquals(4, template.actionStrip!!.actions.size)
+        val labels = template.actionStrip!!.actions.map { it.title.toString() }
+        assertTrue("Arrêter le guidage" in labels)
+        assertTrue("Trajet · Guidage seul" in labels)
         assertNotNull(template.destinationTravelEstimate)
+        assertEquals("Guidage seul", template.destinationTravelEstimate!!.tripText.toString())
         assertEquals(2, host.tripsSent.last().steps.size)
         AutoConnection.publish(active.copy(fixTime = 0))
         val lost = screens.top.onGetTemplate() as NavigationTemplate
@@ -120,7 +125,25 @@ class AutoHostTest {
 
     private fun control(title: String) {
         val template = screens.top.onGetTemplate() as NavigationTemplate
-        tap(template.actionStrip!!.actions.single { it.title.toString() == title }.onClickDelegate)
+        tap(template.actionStrip!!.actions.single { it.title.toString().substringBefore(" · ") == title }.onClickDelegate)
+    }
+
+    @Test fun addressErrorsCanRetryWhereasAnUnknownTownHasNoRows() {
+        for (error in AddressError.entries) {
+            var requests = 0
+            val search = AutoSearch(ctx, false) { _, query, reply ->
+                assertEquals("Valence", query.text)
+                reply(if (++requests == 1) AutoMatches(error = error) else AutoMatches())
+            }
+            search.onSearchSubmitted("Valence")
+            val first = (search.onGetTemplate() as SearchTemplate).itemList!!.items.first() as Row
+            assertEquals(error.label, first.title.toString())
+            tap(first.onClickDelegate)
+            assertEquals(2, requests)
+            val empty = (search.onGetTemplate() as SearchTemplate).itemList!!
+            assertTrue(empty.items.isEmpty())
+            assertTrue(empty.noItemsMessage.toString().contains("Précisez la ville"))
+        }
     }
 
     private fun menu(): Template = when (val t = screens.top.onGetTemplate()) {

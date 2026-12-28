@@ -11,6 +11,8 @@ let tour = [],
   progress = 0,
   located = false,
   guidance = false,
+  startGuidance = false,
+  locationIssue,
   fixedOrigin = false,
   live = false,
   offTrack = false,
@@ -192,7 +194,7 @@ function estimate(s) {
   return minutes(r.seconds) + ' · ' + km(r.meters);
 }
 function canStop(s) {
-  return fixedOrigin && along && located && !offTrack && s && s.entry >= progress &&
+  return (fixedOrigin || startGuidance) && along && (located || startGuidance) && !offTrack && s && s.entry >= progress &&
     s.exit > s.entry && Number.isFinite(s.route?.extraSeconds) &&
     Number.isFinite(s.route.extraMeters) && Number.isFinite(s.route.toPumpMeters);
 }
@@ -222,13 +224,14 @@ function details() {
     : 'Estimation routière depuis ' +
       (live ? 'votre position.' : lastFixTime || progress > 0 ? 'la dernière position.' : 'le départ.');
   if (!s.route && !along) $('method').textContent = 'Distance à vol d’oiseau. Temps de route indisponible.';
-  $('personal-stop').hidden = !guidance;
-  if (guidance) {
+  $('personal-stop').hidden = !guidance && !startGuidance;
+  if (guidance || startGuidance) {
     $('add-stop').hidden = !canStop(s);
+    $('add-stop').textContent = startGuidance ? 'Démarrer le guidage avec cette pause' : 'Ajouter une pause essence';
     $('return-point').textContent = !along ? 'Choisissez « Sur le trajet » pour ajouter une pause personnelle.'
-      : !fixedOrigin ? 'Retrouvez le tracé avec un GPS précis pour ajouter une pause.'
+      : offTrack || (!fixedOrigin && !startGuidance) ? 'Retrouvez le tracé avec un GPS précis pour ajouter une pause.'
       : canStop(s) ? 'Retour au km ' + (s.exit / 1000).toFixed(1).replace('.', ',') +
-        ' · Pour ce guidage uniquement. Le parcours du groupe reste inchangé.'
+        (startGuidance ? ' · Pause confirmée à l’arrêt avec un GPS précis.' : ' · Pour ce guidage uniquement. Le parcours du groupe reste inchangé.')
       : s.pending ? 'Calcul du retour…' : 'Pas de détour routier disponible pour cette station.';
   }
   const cost = FuelAssistant.cost(s, prefs);
@@ -334,8 +337,14 @@ function draw(reset) {
   }
   if (!results.length) {
     const finished = along && FuelPlan.nearFinish(tour, progress);
+    const location = {
+      disabled: ['La localisation du téléphone est désactivée.', 'Activer la localisation'],
+      blocked: ['Android bloque la localisation pour HollyBike.', 'Ouvrir les réglages de HollyBike'],
+      denied: ['Autorisez HollyBike à utiliser votre position.', 'Autoriser la localisation'],
+      searching: ['Recherche du signal GPS…', 'Relancer la recherche'],
+    }[locationIssue] || ['Position indisponible. Vérifiez le signal GPS.', 'Utiliser ma position'];
     const msg = !here
-      ? 'Activez le GPS pour trouver une station.'
+      ? location[0]
       : !snapshot
         ? fetching
           ? 'Chargement des prix…'
@@ -356,7 +365,7 @@ function draw(reset) {
       'button',
       'retry',
       !here
-        ? 'Utiliser ma position'
+        ? location[1]
         : nearby
           ? 'Voir les stations à proximité'
           : snapshot
@@ -504,9 +513,11 @@ let lastFixTime = 0,
   moved = false,
   previousAnimation,
   delayedRefresh = false;
-function fuelPosition(point) {
+function fuelPosition(point, issue) {
+  locationIssue = issue;
   if (!point) {
     live = false;
+    if (!here) draw(false);
     summary();
     return;
   }
@@ -743,6 +754,7 @@ function bind() {
 function openFuel(track, options) {
   tour = track.points;
   guidance = !!options.guidance;
+  startGuidance = !!options.startGuidance;
   along = !!options.along && tour.length > 1;
   located = tour.length > 1 && Number.isFinite(options.progress) &&
     options.progress >= 0 && options.progress <= tour.at(-1)[2];

@@ -175,9 +175,14 @@ class MainActivity : FlutterActivity() {
 					if (query == null || !isUiResumed || TrackingForegroundService.current?.guideId != null) {
 						result.success(null)
 					} else {
-						resolveAutoQuery(applicationContext, query) { places ->
-							result.success(if (isUiResumed && TrackingForegroundService.current?.guideId == null)
-								places.map { destination(it.label, it.point) } else null)
+						resolveAutoQuery(applicationContext, query) { matches ->
+							if (!isUiResumed || TrackingForegroundService.current?.guideId != null) {
+								result.success(null)
+							} else if (matches.error != null) {
+								result.error("address_${matches.error.name}", matches.error.label, null)
+							} else {
+								result.success(matches.places.map { destination(it.label, it.point) })
+							}
 						}
 					}
 				}

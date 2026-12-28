@@ -149,7 +149,7 @@ internal class AutoRideTools(
 
     fun trip() = menu { data ->
         val live = data.live
-        Options("Trajet").apply {
+        Options("Trajet · ${journalStatus(data.simulation)}").apply {
             if (!data.privateMode && live.hasCrew) {
                 val people = listOfNotNull(
                     if (live.connected) "${live.riders} en direct" else "Direct indisponible",

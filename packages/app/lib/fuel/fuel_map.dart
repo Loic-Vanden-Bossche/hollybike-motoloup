@@ -51,6 +51,7 @@ class FuelButton extends StatelessWidget {
     bool along = false,
     double? progress,
     bool guidance = false,
+    bool startGuidance = false,
     int? stepId,
   }) => Navigator.of(context).push<FuelSelection>(
     MaterialPageRoute<FuelSelection>(
@@ -63,6 +64,7 @@ class FuelButton extends StatelessWidget {
         along: along,
         progress: progress,
         guidance: guidance,
+        startGuidance: startGuidance,
       ),
     ),
   );
@@ -100,11 +102,12 @@ class _FuelMap extends StatefulWidget {
     this.progress,
     this.picker = false,
     this.guidance = false,
+    this.startGuidance = false,
     required this.along,
   });
   final bool along;
   final double? progress;
-  final bool picker, guidance;
+  final bool picker, guidance, startGuidance;
   final Stream<Position>? privateGps;
   final String? title;
   final int? stepId;
@@ -134,6 +137,9 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
   int _nextToken = 0;
   final _detours = <int, ({int id, Map<String, dynamic> route})>{};
   bool get _fixedOrigin => widget.guidance && widget.progress != null;
+  bool get _canChooseStop => _fixedOrigin || widget.startGuidance;
+  String? _locationIssue;
+  bool _blocked = false;
   bool _ready = false;
   bool _failed = false;
   int _locationVersion = 0;
@@ -182,21 +188,24 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _fix(List<double>? point) async {
+  Future<void> _fix(List<double>? point, [String? issue]) async {
     if (!mounted || !_foreground || _failed) return;
+    _locationIssue = issue;
     await _web?.evaluateJavascript(
-      source: 'fuelPosition(${jsonEncode(point)})',
+      source: 'fuelPosition(${jsonEncode(point)},${jsonEncode(issue)})',
     );
   }
 
   Future<void> _locate({bool ask = false}) async {
     // Guidance already owns a live fix and closes this tool on movement.
     // Avoid a second GPS listener or a wrong pass on a closed loop.
-    if (_fixedOrigin) return;
+    if (_fixedOrigin || !_foreground || _failed || widget.picker) return;
     _stopLocation();
     final version = _locationVersion;
     bool valid() => mounted && _foreground && version == _locationVersion;
     try {
+      await _fix(null, 'searching');
+      if (!mounted || !valid()) return;
       if (widget.privateGps case final stream?) {
         _gps = stream.listen(
           (p) {
@@ -224,17 +233,35 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
         _gps = facade.getPositionStream().listen((_) => forward());
         return;
       }
-      var permission = await Geolocator.checkPermission();
-      if (ask && permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (!valid()) return;
-      if ((permission != LocationPermission.always &&
-              permission != LocationPermission.whileInUse) ||
-          !await Geolocator.isLocationServiceEnabled()) {
-        if (valid()) await _fix(null);
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (valid()) await _fix(null, 'disabled');
         return;
       }
+      if (!valid()) return;
+      var permission = await Geolocator.checkPermission();
+      if (!valid()) return;
+      if (ask && permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        // Android only reports a permanent denial on the request itself.
+        // The permission dialog can pause/resume this screen in the meantime.
+        _blocked = permission == LocationPermission.deniedForever;
+        if (!valid() && mounted && _foreground && !_failed && _blocked) {
+          await _locate();
+          return;
+        }
+      }
+      if (!valid()) return;
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        await _fix(
+          null,
+          _blocked || permission == LocationPermission.deniedForever
+              ? 'blocked'
+              : 'denied',
+        );
+        return;
+      }
+      _blocked = false;
       if (!valid()) return;
       _gps =
           Geolocator.getPositionStream(
@@ -293,6 +320,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
       'progress': ?widget.progress,
       'picker': widget.picker,
       'guidance': widget.guidance,
+      'startGuidance': widget.startGuidance,
       'stepId': widget.stepId,
     });
     final ok = await controller.evaluateJavascript(
@@ -318,7 +346,28 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
         Navigator.of(context).maybePop();
         return null;
       case 'locate':
-        await _locate(ask: true);
+        if (!_foreground || widget.picker || _fixedOrigin) return null;
+        if (_locationIssue == 'blocked' || _locationIssue == 'disabled') {
+          try {
+            final opened = _locationIssue == 'blocked'
+                ? await Geolocator.openAppSettings()
+                : await Geolocator.openLocationSettings();
+            if (opened) return null;
+          } catch (_) {
+            // Some Android hosts don't expose a settings activity.
+          }
+          if (mounted && _foreground) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Ouvrez les paramètres de localisation du téléphone.',
+                ),
+              ),
+            );
+          }
+        } else {
+          await _locate(ask: true);
+        }
         return null;
       case 'preferences':
         if (value is Map && fuelTypes.contains(value['fuel'])) {
@@ -368,7 +417,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
           Map<String, dynamic>.from(value),
         );
         final id = value['stationId'];
-        if (_fixedOrigin &&
+        if (_canChooseStop &&
             mounted &&
             id is int &&
             value['end'] != null &&
@@ -382,7 +431,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
         }
         return result;
       case 'stop':
-        if (!_fixedOrigin ||
+        if (!_canChooseStop ||
             !_foreground ||
             value is! Map ||
             value['name'] is! String ||

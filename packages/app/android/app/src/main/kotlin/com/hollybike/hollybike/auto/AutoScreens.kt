@@ -8,9 +8,11 @@ import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
+import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.MessageTemplate
+import androidx.car.app.model.ParkedOnlyOnClickListener
 import androidx.car.app.model.Row
 import androidx.car.app.model.SearchTemplate
 import androidx.car.app.model.Template
@@ -18,10 +20,14 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.hollybike.hollybike.R
+import com.hollybike.hollybike.tracking.TrackingForegroundService
 import java.util.Locale
 
 internal fun CarContext.rowLimit() = getCarService(ConstraintManager::class.java)
     .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST).coerceIn(1, 6)
+
+internal fun journalStatus(simulate: Boolean) =
+    journalLabel(TrackingForegroundService.current?.recordingActive == true, simulate)
 
 internal fun problem(code: String?): String = when (code) {
     "auth" -> "À l’arrêt, connectez-vous à HollyBike sur le téléphone."
@@ -54,10 +60,13 @@ internal class AutoSearch(
     ctx: CarContext,
     private val simulate: Boolean,
     private val initial: AutoQuery? = null,
+    private val resolve: (CarContext, AutoQuery, (AutoMatches) -> Unit) -> Unit = ::resolveAutoQuery,
 ) : Screen(ctx), SearchTemplate.SearchCallback {
     private var sequence = 0
     private var busy = false
     private var results = emptyList<AutoPlace>()
+    private var lastQuery: AutoQuery? = null
+    private var failure: AddressError? = null
 
     init { if (initial != null) search(initial) }
 
@@ -68,11 +77,13 @@ internal class AutoSearch(
 
     private fun search(query: AutoQuery) {
         val token = ++sequence
+        lastQuery = query
         busy = true
         invalidate()
-        resolveAutoQuery(carContext, query) { matches ->
+        resolve(carContext, query) { matches ->
             if (sequence == token && lifecycle.currentState != Lifecycle.State.DESTROYED) {
-                results = matches
+                results = matches.places
+                failure = matches.error
                 busy = false
                 invalidate()
             }
@@ -86,6 +97,14 @@ internal class AutoSearch(
         if (busy) return template.setLoading(true).build()
         val message = if (sequence == 0) "Recherchez un lieu avec Android" else "Aucun résultat. Précisez la ville."
         val items = ItemList.Builder().setNoItemsMessage(message)
+        failure?.let { error ->
+            items.addItem(Row.Builder().setTitle(error.label).addText("Réessayer")
+                .setOnClickListener { lastQuery?.let(::search) }.build())
+            if (carContext.rowLimit() > 1) {
+                items.addItem(Row.Builder().setTitle("Sorties téléchargées")
+                    .setOnClickListener { screenManager.push(AutoTracks(carContext, simulate)) }.build())
+            }
+        }
         for (place in results.take(carContext.rowLimit())) {
             items.addItem(Row.Builder().setTitle(place.label)
                 .setOnClickListener { screenManager.push(AutoPlan(carContext, simulate, place)) }.build())
@@ -100,6 +119,7 @@ internal class AutoTracks(ctx: CarContext, private val simulate: Boolean, privat
     private var loading = true
     private var message = if (club) "Aucune inscription à une sortie en cours." else "À l’arrêt, téléchargez une sortie avec tracé sur le téléphone."
     private var tracks = emptyList<Map<*, *>>()
+    private var page = 0
     private var account = ""
 
     init { lifecycle.addObserver(this) }
@@ -129,7 +149,23 @@ internal class AutoTracks(ctx: CarContext, private val simulate: Boolean, privat
         val template = ListTemplate.Builder().setTitle(if (club) "Sorties en cours" else "Sorties téléchargées").setHeaderAction(Action.BACK)
         if (loading) return template.setLoading(true).build()
         val items = ItemList.Builder().setNoItemsMessage(message)
-        for (track in tracks.take(carContext.rowLimit())) {
+        val limit = carContext.rowLimit()
+        val range = trackPage(tracks.size, limit, page)
+        if (tracks.isNotEmpty()) {
+            val label = if (club) "Sorties" else "Tracés"
+            template.setTitle("$label · ${range.first + 1}–${range.last + 1} sur ${tracks.size}")
+        }
+        if (tracks.size > limit) {
+            val last = range.last == tracks.lastIndex
+            val next = Action.Builder().setTitle(if (last) "Début" else "Suite")
+                .setOnClickListener(ParkedOnlyOnClickListener.create {
+                    page = if (last) 0 else page + 1
+                    invalidate()
+                }).build()
+            template.setActionStrip(ActionStrip.Builder().addAction(next).build())
+        }
+        for (index in range) {
+            val track = tracks[index]
             val key = track.line("key") ?: continue
             val title = track.line("title") ?: continue
             items.addItem(Row.Builder().setTitle(title).addText(track.line("detail") ?: "Hors ligne")
@@ -269,14 +305,17 @@ internal class AutoPlan(
             destination != null -> "Calcul en ligne depuis votre position. Sinueux évite autoroutes et péages."
             else -> "Calcul en ligne depuis votre position, avec retour au départ."
         }
-        val builder = MessageTemplate.Builder(body).setHeaderAction(Action.BACK)
+        val status = journalStatus(simulate)
+        val message = if (simulate || loading != null || error != null) body else
+            "$status · $body" + if (data != null && status == "Guidage seul") "\nSans enregistrement. Lancez une balade sur le téléphone pour garder la trace." else ""
+        val builder = MessageTemplate.Builder(message).setHeaderAction(Action.BACK)
             .setTitle(if (simulate) "Simulation · $title" else title)
         if (loading != null) return builder.setLoading(true).build()
         fun button(label: String, click: () -> Unit) {
             builder.addAction(Action.Builder().setTitle(label).setOnClickListener { click() }.build())
         }
         if (data != null) {
-            button(if (simulate) "Simuler" else "Démarrer") { launch(data) }
+            button(if (simulate) "Simuler" else "Démarrer le guidage") { launch(data) }
             if (loopKm != null) button("Autre boucle") { variant = (variant + 1) % 4; calculate() }
         } else if (destination != null) {
             button("Sinueux") { calculate("winding") }

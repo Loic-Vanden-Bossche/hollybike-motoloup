@@ -13,6 +13,7 @@ import 'package:hollybike/event/group/crew_panel.dart';
 import 'package:hollybike/event/group/ride_group_screen.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/fuel/fuel_selection.dart';
 import 'package:hollybike/journey/navigation/drive_radar.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
@@ -390,7 +391,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _guide() async {
+  Future<void> _guide({FuelSelection? initialStop}) async {
     if (_choosing ||
         !_canOpen ||
         !_current ||
@@ -421,6 +422,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       if (track == null || !mounted) return;
       final finished = await openGuidance(
         context,
+        initialStop: initialStop,
         title: title,
         track: track,
         positions: widget.privateGps,
@@ -452,8 +454,9 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
-    await FuelButton.open(
+    final stop = await FuelButton.open(
       context,
+      startGuidance: !widget.stage.free,
       track: widget.stage.free ? null : map?.preparedTrack,
       title: widget.stage.title,
       along: !widget.stage.free,
@@ -461,6 +464,11 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       stepId: widget.stage.stepId,
       privateGps: widget.privateGps,
     );
+    if (stop != null && mounted) {
+      // Wait until this route is current again after closing the station.
+      await WidgetsBinding.instance.endOfFrame;
+      if (_canOpen && _map.currentState == map) await _guide(initialStop: stop);
+    }
   }
 
   void _action(String action) {

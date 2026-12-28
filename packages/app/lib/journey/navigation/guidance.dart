@@ -26,6 +26,7 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/solo_ride.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/notification/permission.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'guide_audio.dart';
@@ -66,7 +67,7 @@ GuideRoute _readLink(Map<String, dynamic> response) {
 
 Future<bool> _authorize(bool ask) async {
   if (await Permission.notification.isGranted) return true;
-  return ask && (await Permission.notification.request()).isGranted;
+  return ask && (await NotificationAccess.request()).isGranted;
 }
 
 /// A recreated Activity can rejoin only the authenticated session which
@@ -227,6 +228,7 @@ Future<bool> openGuidance(
   bool regrouping = false,
   bool variant = false,
   bool onlineMap = true,
+  FuelSelection? initialStop,
   VoidCallback? onGroup,
   VoidCallback? onArrival,
 }) async {
@@ -248,14 +250,22 @@ Future<bool> openGuidance(
         );
   late final GuideRoute route;
   late final String fuelKey;
+  GuideDetour? detour;
   try {
     final raw = await track;
     if (raw == null) throw const FormatException();
     (route, fuelKey) = await compute(_read, (raw, pauses, stepId));
+    if (!offline && initialStop != null) {
+      detour = await compute(GuideDetour.prepare, (route, initialStop));
+    }
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tracé indisponible pour le guidage.')),
+        SnackBar(
+          content: Text(
+            initialStop == null ? 'Tracé indisponible pour le guidage.' : 'Détour incompatible avec ce tracé. Choisissez une autre station.',
+          ),
+        ),
       );
     }
     return false;
@@ -291,6 +301,7 @@ Future<bool> openGuidance(
         },
         child: GuidancePage(
           saved: localPack,
+          initialStop: detour,
           identity: {
             'account': accountFolder(session),
             'title': title,
@@ -358,6 +369,7 @@ Future<bool> openGuidance(
 
 class GuidancePage extends StatefulWidget {
   final GuidePack? saved;
+  final GuideDetour? initialStop;
   final Map<String, Object?>? identity;
   final ({GuideSession session, RideService service, bool voice, bool confirm})?
   restored;
@@ -378,6 +390,7 @@ class GuidancePage extends StatefulWidget {
   const GuidancePage({
     super.key,
     this.saved,
+    this.initialStop,
     this.identity,
     this.restored,
     required this.title,
@@ -447,6 +460,37 @@ class _GuidancePageState extends State<GuidancePage>
   String? _saveError;
   GuideConditions? _report;
   GuideFuel? _fuel;
+  GuideDetour? _pendingStop;
+  Timer? _stopTimeout;
+
+  void _resolveStop({bool expired = false}) {
+    final stop = _pendingStop;
+    if (stop == null) return;
+    if (!expired &&
+        !_session.arrived &&
+        !_session.moving &&
+        !_session.canAddStop(now)) {
+      return;
+    }
+    _pendingStop = null;
+    _stopTimeout?.cancel();
+    if (!expired &&
+        _visible &&
+        _active &&
+        _issue == null &&
+        _session.addStop(stop, now)) {
+      _routeChanged();
+      _feedback(
+        'Pause essence ajoutée',
+        returnLabel: stop.selection.returnLabel,
+      );
+    } else {
+      _feedback(
+        'Pause non ajoutée. Arrêtez-vous sur le tracé avec un GPS précis.',
+      );
+    }
+  }
+
   GuideConditionsSource? _request;
   GuideRoute? _requestedRoute;
   double _requestedAt = 0;
@@ -893,6 +937,13 @@ class _GuidancePageState extends State<GuidancePage>
   @override
   void initState() {
     super.initState();
+    _pendingStop = widget.initialStop;
+    if (_pendingStop != null) {
+      _stopTimeout = Timer(
+        const Duration(seconds: 30),
+        () => _resolveStop(expired: true),
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     widget.crew?.addListener(_crewChanged);
     if (widget.restored case final restored?) {
@@ -1114,6 +1165,7 @@ class _GuidancePageState extends State<GuidancePage>
             return;
           }
           _issue = null;
+          _resolveStop();
           _autoSignal.accept(_session, now);
           _publishFuel();
           if (_session.moving || _session.arrived) {
@@ -1408,6 +1460,7 @@ class _GuidancePageState extends State<GuidancePage>
 
   @override
   void dispose() {
+    _stopTimeout?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     widget.crew?.removeListener(_crewChanged);
     _finish?.cancel();
