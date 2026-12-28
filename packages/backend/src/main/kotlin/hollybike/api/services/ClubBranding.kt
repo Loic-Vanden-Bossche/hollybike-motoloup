@@ -24,7 +24,7 @@ internal class BrandForbidden : Exception()
 internal class BrandMissing : Exception()
 
 internal class ClubBranding(private val db: Database, private val storage: StorageService) {
-    private val slots = setOf("logo", "darkLogo", "cover", "eventCover")
+    private val slots = setOf("logo", "darkLogo", "compactLogo", "cover", "eventCover")
     private val metadata = ImageMetadataService()
 
     private fun access(caller: Int, id: Int?, write: Boolean): ClubStudio {
@@ -54,7 +54,7 @@ internal class ClubBranding(private val db: Database, private val storage: Stora
         return snapshot.copy(brand = snapshot.brand.copy(images = images))
     }
 
-    private fun validate(data: ClubBrand): ClubBrand {
+    private fun validate(data: ClubBrand, current: ClubBrand): ClubBrand {
         require(data.images.keys.all { it in slots } && data.day.isEmpty() && data.night.isEmpty())
         fun text(input: String, max: Int, multiline: Boolean = false) = input.trim().also {
             require(it.length <= max && it.none { c -> c.isISOControl() && !(multiline && c == '\n') })
@@ -69,8 +69,18 @@ internal class ClubBranding(private val db: Database, private val storage: Stora
         for (color in listOf(data.accent, data.action)) {
             require(color.isEmpty() || color.matches(Regex("#[0-9A-Fa-f]{6}")))
         }
-        return data.copy(tagline = text(data.tagline, 80), about = text(data.about, 600, true),
-            website = website, email = email, images = emptyMap()).withPalette()
+        val style = data.style ?: current.style
+        require(style.isNullOrEmpty() || style == "roadbook" || style == "modern")
+        fun label(value: String?, previous: String?, max: Int) =
+            (value ?: previous)?.let { text(it, max) }?.takeIf { it.isNotEmpty() }
+        return data.copy(
+            style = style?.takeIf { it.isNotEmpty() },
+            membersLabel = label(data.membersLabel, current.membersLabel, 32),
+            clubLabel = label(data.clubLabel, current.clubLabel, 32),
+            meetup = label(data.meetup, current.meetup, 100),
+            tagline = text(data.tagline, 80), about = text(data.about, 600, true),
+            website = website, email = email, images = emptyMap(),
+        ).withPalette()
     }
 
     private fun decode(source: String): Pair<String, ByteArray> {
@@ -94,7 +104,7 @@ internal class ClubBranding(private val db: Database, private val storage: Stora
     suspend fun save(caller: Int, id: Int?, data: ClubBrand): Int {
         val snapshot = transaction(db) { access(caller, id, true) }
         if (data.revision != snapshot.brand.revision) throw BrandConflict()
-        val clean = validate(data)
+        val clean = validate(data, snapshot.brand)
         val uploads = data.images.filterValues { it.isNotEmpty() }.mapValues { decode(it.value) }
         return replace(snapshot.id, uploads, data.images.keys) {
             val locked = access(caller, snapshot.id, true)

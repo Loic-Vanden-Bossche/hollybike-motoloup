@@ -206,8 +206,15 @@ class AuthService(
 			val invitation = invitationService.availableInvitation(proof.invitation) ?: return@transaction null
 			if (!invitation.matches(proof.association, proof.role)) return@transaction null
 			val club = invitation.association
-			val logo = club.picture ?: club.brandFiles().images["darkLogo"]
-			TInvitationPreview(club.name, invitation.role, logo?.let { signatureService.sign(it) })
+			val brand = club.brandFiles()
+			val darkLogo = brand.images["darkLogo"]?.let { signatureService.sign(it) }
+			val logo = club.picture?.let { signatureService.sign(it) } ?: darkLogo
+				?: brand.images["compactLogo"]?.let { signatureService.sign(it) }
+			val preview = brand.style?.takeIf { it.isNotEmpty() }?.let {
+				TInvitationBrand(it, brand.tagline, brand.day, brand.night,
+					darkLogo?.let { url -> mapOf("darkLogo" to url) }.orEmpty())
+			}
+			TInvitationPreview(club.name, invitation.role, logo, preview)
 		}
 	}
 

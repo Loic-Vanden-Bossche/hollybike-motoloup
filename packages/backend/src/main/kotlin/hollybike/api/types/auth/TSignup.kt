@@ -30,5 +30,16 @@ data class TInvitationProof(
 data class TInvitationPreview(
 	val name: String,
 	val role: EUserScope,
-	val logo: String? = null
+	val logo: String? = null,
+	val brand: TInvitationBrand? = null
+)
+
+// Only the visual data needed before sign-up. Club contact details remain private.
+@Serializable
+data class TInvitationBrand(
+	val style: String,
+	val tagline: String,
+	val day: Map<String, String>,
+	val night: Map<String, String>,
+	val images: Map<String, String>
 )

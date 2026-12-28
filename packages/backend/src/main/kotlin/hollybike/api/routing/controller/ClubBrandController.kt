@@ -17,6 +17,9 @@ import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.jdbc.Database
 
+// Five images of up to 175 KB each, base64-encoded, plus the studio's text fields.
+private const val MAX_BRAND_BYTES = 1_200_000
+
 internal fun Application.clubBrandController(db: Database, storage: StorageService) {
     val service = ClubBranding(db, storage)
     routing {
@@ -24,8 +27,8 @@ internal fun Application.clubBrandController(db: Database, storage: StorageServi
             route("/api/associations/{club}/branding") {
                 get { call.brandResult { caller, id -> service.studio(caller, id) } }
                 patch {
-                    val bytes = call.receiveChannel().readBuffer(960001L).readByteArray()
-                    if (bytes.size > 960000) return@patch call.respond(HttpStatusCode.PayloadTooLarge)
+                    val bytes = call.receiveChannel().readBuffer(MAX_BRAND_BYTES + 1L).readByteArray()
+                    if (bytes.size > MAX_BRAND_BYTES) return@patch call.respond(HttpStatusCode.PayloadTooLarge)
                     call.brandResult { caller, id ->
                         val brand = Json.decodeFromString<ClubBrand>(bytes.decodeToString())
                         mapOf("revision" to service.save(caller, id, brand))

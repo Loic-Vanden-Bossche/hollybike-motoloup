@@ -4,6 +4,9 @@ import hollybike.api.base.*
 import hollybike.api.stores.AssociationStore
 import hollybike.api.stores.UserStore
 import hollybike.api.types.association.*
+import hollybike.api.types.auth.TInvitationPreview
+import hollybike.api.types.auth.TInvitationProof
+import hollybike.api.types.user.EUserScope
 import hollybike.api.types.user.TUser
 import hollybike.api.utils.invitationHtml
 import io.kotest.matchers.shouldBe
@@ -47,10 +50,13 @@ class ClubBrandingTest : IntegrationSpec({
             val start = current().brand
             val picture = requireNotNull(javaClass.classLoader.getResourceAsStream("profile.jpg")).use { it.readBytes() }
             val image = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(picture)
-            val slots = listOf("logo", "darkLogo", "cover", "eventCover").associateWith { image }
+            val slots = listOf("logo", "darkLogo", "compactLogo", "cover", "eventCover").associateWith { image }
             val draft = ClubBrand(tagline = "  Les cols  ", website = "https://club.example", email = "club@example.org",
                 about = "Deux lignes\navec une pause", action = "#000000", accent = "#FFFFFF", images = slots)
             for (bad in listOf(draft.copy(website = "javascript:alert(1)"), draft.copy(accent = "red"),
+                draft.copy(style = "unknown"), draft.copy(action = "#fff"), draft.copy(membersLabel = "x".repeat(33)),
+                draft.copy(clubLabel = "club\nname"), draft.copy(meetup = "x".repeat(101)),
+                draft.copy(day = mapOf("onAction" to "#fff")), draft.copy(night = mapOf("accent" to "#bad")),
                 draft.copy(email = "wrong"), draft.copy(about = "x".repeat(601)),
                 draft.copy(images = mapOf("other" to image)), draft.copy(images = mapOf("logo" to "a/2/p")),
                 draft.copy(images = mapOf("cover" to "data:image/jpeg;base64,AAAA")))) {
@@ -79,6 +85,70 @@ class ClubBrandingTest : IntegrationSpec({
             current().brand.images shouldBe slots - "logo"
             save(ClubBrand(revision = 2, images = slots.mapValues { "" })).status shouldBe HttpStatusCode.OK
             current().brand shouldBe ClubBrand(revision = 3)
+        }
+    }
+
+    test("club theme survives older editors, exposes only verified invitation visuals and can be reset") {
+        onPremiseTestApp { client ->
+            val path = "/api/associations/me/branding"
+            val admin = UserStore.admin1
+            suspend fun save(change: ClubBrand) = client.patch(path) {
+                auth(admin)
+                contentType(ContentType.Application.Json)
+                setBody(change)
+            }
+            suspend fun current() = client.get(path) { auth(UserStore.user1) }.body<ClubStudio>().brand
+            val picture = requireNotNull(javaClass.classLoader.getResourceAsStream("profile.jpg")).use { it.readBytes() }
+            val image = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(picture)
+            val theme = ClubBrand(
+                style = "roadbook", tagline = "Depuis 1986", membersLabel = "  La meute  ",
+                clubLabel = "La Tanière", meetup = "Vendredi à 21 h", action = "#FFDA1A",
+                website = "https://example.org", email = "test@example.org", about = "Membres",
+                images = mapOf("darkLogo" to image, "compactLogo" to image, "cover" to image)
+            )
+            save(theme).status shouldBe HttpStatusCode.OK
+            val saved = current()
+            saved.membersLabel shouldBe "La meute"
+            saved.day["action"] shouldBe "#FFDA1A"
+            saved.day["onAction"] shouldBe "#101112"
+            val profile = client.get("/api/users/me") { auth(UserStore.user1) }.body<TUser>()
+            val memberBrand = requireNotNull(profile.association.brand)
+            memberBrand.style shouldBe "roadbook"
+            memberBrand.images.keys shouldBe theme.images.keys
+            val link = generateInvitation(client, admin)
+            val proof = TInvitationProof(link["verify"]!!, link["association"]!!.toInt(),
+                EUserScope.User, link["invitation"]!!.toInt())
+            suspend fun preview(value: TInvitationProof) = client.post("/api/auth/invitation-preview") {
+                contentType(ContentType.Application.Json)
+                setBody(value)
+            }
+            preview(proof.copy(verify = "wrong")).status shouldBe HttpStatusCode.Gone
+            val view = preview(proof).body<TInvitationPreview>()
+            val invitation = requireNotNull(view.brand)
+            invitation.style shouldBe "roadbook"
+            invitation.day shouldBe saved.day
+            invitation.night shouldBe saved.night
+            invitation.tagline shouldBe saved.tagline
+            invitation.images.keys shouldBe setOf("darkLogo")
+            view.logo shouldBe invitation.images["darkLogo"]
+
+            save(ClubBrand(revision = 1, action = "#202020")).status shouldBe HttpStatusCode.OK
+            val legacyEdit = current()
+            legacyEdit.style shouldBe saved.style
+            legacyEdit.membersLabel shouldBe saved.membersLabel
+            legacyEdit.clubLabel shouldBe saved.clubLabel
+            legacyEdit.meetup shouldBe saved.meetup
+            legacyEdit.images shouldBe saved.images
+            legacyEdit.night["onAction"] shouldBe "#ffffff"
+            save(ClubBrand(revision = 2, style = "", membersLabel = "", clubLabel = "", meetup = "",
+                images = theme.images.mapValues { "" })).status shouldBe HttpStatusCode.OK
+            current() shouldBe ClubBrand(revision = 3)
+            preview(proof).body<TInvitationPreview>().brand shouldBe null
+            save(ClubBrand(revision = 3, style = "modern", images = mapOf("compactLogo" to image)))
+                .status shouldBe HttpStatusCode.OK
+            val compact = preview(proof).body<TInvitationPreview>()
+            compact.logo.isNullOrBlank() shouldBe false
+            compact.brand?.images shouldBe emptyMap<String, String>()
         }
     }
 })

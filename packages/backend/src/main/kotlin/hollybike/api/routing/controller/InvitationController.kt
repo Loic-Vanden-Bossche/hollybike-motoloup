@@ -129,7 +129,7 @@ class InvitationController(
 				val link = authService.generateLink(host, invitation)
 				try {
 					val brand = club.brandFiles()
-					val logo = (brand.images["darkLogo"] ?: club.picture)?.let { path ->
+					val logo = (brand.images["darkLogo"] ?: club.picture ?: brand.images["compactLogo"])?.let { path ->
 						try {
 							storage.retrieve(path)?.takeIf { it.size in 32..175000 }
 						} catch (e: CancellationException) {
