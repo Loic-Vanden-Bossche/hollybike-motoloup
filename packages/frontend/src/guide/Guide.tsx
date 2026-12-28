@@ -22,6 +22,7 @@ import {
 	articles, byId, searchArticles,
 } from "./catalog";
 import { Pass } from "./Pass";
+import { Walkthrough } from "./Walkthrough";
 import "./guide.css";
 
 const topics = {
@@ -87,7 +88,7 @@ function Index() {
 				<Pass/>
 				<div>
 					<h1 tabIndex={-1}>Guide d’utilisation</h1>
-					<p>De votre première balade à la gestion de votre club.</p>
+					<p>Suivez les étapes en images, de votre première balade à la gestion du club.</p>
 					<form
 						role="search" onSubmit={(event) => {
 							event.preventDefault();
@@ -230,14 +231,17 @@ function Reader({ item }: { item: Article }) {
 					<Meta item={item}/>
 					<h1 tabIndex={-1}>{ item.title }</h1>
 					<p><Rich text={item.intro}/></p>
-					<ol>
-						{ item.steps.map((step, index) => <li key={index}><Rich text={step}/></li>) }
-					</ol>
-					{ item.tip &&
-						<div className="guide-tip">
-							<Lightbulb size={21} aria-hidden="true"/>
-							<p><Rich text={item.tip}/></p>
-						</div> }
+					<p className="guide-key">
+						<Search size={17} aria-hidden="true"/>
+						Les numéros sur les images correspondent aux étapes. Sélectionnez un cadre orange pour le voir en grand.
+					</p>
+					<Walkthrough item={item} steps={item.steps.map(step => <Rich text={step}/>)}>
+						{ item.tip &&
+							<div className="guide-tip">
+								<Lightbulb size={21} aria-hidden="true"/>
+								<p><Rich text={item.tip}/></p>
+							</div> }
+					</Walkthrough>
 					{ allowed && item.action &&
 						<Link className="guide-cta" to={item.action.to}>{ item.action.label }<ArrowRight size={18}/></Link> }
 					{ item.id === "rejoindre" &&
