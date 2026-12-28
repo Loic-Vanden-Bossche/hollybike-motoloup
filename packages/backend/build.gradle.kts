@@ -126,7 +126,7 @@ dependencies {
 
 	implementation("org.postgresql:postgresql:42.7.15")
 	implementation("org.liquibase:liquibase-core:5.0.5")
-	implementation("software.amazon.awssdk:cloudfront:2.61.6") {
+	implementation("software.amazon.awssdk:cloudfront:2.61.7") {
 		exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
 	}
 	implementation("software.amazon.awssdk:url-connection-client:2.61.6")
