@@ -894,3 +894,14 @@ ALTER TABLE rider_bikes
     ALTER COLUMN fuel DROP NOT NULL,
     ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE,
     ADD CONSTRAINT rider_archived_inactive CHECK (NOT archived OR NOT active);
+
+--changeset hollybike:rider-personal-rides
+-- No club/event foreign key and no public storage URL. A null journal is a
+-- deletion marker, so an offline phone cannot bring a removed ride back.
+CREATE TABLE rider_personal_rides (
+    owner INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    ride_id BIGINT NOT NULL CHECK (ride_id BETWEEN 1 AND 8640000000000000000),
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    journal TEXT CHECK (octet_length(journal) <= 1048576),
+    PRIMARY KEY (owner, ride_id)
+);

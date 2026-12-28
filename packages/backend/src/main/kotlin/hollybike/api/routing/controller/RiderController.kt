@@ -3,6 +3,7 @@ package hollybike.api.routing.controller
 import hollybike.api.plugins.user
 import hollybike.api.services.rider.*
 import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import io.ktor.server.application.*
 import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receiveChannel
@@ -27,6 +28,36 @@ internal fun Application.riderController(db: Database, fetch: suspend (String) -
                     call.privateBook {
                         store.read(it, Json.decodeFromString<GarageEdit>(bytes.decodeToString()),
                             legacy = call.request.queryParameters["garage"] != "2")
+                    }
+                }
+                route("personal") {
+                    get {
+                        call.privateBook {
+                            store.personalIndex(it, call.request.queryParameters["after"]?.toLong() ?: 0L)
+                        }
+                    }
+                    get("{id}") {
+                        call.privateBook {
+                            // Keep the 16 000 GPS samples compact even with the API's pretty printer enabled.
+                            val detail = store.personal(it, requireNotNull(call.parameters["id"]).toLong())
+                            TextContent(Json.encodeToString(detail), ContentType.Application.Json)
+                        }
+                    }
+                    post("{id}") {
+                        val bytes = call.receiveChannel().readBuffer(PERSONAL_RIDE_BYTES + 1L).readByteArray()
+                        if (bytes.size > PERSONAL_RIDE_BYTES) return@post call.respond(HttpStatusCode.PayloadTooLarge)
+                        call.privateBook {
+                            store.savePersonal(it, requireNotNull(call.parameters["id"]).toLong(),
+                                Json.decodeFromString<PersonalWrite>(bytes.decodeToString()))
+                        }
+                    }
+                    post("{id}/delete") {
+                        val bytes = call.receiveChannel().readBuffer(257L).readByteArray()
+                        if (bytes.size > 256) return@post call.respond(HttpStatusCode.PayloadTooLarge)
+                        call.privateBook {
+                            store.deletePersonal(it, requireNotNull(call.parameters["id"]).toLong(),
+                                Json.decodeFromString<PersonalDelete>(bytes.decodeToString()))
+                        }
                     }
                 }
                 route("maintenance") {
@@ -65,6 +96,10 @@ private suspend inline fun <reified T : Any> ApplicationCall.privateBook(crossin
     val owner = user.id.value
     val result = try {
         withContext(Dispatchers.IO) { load(owner) }
+    } catch (_: PersonalRideMissing) {
+        return respond(HttpStatusCode.NotFound)
+    } catch (_: PersonalRideConflict) {
+        return respond(HttpStatusCode.Conflict)
     } catch (_: StaleMaintenance) {
         return respond(HttpStatusCode.Conflict)
     } catch (_: RiderDenied) {

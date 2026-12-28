@@ -12,22 +12,34 @@ internal class RecordingDenied : RuntimeException()
 internal class RecordingConflict : RuntimeException()
 internal class AlreadyImported(val journey: Int) : RuntimeException()
 
+// Shared by the club importer and the private journal, including older mobile clients.
+// Epoch ms, longitude/latitude E5, altitude and accuracy in decimetres, speed in cm/s.
+internal fun validateFixes(
+    points: List<List<Long>>, now: Long = Clock.System.now().toEpochMilliseconds(), allowAcceleration: Boolean = false,
+) {
+    require(points.size in 2..16000)
+    var previous = 0L
+    for (p in points) {
+        // Only private recordings may include the linear acceleration magnitude in cm/s².
+        require(p.size == 6 || (allowAcceleration && p.size == 7 && p[6] in 0..3500))
+        require(p[0] in (previous + 1)..(now + 300000))
+        require(p[1] in -18000000..18000000 && p[2] in -8500000..8500000)
+        require(p[3] in -10000..120000 && p[4] in 0..1500 && p[5] in -1..15000)
+        previous = p[0]
+    }
+}
+
 @Serializable
 internal data class OfflineRecording(
     val owner: Int, val event: Int, val step: Int?, val points: List<List<Long>>,
     // Old journals have no bike. Zero explicitly means no bike at departure.
     val bike: Int? = null, val shared: Boolean = false
 ) {
-    // epoch ms, longitude/latitude E5, altitude and accuracy in decimetres, speed in cm/s.
     fun samples(now: Long = Clock.System.now().toEpochMilliseconds()): List<PositionSample> {
         require(bike == null || bike >= 0)
-        require(owner > 0 && event > 0 && (step == null || step > 0) && points.size in 2..16000)
-        var previous = 0L
+        require(owner > 0 && event > 0 && (step == null || step > 0))
+        validateFixes(points, now)
         return points.map { p ->
-            require(p.size == 6 && p[0] in (previous + 1)..(now + 300000))
-            require(p[1] in -18000000..18000000 && p[2] in -8500000..8500000)
-            require(p[3] in -10000..120000 && p[4] in 0..1500 && p[5] in -1..15000)
-            previous = p[0]
             PositionSample(p[0], p[2] / 1e5, p[1] / 1e5, p[3] / 10.0, p[4] / 10.0,
                 p[5].takeIf { it >= 0 }?.div(100.0), null, null, null)
         }
