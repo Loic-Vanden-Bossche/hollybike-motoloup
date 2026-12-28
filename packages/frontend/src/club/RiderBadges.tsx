@@ -121,7 +121,7 @@ export function RiderBadges({
 			</div>
 			<small>
 				Sur le web, la progression tient compte des trajets du compte et du garage.
-				Les balades privées restent sur votre téléphone et comptent uniquement dans l’app.
+				Les balades privées comptent uniquement dans l’app, y compris après synchronisation avec votre compte.
 				{ p.missingDistance && " Certaines distances sont inconnues." }
 				{ p.unknownService && " Certains entretiens sont indisponibles." }
 			</small>

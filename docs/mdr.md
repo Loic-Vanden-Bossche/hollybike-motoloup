@@ -207,7 +207,11 @@ Depuis l’accueil, « Partir rouler » démarre une balade individuelle sans cr
 
 **Implémenté dans l’application Flutter, à valider sur téléphone.** Depuis « Partir rouler », le mode libre fonctionne hors connexion après identification du profil. La destination et les boucles de 30 à 180 km utilisent le réseau pour calculer l’itinéraire en France. Le mode Ride suit le tracé. Le guidage intégré ou Google Maps permettent de suivre une destination.
 
-Le carnet et les photos restent sur ce téléphone, séparés par serveur et par profil. Une interruption conserve le journal GPS et la reprise est manuelle. L’enregistrement est limité à 16 000 points. Une copie vers le club demande confirmation et crée un brouillon. Seuls les champs de la sortie et les coordonnées du parcours sont transmis au club, départ et arrivée compris. Les photos, les horaires GPS, la vitesse et la moto restent privés.
+Les balades terminées sont sauvegardées dans un espace privé du compte. L’application conserve une copie locale séparée par serveur et par profil, y compris hors connexion. Les brouillons et les photos restent sur le téléphone. Une interruption conserve le journal GPS et la reprise est manuelle. L’enregistrement est limité à 16 000 points. Une copie vers le club demande confirmation et crée un brouillon. Seuls les champs de la sortie et les coordonnées du parcours validé sont transmis au club. Les photos, les horaires GPS, la vitesse et la moto restent privés.
+
+Dans **Mes balades privées**, choisir **Sauvegarder sur mon compte** puis **Synchroniser** pour importer les anciens enregistrements encore présents sur le téléphone. La même action sur une fiche importe uniquement cette balade. Attendre la confirmation de sauvegarde avant de désinstaller l’application. À la connexion sur un autre appareil, le carnet récupère les journaux synchronisés du même compte. Supprimer une balade synchronisée propage la suppression aux autres appareils, y compris les photos locales associées.
+
+Le **Bilan moto** de la fiche et de la relecture est calculé localement à partir des mesures disponibles. Les anciens journaux à six valeurs restent lisibles. Un septième champ facultatif conserve l’accélération linéaire en cm/s² pour les nouveaux enregistrements privés. Les interruptions du GPS et les pauses manuelles ne créent pas de virages. Les données privées restent exclues des comparaisons du groupe.
 
 ## Expérience et souvenirs
 

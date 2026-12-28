@@ -29,7 +29,7 @@ interface PolicySection {
 	paragraphs: string[];
 }
 
-const LAST_UPDATE = "16/12/2026";
+const LAST_UPDATE = "28/12/2026";
 
 const sections: PolicySection[] = [
 	{
@@ -54,7 +54,7 @@ const sections: PolicySection[] = [
 			"Le compte comprend une adresse e-mail, un pseudonyme et une empreinte du mot de passe.",
 			"Si vous le choisissez, le lieu et la date intégrés à une photo de sortie sont transmis au serveur pour présenter cette photo sur la carte de l’événement.",
 			"Lors d’un signalement, votre identifiant, la référence du contenu et le motif sont enregistrés pour permettre la modération. La file de traitement ne montre pas votre identité aux administrateurs. Le signalement est supprimé à sa clôture ou à la suppression de votre compte.",
-			"Données de trajet : points GPS, vitesse, altitude, horodatages, distance, durée. Ces données permettent de reconstituer et afficher le trajet (ex. type Strava).",
+			"Pour reconstituer un trajet et son bilan, HollyBike utilise les points GPS, leur précision, la vitesse, l’altitude, les horaires, la distance, la durée et les mesures d’accélération disponibles.",
 			"Données techniques : adresse IP et logs techniques, utilisés pour la sécurité et le bon fonctionnement du service.",
 			"HollyBike n’utilise pas d’analytics publicitaires ni de profilage à des fins marketing.",
 		],
@@ -67,6 +67,8 @@ const sections: PolicySection[] = [
 			"La localisation est optionnelle : vous pouvez utiliser HollyBike sans activer la fonctionnalité de suivi/enregistrement de trajet.",
 			"Une notification reste visible pendant le suivi. L’enregistrement continue si vous changez d’application ou éteignez l’écran, jusqu’à l’arrêt du suivi.",
 			"Quand vous activez le partage, HollyBike envoie votre position au serveur de votre association pour enregistrer le trajet et afficher votre progression en direct aux participants de l’événement.",
+			"Lors d’une balade personnelle, votre position n’est pas diffusée au club. Après enregistrement, l’application synchronise les données du trajet, son nom, sa destination éventuelle et la moto associée avec votre compte privé dès que le réseau est disponible. Les photos personnelles restent sur le téléphone.",
+			"Vous seul pouvez consulter votre carnet privé dans l’application. Les anciennes balades enregistrées uniquement sur le téléphone sont synchronisées après votre confirmation. Créer une sortie pour le club demande une action distincte et ne partage pas les mesures de votre journal privé.",
 			"Vous pouvez arrêter le suivi dans l’événement ou depuis la notification et retirer l’autorisation dans les paramètres Android.",
 		],
 	},
@@ -111,7 +113,7 @@ const sections: PolicySection[] = [
 		paragraphs: [
 			"Compte utilisateur : conservé jusqu’à suppression du compte par l’utilisateur.",
 			"Trajets : conservés tant que l’utilisateur souhaite les garder dans sa bibliothèque ; suppression possible à tout moment.",
-			"Conversion / points GPS : les données de position collectées pendant un trajet sont converties en fichier GPX. Les trajets peuvent être supprimés à tout moment par l’utilisateur.",
+			"La suppression d’une balade synchronisée efface son journal sur le serveur et se propage à vos autres appareils à leur prochaine synchronisation. Un identifiant de suppression empêche un appareil hors connexion de rétablir le trajet.",
 			"Suppression de compte : suppression immédiate des données actives. Les sauvegardes (backups) sont purgées sous 30 jours maximum.",
 		],
 	},
