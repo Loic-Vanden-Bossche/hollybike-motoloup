@@ -71,10 +71,7 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
     }
 
     private fun notify(pace: String?, announcement: Boolean, exclude: Set<Int> = emptySet()) {
-        val recipients = group.members.filter {
-            it.id != caller.id && it.id !in session.muted && it.id !in exclude && (pace == null || it.pace == pace)
-        }.map { it.id }
-        if (recipients.isNotEmpty()) notifyBoard(sql, session.event, recipients, if (announcement) "announcement" else "post")
+        notifyBoard(sql, session.event, session.recipients(pace, exclude), if (announcement) "announcement" else "post")
     }
 
     private fun create(change: BoardChange) {
@@ -168,10 +165,7 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
             }
             else -> throw IllegalArgumentException()
         }
-        sql.prepareStatement("INSERT INTO event_ride_members(participation) VALUES (?) ON CONFLICT DO NOTHING").use {
-            it.setInt(1, session.participation)
-            it.executeUpdate()
-        }
+        sql.ensureRideMember(session.participation)
         sql.prepareStatement("""
             INSERT INTO ride_reactions(post, participation, $field) VALUES (?, ?, ?)
             ON CONFLICT (post, participation) DO UPDATE SET $field=excluded.$field

@@ -13,10 +13,51 @@ class OutingBoard {
   final RideGroup group;
   final bool muted;
   final List<BoardPost> posts;
+  final Map<int, String> steps;
+  final List<RollCall> stops;
+  RollCall? get current => stops.where((s) => !s.closed).firstOrNull;
+
   OutingBoard.fromJson(BoardData data)
     : group = RideGroup.fromJson(data['group']),
       muted = data['muted'],
+      steps = {
+        for (final s in data['steps'] ?? [])
+          s['id'] as int: s['name'] as String,
+      },
+      stops = [for (final s in data['stops'] ?? []) RollCall.fromJson(s)],
       posts = [for (final p in data['posts']) BoardPost.fromJson(p)];
+}
+
+typedef RollMark = ({String state, int version});
+
+class RollCall {
+  final int id, at;
+  final int? step;
+  final String name;
+  final bool closed;
+  final Map<int, RollMark> marks;
+  RollCall.fromJson(BoardData data)
+    : id = data['id'],
+      at = data['at'],
+      step = data['step'],
+      name = data['name'],
+      closed = data['closed'],
+      marks = {
+        for (final m in data['marks'])
+          m['member'] as int: (
+            state: m['state'] as String,
+            version: m['version'] as int,
+          ),
+      };
+
+  bool canMark(RideGroup group, RideMember rider) {
+    final me = group.me;
+    return group.live &&
+        !closed &&
+        (me.id == rider.id ||
+            me.organizer ||
+            (me.duty == 'lead' || me.duty == 'sweep') && me.pace == rider.pace);
+  }
 }
 
 class BoardPost {

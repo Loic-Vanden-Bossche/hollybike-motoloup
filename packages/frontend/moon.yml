@@ -25,6 +25,7 @@ tasks:
       - "src/utils/apiDates.ts"
       - "board.test.ts"
       - "src/events/board.ts"
+      - "src/events/stopAttendance.ts"
       - "/packages/app/fonts/Inter-Variable.ttf"
       - "rideAssets.test.ts"
       - "rideAssets.ts"

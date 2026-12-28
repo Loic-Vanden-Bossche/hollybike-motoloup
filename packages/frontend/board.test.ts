@@ -43,3 +43,36 @@ test("editing clears previous confirmations and an untargeted change includes ev
 	const edit = { ...post, version: 2, pace: null, confirmed: [] };
 	expect(readReceipts(edit, { ...group, self: 4 })).toEqual({ total: 3, missing: members.slice(1), canConfirm: true });
 });
+
+import { attendance, canMark, type Stop } from "./src/events/stopAttendance";
+
+test("roll call counts people and bikes separately per pace and ignores the earlier check-in", () => {
+	const participants: Member[] = Array.from({ length: 12 }, (_, i) => ({
+		...members[0], id: i + 1, attendance: "here", pilot: i >= 10 ? i - 9 : null,
+		pace: i === 9 ? "main" : "brisk",
+	}));
+	const stop: Stop = {
+		id: 1, at: 0, name: "La Grave", closed: false,
+		marks: participants.slice(1).map(({ id }) => ({
+			member: id, version: 1, state: id === 10 ? "meet" : id === 12 ? "left" : "here",
+		})),
+	};
+	const total = attendance(participants, stop);
+	expect(total).toMatchObject({ present: 9, expected: 10, bikesHere: 8, bikes: 9 });
+	expect(total.rows[0]).toMatchObject({ state: "pending", version: 0 });
+	stop.marks.push({ member: 1, version: 1, state: "here" });
+	expect(attendance(participants, stop, "brisk")).toMatchObject({ present: 10, expected: 10, bikesHere: 9, bikes: 9 });
+	expect(attendance(participants, stop, "main")).toMatchObject({ present: 0, expected: 0, bikesHere: 0, bikes: 0 });
+	expect(attendance(participants, { ...stop, id: 2, marks: [] })).toMatchObject({ present: 0, expected: 12, bikes: 10 });
+});
+
+test("roll call allows self, organizer or group leaders with the same pace", () => {
+	const [organizer, rider, samePace, differentPace] = members;
+	expect(canMark(rider, rider)).toBe(true);
+	expect(canMark(organizer, differentPace)).toBe(true);
+	expect(canMark(rider, samePace)).toBe(false);
+	for (const duty of ["lead", "sweep"] as const) {
+		expect(canMark({ ...rider, duty }, samePace)).toBe(true);
+		expect(canMark({ ...rider, duty }, differentPace)).toBe(false);
+	}
+});

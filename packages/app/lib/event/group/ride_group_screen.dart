@@ -480,10 +480,22 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                     children: [
                       RideAction(
                         icon: Icons.forum_outlined,
-                        label: 'Messages de la sortie',
+                        label: BoardTool.messages.title,
                         detail: const Text('Annonces, discussion et sondages'),
                         onTap: () => BoardPage.open(context, _api, widget.self),
                       ),
+                      if (group.live)
+                        RideAction(
+                          icon: Icons.fact_check_outlined,
+                          label: BoardTool.rollCall.title,
+                          detail: const Text('Personnes et motos par rythme'),
+                          onTap: () => BoardPage.open(
+                            context,
+                            _api,
+                            widget.self,
+                            tool: BoardTool.rollCall,
+                          ),
+                        ),
                     ],
                   ),
             crew: _crew == null

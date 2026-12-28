@@ -7,7 +7,10 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.sql.Connection
 
 @Serializable
-internal data class RideBoard(val group: RideGroup, val muted: Boolean, val posts: List<RidePost>)
+internal data class RideBoard(
+    val group: RideGroup, val muted: Boolean, val posts: List<RidePost>,
+    val steps: List<BoardStep>, val stops: List<RideStop>,
+)
 
 @Serializable
 internal data class BoardChange(
@@ -22,6 +25,9 @@ internal data class BoardChange(
     val options: List<String> = emptyList(),
     val value: Boolean? = null,
     val choice: Int? = null,
+    val step: Int? = null,
+    val state: String? = null,
+    val target: Int? = null,
 ) {
     fun body() = requireNotNull(text).trim().also {
         require(it.length in 1..1000 && it.none { c -> c.isISOControl() && c !in "\r\n\t" })
@@ -49,6 +55,7 @@ internal class RideBoardStore(private val db: Database) {
         val session = sql.rideSession(event, user, change != null)
         if (session.group.phase !in setOf(EEventStatus.Scheduled, EEventStatus.Now)) throw GroupDenied()
         val posts = RidePosts(sql, session)
+        val stops = RollCall(sql, session)
         var muted = user in session.muted
         when (change?.action) {
             null -> Unit
@@ -63,8 +70,9 @@ internal class RideBoardStore(private val db: Database) {
                     it.executeUpdate()
                 }
             }
+            "startStop", "endStop", "mark" -> stops.applyChange(change)
             else -> posts.applyChange(change)
         }
-        RideBoard(session.group, muted, posts.list())
+        RideBoard(session.group, muted, posts.list(), stops.steps(), stops.list())
     }
 }

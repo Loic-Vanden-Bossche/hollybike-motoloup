@@ -5,21 +5,32 @@ import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'group_board.dart';
+import 'group_sheets.dart';
 import 'ride_group.dart';
+
+Future<bool> confirmGroupStop(BuildContext context, String title) async =>
+    await showGroupSheet<bool>(context, SignalSheet.stopped(title)) == true;
 
 class SignalSheet extends StatefulWidget {
   final String? current;
   final String? meeting;
   final String? approachTitle;
+  final String? stopTitle;
   const SignalSheet({super.key, required this.current})
     : meeting = null,
+      stopTitle = null,
       approachTitle = null;
   const SignalSheet.regroup({
     super.key,
     required String destination,
     this.approachTitle,
   }) : meeting = destination,
+       stopTitle = null,
        current = null;
+  const SignalSheet.stopped(this.stopTitle, {super.key})
+    : meeting = null,
+      approachTitle = null,
+      current = null;
   @override
   State<SignalSheet> createState() => _SignalSheetState();
 }
@@ -34,6 +45,7 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
   Position? _previous;
   String? _error;
   bool _active = true;
+  bool _manual = false, _moving = false;
   int _version = 0;
   int get now => DateTime.now().millisecondsSinceEpoch;
   bool get ready => _active && _error == null && _check.stopped(now);
@@ -45,7 +57,7 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_active && _previous != null && !_check.stopped(now)) setState(() {});
     });
-    _start(ask: true);
+    _start(ask: widget.stopTitle == null);
   }
 
   void _stop() {
@@ -77,7 +89,10 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
       setState(() => _error = reason);
     }
 
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _manual = false;
+    });
     try {
       var permission = await Geolocator.checkPermission();
       if (!valid()) return;
@@ -87,6 +102,7 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
       }
       if (permission != LocationPermission.always &&
           permission != LocationPermission.whileInUse) {
+        _manual = widget.stopTitle != null && !_moving;
         fail('Autorisez la localisation pour vérifier l’arrêt.');
         if (ask && permission == LocationPermission.deniedForever) {
           await Geolocator.openAppSettings();
@@ -96,6 +112,7 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
       final enabled = await Geolocator.isLocationServiceEnabled();
       if (!valid()) return;
       if (!enabled) {
+        _manual = widget.stopTitle != null && !_moving;
         fail('Activez le GPS pour vérifier l’arrêt.');
         if (ask) await Geolocator.openLocationSettings();
         return;
@@ -146,6 +163,8 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
                       : p.accuracy,
                   distance: distance,
                 );
+                if (_check.moving) _moving = true;
+                if (_check.stopped(now)) _moving = false;
               });
             },
             onError: (_) => fail('Signal GPS indisponible.'),
@@ -171,6 +190,37 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
         (_check.moving
             ? 'En mouvement · Arrêtez-vous pour continuer.'
             : 'Vérification de l’arrêt par GPS…');
+    if (widget.stopTitle case final title?) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          RideSheetHeader(title: title, icon: Icons.local_parking_rounded),
+          Text(
+            _manual
+                ? 'Le GPS est désactivé ou non autorisé. Confirmez uniquement à l’arrêt.'
+                : ready
+                ? 'Arrêt vérifié sur ce téléphone. Aucune position transmise.'
+                : message,
+          ),
+          if (_error != null && !_manual)
+            TextButton(
+              onPressed: () => _start(ask: false),
+              child: const Text('Réessayer'),
+            ),
+          FilledButton(
+            onPressed: ready || _manual
+                ? () {
+                    if (_active && (ready || _manual)) {
+                      Navigator.pop(context, true);
+                    }
+                  }
+                : null,
+            child: Text(_manual ? 'Je suis à l’arrêt' : 'Confirmer'),
+          ),
+        ],
+      );
+    }
     if (widget.meeting case final destination?) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

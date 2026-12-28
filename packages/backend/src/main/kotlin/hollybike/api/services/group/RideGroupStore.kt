@@ -34,6 +34,17 @@ internal class RideSession(
 ) {
     val caller = group.members.first { it.id == group.self }
     val participation = participants.getValue(group.self)
+
+    fun recipients(pace: String? = null, exclude: Set<Int> = emptySet()) = group.members.filter {
+        it.id != caller.id && it.id !in muted && it.id !in exclude && (pace == null || it.pace == pace)
+    }.map { it.id }
+}
+
+internal fun Connection.ensureRideMember(id: Int) {
+    prepareStatement("INSERT INTO event_ride_members(participation) VALUES (?) ON CONFLICT DO NOTHING").use {
+        it.setInt(1, id)
+        it.executeUpdate()
+    }
 }
 
 internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideSession {

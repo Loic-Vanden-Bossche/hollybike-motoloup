@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/offline/pack.dart' show accountFolder;
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/event_workspace.dart';
@@ -10,16 +11,33 @@ import 'board_editor.dart';
 import 'board_messages.dart';
 import 'outing_board.dart';
 import 'ride_group.dart';
+import 'roll_call.dart';
+
+enum BoardTool {
+  messages('Messages de la sortie'),
+  rollCall('Appel au regroupement');
+
+  final String title;
+  const BoardTool(this.title);
+}
 
 class BoardPage extends StatefulWidget {
   final BoardRequest request;
-  const BoardPage({super.key, required this.request});
+  final BoardTool tool;
+  final String? draftKey;
+  const BoardPage({
+    super.key,
+    required this.request,
+    this.tool = BoardTool.messages,
+    this.draftKey,
+  });
 
   static Future<void> open(
     BuildContext context,
     RideGroupApi group,
-    int self,
-  ) async {
+    int self, {
+    BoardTool tool = BoardTool.messages,
+  }) async {
     final auth = context.read<AuthBloc>();
     final session = group.session;
     if (session == null || auth.state.authSession?.key != session) return;
@@ -35,7 +53,11 @@ class BoardPage extends StatefulWidget {
             listener: (_, _) {
               if (origin?.isActive == true) nav.popUntil((r) => r == origin);
             },
-            child: BoardPage(request: api.call),
+            child: BoardPage(
+              request: api.call,
+              tool: tool,
+              draftKey: 'roll.${accountFolder(session)}.$self.${group.eventId}',
+            ),
           ),
         ),
       );
@@ -151,7 +173,7 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final data = _data;
     return EventWorkspace(
-      title: 'Messages de la sortie',
+      title: widget.tool.title,
       actions: [
         IconButton(
           tooltip: 'Actualiser',
@@ -178,13 +200,23 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
                 absorbing: _saving,
                 child: RefreshIndicator(
                   onRefresh: _refresh,
-                  child: BoardMessages(data: data, save: _save),
+                  child: switch (widget.tool) {
+                    BoardTool.messages => BoardMessages(
+                      data: data,
+                      save: _save,
+                    ),
+                    BoardTool.rollCall => RollCallView(
+                      data: data,
+                      save: _save,
+                      draftKey: widget.draftKey,
+                    ),
+                  },
                 ),
               ),
             ),
         ],
       ),
-      bottomBar: data == null
+      bottomBar: data == null || widget.tool != BoardTool.messages
           ? null
           : FilledButton.icon(
               onPressed: _saving

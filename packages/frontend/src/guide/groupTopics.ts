@@ -35,6 +35,37 @@ export const groupTopics: Article[] = [
 		],
 		related: ["web-groupe", "messages-sortie"],
 	},
+	{
+		id: "appel",
+		section: "club",
+		title: "Faire l’appel à chaque regroupement",
+		intro: "Un nouvel appel permet de recompter les personnes et les motos à une pause, sans activer le partage de position.",
+		audience: "membre",
+		platform: "android",
+		steps: [
+			"Dans une sortie en cours, ouvrez **Groupe** puis **Appel au regroupement** à l’arrêt. L’organisateur touche **Ouvrir un appel**, indique le nom de la pause et, si nécessaire, son étape. Touchez **Continuer** et confirmez.",
+			"Touchez votre nom puis **Présent**, **Attendu**, **Parti de son côté** ou **Au prochain arrêt**. L’ouvreur et le serre-file peuvent pointer leur allure, l’organisateur tout le groupe.",
+			"Le choix reste sur le téléphone. Avec du réseau, touchez **Envoyer le pointage**. Si une réponse a changé entre-temps, vérifiez-la avant de recommencer.",
+			"Vérifiez les **Présences reçues**. Les deux derniers choix retirent la personne du décompte attendu pour cette pause. L’organisateur peut ensuite clôturer l’appel.",
+		],
+		tip: "Un passager compte pour une personne. Seul le pilote compte pour la moto. L’absence de réponse ne permet pas de déduire une position.",
+		related: ["groupe", "web-appel"],
+	},
+	{
+		id: "web-appel",
+		section: "gestion",
+		title: "Compter les motos et les personnes à la pause",
+		intro: "Chaque regroupement a sa propre liste de présences.",
+		audience: "admin",
+		platform: "web",
+		steps: [
+			"Dans **Participants**, ouvrez **Groupe** puis **Regroupements**. Une fois à l’arrêt, cochez **Je suis à l’arrêt**.",
+			"Si vous organisez la sortie, indiquez le **Nom de la pause**, choisissez éventuellement une **Étape** puis cliquez sur **Ouvrir l’appel**.",
+			"Filtrez par **Rythme**. Utilisez **Sur place**, **Attendu**, **Parti de son côté** ou **Prochain arrêt** pour les membres dont vous avez la charge.",
+			"Vérifiez les nombres de personnes et de motos, puis cliquez sur **Clôturer l’appel** et confirmez avant d’ouvrir l’appel suivant.",
+		],
+		related: ["web-groupe", "appel"],
+	},
 ];
 
 export const groupViews: Record<string, GuideView[]> = {
@@ -134,6 +165,90 @@ export const groupViews: Record<string, GuideView[]> = {
 					9,
 					5,
 					"Retirez un message du fil de la sortie.",
+				],
+			],
+		},
+	],
+	appel: [
+		{
+			image: "appel-ouvrir",
+			title: "Identifier la pause",
+			pins: [
+				[
+					1,
+					5,
+					74,
+					90,
+					18,
+					"Donnez un nom au regroupement et choisissez son étape.",
+				],
+			],
+		},
+		{
+			image: "appel-choix",
+			title: "Pointer une personne",
+			pins: [
+				[
+					2,
+					5,
+					72,
+					90,
+					26,
+					"Indiquez ce que fera cette personne à cette pause.",
+				],
+			],
+		},
+		{
+			image: "appel-local",
+			title: "Distinguer le brouillon des réponses reçues",
+			pins: [
+				[
+					3,
+					6,
+					30,
+					88,
+					10,
+					"Envoyez les choix enregistrés sur le téléphone.",
+				],
+				[
+					4,
+					6,
+					17,
+					88,
+					8,
+					"Vérifiez les deux compteurs après l’envoi.",
+				],
+			],
+		},
+	],
+	"web-appel": [
+		{
+			image: "web-appel",
+			title: "Vérifier qui repart avec le groupe",
+			pins: [
+				[
+					1,
+					18,
+					19.5,
+					26,
+					4,
+					"Confirmez que vous êtes à l’arrêt.",
+				],
+				[
+					3,
+					19,
+					45,
+					63,
+					4,
+					"Choisissez la situation de la personne.",
+				],
+				[
+					4,
+					18,
+					33.5,
+					28,
+					4,
+					"Les deux compteurs séparent personnes et motos.",
 				],
 			],
 		},

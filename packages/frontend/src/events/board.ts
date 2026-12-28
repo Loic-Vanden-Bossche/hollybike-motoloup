@@ -1,3 +1,6 @@
+import type {
+	Stop, StopRequest,
+} from "./stopAttendance";
 import type { EEventStatus } from "../types/EEventStatus";
 
 export const paces = {
@@ -59,6 +62,11 @@ export interface Board {
 	group: Group;
 	muted: boolean;
 	posts: Post[];
+	steps: {
+		id: number;
+		name: string;
+	}[];
+	stops: Stop[];
 }
 
 export interface NewPost {
@@ -71,13 +79,13 @@ export interface NewPost {
 	options: string[];
 }
 export type BoardRequest =
-	| NewPost |
+	NewPost | StopRequest |
 	{
 		action: "mute";
 		value: boolean
 	} |
 	Pick<Post, "id" | "version"> & (
-		| {
+		{
 			action: "like" | "pin";
 			value: boolean
 		} |

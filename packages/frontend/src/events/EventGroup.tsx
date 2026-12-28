@@ -2,7 +2,7 @@ import {
 	useAction, dateLabel, Tabs,
 } from "../club/shared";
 import {
-	EventBoard, groupTabs,
+	EventBoard, groupTabs, plannedTabs,
 } from "./EventBoard";
 import {
 	Group, Member, paces, duties, signals,
@@ -117,7 +117,9 @@ export function EventGroup({
 			</summary>
 			{ active &&
 				<div className="hb-stack px-4 pb-4">
-					<Tabs items={groupTabs} current={tab} onSelect={setTab}/>
+					{ group.phase === EEventStatus.Now ?
+						<Tabs items={groupTabs} current={tab} onSelect={setTab}/> :
+						<Tabs items={plannedTabs} current={tab === "messages" ? tab : "people"} onSelect={setTab}/> }
 					{ tab !== "people" &&
 						<EventBoard key={`${id}-${self}`} path={`${path}/board`} self={self} active={expanded} tab={tab}/> }
 				</div> }

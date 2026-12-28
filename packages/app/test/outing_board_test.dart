@@ -57,6 +57,8 @@ Future<GlobalKey> display(
   WidgetTester t,
   BoardRequest request, {
   double width = 390,
+  BoardTool tool = BoardTool.messages,
+  String? draftKey,
   double scale = 1,
 }) async {
   t.view.physicalSize = Size(width, 844);
@@ -74,7 +76,7 @@ Future<GlobalKey> display(
               .copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
-        home: BoardPage(request: request),
+        home: BoardPage(request: request, tool: tool, draftKey: draftKey),
       ),
     ),
   );
