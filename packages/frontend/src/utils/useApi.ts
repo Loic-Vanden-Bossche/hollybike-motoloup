@@ -24,6 +24,7 @@ interface APIResponse<T> {
 }
 
 interface ApiOptions {
+	parseDates?: boolean,
 	method?: string,
 	body?: any,
 	headers?: Record<string, string>,
@@ -33,6 +34,7 @@ interface ApiOptions {
 }
 
 interface ApiRawOptions {
+	parseDates?: boolean,
 	method?: string,
 	body?: BodyInit,
 	headers?: Record<string, string>,
@@ -87,6 +89,7 @@ export function useApi<T>(
 
 export async function api<T>(url: string, options?: ApiOptions): Promise<APIResponse<T>> {
 	return apiRaw<T>(url, "application/json", {
+		parseDates: options?.parseDates,
 		method: options?.method,
 		body: JSON.stringify(options?.body),
 		headers: options?.headers,
@@ -185,7 +188,7 @@ export async function apiRaw<T>(url: string, type?: string, options?: ApiRawOpti
 	try {
 		return {
 			status: response.status,
-			data: JSON.parse(responseText, reviveApiValue),
+			data: JSON.parse(responseText, options?.parseDates === false ? undefined : reviveApiValue),
 		};
 	} catch {
 		return {

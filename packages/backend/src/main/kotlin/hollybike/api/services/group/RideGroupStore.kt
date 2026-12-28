@@ -26,63 +26,82 @@ internal object RideSeats : Table("event_ride_members") {
     }
 }
 
+internal class RideSession(
+    val event: Int,
+    val group: RideGroup,
+    val participants: Map<Int, Int>,
+    val muted: Set<Int>,
+) {
+    val caller = group.members.first { it.id == group.self }
+    val participation = participants.getValue(group.self)
+}
+
+internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideSession {
+    // Serialize edits per event, including transfers of a role between two riders.
+    val lock = if (edit) " FOR UPDATE OF e" else ""
+    val (phase, start, now) = prepareStatement("""
+        SELECT e.status, e.start_date_time, e.end_date_time
+        FROM events e
+        JOIN event_participations p ON p.event = e.id_event AND p.is_joined
+        JOIN users u ON u.id_user = p."user" AND u.association = e.association
+        WHERE e.id_event = ? AND u.id_user = ? AND u.status = ?
+    """.trimIndent() + lock).use { stmt ->
+        stmt.setInt(1, event)
+        stmt.setInt(2, user)
+        stmt.setInt(3, EUserStatus.Enabled.value)
+        stmt.executeQuery().use { rs ->
+            if (!rs.next()) throw GroupDenied()
+            val start = Instant.fromEpochMilliseconds(rs.getTimestamp(2).time)
+            val end = rs.getTimestamp(3)?.let { Instant.fromEpochMilliseconds(it.time) }
+            val now = Clock.System.now()
+            Triple(EEventStatus.at(EEventStatus[rs.getInt(1)], start, end, now), start, now)
+        }
+    }
+    if (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled) throw GroupDenied()
+    val participants = mutableMapOf<Int, Int>()
+    val members = mutableListOf<RideMember>()
+    val muted = mutableSetOf<Int>()
+    val guard = if (edit) " FOR SHARE OF p,u" else ""
+    prepareStatement("""
+        SELECT p.id_participation, u.id_user, u.username, p.role,
+               r.pace, r.duty, r.pilot, r.attendance, r.arrival, r.signal, r.reported, r.board_muted
+        FROM event_participations p
+        JOIN events e ON p.event = e.id_event
+        JOIN users u ON u.id_user = p."user" AND u.association = e.association
+        LEFT JOIN event_ride_members r ON r.participation = p.id_participation
+        WHERE p.event = ? AND p.is_joined AND u.status = ?
+        ORDER BY u.username, u.id_user
+    """.trimIndent() + guard).use { stmt ->
+        stmt.setInt(1, event)
+        stmt.setInt(2, EUserStatus.Enabled.value)
+        stmt.executeQuery().use { rs ->
+            while (rs.next()) {
+                val id = rs.getInt(2)
+                participants[id] = rs.getInt(1)
+                if (rs.getBoolean(12)) muted.add(id)
+                members.add(RideMember(
+                    id, rs.getString(3), rs.getInt(4) == EEventRole.Organizer.value,
+                    rs.getString(5) ?: "main", rs.getString(6) ?: "rider",
+                    rs.getObject(7) as Int?, rs.getString(8) ?: "pending", rs.getObject(9) as Long?,
+                    if (phase == EEventStatus.Now) rs.getString(10) else null,
+                    if (phase == EEventStatus.Now) rs.getObject(11) as Long? else null,
+                ))
+            }
+        }
+    }
+    if (user !in participants) throw GroupDenied()
+    val ids = participants.entries.associate { it.value to it.key }
+    val original = RideGroup(user, phase, start.toEpochMilliseconds(), now.toEpochMilliseconds(),
+        members.map { it.copy(pilot = ids[it.pilot]) })
+    return RideSession(event, original, participants, muted)
+}
+
 internal class RideGroupStore(private val db: Database) {
     fun group(event: Int, user: Int, change: GroupChange? = null): RideGroup = transaction(db) {
         val sql = connection.connection as Connection
-        // Serialize edits per event, including transfers of a role between two riders.
-        val lock = if (change != null) " FOR UPDATE OF e" else ""
-        val now = Clock.System.now()
-        val (phase, start) = sql.prepareStatement("""
-            SELECT e.status, e.start_date_time, e.end_date_time
-            FROM events e
-            JOIN event_participations p ON p.event = e.id_event AND p.is_joined
-            JOIN users u ON u.id_user = p."user" AND u.association = e.association
-            WHERE e.id_event = ? AND u.id_user = ? AND u.status = ?
-        """.trimIndent() + lock).use { stmt ->
-            stmt.setInt(1, event)
-            stmt.setInt(2, user)
-            stmt.setInt(3, EUserStatus.Enabled.value)
-            stmt.executeQuery().use { rs ->
-                if (!rs.next()) throw GroupDenied()
-                val start = Instant.fromEpochMilliseconds(rs.getTimestamp(2).time)
-                val end = rs.getTimestamp(3)?.let { Instant.fromEpochMilliseconds(it.time) }
-                EEventStatus.at(EEventStatus[rs.getInt(1)], start, end, now) to start
-            }
-        }
-        if (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled) throw GroupDenied()
-        val participants = mutableMapOf<Int, Int>()
-        val members = mutableListOf<RideMember>()
-        val guard = if (change != null) " FOR SHARE OF p,u" else ""
-        sql.prepareStatement("""
-            SELECT p.id_participation, u.id_user, u.username, p.role,
-                   r.pace, r.duty, r.pilot, r.attendance, r.arrival, r.signal, r.reported
-            FROM event_participations p
-            JOIN events e ON p.event = e.id_event
-            JOIN users u ON u.id_user = p."user" AND u.association = e.association
-            LEFT JOIN event_ride_members r ON r.participation = p.id_participation
-            WHERE p.event = ? AND p.is_joined AND u.status = ?
-            ORDER BY u.username, u.id_user
-        """.trimIndent() + guard).use { stmt ->
-            stmt.setInt(1, event)
-            stmt.setInt(2, EUserStatus.Enabled.value)
-            stmt.executeQuery().use { rs ->
-                while (rs.next()) {
-                    val id = rs.getInt(2)
-                    participants[id] = rs.getInt(1)
-                    members.add(RideMember(
-                        id, rs.getString(3), rs.getInt(4) == EEventRole.Organizer.value,
-                        rs.getString(5) ?: "main", rs.getString(6) ?: "rider",
-                        rs.getObject(7) as Int?, rs.getString(8) ?: "pending", rs.getObject(9) as Long?,
-                        if (phase == EEventStatus.Now) rs.getString(10) else null,
-                        if (phase == EEventStatus.Now) rs.getObject(11) as Long? else null,
-                    ))
-                }
-            }
-        }
-        if (user !in participants) throw GroupDenied()
-        val ids = participants.entries.associate { it.value to it.key }
-        val original = RideGroup(user, phase, start.toEpochMilliseconds(), now.toEpochMilliseconds(),
-            members.map { it.copy(pilot = ids[it.pilot]) })
+        val session = sql.rideSession(event, user, change != null)
+        val original = session.group
+        val participants = session.participants
         if (change == null) return@transaction original
         val updated = original.change(change)
         sql.prepareStatement("""

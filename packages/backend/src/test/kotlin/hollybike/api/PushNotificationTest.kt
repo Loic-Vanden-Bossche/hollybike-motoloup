@@ -30,6 +30,17 @@ class PushNotificationTest : FunSpec({
     fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content
     fun JsonObject.obj(name: String) = getValue(name).jsonObject
 
+    test("group announcements use the existing changes channel without leaking a private instruction") {
+        val source = BoardNotification(8, "Col du Chat", "announcement")
+        val data = wire(source).obj("data")
+        data.text("category") shouldBe "changes"
+        data.text("event_id") shouldBe "8"
+        data.text("body") shouldBe "Une consigne vous attend dans les messages du groupe."
+        val hidden = wire(source, discreet = true).obj("data")
+        hidden.containsKey("event_id") shouldBe false
+        hidden.text("title") shouldBe "HollyBike"
+    }
+
     test("older Android versions receive an automatic private card on the existing channel") {
         val device = json.decodeFromString<TNotificationDeviceTokenUpsert>(
             """{"device_id":"test","platform":"android","token":"fake"}"""

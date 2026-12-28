@@ -1,6 +1,12 @@
 import {
-	useAction, dateLabel,
+	useAction, dateLabel, Tabs,
 } from "../club/shared";
+import {
+	EventBoard, groupTabs,
+} from "./EventBoard";
+import {
+	Group, Member, paces, duties, signals,
+} from "./board";
 import { EEventStatus } from "../types/EEventStatus";
 import { useState } from "preact/hooks";
 import { toast } from "react-toastify";
@@ -11,42 +17,6 @@ import {
 } from "../utils/useApi.ts";
 import { useEventDecision } from "./EventDecision.tsx";
 
-const paces = {
-	main: "Principal",
-	easy: "Tranquille",
-	steady: "Régulier",
-	brisk: "Dynamique",
-};
-const duties = {
-	rider: "Pilote",
-	lead: "Ouvreur",
-	sweep: "Serre-file",
-};
-const signals = {
-	ok: "Tout va bien",
-	pause: "Pause",
-	fuel: "Besoin d’essence",
-	mechanical: "Panne",
-	meet: "Prochain arrêt",
-};
-interface Member {
-	id: number;
-	name: string;
-	pace: keyof typeof paces;
-	duty: keyof typeof duties;
-	pilot?: number | null;
-	signal?: keyof typeof signals;
-	attendance: string;
-	arrival?: number;
-	reported?: number;
-	organizer: boolean;
-}
-interface Group {
-	members: Member[];
-	phase: EEventStatus;
-	self: number;
-}
-
 export function EventGroup({
 	id, refresh, onChange,
 }: {
@@ -56,6 +26,8 @@ export function EventGroup({
 }) {
 	const path = `/events/${id}/group`;
 	const [tick, setTick] = useState(0);
+	const [expanded, setExpanded] = useState(false);
+	const [tab, setTab] = useState<keyof typeof groupTabs>("people");
 	const {
 		data: group, status,
 	} = useApi<Group>(path, [
@@ -89,6 +61,7 @@ export function EventGroup({
 		members, self,
 	} = group;
 	const organizer = members.some(m => m.id === self && m.organizer);
+	const active = group.phase === EEventStatus.Scheduled || group.phase === EEventStatus.Now;
 	const passenger = members.find(m => m.pilot === target?.id && m.pilot != null);
 	const pilots = members.filter(m => m.id !== target?.id && !m.pilot && !members.some(p => p.pilot === m.id && p.id !== target?.id));
 	async function save(member: Member) {
@@ -138,11 +111,17 @@ export function EventGroup({
 		}
 	}
 	return (
-		<details className={"rounded-2xl border border-surface-2 mb-4"}>
+		<details className={"rounded-2xl border border-surface-2 mb-4"} onToggle={e => setExpanded(e.currentTarget.open)}>
 			<summary className={"p-4 font-semibold cursor-pointer"}>
 				Groupe · Présences { members.filter(m => m.attendance === "here").length }/{ members.length }
 			</summary>
-			<div className={"px-4 pb-4 grid gap-3"}>
+			{ active &&
+				<div className="hb-stack px-4 pb-4">
+					<Tabs items={groupTabs} current={tab} onSelect={setTab}/>
+					{ tab !== "people" &&
+						<EventBoard key={`${id}-${self}`} path={`${path}/board`} self={self} active={expanded} tab={tab}/> }
+				</div> }
+			<div className={active && tab !== "people" ? "hidden" : "px-4 pb-4 grid gap-3"}>
 				<div className="hb-stack">
 					<div className="hb-between">
 						<strong>Mon groupe</strong>

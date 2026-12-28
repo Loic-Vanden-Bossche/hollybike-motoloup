@@ -4,11 +4,13 @@ import {
 import { members } from "./members";
 import { ride } from "./ride";
 import { web } from "./web";
+import { groupTopics } from "./groupTopics";
 
 export const articles = [
 	...members,
 	...ride,
 	...web,
+	...groupTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 

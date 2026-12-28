@@ -36,7 +36,7 @@ Color signalColor(ColorScheme c, String? key) => switch (key) {
 };
 
 class GroupBoard extends StatefulWidget {
-  final Widget? roster, crew;
+  final Widget? roster, crew, tools;
   final RideGroup group;
   final int now;
   final Map<int, int> positions;
@@ -50,6 +50,7 @@ class GroupBoard extends StatefulWidget {
     super.key,
     this.roster,
     this.crew,
+    this.tools,
     required this.group,
     required this.now,
     required this.positions,
@@ -132,6 +133,10 @@ class _GroupBoardState extends State<GroupBoard> {
           if (widget.roster != null) ...[
             const SizedBox(height: 12),
             widget.roster!,
+          ],
+          if (widget.tools != null) ...[
+            const SizedBox(height: 12),
+            widget.tools!,
           ],
           if (paces.length > 1) ...[
             const SizedBox(height: 8),

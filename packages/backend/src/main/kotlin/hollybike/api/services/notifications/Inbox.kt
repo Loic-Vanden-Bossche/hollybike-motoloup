@@ -45,6 +45,10 @@ internal data class Notice(
 )
 
 internal fun NotificationBody.describe(): Notice = when (this) {
+    is BoardNotification -> Notice("changes", name, when (kind) {
+        "announcement" -> "Une consigne vous attend dans les messages du groupe."
+        else -> "Nouveau message dans le groupe de la sortie."
+    }, id)
     is WaitlistNotification -> Notice("registration", name, "Une place s’est libérée. Confirmez votre inscription.", id, deadline)
     is AddedToEventNotification -> Notice("registration", name, "Votre inscription est confirmée.", id)
     is RemovedFromEventNotification -> Notice("registration", name, "Vous ne figurez plus parmi les participants.", null)

@@ -4,6 +4,7 @@ import hollybike.api.json
 import hollybike.api.types.websocket.NotificationBody
 import hollybike.api.types.websocket.EventStatusUpdateNotification
 import hollybike.api.types.websocket.AddedToEventNotification
+import hollybike.api.types.websocket.BoardNotification
 import hollybike.api.types.websocket.RideReminderNotification
 import hollybike.api.types.websocket.WaitlistNotification
 import hollybike.api.types.websocket.NewEventNotification
@@ -92,7 +93,7 @@ internal class Delivery(private val db: Database) {
     ): PushPayload? {
         val notice = body.describe()
         if (!settings.allows(notice.category, created) || !settings.allows(notice.category, now)) return null
-        val lifetime = when (notice.category) {
+        val lifetime = if (body is BoardNotification) 900L else when (notice.category) {
             "hour", "day", "weather" -> 900L
             "registration" -> 3600L
             else -> 86400L
@@ -106,9 +107,10 @@ internal class Delivery(private val db: Database) {
         if (ttl <= 0) return null
         if (notice.event != null) {
             prepareStatement("""
-                SELECT e.status,e.start_date_time,$finish,p.is_joined,w.deadline
+                SELECT e.status,e.start_date_time,$finish,p.is_joined,w.deadline,g.board_muted
                 FROM events e JOIN users u ON u.association=e.association AND u.id_user=?
                 LEFT JOIN event_participations p ON p.event=e.id_event AND p."user"=u.id_user
+                LEFT JOIN event_ride_members g ON g.participation=p.id_participation
                 LEFT JOIN event_waitlist w ON w.event=e.id_event AND w.member=u.id_user
                 WHERE e.id_event=?
             """).use {
@@ -120,6 +122,8 @@ internal class Delivery(private val db: Database) {
                     val joined = r.getBoolean(4)
                     fun time(i: Int) = r.getObject(i, LocalDateTime::class.java).toInstant(ZoneOffset.UTC).toEpochMilli()
                     when (body) {
+                        is BoardNotification -> if (!joined || r.getBoolean(6) || status !in setOf(2, 5) ||
+                            time(3) <= now.toEpochMilli()) return null
                         is RideReminderNotification -> {
                             if (!joined) return null
                             if (body.kind == "recap") {

@@ -14,21 +14,31 @@ import org.jetbrains.exposed.v1.jdbc.Database
 
 fun Application.rideGroupController(db: Database) {
     val store = RideGroupStore(db)
+    val board = RideBoardStore(db)
     routing {
         authenticate {
             route("/api/events/{eventId}/group") {
-                get { call.groupResponse(store, call.user.id.value, null) }
-                patch { call.groupResponse(store, call.user.id.value, call.receive<GroupChange>()) }
+                get { call.groupResponse { event, user -> store.group(event, user) } }
+                patch {
+                    val change = call.receive<GroupChange>()
+                    call.groupResponse { event, user -> store.group(event, user, change) }
+                }
+                get("board") { call.groupResponse { event, user -> board.board(event, user, null) } }
+                patch("board") {
+                    val change = call.receive<BoardChange>()
+                    call.groupResponse { event, user -> board.board(event, user, change) }
+                }
             }
         }
     }
 }
 
-private suspend fun ApplicationCall.groupResponse(store: RideGroupStore, user: Int, change: GroupChange?) {
+private suspend inline fun <reified T : Any> ApplicationCall.groupResponse(crossinline load: (Int, Int) -> T) {
     val event = parameters["eventId"]?.toIntOrNull() ?: return respond(HttpStatusCode.BadRequest)
     response.headers.append(HttpHeaders.CacheControl, "no-store")
+    val caller = user.id.value
     val result = try {
-        withContext(Dispatchers.IO) { store.group(event, user, change) }
+        withContext(Dispatchers.IO) { load(event, caller) }
     } catch (_: GroupDenied) {
         return respond(HttpStatusCode.Forbidden)
     } catch (_: GroupConflict) {

@@ -15,7 +15,7 @@ tasks:
       - "lint"
 
   test:
-    command: "bun test ./guide.test.ts ./androidAppLinks.test.ts ./apiDates.test.ts ./rideAssets.test.ts ./riderProgress.test.ts ./radarTimeline.test.ts"
+    command: "bun test ./guide.test.ts ./androidAppLinks.test.ts ./apiDates.test.ts ./rideAssets.test.ts ./riderProgress.test.ts ./radarTimeline.test.ts ./board.test.ts"
     inputs:
       - "guide.test.ts"
       - "src/guide/**/*"
@@ -23,6 +23,8 @@ tasks:
       - "androidAppLinks.test.ts"
       - "apiDates.test.ts"
       - "src/utils/apiDates.ts"
+      - "board.test.ts"
+      - "src/events/board.ts"
       - "/packages/app/fonts/Inter-Variable.ttf"
       - "rideAssets.test.ts"
       - "rideAssets.ts"

@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 
 import '../widgets/details/event_details_scroll_wrapper.dart';
+import 'board_page.dart';
 import 'crew_tracker.dart';
 import 'crew_watch.dart';
 import 'crew_route.dart';
@@ -472,6 +474,18 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         ? _placeholder(context)
         : GroupBoard(
             roster: widget.roster,
+            tools: group.draft
+                ? null
+                : RideActions(
+                    children: [
+                      RideAction(
+                        icon: Icons.forum_outlined,
+                        label: 'Messages de la sortie',
+                        detail: const Text('Annonces, discussion et sondages'),
+                        onTap: () => BoardPage.open(context, _api, widget.self),
+                      ),
+                    ],
+                  ),
             crew: _crew == null
                 ? null
                 : ListenableBuilder(

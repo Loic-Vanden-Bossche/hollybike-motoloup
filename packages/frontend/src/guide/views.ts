@@ -2,11 +2,13 @@ import type { GuideView } from "./model";
 import { memberViews } from "./memberViews";
 import { webViews } from "./webViews";
 import { rideViews } from "./rideViews";
+import { groupViews } from "./groupTopics";
 
 export const views: Record<string, GuideView[]> = {
 	...memberViews,
 	...webViews,
 	...rideViews,
+	...groupViews,
 	"moto-lieux": [
 		{
 			image: "lieux-explorer",
