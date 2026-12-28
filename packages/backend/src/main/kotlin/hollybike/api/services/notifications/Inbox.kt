@@ -70,6 +70,9 @@ internal fun NotificationBody.describe(): Notice = when (this) {
 internal data class InboxItem(val id: Int, val created: Long, val seen: Boolean, val notice: Notice)
 
 @Serializable
+internal data class PendingOffer(val event: Int, val title: String, val due: Long)
+
+@Serializable
 internal data class InboxPage(
     val items: List<InboxItem>,
     val unread: Int,
@@ -78,6 +81,7 @@ internal data class InboxPage(
     val settings: AlertSettings,
     val push: Boolean,
     val weatherAlerts: Boolean,
+    val offers: List<PendingOffer>? = null,
 )
 
 @Serializable
@@ -119,7 +123,7 @@ internal fun Connection.insertNotice(member: Int, body: NotificationBody, key: S
 internal fun String?.settings() = this?.let { json.decodeFromString<AlertSettings>(it) } ?: AlertSettings()
 
 internal class Inbox(private val db: Database, private val push: Boolean, private val weatherAlerts: Boolean = false) {
-    fun page(member: Int, before: Int?, unreadOnly: Boolean, summary: Boolean): InboxPage = transaction(db) {
+    fun page(member: Int, before: Int?, unreadOnly: Boolean, summary: Boolean, offers: Boolean = false): InboxPage = transaction(db) {
         val sql = connection.connection as Connection
         val (unread, through, settings) = sql.prepareStatement("""
             SELECT (SELECT count(*) FROM notifications WHERE "user"=? AND NOT seen),
@@ -144,7 +148,24 @@ internal class Inbox(private val db: Database, private val push: Boolean, privat
                 ))
             } }
         }
-        InboxPage(items.take(30), unread, through, if (items.size > 30) items[29].id else null, settings, push, weatherAlerts)
+        // An offer belongs to the rider, independently of notification delivery,
+        // pagination and read receipts. A refusal removes the waitlist row.
+        val outstanding = if (!offers || summary) null else sql.prepareStatement("""
+            SELECT w.event, e.name, w.deadline FROM event_waitlist w
+            JOIN events e ON e.id_event=w.event
+            JOIN users u ON u.id_user=w.member AND u.association=e.association
+            WHERE w.member=? AND e.status=? AND w.deadline>?
+              AND e.start_date_time > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+            ORDER BY w.deadline, w.event
+        """).use {
+            it.setInt(1, member)
+            it.setInt(2, EEventStatus.Scheduled.value)
+            it.setLong(3, Instant.now().toEpochMilli())
+            it.executeQuery().use { r -> buildList<PendingOffer> {
+                while (r.next()) add(PendingOffer(r.getInt(1), r.getString(2), r.getLong(3)))
+            } }
+        }
+        InboxPage(items.take(30), unread, through, if (items.size > 30) items[29].id else null, settings, push, weatherAlerts, outstanding)
     }
 
     fun change(member: Int, change: InboxChange): InboxResult? = transaction(db) {
@@ -172,12 +193,14 @@ internal class Inbox(private val db: Database, private val push: Boolean, privat
             "verify" -> {
                 require(!change.receipt.isNullOrBlank())
                 return@transaction sql.prepareStatement("""
-                    SELECT 1 FROM notifications WHERE "user"=? AND id_notification=? AND receipt::text=? AND NOT seen
+                    SELECT data FROM notifications WHERE "user"=? AND id_notification=? AND receipt::text=? AND NOT seen
                 """).use {
                     it.setInt(1, member)
                     it.setInt(2, requireNotNull(change.id))
                     it.setString(3, change.receipt)
-                    it.executeQuery().use { r -> if (r.next()) InboxResult(null) else null }
+                    it.executeQuery().use { r ->
+                        if (!r.next()) null else InboxResult(json.decodeFromString<NotificationBody>(r.getString(1)).describe().event)
+                    }
                 }
             }
             "open", "read", "unread" -> {

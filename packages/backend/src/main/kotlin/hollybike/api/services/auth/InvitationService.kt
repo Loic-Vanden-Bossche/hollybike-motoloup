@@ -52,15 +52,21 @@ class InvitationService(
 	}
 
 	fun getValidInvitation(id: Int) = transaction(db) {
-		Invitation.find {
+		availableInvitation(id)?.load(Invitation::association, Invitation::creator) ?: run {
+			Invitation.findById(id)?.status = EInvitationStatus.Disabled
+			return@transaction null
+		}
+	}
+
+	// Called inside the caller’s transaction. A preview must not modify the invitation.
+	internal fun availableInvitation(id: Int, lock: Boolean = false): Invitation? {
+		val query = Invitation.find {
 			(Invitations.id eq id) and
 				(Invitations.status eq EInvitationStatus.Enabled.value) and
 				(Invitations.maxUses.isNull() or (Invitations.uses less Invitations.maxUses)) and
 				(Invitations.expiration.isNull() or (Invitations.expiration greater Clock.System.now()))
-		}.singleOrNull()?.load(Invitation::association, Invitation::creator) ?: run {
-			Invitation.findById(id)?.status = EInvitationStatus.Disabled
-			return@transaction null
 		}
+		return (if (lock) query.forUpdate() else query).singleOrNull()
 	}
 
 	fun createInvitation(

@@ -15,6 +15,8 @@ import hollybike.api.database.lower
 import hollybike.api.repository.*
 import hollybike.api.services.UserService
 import hollybike.api.types.association.EAssociationsStatus
+import hollybike.api.types.association.brandFiles
+import hollybike.api.signatureService
 import hollybike.api.types.auth.*
 import hollybike.api.types.user.EUserScope
 import hollybike.api.types.user.EUserStatus
@@ -28,6 +30,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.nio.charset.StandardCharsets
@@ -194,6 +197,20 @@ class AuthService(
 		return digest.joinToString("") { "%02x".format(it) }
 	}
 
+	private fun Invitation.matches(associationId: Int, scope: EUserScope) =
+		role == scope && association.id.value == associationId && association.status == EAssociationsStatus.Enabled
+
+	fun invitationPreview(host: String, proof: TInvitationProof): TInvitationPreview? {
+		if (!verifyLinkSignature(proof.verify, host, proof.role, proof.association, proof.invitation)) return null
+		return transaction(db) {
+			val invitation = invitationService.availableInvitation(proof.invitation) ?: return@transaction null
+			if (!invitation.matches(proof.association, proof.role)) return@transaction null
+			val club = invitation.association
+			val logo = club.picture ?: club.brandFiles().images["darkLogo"]
+			TInvitationPreview(club.name, invitation.role, logo?.let { signatureService.sign(it) })
+		}
+	}
+
 	fun signup(host: String, signup: TSignup): Result<TAuthInfo> {
 		if (!signup.email.isValidMail()) {
 			return Result.failure(InvalidMailException())
@@ -202,38 +219,36 @@ class AuthService(
 			return Result.failure(NotAllowedException())
 		}
 
-		return userService.createUser(
-			signup.email,
-			signup.password,
-			signup.username,
-			signup.association,
-			signup.role
-		).map {
-			transaction(db) {
-				invitationService.getValidInvitation(signup.invitation)?.let { i ->
-					i.uses += 1
-				}
-			} ?: run {
-				return Result.failure(InvitationNotFoundException())
-			}
+		signup.password.validPassword().onFailure { return Result.failure(it) }
 
-			val refresh = generateRefreshToken()
-			val deviceId = UUID.randomUUID().toString()
-			transaction(db) {
+		// A preview never reserves a place. Lock and recheck at join time, in
+		// the same transaction as account creation and the usage increment.
+		return transaction(db) {
+			val invitation = invitationService.availableInvitation(signup.invitation, lock = true)
+			if (invitation == null || !invitation.matches(signup.association, signup.role)) {
+				return@transaction Result.failure(InvitationNotFoundException())
+			}
+			if (Users.select(Users.id).where { lower(Users.email) eq lower(signup.email) }.any()) {
+				return@transaction Result.failure(UserAlreadyExists())
+			}
+			userService.createUser(
+				signup.email,
+				signup.password,
+				signup.username,
+				signup.association,
+				signup.role
+			).map { account ->
+				invitation.uses += 1
+				val refresh = generateRefreshToken()
+				val deviceId = UUID.randomUUID().toString()
 				Token.new {
-					user = it
+					user = account
 					token = hashRefreshToken(refresh)
 					device = deviceId
 					lastUse = Clock.System.now()
 				}
+				TAuthInfo(generateJWT(account.email, account.scope), refresh, deviceId)
 			}
-			TAuthInfo(
-				generateJWT(it.email, it.scope),
-				refresh,
-				deviceId
-			)
-		}.onFailure {
-			return Result.failure(it)
 		}
 	}
 

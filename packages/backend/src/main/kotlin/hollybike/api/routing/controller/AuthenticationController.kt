@@ -8,6 +8,7 @@ import hollybike.api.conf
 import hollybike.api.exceptions.*
 import hollybike.api.routing.resources.Auth
 import hollybike.api.services.auth.AuthService
+import hollybike.api.types.auth.TInvitationProof
 import hollybike.api.types.auth.TLogin
 import hollybike.api.types.auth.TRefresh
 import hollybike.api.types.auth.TSignup
@@ -26,6 +27,7 @@ class AuthenticationController(
 	init {
 		application.routing {
 			login()
+			invitationPreview()
 			signup()
 			refreshToken()
 		}
@@ -43,6 +45,17 @@ class AuthenticationController(
 					is UserDisabled -> call.respond(HttpStatusCode.Forbidden)
 				}
 			}
+		}
+	}
+
+	private fun Route.invitationPreview() {
+		post<Auth.InvitationPreview> {
+			call.response.header(HttpHeaders.CacheControl, "no-store")
+			val proof = call.receive<TInvitationProof>()
+			val host = call.application.attributes.conf.security.domain
+			val preview = authService.invitationPreview(host, proof)
+			if (preview == null) call.respond(HttpStatusCode.Gone)
+			else call.respond(preview)
 		}
 	}
 

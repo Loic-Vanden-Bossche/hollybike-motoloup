@@ -11,6 +11,9 @@ class Auth(val api: API = API()) {
 	@Resource("login")
 	class Login(val auth: Auth = Auth())
 
+	@Resource("/invitation-preview")
+	class InvitationPreview(val auth: Auth = Auth())
+
 	@Resource("/signin")
 	class Signup(val auth: Auth = Auth())
 

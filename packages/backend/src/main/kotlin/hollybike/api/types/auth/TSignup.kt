@@ -18,5 +18,17 @@ data class TSignup(
 	val invitation: Int
 )
 
+@Serializable
+data class TInvitationProof(
+	val verify: String,
+	val association: Int,
+	val role: EUserScope,
+	val invitation: Int
+)
 
-
+@Serializable
+data class TInvitationPreview(
+	val name: String,
+	val role: EUserScope,
+	val logo: String? = null
+)

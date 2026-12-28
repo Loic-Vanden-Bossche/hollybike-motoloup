@@ -48,7 +48,8 @@ class NotificationCenterTest : IntegrationSpec({
             val receipt = transaction { exec("SELECT receipt FROM notifications WHERE id_notification=$last") {
                 it.next(); it.getString(1)
             }!! }
-            change(InboxChange("verify", last, receipt = receipt)).status shouldBe HttpStatusCode.OK
+            change(InboxChange("verify", last, receipt = "wrong")).status shouldBe HttpStatusCode.NotFound
+            change(InboxChange("verify", last, receipt = receipt)).body<InboxResult>().event shouldBe 2
             page().unread shouldBe 1
             change(InboxChange("open", last, receipt = receipt)).body<InboxResult>().event shouldBe 2
             page().unread shouldBe 0
@@ -58,6 +59,24 @@ class NotificationCenterTest : IntegrationSpec({
             val prefs = AlertSettings(muted = setOf("registration"), discreet = true)
             change(InboxChange("settings", settings = prefs)).status shouldBe HttpStatusCode.OK
             page().settings shouldBe prefs
+        }
+    }
+
+    test("active offers survive read filters but not refusal or an account change") {
+        onPremiseTestApp { client ->
+            suspend fun offers(who: Pair<Int, String> = UserStore.user1) = client.get("$path?offers=true&unread=true") {
+                auth(who)
+            }.body<InboxPage>().offers
+            offers() shouldBe emptyList<PendingOffer>()
+            val deadline = Instant.now().plusSeconds(1200).toEpochMilli()
+            transaction {
+                exec("UPDATE events SET status=2, start_date_time=now()+interval '2 hours' WHERE id_event=1")
+                exec("INSERT INTO event_waitlist(event,member,deadline) VALUES (1,2,$deadline)")
+            }
+            offers()!!.single().due shouldBe deadline
+            offers(UserStore.root) shouldBe emptyList<PendingOffer>()
+            transaction { exec("DELETE FROM event_waitlist WHERE event=1 AND member=2") }
+            offers() shouldBe emptyList<PendingOffer>()
         }
     }
 

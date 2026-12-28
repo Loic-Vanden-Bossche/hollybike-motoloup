@@ -8,6 +8,8 @@ import hollybike.api.base.IntegrationSpec
 import hollybike.api.base.value
 import hollybike.api.stores.UserStore
 import hollybike.api.types.auth.TAuthInfo
+import hollybike.api.types.auth.TInvitationProof
+import hollybike.api.types.auth.TInvitationPreview
 import hollybike.api.types.auth.TLogin
 import hollybike.api.types.auth.TRefresh
 import kotlinx.coroutines.async
@@ -144,6 +146,41 @@ class AuthenticationTest : IntegrationSpec({
 	}
 
 	context("Sign up user") {
+		test("Preview verifies the club and role without consuming the invitation") {
+			onPremiseTestApp { client ->
+				val link = generateInvitation(client, UserStore.admin1)
+				val proof = TInvitationProof(
+					link["verify"]!!, link["association"]!!.toInt(), EUserScope.User, link["invitation"]!!.toInt()
+				)
+				suspend fun preview(value: TInvitationProof) = client.post("/api/auth/invitation-preview") {
+					contentType(ContentType.Application.Json)
+					setBody(value)
+				}
+				preview(proof.copy(role = EUserScope.Admin)).status shouldBe HttpStatusCode.Gone
+				preview(proof.copy(verify = "bad")).status shouldBe HttpStatusCode.Gone
+				repeat(2) {
+					val result = preview(proof)
+					result.status shouldBe HttpStatusCode.OK
+					result.headers[HttpHeaders.CacheControl] shouldBe "no-store"
+					val club = result.body<TInvitationPreview>()
+					club.name.isNotBlank() shouldBe true
+					club.role shouldBe EUserScope.User
+				}
+				suspend fun signup(email: String) = client.post("/api/auth/signin") {
+					contentType(ContentType.Application.Json)
+					setBody(TSignup(email, "Test1234", "new_account", proof.verify, proof.association, proof.role, proof.invitation))
+				}
+				signup(UserStore.new.value).status shouldBe HttpStatusCode.OK
+				preview(proof).status shouldBe HttpStatusCode.Gone
+				val rejected = "rejected@example.com"
+				signup(rejected).status shouldBe HttpStatusCode.NotFound
+				client.post("/api/auth/login") {
+					contentType(ContentType.Application.Json)
+					setBody(TLogin(rejected, "Test1234"))
+				}.status shouldBe HttpStatusCode.NotFound
+			}
+		}
+
 		test("Should sign up the user to the association") {
 			onPremiseTestApp {
 				val invitation = generateInvitation(it, UserStore.admin1)

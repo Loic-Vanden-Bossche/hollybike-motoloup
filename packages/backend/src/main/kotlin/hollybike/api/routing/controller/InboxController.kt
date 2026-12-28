@@ -22,7 +22,10 @@ internal fun Application.inboxController(service: NotificationService, runTimer:
                     val before = query["before"]?.toIntOrNull()
                     if ("before" in query && (before == null || before < 1)) return@get call.respond(HttpStatusCode.BadRequest)
                     call.respond(withContext(Dispatchers.IO) {
-                        service.inbox.page(member, before, query["unread"] == "true", query["summary"] == "true")
+                        service.inbox.page(
+                            member, before, query["unread"] == "true", query["summary"] == "true",
+                            offers = query["offers"] == "true"
+                        )
                     })
                 }
                 post {
