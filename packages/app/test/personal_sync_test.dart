@@ -221,6 +221,55 @@ void main() {
     expect(api.calls, contains('/rider/personal?after=${first.id}'));
   });
 
+  test(
+    'Remote deletion keeps local-only photos after restart, without the route',
+    () async {
+      final a = await phone('A');
+      final ride = await create(a);
+      await a.savePersonal(ride);
+      await a.sync();
+      final b = await phone('B');
+      expect(b.soloRides.single.photos, isEmpty);
+      await b.removePersonal(b.soloRides.single);
+      await b.sync();
+      await a.sync();
+      expect(a.soloRides, isEmpty);
+      expect(await ride.dir.exists(), isFalse);
+      final file = a.privateSync!.retainedPhotos.single;
+      expect(await file.readAsBytes(), [1, 2, 3]);
+      expect(await file.parent.list().length, 1);
+      a.dispose();
+      final reopened = await phone('A');
+      final recovered = reopened.privateSync!.retainedPhotos.single;
+      expect(await recovered.readAsBytes(), [1, 2, 3]);
+      await reopened.privateSync!.deleteRetained(recovered);
+      expect(await recovered.exists(), isFalse);
+      expect(reopened.privateSync!.retainedPhotos, isEmpty);
+    },
+  );
+
+  test(
+    'Private GPX keeps segments without dates or personal metadata by default',
+    () async {
+      final a = await phone('A');
+      final ride = await create(a);
+      ride.breaks.add(2);
+      await a.savePersonal(ride);
+      await a.sync();
+      final xml = utf8.decode(await ride.gpxBytes());
+      expect(xml, contains('<trkpt lat="45.0" lon="5.0">'));
+      expect(xml, contains('</trkseg><trkseg>'));
+      for (final value in ['<time>', 'Vercors', 'photo', 'bike=']) {
+        expect(xml, isNot(contains(value)));
+      }
+      expect(
+        utf8.decode(await ride.gpxBytes(includeTime: true)),
+        contains('<time>2023-'),
+      );
+      expect(api.uploads, 1);
+    },
+  );
+
   test('Offline deletion survives restart, propagates, and beats stale bike changes', () async {
     final a = await phone('A');
     final ride = await create(a);
@@ -314,6 +363,7 @@ void main() {
     final old = await create(a, legacy: true);
     final good = await create(a, legacy: true);
     final file = File('${old.dir.path}/track.open');
+    final original = await file.readAsString();
     await file.writeAsString('invalid\n');
     await a.privateSync!.importLegacy([old, good]);
     expect(await file.readAsString(), 'invalid\n');
@@ -321,6 +371,19 @@ void main() {
     expect(a.privateSync!.error, isNotNull);
     expect(api.entries.keys, [good.id]);
     expect(good.synced, isTrue);
+    final sync = a.privateSync!;
+    expect(sync.errorFor(good), isNull);
+    expect(sync.failed, [old]);
+    await file.writeAsString(original);
+    await good.assign(52);
+    await sync.retry(old);
+    expect(sync.failed, isEmpty);
+    expect(old.synced, isTrue);
+    expect(
+      good.synced,
+      isFalse,
+      reason: 'Targeted retry ignores other unsent edits',
+    );
   });
 
   testWidgets('Migration of past private GPS traces requires confirmation', (

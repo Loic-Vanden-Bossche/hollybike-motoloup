@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/notification/permission.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
@@ -51,6 +52,10 @@ Future<int> departureBike(SessionKey session, int owner) async {
 /// No token or profile details in the journal. Only an explicit Finish makes a
 /// draft eligible for sync. A torn last line never invalidates previous fixes.
 class Recording {
+  static const maxPoints = 16000;
+  bool get full => fixes.length >= maxPoints;
+  static const fullMessage =
+      'Journal plein (16 000 points). Terminez et enregistrez ce trajet avant d’en démarrer un autre.';
   final File file;
   final Json meta;
   final List<List<int>> fixes;
@@ -196,7 +201,7 @@ class Recording {
 
   /// Called serially by the foreground location stream.
   Future<bool> append(Position p) async {
-    if (pending || fixes.length >= 16000) throw StateError('Journal fermé');
+    if (pending || full) throw StateError('Journal fermé');
     final time = p.timestamp.millisecondsSinceEpoch;
     if (fixes.isNotEmpty && time - fixes.last[0] < 2000) return false;
     if (!p.longitude.isFinite ||
@@ -249,18 +254,26 @@ class Recording {
     }
   }
 
-  String get gpx {
+  String get gpx => toGpx(includeTime: !isPersonal);
+
+  String toGpx({required bool includeTime, List<int> breaks = const []}) {
     final xml = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="HollyBike"><trk><trkseg>',
     );
-    for (final p in fixes) {
-      final time = DateTime.fromMillisecondsSinceEpoch(
-        p[0],
-        isUtc: true,
-      ).toIso8601String();
+    final cuts = breaks.toSet();
+    for (final (index, p) in fixes.indexed) {
+      if (index > 0 && cuts.contains(index)) xml.write('</trkseg><trkseg>');
       xml.write(
-        '<trkpt lat="${p[2] / 1e5}" lon="${p[1] / 1e5}"><ele>${p[3] / 10}</ele><time>$time</time></trkpt>',
+        '<trkpt lat="${p[2] / 1e5}" lon="${p[1] / 1e5}"><ele>${p[3] / 10}</ele>',
       );
+      if (includeTime) {
+        final time = DateTime.fromMillisecondsSinceEpoch(
+          p[0],
+          isUtc: true,
+        ).toIso8601String();
+        xml.write('<time>$time</time>');
+      }
+      xml.write('</trkpt>');
     }
     return '$xml</trkseg></trk></gpx>';
   }
@@ -286,7 +299,7 @@ typedef StartGps = Future<Stream<Position>> Function();
 Future<void> authorizeLocalGps() async {
   if (!await Geolocator.isLocationServiceEnabled() ||
       !(await Permission.locationWhenInUse.request()).isGranted ||
-      !(await Permission.notification.request()).isGranted) {
+      !(await NotificationAccess.request()).isGranted) {
     throw const FormatException(
       'Activez le GPS et autorisez la localisation et les notifications.',
     );

@@ -46,6 +46,7 @@ class RideService {
     required void Function(Position) sample,
     required void Function(List<int>) written,
     required void Function() failed,
+    void Function()? full,
   }) async {
     final id = existing ?? _id();
     if (_recording != null) throw StateError('Journal déjà ouvert');
@@ -59,7 +60,11 @@ class RideService {
         case 'localWrite':
           written((data['fix'] as List).cast<int>());
         case 'localFailed':
-          failed();
+          if (data['full'] == true && full != null) {
+            full();
+          } else {
+            failed();
+          }
       }
     });
     try {

@@ -10,6 +10,8 @@ import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
+import 'package:hollybike/fuel/fuel_selection.dart';
+import 'package:hollybike/offline/recording.dart' show Recording;
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
@@ -32,6 +34,7 @@ import 'club_copy.dart';
 import 'club_copy_screen.dart';
 import 'personal_sync_status.dart';
 import 'solo_club.dart';
+import 'solo_export.dart';
 import 'solo_plan.dart';
 import 'solo_report.dart';
 import 'solo_ride.dart';
@@ -67,11 +70,28 @@ class _SoloDetailState extends State<SoloDetail> {
   late final _transfer = SoloClub(ride, library.api);
   bool _draft = false, _linked = false;
   Timer? _timer;
-  bool get moving =>
-      running &&
-      (ride.speed ?? 0) > 5 &&
-      ride.lastFix != null &&
-      DateTime.now().millisecondsSinceEpoch - ride.lastFix! < 15000;
+  int get _now => DateTime.now().millisecondsSinceEpoch;
+  bool get _unknown =>
+      running && (!ride.hasReliableFix(_now) || ride.speed == null);
+  bool get moving => running && !ride.stoppedAt(_now);
+
+  Future<void> _pauseWhenStopped() async {
+    if (!running || _busy || !valid) return;
+    if (moving) {
+      if (!_unknown) return;
+      final confirm = await showGlassConfirmationDialog(
+        context: context,
+        title: 'Êtes-vous à l’arrêt ?',
+        message: 'Le GPS ne permet pas de confirmer votre arrêt. Attendez d’être stationné avant de mettre la balade en pause.',
+        confirmLabel: 'Je suis à l’arrêt',
+        cancelLabel: 'Continuer à enregistrer',
+      );
+      if (!valid || !running || confirm != true || (moving && !_unknown)) {
+        return;
+      }
+    }
+    await library.pausePersonal(ride);
+  }
 
   @override
   void initState() {
@@ -83,16 +103,14 @@ class _SoloDetailState extends State<SoloDetail> {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!valid) return;
         if (running && ModalRoute.isCurrentOf(context) == true) {
-          await _run(ride.mode == SoloMode.free ? _openRide : _openGuidance);
+          await _run(
+            ride.mode == SoloMode.free ? _openRide : _openGuidance,
+            launchMap: true,
+          );
         }
         if (mounted) setState(() => _openingMap = false);
       });
     }
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted && running && ModalRoute.isCurrentOf(context) == true) {
-        setState(() {});
-      }
-    });
   }
 
   @override
@@ -160,8 +178,13 @@ class _SoloDetailState extends State<SoloDetail> {
     );
   }
 
-  Future<void> _run(Future<void> Function() task) async {
-    if (_busy || !valid || moving) return;
+  Future<void> _run(
+    Future<void> Function() task, {
+    bool launchMap = false,
+  }) async {
+    if (_busy || !valid || (moving && !(launchMap && ride.lastFix == null))) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -217,7 +240,9 @@ class _SoloDetailState extends State<SoloDetail> {
       context: context,
       title: 'Supprimer cette balade ?',
       message: ride.saved
-          ? 'Cette balade et ses photos locales seront supprimées sur tous vos appareils synchronisés. Les sorties déjà créées pour le club seront conservées.'
+          ? 'Le tracé sera supprimé de vos appareils synchronisés. '
+                '${ride.photos.isEmpty ? '' : 'Les photos de cette balade sur ce téléphone seront effacées. '}'
+                'Les photos des autres téléphones et les sorties du club seront conservées.'
           : 'Le tracé et les photos de cette balade seront effacés de ce téléphone.',
       confirmLabel: 'Supprimer',
       destructiveConfirm: true,
@@ -368,13 +393,21 @@ class _SoloDetailState extends State<SoloDetail> {
   Future<void> _fuel() async {
     final path = ride.plan?.path;
     final along = path != null && path.length > 1;
-    await FuelButton.open(
+    final stop = await FuelButton.open(
       context,
+      startGuidance: running && along,
       track: along ? compute(prepareReplay, geometry(path)) : null,
       title: ride.name,
       along: along,
       privateGps: running ? library.personalPositions : null,
     );
+    if (stop != null &&
+        valid &&
+        running &&
+        !moving &&
+        ride.plan?.path == path) {
+      await _openGuidance(stop);
+    }
   }
 
   Future<void> _radar() async {
@@ -394,13 +427,14 @@ class _SoloDetailState extends State<SoloDetail> {
     );
   }
 
-  Future<void> _openGuidance() async {
+  Future<void> _openGuidance([FuelSelection? stop]) async {
     final plan = ride.plan;
     if (!running || plan == null) return;
     await openGuidance(
       context,
       title: ride.name,
       ride: ride,
+      initialStop: stop,
       track: compute(prepareReplay, plan.route),
       positions: library.personalPositions,
     );
@@ -408,7 +442,7 @@ class _SoloDetailState extends State<SoloDetail> {
   }
 
   Future<void> _openRide() async {
-    if (!running || moving) return;
+    if (!running || (moving && ride.lastFix != null)) return;
     final plan = ride.plan;
     final page = ride.mode == SoloMode.free
         ? RideMode.free(ride: ride, library: library)
@@ -478,11 +512,25 @@ class _SoloDetailState extends State<SoloDetail> {
       final isRunning = running;
       final canTap = !_busy && !library.starting && !moving;
       final hasPlan = plan != null && plan.path.length >= 2;
-      final stale =
-          ride.lastFix == null ||
-          DateTime.now().millisecondsSinceEpoch - ride.lastFix! > 20000;
+      final stale = !ride.hasReliableFix(_now);
+      final waiting = isRunning && ride.lastFix == null;
+      final canMap = canTap || (waiting && !_busy && !library.starting);
+      // Rebuild on expiry even when GPS callbacks stop entirely.
+      _timer?.cancel();
+      if (isRunning && !stale) {
+        _timer = Timer(
+          Duration(
+            milliseconds: (ride.lastFix! + 10001 - _now).clamp(1, 12001),
+          ),
+          () {
+            if (mounted && running) setState(() {});
+          },
+        );
+      }
       final status = ride.saved
           ? 'Balade privée'
+          : ride.full
+          ? 'Journal plein'
           : !isRunning
           ? 'En pause'
           : stale
@@ -620,8 +668,20 @@ class _SoloDetailState extends State<SoloDetail> {
                   padding: EdgeInsets.only(top: 10),
                   child: LinearProgressIndicator(),
                 ),
+              if (ride.full || ride.nearlyFull)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    ride.full
+                        ? Recording.fullMessage
+                        : 'Journal presque plein · ${Recording.maxPoints - ride.count} points restants. Enregistrez cette partie au prochain arrêt.',
+                  ),
+                ),
               if (_error != null ||
-                  (!isRunning && !ride.saved && library.message != null))
+                  (!isRunning &&
+                      !ride.saved &&
+                      library.message != null &&
+                      !ride.full))
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: Text(
@@ -630,30 +690,42 @@ class _SoloDetailState extends State<SoloDetail> {
                   ),
                 ),
               const SizedBox(height: 16),
-              if (moving)
-                const Text(
-                  'Commandes disponibles à l’arrêt.',
+              if (moving && !waiting) ...[
+                Text(
+                  _unknown
+                      ? 'Arrêt non confirmé · commandes verrouillées.'
+                      : 'Commandes disponibles à l’arrêt.',
                   textAlign: TextAlign.center,
-                )
-              else if (!ride.saved) ...[
+                ),
+                if (_unknown)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.pause_rounded),
+                    label: const Text('Je suis stationné · Mettre en pause'),
+                    onPressed: _busy || library.starting
+                        ? null
+                        : _pauseWhenStopped,
+                  ),
+              ] else if (!ride.saved) ...[
                 if (hasPlan && isRunning) ...[
                   FilledButton.icon(
                     icon: const Icon(Icons.navigation_rounded),
                     label: const Text('Guidage GPS'),
-                    onPressed: canTap ? () => _run(_openGuidance) : null,
+                    onPressed: canMap
+                        ? () => _run(_openGuidance, launchMap: true)
+                        : null,
                   ),
                   actionGap,
                   OutlinedButton.icon(
                     icon: const Icon(Icons.explore_rounded),
                     label: const Text('Suivre en mode Ride'),
-                    onPressed: canTap ? _openRide : null,
+                    onPressed: canMap ? _openRide : null,
                   ),
                   actionGap,
                 ] else if (isRunning && ride.mode == SoloMode.free) ...[
                   FilledButton.icon(
                     icon: const Icon(Icons.navigation_rounded),
                     label: const Text('GPS en mode Ride'),
-                    onPressed: canTap ? _openRide : null,
+                    onPressed: canMap ? _openRide : null,
                   ),
                   actionGap,
                 ],
@@ -665,24 +737,22 @@ class _SoloDetailState extends State<SoloDetail> {
                   ),
                   actionGap,
                 ],
-                OutlinedButton.icon(
-                  onPressed:
-                      !canTap ||
-                          (!isRunning &&
-                              (library.active != null || ride.count >= 16000))
-                      ? null
-                      : () => _run(
-                          () => isRunning
-                              ? library.pausePersonal(ride)
-                              : library.resumePersonal(ride),
-                        ),
-                  icon: Icon(
-                    isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                if (!ride.full)
+                  OutlinedButton.icon(
+                    onPressed: isRunning
+                        ? (canMap ? _pauseWhenStopped : null)
+                        : canTap && library.active == null
+                        ? () => _run(() => library.resumePersonal(ride))
+                        : null,
+                    icon: Icon(
+                      isRunning
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                    label: Text(
+                      isRunning ? 'Mettre en pause' : 'Reprendre le GPS',
+                    ),
                   ),
-                  label: Text(
-                    isRunning ? 'Mettre en pause' : 'Reprendre le GPS',
-                  ),
-                ),
                 actionGap,
                 FilledButton.icon(
                   onPressed: canTap && ride.meters >= 10
@@ -718,6 +788,16 @@ class _SoloDetailState extends State<SoloDetail> {
                   ],
                 ),
               ] else ...[
+                OutlinedButton.icon(
+                  onPressed: canTap && _trace != null
+                      ? () => _run(
+                          () => exportPersonalGpx(context, library, ride),
+                        )
+                      : null,
+                  icon: const Icon(Icons.file_download_outlined),
+                  label: const Text('Exporter en GPX'),
+                ),
+                actionGap,
                 if (library.session != null &&
                     library.personalOwner == ride.owner) ...[
                   OutlinedButton.icon(

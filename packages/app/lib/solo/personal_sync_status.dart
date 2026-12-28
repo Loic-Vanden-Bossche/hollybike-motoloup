@@ -2,6 +2,7 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'retained_photos.dart';
 import 'solo_ride.dart';
 
 class PersonalSyncStatus extends StatelessWidget {
@@ -31,26 +32,33 @@ class PersonalSyncStatus extends StatelessWidget {
           ? sync.legacy.toList()
           : [if (item.revision == null) item];
       final canImport = legacy.isNotEmpty;
-      if (importOnly && !canImport) return const SizedBox.shrink();
+      final retained = item == null ? sync.retainedPhotos.length : 0;
+      if (importOnly && !canImport && retained == 0 && sync.error == null) {
+        return const SizedBox.shrink();
+      }
       final many = legacy.length > 1;
       final pending = item == null
           ? sync.pending
           : item.synced
           ? 0
           : 1;
-      final error = sync.error;
+      final error = item == null ? sync.error : sync.errorFor(item);
+      final individualFailure = item != null && sync.failed.contains(item);
+      final syncing =
+          sync.running &&
+          (item == null || !item.synced || item.missingTrack || error != null);
       final title = canImport
           ? many
                 ? '${legacy.length} balades sur ce téléphone uniquement'
                 : 'Une balade sur ce téléphone uniquement'
-          : sync.running
+          : syncing
           ? 'Synchronisation privée…'
+          : error != null
+          ? 'Synchronisation à vérifier'
           : pending > 0
           ? pending == 1
                 ? 'Une modification en attente'
                 : '$pending modifications en attente'
-          : error != null
-          ? 'Synchronisation à vérifier'
           : item != null
           ? 'Sauvegardée sur votre compte privé'
           : 'Carnet privé à jour';
@@ -99,7 +107,7 @@ class PersonalSyncStatus extends StatelessWidget {
                     Expanded(
                       child: Text(title, style: theme.textTheme.titleSmall),
                     ),
-                    if (sync.running)
+                    if (syncing)
                       const Padding(
                         padding: EdgeInsets.all(12),
                         child: SizedBox.square(
@@ -109,13 +117,39 @@ class PersonalSyncStatus extends StatelessWidget {
                       )
                     else if (!canImport)
                       IconButton(
-                        tooltip: 'Synchroniser mes balades privées',
+                        tooltip: individualFailure
+                            ? 'Réessayer cette balade'
+                            : 'Synchroniser mes balades privées',
                         icon: const Icon(Icons.sync_rounded),
-                        onPressed: () => sync.refresh(),
+                        onPressed: sync.running
+                            ? null
+                            : () => individualFailure
+                                  ? sync.retry(item)
+                                  : sync.refresh(),
                       ),
                   ],
                 ),
-                if (error != null && !sync.running) Text(error),
+                if (error != null && !syncing) Text(error),
+                if (item == null && !syncing)
+                  for (final ride in sync.failed)
+                    TextButton.icon(
+                      onPressed: () => sync.retry(ride),
+                      icon: const Icon(Icons.sync_rounded),
+                      label: Text('Réessayer · ${ride.name}'),
+                    ),
+                if (retained > 0)
+                  TextButton.icon(
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      'Photos conservées sur ce téléphone · $retained',
+                    ),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            RetainedPhotos(library: library, sync: sync),
+                      ),
+                    ),
+                  ),
                 if (canImport)
                   Align(
                     alignment: Alignment.centerLeft,

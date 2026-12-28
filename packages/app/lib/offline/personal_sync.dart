@@ -28,7 +28,46 @@ class PersonalSync {
   int _delay = 1;
   int generation = 0;
   bool running = false;
-  String? error;
+  String? _generalError;
+  final _errors = <int, String>{};
+  String? get error =>
+      _generalError ??
+      (_errors.isEmpty
+          ? null
+          : 'Certaines balades n’ont pas pu être synchronisées. Copies locales conservées.');
+  String? errorFor(SoloRide ride) =>
+      _errors[ride.id] ??
+      (ride.synced && !ride.missingTrack ? null : _generalError);
+  Iterable<SoloRide> get failed =>
+      _saved.where((r) => _errors.containsKey(r.id));
+
+  // Local-only album for a ride deleted on a different device. Never uploaded.
+  final _retained = <String, File>{};
+  List<File> get retainedPhotos => _retained.values.toList(growable: false);
+  Future<void> deleteRetained(File file) async {
+    if (_closed || _retained[file.path] != file) return;
+    if (await file.exists()) await file.delete();
+    _retained.remove(file.path);
+    if (!_closed) changed();
+  }
+
+  Future<void> _recoverPhotos(Directory album) async {
+    var hasPhotos = false;
+    await for (final entry in album.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final name = entry.uri.pathSegments.last;
+      if (RegExp(r'^photo-\d+\.jpg$').hasMatch(name)) {
+        hasPhotos = true;
+        _retained[entry.path] = entry;
+      } else {
+        // Remove the deleted GPS data and ride metadata even after a crash.
+        await entry.delete();
+      }
+    }
+    if (!hasPhotos && await album.list(followLinks: false).isEmpty) {
+      await album.delete();
+    }
+  }
 
   Iterable<SoloRide> get _saved =>
       rides.where((r) => r.owner == owner && r.saved);
@@ -41,6 +80,13 @@ class PersonalSync {
 
   Future<void> readRemovals() async {
     await for (final entry in root.list(followLinks: false)) {
+      if (entry is Directory &&
+          RegExp(
+            r'^retained-\d+$',
+          ).hasMatch(entry.uri.pathSegments.lastWhere((s) => s.isNotEmpty))) {
+        await _recoverPhotos(entry);
+        continue;
+      }
       if (entry is! File) continue;
       final id = int.tryParse(
         RegExp(r'^remove-(\d+)$')
@@ -64,13 +110,31 @@ class PersonalSync {
       await _marker(ride.id).writeAsString('', flush: true);
       _deleting.add(ride.id);
     }
-    await _discard(ride);
+    await _discard(ride, localConfirmation: true);
     if (_deleting.isNotEmpty) unawaited(refresh(dirty: true));
   }
 
-  Future<void> _discard(SoloRide ride) async {
-    if (await ride.dir.exists()) await ride.dir.delete(recursive: true);
+  Future<void> _discard(SoloRide ride, {bool localConfirmation = false}) async {
+    if (_closed || !rides.contains(ride)) return;
+    if (await ride.dir.exists()) {
+      if (localConfirmation) {
+        await ride.dir.delete(recursive: true);
+      } else {
+        // Rename first. An interrupted cleanup can never restore the track
+        // or lose the local-only photos, including a concurrent new photo.
+        final album = Directory('${root.path}/retained-${ride.id}');
+        // Never merge unrelated files if a directory is already present.
+        if (await album.exists()) {
+          throw const FormatException(
+            'Un album existe déjà pour cette balade.',
+          );
+        }
+        await ride.dir.rename(album.path);
+        await _recoverPhotos(album);
+      }
+    }
     if (!rides.remove(ride)) return;
+    _errors.remove(ride.id);
     if (ride.saved) unawaited(PreviewCache.shared.forget(ride.previewIdentity));
     generation++;
     if (!_closed) changed();
@@ -90,11 +154,23 @@ class PersonalSync {
         }
       }
     } on IOException {
-      error = 'Stockage indisponible. Les balades restent sur ce téléphone.';
+      _generalError =
+          'Stockage indisponible. Les balades restent sur ce téléphone.';
       if (!_closed) changed();
       return;
     }
     await refresh(dirty: true);
+  }
+
+  Future<void> retry(SoloRide ride) {
+    if (_closed ||
+        running ||
+        !rides.contains(ride) ||
+        ride.owner != owner ||
+        !_errors.containsKey(ride.id)) {
+      return Future.value();
+    }
+    return _job = _run(only: ride.id).whenComplete(() => _job = null);
   }
 
   Future<void> refresh({bool dirty = false}) {
@@ -107,25 +183,26 @@ class PersonalSync {
     return _job = _run().whenComplete(() => _job = null);
   }
 
-  Future<void> _run() async {
+  Future<void> _run({int? only}) async {
     running = true;
     changed();
     var offline = false;
     do {
       _repeat = false;
-      error = null;
+      if (only == null) _generalError = null;
       try {
-        await _sync();
-        _delay = 1;
+        await _sync(only);
+        if (only == null) _delay = 1;
       } catch (e) {
         if (_closed) return;
         offline =
             e is DioException &&
             (e.response == null || (e.response?.statusCode ?? 0) >= 500);
-        error = offline
+        _generalError = offline
             ? 'Connexion indisponible. Nouvel essai automatique.'
             : 'Synchronisation indisponible. Copie locale conservée.';
       }
+      only = null;
     } while (!_closed && _repeat && !offline);
     if (_closed) return;
     if (offline) {
@@ -155,9 +232,10 @@ class PersonalSync {
   }
 
   // A single unreadable recording must not prevent the rest of the migration.
-  Future<void> _one(Future<void> Function() task) async {
+  Future<void> _one(int id, Future<void> Function() task) async {
     try {
       await task();
+      _errors.remove(id);
     } catch (e) {
       if (_closed ||
           e is StateError ||
@@ -165,12 +243,13 @@ class PersonalSync {
               ![400, 409, 413].contains(e.response?.statusCode))) {
         rethrow;
       }
-      error = 'Certaines balades n’ont pas pu être synchronisées. Copies locales conservées.';
+      _errors[id] = 'Cette balade n’a pas pu être synchronisée. La copie locale est conservée.';
     }
   }
 
-  Future<void> _sync() async {
+  Future<void> _sync(int? only) async {
     for (final id in _deleting.toList()) {
+      if (only != null && id != only) continue;
       final result = await _request('/$id/delete', {'owner': owner});
       _verify(result, id, deleted: true);
       await _marker(id).delete();
@@ -178,7 +257,7 @@ class PersonalSync {
     }
     final local = {
       for (final r in rides)
-        if (r.owner == owner) r.id: r,
+        if (r.owner == owner && (only == null || only == r.id)) r.id: r,
     };
     var after = 0;
     while (!_closed) {
@@ -194,6 +273,7 @@ class PersonalSync {
           throw const FormatException();
         }
         after = id;
+        if (only != null && id != only) continue;
         final ride = local.remove(id);
         if (_deleting.contains(id) ||
             (ride != null &&
@@ -202,7 +282,7 @@ class PersonalSync {
                     !rides.contains(ride)))) {
           continue;
         }
-        await _one(() async {
+        await _one(id, () async {
           if (row['deleted'] == true) {
             if (ride?.revision == 0) {
               throw const FormatException('Identifiant déjà supprimé');
@@ -225,10 +305,10 @@ class PersonalSync {
         continue;
       }
       if (ride.revision == 0) {
-        await _one(() => _push(ride));
+        await _one(ride.id, () => _push(ride));
       } else {
         // Missing from the index is not permission to erase a local copy.
-        error = 'Sauvegarde introuvable. Copie locale conservée.';
+        _errors[ride.id] = 'Sauvegarde introuvable. Copie locale conservée.';
       }
     }
   }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:hollybike/journey/preview/preview_cache.dart';
@@ -84,6 +85,35 @@ class SoloRide {
   }
 
   int get count => _log?.fixes.length ?? _path.length;
+  bool get full => journal?.full == true;
+  bool get nearlyFull => !saved && !full && count >= Recording.maxPoints - 500;
+
+  // A stale speed must never turn a moving bike into a confirmed stop.
+  // Match guidance freshness, accuracy and speed thresholds.
+  bool hasReliableFix(int now) {
+    final fix = journal?.fixes.lastOrNull;
+    if (fix == null || breaks.lastOrNull == count) return false;
+    final age = now - fix.first;
+    return age >= -2000 && age <= 10000 && fix[4] > 0 && fix[4] <= 250;
+  }
+
+  bool stoppedAt(int now) {
+    if (!hasReliableFix(now) || (speed ?? double.infinity) > 5.4) {
+      return false;
+    }
+    // Some devices report zero speed while coordinates keep moving.
+    final samples = journal!.fixes;
+    final i = samples.length - 1;
+    if (i == 0 || breaks.lastOrNull == i) return true;
+    final previous = samples[i - 1], current = samples[i];
+    if (current.first - previous.first >= 10000) return true;
+    final delta = metersBetween(
+      [previous[1] / 1e5, previous[2] / 1e5],
+      [current[1] / 1e5, current[2] / 1e5],
+    );
+    return delta <= math.max(6, (previous[4] + current[4]) / 10);
+  }
+
   int? get lastFix => _log?.fixes.lastOrNull?.first;
   double? get speed {
     final last = _log?.fixes.lastOrNull;
@@ -233,6 +263,19 @@ class SoloRide {
     }
     meters = _length.round();
     seconds = _duration ~/ 1000;
+  }
+
+  Future<Uint8List> gpxBytes({bool includeTime = false}) {
+    if (!saved) throw StateError('Balade en cours');
+    final file = _track;
+    final cuts = List<int>.of(breaks);
+    return Isolate.run(() async {
+      final log = await Recording.read(file, repair: false);
+      if (!log.isPersonal || log.fixes.length < 2) {
+        throw const FormatException();
+      }
+      return utf8.encode(log.toGpx(includeTime: includeTime, breaks: cuts));
+    });
   }
 
   Future<List<Point>> trace() async {
@@ -403,7 +446,7 @@ class SoloRide {
           .._revision = revision
           .._syncedBike = data['bike'];
     if (fixes.length < 2 ||
-        fixes.length > 16000 ||
+        fixes.length > Recording.maxPoints ||
         breaks.any((b) => b <= 0 || b > fixes.length) ||
         ride.meters < 0 ||
         ride.seconds < 0 ||

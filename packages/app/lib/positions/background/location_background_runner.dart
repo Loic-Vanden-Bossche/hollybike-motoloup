@@ -353,8 +353,11 @@ class LocationBackgroundRunner {
           _post('localWrite', {'id': local.id, 'fix': local.log.fixes.last}),
         );
         _publishLocal(local);
-        if (local.log.fixes.length >= 16000) {
-          throw StateError('Journal complet');
+        if (local.log.full && local == _local) {
+          _local = null;
+          await local.log.stopMotion();
+          // Use the existing terminal message so Android releases the service.
+          await _post('localFailed', {'id': local.id, 'full': true});
         }
       }
     } catch (_) {

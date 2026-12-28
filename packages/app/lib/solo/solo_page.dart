@@ -100,16 +100,24 @@ class SoloEntry extends StatelessWidget {
         ? 'Partir rouler'
         : active
         ? 'Balade en cours'
+        : current.full
+        ? 'Enregistrer ma balade'
         : 'Reprendre ma balade';
     final subtitle = current == null
         ? 'Balade personnelle'
-        : '${kilometers(current.meters)} · ${active ? 'GPS actif' : 'En pause'}';
+        : '${kilometers(current.meters)} · ${current.full
+              ? 'Journal plein'
+              : active
+              ? 'GPS actif'
+              : 'En pause'}';
     return RideAction(
       label: title,
       detail: Text(subtitle),
       icon: active ? Icons.gps_fixed_rounded : Icons.two_wheeler_rounded,
       onTap: () => openPersonal(context),
-      trailing: library.soloRides.any((r) => r.saved)
+      trailing:
+          library.soloRides.any((r) => r.saved) ||
+              library.privateSync?.retainedPhotos.isNotEmpty == true
           ? IconButton(
               tooltip: 'Mes balades privées',
               icon: Icon(Icons.history_rounded, color: c.secondary),
@@ -149,6 +157,21 @@ class _SoloPageState extends State<SoloPage> {
   bool _busy = false, _launching = false;
   String? _error;
   late bool _history = widget.history;
+
+  Future<void> _showHistory() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (page) => Scaffold(
+        appBar: AppBar(title: const Text('Mes balades')),
+        body: SafeArea(
+          child: RiderScreen.history(
+            owner: widget.owner,
+            library: library,
+            onOpen: _openRide,
+          ),
+        ),
+      ),
+    ),
+  );
   RoadbookService? _service;
   int _request = 0;
   OfflineLibrary get library => widget.library;
@@ -385,7 +408,7 @@ class _SoloPageState extends State<SoloPage> {
               IconButton(
                 tooltip: 'Mes balades privées',
                 icon: const Icon(Icons.history_rounded),
-                onPressed: _busy ? null : () => setState(() => _history = true),
+                onPressed: _busy ? null : _showHistory,
               ),
           ],
         ),

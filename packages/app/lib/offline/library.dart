@@ -342,6 +342,7 @@ class OfflineLibrary extends ChangeNotifier {
             _update();
           }
         },
+        full: () => _interrupted(Recording.fullMessage),
         failed: () {
           _writeFailed = true;
           _interrupted(
@@ -658,11 +659,7 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> resumePersonal(SoloRide ride) async {
-    if (closed ||
-        starting ||
-        active != null ||
-        ride != personal ||
-        ride.count >= 16000) {
+    if (closed || starting || active != null || ride != personal || ride.full) {
       return;
     }
     final log = ride.journal!;
@@ -797,7 +794,7 @@ class OfflineLibrary extends ChangeNotifier {
   // A journal survives removal of the map pack and later itinerary edits.
   // Local resume never grants permission to share positions with the group.
   Future<void> resumeLocal(Recording log) async {
-    if (!recordings.contains(log) || log.pending || log.fixes.length >= 16000) {
+    if (!recordings.contains(log) || log.pending || log.full) {
       return;
     }
     await _startLocal(log.event, log.step, () async => log, resume: log);
@@ -864,6 +861,7 @@ class OfflineLibrary extends ChangeNotifier {
           }
           _writing = _writing
               .then((_) async {
+                if (log.full) return;
                 // Guidance uses every fix, while the durable journal keeps
                 // its existing five-second budget for long rides.
                 if (log.fixes.isNotEmpty &&
@@ -880,11 +878,7 @@ class OfflineLibrary extends ChangeNotifier {
                   if (solo) personal?.update();
                   _update();
                 }
-                if (log.fixes.length >= 16000) {
-                  _interrupted(
-                    'Limite de 16 000 points atteinte. Terminez le trajet.',
-                  );
-                }
+                if (log.full) _interrupted(Recording.fullMessage);
               })
               .catchError((Object error) {
                 _writeFailed = true;

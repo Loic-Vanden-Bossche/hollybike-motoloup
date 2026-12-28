@@ -37,13 +37,21 @@ class CurrentSoloRide extends StatelessWidget {
   Widget build(BuildContext context) => RideHistoryTile(
     date: ride.date,
     title: ride.name,
-    subtitle: running ? 'GPS actif' : 'En pause',
+    subtitle: ride.full
+        ? 'Journal plein'
+        : running
+        ? 'GPS actif'
+        : 'En pause',
     meters: ride.meters,
     seconds: ride.seconds,
     preview: SoloRidePreview(ride),
     onTap: onOpen,
     details: [RideStat.ascent(ride.ascent)],
-    actionLabel: running ? 'Suivi GPS' : 'Reprendre',
+    actionLabel: ride.full
+        ? 'Terminer'
+        : running
+        ? 'Suivi GPS'
+        : 'Reprendre',
   );
 }
 

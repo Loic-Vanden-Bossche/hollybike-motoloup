@@ -15,7 +15,7 @@ import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/offline/library.dart';
-import 'package:hollybike/offline/recording.dart' show personalRoot;
+import 'package:hollybike/offline/recording.dart' show personalRoot, Recording;
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/club_copy.dart';
 import 'package:hollybike/solo/solo_club.dart';
@@ -105,17 +105,22 @@ void main() {
     await positions.close();
     await root.delete(recursive: true);
   });
-  void fix(int offset, {double accuracy = 4}) => positions.add(
+  void fix(
+    int offset, {
+    double accuracy = 4,
+    double speed = 13,
+    int? location,
+  }) => positions.add(
     gps.Position(
-      longitude: 5.93 + offset / 10000,
-      latitude: 45.55 + (offset % 8) / 20000,
+      longitude: 5.93 + (location ?? offset) / 10000,
+      latitude: 45.55 + ((location ?? offset) % 8) / 20000,
       timestamp: start.add(Duration(seconds: offset)),
       altitude: 315 + offset.toDouble(),
       accuracy: accuracy,
       altitudeAccuracy: 1,
       heading: 1,
       headingAccuracy: 1,
-      speed: 13,
+      speed: speed,
       speedAccuracy: 1,
     ),
   );
@@ -794,6 +799,127 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
+  testWidgets(
+    'a stale speed cannot unlock destructive actions; a parked rider can pause',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 910);
+      addTearDown(t.view.reset);
+      await t.runAsync(() async {
+        start = DateTime.now().subtract(const Duration(seconds: 27));
+        await library.startPersonal(7, const SoloPlan.free(), 'Balade');
+        fix(0);
+        fix(5);
+        fix(10);
+      });
+      final ride = library.personal!;
+      await waitFor(t, () => ride.count == 3);
+      final last = ride.lastFix!;
+      expect(ride.stoppedAt(last + 3000), isFalse);
+      ride.journal!.fixes.last[5] = 0;
+      expect(
+        ride.stoppedAt(last + 3000),
+        isFalse,
+        reason: 'Coordinates still show movement even at reported speed zero.',
+      );
+      ride.journal!.fixes.last[5] = 1300;
+      expect(ride.hasReliableFix(last + 17000), isFalse);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          home: SoloDetail(library: library, ride: ride),
+        ),
+      );
+      expect(find.text('47 km/h'), findsNothing);
+      expect(find.text('Recherche du signal GPS'), findsOneWidget);
+      expect(find.text('Terminer la balade'), findsNothing);
+      expect(
+        t
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, Icons.delete_outline),
+            )
+            .onPressed,
+        isNull,
+      );
+      await t.tap(find.text('Je suis stationné · Mettre en pause'));
+      await t.pumpAndSettle();
+      expect(library.active, isNotNull);
+      await t.tap(find.text('Je suis à l’arrêt'));
+      await waitFor(t, () => library.active == null);
+      await t.pumpAndSettle();
+      expect(find.text('Terminer la balade'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('back from private history preserves the chosen loop distance', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 885);
+    addTearDown(t.view.reset);
+    final oldTiles = PreviewTiles.shared;
+    PreviewTiles.shared = PreviewTiles(
+      fetch: (_, _) async => throw const SocketException('No tiles'),
+    );
+    addTearDown(() => PreviewTiles.shared = oldTiles);
+    await t.runAsync(() async {
+      final r = await record();
+      await library.savePersonal(r);
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.light,
+        home: SoloPage(library: library, owner: 7, initialMode: SoloMode.loop),
+      ),
+    );
+    await t.pumpAndSettle();
+    t.widget<Slider>(find.byType(Slider)).onChanged!(120);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Mes balades privées'));
+    await t.pumpAndSettle();
+    expect(find.text('Mes balades'), findsOneWidget);
+    expect(find.text('Nouvelle balade'), findsNothing);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('Environ 120 km'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a full journal offers completion and no impossible restart', (
+    t,
+  ) async {
+    final ride = (await t.runAsync(record))!;
+    final fixes = ride.journal!.fixes;
+    fixes.addAll(
+      List.filled(Recording.maxPoints - fixes.length - 1, fixes.last),
+    );
+    expect(ride.nearlyFull, isTrue);
+    fixes.add(fixes.last);
+    expect(ride.full, isTrue);
+    expect(ride.nearlyFull, isFalse);
+    await library.resumePersonal(ride);
+    expect(library.active, isNull);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.light,
+        home: SoloDetail(library: library, ride: ride),
+      ),
+    );
+    expect(find.text('Journal plein'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Terminer la balade'), 200);
+    expect(find.text('Reprendre le GPS'), findsNothing);
+    expect(
+      t
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Terminer la balade'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('start, record, pause, name, save and decline club transfer', (
     tester,
   ) async {
@@ -830,10 +956,13 @@ void main() {
     );
     expect(find.text('Guidage GPS'), findsNothing);
     expect(find.text('GPS en mode Ride'), findsOneWidget);
+    start = DateTime.now().subtract(const Duration(seconds: 40));
     for (final i in [0, 5, 10, 15, 20, 25, 30, 35]) {
       fix(i);
     }
     await waitFor(tester, () => library.personal?.count == 8);
+    fix(40, speed: 0, location: 35);
+    await waitFor(tester, () => library.personal?.count == 9);
     await tap('Mettre en pause');
     await waitFor(tester, () => library.active == null && !library.starting);
     expect(find.text('GPS en mode Ride'), findsNothing);

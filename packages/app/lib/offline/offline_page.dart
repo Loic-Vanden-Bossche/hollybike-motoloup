@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:hollybike/auto/auto_tracks.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
@@ -395,6 +396,8 @@ class _Saved extends StatefulWidget {
 
 class _SavedState extends State<_Saved> {
   int index = 0;
+  String? _pinned;
+  bool _pinning = false;
   final _routeKey = GlobalKey();
   RiderAtlas? atlas;
   Pack get pack => widget.pack;
@@ -408,6 +411,32 @@ class _SavedState extends State<_Saved> {
       ),
     );
     _select(selected < 0 ? 0 : selected);
+    if (library.ready) {
+      pinnedAutoStep(library.root).then((value) {
+        if (mounted && !_pinning) setState(() => _pinned = value);
+      });
+    }
+  }
+
+  Future<void> _pin() async {
+    if (_pinning || library.closed || !library.ready) return;
+    final id = autoStep(pack, index);
+    final next = _pinned == id ? null : id;
+    setState(() => _pinning = true);
+    try {
+      await pinAutoStep(library.root, next);
+      if (mounted) setState(() => _pinned = next);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible de modifier l’étape épinglée.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pinning = false);
+    }
   }
 
   Future<void> _select(int i) async {
@@ -759,6 +788,20 @@ class _SavedState extends State<_Saved> {
                           label: const Text('Guidage hors connexion'),
                           onPressed: _guide,
                         ),
+                      if (available && library.session != null)
+                        TextButton.icon(
+                          onPressed: _pinning ? null : _pin,
+                          icon: Icon(
+                            _pinned == autoStep(pack, index)
+                                ? Icons.push_pin
+                                : Icons.push_pin_outlined,
+                          ),
+                          label: Text(
+                            _pinned == autoStep(pack, index)
+                                ? 'Désépingler d’Android Auto'
+                                : 'Épingler sur Android Auto',
+                          ),
+                        ),
                       if (available)
                         TextButton.icon(
                           onPressed: _map,
@@ -986,7 +1029,7 @@ class _Journal extends StatelessWidget {
               Text(
                 'Dernier point · ${_date(DateTime.fromMillisecondsSinceEpoch(r.fixes.last.first))}',
               ),
-            if (!active && !r.pending && count < 16000)
+            if (!active && !r.pending && !r.full)
               OutlinedButton(
                 onPressed: l.starting || l.active != null
                     ? null
