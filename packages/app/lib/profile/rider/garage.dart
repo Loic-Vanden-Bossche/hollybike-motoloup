@@ -637,7 +637,7 @@ class _BikeEditorState extends State<BikeEditor> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const Text(
-                          'Le réservoir et la consommation permettent d’estimer la distance avec un plein. Vous pourrez les renseigner plus tard.',
+                          'Le réservoir et la consommation permettent d’estimer la distance avec un plein. Une modification de ces valeurs ou du carburant de la moto active réinitialise le relevé d’autonomie.',
                         ),
                         _field('tankDl', 'Réservoir (L)', min: 10, max: 2000),
                         _field(

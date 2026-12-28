@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../logbook.dart';
 import '../rider_service.dart';
 import 'maintenance.dart';
+import 'live_mileage.dart';
 import 'maintenance_page.dart';
 
 class DepartureMaintenance extends StatelessWidget {
@@ -56,7 +57,7 @@ class _ActiveBike extends StatefulWidget {
   State<_ActiveBike> createState() => _ActiveBikeState();
 }
 
-class _ActiveBikeState extends State<_ActiveBike> {
+class _ActiveBikeState extends State<_ActiveBike> with LiveMileage {
   late final RiderService rider;
   late Future<MaintenanceBook?> request;
 
@@ -68,10 +69,9 @@ class _ActiveBikeState extends State<_ActiveBike> {
       widget.client,
       widget.session,
       widget.owner,
-      privateRides: library?.session == widget.session
-          ? library!.soloRides
-          : const [],
+      library: library?.session == widget.session ? library : null,
     );
+    watchMileage(rider);
     request = rider.maintenance();
   }
 
@@ -124,7 +124,7 @@ class _ActiveBikeState extends State<_ActiveBike> {
         label: 'Réessayer la vérification d’entretien',
       );
     }
-    final book = state.data;
+    final book = updatedMileage(state.data);
     if (state.connectionState == ConnectionState.waiting && book == null) {
       return RideAction(
         icon: Icons.two_wheeler_rounded,
@@ -141,16 +141,22 @@ class _ActiveBikeState extends State<_ActiveBike> {
         onTap: _garage,
       );
     }
-    return MaintenanceAlert(
-      book: book,
-      details: widget.details,
-      onTap: () => _open(book.bike),
-      fallback: RideAction(
-        icon: Icons.two_wheeler_rounded,
-        label: book.name,
-        detail: const Text('Moto active · Ouvrir le garage'),
-        onTap: _garage,
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (estimateNotice case final text?) Text(text),
+        MaintenanceAlert(
+          book: book,
+          details: widget.details,
+          onTap: () => _open(book.bike),
+          fallback: RideAction(
+            icon: Icons.two_wheeler_rounded,
+            label: book.name,
+            detail: const Text('Moto active · Ouvrir le garage'),
+            onTap: _garage,
+          ),
+        ),
+      ],
     );
   }
 }

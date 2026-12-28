@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../logbook.dart';
 import 'maintenance.dart';
+import 'live_mileage.dart';
 import 'service_editor.dart';
 
 Future<void> openMaintenance(
@@ -29,14 +30,17 @@ class MaintenancePage extends StatefulWidget {
   State<MaintenancePage> createState() => _MaintenancePageState();
 }
 
-class _MaintenancePageState extends State<MaintenancePage> {
-  MaintenanceBook? book;
+class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
+  MaintenanceBook? _book;
+  MaintenanceBook? get book => updatedMileage(_book);
+  set book(MaintenanceBook? value) => _book = value;
   bool busy = false;
   String? error;
 
   @override
   void initState() {
     super.initState();
+    watchMileage(widget.source);
     _load();
   }
 
@@ -176,6 +180,7 @@ class _MaintenancePageState extends State<MaintenancePage> {
         TextButton(onPressed: _load, child: const Text('Réessayer')),
       ],
       if (data != null) ...[
+        if (estimateNotice case final text?) Text(text),
         _Mileage(book: data, correct: _counter),
         _Section(
           title: 'Échéances',
@@ -186,7 +191,7 @@ class _MaintenancePageState extends State<MaintenancePage> {
           const Text(
             'Planifiez un rappel par date ou kilométrage pour être averti avant le départ.',
           ),
-        for (final item in pending) _row(item, now),
+        for (final item in pending) _row(item, now, data.meters),
         _Section(
           title: 'Historique',
           action: 'Ajouter',
@@ -196,7 +201,7 @@ class _MaintenancePageState extends State<MaintenancePage> {
           const Text(
             'Ajoutez un entretien réalisé et sa facture pour les retrouver ici.',
           ),
-        for (final item in history) _row(item, now),
+        for (final item in history) _row(item, now, data.meters),
       ],
     ];
     return Scaffold(
@@ -237,9 +242,9 @@ class _MaintenancePageState extends State<MaintenancePage> {
     );
   }
 
-  Widget _row(ServiceEntry item, DateTime now) {
+  Widget _row(ServiceEntry item, DateTime now, int meters) {
     final theme = Theme.of(context), c = theme.colorScheme;
-    final reached = item.due(book!.meters, tripDate(now));
+    final reached = item.due(meters, tripDate(now));
     final color = reached
         ? c.copper
         : item.done
@@ -329,7 +334,7 @@ class _MaintenancePageState extends State<MaintenancePage> {
                     children: [
                       if (!item.done) ...[
                         Text(
-                          item.countdown(book!.meters, now),
+                          item.countdown(meters, now),
                           style: theme.textTheme.titleSmall?.copyWith(
                             color: color,
                           ),

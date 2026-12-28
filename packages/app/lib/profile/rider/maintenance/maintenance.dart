@@ -80,14 +80,27 @@ class ServiceEntry {
 }
 
 class MaintenanceBook {
-  final int bike, revision, recorded;
+  final int bike, revision, _serverMeters, _localMeters;
+  int get recorded => _serverMeters + _localMeters;
+
+  MaintenanceBook._withLocal(MaintenanceBook book, this._localMeters)
+    : bike = book.bike,
+      revision = book.revision,
+      _serverMeters = book._serverMeters,
+      name = book.name,
+      reading = book.reading,
+      measured = book.measured,
+      entries = book.entries;
+
+  MaintenanceBook withLocalMeters(int meters) =>
+      meters == _localMeters ? this : MaintenanceBook._withLocal(this, meters);
   int get meters => (reading ?? 0) * 1000 + recorded;
   final String name;
   final int? reading;
   final DateTime? measured;
   final List<ServiceEntry> entries;
 
-  MaintenanceBook.fromJson(RiderJson json, {int localMeters = 0})
+  MaintenanceBook.fromJson(RiderJson json, {this._localMeters = 0})
     : bike = json['bike'],
       name = json['name'],
       revision = json['revision'],
@@ -95,7 +108,7 @@ class MaintenanceBook {
       measured = json['measured'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(json['measured']),
-      recorded = (json['meters'] as int) + localMeters,
+      _serverMeters = json['meters'],
       entries = (json['rows'] as List)
           .cast<RiderJson>()
           .map(ServiceEntry.fromJson)

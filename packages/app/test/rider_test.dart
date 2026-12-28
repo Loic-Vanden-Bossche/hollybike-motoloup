@@ -181,6 +181,24 @@ void main() {
     ], 4);
   });
 
+  test(
+    'Le compteur remplace les kilomètres privés sans les compter deux fois',
+    () {
+      final base = MaintenanceBook.fromJson({
+        'bike': 7,
+        'name': 'Honda',
+        'revision': 2,
+        'reading': 1000,
+        'meters': 25000,
+        'rows': [],
+      });
+      final restored = base.withLocalMeters(300000);
+      expect(restored.meters, 1325000);
+      expect(restored.withLocalMeters(300000).meters, 1325000);
+      expect(restored.withLocalMeters(0).meters, 1025000);
+    },
+  );
+
   test('Le carnet cumule les étapes une fois et sépare chaque moto', () {
     final book = Logbook.fromJson(_data());
     expect(book.outings, 3);
@@ -246,6 +264,21 @@ void main() {
       expect(prefs['bike']['tank'], 17.1);
       prefs['reading'] = {'limit': 24000};
       expect(fuelForBike(book.active, prefs), isNull);
+      final renamed = Bike.fromJson({
+        'id': 7,
+        'active': true,
+        'spec': {..._spec, 'model': 'CB500 F'},
+      });
+      final updated = fuelForBike(renamed, prefs)!;
+      expect(updated['reading'], prefs['reading']);
+      expect(updated['bike']['name'], renamed.title);
+      expect(fuelForBike(renamed, updated), isNull);
+      final changed = Bike.fromJson({
+        'id': 7,
+        'active': true,
+        'spec': {..._spec, 'tankDl': 200},
+      });
+      expect(fuelForBike(changed, updated)!['reading'], isNull);
       expect(fuelForBike(book.bike(8), prefs)!['reading'], isNull);
       expect(fuelForBike(null, prefs), {'avoid': true});
     },

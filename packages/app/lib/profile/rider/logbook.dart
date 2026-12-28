@@ -161,6 +161,30 @@ RiderJson? fuelForBike(Bike? bike, RiderJson previous, {bool force = false}) {
           bike.fuel,
         ]);
   if (old == signature && (!force || bike == null)) return null;
+  // The persisted signature also includes the display label. Renaming a bike
+  // must preserve the reading and any manual fuel assistant settings.
+  if (bike != null && old is String && previous['bike'] is Map) {
+    try {
+      final before = jsonDecode(old);
+      if (before is List &&
+          before.length == 5 &&
+          before[0] == bike.id &&
+          before[2] == bike.tankDl &&
+          before[3] == bike.consumptionDl &&
+          before[4] == bike.fuel) {
+        return {
+          ...previous,
+          'garage': signature,
+          'bike': {
+            ...(previous['bike'] as Map).cast<String, dynamic>(),
+            'name': bike.title,
+          },
+        };
+      }
+    } on FormatException {
+      // Unknown bike configuration. Do not retain an unverified reading.
+    }
+  }
   final prefs = {...previous};
   for (final k in [
     'reading',

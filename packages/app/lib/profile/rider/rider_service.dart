@@ -112,7 +112,10 @@ class RiderService implements RiderSource, LocalJournal {
     if (personal) {
       if (data['owner'] != owner) throw StateError('Ce profil a changé.');
       await _local.firstWhere((r) => r.id == -assignment).assign(edit!['bike']);
-      unawaited(verifiedLibrary?.privateSync?.refresh(dirty: true));
+      if (verifiedLibrary?.privateSync case final sync?) {
+        sync.generation++;
+        unawaited(sync.refresh(dirty: true));
+      }
     }
     final book = Logbook.fromJson(data);
     if (book.owner != owner) throw StateError('Ce profil a changé.');
@@ -146,15 +149,19 @@ class RiderService implements RiderSource, LocalJournal {
     if (bike != null && book['bike'] != bike) {
       throw StateError('Moto introuvable.');
     }
-    final measured = book['measured'] as int?;
+    return withMileage(MaintenanceBook.fromJson(book));
+  }
+
+  MaintenanceBook withMileage(MaintenanceBook book) {
+    final measured = book.measured;
     final meters = _local
         .where(
           (r) =>
-              r.bike == book['bike'] &&
-              (measured == null || r.date.millisecondsSinceEpoch > measured),
+              r.bike == book.bike &&
+              (measured == null || r.date.isAfter(measured)),
         )
         .fold<int>(0, (m, r) => m + r.meters);
-    return MaintenanceBook.fromJson(book, localMeters: meters);
+    return book.withLocalMeters(meters);
   }
 
   @override
