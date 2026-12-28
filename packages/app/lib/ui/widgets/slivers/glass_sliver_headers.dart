@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
@@ -31,6 +32,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final target = (shrinkOffset > 0 || overlapsContent) ? 1.0 : 0.0;
+    final club = ClubScope.customOf(context);
 
     return SizedBox.expand(
       child: TweenAnimationBuilder<double>(
@@ -42,20 +44,25 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
         builder: (context, t, child) {
           final horizontalMargin = baseHorizontalMargin + lerpDouble(0, 16, t)!;
           final verticalMargin = lerpDouble(0, 4, t)!;
-          final radius = lerpDouble(0, 50, t)!;
+          final radius = lerpDouble(0, club?.radius ?? 50, t)!;
           final blur = lerpDouble(0, 20, t)!;
 
+          final textTheme = Theme.of(context).textTheme;
           final label = Text(
             title,
             key: ValueKey(title),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              letterSpacing: 0.3,
-              color: colorScheme.onPrimary.withValues(
-                alpha: lerpDouble(0.65, 0.75, t)!,
-              ),
-            ),
+            style:
+                (club?.roadbook == true
+                        ? textTheme.titleMedium
+                        : textTheme.titleSmall)
+                    ?.copyWith(
+                      letterSpacing: 0.3,
+                      color: colorScheme.onPrimary.withValues(
+                        alpha: lerpDouble(0.65, 0.75, t)!,
+                      ),
+                    ),
           );
           return Padding(
             padding: EdgeInsets.symmetric(
@@ -65,6 +72,7 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
               child: BackdropFilter(
+                enabled: club == null,
                 filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
                 child: Container(
                   width: double.infinity,
@@ -73,7 +81,9 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                   ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(radius),
-                    color: colorScheme.primary.withValues(alpha: 0.6 * t),
+                    color: club == null
+                        ? colorScheme.primary.withValues(alpha: 0.6 * t)
+                        : colorScheme.primary,
                     border: Border.all(
                       color: colorScheme.onPrimary.withValues(alpha: 0.1 * t),
                       width: 1,
@@ -135,7 +145,9 @@ class GlassSectionHeaderDelegate extends SliverPersistentHeaderDelegate {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(50),
+                            borderRadius: BorderRadius.circular(
+                              club?.radius ?? 50,
+                            ),
                             color: colorScheme.secondary.withValues(
                               alpha: 0.14,
                             ),

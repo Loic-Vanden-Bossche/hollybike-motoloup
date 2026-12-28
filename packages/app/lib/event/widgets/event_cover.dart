@@ -1,3 +1,4 @@
+import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -37,26 +38,35 @@ class EventCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = event.image == null
-        ? ClubScope.of(context)?.eventCover
-        : null;
-    final photo = Image(
+    final club = ClubScope.of(context);
+    final fallback = club?.eventCover;
+    Widget image(ImageProvider source, Widget Function() onFailure) => Image(
       frameBuilder: fadeImageFrame,
-      image: fallback == null
-          ? event.imageProvider
-          : CachedNetworkImageProvider(fallback),
+      image: source,
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
-      errorBuilder: (_, _, _) => fallback != null
-          ? Image(image: event.imageProvider, fit: BoxFit.cover)
-          : const ColoredBox(
-              color: Color(0xff183139),
-              child: Center(
-                child: Icon(Icons.landscape_outlined, color: Colors.white70),
-              ),
-            ),
+      errorBuilder: (_, _, _) => onFailure(),
     );
+    Widget unavailable() => const ColoredBox(
+      color: Color(0xff183139),
+      child: Center(
+        child: Icon(Icons.landscape_outlined, color: Colors.white70),
+      ),
+    );
+    Widget season() => image(
+      Event.imageProviderFromDateTimeAndImage(event.startDate),
+      unavailable,
+    );
+    Widget clubPhoto() => fallback == null || fallback == event.image
+        ? season()
+        : image(CachedNetworkImageProvider(fallback), season);
+    final photo = event.image == null
+        ? clubPhoto()
+        : image(
+            event.imageProvider,
+            club?.custom == true ? clubPhoto : unavailable,
+          );
     final overlay = foreground;
     final content = overlay == null
         ? photo

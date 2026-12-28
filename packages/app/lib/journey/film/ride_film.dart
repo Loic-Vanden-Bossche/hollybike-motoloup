@@ -7,6 +7,17 @@ import 'film_terrain.dart';
 
 typedef FilmMoment = ({double progress, int? shot, double phase});
 
+/// One snapshot for playback and every frame of the exported movie.
+typedef FilmBrand = ({
+  String name,
+  String? tagline,
+  bool roadbook,
+  Image? logo,
+  Color accent,
+  Color action,
+  Color onAction,
+});
+
 class FilmShot {
   const FilmShot({required this.image, this.owner, this.pin});
 
@@ -33,6 +44,7 @@ class RideFilm {
   final FilmTerrain? terrain;
   final List<FilmShot> shots;
   final bool incomplete;
+  final FilmBrand? brand;
 
   RideFilm({
     required this.revision,
@@ -49,6 +61,7 @@ class RideFilm {
     required this.terrain,
     required this.shots,
     this.incomplete = false,
+    this.brand,
   });
 
   static const opening = 5;
@@ -175,6 +188,7 @@ class RideFilm {
   }
 
   void dispose() {
+    brand?.logo?.dispose();
     cover?.dispose();
     for (final avatar in avatars) {
       avatar?.dispose();

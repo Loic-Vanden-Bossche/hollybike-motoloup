@@ -42,29 +42,31 @@ class ProfileBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final topPadding = MediaQuery.of(context).padding.top;
+    final club = ClubScope.customOf(context);
 
     return ClipRRect(
-      borderRadius: const BorderRadius.only(
-        bottomLeft: Radius.circular(28),
-        bottomRight: Radius.circular(28),
+      borderRadius: BorderRadius.vertical(
+        bottom: Radius.circular(club?.radius ?? 28),
       ),
       child: Stack(
         children: [
-          // Base gradient
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.70),
-                    scheme.primary.withValues(alpha: 0.52),
-                  ],
+          if (club != null)
+            Positioned.fill(child: ColoredBox(color: scheme.primaryContainer))
+          else
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      scheme.primary.withValues(alpha: 0.70),
+                      scheme.primary.withValues(alpha: 0.52),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
 
           if (association?.cover case final url?)
             Positioned.fill(
@@ -79,46 +81,48 @@ class ProfileBanner extends StatelessWidget {
               ),
             ),
 
-          // Teal blob — top-left
-          Positioned(
-            top: -50,
-            left: -35,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
-                child: Container(
-                  width: 190,
-                  height: 190,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.secondary.withValues(alpha: 0.22),
+          if (club == null) ...[
+            // Teal blob — top-left
+            Positioned(
+              top: -50,
+              left: -35,
+              child: IgnorePointer(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 55, sigmaY: 55),
+                  child: Container(
+                    width: 190,
+                    height: 190,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: scheme.secondary.withValues(alpha: 0.22),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
 
-          // Tertiary blob — bottom-right
-          Positioned(
-            bottom: -35,
-            right: -25,
-            child: IgnorePointer(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-                child: Container(
-                  width: 165,
-                  height: 165,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.tertiary.withValues(alpha: 0.16),
+            // Tertiary blob — bottom-right
+            Positioned(
+              bottom: -35,
+              right: -25,
+              child: IgnorePointer(
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+                  child: Container(
+                    width: 165,
+                    height: 165,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: scheme.tertiary.withValues(alpha: 0.16),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-
+          ],
           // Content layer
           BackdropFilter(
+            enabled: club == null,
             filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
             child: Container(
               width: double.infinity,
@@ -202,13 +206,15 @@ class ProfileBanner extends StatelessWidget {
                         color: scheme.secondary.withValues(alpha: 0.55),
                         width: 2,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: scheme.secondary.withValues(alpha: 0.22),
-                          blurRadius: 22,
-                          spreadRadius: 2,
-                        ),
-                      ],
+                      boxShadow: club != null
+                          ? null
+                          : [
+                              BoxShadow(
+                                color: scheme.secondary.withValues(alpha: 0.22),
+                                blurRadius: 22,
+                                spreadRadius: 2,
+                              ),
+                            ],
                     ),
                     child: ProfilePicture(user: profile, size: 80),
                   ),
@@ -221,11 +227,15 @@ class ProfileBanner extends StatelessWidget {
                       color: Colors.transparent,
                       child: Text(
                         profile.username,
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontSize: 20,
-                          fontVariations: const [FontVariation.weight(750)],
-                        ),
+                        style: club?.roadbook == true
+                            ? Theme.of(context).textTheme.titleLarge
+                            : TextStyle(
+                                color: scheme.onPrimary,
+                                fontSize: 20,
+                                fontVariations: const [
+                                  FontVariation.weight(750),
+                                ],
+                              ),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -240,7 +250,13 @@ class ProfileBanner extends StatelessWidget {
                         backgroundColor: scheme.primaryContainer.withValues(
                           alpha: .85,
                         ),
-                        shape: const StadiumBorder(),
+                        shape: club == null
+                            ? const StadiumBorder()
+                            : RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  club.radius,
+                                ),
+                              ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -309,7 +325,9 @@ class ProfileBanner extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: scheme.secondary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(50),
+                          borderRadius: BorderRadius.circular(
+                            club?.radius ?? 50,
+                          ),
                           border: Border.all(
                             color: scheme.secondary.withValues(alpha: 0.40),
                             width: 1,

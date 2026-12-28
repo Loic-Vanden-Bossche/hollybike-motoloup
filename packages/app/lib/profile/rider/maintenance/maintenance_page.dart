@@ -246,7 +246,7 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
     final theme = Theme.of(context), c = theme.colorScheme;
     final reached = item.due(meters, tripDate(now));
     final color = reached
-        ? c.copper
+        ? c.actionInk
         : item.done
         ? c.onPrimaryContainer
         : c.secondary;

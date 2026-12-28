@@ -188,10 +188,10 @@ class MaintenanceAlert extends StatelessWidget {
       child: Material(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: c.copper.withValues(alpha: .42)),
+          side: BorderSide(color: c.actionInk.withValues(alpha: .42)),
         ),
         color: Color.alphaBlend(
-          c.copper.withValues(alpha: .07),
+          c.actionInk.withValues(alpha: .07),
           c.primaryContainer,
         ),
         clipBehavior: Clip.antiAlias,
@@ -206,7 +206,7 @@ class MaintenanceAlert extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.build_outlined, color: c.copper, size: 21),
+                    Icon(Icons.build_outlined, color: c.actionInk, size: 21),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -240,7 +240,7 @@ class MaintenanceAlert extends StatelessWidget {
                     Text(
                       label,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: c.copper,
+                        color: c.actionInk,
                       ),
                     ),
                     for (final item in items)

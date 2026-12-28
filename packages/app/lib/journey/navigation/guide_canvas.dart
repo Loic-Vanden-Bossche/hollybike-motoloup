@@ -12,12 +12,14 @@ import 'guide_session.dart';
 /// or a data connection. The camera target is shared with the street view.
 class GuideCanvas extends StatefulWidget {
   final GuideSession session;
+  final ColorScheme? clubColors;
   final bool day, valid;
   final EdgeInsets insets;
   final List<GuidePin> pins;
   const GuideCanvas({
     super.key,
     required this.session,
+    this.clubColors,
     required this.day,
     required this.valid,
     this.insets = EdgeInsets.zero,
@@ -135,6 +137,7 @@ class _GuideCanvasState extends State<GuideCanvas> {
             turn,
             pins,
             _labels,
+            widget.clubColors,
           ),
           size: Size.infinite,
         ),
@@ -226,6 +229,7 @@ class _RoadPainter extends CustomPainter {
   final _Turn? turn;
   final List<_Pin> pins;
   final Map<(String, Color), TextPainter> labels;
+  final ColorScheme? clubColors;
   _RoadPainter(
     this.road,
     this.day,
@@ -236,11 +240,13 @@ class _RoadPainter extends CustomPainter {
     this.turn,
     this.pins,
     this.labels,
+    this.clubColors,
   );
 
   @override
   bool shouldRepaint(_RoadPainter old) =>
       day != old.day ||
+      old.clubColors != clubColors ||
       old.insets != insets ||
       old.pose != pose ||
       old.approach != approach ||
@@ -325,18 +331,30 @@ class _RoadPainter extends CustomPainter {
       return center + Offset(x * cos + y * sin, -x * sin + y * cos);
     }
 
-    final ink = day ? _ink : _white;
-    final route = day ? const Color(0xff006052) : const Color(0xff53edcb);
-    final surface = day ? _white : const Color(0xff071217);
+    final ink = clubColors?.onPrimary ?? (day ? _ink : _white);
+    // Use the contrast-checked accent, never the raw club button color.
+    final route =
+        clubColors?.secondary ??
+        (day ? const Color(0xff006052) : const Color(0xff53edcb));
+    final surface =
+        clubColors?.primaryContainer ??
+        (day ? _white : const Color(0xff071217));
     final link = road.route != road.original;
-    final background = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: day
-          ? const [Color(0xfff4f8e9), Color(0xffdcefe5), Color(0xffc1e3dc)]
-          : const [Color(0xff183c3b), Color(0xff102b33), Color(0xff07171f)],
-    );
-    canvas.drawRect(bounds, Paint()..shader = background.createShader(bounds));
+    if (clubColors case final colors?) {
+      canvas.drawRect(bounds, _fill..color = colors.primary);
+    } else {
+      final background = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: day
+            ? const [Color(0xfff4f8e9), Color(0xffdcefe5), Color(0xffc1e3dc)]
+            : const [Color(0xff183c3b), Color(0xff102b33), Color(0xff07171f)],
+      );
+      canvas.drawRect(
+        bounds,
+        Paint()..shader = background.createShader(bounds),
+      );
+    }
     final radius = math.min(view.width * .43, view.height * .48);
     for (final n in const [.48, 1.0, 1.52, 2.04]) {
       canvas.drawCircle(

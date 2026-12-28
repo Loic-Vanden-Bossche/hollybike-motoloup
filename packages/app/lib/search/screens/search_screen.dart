@@ -6,6 +6,7 @@ import 'package:hollybike/association/club_studio.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
@@ -361,6 +362,7 @@ class _ExplorerState extends State<_Explorer> {
     SearchState state,
   ) {
     if (profiles.isEmpty) return <Widget>[];
+    final members = ClubScope.of(context)?.membersLabel ?? '';
 
     return <Widget>[
       ContentReveal.sliver(
@@ -370,7 +372,7 @@ class _ExplorerState extends State<_Explorer> {
             SliverPersistentHeader(
               pinned: true,
               delegate: GlassSectionHeaderDelegate(
-                title: 'Profils',
+                title: members.isEmpty ? 'Profils' : members,
                 badgeText: '${profiles.length}',
                 colorScheme: Theme.of(context).colorScheme,
                 height: _kSectionHeaderHeight,

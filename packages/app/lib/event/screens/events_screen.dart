@@ -4,6 +4,7 @@
 */
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/notification/bloc/notification_bloc.dart'
@@ -89,6 +90,7 @@ class _EventsScreenState extends State<EventsScreen>
       },
       child: BlocProvidedBuilder<ProfileBloc, ProfileState>(
         builder: (context, bloc, state) {
+          final club = ClubScope.customOf(context);
           final tabs = [
             TabDescription(
               title: 'Mes sorties',
@@ -142,28 +144,57 @@ class _EventsScreenState extends State<EventsScreen>
                               (inbox ? 48 + 2 * RideSpacing.small : 0);
                           // Leave room for the title and the scaled action label.
                           final compact =
+                              club != null ||
                               constraints.maxWidth - actionSpace <
-                              MediaQuery.textScalerOf(context).scale(144) + 56;
+                                  MediaQuery.textScalerOf(context).scale(144) +
+                                      56;
                           return Row(
                             spacing: RideSpacing.small,
                             children: [
-                              Expanded(
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Semantics(
-                                      header: true,
-                                      child: Text(
-                                        'Agenda',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge,
+                              if (club != null)
+                                Expanded(
+                                  child: Semantics(
+                                    header: true,
+                                    label: 'Agenda · ${club.name}',
+                                    excludeSemantics: true,
+                                    child: Row(
+                                      spacing: 8,
+                                      children: [
+                                        ClubLogo(club, size: 40),
+                                        Flexible(
+                                          child: Text(
+                                            club.roadbook
+                                                ? club.name.toUpperCase()
+                                                : club.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              else
+                                Expanded(
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Semantics(
+                                        header: true,
+                                        child: Text(
+                                          'Agenda',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleLarge,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
                               if (_currentTab != EventListTab.archived.index)
                                 ContentReveal(
                                   animateOnMount: true,

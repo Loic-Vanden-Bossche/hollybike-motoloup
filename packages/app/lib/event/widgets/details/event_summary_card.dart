@@ -3,6 +3,7 @@ import 'package:hollybike/shared/utils/dates.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/event/event_repository.dart';
@@ -78,25 +79,28 @@ class _EventSummaryCardState extends State<EventSummaryCard> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final event = widget.details.event;
+    final club = ClubScope.customOf(context);
     final finished = event.status == EventStatusState.finished;
     final end = event.endDate ?? event.startDate.add(const Duration(hours: 4));
     return Material(
       color: scheme.primaryContainer,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(club?.radius ?? 22),
         side: BorderSide(color: scheme.secondary.withValues(alpha: .23)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Ink(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              scheme.secondary.withValues(alpha: .10),
-              scheme.secondary.withValues(alpha: 0),
-            ],
-          ),
+          gradient: club != null
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    scheme.secondary.withValues(alpha: .10),
+                    scheme.secondary.withValues(alpha: 0),
+                  ],
+                ),
         ),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
         child: FutureBuilder<EventSummary>(
@@ -318,7 +322,9 @@ class _GroupStatisticsState extends State<GroupStatistics> {
               Icons.sensors_rounded,
               'Enregistrements ouverts',
               '${data.openRecordings}',
-              badge: HollyTheme.scheduled(scheme.brightness),
+              badge: ClubScope.customOf(context) == null
+                  ? HollyTheme.scheduled(scheme.brightness)
+                  : scheme.secondary,
             ),
           ),
         _Disclosure(

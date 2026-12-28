@@ -20,6 +20,11 @@ class ClubScope extends InheritedWidget {
   const ClubScope({super.key, required this.club, required super.child});
   static Association? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ClubScope>()?.club;
+  static Association? customOf(BuildContext context) {
+    final club = of(context);
+    return club?.custom == true ? club : null;
+  }
+
   @override
   bool updateShouldNotify(ClubScope oldWidget) => oldWidget.club != club;
 }
@@ -32,11 +37,37 @@ class ClubLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final url = club.logo(scheme.brightness == Brightness.dark);
-    final placeholder = Icon(
-      Icons.groups_rounded,
-      color: scheme.secondary,
-      size: size * .65,
+    final dark = scheme.brightness == Brightness.dark;
+    final compact = size <= 64;
+    final url = club.logo(dark, compact: compact);
+    final placeholder = club.custom && club.name.trim().isNotEmpty
+        ? Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                club.name
+                    .trim()
+                    .split(RegExp(r'\s+'))
+                    .take(2)
+                    .map((word) => word.characters.first)
+                    .join()
+                    .toUpperCase(),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: scheme.secondary,
+                  fontSize: size * .44,
+                  height: 1.15,
+                ),
+              ),
+            ),
+          )
+        : Icon(Icons.groups_rounded, color: scheme.secondary, size: size * .65);
+    Widget image(String source, String? fallback) => Image(
+      image: CachedNetworkImageProvider(source),
+      frameBuilder: fadeImageFrame,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => fallback == null || fallback == source
+          ? placeholder
+          : image(fallback, null),
     );
     return Container(
       width: size,
@@ -44,16 +75,13 @@ class ClubLogo extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(size * .28),
+        borderRadius: BorderRadius.circular(
+          club.custom ? club.radius : size * .28,
+        ),
       ),
       child: url == null
           ? placeholder
-          : Image(
-              image: CachedNetworkImageProvider(url),
-              frameBuilder: fadeImageFrame,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => placeholder,
-            ),
+          : image(url, club.logo(dark, compact: !compact)),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One surface per task, with full-width touch targets and no fixed row height.
@@ -9,11 +10,12 @@ class RideActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final club = ClubScope.customOf(context);
     return Material(
       color: colors.primaryContainer,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(club?.radius ?? 20),
         side: BorderSide(color: colors.onPrimary.withValues(alpha: .10)),
       ),
       child: Column(
@@ -54,6 +56,7 @@ class RideAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final club = ClubScope.customOf(context);
     final c = theme.colorScheme;
     return Semantics(
       button: true,
@@ -69,7 +72,7 @@ class RideAction extends StatelessWidget {
                 height: 36,
                 decoration: BoxDecoration(
                   color: c.secondary.withValues(alpha: .11),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(club?.radius ?? 12),
                 ),
                 child: Icon(icon, size: 20, color: c.secondary),
               ),

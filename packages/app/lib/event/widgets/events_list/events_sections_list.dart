@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:auto_route/auto_route.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/theme/widgets/ride_trail.dart';
 import 'package:hollybike/theme/spacing.dart';
@@ -306,6 +307,7 @@ class _PinnedMonth extends StatelessWidget {
   Widget build(BuildContext context) {
     final position = Scrollable.of(context, axis: Axis.vertical).position;
     final scheme = Theme.of(context).colorScheme;
+    final custom = ClubScope.customOf(context) != null;
     final reduced = MediaQuery.disableAnimationsOf(context);
     return ListenableBuilder(
       listenable: measurements,
@@ -329,19 +331,21 @@ class _PinnedMonth extends StatelessWidget {
                 trailingWhenPinned: afterHero,
                 colorScheme: scheme,
                 height: _kMonthHeaderHeight,
-                trailing: SizedBox(
-                  width: 144,
-                  child: AspectRatio(
-                    aspectRatio: 540 / 170,
-                    child: RideTrail.month(
-                      month: section.month,
-                      nextMonth: reduced ? null : next?.month,
-                      nextStart: next?.start ?? double.infinity,
-                      distance: distance,
-                      reveal: reveal,
-                    ),
-                  ),
-                ),
+                trailing: custom
+                    ? null
+                    : SizedBox(
+                        width: 144,
+                        child: AspectRatio(
+                          aspectRatio: 540 / 170,
+                          child: RideTrail.month(
+                            month: section.month,
+                            nextMonth: reduced ? null : next?.month,
+                            nextStart: next?.start ?? double.infinity,
+                            distance: distance,
+                            reveal: reveal,
+                          ),
+                        ),
+                      ),
               ),
             );
             return header;

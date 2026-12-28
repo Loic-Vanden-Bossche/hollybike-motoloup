@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EventJoinButton extends StatelessWidget {
@@ -63,6 +64,10 @@ class EventJoinButton extends StatelessWidget {
 
   Widget _buildJoinButton(BuildContext context) => FilledButton(
     onPressed: () => onJoin(context),
-    child: const Text('Rejoindre'),
+    child: Text(
+      ClubScope.customOf(context)?.roadbook == true
+          ? 'Je participe'
+          : 'Rejoindre',
+    ),
   );
 }

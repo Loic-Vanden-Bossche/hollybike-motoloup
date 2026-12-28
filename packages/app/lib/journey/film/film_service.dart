@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
@@ -13,6 +14,7 @@ import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/http/downloader.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
@@ -28,7 +30,8 @@ bool filmAccessDenied(Object error) =>
     const {403, 404}.contains(error.response?.statusCode);
 
 class FilmService {
-  FilmService(this.client, this.session, this.event);
+  FilmService(this.client, this.session, this.event, {this.club});
+  final Association? club;
   final DioClient client;
   final SessionKey session;
   final int event;
@@ -221,10 +224,14 @@ class FilmService {
           );
     // The cover fills the intro. A bubble is at most 352 pixels wide in
     // the MP4, so the ten album photos need only a small decode buffer.
+    final identity = club;
+    final logo = identity?.logo(true, compact: true);
+    final cover = data['cover'] as String? ?? identity?.eventCover;
     final images = await _load<ui.Image, (String, int?)>([
-      data['cover'] == null ? null : (data['cover'] as String, null),
+      cover == null ? null : (cover, null),
       for (final p in selected)
         p['url'] == null ? null : (p['url'] as String, 448),
+      if (logo != null) (logo, 192),
     ], (entry) => _image(entry.$1, maxSide: entry.$2));
     final avatars = await _load<ui.Image, String>(
       List<String?>.from(data['avatars'] ?? []),
@@ -249,7 +256,24 @@ class FilmService {
       final relief = await terrain;
       final streets = await map;
       await checkAccount();
+      FilmBrand? brand;
+      if (identity != null) {
+        final colors = HollyTheme.forClub(
+          ui.Brightness.dark,
+          identity,
+        ).colorScheme;
+        brand = (
+          name: identity.name,
+          tagline: identity.tagline,
+          roadbook: identity.roadbook,
+          logo: logo == null ? null : images.last,
+          accent: colors.secondary,
+          action: colors.copper,
+          onAction: colors.onCopper,
+        );
+      }
       return RideFilm(
+        brand: brand,
         revision: data['revision'],
         title: data['title'],
         date: DateFormat(

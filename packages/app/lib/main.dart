@@ -13,6 +13,7 @@ import 'package:hollybike/notification/background/app_notifications.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:hollybike/app/app.dart';
+import 'package:hollybike/association/club_appearance_cache.dart';
 import 'package:hollybike/auto/auto_planner.dart';
 import 'package:hollybike/auth/services/auth_api.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
@@ -109,6 +110,7 @@ class _MyAppState extends State<MyApp> {
       create: (context) => AuthPersistence(),
       child: MultiProvider(
         providers: [
+          Provider(create: (_) => ClubAppearanceCache(widget.preferences)),
           Provider(
             create:
                 (context) => DioClient(
@@ -167,6 +169,7 @@ class _MyAppState extends State<MyApp> {
                 RepositoryProvider(
                   create:
                       (context) => ProfileRepository(
+                        appearance: context.read<ClubAppearanceCache>(),
                         authPersistence: Provider.of<AuthPersistence>(
                           context,
                           listen: false,

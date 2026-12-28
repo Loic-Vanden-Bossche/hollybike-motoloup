@@ -1,9 +1,23 @@
+import 'package:hollybike/association/types/association.dart';
 import 'package:material_ui/material_ui.dart';
+
+double _contrast(Color a, Color b) {
+  final first = a.computeLuminance() + .05;
+  final second = b.computeLuminance() + .05;
+  return first > second ? first / second : second / first;
+}
 
 /// Secondary is the selection color. Its fixed pair is reserved for primary actions.
 extension RideColors on ColorScheme {
   Color get copper => secondaryFixed;
   Color get onCopper => onSecondaryFixed;
+
+  /// A bright button fill can disappear when used as text on a light card.
+  Color get actionInk =>
+      _contrast(copper, primary) >= 4.5 &&
+          _contrast(copper, primaryContainer) >= 4.5
+      ? copper
+      : secondary;
 }
 
 /// A narrow highlight along the top edge and a shaded lower lip.
@@ -54,7 +68,18 @@ abstract final class HollyTheme {
   static final light = _build(Brightness.light);
   static final dark = _build(Brightness.dark);
 
-  static ThemeData club(Brightness brightness, Map<String, String>? colors) {
+  static ThemeData forClub(Brightness brightness, Association? association) =>
+      club(
+        brightness,
+        brightness == Brightness.dark ? association?.night : association?.day,
+        association: association,
+      );
+
+  static ThemeData club(
+    Brightness brightness,
+    Map<String, String>? colors, {
+    Association? association,
+  }) {
     Color? read(String key) {
       final hex = colors?[key];
       if (hex == null || !RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(hex)) {
@@ -64,6 +89,15 @@ abstract final class HollyTheme {
     }
 
     final accent = read('accent'), action = read('action');
+    if (association?.custom == true) {
+      return _build(
+        brightness,
+        accent: accent,
+        button: action,
+        foreground: read('onAction'),
+        custom: association,
+      );
+    }
     if (accent == null && action == null) {
       return brightness == Brightness.light ? light : dark;
     }
@@ -74,15 +108,52 @@ abstract final class HollyTheme {
     Brightness brightness, {
     Color? accent,
     Color? button,
+    Color? foreground,
+    Association? custom,
   }) {
     final night = brightness == Brightness.dark;
     Color tone(int day, int dark) => Color(night ? dark : day);
-    final base = tone(0xffeff5f4, 0xff0a151c);
-    final card = tone(0xffffffff, 0xff13252e);
-    final ink = tone(0xff132e36, 0xffecf7f6);
-    final muted = tone(0xff48616a, 0xffa7bfc3);
-    final action = accent ?? tone(0xff00695f, 0xff55e1c3);
+    final roadbook = custom?.roadbook == true;
+    final base = custom == null
+        ? tone(0xffeff5f4, 0xff0a151c)
+        : tone(0xfff5f2e9, 0xff101112);
+    final card = custom == null
+        ? tone(0xffffffff, 0xff13252e)
+        : tone(0xffffffff, 0xff232425);
+    final ink = custom == null
+        ? tone(0xff132e36, 0xffecf7f6)
+        : tone(0xff101112, 0xfff5f2e9);
+    final muted = custom == null
+        ? tone(0xff48616a, 0xffa7bfc3)
+        : tone(0xff535452, 0xffc7c6c1);
+    final action = custom == null
+        ? accent ?? tone(0xff00695f, 0xff55e1c3)
+        : accent != null &&
+              _contrast(accent, base) >= 4.5 &&
+              _contrast(accent, card) >= 4.5
+        ? accent
+        : tone(0xff101112, 0xffffda1a);
     final onAction = night ? base : Colors.white;
+    final fill =
+        button ??
+        (custom == null
+            ? tone(0xffb04416, 0xffff9456)
+            : const Color(0xffffda1a));
+    const black = Color(0xff101112);
+    final label = custom == null
+        ? onAction
+        : foreground != null && _contrast(foreground, fill) >= 4.5
+        ? foreground
+        : _contrast(black, fill) >= 4.5
+        ? black
+        : _contrast(Colors.white, fill) >= 4.5
+        ? Colors.white
+        : Colors.black;
+    final buttonShape = custom == null
+        ? CopperFinish.buttonShape
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(custom.radius),
+          );
     final scheme =
         ColorScheme.fromSeed(
           seedColor: action,
@@ -93,43 +164,63 @@ abstract final class HollyTheme {
           primaryContainer: card,
           onPrimaryContainer: muted,
           secondary: action,
-          secondaryFixed: button ?? tone(0xffb04416, 0xffff9456),
-          onSecondaryFixed: onAction,
+          secondaryFixed: fill,
+          onSecondaryFixed: label,
           onSecondary: onAction,
           secondaryContainer: Color.alphaBlend(
             action.withValues(alpha: .12),
             card,
           ),
           onSecondaryContainer: action,
-          tertiary: tone(0xffa45108, 0xffffc071),
+          tertiary: custom == null ? tone(0xffa45108, 0xffffc071) : action,
 
-          surface: tone(0xffe0ebea, 0xff060f15),
+          surface: custom == null
+              ? tone(0xffe0ebea, 0xff060f15)
+              : tone(0xffe9e5d9, 0xff18191a),
+          surfaceContainerLowest: custom == null ? null : base,
+          surfaceContainerLow: custom == null ? null : card,
+          surfaceContainerHigh: custom == null ? null : card,
+          surfaceContainerHighest: custom == null
+              ? null
+              : Color.alphaBlend(ink.withValues(alpha: .09), card),
+          surfaceTint: custom == null ? null : Colors.transparent,
           surfaceContainer: card,
           onSurface: ink,
-          onSurfaceVariant: tone(0xff364f58, 0xffc8dedd),
+          onSurfaceVariant: custom == null
+              ? tone(0xff364f58, 0xffc8dedd)
+              : muted,
           outline: muted,
-          outlineVariant: tone(0xff9db4b7, 0xff496572),
+          outlineVariant: custom == null
+              ? tone(0xff9db4b7, 0xff496572)
+              : tone(0xff99978f, 0xff686966),
           error: tone(0xffbc3049, 0xffff899a),
         );
-    const typography = TextTheme(
+    final typography = TextTheme(
       titleLarge: TextStyle(
-        fontWeight: FontWeight.w800,
+        fontFamily: roadbook ? 'Oswald' : null,
+        fontWeight: roadbook ? FontWeight.w700 : FontWeight.w800,
         fontSize: 28,
-        letterSpacing: -.8,
+        letterSpacing: roadbook ? 0 : -.8,
       ),
       titleMedium: TextStyle(
+        fontFamily: roadbook ? 'Oswald' : null,
         fontWeight: FontWeight.w700,
         fontSize: 18,
-        letterSpacing: -.4,
+        letterSpacing: roadbook ? 0 : -.4,
       ),
-      titleSmall: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+      titleSmall: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
     );
     final buttonStyle =
         ElevatedButton.styleFrom(
           minimumSize: const Size(48, 48),
           backgroundColor: scheme.copper,
           foregroundColor: scheme.onCopper,
-          shape: CopperFinish.buttonShape,
+          shape: buttonShape,
+          side:
+              custom != null &&
+                  (_contrast(fill, base) < 3 || _contrast(fill, card) < 3)
+              ? BorderSide(color: ink)
+              : null,
           disabledBackgroundColor: Color.alphaBlend(
             muted.withValues(alpha: .13),
             card,
@@ -137,16 +228,21 @@ abstract final class HollyTheme {
           disabledForegroundColor: muted,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           surfaceTintColor: Colors.transparent,
-          shadowColor: scheme.copper.withValues(alpha: night ? .62 : .54),
+          shadowColor: custom == null
+              ? scheme.copper.withValues(alpha: night ? .62 : .54)
+              : Colors.transparent,
           animationDuration: const Duration(milliseconds: 140),
-          backgroundBuilder: (_, states, child) =>
-              states.contains(WidgetState.disabled)
-              ? child!
-              : CopperFinish(child: child),
+          backgroundBuilder: custom != null
+              ? null
+              : (_, states, child) => states.contains(WidgetState.disabled)
+                    ? child!
+                    : CopperFinish(child: child),
           textStyle: typography.titleSmall?.copyWith(fontFamily: 'Inter'),
         ).copyWith(
           elevation: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) return 0;
+            if (custom != null || states.contains(WidgetState.disabled)) {
+              return 0;
+            }
             if (states.contains(WidgetState.pressed)) return 1;
             if (states.contains(WidgetState.focused) ||
                 states.contains(WidgetState.hovered)) {
@@ -168,11 +264,22 @@ abstract final class HollyTheme {
         foregroundColor: ink,
         titleTextStyle: typography.titleMedium?.copyWith(
           color: ink,
-          fontFamily: 'Inter',
+          fontFamily: roadbook ? 'Oswald' : 'Inter',
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: action),
       inputDecorationTheme: InputDecorationTheme(
+        border: custom == null
+            ? null
+            : OutlineInputBorder(
+                borderRadius: BorderRadius.circular(custom.radius),
+              ),
+        focusedBorder: custom == null
+            ? null
+            : OutlineInputBorder(
+                borderRadius: BorderRadius.circular(custom.radius),
+                borderSide: BorderSide(color: action, width: 2),
+              ),
         focusColor: action,
         floatingLabelStyle: TextStyle(color: ink),
       ),
@@ -182,7 +289,7 @@ abstract final class HollyTheme {
         secondarySelectedColor: scheme.secondaryContainer,
         checkmarkColor: action,
         iconTheme: IconThemeData(color: action, size: 18),
-        shape: const StadiumBorder(),
+        shape: custom == null ? const StadiumBorder() : buttonShape,
         side: WidgetStateBorderSide.resolveWith(
           (states) => BorderSide(
             color: states.contains(WidgetState.selected)
@@ -213,13 +320,14 @@ abstract final class HollyTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: action,
           side: BorderSide(color: action.withValues(alpha: .32)),
-          shape: CopperFinish.buttonShape,
+          shape: buttonShape,
           minimumSize: const Size(48, 48),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(style: buttonStyle),
       filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
+        shape: custom == null ? null : buttonShape,
         backgroundColor: scheme.copper,
         foregroundColor: scheme.onCopper,
         extendedTextStyle: typography.titleSmall?.copyWith(

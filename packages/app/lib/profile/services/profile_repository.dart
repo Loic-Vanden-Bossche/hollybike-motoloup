@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hollybike/association/club_appearance_cache.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/profile/services/profile_api.dart';
@@ -20,6 +21,7 @@ class ProfileRepository {
   final Map<SessionKey, Profile> profiles;
   final Map<SessionKey, List<MinimalUser>> users;
   final ProfileApi profileApi;
+  final ClubAppearanceCache? appearance;
 
   final Subject<ProfileIdentifier> _profileInvalidationStream =
       BehaviorSubject();
@@ -45,9 +47,12 @@ class ProfileRepository {
     );
   }
 
-  ProfileRepository({required this.authPersistence, required this.profileApi})
-    : profiles = {},
-      users = {};
+  ProfileRepository({
+    required this.authPersistence,
+    required this.profileApi,
+    this.appearance,
+  }) : profiles = {},
+       users = {};
 
   FutureOr<Profile> getProfile(
     AuthSession session, {
@@ -60,6 +65,7 @@ class ProfileRepository {
 
     final profile = await profileApi.getProfile(session);
 
+    unawaited(appearance?.save(session.key, profile.association));
     profiles[session.key] = profile;
     return profile;
   }

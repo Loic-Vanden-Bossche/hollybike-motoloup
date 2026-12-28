@@ -1,3 +1,4 @@
+import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/widgets/holly_mark.dart';
 import 'package:hollybike/theme/widgets/ride_trail.dart';
@@ -21,7 +22,7 @@ IconData alertIcon(String category) => switch (category) {
 Color alertAccent(ColorScheme c, String category) => switch (category) {
   'changes' => c.tertiary,
   'recap' => HollyTheme.gallery(c.brightness),
-  'hour' || 'weather' => c.copper,
+  'hour' || 'weather' => c.actionInk,
   'day' => HollyTheme.scheduled(c.brightness),
   _ => c.secondary,
 };
@@ -151,7 +152,13 @@ class NoticeMark extends StatelessWidget {
       dimension: 44,
       child: Stack(
         children: [
-          const CustomPaint(size: Size.square(38), painter: HollyMarkPainter()),
+          if (ClubScope.customOf(context) case final club?)
+            ClubLogo(club, size: 38)
+          else
+            const CustomPaint(
+              size: Size.square(38),
+              painter: HollyMarkPainter(),
+            ),
           Positioned(
             right: 0,
             bottom: 0,
@@ -211,7 +218,7 @@ class NoticeCard extends StatelessWidget {
       'recap' => 'Bilan de la sortie',
       'day' || 'hour' => 'Départ',
       'club' => 'Nouvelle sortie',
-      _ => 'HollyBike',
+      _ => ClubScope.customOf(context)?.name ?? 'HollyBike',
     };
     final message = switch (item.category) {
       _ when !actionable => item.body,
@@ -233,7 +240,7 @@ class NoticeCard extends StatelessWidget {
     final color = item.seen
         ? c.outline
         : offer && upcoming
-        ? c.copper
+        ? c.actionInk
         : alertAccent(c, item.category);
     final selected = featured && upcoming && actionable;
     const directions = [

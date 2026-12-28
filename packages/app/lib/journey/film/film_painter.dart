@@ -9,11 +9,6 @@ import 'film_path.dart';
 import 'film_streets.dart';
 import 'ride_film.dart';
 
-const _ink = Color(0xff06121b);
-const _mint = Color(0xff63ffdc);
-const _copper = Color(0xffff9a5c);
-const _white = Color(0xfff3faf9);
-const _fog = Color(0xffb3cbd2);
 const _page = Rect.fromLTWH(0, 0, 360, 640);
 
 double _ease(double t) {
@@ -61,6 +56,17 @@ class _Frame {
   late final FilmMoment moment = film.moment(t);
   late final double p = moment.progress;
   late final FilmPath path = film.path;
+  bool get branded => film.brand != null;
+  Color get _ink => branded ? const Color(0xff101112) : const Color(0xff06121b);
+  Color get _white =>
+      branded ? const Color(0xfff5f2e9) : const Color(0xfff3faf9);
+  Color get _fog => branded ? const Color(0xffc7c6c1) : const Color(0xffb3cbd2);
+  Color get _mint => film.brand?.accent ?? const Color(0xff63ffdc);
+  Color get _copper => film.brand == null
+      ? const Color(0xffff9a5c)
+      : film.brand!.onAction == const Color(0xff101112)
+      ? film.brand!.action
+      : _mint;
 
   void text(
     String s,
@@ -68,22 +74,25 @@ class _Frame {
     double size, {
     double x = 26,
     double width = 308,
-    Color color = _white,
+    Color? color,
     double weight = 700,
     double spacing = 0,
     int lines = 1,
     bool center = false,
   }) {
+    final headline =
+        film.brand?.roadbook == true && (size >= 20 || weight >= 850);
     final tp = TextPainter(
       text: TextSpan(
         text: s,
         style: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: headline ? 'Oswald' : 'Inter',
+          fontWeight: headline ? FontWeight.w700 : null,
           fontSize: size,
           letterSpacing: spacing,
           height: 1.13,
           fontVariations: [ui.FontVariation('wght', weight)],
-          color: color,
+          color: color ?? _white,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -120,6 +129,40 @@ class _Frame {
   }
 
   void wordmark() {
+    final brand = film.brand;
+    if (brand != null) {
+      final logo = brand.logo;
+      if (logo != null) {
+        final size = Size(logo.width.toDouble(), logo.height.toDouble());
+        final scale = 40 / size.longestSide;
+        c.drawImageRect(
+          logo,
+          Offset.zero & size,
+          Rect.fromCenter(
+            center: const Offset(45, 50),
+            width: size.width * scale,
+            height: size.height * scale,
+          ),
+          Paint()..filterQuality = FilterQuality.medium,
+        );
+      }
+      final x = logo == null ? 26.0 : 75.0;
+      text(
+        brand.name.toUpperCase(),
+        40,
+        15,
+        x: x,
+        width: 332 - x,
+        spacing: 1.2,
+        weight: 850,
+      );
+      if (brand.roadbook) {
+        for (final y in [70.0, 73.0]) {
+          c.drawLine(Offset(26, y), Offset(334, y), Paint()..color = _mint);
+        }
+      }
+      return;
+    }
     c.save();
     c.translate(23, 31);
     HollyMarkPainter(
@@ -133,18 +176,23 @@ class _Frame {
   late final String group =
       '${film.participants} participant${film.participants == 1 ? '' : 's'}';
 
-  void face(int i, Offset center, double radius, {Color rim = _mint}) {
+  void face(int i, Offset center, double radius, {Color? rim}) {
     final image = i < film.avatars.length ? film.avatars[i] : null;
     final box = Rect.fromCircle(center: center, radius: radius);
     c.drawCircle(center, radius + 2, Paint()..color = _ink);
-    c.drawCircle(center, radius + 1, Paint()..color = rim);
+    c.drawCircle(center, radius + 1, Paint()..color = rim ?? _mint);
     if (image != null) {
       c.save();
       c.clipPath(Path()..addOval(box));
       photo(image, box, 0);
       c.restore();
     } else {
-      c.drawCircle(center, radius, Paint()..color = const Color(0xff10353d));
+      c.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = branded ? const Color(0xff343536) : const Color(0xff10353d),
+      );
       text(
         film.credits[i].trim().characters.take(1).toString().toUpperCase(),
         center.dy - radius * .55,
@@ -152,7 +200,7 @@ class _Frame {
         x: box.left,
         width: radius * 2,
         center: true,
-        color: rim,
+        color: rim ?? _mint,
       );
     }
   }
@@ -196,18 +244,18 @@ class _Frame {
     }
     wash(
       [
-        const Color(0xf306121b),
-        const Color(0xb606121b),
-        const Color(0x0806121b),
-        const Color(0x0406121b),
-        const Color(0xa806121b),
-        const Color(0xf906121b),
+        _ink.withAlpha(0xf3),
+        _ink.withAlpha(0xb6),
+        _ink.withAlpha(0x08),
+        _ink.withAlpha(0x04),
+        _ink.withAlpha(0xa8),
+        _ink.withAlpha(0xf9),
       ],
       [0, .19, .34, .64, .83, 1],
     );
     if (intro > 0) {
       fade(intro, () {
-        wash([const Color(0x0006121b), const Color(0xf006121b)], [.32, .85]);
+        wash([_ink.withAlpha(0x00), _ink.withAlpha(0xf0)], [.32, .85]);
         c.save();
         c.translate(0, 20 * (1 - _ease(t / 1.2)) - 16 * (1 - intro));
         c.drawLine(
@@ -501,14 +549,29 @@ class _Frame {
         weight: 680,
       );
     }
-    text('À LA PROCHAINE', 549, 11, color: _copper, center: true, spacing: 2.5);
+    final signature = film.brand?.tagline;
+    if (signature != null && signature.isNotEmpty) {
+      text(signature, 542, 12, color: _copper, center: true, lines: 3);
+    } else {
+      text(
+        'À LA PROCHAINE',
+        549,
+        11,
+        color: _copper,
+        center: true,
+        spacing: 2.5,
+      );
+    }
   }
 
   void contours() {
-    wash([const Color(0xff0d333c), _ink], [0, 1]);
+    wash(
+      [branded ? const Color(0xff232425) : const Color(0xff0d333c), _ink],
+      [0, 1],
+    );
     final line = Paint()
       ..style = PaintingStyle.stroke
-      ..color = const Color(0x2353d7c1)
+      ..color = branded ? _mint.withAlpha(0x23) : const Color(0x2353d7c1)
       ..strokeWidth = .65;
     for (var i = 0; i < 38; i++) {
       final y = 55 + i * 13.0 + 16 * math.sin(i / 6 + t / 4);
@@ -710,13 +773,13 @@ class _Frame {
     c.drawPath(
       route,
       brush
-        ..color = const Color(0xfff6fbf7)
+        ..color = branded ? _ink : const Color(0xfff6fbf7)
         ..strokeWidth = street ? 9 : 6,
     );
     c.drawPath(
       route,
       brush
-        ..color = const Color(0xff006857)
+        ..color = branded ? _mint : const Color(0xff006857)
         ..strokeWidth = street ? 6 : 3.5,
     );
     c.drawPath(
@@ -752,9 +815,18 @@ class _Frame {
       c.save();
       c.translate(head.dx, head.dy);
       c.rotate(math.atan2(direction.dx, -direction.dy));
-      c.drawCircle(Offset.zero, 14, Paint()..color = const Color(0x44be4a16));
+      c.drawCircle(
+        Offset.zero,
+        14,
+        Paint()
+          ..color = branded ? _mint.withAlpha(0x44) : const Color(0x44be4a16),
+      );
       c.drawCircle(Offset.zero, 11, Paint()..color = _white);
-      c.drawCircle(Offset.zero, 9.5, Paint()..color = const Color(0xffb34513));
+      c.drawCircle(
+        Offset.zero,
+        9.5,
+        Paint()..color = branded ? _ink : const Color(0xffb34513),
+      );
       c.drawPath(
         Path()
           ..moveTo(0, -6)
@@ -780,7 +852,7 @@ class _Frame {
   ) {
     // Keep a stable lane per rider, even when two GPS tracks cross or a
     // recording drops out. Only the portraits move apart, never the fixes.
-    const rims = [
+    final rims = [
       _mint,
       _copper,
       Color(0xffa1d9ff),

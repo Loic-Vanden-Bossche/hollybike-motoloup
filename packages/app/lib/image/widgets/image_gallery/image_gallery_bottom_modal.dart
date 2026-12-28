@@ -1,3 +1,4 @@
+import 'package:hollybike/association/club_scope.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_images_bloc/event_image_details_event.dart';
@@ -120,7 +121,8 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
               onPressed: () => ReportAction.photo.show(
                 context,
                 widget.image.id,
-                targetLabel: 'Photo n° ${widget.image.id} de '
+                targetLabel:
+                    'Photo n° ${widget.image.id} de '
                     '${details.owner.username} · ${details.event.name}',
               ),
               icon: const Icon(Icons.flag_outlined, size: 21),
@@ -266,6 +268,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
 
   Future<void> _share() async {
     final image = widget.image;
+    final club = ClubScope.customOf(context);
     setState(() => _pending = _Action.share);
     try {
       final result = await http
@@ -273,6 +276,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
           .timeout(const Duration(seconds: 20));
       if (!mounted ||
           image.id != widget.image.id ||
+          club?.id != ClubScope.customOf(context)?.id ||
           !widget.visible ||
           ModalRoute.isCurrentOf(context) != true) {
         return;
@@ -283,8 +287,12 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile.fromData(result.bodyBytes, mimeType: 'image/jpeg')],
-          fileNameOverrides: ['hollybike-${image.id}.jpg'],
-          text: 'Photo partagée depuis HollyBike',
+          fileNameOverrides: [
+            '${club == null ? "hollybike" : "balade"}-${image.id}.jpg',
+          ],
+          text: club == null
+              ? 'Photo partagée depuis HollyBike'
+              : 'Souvenir de balade · ${club.name}',
         ),
       );
     } catch (_) {

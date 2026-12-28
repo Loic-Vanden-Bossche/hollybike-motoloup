@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,12 @@ class RideFilmLink extends StatelessWidget {
     final auth = context.read<AuthBloc>();
     final session = auth.state.authSession;
     if (session == null) return;
-    final service = FilmService(context.read<DioClient>(), session.key, event);
+    final service = FilmService(
+      context.read<DioClient>(),
+      session.key,
+      event,
+      club: ClubScope.customOf(context),
+    );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FilmScreen(

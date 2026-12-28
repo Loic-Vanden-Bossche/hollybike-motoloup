@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/association/club_appearance_cache.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
@@ -7,6 +8,7 @@ import 'package:hollybike/profile/types/profile.dart';
 import 'package:hollybike/search/widgets/search_directory.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'event/visual_helpers.dart';
 
@@ -28,6 +30,103 @@ final branded = {
 
 void main() {
   loadVisualFonts();
+  final roadbook = Association.fromJsonObject({
+    ...legacy,
+    'picture': 'big.png',
+    'brand': {
+      'revision': 42,
+      'style': 'roadbook',
+      'day': {'accent': '#101112', 'action': '#ffda1a', 'onAction': '#101112'},
+      'night': {
+        'accent': '#ffda1a',
+        'action': '#ffda1a',
+        'onAction': '#101112',
+      },
+      'images': {'compactLogo': 'small.png', 'darkLogo': 'white.png'},
+      'meetup': 'Le vendredi au local',
+      'clubLabel': 'Le local',
+      'membersLabel': 'Les pilotes',
+    },
+  });
+  test('Le bouton du carnet conserve le jaune et une encre lisible dans les deux modes', () {
+    expect(roadbook.logo(true), 'white.png');
+    expect(roadbook.logo(false), 'big.png');
+    expect(roadbook.logo(true, compact: true), 'small.png');
+    expect(roadbook.clubLabel, 'Le local');
+    expect(roadbook.membersLabel, 'Les pilotes');
+    for (final mode in Brightness.values) {
+      final theme = HollyTheme.forClub(mode, roadbook);
+      final scheme = theme.colorScheme;
+      expect(scheme.copper, const Color(0xffffda1a));
+      expect(scheme.onCopper, const Color(0xff101112));
+      expect(scheme.actionInk, scheme.secondary);
+      expect(theme.textTheme.titleLarge?.fontFamily, 'Oswald');
+      expect(theme.filledButtonTheme.style?.backgroundBuilder, isNull);
+      expect(
+        HollyTheme.forClub(mode, Association.fromJsonObject(legacy)),
+        same(mode == Brightness.dark ? HollyTheme.dark : HollyTheme.light),
+      );
+    }
+  });
+  test(
+    'Une couleur de texte incohérente ne rend pas les boutons illisibles',
+    () {
+      final theme = HollyTheme.forClub(
+        Brightness.light,
+        const Association(
+          id: 8,
+          name: 'Balades',
+          status: 'Enabled',
+          style: 'modern',
+          day: {
+            'action': '#ffffff',
+            'onAction': '#ffffff',
+            'accent': '#ffffff',
+          },
+        ),
+      );
+      expect(theme.colorScheme.onCopper, const Color(0xff101112));
+      expect(theme.colorScheme.secondary, const Color(0xff101112));
+      expect(theme.textTheme.titleLarge?.fontFamily, 'Inter');
+    },
+  );
+  test(
+    'Le cache hors ligne reste isolé par serveur, compte et appareil',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final cache = ClubAppearanceCache(prefs);
+      const key = (
+        host: 'first',
+        deviceId: 'one',
+        email: 'user@example.invalid',
+      );
+      await cache.save(key, roadbook);
+      final restored = ClubAppearanceCache(prefs).read(key)!;
+      expect(restored.revision, 42);
+      expect(restored.day, roadbook.day);
+      expect(restored.roadbook, isTrue);
+      expect(restored.meetup, isEmpty);
+      expect(restored.picture, isNull);
+      expect(restored.compactLogo, isNull);
+      expect(prefs.getKeys().single, isNot(contains(key.email)));
+      expect(cache.read(null), isNull);
+      expect(
+        cache.read((host: 'second', deviceId: key.deviceId, email: key.email)),
+        isNull,
+      );
+      expect(
+        cache.read((host: key.host, deviceId: 'two', email: key.email)),
+        isNull,
+      );
+      expect(
+        cache.read((host: key.host, deviceId: key.deviceId, email: 'other')),
+        isNull,
+      );
+      await cache.save(key, Association.fromJsonObject(legacy));
+      expect(cache.read(key), isNull);
+    },
+  );
   test('Existing clubs keep the defaults, the logo adapts to the theme', () {
     final old = Association.fromJsonObject({...legacy, 'picture': 'old.png'});
     expect(old.logo(true), 'old.png');

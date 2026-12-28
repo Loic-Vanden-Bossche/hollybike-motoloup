@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/theme/spacing.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
@@ -39,25 +40,29 @@ class EventDetailsStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final statusColor = eventStatusColor(scheme, status);
+    final statusColor = eventStatusColor(context, status);
+    final club = ClubScope.customOf(context);
 
     return BlocBuilder<EventDetailsBloc, EventDetailsState>(
       builder: (context, state) {
         final isLoading = _isLoading(state);
 
         return ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(club?.radius ?? 22),
           child: Container(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  statusColor.withValues(alpha: 0.16),
-                  scheme.primary.withValues(alpha: 0.45),
-                ],
-              ),
+              borderRadius: BorderRadius.circular(club?.radius ?? 22),
+              color: club == null ? null : scheme.primaryContainer,
+              gradient: club != null
+                  ? null
+                  : LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        statusColor.withValues(alpha: 0.16),
+                        scheme.primary.withValues(alpha: 0.45),
+                      ],
+                    ),
               border: Border.all(
                 color: statusColor.withValues(alpha: 0.28),
                 width: 1,

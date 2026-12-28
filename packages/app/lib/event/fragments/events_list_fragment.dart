@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Lo�c Vanden Bossche
 */
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/events_bloc/events_bloc.dart';
@@ -164,16 +165,20 @@ class _EventsListFragmentState<T extends EventsBloc>
     }
     switch (state.status) {
       case EventStatus.loading:
+        final club = ClubScope.customOf(context);
         return ScrollablePlaceholder(
           padding: MediaQuery.of(context).size.width * 0.2,
-          child: const FittedBox(
+          child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                HollyMark(size: 64),
-                SizedBox(height: 16),
-                SizedBox(
+                if (club == null)
+                  const HollyMark(size: 64)
+                else
+                  ClubLogo(club, size: 64),
+                const SizedBox(height: 16),
+                const SizedBox(
                   width: 84,
                   child: LinearProgressIndicator(
                     semanticsLabel: 'Chargement des sorties',

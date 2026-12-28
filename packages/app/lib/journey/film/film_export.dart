@@ -53,7 +53,8 @@ class FilmExport {
       if (!await current()) return ExportResult.changed;
       if (cancelled) return ExportResult.cancelled;
       final target = await FilePicker.saveFile(
-        fileName: 'HollyBike-${film.revision.substring(0, 8)}.mp4',
+        fileName:
+            '${film.brand == null ? "HollyBike" : "Balade"}-${film.revision.substring(0, 8)}.mp4',
         bytes: bytes,
       );
       return target == null ? ExportResult.cancelled : ExportResult.saved;

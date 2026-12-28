@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/journey/film/film_export.dart';
@@ -77,6 +78,58 @@ class FakeFilm implements FilmService {
 
 void main() {
   loadVisualFonts();
+
+  testWidgets(
+    'Le film reprend la signature, les couleurs et le petit logo du club',
+    (tester) async {
+      const club = Association(
+        id: 8,
+        name: 'Les Virages',
+        status: 'Enabled',
+        style: 'roadbook',
+        tagline: 'En route',
+        picture: 'https://demo.invalid/large',
+        compactLogo: 'https://demo.invalid/badge',
+        night: {'accent': '#ffd21a', 'action': '#ffda1a'},
+      );
+      final auth = _Account();
+      final client = DioClient(authPersistence: auth);
+      addTearDown(client.dio.close);
+      final media = MockClient((req) async {
+        if (req.url.path != '/badge') return http.Response('', 404);
+        final bytes = await rootBundle.load(
+          'assets/images/placeholder_profile_picture.jpg',
+        );
+        return http.Response.bytes(bytes.buffer.asUint8List(), 200);
+      });
+      final service = http.runWithClient(
+        () => FilmService(client, auth.user!.key, 1, club: club),
+        () => media,
+      );
+      addTearDown(service.close);
+      await tester.runAsync(() async {
+        final film = await service.prepare({
+          'revision': 'v1',
+          'title': 'Lac',
+          'start': 100,
+          'participants': 0,
+          'credits': [],
+          'routes': [],
+          'tracks': [],
+          'photos': [],
+        });
+        addTearDown(film.dispose);
+        expect(film.brand?.logo, isNotNull);
+        expect(film.brand?.name, club.name);
+        expect(film.brand?.tagline, club.tagline);
+        expect(film.brand?.action, const Color(0xffffda1a));
+        expect(film.brand?.accent, const Color(0xffffd21a));
+        final frame = await FilmPainter(film, 1).frame();
+        expect((frame.width, frame.height), (720, 1280));
+        frame.dispose();
+      });
+    },
+  );
 
   testWidgets(
     'a street shot exports even when the group crosses the edge of the frame',
@@ -218,6 +271,7 @@ void main() {
       );
       expect(film, isNotNull);
       addTearDown(film!.dispose);
+      expect(film.brand, isNull);
       expect(film.incomplete, isTrue);
       expect(film.stages, ['B']);
       expect(film.credits.length, 12);

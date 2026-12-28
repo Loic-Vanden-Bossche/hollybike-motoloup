@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auto/auto_crew.dart';
 import 'package:hollybike/auto/auto_fuel.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
@@ -24,6 +26,7 @@ import 'package:hollybike/positions/background/ride_service.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/solo/solo_ride.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/notification/permission.dart';
@@ -1478,6 +1481,29 @@ class _GuidancePageState extends State<GuidancePage>
     super.dispose();
   }
 
+  // The guidance screen can override the app brightness. Reuse its resolved
+  // colors across GPS updates and keep the palette out of the service transfer.
+  ({Association club, ColorScheme colors})? _guidePalette;
+
+  ClubGuideStyle? _clubStyle(bool day) {
+    final identity = widget.identity;
+    final event = identity?['event'];
+    if (event is! int || event <= 0 || identity?['solo'] != null) return null;
+    final club = ClubScope.customOf(context);
+    if (club == null) return null;
+    final brightness = day ? Brightness.light : Brightness.dark;
+    final cached = _guidePalette;
+    if (cached == null ||
+        cached.club != club ||
+        cached.colors.brightness != brightness) {
+      _guidePalette = (
+        club: club,
+        colors: HollyTheme.forClub(brightness, club).colorScheme,
+      );
+    }
+    return (colors: _guidePalette!.colors, radius: club.radius);
+  }
+
   @override
   Widget build(BuildContext context) {
     final day = _sun ?? (Theme.of(context).brightness == Brightness.light);
@@ -1555,6 +1581,7 @@ class _GuidancePageState extends State<GuidancePage>
     final notice = _notice;
     final returnLabel = notice?.returnLabel;
     final panel = GuidePanel(
+      clubStyle: _clubStyle(day),
       saved: _current ? widget.saved : null,
       title: widget.title,
       banner: notice == null

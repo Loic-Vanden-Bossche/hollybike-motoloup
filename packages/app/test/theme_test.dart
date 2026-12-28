@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/app/holly_link.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
 import 'package:hollybike/search/widgets/search_directory.dart';
@@ -46,6 +47,8 @@ class _Persistence extends Fake implements AuthPersistence {
 }
 
 class _Invitation extends Fake implements AuthRepository {
+  _Invitation({this.club});
+  final Association? club;
   final requests = <Map<dynamic, dynamic>>[];
 
   @override
@@ -53,7 +56,7 @@ class _Invitation extends Fake implements AuthRepository {
     Map<dynamic, dynamic> link,
   ) async {
     requests.add(link);
-    return const InvitationPreview('Les Virages', 'Membre', null);
+    return InvitationPreview('Les Virages', 'Membre', null, club: club);
   }
 }
 
@@ -347,60 +350,85 @@ void main() {
     (HollyTheme.light, 'day'),
     (HollyTheme.dark, 'night'),
   ]) {
-    testWidgets('Inscription par invitation et consentement · $name', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(390, 950);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final bloc = ThemeBloc(null);
-      addTearDown(bloc.close);
-      final router = AppRouter(authPersistence: _Persistence());
-      addTearDown(router.dispose);
-      final preview = _Invitation();
-      final invitation = HollyLink.parse(
-        'https://${HollyLink.site}/invite?host=https%3A%2F%2Fexample.invalid'
-        '&role=User&association=7&invitation=42&verify=${'a' * 43}',
-      )!;
-      final key = GlobalKey();
-      await tester.pumpWidget(
-        RepaintBoundary(
-          key: key,
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<AuthBloc>.value(value: _Auth()),
-              BlocProvider<ThemeBloc>.value(value: bloc),
-            ],
-            child: RepositoryProvider<AuthRepository>.value(
-              value: preview,
-              child: MaterialApp.router(
-                debugShowCheckedModeBanner: false,
-                theme: theme,
-                routerConfig: router.config(
-                  deepLinkBuilder: (_) =>
-                      DeepLink.path(invitation.signupPath(connected: false)),
+    for (final custom in [false, true]) {
+      testWidgets(
+        'Inscription par invitation et consentement · $name · club $custom',
+        (tester) async {
+          tester.view.physicalSize = const Size(390, 950);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final bloc = ThemeBloc(null);
+          addTearDown(bloc.close);
+          final router = AppRouter(authPersistence: _Persistence());
+          addTearDown(router.dispose);
+          final preview = _Invitation(
+            club: custom
+                ? const Association(
+                    id: 7,
+                    name: 'Les Virages',
+                    status: 'Enabled',
+                    style: 'roadbook',
+                    tagline: 'Bienvenue au club',
+                  )
+                : null,
+          );
+          final invitation = HollyLink.parse(
+            'https://${HollyLink.site}/invite?host=https%3A%2F%2Fexample.invalid'
+            '&role=User&association=7&invitation=42&verify=${'a' * 43}',
+          )!;
+          final key = GlobalKey();
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: key,
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<AuthBloc>.value(value: _Auth()),
+                  BlocProvider<ThemeBloc>.value(value: bloc),
+                ],
+                child: RepositoryProvider<AuthRepository>.value(
+                  value: preview,
+                  child: MaterialApp.router(
+                    debugShowCheckedModeBanner: false,
+                    theme: theme,
+                    routerConfig: router.config(
+                      deepLinkBuilder: (_) => DeepLink.path(
+                        invitation.signupPath(connected: false),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Inscription'), findsOneWidget);
+          expect(preview.requests.single, {
+            ...invitation.invitation!,
+            'popContext': 'guard',
+          });
+          expect(find.text('Les Virages'), findsOneWidget);
+          expect(find.text('Membre'), findsOneWidget);
+          expect(find.text('https://example.invalid'), findsOneWidget);
+          expect(
+            find.text('Bienvenue au club'),
+            custom ? findsOneWidget : findsNothing,
+          );
+          await capture(
+            tester,
+            key,
+            custom ? 'signup-roadbook-$name' : 'signup-$name',
+          );
+          final submit = find.text(custom ? 'Créer mon compte' : "S'inscrire");
+          await tester.ensureVisible(submit);
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Acceptez les CGU pour vous inscrire.'),
+            findsOneWidget,
+          );
+        },
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Inscription'), findsOneWidget);
-      expect(preview.requests.single, {
-        ...invitation.invitation!,
-        'popContext': 'guard',
-      });
-      expect(find.text('Les Virages'), findsOneWidget);
-      expect(find.text('Membre'), findsOneWidget);
-      expect(find.text('https://example.invalid'), findsOneWidget);
-      await capture(tester, key, 'signup-$name');
-      final submit = find.text("S'inscrire");
-      await tester.ensureVisible(submit);
-      await tester.tap(submit);
-      await tester.pumpAndSettle();
-      expect(find.text('Acceptez les CGU pour vous inscrire.'), findsOneWidget);
-    });
+    }
 
     testWidgets('Recherche et effacement sur écran étroit · $name', (
       tester,

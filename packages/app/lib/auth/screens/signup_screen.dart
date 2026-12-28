@@ -3,6 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,7 +117,30 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FutureBuilder<InvitationPreview?>(
+    future: _preview,
+    builder: (context, snapshot) {
+      final club = snapshot.connectionState == ConnectionState.done
+          ? snapshot.data?.club
+          : null;
+      // An invitation opened from another account has its own identity.
+      final themed = club != null || ClubScope.customOf(context) != null;
+      if (!themed) return _screen(context, snapshot);
+      return Theme(
+        data: HollyTheme.forClub(Theme.of(context).brightness, club),
+        child: ClubScope(
+          club: club,
+          child: Builder(builder: (context) => _screen(context, snapshot)),
+        ),
+      );
+    },
+  );
+
+  Widget _screen(
+    BuildContext context,
+    AsyncSnapshot<InvitationPreview?> snapshot,
+  ) {
+    final club = ClubScope.customOf(context);
     final scheme = Theme.of(context).colorScheme;
     final popContext = context.routeData.queryParams.getString(
       'popContext',
@@ -153,7 +178,7 @@ class _SignupScreenState extends State<SignupScreen> {
             return Stack(
               fit: StackFit.expand,
               children: [
-                const Positioned.fill(child: RideBackdrop()),
+                if (club == null) const Positioned.fill(child: RideBackdrop()),
                 SafeArea(
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
@@ -173,59 +198,25 @@ class _SignupScreenState extends State<SignupScreen> {
                               ),
                             ),
                           const SizedBox(height: 12),
-                          const HollyBrand(),
+                          if (club == null)
+                            const HollyBrand()
+                          else ...[
+                            if (club.logo(
+                                  scheme.brightness == Brightness.dark,
+                                ) !=
+                                null)
+                              ClubLogo(club, size: 184),
+                            const SizedBox(height: 12),
+                            Text(
+                              club.tagline?.isNotEmpty == true
+                                  ? club.tagline!
+                                  : club.name,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ],
                           const SizedBox(height: 24),
-                          FutureBuilder<InvitationPreview?>(
-                            future: _preview,
-                            builder: (context, snapshot) {
-                              if (snapshot.connectionState !=
-                                  ConnectionState.done) {
-                                return const AuthPanel(
-                                  child: Center(
-                                    child: CircularProgressIndicator(
-                                      semanticsLabel:
-                                          'Vérification de l’invitation',
-                                    ),
-                                  ),
-                                );
-                              }
-                              if (snapshot.hasError) {
-                                final invalid =
-                                    snapshot.error is InvalidInvitation;
-                                return AuthPanel(
-                                  child: Column(
-                                    children: [
-                                      _buildErrorBanner(
-                                        context,
-                                        invalid
-                                            ? 'Cette invitation est invalide ou a expiré. Demandez un nouveau lien au club.'
-                                            : 'Impossible de vérifier l’invitation. Vérifiez votre connexion.',
-                                      ),
-                                      if (!invalid)
-                                        TextButton.icon(
-                                          icon: const Icon(
-                                            Icons.refresh_rounded,
-                                          ),
-                                          label: const Text('Réessayer'),
-                                          onPressed: () => setState(
-                                            () => _preview = _loadPreview(),
-                                          ),
-                                        ),
-                                      TextButton(
-                                        onPressed: _login,
-                                        child: const Text('Se connecter'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-                              return _buildCard(
-                                context,
-                                _failure,
-                                snapshot.data,
-                              );
-                            },
-                          ),
+                          _invitation(context, snapshot),
                           const SizedBox(height: RideSpacing.inset),
                           const ThemePicker(),
                         ],
@@ -239,6 +230,44 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
       ),
     );
+  }
+
+  Widget _invitation(
+    BuildContext context,
+    AsyncSnapshot<InvitationPreview?> snapshot,
+  ) {
+    if (snapshot.connectionState != ConnectionState.done) {
+      return const AuthPanel(
+        child: Center(
+          child: CircularProgressIndicator(
+            semanticsLabel: 'Vérification de l’invitation',
+          ),
+        ),
+      );
+    }
+    if (snapshot.hasError) {
+      final invalid = snapshot.error is InvalidInvitation;
+      return AuthPanel(
+        child: Column(
+          children: [
+            _buildErrorBanner(
+              context,
+              invalid
+                  ? 'Cette invitation est invalide ou a expiré. Demandez un nouveau lien au club.'
+                  : 'Impossible de vérifier l’invitation. Vérifiez votre connexion.',
+            ),
+            if (!invalid)
+              TextButton.icon(
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Réessayer'),
+                onPressed: () => setState(() => _preview = _loadPreview()),
+              ),
+            TextButton(onPressed: _login, child: const Text('Se connecter')),
+          ],
+        ),
+      );
+    }
+    return _buildCard(context, _failure, snapshot.data);
   }
 
   Widget _buildCard(
@@ -266,11 +295,11 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                if (preview.logo case final logo?) ...[
+                if (preview.club == null && preview.logo != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: Image.network(
-                      logo,
+                      preview.logo!,
                       width: 52,
                       height: 52,
                       fit: BoxFit.contain,
@@ -546,7 +575,13 @@ class _SignupScreenState extends State<SignupScreen> {
     child: FilledButton.icon(
       onPressed: _submitting ? null : () => _onSubmit(context),
       icon: const Icon(Icons.person_add_rounded, size: 18),
-      label: Text(_submitting ? "Inscription…" : "S'inscrire"),
+      label: Text(
+        _submitting
+            ? "Inscription…"
+            : ClubScope.customOf(context) != null
+            ? "Créer mon compte"
+            : "S'inscrire",
+      ),
     ),
   );
 

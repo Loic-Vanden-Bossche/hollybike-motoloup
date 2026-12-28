@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/association/types/association.dart';
+import 'package:hollybike/journey/navigation/guide_canvas.dart';
 import 'package:hollybike/journey/navigation/guide_notification.dart';
 import 'package:hollybike/journey/navigation/guide_panel.dart';
 import 'package:hollybike/journey/navigation/guide_scene.dart';
@@ -59,7 +61,16 @@ void main() {
     addTearDown(tester.view.reset);
     final key = GlobalKey();
     final session = journey();
-    Future<void> render(int now) async {
+    const club = Association(
+      id: 5,
+      name: 'Les virées',
+      status: 'Enabled',
+      style: 'roadbook',
+    );
+    final colors = HollyTheme.forClub(Brightness.light, club).colorScheme;
+    GuideCanvas canvas() =>
+        tester.widget<GuideCanvas>(find.byType(GuideCanvas));
+    Future<void> render(int now, {bool clubRide = false}) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: HollyTheme.light,
@@ -67,7 +78,10 @@ void main() {
           home: RepaintBoundary(
             key: key,
             child: GuidePanel(
-              title: 'Balade personnelle',
+              title: clubRide ? 'Sortie du club' : 'Balade personnelle',
+              clubStyle: clubRide
+                  ? (colors: colors, radius: club.radius)
+                  : null,
               session: session,
               now: now,
               day: true,
@@ -109,11 +123,17 @@ void main() {
     expect(find.text('PRÉCISION GPS'), findsNothing);
     expect(find.text('RESTANT'), findsOneWidget);
     await capture(tester, key, 'guide-joined');
+    expect(canvas().clubColors, isNull);
+    await render(12000, clubRide: true);
+    expect(canvas().clubColors, same(colors));
+    expect(find.text('Tournez à droite'), findsOneWidget);
 
     session.accept(fix(3, 10, 13000, accuracy: 34), 13000);
-    await render(13000);
+    await render(13000, clubRide: true);
+    expect(canvas().clubColors, isNull);
     expect(find.text('GPS ± 34 m'), findsOneWidget);
-    await render(24000);
+    await render(24000, clubRide: true);
+    expect(canvas().clubColors, isNull);
     expect(find.text('GPS ± 34 m'), findsNothing);
   });
 }

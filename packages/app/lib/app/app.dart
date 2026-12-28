@@ -4,6 +4,7 @@
 */
 import 'dart:async';
 
+import 'package:hollybike/association/club_appearance_cache.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
@@ -234,6 +235,14 @@ class _AppState extends State<App> with WidgetsBindingObserver {
             previousSession.key != currentSession.key;
 
         if (disconnected) {
+          if (previousSession != null) {
+            unawaited(
+              context.read<ClubAppearanceCache?>()?.save(
+                previousSession.key,
+                null,
+              ),
+            );
+          }
           _stopAllBackgroundServices(context);
           _lastAuthSession = currentSession;
           return;
@@ -292,15 +301,17 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       final key = context.select<AuthBloc, SessionKey?>(
         (bloc) => bloc.state.authSession?.key,
       );
-      final club = context.select<ProfileBloc, Association?>(
-        (bloc) => clubForSession(bloc.state, key),
-      );
+      final club =
+          context.select<ProfileBloc, Association?>(
+            (bloc) => clubForSession(bloc.state, key),
+          ) ??
+          context.read<ClubAppearanceCache?>()?.read(key);
       return MaterialApp.router(
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('fr', 'FR')],
-        title: 'HollyBike',
-        theme: HollyTheme.club(Brightness.light, club?.day),
-        darkTheme: HollyTheme.club(Brightness.dark, club?.night),
+        title: club?.custom == true ? club!.name : 'HollyBike',
+        theme: HollyTheme.forClub(Brightness.light, club),
+        darkTheme: HollyTheme.forClub(Brightness.dark, club),
         themeMode: mode,
         themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero

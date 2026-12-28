@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,13 @@ class _GlassFabState extends State<GlassFab> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final club = ClubScope.customOf(context);
+    final shape = club == null
+        ? const StadiumBorder()
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(club.radius),
+            side: BorderSide(color: scheme.onPrimary),
+          );
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 140);
@@ -38,33 +46,36 @@ class _GlassFabState extends State<GlassFab> {
         duration: duration,
         curve: Curves.easeOutCubic,
         decoration: ShapeDecoration(
-          shape: const StadiumBorder(),
-          shadows: [
-            BoxShadow(
-              color: scheme.copper.withValues(alpha: _isPressed ? .15 : .32),
-              offset: Offset(0, _isPressed ? 2 : 7),
-              blurRadius: _isPressed ? 5 : 17,
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .16),
-              offset: const Offset(0, 2),
-              blurRadius: _isPressed ? 2 : 5,
-            ),
-          ],
+          shape: shape,
+          shadows: club != null
+              ? null
+              : [
+                  BoxShadow(
+                    color: scheme.copper.withValues(
+                      alpha: _isPressed ? .15 : .32,
+                    ),
+                    offset: Offset(0, _isPressed ? 2 : 7),
+                    blurRadius: _isPressed ? 5 : 17,
+                  ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .16),
+                    offset: const Offset(0, 2),
+                    blurRadius: _isPressed ? 2 : 5,
+                  ),
+                ],
         ),
         child: Material(
           color: scheme.copper,
-          shape: const StadiumBorder(),
+          shape: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: widget.onPressed,
             onHighlightChanged: (pressed) =>
                 setState(() => _isPressed = pressed),
             splashColor: scheme.onCopper.withValues(alpha: .14),
-            child: CopperFinish(
-              shape: const StadiumBorder(),
-              child: _content(context, scheme),
-            ),
+            child: club != null
+                ? _content(context, scheme)
+                : CopperFinish(shape: shape, child: _content(context, scheme)),
           ),
         ),
       ),

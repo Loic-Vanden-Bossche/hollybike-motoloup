@@ -1,5 +1,10 @@
 import 'dart:io';
 
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/types/association.dart';
+import 'package:hollybike/event/widgets/club_date_band.dart';
+import 'package:hollybike/event/widgets/details/event_details_header.dart';
+import 'package:hollybike/event/widgets/details/event_join_button.dart';
 import 'package:hollybike/offline/recording.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/event/widgets/event_preview_card/event_preview_card.dart';
@@ -173,6 +178,7 @@ Future<TabController> _open(
   WidgetTester tester,
   _EventsApi api, {
   GlobalKey? boundary,
+  Association? club,
   ThemeData? theme,
   DioClient? client,
   bool alerts = false,
@@ -230,6 +236,9 @@ Future<TabController> _open(
           child: MaterialApp.router(
             debugShowCheckedModeBanner: false,
             theme: theme,
+            builder: club == null
+                ? null
+                : (_, child) => ClubScope(club: club, child: child!),
             routerConfig: router.config(),
           ),
         ),
@@ -249,6 +258,121 @@ Future<void> _finishTransition(WidgetTester tester) async {
 void main() {
   group('Aperçu des sorties', () {
     loadVisualFonts();
+    const roadbook = Association(
+      id: 8,
+      name: 'Les virées',
+      status: 'Enabled',
+      style: 'roadbook',
+      meetup: 'Le vendredi à 21 h au local',
+    );
+
+    testWidgets(
+      'Le carnet du club garde ses onglets et le rendez-vous sur petit écran',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 740);
+        addTearDown(tester.view.reset);
+        final tomorrow = DateTime.now().add(const Duration(days: 1));
+        final api = _EventsApi()
+          ..future = [
+            MinimalEvent.empty().copyWith(
+              id: 70,
+              name: 'La forêt',
+              startDate: DateTime(
+                tomorrow.year,
+                tomorrow.month,
+                tomorrow.day,
+                9,
+                15,
+              ),
+            ),
+          ];
+        final key = GlobalKey();
+        await _open(
+          tester,
+          api,
+          boundary: key,
+          club: roadbook,
+          theme: HollyTheme.forClub(Brightness.light, roadbook),
+          session: AuthConnected(authSession: PollAccount().user!),
+        );
+        await tester.runAsync(
+          () => precacheImage(
+            api.future.single.imageProvider,
+            key.currentContext!,
+          ),
+        );
+        api.participations.complete([]);
+        await _finishTransition(tester);
+        expect(find.text('LES VIRÉES'), findsOneWidget);
+        await tester.tap(find.text('Club'));
+        await _finishTransition(tester);
+        await _finishTransition(tester);
+        expect(find.text('9 h 15'), findsOneWidget);
+        expect(find.text('Voir la balade'), findsOneWidget);
+        expect(find.text(roadbook.meetup), findsOneWidget);
+        await capture(tester, key, 'roadbook-agenda');
+        expect(find.byType(AddEventButton).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'Le bandeau et les actions du carnet ne suivent pas un changement de club',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 730);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final event = MinimalEvent.empty().copyWith(
+          name: 'Cap sur le lac',
+          startDate: DateTime(2027, 5, 16, 9),
+        );
+        Future<void> show(Association? club) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: HollyTheme.forClub(Brightness.dark, club),
+              home: ClubScope(
+                club: club,
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        EventDetailsHeader(
+                          event: event,
+                          animate: false,
+                          uniqueKey: 'example',
+                        ),
+                        EventJoinButton(
+                          isJoined: false,
+                          canJoin: true,
+                          onJoin: (_) {},
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await _finishTransition(tester);
+        }
+
+        await show(roadbook);
+        expect(find.byType(ClubDateBand), findsOneWidget);
+        expect(find.text('9 h 00'), findsOneWidget);
+        expect(find.text('Je participe'), findsOneWidget);
+        await show(
+          const Association(id: 1, name: 'HollyBike', status: 'Enabled'),
+        );
+        expect(find.byType(ClubDateBand), findsNothing);
+        expect(find.text('16 mai 2027 · 09:00'), findsOneWidget);
+        expect(find.text('Rejoindre'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
     testWidgets(
       'La dernière sortie reste accessible avec la barre de reprise',
       (tester) async {

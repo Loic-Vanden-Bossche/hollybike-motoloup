@@ -31,6 +31,8 @@ class SearchDirectory extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final shortcuts = recent.where(items.contains);
+    final customLabel = ClubScope.of(context)?.clubLabel ?? '';
+    final clubLabel = customLabel.isEmpty ? 'Mon club' : customLabel;
     List<Widget> section(String title, List<SearchDestination> entries) {
       final rows = entries.where(items.contains);
       if (rows.isEmpty) return const [];
@@ -93,7 +95,7 @@ class SearchDirectory extends StatelessWidget {
                         SearchDestination.intercom => 'Intercom',
                         SearchDestination.stations => 'Stations',
                         SearchDestination.downloads => 'Hors connexion',
-                        SearchDestination.identity => 'Mon club',
+                        SearchDestination.identity => clubLabel,
                         SearchDestination.polls => 'Sondages',
                         SearchDestination.history => 'Mes balades',
                         SearchDestination.journal => 'Carnet',
@@ -117,7 +119,7 @@ class SearchDirectory extends StatelessWidget {
               SearchDestination.radar,
               SearchDestination.downloads,
             ]),
-            ...section('Mon club', const [
+            ...section(clubLabel, const [
               SearchDestination.identity,
               SearchDestination.polls,
               SearchDestination.inbox,
@@ -144,22 +146,25 @@ class _ClubMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final club = ClubScope.of(context);
+    final custom = club?.custom == true;
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(custom ? club!.radius : 20),
       clipBehavior: Clip.antiAlias,
-      color: const Color(0xff10242f),
+      color: custom ? scheme.primaryContainer : const Color(0xff10242f),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: FittedBox(
-              fit: BoxFit.cover,
-              alignment: Alignment.bottomCenter,
-              child: SizedBox(
-                width: 360,
-                child: HomeLandscape(now: DateTime.now(), sky: Sky.clear),
+          if (!custom)
+            Positioned.fill(
+              child: FittedBox(
+                fit: BoxFit.cover,
+                alignment: Alignment.bottomCenter,
+                child: SizedBox(
+                  width: 360,
+                  child: HomeLandscape(now: DateTime.now(), sky: Sky.clear),
+                ),
               ),
             ),
-          ),
           if (club?.cover case final url?)
             Positioned.fill(
               child: Image(
@@ -169,22 +174,25 @@ class _ClubMap extends StatelessWidget {
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Color(0xf2091a24),
-                    Color(0xa3091a24),
-                    Color(0x00091a24),
-                  ],
-                  stops: [0, .47, 1],
+          if (custom)
+            const Positioned.fill(child: ColoredBox(color: Color(0xaa101112)))
+          else
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0xf2091a24),
+                      Color(0xa3091a24),
+                      Color(0x00091a24),
+                    ],
+                    stops: [0, .47, 1],
+                  ),
                 ),
               ),
             ),
-          ),
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -199,12 +207,15 @@ class _ClubMap extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 10,
                         children: [
-                          if (club != null && club.logo(true) != null)
+                          if (club != null &&
+                              (custom || club.logo(true) != null))
                             ClubLogo(club)
                           else
-                            const Icon(
+                            Icon(
                               Icons.map_outlined,
-                              color: Color(0xff55e1c3),
+                              color: custom
+                                  ? Colors.white
+                                  : const Color(0xff55e1c3),
                             ),
                           Text(
                             SearchDestination.places.label,
@@ -218,12 +229,14 @@ class _ClubMap extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 17,
-                      backgroundColor: Color(0xe6091a24),
+                      backgroundColor: custom
+                          ? scheme.secondaryFixed
+                          : const Color(0xe6091a24),
                       child: Icon(
                         Icons.arrow_forward_rounded,
-                        color: Colors.white,
+                        color: custom ? scheme.onSecondaryFixed : Colors.white,
                         size: 19,
                       ),
                     ),

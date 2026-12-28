@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:hollybike/association/types/association.dart';
 
 /// Optional on servers predating the preview endpoint. Never derive the club
 /// identity from a URL parameter or include credentials in a preview request.
 class InvitationPreview {
-  const InvitationPreview(this.name, this.role, this.logo);
+  const InvitationPreview(this.name, this.role, this.logo, {this.club});
+  final Association? club;
   final String name;
   final String role;
   final String? logo;
@@ -41,13 +43,39 @@ class InvitationPreview {
         'Root' => 'Administrateur de la plateforme',
         _ => throw const FormatException('Rôle inconnu'),
       };
-      final logo = Uri.tryParse(data['logo'] as String? ?? '');
-      final safe =
-          logo != null &&
-          logo.scheme == 'https' &&
-          logo.host.isNotEmpty &&
-          logo.userInfo.isEmpty;
-      return InvitationPreview(name, role, safe ? logo.toString() : null);
+      String? safeLogo(Object? raw) {
+        final uri = raw is String ? Uri.tryParse(raw) : null;
+        return uri != null &&
+                uri.scheme == 'https' &&
+                uri.host.isNotEmpty &&
+                uri.userInfo.isEmpty
+            ? uri.toString()
+            : null;
+      }
+
+      final logo = safeLogo(data['logo']);
+      final brand = data['brand'];
+      Association? club;
+      if (brand is Map &&
+          const {'modern', 'roadbook'}.contains(brand['style'])) {
+        final images = brand['images'];
+        club = Association.fromJsonObject({
+          'id': int.parse(link['association']),
+          'name': name,
+          'status': 'Enabled',
+          'picture': logo,
+          'brand': {
+            'style': brand['style'],
+            'day': brand['day'],
+            'night': brand['night'],
+            'tagline': brand['tagline'],
+            'images': {
+              if (images is Map) 'darkLogo': safeLogo(images['darkLogo']),
+            },
+          },
+        });
+      }
+      return InvitationPreview(name, role, logo, club: club);
     } on DioException catch (error) {
       switch (error.response?.statusCode) {
         case 404:

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/club_studio.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/event/polls/poll_page.dart';
@@ -129,9 +131,20 @@ Widget? agendaActions(
         l.active == null,
   );
   final polls = club && session != null && context.read<DioClient?>() != null;
-  if (!polls && !solo) return null;
+  final meetup = ClubScope.of(context)?.meetup ?? '';
+  final showMeetup = session != null && meetup.isNotEmpty;
+  if (!polls && !solo && !showMeetup) return null;
   return RideActions(
-    children: [if (polls) const PollEntry(), if (solo) const SoloEntry()],
+    children: [
+      if (showMeetup)
+        RideAction(
+          icon: Icons.location_on_outlined,
+          label: meetup,
+          onTap: () => ClubStudio.open(context),
+        ),
+      if (polls) const PollEntry(),
+      if (solo) const SoloEntry(),
+    ],
   );
 }
 

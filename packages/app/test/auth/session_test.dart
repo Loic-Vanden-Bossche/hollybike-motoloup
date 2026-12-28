@@ -265,6 +265,25 @@ void main() {
       expect(result?.name, 'Les Virages');
       expect(result?.role, 'Membre');
       expect(result?.logo, isNull);
+      expect(result?.club, isNull);
+      client.httpClientAdapter = _Api(
+        (_) => _reply(200, {
+          'name': 'Les Virages',
+          'role': 'User',
+          'logo': 'https://club.invalid/mark',
+          'brand': {
+            'style': 'roadbook',
+            'tagline': 'Ensemble',
+            'images': {'darkLogo': 'file:///private'},
+            'day': {'action': '#ffda1a'},
+          },
+        }),
+      );
+      final custom = await InvitationPreview.load(link, client: client);
+      expect(custom?.club?.roadbook, isTrue);
+      expect(custom?.club?.tagline, 'Ensemble');
+      expect(custom?.club?.darkLogo, isNull);
+      expect(custom?.club?.logo(true), 'https://club.invalid/mark');
       client.httpClientAdapter = _Api((_) => _reply(410));
       await expectLater(
         InvitationPreview.load(link, client: client),

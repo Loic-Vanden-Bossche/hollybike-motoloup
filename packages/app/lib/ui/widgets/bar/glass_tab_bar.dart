@@ -4,6 +4,7 @@
 */
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/glass_backdrop.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassTabItem {
@@ -46,7 +47,47 @@ class GlassTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
+    final club = ClubScope.customOf(context);
+    if (club != null) {
+      // Keep every label visible, even at large text sizes, and pair the
+      // selected label with its button ink instead of tinting it as a link.
+      return Padding(
+        padding: margin,
+        child: ColoredBox(
+          color: scheme.primary,
+          child: TabBar(
+            controller: controller,
+            padding: tabBarPadding,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+            labelStyle: Theme.of(context).textTheme.titleSmall,
+            labelColor: scheme.onSecondaryFixed,
+            unselectedLabelColor: scheme.onPrimary,
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicatorPadding: const EdgeInsets.only(top: 5),
+            indicator: BoxDecoration(
+              color: scheme.secondaryFixed,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(club.radius),
+              ),
+              border: Border(
+                bottom: BorderSide(color: scheme.onSecondaryFixed, width: 3),
+              ),
+            ),
+            dividerColor: scheme.outline,
+            tabs: [
+              for (final item in items)
+                Tab(
+                  height: keepLabelsVisible ? 48 : 44,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(item.label, maxLines: 1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return Container(
       color: Colors.transparent,
       alignment: Alignment.center,

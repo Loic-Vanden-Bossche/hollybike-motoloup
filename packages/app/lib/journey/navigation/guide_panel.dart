@@ -11,7 +11,10 @@ import 'guide_session.dart';
 
 export 'guide_scene.dart' show guideDistance;
 
+typedef ClubGuideStyle = ({ColorScheme colors, double radius});
+
 class GuidePanel extends StatelessWidget {
+  final ClubGuideStyle? clubStyle;
   final GuidePack? saved;
   final String title;
   final Widget? banner;
@@ -29,6 +32,7 @@ class GuidePanel extends StatelessWidget {
   final VoidCallback? onRecalculate;
   const GuidePanel({
     super.key,
+    this.clubStyle,
     this.saved,
     required this.title,
     this.banner,
@@ -64,10 +68,31 @@ class GuidePanel extends StatelessWidget {
     final next = session.next;
     final lost = !valid || session.off;
     final back = session.connector != null;
-    final bg = day ? const Color(0xffeff5f4) : const Color(0xff061117);
-    final ink = day ? const Color(0xff03171e) : Colors.white;
-    final panel = day ? Colors.white : const Color(0xff112931);
-    final accent = day ? const Color(0xff005c4c) : const Color(0xff61f4d0);
+    // Keep the original signs and map for GPS issues, departures, detours
+    // and off-route guidance. Only normal event guidance uses club colors.
+    final style =
+        lost ||
+            back ||
+            approaching ||
+            session.wrongWay ||
+            session.uncertainGps ||
+            session.detour != null
+        ? null
+        : clubStyle;
+    final colors = style?.colors;
+    final bg =
+        colors?.primary ??
+        (day ? const Color(0xffeff5f4) : const Color(0xff061117));
+    final ink =
+        colors?.onPrimary ?? (day ? const Color(0xff03171e) : Colors.white);
+    final panel =
+        colors?.primaryContainer ??
+        (day ? Colors.white : const Color(0xff112931));
+    final accent =
+        colors?.secondary ??
+        (day ? const Color(0xff005c4c) : const Color(0xff61f4d0));
+    final selectedFill = colors?.secondaryFixed ?? accent;
+    final selectedInk = colors?.onSecondaryFixed ?? bg;
     final copper = day ? const Color(0xff9f3200) : const Color(0xffffa361);
     final focus = lost || back ? copper : accent;
     final glyph = !valid
@@ -155,12 +180,21 @@ class GuidePanel extends StatelessWidget {
     final speedText = fresh && speed != null && speed >= 0 && speed <= 100
         ? '${(speed * 3.6).round()}'
         : '–';
-    final turnColor = lost || back
+    const darkSign = Color(0xff101112);
+    final turnColor = colors != null
+        ? darkSign
+        : lost || back
         ? (day ? const Color(0xff8e3c0e) : const Color(0xff582819))
         : day
         ? const Color(0xff006857)
         : const Color(0xff144b47);
-    final turnInk = lost || back
+    final turnInk = colors != null
+        ? ((selectedFill.computeLuminance() + .05) /
+                      (darkSign.computeLuminance() + .05) >=
+                  4.5
+              ? selectedFill
+              : Colors.white)
+        : lost || back
         ? const Color(0xffffd4a9)
         : const Color(0xffa4ffe2);
     final following = session.following;
@@ -215,16 +249,19 @@ class GuidePanel extends StatelessWidget {
     // Keep the distance and action in the same place as street names change.
     final direction = DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(style?.radius ?? 22),
         boxShadow: shadow,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            turnColor,
-            Color.alphaBlend(const Color(0x43001620), turnColor),
-          ],
-        ),
+        color: colors != null ? turnColor : null,
+        gradient: colors != null
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  turnColor,
+                  Color.alphaBlend(const Color(0x43001620), turnColor),
+                ],
+              ),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -373,12 +410,12 @@ class GuidePanel extends StatelessWidget {
             style: TextButton.styleFrom(
               minimumSize: const Size(0, 48),
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              backgroundColor: selected ? accent : bg,
-              foregroundColor: selected ? bg : ink,
+              backgroundColor: selected ? selectedFill : bg,
+              foregroundColor: selected ? selectedInk : ink,
               disabledForegroundColor: ink.withValues(alpha: .65),
               disabledBackgroundColor: bg,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(style?.radius ?? 16),
               ),
             ),
             onPressed: onPressed,
@@ -405,7 +442,9 @@ class GuidePanel extends StatelessWidget {
                           Text(
                             state,
                             style: TextStyle(
-                              color: selected ? bg : ink.withValues(alpha: .75),
+                              color: selected
+                                  ? selectedInk
+                                  : ink.withValues(alpha: .75),
                               fontSize: 11,
                               height: 1.2,
                               fontWeight: FontWeight.w600,
@@ -448,8 +487,8 @@ class GuidePanel extends StatelessWidget {
                     Expanded(
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
-                          backgroundColor: accent,
-                          foregroundColor: panel,
+                          backgroundColor: selectedFill,
+                          foregroundColor: colors?.onSecondaryFixed ?? panel,
                         ),
                         onPressed: onArrival,
                         icon: const Icon(Icons.event_rounded),
@@ -522,8 +561,8 @@ class GuidePanel extends StatelessWidget {
                       tooltip: voice ? 'Désactiver la voix' : voiceLabel,
                       style: IconButton.styleFrom(
                         minimumSize: const Size.square(48),
-                        backgroundColor: voice ? accent : bg,
-                        foregroundColor: voice ? bg : ink,
+                        backgroundColor: voice ? selectedFill : bg,
+                        foregroundColor: voice ? selectedInk : ink,
                       ),
                       onPressed: preparing ? null : onVoice,
                       icon: Icon(voiceIcon),
@@ -573,7 +612,7 @@ class GuidePanel extends StatelessWidget {
           ],
         ),
       ),
-      24,
+      style?.radius ?? 24,
       color: panel,
     );
     // Keep an urgent warning visible even while confirming a rider action.
@@ -670,6 +709,7 @@ class GuidePanel extends StatelessWidget {
               ? markers
               : [...markers, ...saved!.pins(session, valid: valid && fresh)];
           final fallback = GuideCanvas(
+            clubColors: colors,
             session: session,
             day: day,
             valid: valid && fresh,
