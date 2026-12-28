@@ -11,6 +11,7 @@ import { reviveApiValue } from "./apiDates";
 import { externalDisconnect } from "../auth/context.tsx";
 
 interface UseApiOptions {
+	parseDates?: boolean,
 	method?: string,
 	body?: any,
 	if?: boolean,

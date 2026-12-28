@@ -13,12 +13,18 @@ export type Line = {
 					stops: {
 						point: Point;
 						name: string;
+						kind?: string;
 						pause: number
 					}[];
 					profile: string;
 					avoidHighways: boolean;
 					avoidTolls: boolean;
 				};
+				junctions?: {
+					index: number;
+					road: string;
+					roundabout: boolean;
+				}[];
 				sections?: {
 					end: number;
 					seconds: number

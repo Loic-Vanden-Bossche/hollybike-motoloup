@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/pack.dart' show accountFolder;
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/event_workspace.dart';
 import 'board_editor.dart';
 import 'board_messages.dart';
+import 'group_plans.dart';
 import 'incidents.dart';
 import 'outing_board.dart';
 import 'ride_group.dart';
@@ -17,6 +20,7 @@ import 'roll_call.dart';
 enum BoardTool {
   messages('Messages de la sortie'),
   assistance('Incidents et assistance'),
+  plans('Plan B collectif'),
   rollCall('Appel au regroupement');
 
   final String title;
@@ -26,11 +30,13 @@ enum BoardTool {
 class BoardPage extends StatefulWidget {
   final BoardRequest request;
   final BoardTool tool;
+  final OutingBoardApi? planApi;
   final String? draftKey;
   const BoardPage({
     super.key,
     required this.request,
     this.tool = BoardTool.messages,
+    this.planApi,
     this.draftKey,
   });
 
@@ -57,6 +63,7 @@ class BoardPage extends StatefulWidget {
             },
             child: BoardPage(
               request: api.call,
+              planApi: api,
               tool: tool,
               draftKey: 'roll.${accountFolder(session)}.$self.${group.eventId}',
             ),
@@ -177,9 +184,16 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final library = context.read<OfflineLibrary?>();
     return EventWorkspace(
       title: widget.tool.title,
       actions: [
+        if (widget.tool == BoardTool.plans && library != null)
+          IconButton(
+            tooltip: 'Sorties hors connexion',
+            onPressed: () => openOffline(context, library),
+            icon: const Icon(Icons.download_for_offline_outlined),
+          ),
         IconButton(
           tooltip: 'Actualiser',
           onPressed: _saving ? null : _refresh,
@@ -219,6 +233,12 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
                       data: data,
                       save: _save,
                       online: _error == null,
+                    ),
+                    BoardTool.plans => GroupPlans(
+                      data: data,
+                      save: _save,
+                      api: widget.planApi!,
+                      refresh: _refresh,
                     ),
                   },
                 ),

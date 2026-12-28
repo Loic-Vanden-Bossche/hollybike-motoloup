@@ -5,7 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auto/auto_crew.dart';
 import 'package:hollybike/event/group/crew_watch.dart';
+import 'package:hollybike/event/group/outing_board.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
@@ -49,6 +51,21 @@ class RoadCheckButton extends StatelessWidget {
     );
     final public = http.Client();
     final weather = RouteWeather(public);
+    final outing = details;
+    final board =
+        outing != null &&
+            outing.isOrganizer &&
+            const {
+              EventStatusState.scheduled,
+              EventStatusState.now,
+            }.contains(outing.event.status)
+        ? OutingBoardApi(
+            service.client,
+            session,
+            outing.event.id,
+            outing.callerParticipation!.userId,
+          )
+        : null;
     AutoCrew? owned;
     int? ownedStep;
     CrewWatch? variantCrew(int? step) {
@@ -89,6 +106,7 @@ class RoadCheckButton extends StatelessWidget {
             },
             child: RoadCheckPage(
               event: details,
+              board: board?.call,
               variantCrew: variantCrew,
               load: () async {
                 final plan = solo == null
@@ -108,6 +126,7 @@ class RoadCheckButton extends StatelessWidget {
         ),
       );
     } finally {
+      board?.close();
       owned?.dispose();
       public.close();
       service.close();

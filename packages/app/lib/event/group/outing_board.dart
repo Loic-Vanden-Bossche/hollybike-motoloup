@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/offline/group_plan_store.dart';
+import 'package:hollybike/offline/recording.dart' show recordingRoot;
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 
@@ -16,6 +20,7 @@ class OutingBoard {
   final Map<int, String> steps;
   final List<RollCall> stops;
   final List<RideIncident> incidents;
+  final List<GroupPlan> plans;
   RollCall? get current => stops.where((s) => !s.closed).firstOrNull;
 
   OutingBoard.fromJson(BoardData data)
@@ -26,10 +31,36 @@ class OutingBoard {
           s['id'] as int: s['name'] as String,
       },
       stops = [for (final s in data['stops'] ?? []) RollCall.fromJson(s)],
+      plans = [for (final p in data['plans'] ?? []) GroupPlan.fromJson(p)],
       incidents = [
         for (final i in data['incidents'] ?? []) RideIncident.fromJson(i),
       ],
       posts = [for (final p in data['posts']) BoardPost.fromJson(p)];
+}
+
+class GroupPlan {
+  final int step, version, extraMeters, extraSeconds, pauses;
+  final String meeting, state;
+  final List<int> confirmed;
+
+  bool get published => state == 'published';
+  bool get withdrawn => state == 'withdrawn';
+
+  GroupPlan.fromJson(BoardData data)
+    : step = data['step'],
+      version = data['version'],
+      extraMeters = data['extraMeters'] ?? 0,
+      extraSeconds = data['extraSeconds'] ?? 0,
+      pauses = data['pauses'] ?? 0,
+      meeting = data['meeting'] ?? '',
+      state = data['state'],
+      confirmed = (data['confirmed'] as List? ?? []).cast<int>();
+
+  BoardData change(String action) => {
+    'action': action,
+    'step': step,
+    'version': version,
+  };
 }
 
 class RideIncident {
@@ -131,7 +162,13 @@ class OutingBoardApi {
   OutingBoardApi(this.client, this.session, this.event, this.self);
   void close() => _cancel.cancel();
 
-  Future<OutingBoard> call([BoardData? change]) async {
+  Future<GroupPlanStore> plans() async =>
+      GroupPlanStore(await recordingRoot(session));
+
+  Future<String> track(GroupPlan plan) async =>
+      jsonEncode(await _request('/plan/${plan.step}/${plan.version}'));
+
+  Future<BoardData> _request(String path, [BoardData? change]) async {
     Future<void> check() async {
       if (_cancel.isCancelled ||
           (await client.authPersistence?.currentSession)?.key != session) {
@@ -141,7 +178,7 @@ class OutingBoardApi {
 
     await check();
     final response = await client.dio.request<BoardData>(
-      '/events/$event/group/board',
+      '/events/$event/group/board$path',
       data: change,
       options: Options(
         method: change == null ? 'GET' : 'PATCH',
@@ -151,12 +188,34 @@ class OutingBoardApi {
       cancelToken: _cancel,
     );
     await check();
-    final board = OutingBoard.fromJson(response.data!);
+    return response.data!;
+  }
+
+  Future<void> _syncPlans(List<GroupPlan> current) async {
+    try {
+      await (await plans()).reconcile(event, current);
+    } catch (_) {
+      // An unavailable file system must not hide a successful group update.
+    }
+  }
+
+  Future<OutingBoard> call([BoardData? change]) async {
+    late final BoardData data;
+    try {
+      data = await _request('', change);
+    } on DioException catch (e) {
+      if (change == null && const {403, 404}.contains(e.response?.statusCode)) {
+        await _syncPlans([]);
+      }
+      rethrow;
+    }
+    final board = OutingBoard.fromJson(data);
     if (board.group.self != self ||
         board.group.byId(self) == null ||
         !const {'Scheduled', 'Now'}.contains(board.group.phase)) {
       throw GroupSessionChanged();
     }
+    if (data.containsKey('plans')) await _syncPlans(board.plans);
     return board;
   }
 }

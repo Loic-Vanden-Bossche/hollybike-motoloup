@@ -981,3 +981,24 @@ CREATE TABLE ride_incidents (
 CREATE UNIQUE INDEX ride_incidents_active ON ride_incidents(participation) WHERE state <> 'closed';
 CREATE INDEX ride_incidents_event ON ride_incidents(event, id DESC);
 CREATE INDEX ride_incidents_expiry ON ride_incidents(expires_at) WHERE expires_at IS NOT NULL;
+
+--changeset hollybike:ride-plan-b
+-- The version remains after withdrawal so an offline copy can never match
+-- a later variant of the same step by accident.
+CREATE TABLE ride_plans (
+    step INTEGER PRIMARY KEY REFERENCES event_journey_steps(id_event_journey_step) ON DELETE CASCADE,
+    version INTEGER NOT NULL CHECK (version > 0),
+    meeting VARCHAR(140) NOT NULL,
+    extra_meters INTEGER NOT NULL,
+    extra_seconds INTEGER NOT NULL,
+    pauses INTEGER NOT NULL,
+    state VARCHAR(12) NOT NULL CHECK (state IN ('prepared','published','withdrawn')),
+    track TEXT CHECK (octet_length(track) <= 6291456),
+    CHECK ((state = 'withdrawn') = (track IS NULL))
+);
+CREATE TABLE ride_plan_confirmations (
+    step INTEGER NOT NULL REFERENCES ride_plans(step) ON DELETE CASCADE,
+    participation INTEGER NOT NULL REFERENCES event_ride_members(participation) ON DELETE CASCADE,
+    PRIMARY KEY (step, participation)
+);
+CREATE INDEX ride_plans_participant ON ride_plan_confirmations(participation);

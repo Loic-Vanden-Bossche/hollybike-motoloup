@@ -9,6 +9,7 @@ import hollybike.api.database.addtime
 import hollybike.api.database.now
 import hollybike.api.exceptions.*
 import hollybike.api.repository.*
+import hollybike.api.services.group.invalidateRidePlans
 import hollybike.api.repository.Event
 import hollybike.api.repository.EventParticipation
 import hollybike.api.services.storage.StorageService
@@ -880,7 +881,13 @@ class EventService(
 						}
 					}
 
-					changes.forEach { (step, values) -> step.pauseMinutes = values.joinToString(",") }
+					changes.forEach { (step, values) ->
+						val pauses = values.joinToString(",")
+						if (step.pauseMinutes != pauses) {
+							(connection.connection as java.sql.Connection).invalidateRidePlans(step = step.id.value)
+							step.pauseMinutes = pauses
+						}
+					}
 					previous = event.status
 					event.apply {
 						this.updateDateTime = Clock.System.now()

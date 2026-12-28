@@ -99,6 +99,49 @@ export const groupTopics: Article[] = [
 		tip: "Le signalement reste interne à la sortie. Il ne déclenche aucun appel aux secours.",
 		related: ["web-groupe", "incident"],
 	},
+	{
+		id: "plan-b",
+		section: "organiser",
+		title: "Préparer et suivre un plan B collectif",
+		intro: "Le plan B propose une variante pour une seule étape. Chaque pilote choisit le tracé qu’il suivra. Le parcours de départ reste disponible.",
+		audience: "organisateur",
+		platform: "android",
+		steps: [
+			"Si vous organisez la sortie, ouvrez **Vérifier le parcours** puis **Chercher une variante** sur l’étape concernée. Examinez le détour et touchez **Préparer le plan B du groupe**.",
+			"Indiquez le **Lieu de regroupement**, puis touchez **Préparer**. Remplacer une version efface ses confirmations.",
+			"Dans **Groupe**, ouvrez **Plan B collectif**. Vérifiez la distance et la durée supplémentaires, les pauses et le lieu. À l’arrêt, touchez **Publier la version 4** si c’est la quatrième variante.",
+			"Chaque pilote peut **Télécharger le plan B**. Après publication, vérifiez le numéro de version puis touchez **Confirmer la version 4** dans cet exemple. La liste **En attente** permet de vérifier qui doit encore répondre.",
+			"Touchez **Guider sur le plan B** pour utiliser la variante. Avant de perdre le réseau, téléchargez la version publiée.",
+			"Sans réseau, ouvrez **Sorties hors connexion**, puis retrouvez la version dans **Plans B téléchargés**. Vérifiez le numéro avec le groupe avant de toucher **Guider hors connexion**.",
+		],
+		tip: "Hors connexion, l’application ne peut ni vérifier une modification récente ni envoyer de confirmation au groupe.",
+		related: [
+			"groupe",
+			"web-plan-b",
+			"appel",
+		],
+	},
+	{
+		id: "web-plan-b",
+		section: "gestion",
+		title: "Proposer une autre étape depuis la bibliothèque",
+		intro: "L’organisateur peut préparer une variante à partir de deux roadbooks avec des horaires. Chaque pilote garde le choix du parcours.",
+		audience: "admin",
+		platform: "web",
+		steps: [
+			"Dans **Participants**, ouvrez **Groupe** et **Plan B**. Sélectionnez l’**Étape concernée**. En cours de sortie, cochez **Je suis à l’arrêt** une fois arrêté.",
+			"Choisissez **Préparer une variante**, sélectionnez un **Roadbook de la bibliothèque** et indiquez le **Lieu de regroupement**. Cliquez sur **Enregistrer le plan B**.",
+			"Comparez les écarts de distance et de durée. Vérifiez **Parcours et pauses**, puis cliquez sur **Publier le plan B** et **Publier**.",
+			"Les pilotes peuvent **Télécharger le GPX**. Pour répondre, cliquez sur **Choisir ce plan B** puis **Confirmer mon choix**.",
+			"Dans **Choix confirmés**, vérifiez les versions et les personnes sans réponse. Au besoin, choisissez **Retirer le plan B**.",
+		],
+		tip: "Une nouvelle variante demande une nouvelle confirmation. Les fichiers GPX déjà téléchargés restent sur les appareils.",
+		related: [
+			"web-groupe",
+			"plan-b",
+			"web-appel",
+		],
+	},
 ];
 
 export const groupViews: Record<string, GuideView[]> = {
@@ -380,6 +423,118 @@ export const groupViews: Record<string, GuideView[]> = {
 					15,
 					6,
 					"Indiquez au groupe que vous prenez la demande en charge.",
+				],
+			],
+		},
+	],
+	"plan-b": [
+		{
+			image: "plan-preparer",
+			title: "Choisir le rendez-vous",
+			pins: [
+				[
+					2,
+					15,
+					48,
+					70,
+					9,
+					"Indiquez où rejoindre le reste du groupe.",
+				],
+			],
+		},
+		{
+			image: "plan-publier",
+			title: "Comparer et publier la variante",
+			pins: [
+				[
+					3,
+					6,
+					36.5,
+					88,
+					7.5,
+					"Vérifiez les écarts et le point de regroupement avant publication.",
+				],
+			],
+		},
+		{
+			image: "plan-confirmer",
+			title: "Indiquer son choix",
+			pins: [
+				[
+					4,
+					6,
+					44.5,
+					88,
+					7.5,
+					"La confirmation vaut uniquement pour cette version.",
+				],
+			],
+		},
+		{
+			image: "plan-guider",
+			title: "Démarrer le guidage",
+			pins: [
+				[
+					5,
+					6,
+					48,
+					88,
+					7.5,
+					"Le guidage démarre à votre demande.",
+				],
+			],
+		},
+		{
+			image: "plan-hors-connexion",
+			title: "Retrouver sa copie locale",
+			pins: [
+				[
+					6,
+					7,
+					40,
+					86,
+					7,
+					"Vérifiez le numéro de la copie avec les autres pilotes.",
+				],
+			],
+		},
+	],
+	"web-plan-b": [
+		{
+			image: "web-plan-b",
+			title: "Vérifier la proposition et les réponses",
+			pins: [
+				[
+					1,
+					18,
+					19,
+					64,
+					4,
+					"Vérifiez l’étape et la version.",
+				],
+				[
+					3,
+					18,
+					25,
+					61,
+					3.8,
+					"Comparez la distance, le temps et les pauses.",
+				],
+				[
+					4,
+					18,
+					72,
+					64,
+					4,
+					"Conservez le fichier du tracé proposé.",
+				],
+				[
+					5,
+					18,
+					76.4,
+					39,
+					11,
+					"Repérez les pilotes sans réponse.",
 				],
 			],
 		},

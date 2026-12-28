@@ -1,13 +1,17 @@
 package hollybike.api.routing.controller
 
+import hollybike.api.json
 import hollybike.api.plugins.user
 import hollybike.api.services.group.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
+import io.ktor.utils.io.readBuffer
+import kotlinx.io.readByteArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -24,9 +28,17 @@ fun Application.rideGroupController(db: Database) {
                     call.groupResponse { event, user -> store.group(event, user, change) }
                 }
                 get("board") { call.groupResponse { event, user -> board.board(event, user, null) } }
+                get("board/plan/{step}/{version}") {
+                    val step = call.parameters["step"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    val version = call.parameters["version"]?.toIntOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
+                    call.groupResponse { event, user -> board.track(event, user, step, version) }
+                }
                 patch("board") {
-                    val change = call.receive<BoardChange>()
-                    call.groupResponse { event, user -> board.board(event, user, change) }
+                    val bytes = call.receiveChannel().readBuffer(MAX_PLAN_BYTES + 1L).readByteArray()
+                    if (bytes.size > MAX_PLAN_BYTES) return@patch call.respond(HttpStatusCode.PayloadTooLarge)
+                    call.groupResponse { event, user ->
+                        board.board(event, user, json.decodeFromString<BoardChange>(bytes.decodeToString()))
+                    }
                 }
             }
         }

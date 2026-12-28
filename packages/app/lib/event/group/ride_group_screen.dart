@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_state.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -401,6 +403,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   Widget _placeholder(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final error = _error;
+    final library = context.read<OfflineLibrary?>();
     final panel = Material(
       color: colors.primaryContainer,
       borderRadius: BorderRadius.circular(20),
@@ -433,6 +436,12 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                 onPressed: _refresh,
                 icon: const Icon(Icons.refresh),
                 label: Text(_denied ? 'Actualiser la sortie' : 'Réessayer'),
+              ),
+            if (!_denied && error != null && library != null)
+              TextButton.icon(
+                onPressed: () => openOffline(context, library),
+                icon: const Icon(Icons.download_for_offline_outlined),
+                label: const Text('Sorties hors connexion'),
               ),
           ],
         ),
@@ -500,6 +509,17 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                         label: BoardTool.messages.title,
                         detail: const Text('Annonces, discussion et sondages'),
                         onTap: () => BoardPage.open(context, _api, widget.self),
+                      ),
+                      RideAction(
+                        icon: Icons.alt_route_rounded,
+                        label: BoardTool.plans.title,
+                        detail: const Text('Variantes et points de regroupement'),
+                        onTap: () => BoardPage.open(
+                          context,
+                          _api,
+                          widget.self,
+                          tool: BoardTool.plans,
+                        ),
                       ),
                       if (group.live)
                         RideAction(

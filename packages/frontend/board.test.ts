@@ -113,3 +113,47 @@ test("an incident location expires on closure or deadline with a two hour maximu
 	expect(pointLifetime({ ...shared, state: "closed" }, 10000)).toEqual(0);
 	expect(pointLifetime({ ...shared, expires: 9000000 }, 0)).toEqual(7200000);
 });
+
+import { compareTracks, roadbookTrack, validTrack } from "./src/events/alternative";
+import { trackFile, type Line } from "./src/club/routePlan";
+
+function book(length: number): Line {
+	const points = [[6, 45, 0], [6.012, 45, 1000], [6.031, 45.01, length]];
+	return {
+		points,
+		feature: { properties: { roadbook: {
+			version: 1,
+			doc: {
+				avoidTolls: true, avoidHighways: true, profile: "scenic",
+				stops: points.map((point, i) => ({ point, kind: i === 1 ? "pause" : "via", name: String(i), pause: i === 1 ? 15 : 0 })),
+			},
+			sections: [{ end: 1, seconds: 100 }, { end: 2, seconds: 200 }],
+			junctions: [{ index: 1, road: "D 9", roundabout: true }],
+		} } },
+	};
+}
+
+test("plan B compares measured distance and full duration including event pause overrides", () => {
+	const original = roadbookTrack(book(3000), [0, 10, 0]);
+	const alternate = roadbookTrack(book(2500));
+	expect(compareTracks(original, alternate)).toMatchObject({ extraMeters: -500, extraSeconds: 300 });
+	expect(alternate.schedule[1]).toMatchObject({ arrival: 100, departure: 1000, pause: 15 });
+	expect(alternate.schedule[2].arrival).toBe(1200);
+	expect(alternate.navigation?.marks).toEqual([{ at: 1000, road: "D 9", circle: true }]);
+	const gpx = trackFile([{ points: alternate.points, name: "Lac & col" }]);
+	expect(gpx).toContain("Lac &amp; col");
+	expect(gpx).toContain('<trkpt lat="45.01" lon="6.031"/>');
+	expect(gpx).not.toContain("2500");
+});
+
+test("plan B rejects malformed tracks and avoids inventing a schedule for GPX imports", () => {
+	expect(() => roadbookTrack({ points: book(3000).points, feature: {} })).toThrow();
+	expect(() => roadbookTrack(book(3000), [0, 400, 0])).toThrow();
+	expect(() => roadbookTrack(book(1000))).toThrow();
+	const track = roadbookTrack(book(3000));
+	expect(validTrack({ ...track, schedule: [] })).toBe(true);
+	expect(validTrack({ ...track, points: [[6,45,0],[6,45,1]], schedule: [] })).toBe(false);
+	expect(validTrack({ ...track, points: [[6,45,0],[6,86,1]], schedule: [] })).toBe(false);
+	expect(validTrack({ ...track, schedule: track.schedule.slice(0, 2) })).toBe(false);
+	expect(validTrack({ ...track, schedule: track.schedule.map(s => ({ ...s, departure: s.departure + 60 })) })).toBe(false);
+});

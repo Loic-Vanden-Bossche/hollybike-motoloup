@@ -14,10 +14,12 @@ import type {
 import { Messages } from "./Messages";
 import { RollCall } from "./RollCall";
 import { Assistance } from "./Assistance";
+import { PlanB } from "./PlanB";
 
 export const plannedTabs = {
 	people: "Présences",
 	messages: "Messages",
+	plan: "Plan B",
 };
 
 export const groupTabs = {
@@ -27,15 +29,16 @@ export const groupTabs = {
 };
 
 interface Props {
-	path: string;
+	event: number;
 	self: number;
 	active: boolean;
 	tab: Exclude<keyof typeof groupTabs, "people">;
 }
 
 export function EventBoard({
-	path, self, active, tab,
+	event, self, active, tab,
 }: Props) {
+	const path = `/events/${event}/group/board`;
 	const [data, setData] = useState<Board>();
 	const [status, setStatus] = useState(0);
 	const [busy, setBusy] = useState(false);
@@ -140,6 +143,7 @@ export function EventBoard({
 			{ status !== 200 &&
 				<p role="alert" className="text-red">Dernière mise à jour impossible. Actualisez pour vérifier les informations.</p> }
 			{ tab === "messages" && <Messages {...props}/> }
+			{ tab === "plan" && active && <PlanB {...props} event={event}/> }
 			{ tab === "stops" && active && <RollCall {...props}/> }
 			{ tab === "incidents" && active && <Assistance {...props} current={status === 200}/> }
 		</section>

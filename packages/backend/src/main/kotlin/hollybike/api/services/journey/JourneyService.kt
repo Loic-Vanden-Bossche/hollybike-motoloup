@@ -7,6 +7,7 @@ package hollybike.api.services.journey
 import hollybike.api.exceptions.AssociationNotFound
 import hollybike.api.exceptions.NotAllowedException
 import hollybike.api.repository.*
+import hollybike.api.services.group.invalidateRidePlans
 import hollybike.api.services.AssociationService
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.journey.*
@@ -145,6 +146,7 @@ class JourneyService(
 		val previous = transaction(db) {
 			val old = Journeys.select(Journeys.previewImage).where { Journeys.id eq journey.id }
 				.forUpdate().single()[Journeys.previewImage]
+			(connection.connection as java.sql.Connection).invalidateRidePlans(journey = journey.id.value)
 			journey.file = path
 			journey.previewImage = image
 			journey.totalDistance = geoJson.totalDistance.toInt()

@@ -58,6 +58,7 @@ Future<GlobalKey> display(
   BoardRequest request, {
   double width = 390,
   BoardTool tool = BoardTool.messages,
+  OutingBoardApi? planApi,
   String? draftKey,
   double scale = 1,
 }) async {
@@ -76,7 +77,12 @@ Future<GlobalKey> display(
               .copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
-        home: BoardPage(request: request, tool: tool, draftKey: draftKey),
+        home: BoardPage(
+          request: request,
+          tool: tool,
+          draftKey: draftKey,
+          planApi: planApi,
+        ),
       ),
     ),
   );

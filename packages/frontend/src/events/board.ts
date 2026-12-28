@@ -4,6 +4,9 @@ import type {
 import type {
 	Incident, IncidentRequest,
 } from "./incident";
+import type {
+	Plan, PlanRequest,
+} from "./alternative";
 import type { EEventStatus } from "../types/EEventStatus";
 
 export const paces = {
@@ -72,6 +75,7 @@ export interface Board {
 	}[];
 	stops: Stop[];
 	incidents: Incident[];
+	plans: Plan[];
 }
 
 export interface NewPost {
@@ -84,7 +88,7 @@ export interface NewPost {
 	options: string[];
 }
 export type BoardRequest =
-	NewPost | StopRequest | IncidentRequest |
+	NewPost | StopRequest | IncidentRequest | PlanRequest |
 	{
 		action: "mute";
 		value: boolean

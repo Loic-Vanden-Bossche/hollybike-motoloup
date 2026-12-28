@@ -24,6 +24,7 @@ import 'library.dart';
 import 'offline_map.dart';
 import 'pack.dart';
 import 'recording.dart';
+import 'saved_group_plans.dart';
 import 'saved_station.dart';
 
 String _date(DateTime time) =>
@@ -94,6 +95,8 @@ class DownloadsPage extends StatelessWidget {
                 'Les informations correspondent à la dernière copie enregistrée sur ce téléphone.',
               ),
               const SizedBox(height: 18),
+              if (l.ready && !l.closed)
+                SavedGroupPlans(key: ObjectKey(l), library: l),
               for (final (id, date) in <(int, String?)>{
                 if (l.downloading != null) (l.downloading!, l.downloadingDay),
                 for (final id in l.packs.keys) (id, null),
@@ -226,6 +229,8 @@ class OfflinePage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
               children: [
+                if (l.ready && !l.closed && day == null)
+                  SavedGroupPlans(key: ValueKey((l, event)), library: l, event: event),
                 if (busy) ...[
                   _card(
                     context,

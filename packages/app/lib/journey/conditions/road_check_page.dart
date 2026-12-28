@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:hollybike/event/group/crew_watch.dart';
+import 'package:hollybike/event/group/outing_board.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/solo/solo_trace.dart';
@@ -12,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'detour.dart';
 import 'passage.dart';
+import 'prepare_group_plan.dart';
 import 'road_check.dart';
 
 String _date(int seconds, [String format = 'dd/MM/yyyy · HH:mm']) => DateFormat(
@@ -28,12 +30,14 @@ String _signed(num n) => n > 0
 
 class RoadCheckPage extends StatefulWidget {
   final EventDetails? event;
+  final BoardRequest? board;
   final CrewWatch? Function(int? step)? variantCrew;
   final Future<RoadReport> Function() load;
   final Future<Detour> Function(RoadReport, RoadAlert) detour;
   const RoadCheckPage({
     super.key,
     this.event,
+    this.board,
     this.variantCrew,
     required this.load,
     required this.detour,
@@ -82,6 +86,7 @@ class _RoadCheckPageState extends State<RoadCheckPage> {
             widget.event?.event.id,
             step,
             widget.variantCrew,
+            widget.board,
           ),
         ),
       );
@@ -546,7 +551,14 @@ class _VariantPage extends StatefulWidget {
   final Detour result;
   final int? eventId, stepId;
   final CrewWatch? Function(int? step)? variantCrew;
-  const _VariantPage(this.result, this.eventId, this.stepId, this.variantCrew);
+  final BoardRequest? board;
+  const _VariantPage(
+    this.result,
+    this.eventId,
+    this.stepId,
+    this.variantCrew,
+    this.board,
+  );
 
   @override
   State<_VariantPage> createState() => _VariantPageState();
@@ -639,6 +651,14 @@ class _VariantPageState extends State<_VariantPage> {
                 textAlign: TextAlign.center,
               ),
             ),
+            if (widget.board != null && stepId != null) ...[
+              const SizedBox(height: 12),
+              PrepareGroupPlan(
+                step: stepId!,
+                result: result,
+                request: widget.board!,
+              ),
+            ],
             _Sources(report),
           ],
         ),
