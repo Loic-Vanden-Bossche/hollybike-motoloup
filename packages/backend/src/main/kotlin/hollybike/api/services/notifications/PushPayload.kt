@@ -35,6 +35,7 @@ internal class PushPayload(
     private val type = if (discreet) "Notification" else
         json.encodeToJsonElement(NotificationBody.serializer(), source).jsonObject.getValue("type").jsonPrimitive.content
     private val urgent = when (source) {
+        is BoardNotification -> source.kind == "incident"
         is WaitlistNotification, is RemovedFromEventNotification, is DeleteEventNotification -> true
         is EventStatusUpdateNotification -> source.status in setOf(
             EEventStatus.Pending, EEventStatus.Cancelled, EEventStatus.Now,

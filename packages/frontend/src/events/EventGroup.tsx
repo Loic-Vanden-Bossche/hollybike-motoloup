@@ -60,7 +60,8 @@ export function EventGroup({
 	const {
 		members, self,
 	} = group;
-	const organizer = members.some(m => m.id === self && m.organizer);
+	const me = members.find(m => m.id === self);
+	const organizer = !!me?.organizer;
 	const active = group.phase === EEventStatus.Scheduled || group.phase === EEventStatus.Now;
 	const passenger = members.find(m => m.pilot === target?.id && m.pilot != null);
 	const pilots = members.filter(m => m.id !== target?.id && !m.pilot && !members.some(p => p.pilot === m.id && p.id !== target?.id));
@@ -118,7 +119,13 @@ export function EventGroup({
 			{ active &&
 				<div className="hb-stack px-4 pb-4">
 					{ group.phase === EEventStatus.Now ?
-						<Tabs items={groupTabs} current={tab} onSelect={setTab}/> :
+						<Tabs
+							items={groupTabs} current={tab}
+							onSelect={(value) => {
+								setTab(value);
+								if (value === "people") { setTick(t => t + 1); }
+							}}
+						/> :
 						<Tabs items={plannedTabs} current={tab === "messages" ? tab : "people"} onSelect={setTab}/> }
 					{ tab !== "people" &&
 						<EventBoard key={`${id}-${self}`} path={`${path}/board`} self={self} active={expanded} tab={tab}/> }
@@ -183,6 +190,8 @@ export function EventGroup({
 										{ label }
 									</Button>) }
 							</div>
+							{ (me?.signal === "mechanical" || me?.signal === "fuel") &&
+								<Button tone="secondary" onClick={() => setTab("incidents")}>Demander de l’aide</Button> }
 						</div> }
 				</div>
 				{ members.map(m =>

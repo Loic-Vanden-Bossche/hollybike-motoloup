@@ -13,6 +13,7 @@ import type {
 } from "./board";
 import { Messages } from "./Messages";
 import { RollCall } from "./RollCall";
+import { Assistance } from "./Assistance";
 
 export const plannedTabs = {
 	people: "Présences",
@@ -22,6 +23,7 @@ export const plannedTabs = {
 export const groupTabs = {
 	...plannedTabs,
 	stops: "Regroupements",
+	incidents: "Assistance",
 };
 
 interface Props {
@@ -139,6 +141,7 @@ export function EventBoard({
 				<p role="alert" className="text-red">Dernière mise à jour impossible. Actualisez pour vérifier les informations.</p> }
 			{ tab === "messages" && <Messages {...props}/> }
 			{ tab === "stops" && active && <RollCall {...props}/> }
+			{ tab === "incidents" && active && <Assistance {...props} current={status === 200}/> }
 		</section>
 	);
 }

@@ -48,6 +48,8 @@ internal fun NotificationBody.describe(): Notice = when (this) {
     is BoardNotification -> Notice("changes", name, when (kind) {
         "announcement" -> "Une consigne vous attend dans les messages du groupe."
         "stop" -> "Un appel est ouvert. À l’arrêt, indiquez votre présence au regroupement."
+        "incident" -> "Une personne de votre groupe demande de l’aide. Consultez l’assistance à l’arrêt."
+        "assistance" -> "La prise en charge d’un incident a changé. Consultez l’assistance à l’arrêt."
         else -> "Nouveau message dans le groupe de la sortie."
     }, id)
     is WaitlistNotification -> Notice("registration", name, "Une place s’est libérée. Confirmez votre inscription.", id, deadline)

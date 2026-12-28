@@ -26,6 +26,7 @@ tasks:
       - "board.test.ts"
       - "src/events/board.ts"
       - "src/events/stopAttendance.ts"
+      - "src/events/incident.ts"
       - "/packages/app/fonts/Inter-Variable.ttf"
       - "rideAssets.test.ts"
       - "rideAssets.ts"

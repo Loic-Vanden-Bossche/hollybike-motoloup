@@ -15,6 +15,7 @@ class OutingBoard {
   final List<BoardPost> posts;
   final Map<int, String> steps;
   final List<RollCall> stops;
+  final List<RideIncident> incidents;
   RollCall? get current => stops.where((s) => !s.closed).firstOrNull;
 
   OutingBoard.fromJson(BoardData data)
@@ -25,7 +26,32 @@ class OutingBoard {
           s['id'] as int: s['name'] as String,
       },
       stops = [for (final s in data['stops'] ?? []) RollCall.fromJson(s)],
+      incidents = [
+        for (final i in data['incidents'] ?? []) RideIncident.fromJson(i),
+      ],
       posts = [for (final p in data['posts']) BoardPost.fromJson(p)];
+}
+
+class RideIncident {
+  final int id, member, at, version;
+  final String kind, text, pace, state;
+  final int? helper, expires;
+  final double? lat, lon;
+  bool get closed => state == 'closed';
+
+  RideIncident.fromJson(BoardData data)
+    : id = data['id'],
+      member = data['member'],
+      at = data['at'],
+      version = data['version'],
+      kind = data['kind'],
+      text = data['text'] ?? '',
+      pace = data['pace'],
+      state = data['state'],
+      helper = data['helper'],
+      expires = data['expires'],
+      lat = (data['lat'] as num?)?.toDouble(),
+      lon = (data['lon'] as num?)?.toDouble();
 }
 
 typedef RollMark = ({String state, int version});

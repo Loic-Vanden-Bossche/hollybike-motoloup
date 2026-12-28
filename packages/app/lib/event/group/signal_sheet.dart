@@ -16,9 +16,11 @@ class SignalSheet extends StatefulWidget {
   final String? meeting;
   final String? approachTitle;
   final String? stopTitle;
+  final bool sharePoint;
   const SignalSheet({super.key, required this.current})
     : meeting = null,
       stopTitle = null,
+      sharePoint = false,
       approachTitle = null;
   const SignalSheet.regroup({
     super.key,
@@ -26,11 +28,15 @@ class SignalSheet extends StatefulWidget {
     this.approachTitle,
   }) : meeting = destination,
        stopTitle = null,
+       sharePoint = false,
        current = null;
-  const SignalSheet.stopped(this.stopTitle, {super.key})
-    : meeting = null,
-      approachTitle = null,
-      current = null;
+  const SignalSheet.stopped(
+    this.stopTitle, {
+    super.key,
+    this.sharePoint = false,
+  }) : meeting = null,
+       approachTitle = null,
+       current = null;
   @override
   State<SignalSheet> createState() => _SignalSheetState();
 }
@@ -57,7 +63,7 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_active && _previous != null && !_check.stopped(now)) setState(() {});
     });
-    _start(ask: widget.stopTitle == null);
+    _start(ask: widget.stopTitle == null || widget.sharePoint);
   }
 
   void _stop() {
@@ -102,9 +108,11 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
       }
       if (permission != LocationPermission.always &&
           permission != LocationPermission.whileInUse) {
-        _manual = widget.stopTitle != null && !_moving;
+        _manual = widget.stopTitle != null && !widget.sharePoint && !_moving;
         fail('Autorisez la localisation pour vérifier l’arrêt.');
-        if (ask && permission == LocationPermission.deniedForever) {
+        if (ask &&
+            widget.stopTitle == null &&
+            permission == LocationPermission.deniedForever) {
           await Geolocator.openAppSettings();
         }
         return;
@@ -112,9 +120,11 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
       final enabled = await Geolocator.isLocationServiceEnabled();
       if (!valid()) return;
       if (!enabled) {
-        _manual = widget.stopTitle != null && !_moving;
+        _manual = widget.stopTitle != null && !widget.sharePoint && !_moving;
         fail('Activez le GPS pour vérifier l’arrêt.');
-        if (ask) await Geolocator.openLocationSettings();
+        if (ask && widget.stopTitle == null) {
+          await Geolocator.openLocationSettings();
+        }
         return;
       }
       void listenForFix() {
@@ -137,6 +147,13 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
           ).listen(
             (p) {
               if (!valid()) return;
+              if (widget.sharePoint &&
+                  !(p.latitude.abs() <= 90 && p.longitude.abs() <= 180)) {
+                fail(
+                  'Point GPS indisponible. Réessayez ou envoyez sans position.',
+                );
+                return;
+              }
               if (p.accuracy >= 0 &&
                   p.accuracy <= (widget.meeting == null ? 50 : 40) &&
                   p.speed >= 0 &&
@@ -191,6 +208,10 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
             ? 'En mouvement · Arrêtez-vous pour continuer.'
             : 'Vérification de l’arrêt par GPS…');
     if (widget.stopTitle case final title?) {
+      final fix = _previous;
+      final coordinates = widget.sharePoint && ready && fix != null
+          ? '${fix.latitude.toStringAsFixed(5)}, ${fix.longitude.toStringAsFixed(5)}'
+          : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -199,24 +220,36 @@ class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
           Text(
             _manual
                 ? 'Le GPS est désactivé ou non autorisé. Confirmez uniquement à l’arrêt.'
+                : coordinates != null
+                ? 'Point à transmettre · $coordinates'
                 : ready
                 ? 'Arrêt vérifié sur ce téléphone. Aucune position transmise.'
                 : message,
           ),
           if (_error != null && !_manual)
             TextButton(
-              onPressed: () => _start(ask: false),
+              onPressed: () => _start(ask: widget.sharePoint),
               child: const Text('Réessayer'),
             ),
           FilledButton(
             onPressed: ready || _manual
                 ? () {
-                    if (_active && (ready || _manual)) {
+                    if (widget.sharePoint) {
+                      if (ready && fix != null && _previous == fix) {
+                        Navigator.pop(context, fix);
+                      }
+                    } else if (_active && (ready || _manual)) {
                       Navigator.pop(context, true);
                     }
                   }
                 : null,
-            child: Text(_manual ? 'Je suis à l’arrêt' : 'Confirmer'),
+            child: Text(
+              widget.sharePoint
+                  ? 'Envoyer avec ce point'
+                  : _manual
+                  ? 'Je suis à l’arrêt'
+                  : 'Confirmer',
+            ),
           ),
         ],
       );

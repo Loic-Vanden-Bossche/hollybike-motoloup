@@ -66,6 +66,39 @@ export const groupTopics: Article[] = [
 		],
 		related: ["web-groupe", "appel"],
 	},
+	{
+		id: "incident",
+		section: "club",
+		title: "Demander de l’aide ou prendre en charge un incident",
+		intro: "En sortie, prévenez votre groupe de rythme et les organisateurs. Une connexion est nécessaire. HollyBike ne contacte pas les secours.",
+		audience: "membre",
+		platform: "android",
+		steps: [
+			"À l’arrêt, ouvrez **Groupe**, puis **Incidents et assistance** et touchez **Signaler un incident**. Choisissez le **Motif** et indiquez un repère si vous le souhaitez.",
+			"Laissez **Partager ma position une fois** désactivé pour envoyer la demande sans coordonnées. Sinon, activez cette option, touchez **Continuer**, vérifiez le point puis touchez **Envoyer avec ce point**.",
+			"Pour aider un membre, consultez sa demande et touchez **Je m’en occupe**. Si un point a été joint, **Voir le point partagé** permet de le situer.",
+			"Après l’intervention, choisissez **Signaler la résolution**. Si vous devez laisser la place à quelqu’un d’autre, utilisez **Passer le relais**.",
+			"La personne qui a demandé de l’aide ou un organisateur peut ensuite toucher **Confirmer la résolution**.",
+		],
+		tip: "Le point partagé disparaît à la clôture, à la fin de la sortie ou au bout de deux heures au plus tard. Il n’active aucun suivi en direct.",
+		related: ["groupe", "web-assistance"],
+	},
+	{
+		id: "web-assistance",
+		section: "gestion",
+		title: "Coordonner l’assistance pendant une sortie",
+		intro: "Une demande est visible par le groupe de rythme concerné, les organisateurs et la personne qui intervient.",
+		audience: "admin",
+		platform: "web",
+		steps: [
+			"Dans **Participants**, ouvrez **Groupe** puis **Assistance**. Cochez **Je suis à l’arrêt** lorsque vous êtes à l’arrêt.",
+			"Pour demander de l’aide, cliquez sur **Signaler un incident**, choisissez le **Type d’incident** puis **Envoyer la demande**. L’option **Joindre ma position** transmet un seul point pendant deux heures au maximum.",
+			"Pour répondre à une demande, cliquez sur **Je m’en occupe**. Vous pourrez ensuite **Passer le relais** ou **Signaler la résolution**.",
+			"La personne à l’origine du signalement ou un organisateur peut choisir **Confirmer la résolution** puis **Clôturer**. Le point partagé disparaît.",
+		],
+		tip: "Le signalement reste interne à la sortie. Il ne déclenche aucun appel aux secours.",
+		related: ["web-groupe", "incident"],
+	},
 ];
 
 export const groupViews: Record<string, GuideView[]> = {
@@ -249,6 +282,104 @@ export const groupViews: Record<string, GuideView[]> = {
 					28,
 					4,
 					"Les deux compteurs séparent personnes et motos.",
+				],
+			],
+		},
+	],
+	incident: [
+		{
+			image: "incident-signalement",
+			title: "Décrire la panne",
+			pins: [
+				[
+					1,
+					5,
+					58,
+					90,
+					19,
+					"Précisez le problème et un repère pour vous retrouver.",
+				],
+				[
+					2,
+					5,
+					80,
+					90,
+					11,
+					"Ce réglage est désactivé au départ.",
+				],
+			],
+		},
+		{
+			image: "incident-point",
+			title: "Vérifier le point avant l’envoi",
+			pins: [
+				[
+					2,
+					5,
+					88,
+					90,
+					11,
+					"Vérifiez les coordonnées avant de les transmettre.",
+				],
+			],
+		},
+		{
+			image: "incident-aider",
+			title: "Répondre à une demande",
+			pins: [
+				[
+					3,
+					6,
+					56,
+					88,
+					7.5,
+					"Le groupe saura qui se déplace.",
+				],
+			],
+		},
+		{
+			image: "incident-resolu",
+			title: "Clore la demande",
+			pins: [
+				[
+					5,
+					6,
+					51,
+					88,
+					8,
+					"Confirmez que le problème est réglé.",
+				],
+			],
+		},
+	],
+	"web-assistance": [
+		{
+			image: "web-assistance",
+			title: "Suivre une demande en attente",
+			pins: [
+				[
+					1,
+					18,
+					38,
+					22,
+					6,
+					"Confirmez que vous êtes à l’arrêt avant d’intervenir.",
+				],
+				[
+					2,
+					18,
+					46,
+					64,
+					6,
+					"Ouvrez le formulaire de signalement.",
+				],
+				[
+					3,
+					19,
+					66,
+					15,
+					6,
+					"Indiquez au groupe que vous prenez la demande en charge.",
 				],
 			],
 		},

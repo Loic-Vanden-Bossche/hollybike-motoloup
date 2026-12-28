@@ -478,6 +478,23 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                 ? null
                 : RideActions(
                     children: [
+                      if (group.live)
+                        RideAction(
+                          icon: Icons.support_rounded,
+                          label: BoardTool.assistance.title,
+                          detail: Text(
+                            group.me.needsHelp &&
+                                    currentSignal(group.me, group.now + _elapsed.elapsedMilliseconds)
+                                ? 'Compléter mon statut par une demande d’aide'
+                                : 'Demander ou proposer de l’aide',
+                          ),
+                          onTap: () => BoardPage.open(
+                            context,
+                            _api,
+                            widget.self,
+                            tool: BoardTool.assistance,
+                          ),
+                        ),
                       RideAction(
                         icon: Icons.forum_outlined,
                         label: BoardTool.messages.title,

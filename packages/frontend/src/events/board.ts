@@ -1,6 +1,9 @@
 import type {
 	Stop, StopRequest,
 } from "./stopAttendance";
+import type {
+	Incident, IncidentRequest,
+} from "./incident";
 import type { EEventStatus } from "../types/EEventStatus";
 
 export const paces = {
@@ -39,6 +42,7 @@ export interface Group {
 	members: Member[];
 	phase: EEventStatus;
 	self: number;
+	now: number;
 }
 
 export interface Post {
@@ -67,6 +71,7 @@ export interface Board {
 		name: string;
 	}[];
 	stops: Stop[];
+	incidents: Incident[];
 }
 
 export interface NewPost {
@@ -79,7 +84,7 @@ export interface NewPost {
 	options: string[];
 }
 export type BoardRequest =
-	NewPost | StopRequest |
+	NewPost | StopRequest | IncidentRequest |
 	{
 		action: "mute";
 		value: boolean

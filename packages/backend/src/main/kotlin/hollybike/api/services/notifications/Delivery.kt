@@ -1,6 +1,7 @@
 package hollybike.api.services.notifications
 
 import hollybike.api.json
+import hollybike.api.services.group.clearExpiredIncidents
 import hollybike.api.types.websocket.NotificationBody
 import hollybike.api.types.websocket.EventStatusUpdateNotification
 import hollybike.api.types.websocket.AddedToEventNotification
@@ -25,6 +26,7 @@ internal class Delivery(private val db: Database) {
     // when the organiser reschedules. Never create reminders for historical rides.
     fun reminders(now: Instant = Instant.now()) = transaction(db) {
         val sql = connection.connection as Connection
+        sql.clearExpiredIncidents()
         for ((kind, minutes) in schedules) {
             val at = now.plusSeconds(minutes * 60)
             val date = if (kind == "recap") finish else "e.start_date_time"

@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import java.sql.Connection
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -31,12 +32,17 @@ internal class RideSession(
     val group: RideGroup,
     val participants: Map<Int, Int>,
     val muted: Set<Int>,
+    val end: Long,
 ) {
     val caller = group.members.first { it.id == group.self }
     val participation = participants.getValue(group.self)
 
-    fun recipients(pace: String? = null, exclude: Set<Int> = emptySet()) = group.members.filter {
-        it.id != caller.id && it.id !in muted && it.id !in exclude && (pace == null || it.pace == pace)
+    fun recipients(
+        pace: String? = null,
+        exclude: Set<Int> = emptySet(),
+        eligible: (RideMember) -> Boolean = { true },
+    ) = group.members.filter {
+        it.id != caller.id && it.id !in muted && it.id !in exclude && (pace == null || it.pace == pace) && eligible(it)
     }.map { it.id }
 }
 
@@ -47,10 +53,12 @@ internal fun Connection.ensureRideMember(id: Int) {
     }
 }
 
+private data class RideWindow(val phase: EEventStatus, val start: Instant, val now: Instant, val end: Instant)
+
 internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideSession {
     // Serialize edits per event, including transfers of a role between two riders.
     val lock = if (edit) " FOR UPDATE OF e" else ""
-    val (phase, start, now) = prepareStatement("""
+    val (phase, start, now, end) = prepareStatement("""
         SELECT e.status, e.start_date_time, e.end_date_time
         FROM events e
         JOIN event_participations p ON p.event = e.id_event AND p.is_joined
@@ -65,7 +73,7 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
             val start = Instant.fromEpochMilliseconds(rs.getTimestamp(2).time)
             val end = rs.getTimestamp(3)?.let { Instant.fromEpochMilliseconds(it.time) }
             val now = Clock.System.now()
-            Triple(EEventStatus.at(EEventStatus[rs.getInt(1)], start, end, now), start, now)
+            RideWindow(EEventStatus.at(EEventStatus[rs.getInt(1)], start, end, now), start, now, end ?: start + 4.hours)
         }
     }
     if (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled) throw GroupDenied()
@@ -104,7 +112,7 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
     val ids = participants.entries.associate { it.value to it.key }
     val original = RideGroup(user, phase, start.toEpochMilliseconds(), now.toEpochMilliseconds(),
         members.map { it.copy(pilot = ids[it.pilot]) })
-    return RideSession(event, original, participants, muted)
+    return RideSession(event, original, participants, muted, end.toEpochMilliseconds())
 }
 
 internal class RideGroupStore(private val db: Database) {

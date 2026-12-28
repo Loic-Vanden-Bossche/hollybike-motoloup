@@ -9,12 +9,14 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/event_workspace.dart';
 import 'board_editor.dart';
 import 'board_messages.dart';
+import 'incidents.dart';
 import 'outing_board.dart';
 import 'ride_group.dart';
 import 'roll_call.dart';
 
 enum BoardTool {
   messages('Messages de la sortie'),
+  assistance('Incidents et assistance'),
   rollCall('Appel au regroupement');
 
   final String title;
@@ -98,6 +100,9 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
       _resume();
     } else {
       _timer?.cancel();
+      if (widget.tool == BoardTool.assistance) {
+        setState(() => _data = null);
+      }
       if (_reading) {
         _revision++;
         _reading = false;
@@ -209,6 +214,11 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
                       data: data,
                       save: _save,
                       draftKey: widget.draftKey,
+                    ),
+                    BoardTool.assistance => IncidentsView(
+                      data: data,
+                      save: _save,
+                      online: _error == null,
                     ),
                   },
                 ),

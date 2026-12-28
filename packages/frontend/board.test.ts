@@ -24,7 +24,7 @@ const members: Member[] = [1, 2, 3, 4].map(id => ({
 	id, name: String(id), pace: id === 4 ? "main" : "brisk", organizer: id === 1 || id === 4,
 	duty: "rider", attendance: "pending",
 }));
-const group: Group = { self: 2, members, phase: EEventStatus.Scheduled };
+const group: Group = { self: 2, now: 0, members, phase: EEventStatus.Scheduled };
 const post: Post = {
 	id: 1, version: 1, text: "Départ à 9 h", at: 100, pace: "brisk", author: 1,
 	name: "1", announcement: true, required: true, pinned: true,
@@ -75,4 +75,41 @@ test("roll call allows self, organizer or group leaders with the same pace", () 
 		expect(canMark({ ...rider, duty }, samePace)).toBe(true);
 		expect(canMark({ ...rider, duty }, differentPace)).toBe(false);
 	}
+});
+
+import { coordinates, incidentActions, pointLifetime, type Incident } from "./src/events/incident";
+
+const report: Incident = {
+	id: 1, version: 1, member: 2, kind: "flat", text: "", at: 0, pace: "brisk", state: "open",
+};
+
+test("a rider cannot take their own incident and a helper can hand over or report a fix", () => {
+	const [organizer, caller, helper] = members;
+	expect(incidentActions(caller, report)).toEqual({ take: false, release: false, fixed: false, closeIncident: true });
+	expect(incidentActions(helper, report).take).toBe(true);
+	expect(incidentActions({ ...helper, pace: "main" }, report).take).toBe(false);
+	expect(incidentActions({ ...organizer, pace: "main" }, report).take).toBe(true);
+	const taken = { ...report, helper: helper.id, state: "taken" as const };
+	expect(incidentActions(helper, taken)).toEqual({ take: false, release: true, fixed: true, closeIncident: false });
+	expect(incidentActions(caller, taken).fixed).toBe(false);
+	expect(incidentActions(organizer, taken).closeIncident).toBe(true);
+	const fixed = { ...taken, state: "fixed" as const };
+	expect(incidentActions(helper, fixed)).toEqual({ take: false, release: true, fixed: false, closeIncident: false });
+	expect(incidentActions(caller, fixed).closeIncident).toBe(true);
+});
+
+test("closed incidents expose no controls and GPS values use a decimal point even on the meridian", () => {
+	for (const me of members) {
+		expect(Object.values(incidentActions(me, { ...report, helper: 3, state: "closed" })).some(Boolean)).toBe(false);
+	}
+	expect(coordinates({ lat: 45.123456, lon: 0 })).toBe("45.12346, 0.00000");
+});
+
+test("an incident location expires on closure or deadline with a two hour maximum", () => {
+	const shared = { ...report, lat: 0, lon: 0, expires: 3600000 };
+	expect(pointLifetime(report, 5000)).toEqual(0);
+	expect(pointLifetime(shared, 5000)).toEqual(3595000);
+	expect(pointLifetime(shared, 3600000)).toEqual(0);
+	expect(pointLifetime({ ...shared, state: "closed" }, 10000)).toEqual(0);
+	expect(pointLifetime({ ...shared, expires: 9000000 }, 0)).toEqual(7200000);
 });
