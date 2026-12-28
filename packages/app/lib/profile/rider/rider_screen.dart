@@ -236,6 +236,8 @@ class _RiderScreenState extends State<RiderScreen>
   bool _busy = false, _failed = false;
   int _revision = 0;
   int _loaded = 0;
+  OfflineLibrary? _library;
+  int? _privateGeneration;
 
   @override
   void initState() {
@@ -265,12 +267,35 @@ class _RiderScreenState extends State<RiderScreen>
     } else {
       _source = widget.source;
     }
+    if (_source case final RiderService rider) {
+      _library = rider.library;
+      _privateGeneration = rider.verifiedLibrary?.privateSync?.generation;
+      _library?.addListener(_personalChanged);
+    }
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (_failed && mounted) unawaited(_load());
       },
     );
     _load();
+  }
+
+  void _personalChanged() {
+    final source = _source as RiderService;
+    final generation = source.verifiedLibrary?.privateSync?.generation;
+    if (generation == null || generation == _privateGeneration) return;
+    _privateGeneration = generation;
+    if (!mounted || _book == null) return;
+    final book = source.withPersonal(_book!);
+    setState(() => _book = book);
+    _updateAtlas(book);
+  }
+
+  Future<void> _refreshJournal() async {
+    if (_source case final RiderService rider) {
+      await rider.verifiedLibrary?.privateSync?.refresh();
+    }
+    await _load();
   }
 
   Logbook _privateBook(OfflineLibrary lib) => Logbook.local(
@@ -291,6 +316,7 @@ class _RiderScreenState extends State<RiderScreen>
 
   @override
   void dispose() {
+    _library?.removeListener(_personalChanged);
     _revision++;
     _lifecycle?.dispose();
     _filter.input.dispose();
@@ -586,7 +612,7 @@ class _RiderScreenState extends State<RiderScreen>
             filter: _filter,
             notice: notice,
             changed: () => setState(() {}),
-            refresh: _load,
+            refresh: _refreshJournal,
             localOnly: _localOnly,
             embedded: _embedded,
             nested: widget.user != null,
@@ -627,7 +653,7 @@ class _RiderScreenState extends State<RiderScreen>
         ),
         actions: [
           if (context.select<OfflineLibrary?, bool>(
-            (l) => l?.soloRides.isNotEmpty == true,
+            (l) => l?.privateSync != null || l?.soloRides.isNotEmpty == true,
           ))
             IconButton(
               tooltip: 'Mes balades privées',
@@ -639,7 +665,7 @@ class _RiderScreenState extends State<RiderScreen>
             ),
           IconButton(
             tooltip: 'Actualiser',
-            onPressed: _busy ? null : _load,
+            onPressed: _busy ? null : _refreshJournal,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],

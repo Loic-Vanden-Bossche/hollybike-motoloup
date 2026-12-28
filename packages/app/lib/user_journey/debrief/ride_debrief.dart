@@ -93,7 +93,7 @@ class _RideDebriefState extends State<RideDebrief> {
                   ready: !loading || rows.isNotEmpty,
                   child: TabBarView(
                     children: [
-                      _Report(
+                      RideReport(
                         personalBalance: subject.mine
                             ? widget.personalBalance
                             : null,
@@ -157,16 +157,18 @@ class _RideDebriefState extends State<RideDebrief> {
   }
 }
 
-class _Report extends StatelessWidget {
+/// The same report can be presented offline without requesting a club comparison.
+class RideReport extends StatelessWidget {
   final RideSummary ride;
   final UserJourney journey;
   final bool loading;
   final Widget? personalBalance;
-  const _Report({
-    required this.personalBalance,
+  const RideReport({
+    super.key,
+    this.personalBalance,
     required this.ride,
     required this.journey,
-    required this.loading,
+    this.loading = false,
   });
 
   @override

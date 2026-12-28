@@ -17,6 +17,13 @@ class SoloRide {
   final SoloMode mode;
   int? bike;
   int meters, seconds, ascent;
+  // Absent on pre-sync journals. These remain local until their owner
+  // explicitly imports them. Zero means saved but not yet acknowledged.
+  int? _revision, _syncedBike;
+  bool _missingTrack = false;
+  bool get missingTrack => _missingTrack;
+  int? get revision => _revision;
+  bool get synced => (_revision ?? 0) > 0 && bike == _syncedBike;
   Recording? _log;
   SoloPlan? _plan;
   String? _destination;
@@ -119,18 +126,15 @@ class SoloRide {
 
   static Future<SoloRide> read(Directory dir, {bool repair = true}) async {
     final json = jsonDecode(await File('${dir.path}/ride.json').readAsString());
-    final photos =
-        await dir
-              .list(followLinks: false)
-              .where(
-                (f) =>
-                    f is File &&
-                    RegExp(r'^photo-\d+\.jpg$')
-                        .hasMatch(f.uri.pathSegments.last),
-              )
-              .cast<File>()
-              .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
+    final photos = <File>[];
+    var hasTrack = false;
+    await for (final entry in dir.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final name = entry.uri.pathSegments.last;
+      if (name == 'track.open') hasTrack = true;
+      if (RegExp(r'^photo-\d+\.jpg$').hasMatch(name)) photos.add(entry);
+    }
+    photos.sort((a, b) => a.path.compareTo(b.path));
     final saved = json['saved'] == true;
     final ride = SoloRide._(
       dir,
@@ -148,6 +152,9 @@ class SoloRide {
       null,
     );
     ride._destination = json['destination'];
+    ride._revision = json['privateRevision'];
+    ride._syncedBike = json['syncedBike'];
+    ride._missingTrack = !hasTrack;
     if (!saved) {
       ride._plan = SoloPlan.read(
         jsonDecode(await File('${dir.path}/plan.json').readAsString()),
@@ -159,21 +166,27 @@ class SoloRide {
     return ride;
   }
 
+  Map<String, dynamic> get _fields => {
+    'name': name,
+    'mode': mode.name,
+    'destination': _destination,
+    'bike': bike,
+    'meters': meters,
+    'seconds': seconds,
+    'ascent': ascent,
+    'breaks': breaks,
+  };
+
   Future<void> _save(bool saved) async {
     final temp = File('${_summary.path}.new');
     await temp.writeAsString(
       jsonEncode({
         'id': id,
         'owner': owner,
-        'name': name,
-        'mode': mode.name,
-        'destination': _destination,
-        'bike': bike,
-        'meters': meters,
-        'seconds': seconds,
-        'ascent': ascent,
+        ..._fields,
         'saved': saved,
-        'breaks': breaks,
+        if (_revision != null) 'privateRevision': _revision,
+        if (_revision != null) 'syncedBike': _syncedBike,
       }),
       flush: true,
     );
@@ -240,10 +253,12 @@ class SoloRide {
     final previous = name;
     if (mode == SoloMode.destination) _destination = _plan?.title;
     if (title != null && title.trim().isNotEmpty) name = title.trim();
+    _revision = 0;
     try {
       await _save(true);
     } catch (_) {
       name = previous;
+      _revision = null;
       rethrow;
     }
     _log = null;
@@ -251,16 +266,174 @@ class SoloRide {
     _path.clear();
   }
 
-  Future<void> assign(int? value) async {
-    final old = bike;
-    bike = value;
+  // An acknowledgement may arrive while the rider changes motorcycle.
+  // Serialize just the small metadata writes, never a network round trip.
+  Future<void> _writing = Future.value();
+  Future<void> _edit(void Function() change) {
+    final write = _writing.then((_) async {
+      if (!saved) throw StateError('Balade en cours');
+      final old = (bike, _revision, _syncedBike);
+      change();
+      try {
+        await _save(true);
+      } catch (_) {
+        bike = old.$1;
+        _revision = old.$2;
+        _syncedBike = old.$3;
+        rethrow;
+      }
+    });
+    _writing = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<void> assign(int? value) => _edit(() => bike = value);
+  Future<void> approveImport() => _edit(() => _revision ??= 0);
+
+  Future<void> acknowledge(
+    int revision,
+    int? remoteBike, {
+    bool pull = false,
+  }) => _edit(() {
+    if (pull && synced) bike = remoteBike;
+    _revision = revision;
+    _syncedBike = remoteBike;
+  });
+
+  // Keep the private journal separate from trace(), used by the public
+  // club-copy flow. No photos, plan, file paths or club state are uploaded.
+  Future<String> privatePayload() {
+    if (!saved || _revision == null) throw StateError('Envoi non autorisé');
+    final file = _track;
+    final fields = _fields;
+    final header = {'owner': owner, 'revision': _revision};
+    return Isolate.run(() async {
+      final journal = await Recording.read(file, repair: false);
+      if (!journal.isPersonal || journal.fixes.length < 2) {
+        throw const FormatException('Journal incomplet');
+      }
+      return jsonEncode({
+        ...header,
+        'ride': {...fields, 'fixes': journal.fixes},
+      });
+    });
+  }
+
+  // An interrupted first POST can leave a copy on the server even though
+  // this device has no receipt. Verify identity before merging a bike edit.
+  Future<bool> matchesPrivate(Map<String, dynamic> remote) {
+    final file = _track;
+    final fields = _fields..remove('bike');
+    return Isolate.run(() async {
+      for (final entry in fields.entries) {
+        if (jsonEncode(entry.value) != jsonEncode(remote[entry.key])) {
+          return false;
+        }
+      }
+      final journal = await Recording.read(file, repair: false);
+      return journal.isPersonal &&
+          jsonEncode(journal.fixes) == jsonEncode(remote['fixes']);
+    });
+  }
+
+  /// Downloads never overwrite a local journal, especially a draft or an
+  /// unreadable legacy recording. Publish only after both files are flushed.
+  static Future<SoloRide> restorePrivate(
+    Directory root,
+    int owner,
+    int id,
+    int revision,
+    Map<String, dynamic> data,
+  ) async {
+    final target = Directory('${root.path}/solo-$id');
+    final stage = await root.createTemp('restore-');
     try {
-      await _save(true);
-    } catch (_) {
-      bike = old;
-      rethrow;
+      await _writeDownload(stage, owner, id, revision, data);
+      if (await target.exists()) {
+        throw const FormatException('Balade déjà présente');
+      }
+      return await read(await stage.rename(target.path), repair: false);
+    } finally {
+      if (await stage.exists()) await stage.delete(recursive: true);
     }
   }
+
+  // Recover a missing file from an acknowledged backup without touching
+  // local photos, draft links or a newer motorcycle assignment.
+  Future<void> restoreTrack(int revision, Map<String, dynamic> data) async {
+    if (!_missingTrack || (_revision ?? 0) <= 0) return;
+    final stage = await dir.parent.createTemp('restore-');
+    try {
+      await _writeDownload(stage, owner, id, revision, data);
+      if (!await _track.exists()) {
+        await File('${stage.path}/track.open').rename(_track.path);
+      }
+      _missingTrack = false;
+    } finally {
+      if (await stage.exists()) await stage.delete(recursive: true);
+    }
+  }
+
+  static Future<void> _writeDownload(
+    Directory stage,
+    int owner,
+    int id,
+    int revision,
+    Map<String, dynamic> data,
+  ) => Isolate.run(() async {
+    final fixes = data['fixes'] as List;
+    final breaks = (data['breaks'] as List).cast<int>();
+    final ride =
+        SoloRide._(
+            stage,
+            id,
+            owner,
+            data['name'],
+            SoloMode.values.byName(data['mode']),
+            data['bike'],
+            data['meters'],
+            data['seconds'],
+            data['ascent'],
+            [],
+            breaks,
+            null,
+            null,
+          )
+          .._destination = data['destination']
+          .._revision = revision
+          .._syncedBike = data['bike'];
+    if (fixes.length < 2 ||
+        fixes.length > 16000 ||
+        breaks.any((b) => b <= 0 || b > fixes.length) ||
+        ride.meters < 0 ||
+        ride.seconds < 0 ||
+        ride.ascent < 0) {
+      throw const FormatException('Balade incomplète');
+    }
+    final text = StringBuffer()
+      ..writeln(jsonEncode({'name': ride.name, 'personal': true}));
+    int? previous;
+    for (final row in fixes) {
+      final p = (row as List).cast<int>();
+      if ((p.length != 6 && p.length != 7) ||
+          (p.length == 7 && (p[6] < 0 || p[6] > 3500)) ||
+          (previous != null && p.first <= previous) ||
+          p[1].abs() > 18000000 ||
+          p[2].abs() > 8500000 ||
+          p[3] < -10000 ||
+          p[3] > 120000 ||
+          p[4] < 0 ||
+          p[4] > 1500 ||
+          p[5] < -1 ||
+          p[5] > 15000) {
+        throw const FormatException('Point GPS invalide');
+      }
+      previous = p.first;
+      text.writeln(jsonEncode(p));
+    }
+    await ride._track.writeAsString(text.toString(), flush: true);
+    await ride._save(true);
+  });
 
   Future<void> photo(List<int> jpeg) async {
     final file = File(

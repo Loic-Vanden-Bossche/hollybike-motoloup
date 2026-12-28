@@ -63,7 +63,7 @@ class EmptySoloHistory extends StatelessWidget {
         Text('Votre première balade', style: theme.textTheme.titleLarge),
         const SizedBox(height: 6),
         const Text(
-          'Partez en balade libre ou préparez votre itinéraire. Vos tracés et vos photos restent dans le carnet privé de ce téléphone.',
+          'Partez en balade libre ou préparez votre itinéraire. Les tracés sont sauvegardés sur votre compte privé. Les photos restent sur ce téléphone.',
         ),
       ],
     );

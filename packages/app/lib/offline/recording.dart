@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:hollybike/auth/types/auth_session.dart';
@@ -146,6 +149,51 @@ class Recording {
     return Recording(file, jsonDecode(lines.first), fixes);
   }
 
+  StreamSubscription<UserAccelerometerEvent>? _motion;
+  UserAccelerometerEvent? _sample;
+
+  /// The phone supplies acceleration with gravity already removed. Keep one
+  /// fresh magnitude per GPS fix, never raw motion streams or fabricated zeros.
+  void startMotion([Stream<UserAccelerometerEvent>? events]) {
+    if (!isPersonal || _motion != null) return;
+    if (events == null && !Platform.isAndroid && !Platform.isIOS) return;
+    try {
+      final stream =
+          events ??
+          userAccelerometerEventStream(
+            samplingPeriod: const Duration(milliseconds: 200),
+          );
+      _motion = stream.listen(
+        (event) => _sample = event,
+        onError: (Object _) => _sample = null,
+        cancelOnError: true,
+      );
+    } catch (_) {
+      // Sensor availability must never prevent starting the GPS journal.
+    }
+  }
+
+  Future<void> stopMotion() async {
+    final previous = _motion;
+    _motion = null;
+    _sample = null;
+    try {
+      await previous?.cancel();
+    } catch (_) {
+      // GPS files still need to be flushed if the sensor is disconnected.
+    }
+  }
+
+  int? _acceleration(DateTime time) {
+    final e = _sample;
+    if (e == null ||
+        time.difference(e.timestamp).abs() > const Duration(seconds: 1)) {
+      return null;
+    }
+    final a = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+    return a.isFinite && a <= 35 ? (a * 100).round() : null;
+  }
+
   /// Called serially by the foreground location stream.
   Future<bool> append(Position p) async {
     if (pending || fixes.length >= 16000) throw StateError('Journal fermé');
@@ -169,6 +217,7 @@ class Recording {
       p.speed.isFinite && p.speed >= 0 && p.speed <= 150
           ? (p.speed * 100).round()
           : -1,
+      if (isPersonal) ?_acceleration(p.timestamp),
     ];
     await file.writeAsString(
       '${jsonEncode(next)}\n',

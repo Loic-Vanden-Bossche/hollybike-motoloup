@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:hollybike/positions/background/service_guide.dart';
 import 'package:hollybike/positions/background/service_journal.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/solo/solo_ride.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 
 import 'guide_dashboard_test.dart' show point;
 import 'guide_detour_test.dart' show choice, plan;
@@ -179,9 +181,28 @@ void main() {
     };
     final service = await ServiceJournal.open(inputs, storage: dir);
     final time = DateTime.now().millisecondsSinceEpoch - 15000;
+    final sensors = StreamController<UserAccelerometerEvent>(sync: true);
+    service.log.startMotion(sensors.stream);
+    sensors.add(
+      UserAccelerometerEvent(
+        3,
+        4,
+        0,
+        DateTime.fromMillisecondsSinceEpoch(time),
+      ),
+    );
     expect(await service.append(_sample(0, time)), isTrue);
+    expect(service.log.fixes.single[6], 500);
     expect(await service.append(_sample(15, time + 1000)), isFalse);
     expect(await service.append(_sample(55, time + 5000)), isTrue);
+    expect(
+      service.log.fixes.last,
+      hasLength(6),
+      reason: 'Mesure trop ancienne',
+    );
+    await service.log.stopMotion();
+    expect(sensors.hasListener, isFalse);
+    await sensors.close();
     expect(service.ride!.meters, closeTo(55, 2));
     final copy = await Recording.read(ride.journal!.file, repair: false);
     expect(copy.fixes, service.log.fixes);

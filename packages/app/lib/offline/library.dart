@@ -19,6 +19,7 @@ import '../event/trip/trip.dart';
 import '../solo/solo_ride.dart';
 import '../solo/solo_plan.dart';
 import 'pack.dart';
+import 'personal_sync.dart';
 import 'recording.dart';
 import 'tiles.dart';
 
@@ -105,6 +106,7 @@ class OfflineLibrary extends ChangeNotifier {
   File get _profileFile => File('${root.path}/personal-owner');
   int? _owner;
   int? get personalOwner => _owner;
+  PersonalSync? privateSync;
   Future<void>? _binding;
   Directory? _privateRoot;
 
@@ -210,11 +212,16 @@ class OfflineLibrary extends ChangeNotifier {
   Future<void> _bind(int owner) async {
     final dir = personalRoot(root, session!, owner);
     await dir.create(recursive: true);
+    final sync = PersonalSync(dir, owner, soloRides, api, _update);
+    await sync.readRemovals();
     await _readPersonal(dir, owner);
     if (!closed) await _restorePause(dir, owner);
+    if (closed) return;
     _privateRoot = dir;
     _owner = owner;
+    privateSync = sync;
     _update();
+    if (ready) unawaited(sync.refresh());
   }
 
   Future<bool> bindProfile(int owner) async {
@@ -714,6 +721,10 @@ class OfflineLibrary extends ChangeNotifier {
         if (_writeFailed || closed) return;
       }
       await ride.complete(title: title);
+      if (privateSync case final sync?) {
+        sync.generation++;
+        unawaited(sync.refresh(dirty: true));
+      }
       if (_useService) unawaited(AppNotifications.clearPause());
       unawaited(
         AppNotifications.saved(
@@ -737,12 +748,16 @@ class OfflineLibrary extends ChangeNotifier {
     starting = true;
     try {
       if (!ride.saved && active == ride.journal) await _stop();
-      await ride.dir.delete(recursive: true);
-      if (!ride.saved && _useService) unawaited(AppNotifications.clearPause());
-      if (ride.saved) {
-        unawaited(PreviewCache.shared.forget(ride.previewIdentity));
+      if (privateSync case final sync?) {
+        await sync.forget(ride);
+      } else {
+        await ride.dir.delete(recursive: true);
+        soloRides.remove(ride);
+        if (ride.saved) {
+          unawaited(PreviewCache.shared.forget(ride.previewIdentity));
+        }
       }
-      soloRides.remove(ride);
+      if (!ride.saved && _useService) unawaited(AppNotifications.clearPause());
     } finally {
       starting = false;
       _update();
@@ -837,6 +852,7 @@ class OfflineLibrary extends ChangeNotifier {
       }
       active = log;
       _localGps = StreamController<Position>.broadcast();
+      log.startMotion();
       _stream = stream.listen(
         (position) {
           if (active != log || closed) return;
@@ -884,6 +900,7 @@ class OfflineLibrary extends ChangeNotifier {
         },
       );
     } catch (e) {
+      await active?.stopMotion();
       active = null;
       message = e is FormatException
           ? e.message
@@ -918,6 +935,7 @@ class OfflineLibrary extends ChangeNotifier {
     final s = _stream;
     _stream = null;
     try {
+      await log?.stopMotion();
       if (id != null && log != null) {
         await RideService.stopRecording(id);
         // Include writes which were in flight when Stop was pressed.
@@ -998,7 +1016,12 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> sync({bool manual = false}) async {
-    if (closed || !ready || _syncing) return;
+    if (closed || !ready) return;
+    final personal = privateSync?.refresh();
+    if (_syncing) {
+      await personal;
+      return;
+    }
     _timer?.cancel();
     _syncing = true;
     try {
@@ -1046,11 +1069,13 @@ class OfflineLibrary extends ChangeNotifier {
         _timer = Timer(const Duration(minutes: 1), sync);
       }
     }
+    await personal;
   }
 
   @override
   void dispose() {
     closed = true;
+    privateSync?.close();
     cancel();
     close?.call();
     _timer?.cancel();

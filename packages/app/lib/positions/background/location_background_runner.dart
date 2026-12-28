@@ -175,11 +175,14 @@ class LocationBackgroundRunner {
             await _listen(_generation);
           }
           _publishLocal(_local!);
+          _local!.log.startMotion();
         });
       case 'localStop':
         await _enqueue(() async {
           if (_local?.id != call.arguments) return;
+          final log = _local?.log;
           _local = null;
+          await log?.stopMotion();
           if (_guideId == null) await _listen(_generation);
           await _pendingWrite;
           _resetProgress();
@@ -357,6 +360,7 @@ class LocationBackgroundRunner {
     } catch (_) {
       if (local == _local) {
         _local = null;
+        await local.log.stopMotion();
         unawaited(_post('localFailed', {'id': local.id}));
       } else {
         rethrow;
@@ -452,7 +456,9 @@ class LocationBackgroundRunner {
   Future<void> _stopStream() async {
     final old = _positionSubscription;
     _positionSubscription = null;
+    final log = _local?.log;
     _local = null;
+    await log?.stopMotion();
     try {
       await old?.cancel();
       await _pendingWrite;

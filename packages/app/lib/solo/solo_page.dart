@@ -350,7 +350,7 @@ class _SoloPageState extends State<SoloPage> {
         children: [
           if (compact)
             const Text(
-              'Tracé enregistré sur ce téléphone. Position non partagée.',
+              'Sauvegarde privée · Position non partagée avec le club.',
             ),
           if (blocked)
             const Text('Terminez le suivi en cours avant de repartir.'),
@@ -380,7 +380,8 @@ class _SoloPageState extends State<SoloPage> {
         appBar: AppBar(
           title: Text(_history ? 'Mes balades' : 'Partir rouler'),
           actions: [
-            if (!_history && history.isNotEmpty)
+            if (!_history &&
+                (history.isNotEmpty || library.privateSync != null))
               IconButton(
                 tooltip: 'Mes balades privées',
                 icon: const Icon(Icons.history_rounded),
@@ -463,7 +464,7 @@ class _SoloPageState extends State<SoloPage> {
                       ),
                       const SizedBox(height: 5),
                       const Text(
-                        'Tracé et photos enregistrés sur ce téléphone. Personne dans le club ne suivra votre position.',
+                        'Votre tracé est sauvegardé sur votre compte privé à l’arrivée. Le club ne voit pas votre position. Les photos restent sur ce téléphone.',
                       ),
                       const SizedBox(height: 18),
                       AbsorbPointer(

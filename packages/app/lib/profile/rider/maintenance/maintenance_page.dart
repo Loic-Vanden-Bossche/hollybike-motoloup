@@ -529,7 +529,7 @@ class _ReadingDialogState extends State<_ReadingDialog> {
           Text(widget.book.name, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 12),
           const Text(
-            'Saisissez le kilométrage affiché aujourd’hui. Seuls les nouveaux trajets de cette moto s’y ajouteront. Les balades privées comptent sur ce téléphone.',
+            'Saisissez le kilométrage affiché aujourd’hui. Seuls les nouveaux trajets de cette moto s’y ajouteront, balades privées comprises.',
           ),
           const SizedBox(height: 18),
           AbsorbPointer(

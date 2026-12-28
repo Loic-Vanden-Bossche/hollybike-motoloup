@@ -10,6 +10,7 @@ import 'package:hollybike/user_journey/widgets/ride_history_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../offline/library.dart';
+import '../../solo/personal_sync_status.dart';
 import '../../solo/solo_page.dart';
 import '../../solo/solo_history.dart';
 import '../../solo/solo_plan.dart';
@@ -263,7 +264,7 @@ class RiderJournal extends StatelessWidget {
                       Expanded(
                         child: Text(
                           scope == JournalScope.solo
-                              ? 'Carnet privé · Sur ce téléphone'
+                              ? 'Carnet privé · Vous uniquement'
                               : 'Bilan provisoire · Balades privées uniquement',
                           style: Theme.of(context).textTheme.labelLarge
                               ?.copyWith(color: c.secondary),
@@ -567,6 +568,12 @@ class RiderJournal extends StatelessWidget {
               )
             else
               JournalControls(filter: filter, book: book, changed: changed),
+            if (library != null &&
+                (scope == JournalScope.solo || scope == JournalScope.all))
+              PersonalSyncStatus(
+                library: library!,
+                importOnly: scope != JournalScope.solo,
+              ),
             if (current != null && scope == JournalScope.solo && onOpen != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),

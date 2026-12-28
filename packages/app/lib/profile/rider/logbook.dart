@@ -103,6 +103,15 @@ class Logbook {
       records = rides.map(Recording.fromJson).toList()
         ..sort((a, b) => b.date.compareTo(a.date));
 
+  Logbook.withPersonal(Logbook club, Iterable<RiderJson> rides)
+    : owner = club.owner,
+      companions = club.companions,
+      bikes = club.bikes,
+      records = [
+        ...club.records.where((r) => r.id > 0),
+        ...rides.map(Recording.fromJson),
+      ]..sort((a, b) => b.date.compareTo(a.date));
+
   Logbook.fromJson(RiderJson json)
     : owner = json['owner'],
       companions = json['companions'],

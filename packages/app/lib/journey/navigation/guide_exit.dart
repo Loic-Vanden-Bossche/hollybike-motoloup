@@ -78,7 +78,7 @@ class GuideRecording {
 
   String get finishDescription {
     if (ride != null) {
-      return 'Le GPS s’arrête. Le tracé et les photos restent sur ce téléphone.';
+      return 'Le GPS s’arrête. Le tracé sera synchronisé avec votre compte privé. Les photos restent sur ce téléphone.';
     }
     return sharing
         ? 'L’enregistrement et le partage s’arrêtent. Le tracé sera synchronisé avec la sortie.'

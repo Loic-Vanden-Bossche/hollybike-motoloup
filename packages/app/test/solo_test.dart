@@ -12,6 +12,8 @@ import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
+import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/recording.dart' show personalRoot;
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -23,6 +25,7 @@ import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/solo/solo_ride.dart';
 import 'package:hollybike/solo/solo_trace.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/user_journey/debrief/ride_debrief.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
@@ -628,6 +631,98 @@ void main() {
     expect(done(), isTrue);
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets(
+    'Private history opens the full local report and replays the selected section only',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 870);
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        final ride = await record();
+        await library.resumePersonal(ride);
+        fix(65);
+        fix(70);
+        await library.savePersonal(ride);
+        library.dispose();
+        await restore();
+      });
+      final saved = library.soloRides.single;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          home: SoloDetail(library: library, ride: saved),
+        ),
+      );
+      await waitFor(
+        tester,
+        () => find.text('Bilan moto').evaluate().isNotEmpty,
+      );
+      await tester.tap(find.text('Bilan moto'));
+      await tester.pumpAndSettle();
+      final report = tester.widget<RideReport>(find.byType(RideReport));
+      expect(report.journey.totalTime, 15);
+      expect(report.ride.mine, isTrue);
+      expect(find.text('Comparer'), findsNothing);
+      await tester.tap(find.byTooltip('Fermer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(SoloTrace));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tronçon 2 sur 2'));
+      await waitFor(tester, () => find.byType(RideMap).evaluate().isNotEmpty);
+      final map = tester.widget<RideMap>(find.byType(RideMap));
+      expect(map.fileUrl, isNull);
+      expect(map.eventId, isNull);
+      final replay = jsonDecode(prepareReplay(map.localGeoJson!));
+      expect(replay['points'], hasLength(2));
+      expect(
+        (replay['metrics'] as List).map((metric) => metric['label']),
+        containsAll(['Altitude', 'Vitesse', 'Pente']),
+      );
+      await tester.tap(find.byTooltip('Bilan moto'));
+      // The replay map behind the sheet can keep animating indefinitely.
+      await waitFor(
+        tester,
+        () => find.byType(RideReport).evaluate().isNotEmpty,
+      );
+      expect(
+        tester.widget<RideReport>(find.byType(RideReport)).ride,
+        same(report.ride),
+      );
+      expect(requests, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
+  testWidgets('A missing private journal keeps its summary until removal', (
+    tester,
+  ) async {
+    final saved = await tester.runAsync(() async {
+      final ride = await record();
+      await library.savePersonal(ride);
+      await File('${ride.dir.path}/track.open').delete();
+      return ride;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.light,
+        home: SoloDetail(library: library, ride: saved!),
+      ),
+    );
+    await waitFor(
+      tester,
+      () => find.textContaining('Tracé GPS indisponible').evaluate().isNotEmpty,
+    );
+    expect(find.text('Dénivelé +'), findsOneWidget);
+    expect(find.text('Bilan moto'), findsNothing);
+    await tester.runAsync(() => library.removePersonal(saved));
+    await tester.pumpAndSettle();
+    expect(find.text('Cette balade n’est plus disponible.'), findsOneWidget);
+    expect(find.byType(SoloTrace), findsNothing);
+    expect(find.byTooltip('Supprimer la balade'), findsNothing);
+    expect(requests, isEmpty);
+  });
 
   testWidgets(
     'one tap starts the private log and opens Ride until the rider returns',

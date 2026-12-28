@@ -20,6 +20,8 @@ class SoloTrace extends StatelessWidget {
   final List<int> breaks;
   final String title;
   final bool cacheOnly;
+  final String Function(List<Point> section)? replay;
+  final VoidCallback? onReport;
   const SoloTrace({
     super.key,
     required this.path,
@@ -27,6 +29,8 @@ class SoloTrace extends StatelessWidget {
     required this.title,
     this.breaks = const [],
     this.cacheOnly = false,
+    this.replay,
+    this.onReport,
   });
 
   Future<void> _map(BuildContext context, List<Point> track) async {
@@ -63,14 +67,26 @@ class SoloTrace extends StatelessWidget {
             ),
           );
     if (!context.mounted || index == null) return;
+    final section = lines[index];
+    final source = track == recorded ? replay?.call(section) : null;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(title)),
+          appBar: AppBar(
+            title: Text(title),
+            actions: [
+              if (onReport != null)
+                IconButton(
+                  tooltip: 'Bilan moto',
+                  onPressed: onReport,
+                  icon: const Icon(Icons.insights_rounded),
+                ),
+            ],
+          ),
           body: SafeArea(
             child: RideMap(
               fileUrl: null,
-              localGeoJson: geometry(lines[index]),
+              localGeoJson: source ?? geometry(section),
               title: title,
               onReady: () {},
               onFallback: () {},

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -101,8 +102,8 @@ class RiderService implements RiderSource, LocalJournal {
 
   @override
   Future<Logbook> load([RiderJson? edit]) async {
-    // Negative IDs exist only on this phone. No private ID or coordinates
-    // are sent to the association, even for bike changes and map outlines.
+    // Keep private IDs and coordinates out of all association requests,
+    // including bike changes and map outlines.
     final assignment = edit?['action'] == 'assign'
         ? edit!['journey'] as int
         : null;
@@ -111,11 +112,9 @@ class RiderService implements RiderSource, LocalJournal {
     if (personal) {
       if (data['owner'] != owner) throw StateError('Ce profil a changé.');
       await _local.firstWhere((r) => r.id == -assignment).assign(edit!['bike']);
+      unawaited(verifiedLibrary?.privateSync?.refresh(dirty: true));
     }
-    final book = Logbook.fromJson({
-      ...data,
-      'records': [...data['records'], for (final r in _local) r.record],
-    });
+    final book = Logbook.fromJson(data);
     if (book.owner != owner) throw StateError('Ce profil a changé.');
     final prefs = FuelPreferences('fuel.${session.host}.$owner');
     try {
@@ -129,8 +128,11 @@ class RiderService implements RiderSource, LocalJournal {
       // Local storage may be unavailable. The server mutation has already succeeded.
     }
     await _check();
-    return book;
+    return withPersonal(book);
   }
+
+  Logbook withPersonal(Logbook book) =>
+      Logbook.withPersonal(book, _local.map((ride) => ride.record));
 
   @override
   Future<MaintenanceBook?> maintenance([int? bike, RiderJson? change]) async {

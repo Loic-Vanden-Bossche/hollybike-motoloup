@@ -21,6 +21,8 @@ import 'package:hollybike/profile/rider/rider_screen.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/user_journey/debrief/ride_debrief.dart';
 import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,8 +30,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'club_copy.dart';
 import 'club_copy_screen.dart';
+import 'personal_sync_status.dart';
 import 'solo_club.dart';
 import 'solo_plan.dart';
+import 'solo_report.dart';
 import 'solo_ride.dart';
 import 'solo_trace.dart';
 
@@ -58,6 +62,8 @@ class _SoloDetailState extends State<SoloDetail> {
   late bool _openingMap = widget.startInMap;
   String? _error;
   List<Point>? _trace;
+  SoloReport? _report;
+  bool _loadingReport = false;
   late final _transfer = SoloClub(ride, library.api);
   bool _draft = false, _linked = false;
   Timer? _timer;
@@ -96,12 +102,30 @@ class _SoloDetailState extends State<SoloDetail> {
   }
 
   Future<void> _load() async {
+    if (_report == null) {
+      _loadingReport = true;
+      try {
+        final report = await SoloReport.load(ride);
+        if (!valid) return;
+        _report = report;
+        _trace = report.path;
+      } catch (_) {
+        // An older or incomplete journal may still have usable coordinates.
+        if (!valid) return;
+        try {
+          _trace = await ride.trace();
+        } catch (_) {
+          _trace = null;
+        }
+      } finally {
+        if (valid) setState(() => _loadingReport = false);
+      }
+    }
+    if (!valid) return;
     try {
-      final trace = await ride.trace();
       final state = await _transfer.read();
       if (valid) {
         setState(() {
-          _trace = trace;
           _draft = state['event'] != null;
           _linked = state['done'] == true;
         });
@@ -109,10 +133,31 @@ class _SoloDetailState extends State<SoloDetail> {
     } catch (_) {
       if (valid) {
         setState(
-          () => _error = 'Tracé local indisponible. Les statistiques restent consultables.',
+          () =>
+              _error = 'Impossible de vérifier le brouillon de sortie du club.',
         );
       }
     }
+  }
+
+  void _showReport() {
+    final report = _report;
+    if (!valid || report == null) return;
+    showRideSheet<void>(
+      context: context,
+      builder: (_) => Column(
+        children: [
+          const RideSheetHeader(
+            title: 'Bilan moto',
+            subtitle: 'Balade privée · Trajet complet',
+            icon: Icons.insights_rounded,
+          ),
+          Expanded(
+            child: RideReport(ride: report.summary, journey: report.journey),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _run(Future<void> Function() task) async {
@@ -156,7 +201,7 @@ class _SoloDetailState extends State<SoloDetail> {
             onChanged: (value) => title = value,
           ),
           const Text(
-            'Le tracé et les photos seront conservés dans le carnet privé de ce téléphone.',
+            'Le tracé GPS et les statistiques seront synchronisés avec votre compte dès que possible. Ils resteront invisibles au club. Les photos restent sur ce téléphone.',
           ),
         ],
       ),
@@ -171,7 +216,9 @@ class _SoloDetailState extends State<SoloDetail> {
     final ok = await showGlassConfirmationDialog(
       context: context,
       title: 'Supprimer cette balade ?',
-      message: 'Le tracé et les photos de cette balade seront effacés de ce téléphone. Les sorties déjà créées pour le club seront conservées.',
+      message: ride.saved
+          ? 'Cette balade et ses photos locales seront supprimées sur tous vos appareils synchronisés. Les sorties déjà créées pour le club seront conservées.'
+          : 'Le tracé et les photos de cette balade seront effacés de ce téléphone.',
       confirmLabel: 'Supprimer',
       destructiveConfirm: true,
     );
@@ -401,6 +448,27 @@ class _SoloDetailState extends State<SoloDetail> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
     builder: (context, _) {
+      if (!valid) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Ma balade')),
+          body: SafeArea(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: RideSpacing.gap,
+                children: [
+                  const Text('Cette balade n’est plus disponible.'),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('Retour'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
       if (_openingMap) {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
@@ -414,7 +482,7 @@ class _SoloDetailState extends State<SoloDetail> {
           ride.lastFix == null ||
           DateTime.now().millisecondsSinceEpoch - ride.lastFix! > 20000;
       final status = ride.saved
-          ? 'Enregistrée sur ce téléphone'
+          ? 'Balade privée'
           : !isRunning
           ? 'En pause'
           : stale
@@ -447,6 +515,8 @@ class _SoloDetailState extends State<SoloDetail> {
                 child: SoloTrace(
                   path: plan?.path ?? const [],
                   recorded: _trace ?? ride.path,
+                  replay: _report?.replay,
+                  onReport: _report == null ? null : _showReport,
                   breaks: ride.breaks,
                   title: ride.name,
                 ),
@@ -513,10 +583,38 @@ class _SoloDetailState extends State<SoloDetail> {
                         const Divider(height: 26),
                         Text('Itinéraire prévu · ${kilometers(plan.meters)}'),
                       ],
+                      if (ride.saved) ...[
+                        const SizedBox(height: 14),
+                        if (_report != null)
+                          FilledButton.icon(
+                            icon: const Icon(Icons.insights_rounded),
+                            label: const Text('Bilan moto'),
+                            onPressed: canTap ? _showReport : null,
+                          )
+                        else if (_loadingReport)
+                          FilledButton.icon(
+                            icon: const Icon(Icons.insights_rounded),
+                            label: const Text('Calcul du bilan…'),
+                            onPressed: null,
+                          )
+                        else ...[
+                          Text(
+                            _trace == null
+                                ? 'Tracé GPS indisponible. Le résumé reste accessible.'
+                                : 'Les mesures GPS sont insuffisantes pour le bilan détaillé.',
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Réessayer'),
+                            onPressed: canTap ? () => _run(_load) : null,
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),
               ),
+              if (ride.saved) PersonalSyncStatus(library: library, ride: ride),
               if (_busy && ModalRoute.isCurrentOf(context) == true)
                 const Padding(
                   padding: EdgeInsets.only(top: 10),
@@ -637,7 +735,7 @@ class _SoloDetailState extends State<SoloDetail> {
                   ),
                   actionGap,
                 ],
-                FilledButton.icon(
+                OutlinedButton.icon(
                   onPressed: canTap && _trace != null
                       ? () => _run(_convert)
                       : null,
