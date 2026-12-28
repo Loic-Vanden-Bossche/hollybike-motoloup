@@ -22,6 +22,14 @@ export const platforms = {
 };
 
 export type Section = keyof typeof sections;
+// Steps start at 1. The rectangle is expressed as percentages of the
+// original capture so it remains aligned in print and at every zoom level.
+export type GuidePin = [step: number, x: number, y: number, width: number, height: number, hint: string];
+export type GuideView = {
+	image: string;
+	title: string;
+	pins: GuidePin[];
+};
 export type Article = {
 	id: string;
 	section: Section;

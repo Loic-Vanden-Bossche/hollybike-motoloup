@@ -1,6 +1,34 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { views } from "./src/guide/views";
 import { articles, byId, searchArticles } from "./src/guide/catalog";
 import { sections } from "./src/guide/model";
+
+test("each article has illustrated steps with real, in-bounds references and packaged images", () => {
+	expect(Object.keys(views).sort()).toEqual(articles.map(item => item.id).sort());
+	const folder = new URL("./public/assets/guide/", import.meta.url);
+	const files = new Set<string>();
+	for (const item of articles) {
+		const examples = views[item.id];
+		expect(examples.length, item.id).toBeGreaterThan(0);
+		for (const { image, title, pins } of examples) {
+			expect(image).toMatch(/^[a-z0-9-]+$/);
+			files.add(image + ".webp");
+			expect(title.trim().length).toBeGreaterThan(0);
+			expect(pins.length).toBeGreaterThan(0);
+			expect(new Set(pins.map(pin => pin[0])).size, image).toBe(pins.length);
+			for (const [step, x, y, width, height, hint] of pins) {
+				expect(Number.isInteger(step) && !!item.steps[step - 1], item.id).toBe(true);
+				expect(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 100 && y + height <= 100, image).toBe(true);
+				expect(hint.trim().length).toBeGreaterThan(0);
+			}
+		}
+	}
+	expect(readdirSync(folder).sort()).toEqual([...files].sort());
+	for (const file of files) {
+		expect(readFileSync(new URL(file, folder)).toString("ascii", 8, 12), file).toBe("WEBP");
+	}
+});
 
 test("every help topic leads to complete pages with stable ids and valid cross-references", () => {
 	expect(byId.size).toBe(articles.length);

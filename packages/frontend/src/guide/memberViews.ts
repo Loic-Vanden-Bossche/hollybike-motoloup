@@ -1,0 +1,391 @@
+import type {
+	GuidePin, GuideView,
+} from "./model";
+
+// Flutter demo captures from projection-mobile and presentation-client.
+// Keep the chapter and take IDs so future updates can locate the source.
+const pin = (...values: GuidePin) => values;
+
+export const memberViews: Record<string, GuideView[]> = {
+	rejoindre: [
+		{
+			image: "club-02-01-clair",
+			title: "Vous avez reçu une invitation",
+			pins: [pin(2, 11.5, 68.9, 76.9, 6.2, "Touchez « J’ai une invitation », sous le bouton orange.")],
+		},
+		{
+			image: "club-02-04-qr",
+			title: "Avec un code ou un lien",
+			pins: [pin(2, 13.8, 39.8, 72.3, 6.2, "Pour un code imprimé, touchez « Scanner un QR code ». Si le club a envoyé un lien, collez-le dans la case du dessous.")],
+		},
+		{
+			image: "club-03-a02",
+			title: "Les sorties du club",
+			pins: [pin(5, 34.2, 6.6, 31.5, 6, "Une fois connecté, touchez « Club » en haut de l’agenda.")],
+		},
+	],
+	acces: [
+		{
+			image: "club-02-01-clair",
+			title: "Retrouver votre compte",
+			pins: [pin(1, 11.2, 32.1, 77.3, 6.9, "Entrez la même adresse e-mail que lors de votre inscription."), pin(2, 43.8, 47.4, 44.2, 4.3, "En cas d’oubli, touchez « Mot de passe oublié ? » sous la case du mot de passe.")],
+		},
+		{
+			image: "club-02-07-recuperer",
+			title: "Recevoir un nouveau lien",
+			pins: [pin(2, 60.8, 62.2, 26.2, 6.9, "Vérifiez votre adresse, puis touchez « Envoyer ». Ouvrez ensuite votre boîte mail.")],
+		},
+	],
+	reperes: [
+		{
+			image: "club-03-a02",
+			title: "Dans la barre du bas",
+			pins: [pin(1, 4.2, 92, 29.6, 6.9, "« Sorties » ouvre votre agenda."), pin(2, 35.4, 92, 29.2, 6.9, "« Explorer » permet de chercher une personne, une sortie ou un outil.")],
+		},
+		{
+			image: "club-03-a03",
+			title: "Votre espace et vos messages",
+			pins: [pin(3, 66.2, 92, 29.2, 6.9, "Touchez « Profil » en bas à droite pour retrouver votre carnet."), pin(4, 83.8, 0.4, 11.9, 5.3, "La cloche en haut à droite ouvre les notifications.")],
+		},
+	],
+	profil: [
+		{
+			image: "club-02-i00",
+			title: "Votre profil",
+			pins: [pin(1, 28.8, 40, 42.3, 5.2, "Touchez « Modifier le profil » sous votre adresse e-mail.")],
+		},
+		{
+			image: "club-02-h01",
+			title: "Modifier votre fiche",
+			pins: [pin(2, 30, 19.2, 41.9, 4.4, "Touchez « Changer la photo » à côté du portrait."), pin(3, 3.8, 66.6, 91.9, 6.6, "Pour le mot de passe, descendez jusqu’à « Compte et sécurité ».")],
+		},
+		{
+			image: "club-02-i01",
+			title: "Régler l’apparence et les alertes",
+			pins: [pin(4, 3.8, 57.2, 92.3, 7.1, "Après avoir touché la roue dentée de votre profil, choisissez « Clair », « Sombre » ou « Système » dans cette barre.")],
+		},
+	],
+	comptes: [
+		{
+			image: "club-02-i00",
+			title: "Ouvrir les réglages",
+			pins: [pin(2, 83.1, 5.5, 13.5, 6, "Dans « Profil », touchez la roue dentée en haut à droite.")],
+		},
+		{
+			image: "club-02-i05",
+			title: "Changer de compte",
+			pins: [pin(2, 5, 29, 89.2, 11.4, "La carte du haut indique le compte en cours. Ici, c’est celui de Camille."), pin(3, 4.6, 74.4, 90.4, 7.6, "Pour utiliser un autre compte enregistré, touchez son nom. Ici, celui de Noémie.")],
+		},
+		{
+			image: "club-02-i01",
+			title: "Ajouter ou quitter un compte",
+			pins: [pin(3, 4.6, 83.8, 90.4, 6.6, "Si le compte voulu ne figure pas dans la liste, touchez « Ajouter un compte »."), pin(4, 28.1, 91.1, 43.8, 5, "Pour quitter le compte actif, touchez « Se déconnecter ».")],
+		},
+	],
+	alertes: [
+		{
+			image: "club-03-a02",
+			title: "Depuis l’agenda",
+			pins: [pin(1, 83.8, 0.4, 11.9, 5.3, "Touchez la cloche en haut de l’écran.")],
+		},
+		{
+			image: "club-15-a05",
+			title: "Dans vos notifications",
+			pins: [pin(1, 42.7, 7.3, 40.8, 6.6, "« À lire » affiche seulement les nouveautés. Touchez « Toutes » pour revoir un message."), pin(2, 85.8, 0.7, 12.3, 5, "Les deux curseurs en haut à droite ouvrent « Mes alertes ».")],
+		},
+		{
+			image: "club-15-a02",
+			title: "Choisir les alertes du club",
+			pins: [pin(3, 74.2, 37.7, 16.9, 39.1, "Activez les alertes souhaitées, puis touchez « Enregistrer » tout en bas.")],
+		},
+	],
+	agenda: [
+		{
+			image: "club-03-a02",
+			title: "Choisir une date",
+			pins: [pin(1, 34.2, 6.6, 31.5, 6, "Touchez « Club », puis le nom de la sortie dans la liste.")],
+		},
+		{
+			image: "club-03-xfiche",
+			title: "Vérifier le rendez-vous",
+			pins: [pin(2, 4.6, 52.6, 90.4, 10.1, "Cherchez la date et le lieu dans « Avant le départ ». Ici, le lieu reste à préciser.")],
+		},
+		{
+			image: "club-07-a02",
+			title: "Choisir votre place",
+			pins: [pin(3, 5.8, 82, 88.5, 7.9, "Sélectionnez « Avec ma moto » pour conduire. Pour être passager, touchez le nom d’un pilote.")],
+		},
+		{
+			image: "club-03-a01",
+			title: "Dans « Mes sorties »",
+			pins: [pin(4, 50.4, 33, 20.4, 3.9, "La mention « Inscrit » apparaît près de l’heure de départ.")],
+		},
+	],
+	passager: [
+		{
+			image: "club-07-c005",
+			title: "Vous avez une place libre",
+			pins: [pin(1, 76.9, 30, 15.8, 5.4, "Après l’inscription, touchez l’interrupteur « Proposer ma selle » pour accueillir un passager.")],
+		},
+		{
+			image: "club-07-a02",
+			title: "Vous cherchez une selle",
+			pins: [pin(2, 5.8, 90.1, 88.5, 8, "Touchez la ligne portant le nom du pilote. Dans cet exemple, c’est « Avec Anouk ».")],
+		},
+		{
+			image: "club-07-a03",
+			title: "Vérifier votre choix",
+			pins: [pin(3, 6.2, 34.9, 87.7, 7.2, "Vérifiez le nom du pilote juste au-dessus, puis touchez « Rejoindre comme passager ».")],
+		},
+		{
+			image: "club-14-a01",
+			title: "L’équipage dans le groupe",
+			pins: [pin(4, 4.2, 71.2, 91.2, 16.9, "Le nom de l’autre personne apparaît sous le vôtre. Ici, Alexis et Léna roulent ensemble.")],
+		},
+	],
+	attente: [
+		{
+			image: "club-07-a01",
+			title: "Quand la sortie est complète",
+			pins: [pin(1, 6.2, 38.4, 87.7, 7, "Après avoir vérifié votre choix, touchez « Rejoindre la liste d’attente ».")],
+		},
+		{
+			image: "club-07-b01",
+			title: "Tant que vous attendez",
+			pins: [pin(2, 6.5, 10.5, 84.6, 4.9, "Votre rang apparaît en haut. Touchez la flèche ronde pour l’actualiser.")],
+		},
+		{
+			image: "club-07-b02",
+			title: "Lorsqu’une place se libère",
+			pins: [pin(3, 6.5, 31.1, 86.9, 10.5, "Vérifiez la date limite en orange. Si la place vous convient, touchez « Confirmer ma place ».")],
+		},
+	],
+	vote: [
+		{
+			image: "club-05-b02",
+			title: "Ouvrir votre bulletin",
+			pins: [pin(1, 2.7, 19.9, 94.6, 7.2, "Touchez « Donner mes disponibilités » pour afficher les choix possibles.")],
+		},
+		{
+			image: "club-05-b03",
+			title: "Vos dates et votre budget",
+			pins: [pin(1, 8.5, 51.5, 10, 11.3, "Cochez chaque date possible sous le nom du lieu. Faites de même pour les autres destinations."), pin(2, 3.5, 19.7, 93.1, 7.3, "Indiquez ici votre budget maximal par personne ou laissez cette case vide.")],
+		},
+		{
+			image: "club-05-b05",
+			title: "Confirmer vos choix",
+			pins: [pin(3, 2.7, 87.3, 94.6, 7.2, "Ici, un trajet dépasse le budget. Vérifiez le choix restant, puis touchez « Enregistrer ma réponse ».")],
+		},
+	],
+	groupe: [
+		{
+			image: "club-14-a01",
+			title: "Lire la liste du groupe",
+			pins: [pin(1, 4.2, 62.3, 91.2, 9.1, "Repérez la ligne « Moi » pour connaître votre rôle. Ici, Camille ouvre la route.")],
+		},
+		{
+			image: "club-14-a04",
+			title: "À l’heure ou en retard",
+			pins: [pin(2, 5.8, 63.9, 88.5, 6.9, "Sur place, touchez ce bouton. En cas de retard, choisissez plutôt la durée en dessous, puis confirmez l’heure d’arrivée.")],
+		},
+		{
+			image: "club-14-b01",
+			title: "Suivre le groupe pendant une pause",
+			pins: [pin(3, 81.2, 31.8, 13.1, 5.7, "Pour corriger votre présence, ouvrez le petit crayon près de « Présence confirmée »."), pin(4, 62.3, 40, 34.6, 4.8, "Touchez « Mon rythme » pour afficher uniquement les personnes qui roulent à votre allure.")],
+		},
+	],
+	photos: [
+		{
+			image: "club-17-a05",
+			title: "Vos photos de cette sortie",
+			pins: [pin(1, 49.2, 37.9, 46.9, 5.3, "Dans « Souvenirs », ouvrez « Les miennes » pour retrouver vos photos."), pin(2, 4.5, 69.5, 91, 14.5, "Ici, tout le club peut voir l’album. Touchez « Inscrits uniquement » pour le réserver aux participants.")],
+		},
+		{
+			image: "club-17-a04",
+			title: "Avant l’envoi",
+			pins: [pin(2, 4.6, 62.3, 90.8, 8.5, "Choisissez « Inscrits uniquement » pour limiter l’accès à votre album. Ici, la case du lieu et de la date est aussi décochée."), pin(3, 3.8, 89.2, 92.3, 7.8, "Vérifiez la sélection et touchez le bouton orange pour envoyer la photo.")],
+		},
+		{
+			image: "club-17-b02",
+			title: "Vérifier qui peut voir l’album",
+			pins: [pin(4, 81.2, 1, 14.2, 6.7, "Touchez les deux curseurs pour vérifier ou modifier la visibilité de toutes vos photos de cette sortie.")],
+		},
+	],
+	souvenirs: [
+		{
+			image: "club-03-a03",
+			title: "Revenir à une ancienne sortie",
+			pins: [pin(1, 63.8, 6.7, 31.2, 6.2, "Ouvrez « Archives », puis choisissez la sortie à revoir.")],
+		},
+		{
+			image: "club-17-d02",
+			title: "Revivre un passage",
+			pins: [pin(2, 3.5, 66.6, 93.1, 7.3, "Dans les détails d’une photo située sur la carte, ce bouton ouvre le parcours à cet endroit.")],
+		},
+		{
+			image: "club-20-g01",
+			title: "Après la sortie",
+			pins: [pin(3, 50, 64.6, 46.2, 8.3, "Dans « Groupe », touchez « Film souvenir » pour ouvrir le lecteur.")],
+		},
+		{
+			image: "club-19-a03",
+			title: "Lire le film",
+			pins: [pin(3, 6.9, 84.2, 65.8, 5.2, "Touchez le triangle pour démarrer. Déplacez le point de la barre pour retrouver un moment.")],
+		},
+	],
+	frais: [
+		{
+			image: "club-20-g01",
+			title: "Votre bilan dans « Groupe »",
+			pins: [pin(1, 3.8, 73.6, 92.3, 7, "Touchez « Mes remboursements » pour voir les montants qui vous concernent.")],
+		},
+		{
+			image: "club-21-a04",
+			title: "Qui doit vous rembourser ?",
+			pins: [pin(2, 6.9, 30.3, 85.8, 7, "Ici, vous avez avancé 10,01 € et votre part est de 3,34 €."), pin(3, 7.3, 37.6, 85, 8.7, "Dans cet exemple, Thomas vous doit 3,34 €. « Copier le montant » ne déclenche aucun virement.")],
+		},
+	],
+	signaler: [
+		{
+			image: "club-17-d01",
+			title: "Ouvrir les détails d’une photo",
+			pins: [pin(1, 87.7, 3.6, 11.2, 5.3, "Touchez le « i » entouré en haut à droite de la photo.")],
+		},
+		{
+			image: "club-17-d02",
+			title: "Trouver le signalement",
+			pins: [pin(2, 72.7, 41, 11.9, 5.5, "Touchez le petit drapeau à côté de « Détails de la photo » pour accéder au signalement.")],
+		},
+	],
+	creer: [
+		{
+			image: "club-03-a02",
+			title: "Partir de l’agenda",
+			pins: [pin(1, 58.5, 0.2, 23.8, 5.7, "Touchez « + Créer ». Si vous êtes dans « Archives », revenez d’abord à « Club ».")],
+		},
+		{
+			image: "club-06-a02",
+			title: "Préparer la fiche",
+			pins: [pin(2, 6.5, 71.8, 86.9, 7.6, "Touchez la date puis l’heure pour les ajuster."), pin(3, 5.8, 80.3, 88.5, 7.3, "Enregistrez le brouillon pour pouvoir compléter la sortie avant de la publier.")],
+		},
+		{
+			image: "club-06-c01",
+			title: "Dernière vérification",
+			pins: [pin(4, 4.6, 92, 90.8, 7.5, "Relisez le rendez-vous, les places, le parcours et le budget. Touchez « Publier » quand tout est prêt.")],
+		},
+	],
+	sondage: [
+		{
+			image: "club-06-a01",
+			title: "Si la date reste à décider",
+			pins: [pin(1, 6.5, 87.9, 86.9, 10.1, "Touchez « Sonder le club » sous le bouton d’enregistrement du brouillon.")],
+		},
+		{
+			image: "club-05-a04",
+			title: "Préparer les possibilités",
+			pins: [pin(2, 4.2, 53.8, 91.2, 7.3, "Ajoutez une date, puis une destination dans la rubrique juste en dessous."), pin(3, 2.7, 91.6, 94.6, 7.5, "Relisez les dates, les lieux et les prix avant de lancer le sondage.")],
+		},
+		{
+			image: "club-05-c01",
+			title: "Comparer les réponses",
+			pins: [pin(4, 6.9, 51.7, 86.2, 7.2, "Pour choisir la proposition recommandée, touchez « Créer la sortie ». Vous pourrez encore relire votre choix.")],
+		},
+	],
+	etapes: [
+		{
+			image: "club-08-a01",
+			title: "Depuis le récapitulatif",
+			pins: [pin(1, 6.2, 84.7, 87.7, 7.5, "Dans « Parcours », touchez « Ajouter une étape ».")],
+		},
+		{
+			image: "club-08-a02",
+			title: "Choisir un fichier",
+			pins: [pin(2, 6.2, 87.9, 87.7, 9.9, "Pour utiliser un fichier GPX reçu sur votre téléphone, touchez « Importer » tout en bas.")],
+		},
+		{
+			image: "club-08-b01",
+			title: "Vérifier le sens du trajet",
+			pins: [pin(3, 5.4, 51.5, 89.2, 23.6, "Le cercle indique le départ, le drapeau l’arrivée. Si le tracé convient, touchez « Ajouter à la sortie ».")],
+		},
+		{
+			image: "club-08-g02",
+			title: "Changer l’étape à suivre",
+			pins: [pin(4, 30.4, 66.8, 67.7, 5.5, "Dans le menu des trois points de l’étape, touchez « Définir comme actuelle ».")],
+		},
+	],
+	capacite: [
+		{
+			image: "club-07-c005",
+			title: "Ouvrir les inscriptions",
+			pins: [pin(1, 3.5, 43.1, 93.1, 6.6, "Touchez « Gérer les inscriptions ». Le nombre indique combien de demandes sont en attente.")],
+		},
+		{
+			image: "club-07-c02",
+			title: "Fixer les limites",
+			pins: [pin(2, 6.9, 35.6, 86.2, 8.2, "Saisissez les deux limites séparément. Ici, il y a de la place pour 16 personnes et 12 motos.")],
+		},
+		{
+			image: "club-07-c04",
+			title: "Gérer les demandes",
+			pins: [pin(3, 7.7, 91.3, 45.4, 5.1, "Utilisez « Donner la priorité » sur la ligne de la bonne personne."), pin(4, 7.7, 67.4, 31.9, 5.1, "Pour une place déjà réservée, « Prolonger » accorde plus de temps pour répondre.")],
+		},
+	],
+	coorganisateur: [
+		{
+			image: "club-07-d01",
+			title: "Dans la liste des inscrits",
+			pins: [pin(1, 2.7, 87.6, 94.6, 7.3, "Pour inscrire quelqu’un du club, touchez « Ajouter des membres »."), pin(2, 76.2, 29, 10.8, 5.3, "Pour modifier les droits d’une personne inscrite, touchez les trois points de sa ligne.")],
+		},
+		{
+			image: "club-04-b01",
+			title: "Partager l’organisation",
+			pins: [pin(2, 26.5, 35.3, 71.2, 6.9, "Touchez « Nommer organisateur de la sortie », puis vérifiez le nom avant de confirmer."), pin(4, 26.5, 42.3, 71.2, 5.9, "« Retirer de la sortie » désinscrit la personne. Pour lui laisser sa place, ne choisissez pas cette option.")],
+		},
+	],
+	encadrement: [
+		{
+			image: "club-14-a01",
+			title: "Choisir un membre",
+			pins: [pin(1, 3.8, 88.3, 92.3, 8.5, "Touchez le nom de la personne à modifier. Ici, Marine est serre-file.")],
+		},
+		{
+			image: "club-14-a02",
+			title: "Choisir le rôle de chacun",
+			pins: [pin(2, 24.6, 34.6, 25.4, 6, "Pour une personne qui monte avec un pilote, choisissez « Passager »."), pin(3, 5.4, 70.5, 76.2, 6.2, "Pour un pilote, choisissez son rythme puis son rôle. Touchez « Enregistrer » pour valider.")],
+		},
+		{
+			image: "club-14-a015",
+			title: "Repérer les retards",
+			pins: [pin(4, 5, 59.3, 90.8, 13.8, "L’heure prévue d’une personne en retard apparaît en orange sous son nom.")],
+		},
+	],
+	depenses: [
+		{
+			image: "club-21-a03",
+			title: "Saisir une dépense",
+			pins: [pin(1, 4.2, 18.1, 91.5, 8.5, "Indiquez le prix total payé pour le groupe."), pin(2, 3.8, 49.8, 35.8, 5.7, "Pour diviser le montant entre les personnes choisies, touchez « Parts égales ».")],
+		},
+		{
+			image: "club-21-b03",
+			title: "Si les parts sont différentes",
+			pins: [pin(3, 3.8, 29.3, 92.3, 20.2, "En mode « Sur mesure », saisissez la part de chaque personne sous son nom."), pin(4, 2.7, 92, 94.6, 7.5, "Quand le montant est entièrement réparti, touchez « Enregistrer ».")],
+		},
+		{
+			image: "club-21-a06",
+			title: "Conserver le reçu",
+			pins: [pin(4, 15.8, 85.9, 81.2, 6.8, "Dans le menu des trois points de la dépense, choisissez « Ajouter un justificatif ».")],
+		},
+	],
+	fin: [
+		{
+			image: "club-06-d02",
+			title: "Corriger la fiche ou finir votre trajet",
+			pins: [pin(1, 30.4, 10.8, 67.3, 5.7, "Dans le menu des trois points, « Modifier la sortie » permet de corriger les informations."), pin(3, 6.2, 39.3, 87.7, 6.6, "Pour arrêter seulement votre enregistrement, touchez « Terminer mon trajet ».")],
+		},
+		{
+			image: "club-06-d03",
+			title: "Avant de clôturer pour tous",
+			pins: [pin(4, 10.8, 45.5, 78.5, 7.1, "Ici, un trajet est encore en cours. Touchez « Annuler » et vérifiez avec le groupe avant de clôturer.")],
+		},
+	],
+};

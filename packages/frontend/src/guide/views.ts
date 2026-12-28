@@ -1,0 +1,70 @@
+import type { GuideView } from "./model";
+import { memberViews } from "./memberViews";
+import { webViews } from "./webViews";
+import { rideViews } from "./rideViews";
+
+export const views: Record<string, GuideView[]> = {
+	...memberViews,
+	...webViews,
+	...rideViews,
+	"moto-lieux": [
+		{
+			image: "lieux-explorer",
+			title: "Les bonnes adresses dans Explorer",
+			pins: [
+				[
+					1,
+					4,
+					8,
+					92,
+					14.6,
+					"Touchez la grande image sous la barre de recherche.",
+				],
+			],
+		},
+		{
+			image: "lieux-adresses",
+			title: "La liste des adresses",
+			pins: [
+				[
+					1,
+					8.3,
+					42.4,
+					83.3,
+					5.3,
+					"Touchez « Toutes les catégories » pour ne voir, par exemple, que les parkings moto.",
+				],
+				[
+					4,
+					66.3,
+					35.4,
+					25.5,
+					5.6,
+					"Pour proposer un nouveau lieu, revenez à la liste et touchez « Ajouter ».",
+				],
+			],
+		},
+		{
+			image: "lieux-belvedere",
+			title: "La fiche d’un point de vue",
+			pins: [
+				[
+					2,
+					8.2,
+					66.5,
+					40.9,
+					5.3,
+					"Touchez « Y aller » pour obtenir l’itinéraire vers ce point de vue.",
+				],
+				[
+					3,
+					61.3,
+					82.1,
+					30.5,
+					5.2,
+					"Touchez « Contribuer » pour donner votre avis ou ajouter une photo.",
+				],
+			],
+		},
+	],
+};
