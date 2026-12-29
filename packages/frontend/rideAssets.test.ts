@@ -35,34 +35,31 @@ test("the production bundle contains each embedded tool and its local dependenci
 		}
 	}
 	expect(files.get("assets/fonts/Inter-Variable.ttf")?.length).toBeGreaterThan(0);
-	expect(files.get(rideToolPath.slice(1) + "Oswald-OFL.txt")?.length).toBeGreaterThan(0);
 	expect([...files.keys()].some(path => path.startsWith("assets/ride-tools/maps/fuel_brands/"))).toBe(true);
 });
 
-test("the legacy web palette and accent keep their original contrast when switching associations", () => {
+test("clubs can change the accent and buttons while keeping the HollyBike theme", () => {
 	for (const dark of [false, true]) {
 		const original = dark ? themes.night : themes.day;
 		expect(clubTheme(dark)).toBe(original);
-		const legacy = clubTheme(dark, { action: "#449de4" }, "");
-		expect(legacy.style).toBeUndefined();
-		expect(legacy.variables["--on-copper"]).toBeUndefined();
-		expect(legacy.variables["--color-base"]).toBe(original.variables["--color-base"]);
-		expect(legacy.charts.copper).toBe("#449de4");
-		for (const style of ["roadbook", "modern"] as const) {
-			const palette = clubTheme(dark, {
-				action: "#ffda1a", onAction: "#101112", accent: dark ? "#fbfafa" : "#101112",
-			}, style);
-			expect(palette.style).toBe(style);
-			expect(palette.charts.base).toBe(dark ? "#101112" : "#f5f2e9");
-			expect(palette.charts.mantle).toBe(dark ? "#232425" : "#ffffff");
-			expect(palette.variables["--on-copper"]).toBe("#101112");
-			expect(palette.variables["--color-copper"]).toBe("255, 218, 26");
-			expect(palette.variables["--color-teal"]).toBe(dark ? "251, 250, 250" : "16, 17, 18");
-			const invalid = clubTheme(dark, { action: "#030303", onAction: "bad" }, style);
-			expect(invalid.charts.copper).toBe("#ffda1a");
-			expect(invalid.variables["--on-copper"]).toBe("#101112");
+		expect(clubTheme(dark, { style: null })).toBe(original);
+		const palette = clubTheme(dark, {
+			day: { accent: "#8d4558", action: "#99563f" },
+			night: { accent: "#bb8f9b", action: "#c38e7c" },
+		});
+		expect(palette.variables["--color-base"]).toBe(original.variables["--color-base"]);
+		expect(palette.variables["--color-mantle"]).toBe(original.variables["--color-mantle"]);
+		expect(palette.charts.teal).toBe(dark ? "#bb8f9b" : "#8d4558");
+		expect(palette.charts.copper).toBe(dark ? "#c38e7c" : "#99563f");
+
+		for (const style of ["roadbook", "modern"]) {
+			const preset = { accent: "#101112", action: "#ffda1a" };
+			const oldBrand = { style, day: preset, night: preset };
+			expect(clubTheme(dark, oldBrand)).toBe(original);
+			expect(clubTheme(dark, { ...oldBrand, action: "bad" })).toBe(original);
+			expect(clubTheme(dark, {
+				...oldBrand, accent: "#8d4558", action: "#aa6046",
+			})).toEqual(palette);
 		}
-		expect(clubTheme(dark, {}, null)).toBe(original);
-		expect(original.variables["--on-copper"]).toBeUndefined();
 	}
 });

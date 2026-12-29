@@ -2,12 +2,6 @@
   font-family: Inter;
   src: url(../../fonts/Inter-Variable.ttf);
 }
-@font-face {
-  font-family: Oswald;
-  font-weight: 700;
-  font-display: swap;
-  src: url(Oswald-Bold.ttf);
-}
 * {
   box-sizing: border-box;
 }
@@ -376,23 +370,23 @@ small {
   min-width: 40px;
   padding: 8px;
 }
-#styles,
 #presets {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
-#styles button {
-  font-size: 13px;
-  padding: 6px 3px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+#presets button:first-child {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-#styles button[data-style='roadbook'] {
-  font: 700 16px/1.3 Oswald, Inter, sans-serif;
-  border-radius: 8px;
+#presets button:first-child br {
+  display: none;
 }
-#styles button[aria-pressed='true'],
+#presets button:first-child i + i {
+  margin-right: 8px;
+}
 #presets button[aria-pressed='true'] {
   border-color: var(--accent);
 }
@@ -517,66 +511,6 @@ input[type='range'] {
   accent-color: var(--accent);
   margin: 0;
   padding: 0;
-}
-:root[data-style] {
-  --base: #101112;
-  --panel: #232425;
-  --ink: #f5f2e9;
-  --muted: #c3c4bd;
-  --line: #f5f2e93d;
-  --wash: #f5f2e911;
-  --radius: 16px;
-}
-:root.day[data-style] {
-  --base: #f5f2e9;
-  --panel: #fff;
-  --ink: #101112;
-  --muted: #555650;
-  --line: #10111242;
-  --wash: #1011120a;
-}
-:root[data-style='roadbook'] {
-  --radius: 8px;
-}
-:root[data-style='roadbook'] :is(h1, h2, #badge) {
-  font-family: Oswald, Inter, sans-serif;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-:root[data-style='roadbook'] #badge {
-  font-size: 14px;
-}
-:root[data-style='roadbook'] :is(#appointment, #badge) {
-  border-block: 4px double currentColor;
-  padding-block: 7px;
-}
-:root[data-style] body {
-  background: var(--base);
-}
-:root[data-style]
-  :is(.card, nav, nav button, #presets button, .slot, #mark, .ink, input, textarea, #sample, #badge, #edit, #links button) {
-  border-radius: var(--radius);
-  box-shadow: none;
-}
-:root[data-style] #banner {
-  background-color: #232425;
-  background-image: none;
-}
-:root[data-style] #badge {
-  background: #101112;
-  color: #f5f2e9;
-}
-:root[data-style] :is(#sample strong, .primary) {
-  background: var(--action);
-  color: var(--on);
-  box-shadow: none;
-  border-radius: var(--radius);
-  border: 1px solid var(--ink);
-}
-:root[data-style] nav button[aria-pressed='true'] {
-  background: var(--action) !important;
-  color: var(--on);
 }
 @media (min-width: 800px) {
   main.editing {

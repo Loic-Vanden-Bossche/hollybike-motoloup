@@ -46,27 +46,15 @@ test('legacy studios retain the original rendering and discard read-only palette
   assert.equal(colorsFor({ action: '#ffda1a' }, true).action, '#78660c');
 });
 
-test('shared styles preserve button colors and choose a contrasting label in both modes', () => {
+test('old styles use HollyBike colors or adapt custom colors for both modes', () => {
   for (const style of ['roadbook', 'modern']) {
+    assert.equal(normalize({ style }).style, '');
     for (const day of [true, false]) {
-      assert.deepEqual(colorsFor({ style }, day), {
-        accent: day ? '#101112' : '#ffda1a',
-        action: '#ffda1a',
-        onAction: '#101112',
-      });
-      for (const [action, label] of [
-        ['#FFFFFF', '#101112'],
-        ['#232425', '#ffffff'],
-        ['#FFDA1A', '#101112'],
-        ['#777777', '#000000'],
-      ]) {
-        assert.deepEqual(colorsFor({ style, action, accent: '#70ddce' }, day), {
-          accent: tint('#70ddce', day),
-          action,
-          onAction: label,
-        });
-      }
+      assert.deepEqual(colorsFor({ style }, day), colorsFor({}, day));
     }
+    const grenat = normalize({ style, accent: '#8d4558', action: '#aa6046' });
+    assert.deepEqual(colorsFor(grenat, true), { accent: '#8d4558', action: '#99563f' });
+    assert.deepEqual(colorsFor(grenat, false), { accent: '#bb8f9b', action: '#c38e7c' });
   }
 });
 
@@ -80,7 +68,7 @@ test('the compact badge and labels survive editing and can be reset independentl
     images: { logo: 'grand', darkLogo: 'nuit', compactLogo: 'petit' },
   });
   const edited = normalize(original);
-  assert.equal(edited.style, 'roadbook');
+  assert.equal(edited.style, '');
   assert.equal(edited.clubLabel, 'La Tanière');
   assert.equal(edited.membersLabel, 'La Meute');
   assert.equal(edited.meetup, 'Le vendredi à 21 h');

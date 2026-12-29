@@ -58,7 +58,7 @@
 .guide-example .guide-frame { height: clamp(22rem, 52dvh, 35rem); padding: 6px; }
 .guide-example .guide-frame[data-landscape=true] { height: auto; aspect-ratio: 16/10; }
 .guide-frame[data-zoom=true] { overflow: auto; overscroll-behavior: contain; }
-.guide-photo { margin: auto; position: relative; flex: none; }
+.guide-photo { margin: auto; position: relative; flex: none; transition-property: none; }
 .guide-photo img { display: block; width: 100%; }
 .guide-walk .guide-photo button {
 	position: absolute;

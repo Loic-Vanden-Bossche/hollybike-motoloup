@@ -15,8 +15,6 @@ export function rideAssets(): Plugin {
 			add(asset);
 	}
 	add("maplibre-license.txt");
-	add("Oswald-Bold.ttf");
-	add("Oswald-OFL.txt");
 	files.set("/assets/fonts/Inter-Variable.ttf", fileURLToPath(new URL("../app/fonts/Inter-Variable.ttf", import.meta.url)));
 	for (const name of readdirSync(root + "fuel_brands")) {
 		if (/^[a-z0-9_-]+\.(svg|png)$/i.test(name)) add("fuel_brands/" + name);

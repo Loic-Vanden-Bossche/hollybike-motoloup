@@ -85,7 +85,7 @@ main :is(a,button:enabled) { cursor: pointer; }
 main .theme-picker button[aria-pressed=true]:focus-visible { outline-color: var(--on-action); }
 main .ui-button:is([data-tone=primary]:enabled,.ride-primary) {
 	background: rgb(var(--color-copper));
-	color: var(--on-copper, var(--on-action));
+	color: var(--on-action);
 	border-color: transparent;
 	border-radius: 14px;
 	box-shadow: 0 5px 14px rgba(var(--color-copper),.19);
@@ -294,41 +294,6 @@ main .ride-form input[aria-invalid=true] { border-color: rgb(var(--color-red)); 
 	border-radius: .85rem;
 }
 .ride-date strong { font-size: 1.2rem; }
-
-/* Club presets only. The theme picker and active tabs still use the accent pair. */
-@font-face {
-	font-family: Oswald;
-	font-weight: 700;
-	font-display: swap;
-	src: url("/assets/ride-tools/maps/Oswald-Bold.ttf") format("truetype");
-}
-main[data-club-style] {
-	--club-radius: 1rem;
-	--glass: rgb(var(--color-mantle));
-	--lift: none;
-}
-main[data-club-style] .ride-canvas { background-image: none; }
-main[data-club-style] .contours { display: none; }
-main[data-club-style] .ride-hero { background: var(--glass); }
-main[data-club-style] :is(.ui-glass-panel, .ui-control, .club-logo, .ride-hero, .hb-item, .ride-stats > a) {
-	border-radius: var(--club-radius);
-}
-main[data-club-style] :is(.ui-button:is([data-tone=primary]:enabled,.ride-primary), .guide a.guide-cta) {
-	border: 1px solid var(--ink);
-	border-radius: var(--club-radius);
-	box-shadow: none;
-}
-main[data-club-style] .text-copper { color: var(--action); }
-main[data-club-style=roadbook] { --club-radius: .5rem; }
-main[data-club-style=roadbook] :is(h1,h2,h3,.ride-date,.ride-date strong) {
-	font-family: Oswald, "Inter Variable", sans-serif;
-	font-weight: 700;
-	letter-spacing: 0;
-}
-main[data-club-style=roadbook] .ride-date {
-	border-block: 4px double currentColor;
-	border-radius: 0;
-}
 @media (max-width: 639px) {
 	.ride-dialog { margin-bottom: max(.5rem,env(safe-area-inset-bottom)); }
 	.ride-hero { padding: 1.25rem; }

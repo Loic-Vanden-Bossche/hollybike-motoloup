@@ -103,7 +103,6 @@ main .guide-hero h1 {
 .guide-topic { --tone: var(--color-teal); }
 .guide-club, .guide-preparer, .guide-gestion { --tone: var(--color-sapphire); }
 .guide-organiser, .guide-guidage { --tone: var(--color-copper); }
-main[data-club-style] :is(.guide-organiser, .guide-guidage) { --tone: var(--color-teal); }
 .guide-carnet, .guide-outils { --tone: var(--color-mauve); }
 .guide-topic h3 a, .guide-topic > a, .guide-reader nav a, .guide-crumb a, .guide-share button {
 	display: flex;
@@ -194,7 +193,7 @@ main[data-club-style] :is(.guide-organiser, .guide-guidage) { --tone: var(--colo
 	padding: .75rem 1.1rem;
 	border-radius: .9rem;
 	background: rgb(var(--color-copper));
-	color: var(--on-copper, var(--on-action));
+	color: var(--on-action);
 	margin-top: 1.2rem;
 }
 .guide-share { padding-top: 1rem; border-top: 1px solid var(--edge); margin-top: 1.6rem; gap: .5rem; }

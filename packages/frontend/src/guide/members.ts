@@ -12,7 +12,7 @@ export const members: Article[] = [
 			"Installez **HollyBike** depuis Google Play. Sur le téléphone, ouvrez le lien du club. Si la page web s’affiche, revenez au message d’origine et rouvrez le lien après l’installation.",
 			"Vous pouvez aussi ouvrir **J’ai une invitation** sur l’écran de connexion. Choisissez **Scanner un QR code** ou collez le lien complet puis touchez **Continuer**.",
 			"Vérifiez le club et le rôle proposés. L’invitation peut afficher le logo et la devise du club. Si seul le serveur est indiqué, faites confirmer l’invitation par le club en cas de doute.",
-			"Saisissez votre nom d’utilisateur, votre adresse e-mail et un mot de passe de huit caractères au moins, avec une majuscule, une minuscule et un chiffre. Lisez et acceptez les conditions avant de toucher **S’inscrire** ou **Créer mon compte**, selon le club.",
+			"Saisissez votre nom d’utilisateur, votre adresse e-mail et un mot de passe de huit caractères au moins, avec une majuscule, une minuscule et un chiffre. Lisez et acceptez les conditions avant de toucher **S’inscrire**.",
 			"Une fois connecté, ouvrez **Sorties** puis **Club** pour voir les prochaines dates.",
 		],
 		tip: "Un lien de sortie permet de consulter une sortie du club. Pour créer votre compte, demandez une invitation au club.",

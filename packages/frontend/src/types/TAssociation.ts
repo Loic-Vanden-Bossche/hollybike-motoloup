@@ -6,13 +6,12 @@ import { EAssociationStatus } from "./EAssociationStatus.ts";
 
 export interface ClubPalette {
 	accent?: string,
-	action?: string,
-	onAction?: string
+	action?: string
 }
 
 export interface ClubBrand {
 	revision?: number,
-	style?: "" | "roadbook" | "modern" | null,
+	style?: string | null,
 	membersLabel?: string | null,
 	clubLabel?: string | null,
 	meetup?: string | null,

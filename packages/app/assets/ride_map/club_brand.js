@@ -20,6 +20,7 @@
   };
   const presets = [
     ['Virage', '', ''],
+    ['Grenat', '#8d4558', '#aa6046'],
     ['Glacier', '#449de4', '#70ddce'],
     ['Dune', '#e1aa63', '#e7784c'],
     ['Lilas', '#ab82fa', '#fa789c'],
@@ -28,12 +29,6 @@
   ];
   const fields = ['tagline', 'about', 'website', 'email', 'clubLabel', 'membersLabel', 'meetup'];
   const defaults = { accent: ['#00695f', '#55e1c3'], action: ['#b04416', '#ff9456'] };
-  const customDefaults = { accent: ['#101112', '#ffda1a'], action: ['#ffda1a', '#ffda1a'] };
-  const styles = {
-    '': 'Couleurs de fond, titres et boutons en relief de HollyBike.',
-    roadbook: 'Titres condensés, filets doubles et boutons mats sur fond ivoire ou noir.',
-    modern: 'Titres sobres et boutons arrondis sur fond ivoire ou noir.',
-  };
   const make = (name, text, cls) => {
     const node = document.createElement(name);
     if (text) node.textContent = text;
@@ -88,31 +83,19 @@
         return '#' + channels.map((v) => v.toString(16).padStart(2, '0')).join('');
     }
   }
-  // Match ClubBrand.withPalette. Only the opt-in styles keep the exact button fill.
+  // Match ClubBrand.withPalette so the preview reflects the saved colors.
   function colorsFor(brand, day) {
-    const base = brand.style ? customDefaults : defaults;
-    const accent = brand.accent ? tint(brand.accent, day) : base.accent[day ? 0 : 1];
-    if (!brand.style) {
-      const action = brand.action ? tint(brand.action, day) : base.action[day ? 0 : 1];
-      return { accent, action };
-    }
-    const action = brand.action || base.action[day ? 0 : 1];
-    const fill = luminance(rgbOf(action)) + 0.05;
-    const dark = fill / (luminance(rgbOf('#101112')) + 0.05);
-    const white = 1.05 / fill;
-    const onAction = Math.max(dark, white) < 4.5 ? '#000000' : dark >= white ? '#101112' : '#ffffff';
-    return { accent, action, onAction };
+    return {
+      accent: brand.accent ? tint(brand.accent, day) : defaults.accent[day ? 0 : 1],
+      action: brand.action ? tint(brand.action, day) : defaults.action[day ? 0 : 1],
+    };
   }
   function palette() {
     const root = document.documentElement;
     root.classList.toggle('day', day);
-    if (draft?.style) root.dataset.style = draft.style;
-    else delete root.dataset.style;
-    const { accent, action, onAction } = colorsFor(draft || {}, day);
+    const { accent, action } = colorsFor(draft || {}, day);
     root.style.setProperty('--accent', accent);
     root.style.setProperty('--action', action);
-    if (onAction) root.style.setProperty('--on', onAction);
-    else root.style.removeProperty('--on');
     $('#theme').replaceChildren(icon(day ? 'moon' : 'sun'));
     $('#theme').setAttribute('aria-label', day ? 'Aperçu sombre' : 'Aperçu clair');
   }
@@ -167,7 +150,6 @@
       shownCompact = compact;
     }
     $('#sample-label').textContent = draft.clubLabel || 'Mon club';
-    $('#sample strong').textContent = draft.style === 'roadbook' ? 'Je participe' : 'Rejoindre';
     $('h2').textContent = club.name;
     $('#appointment').textContent = draft.meetup;
     $('#appointment').hidden = !draft.meetup;
@@ -231,23 +213,15 @@
     );
   }
   function renderColors() {
-    const base = draft.style ? customDefaults : defaults;
-    for (const choice of $('#styles').children) {
-      choice.setAttribute('aria-pressed', String(choice.dataset.style === draft.style));
-    }
-    $('#style-description').textContent = styles[draft.style];
-    $('#contrast').textContent = draft.style
-      ? 'Les boutons gardent la couleur choisie. Leur texte et l’accent changent pour rester lisibles. Les alertes gardent leurs couleurs.'
-      : 'Les nuances s’adaptent au thème clair ou sombre pour préserver la lisibilité. Les alertes gardent leurs couleurs.';
     $('#presets').replaceChildren();
     for (const [name, accent, action] of presets) {
       const button = make('button');
       for (const [key, color] of Object.entries({ accent, action })) {
         const dot = make('i');
-        dot.style.backgroundColor = color || base[key][draft.style ? 0 : 1];
+        dot.style.backgroundColor = color || defaults[key][day ? 0 : 1];
         button.append(dot);
       }
-      button.append(make('br'), !action && draft.style ? 'Signal' : name);
+      button.append(make('br'), name);
       button.setAttribute('aria-pressed', String(draft.accent === accent && draft.action === action));
       button.onclick = () => {
         draft.accent = accent;
@@ -273,7 +247,7 @@
       hex.type = 'text';
       hex.maxLength = 7;
       hex.setAttribute('aria-label', name + ' en hexadécimal');
-      color.value = hex.value = draft[key] || base[key][day ? 0 : 1];
+      color.value = hex.value = draft[key] || defaults[key][day ? 0 : 1];
       function apply(value) {
         draft[key] = value;
         update();
@@ -331,7 +305,7 @@
   function normalize(brand) {
     return {
       revision: brand.revision || 0,
-      style: Object.hasOwn(styles, brand.style) ? brand.style : '',
+      style: '', // Clear the former style when saving to a 2.9.1 server.
       ...Object.fromEntries([...fields, 'accent', 'action'].map((k) => [k, brand[k] || ''])),
       images: { ...brand.images },
     };
@@ -537,13 +511,6 @@
     else exit();
   }
   $('#back').append(icon('back'));
-  for (const choice of $('#styles').children) {
-    choice.onclick = () => {
-      draft.style = choice.dataset.style;
-      renderColors();
-      update();
-    };
-  }
   $('#back').onclick = back;
   $('#theme').onclick = () => {
     day = !day;

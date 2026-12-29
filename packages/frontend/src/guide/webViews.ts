@@ -73,8 +73,8 @@ export const webViews: Record<string, GuideView[]> = {
 		},
 		{
 			image: "web-0403",
-			title: "Le style Carnet de route en mode clair",
-			pins: [pin(4, 52.3, 21.6, 44.6, 6.1, "Sélectionnez un style et regardez le résultat à gauche."), pin(5, 92.1, 1, 5, 6.1, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
+			title: "La palette Grenat en mode clair",
+			pins: [pin(4, 52.3, 28.1, 14.8, 9.2, "Sélectionnez « Grenat » pour essayer ces couleurs."), pin(5, 92.1, 1, 5, 6.1, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
 		},
 		{
 			image: "web-0404",
