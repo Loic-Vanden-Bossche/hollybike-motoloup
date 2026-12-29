@@ -27,6 +27,14 @@ export async function browserScenario(origin, dir, account) {
   }
   const click = async pattern => cli('click', await find(pattern))
   const fill = async (pattern, text) => cli('fill', await find(pattern), text)
+  const check = async (step, code) => {
+    try {
+      await cli('run-code', code)
+    } catch (cause) {
+      // Playwright's raw output can contain private fixture data.
+      throw Error('Browser check failed at ' + step, {cause})
+    }
+  }
   const signIn = async (email, password) => {
     await fill(/textbox "E-mail"/, email)
     await fill(/textbox "Mot de passe"/, password)
@@ -39,9 +47,9 @@ export async function browserScenario(origin, dir, account) {
     await cli('goto', origin + '/login')
     await signIn('admin1@hollybike.chbrx.com', 'test')
     // The dashboard briefly shows the same button before redirecting to the profile.
-    await cli('run-code', "async page => { await page.waitForURL('**/users/*') }")
+    await check('admin profile', "async page => { await page.waitForURL('**/users/*') }")
     await click(/button "Continuer vers l’étape Personnaliser/)
-    await cli('run-code', `async page => {
+    await check('club studio and embedded tools', `async page => {
       await page.getByRole('button', {name: 'Personnaliser', exact: true}).click()
       const studio = page.frameLocator('iframe[title="Identité du club"]')
       await studio.getByRole('button', {name: 'Présentation', exact: true}).click()
@@ -86,7 +94,7 @@ export async function browserScenario(origin, dir, account) {
     assert.match(published, /Départ à la gare/)
     await click(/link "Mes trajets"/)
     await find(/Alpes /)
-    await cli('run-code', `async page => {
+    await check('journey search and mobile navigation', `async page => {
       await page.setViewportSize({width: 390, height: 720})
       const panel = page.getByRole('region', {name: 'Contenu principal'})
       const search = panel.getByPlaceholder('Rechercher…')
@@ -111,12 +119,27 @@ export async function browserScenario(origin, dir, account) {
     await signIn(account.email, account.password)
     await find(/checkbox "Je comprends/)
     await cli('goto', origin + '/events')
-    await cli('run-code', "async page => { await page.waitForURL('**/account') }")
+    await check('member access to the ride agenda', `async page => {
+      await page.waitForURL('**/balades')
+      await page.getByRole('heading', {name: 'Sorties du club', exact: true}).waitFor()
+      await page.getByRole('button', {name: 'Mes inscriptions', exact: true}).waitFor()
+      if (await page.locator('a[href="/events"]').count() ||
+          await page.getByRole('button', {name: 'Créer un événement', exact: true}).count()) {
+        throw Error('Unexpected event administration controls')
+      }
+    }`)
     await cli('goto', origin + '/account/delete')
     await click(/checkbox "Je comprends/)
     await fill(/textbox "SUPPRIMER"/, 'SUPPRIMER')
-    await click(/button "Supprimer mon compte"/)
-    await click(/button "Confirmer la suppression"/)
+    // Both clicks must fit in the five-second confirmation window.
+    await check('member account deletion', `async page => {
+      await page.getByRole('button', {name: 'Supprimer mon compte', exact: true}).click()
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === '/api/users/me'),
+        page.getByRole('button', {name: 'Confirmer la suppression', exact: true}).click()
+      ])
+      if (response.status() !== 204) throw Error('Account deletion failed')
+    }`)
     await find(/button "Se connecter"/)
     assert.match(await cli('console', 'error'), /Errors: 0/)
     console.log('PASS Chrome: account deletion')
