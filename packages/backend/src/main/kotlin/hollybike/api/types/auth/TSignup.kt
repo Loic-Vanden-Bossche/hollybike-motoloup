@@ -37,7 +37,6 @@ data class TInvitationPreview(
 // Only the visual data needed before sign-up. Club contact details remain private.
 @Serializable
 data class TInvitationBrand(
-	val style: String,
 	val tagline: String,
 	val day: Map<String, String>,
 	val night: Map<String, String>,

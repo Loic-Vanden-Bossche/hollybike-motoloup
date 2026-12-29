@@ -2,12 +2,14 @@ package hollybike.api
 
 import hollybike.api.services.auth.passwordResetUrl
 import hollybike.api.types.association.ClubBrand
+import hollybike.api.types.association.decodeClubBrand
 import hollybike.api.types.association.withPalette
 import hollybike.api.utils.MailSender
 import hollybike.api.utils.invitationHtml
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
 import java.security.cert.CertificateException
 
 class MailTest : FunSpec({
@@ -21,21 +23,32 @@ class MailTest : FunSpec({
         original.contains("width=\"80\"") shouldBe true
         ClubBrand(action = "#FFDA1A").withPalette().day["action"] shouldBe "#78660c"
 
-        val roadbook = ClubBrand(style = "roadbook").withPalette()
-        roadbook.day shouldBe mapOf("accent" to "#101112", "action" to "#ffda1a", "onAction" to "#101112")
-        roadbook.night shouldBe roadbook.day + ("accent" to "#ffda1a")
-        val custom = mail(roadbook)
-        custom.contains("background:#101112;color:#f5f2e9") shouldBe true
-        custom.contains("background:#ffda1a;color:#101112;border-radius:8px") shouldBe true
-        custom.contains("width=\"184\"") shouldBe true
-        val modern = ClubBrand(style = "modern", accent = "#FFFFFF", action = "#123456").withPalette()
-        modern.night["action"] shouldBe "#123456"
-        modern.day["onAction"] shouldBe "#ffffff"
-        modern.night["accent"] shouldBe "#ffffff"
-        (modern.day["accent"] != "#ffffff") shouldBe true
-        mail(modern).contains("background:#123456;color:#ffffff;border-radius:14px") shouldBe true
-        val middleGrey = ClubBrand(style = "modern", action = "#777777").withPalette()
-        middleGrey.day["onAction"] shouldBe "#000000"
+        val custom = ClubBrand(action = "#aa6046", accent = "#8d4558").withPalette()
+        val night = custom.night
+        mail(custom) shouldBe original.replace("#ff9456", night.getValue("action"))
+            .replace("#55e1c3", night.getValue("accent"))
+    }
+
+    test("stored layout overrides revert to HollyBike without losing images, copy or chosen colors") {
+        val noColors = decodeClubBrand("""{"style":"roadbook","night":{"action":"#ffda1a"}}""")
+        noColors shouldBe ClubBrand()
+        decodeClubBrand("""{"night":{"action":"#ffda1a","onAction":"#101112"}}""") shouldBe ClubBrand()
+        val old = decodeClubBrand("""{
+            "revision":7,"style":"modern","accent":"#FFFFFF","action":"#123456",
+            "membersLabel":"Les pilotes","clubLabel":"Le local","meetup":"Vendredi soir",
+            "images":{"compactLogo":"small"},"day":{"action":"#123456","onAction":"#ffffff"},
+            "night":{"action":"#123456","onAction":"#ffffff"}
+        }""")
+        old shouldBe ClubBrand(
+            revision = 7, accent = "#FFFFFF", action = "#123456", membersLabel = "Les pilotes",
+            clubLabel = "Le local", meetup = "Vendredi soir", images = mapOf("compactLogo" to "small")
+        ).withPalette()
+        old.day.getValue("action") shouldBe "#123456"
+        old.night.getValue("accent") shouldBe "#ffffff"
+        old.night.getValue("action") shouldBe "#8b9cac"
+        Json.encodeToString(old).contains("\"style\"") shouldBe false
+        val classic = """{"revision":3,"day":{"accent":"#224466"}}"""
+        decodeClubBrand(classic) shouldBe ClubBrand(revision = 3, day = mapOf("accent" to "#224466"))
     }
 
     test("password links use the web origin without changing the API issuer") {

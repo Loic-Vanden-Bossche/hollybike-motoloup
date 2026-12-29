@@ -210,10 +210,13 @@ class AuthService(
 			val darkLogo = brand.images["darkLogo"]?.let { signatureService.sign(it) }
 			val logo = club.picture?.let { signatureService.sign(it) } ?: darkLogo
 				?: brand.images["compactLogo"]?.let { signatureService.sign(it) }
-			val preview = brand.style?.takeIf { it.isNotEmpty() }?.let {
-				TInvitationBrand(it, brand.tagline, brand.day, brand.night,
+			// A logo, tagline or colors alone predate personalized sign-up screens.
+			val hasIdentity = !brand.images["compactLogo"].isNullOrBlank() ||
+				!brand.membersLabel.isNullOrBlank() || !brand.clubLabel.isNullOrBlank()
+			val preview = if (hasIdentity) {
+				TInvitationBrand(brand.tagline, brand.day, brand.night,
 					darkLogo?.let { url -> mapOf("darkLogo" to url) }.orEmpty())
-			}
+			} else null
 			TInvitationPreview(club.name, invitation.role, logo, preview)
 		}
 	}

@@ -88,7 +88,7 @@ class ClubBrandingTest : IntegrationSpec({
         }
     }
 
-    test("club theme survives older editors, exposes only verified invitation visuals and can be reset") {
+    test("club names and colors survive older editors and verified invitations without changing layout") {
         onPremiseTestApp { client ->
             val path = "/api/associations/me/branding"
             val admin = UserStore.admin1
@@ -109,11 +109,14 @@ class ClubBrandingTest : IntegrationSpec({
             save(theme).status shouldBe HttpStatusCode.OK
             val saved = current()
             saved.membersLabel shouldBe "La meute"
-            saved.day["action"] shouldBe "#FFDA1A"
-            saved.day["onAction"] shouldBe "#101112"
+            saved.style shouldBe null
+            saved.day shouldBe mapOf("action" to "#78660c")
+            saved.night shouldBe mapOf("action" to "#ffda1a")
             val profile = client.get("/api/users/me") { auth(UserStore.user1) }.body<TUser>()
             val memberBrand = requireNotNull(profile.association.brand)
-            memberBrand.style shouldBe "roadbook"
+            memberBrand.style shouldBe null
+            memberBrand.day shouldBe saved.day
+            memberBrand.night shouldBe saved.night
             memberBrand.images.keys shouldBe theme.images.keys
             val link = generateInvitation(client, admin)
             val proof = TInvitationProof(link["verify"]!!, link["association"]!!.toInt(),
@@ -125,7 +128,6 @@ class ClubBrandingTest : IntegrationSpec({
             preview(proof.copy(verify = "wrong")).status shouldBe HttpStatusCode.Gone
             val view = preview(proof).body<TInvitationPreview>()
             val invitation = requireNotNull(view.brand)
-            invitation.style shouldBe "roadbook"
             invitation.day shouldBe saved.day
             invitation.night shouldBe saved.night
             invitation.tagline shouldBe saved.tagline
@@ -139,16 +141,33 @@ class ClubBrandingTest : IntegrationSpec({
             legacyEdit.clubLabel shouldBe saved.clubLabel
             legacyEdit.meetup shouldBe saved.meetup
             legacyEdit.images shouldBe saved.images
-            legacyEdit.night["onAction"] shouldBe "#ffffff"
+            legacyEdit.night shouldBe mapOf("action" to "#9b9b9b")
             save(ClubBrand(revision = 2, style = "", membersLabel = "", clubLabel = "", meetup = "",
                 images = theme.images.mapValues { "" })).status shouldBe HttpStatusCode.OK
             current() shouldBe ClubBrand(revision = 3)
             preview(proof).body<TInvitationPreview>().brand shouldBe null
             save(ClubBrand(revision = 3, style = "modern", images = mapOf("compactLogo" to image)))
                 .status shouldBe HttpStatusCode.OK
+            current().style shouldBe null
             val compact = preview(proof).body<TInvitationPreview>()
             compact.logo.isNullOrBlank() shouldBe false
             compact.brand?.images shouldBe emptyMap<String, String>()
+
+            val classic = ClubBrand(
+                revision = 4, tagline = "Depuis 1986", accent = "#55e1c3", action = "#ff9456",
+                images = mapOf("compactLogo" to "", "logo" to image, "darkLogo" to image)
+            )
+            save(classic).status shouldBe HttpStatusCode.OK
+            val classicPreview = preview(proof).body<TInvitationPreview>()
+            classicPreview.brand shouldBe null
+            classicPreview.name shouldBe view.name
+            classicPreview.logo.isNullOrBlank() shouldBe false
+
+            save(classic.copy(revision = 5, membersLabel = "Les pilotes", images = emptyMap()))
+                .status shouldBe HttpStatusCode.OK
+            val labeled = requireNotNull(preview(proof).body<TInvitationPreview>().brand)
+            labeled.tagline shouldBe classic.tagline
+            labeled.night shouldBe current().night
         }
     }
 })

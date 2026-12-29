@@ -69,12 +69,11 @@ internal class ClubBranding(private val db: Database, private val storage: Stora
         for (color in listOf(data.accent, data.action)) {
             require(color.isEmpty() || color.matches(Regex("#[0-9A-Fa-f]{6}")))
         }
-        val style = data.style ?: current.style
+        val style = data.style
         require(style.isNullOrEmpty() || style == "roadbook" || style == "modern")
         fun label(value: String?, previous: String?, max: Int) =
             (value ?: previous)?.let { text(it, max) }?.takeIf { it.isNotEmpty() }
         return data.copy(
-            style = style?.takeIf { it.isNotEmpty() },
             membersLabel = label(data.membersLabel, current.membersLabel, 32),
             clubLabel = label(data.clubLabel, current.clubLabel, 32),
             meetup = label(data.meetup, current.meetup, 100),

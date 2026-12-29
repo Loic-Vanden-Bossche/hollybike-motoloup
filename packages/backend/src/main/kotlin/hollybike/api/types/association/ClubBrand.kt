@@ -19,8 +19,9 @@ data class ClubBrand(
     val images: Map<String, String> = emptyMap(),
     val day: Map<String, String> = emptyMap(),
     val night: Map<String, String> = emptyMap(),
-    // Omitted by older editors. An explicit empty string clears an override.
+    // Accepted from older studios and stored brands, cleared by withPalette().
     val style: String? = null,
+    // Omitted by older editors. An explicit empty string clears an override.
     val membersLabel: String? = null,
     val clubLabel: String? = null,
     val meetup: String? = null,
@@ -29,57 +30,45 @@ data class ClubBrand(
 @Serializable
 data class ClubStudio(val id: Int, val name: String, val editable: Boolean, val brand: ClubBrand)
 
+// 2.9.1 stored the old layout and precomputed button colors together.
+// Normalize those rows on read without rewriting the club or bumping its revision.
+internal fun decodeClubBrand(branding: String): ClubBrand {
+    val brand = Json.decodeFromString<ClubBrand>(branding)
+    return if (brand.style != null || "onAction" in brand.day || "onAction" in brand.night) {
+        brand.withPalette()
+    } else brand
+}
+
 internal fun Association.brandFiles(): ClubBrand {
-    val data = Json.decodeFromString<ClubBrand>(branding)
+    val data = decodeClubBrand(branding)
     return data.copy(images = data.images + listOfNotNull(picture?.let { "logo" to it }))
 }
 
 internal fun Association.signedBrand(): ClubBrand? {
     if (branding == "{}") return null
-    val data = Json.decodeFromString<ClubBrand>(branding)
+    val data = decodeClubBrand(branding)
     return data.copy(images = data.images.mapValues { signatureService.sign(it.value) })
 }
 
 // Keep text legible against both the base surface and the raised card in each theme.
 internal fun ClubBrand.withPalette(): ClubBrand {
-    if (!style.isNullOrEmpty()) {
-        val button = action.ifEmpty { "#ffda1a" }
-        val fill = luminance(button) + .05
-        val darkContrast = fill / (luminance("#101112") + .05)
-        val whiteContrast = 1.05 / fill
-        val onButton = when {
-            maxOf(darkContrast, whiteContrast) < 4.5 -> "#000000"
-            darkContrast >= whiteContrast -> "#101112"
-            else -> "#ffffff"
-        }
-        fun palette(night: Boolean) = mapOf(
-            "accent" to if (accent.isNotEmpty()) tint(accent, night) else if (night) "#ffda1a" else "#101112",
-            "action" to button,
-            "onAction" to onButton,
-        )
-        return copy(day = palette(false), night = palette(true))
-    }
     val seeds = mapOf("accent" to accent, "action" to action).filterValues { it.isNotEmpty() }
-    return copy(day = seeds.mapValues { tint(it.value, false) }, night = seeds.mapValues { tint(it.value, true) })
-}
-
-private fun rgb(color: String) = color.drop(1).chunked(2).map { it.toInt(16) }
-
-private fun luminance(color: String) = luminance(rgb(color))
-
-private fun luminance(channels: List<Int>): Double {
-    val linear = channels.map {
-        val n = it / 255.0
-        if (n <= .04045) n / 12.92 else ((n + .055) / 1.055).pow(2.4)
-    }
-    return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722
+    return copy(
+        style = null,
+        day = seeds.mapValues { tint(it.value, false) },
+        night = seeds.mapValues { tint(it.value, true) }
+    )
 }
 
 private fun tint(seed: String, night: Boolean): String {
-    val rgb = rgb(seed)
+    val rgb = seed.drop(1).chunked(2).map { it.toInt(16) }
     for (step in 0..100) {
         val channels = rgb.map { (it + ((if (night) 255 else 0) - it) * step / 100.0).roundToInt() }
-        val l = luminance(channels)
+        val linear = channels.map {
+            val n = it / 255.0
+            if (n <= .04045) n / 12.92 else ((n + .055) / 1.055).pow(2.4)
+        }
+        val l = linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722
         if (if (night) l >= .32 else l <= .14) {
             return channels.joinToString("", prefix = "#") { it.toString(16).padStart(2, '0') }
         }

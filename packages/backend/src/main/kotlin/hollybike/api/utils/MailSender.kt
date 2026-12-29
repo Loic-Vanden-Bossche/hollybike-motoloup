@@ -94,10 +94,6 @@ private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;")
 internal fun invitationHtml(
 	link: String, association: String, senderName: String, brand: ClubBrand, hasLogo: Boolean
 ): String {
-	val custom = !brand.style.isNullOrEmpty()
-	val roadbook = brand.style == "roadbook"
-	val logoWidth = if (custom) 184 else 80
-	val logoRadius = if (custom) 0 else 16
 	val values = mapOf(
 		"SENDER_NAME" to escape(senderName),
 		"ASSOCIATION" to escape(association),
@@ -105,15 +101,7 @@ internal fun invitationHtml(
 		"LINK" to escape(link),
 		"ACCENT" to (brand.night["accent"] ?: "#55e1c3"),
 		"ACTION" to (brand.night["action"] ?: "#ff9456"),
-		"ON_ACTION" to (brand.night["onAction"] ?: "#0a151c"),
-		"BASE" to if (custom) "#101112" else "#0a151c",
-		"PANEL" to if (custom) "#232425" else "#13252e",
-		"INK" to if (custom) "#f5f2e9" else "#ecf7f6",
-		"MUTED" to if (custom) "#d5d3cd" else "#c8dedd",
-		"LINE" to if (custom) "#666763" else "#354e59",
-		"PANEL_RADIUS" to if (roadbook) "8px" else "22px",
-		"BUTTON_RADIUS" to if (roadbook) "8px" else "14px",
-		"LOGO" to if (hasLogo) """<img src="cid:club-logo" alt="" width="$logoWidth" style="max-width:100%;border-radius:${logoRadius}px">""" else "",
+		"LOGO" to if (hasLogo) """<img src="cid:club-logo" alt="" width="80" style="max-width:100%;border-radius:16px">""" else "",
 	)
 	val template = requireNotNull(MailSender::class.java.getResource("/mail/invitation.html")).readText()
 	return Regex("""\{\{([A-Z_]+)}}""").replace(template) { values.getValue(it.groupValues[1]) }
