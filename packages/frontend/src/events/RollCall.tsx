@@ -1,9 +1,10 @@
-import {
-	useState, useEffect,
-} from "preact/hooks";
+import { useState } from "preact/hooks";
 import {
 	Users, Bike,
 } from "lucide-preact";
+import {
+	Coordination, canMarkAtStop,
+} from "./coordination/model";
 import { toast } from "react-toastify";
 import {
 	dateLabel, Field,
@@ -14,37 +15,28 @@ import {
 	BoardProps, duties, paces, Pace,
 } from "./board";
 import {
-	attendance, canMark, Stop, StopState, stopStates,
+	attendance, Stop, StopState, stopStates,
 } from "./stopAttendance";
 
-export function RollCall(props: BoardProps) {
+export function RollCall(props: BoardProps & {
+	stopped: boolean;
+	coord?: Coordination;
+}) {
 	const {
 		me, busy, data, send,
 	} = props;
 	const [name, rename] = useState("");
 	const [step, select] = useState("");
-	const [stopped, setStopped] = useState(false);
+	const { stopped } = props;
 	const [history, show] = useState<number>();
 	const active = data.stops.find(s => !s.closed);
-	useEffect(() => {
-		const reset = () => { if (document.hidden) { setStopped(false); } };
-		document.addEventListener("visibilitychange", reset);
-		return () => document.removeEventListener("visibilitychange", reset);
-	}, []);
-	useEffect(() => {
-		if (!active) { setStopped(false); }
-	}, [active?.id]);
 	const past = data.stops.filter(s => s.closed);
 	const previous = past.find(s => s.id === history);
 	return (
 		<>
 			<small>Comptez les membres à chaque pause, indépendamment du partage GPS et du pointage au départ.</small>
-			{ (me.organizer || active) &&
-				<label className="flex items-center min-h-11 font-semibold">
-					<input type="checkbox" checked={stopped} onChange={() => setStopped(!stopped)}/>Je suis à l’arrêt
-				</label> }
 			{ active ?
-				<Checkpoint key={active.id} stop={active} stopped={stopped} {...props}/> :
+				<Checkpoint key={active.id} stop={active} {...props}/> :
 				<>
 					<p>Aucun appel en cours.</p>
 					{ me.organizer &&
@@ -83,24 +75,31 @@ export function RollCall(props: BoardProps) {
 						{ past.map(s => <option key={s.id} value={s.id}>{ s.name } · { dateLabel(s.at) }</option>) }
 					</select>
 				</Field> }
-			{ previous && <Checkpoint key={previous.id} stop={previous} stopped={false} {...props}/> }
+			{ previous && <Checkpoint key={previous.id} stop={previous} {...props} stopped={false}/> }
 		</>
 	);
 }
 
 function Checkpoint({
-	stop, stopped, data, busy, me, send,
+	stop, stopped, data, busy, me, send, coord,
 }: BoardProps & {
 	stop: Stop;
+	coord?: Coordination;
 	stopped: boolean;
 }) {
 	const [pace, select] = useState<Pace>();
 	const {
 		ask, dialog,
 	} = useEventDecision();
-	const { members } = data.group;
+	const branches = !stop.closed && coord?.branches.length ? coord.branches : [];
+	const mine = branches.find(b => b.members.includes(me.id));
+	const away = new Set(stop.closed ? [] : coord?.requests.filter(r => r.kind === "detach").flatMap(r => r.members));
+	const members = data.group.members.filter(m => !away.has(m.id) && (!branches.length || me.organizer || (mine ? mine.members.includes(m.id) : !m.branch) || me.id === m.id));
 	const counts = attendance(members, stop, pace);
 	const step = data.steps.find(s => s.id === stop.step);
+	const mode = !me.organizer && mine ? mine.activity : step?.activity;
+	const vehicle = mode ? mode === "moto" ? "motos" : "vélos" :
+		branches.some(b => b.activity !== "moto") ? "véhicules" : "motos";
 	async function close() {
 		const all = attendance(members, stop);
 		const waiting = all.expected - all.present;
@@ -130,13 +129,13 @@ function Checkpoint({
 			</Field>
 			<div className="hb-row tabular-nums" role="status">
 				<span className="hb-chip"><Users/>{ counts.present }/{ counts.expected } personnes</span>
-				<span className="hb-chip"><Bike/>{ counts.bikesHere }/{ counts.bikes } motos</span>
+				<span className="hb-chip"><Bike/>{ counts.bikesHere }/{ counts.bikes } { vehicle }</span>
 			</div>
-			<small>Sur place / attendus. Seuls les pilotes comptent pour les motos. Les départs et les membres qui rejoignent au prochain arrêt sont exclus du total attendu.</small>
+			<small>Sur place / attendus. Les passagers sont inclus dans le total des personnes uniquement. Les départs et les membres qui rejoignent au prochain arrêt sont exclus du total attendu.</small>
 			{ counts.rows.map(row =>
 				<AttendanceRow
 					key={`${row.member.id}-${row.version}`} row={row} stop={stop.id} busy={busy} send={send}
-					editable={!stop.closed && canMark(me, row.member)} stopped={stopped}
+					editable={!stop.closed && canMarkAtStop(me, row.member, branches)} stopped={stopped}
 				/>) }
 			{ me.organizer && !stop.closed &&
 				<Button tone="secondary" disabled={busy || !stopped} onClick={close}>Clôturer l’appel</Button> }
@@ -177,7 +176,7 @@ function AttendanceRow({
 				<b className={state === "pending" ? "text-yellow" : "text-teal"}>{ stopStates[state] }</b>
 			</div>
 			<small>
-				{ paces[member.pace] } · { member.pilot ? "Passager" : duties[member.duty] }
+				{ paces[member.pace] } · { member.pilot ? "Passager" : duties[member.branchDuty ?? member.duty] }
 				{ version > 0 && " · Pointage enregistré" }
 			</small>
 			{ editable &&

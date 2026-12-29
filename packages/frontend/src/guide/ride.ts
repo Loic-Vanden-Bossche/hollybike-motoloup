@@ -387,9 +387,12 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Pendant une étape du club, ouvrez **Trajet** puis **Groupe**. Vérifiez le nombre de pilotes en direct et l’état de votre propre partage.",
-			"À l’arrêt, choisissez par exemple **Besoin d’essence** ou **Problème mécanique**, puis **Confirmer**. Utilisez **Effacer mon signal** quand l’information n’est plus utile.",
+			"À l’arrêt, choisissez par exemple **Besoin d’essence** ou **Problème mécanique**, puis **Confirmer**. Dans **Autres signaux**, indiquez une pause ou votre arrivée au prochain arrêt. Utilisez **Effacer mon signal** quand l’information n’est plus utile.",
 			"Dans **Trajet**, ouvrez **Alertes et météo**. Consultez les incidents et, si vous le souhaitez, activez les prévisions en acceptant l’envoi de points du tracé à Open-Meteo.",
 			"Pour un arrêt carburant, touchez **Essence** (icône de pompe) et vérifiez le retour proposé avant **Ajouter la pause**. Les stations téléchargées sont consultables hors connexion, sans calcul de détour.",
+			"À l’arrêt, ouvrez **Trajet**, **Groupe** et **Regroupement et plan B**. Comparez la nouvelle durée, la distance et la jonction. **Copie téléchargée** indique uniquement qu’une copie de cette version est disponible sur le téléphone.",
+			"Touchez **Confirmer la version 4** si la version proposée porte ce numéro, puis **Guider sur le plan B**. Toute nouvelle version exige un nouvel accord. Après déconnexion de l’écran, reprenez le guidage du téléphone.",
+			"Avec un casque connecté, choisissez **Écouter les changements** ou **Arrêter la lecture**. Si la moto repart ou qu’une manœuvre approche, le guidage reprend la priorité.",
 		],
 		tip: "Le menu du groupe dépend de la sortie suivie. Un accès au groupe ne déclenche pas automatiquement le partage de votre position.",
 		keywords: "Android Auto alerte trafic essence météo groupe participants carte",

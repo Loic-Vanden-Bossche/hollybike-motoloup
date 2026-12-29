@@ -9,6 +9,7 @@ internal data class RidePost(
     val id: Int, val author: Int, val name: String, val at: Long, val version: Int,
     val text: String, val pace: String?, val announcement: Boolean, val pinned: Boolean, val required: Boolean,
     val confirmed: List<Int>, val likes: List<Int>, val options: List<String>, val votes: List<Int>, val choice: Int?,
+    val branch: Int? = null,
 )
 
 internal class RidePosts(private val sql: Connection, private val session: RideSession) {
@@ -21,11 +22,14 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
     private fun reactions(id: Int?): Map<Int, List<Reaction>> = sql.prepareStatement("""
         SELECT r.post, r.participation, r.liked, r.confirmed, r.choice FROM ride_reactions r
         JOIN ride_posts p ON p.id=r.post WHERE p.event=? AND (p.pace IS NULL OR p.pace=? OR ?)
+          AND (p.departure IS NULL OR p.departure=? OR ?)
     """ + if (id == null) " ORDER BY r.participation" else " AND p.id=?").use {
         it.setInt(1, session.event)
         it.setString(2, caller.pace)
         it.setBoolean(3, caller.organizer)
-        if (id != null) it.setInt(4, id)
+        it.setObject(4, caller.branch)
+        it.setBoolean(5, caller.organizer)
+        if (id != null) it.setInt(6, id)
         it.executeQuery().use { rows ->
             val reactions = mutableMapOf<Int, MutableList<Reaction>>()
             while (rows.next()) {
@@ -42,19 +46,25 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
         val replies = reactions(id)
         return sql.prepareStatement("""
             SELECT p.id, p.author, u.username, p.posted_at, p.version, p.body, p.pace,
-                   p.announcement, p.pinned, p.required, p.options
+                   p.announcement, p.pinned, p.required, p.options, p.departure
             FROM ride_posts p JOIN users u ON u.id_user=p.author
             WHERE p.event=? AND (p.pace IS NULL OR p.pace=? OR ?)
+              AND (p.departure IS NULL OR p.departure=? OR ?)
         """ + if (id == null) " ORDER BY p.pinned DESC, p.id DESC" else " AND p.id=?").use {
             it.setInt(1, session.event)
             it.setString(2, caller.pace)
             it.setBoolean(3, caller.organizer)
-            if (id != null) it.setInt(4, id)
+            it.setObject(4, caller.branch)
+            it.setBoolean(5, caller.organizer)
+            if (id != null) it.setInt(6, id)
             it.executeQuery().use { rows -> buildList {
                 while (rows.next()) {
                     val post = rows.getInt(1)
                     val pace = rows.getString(7)
-                    val audience = replies[post].orEmpty().filter { pace == null || it.member.pace == pace }
+                    val branch = rows.getObject(12) as Int?
+                    val audience = replies[post].orEmpty().filter {
+                        (pace == null || it.member.pace == pace) && (branch == null || it.member.branch == branch)
+                    }
                     val options = Json.decodeFromString<List<String>>(rows.getString(11))
                     val votes = MutableList(options.size) { 0 }
                     for (reply in audience) reply.choice?.let { votes[it]++ }
@@ -63,22 +73,26 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
                         rows.getString(6), pace, rows.getBoolean(8), rows.getBoolean(9), rows.getBoolean(10),
                         audience.filter { it.confirmed && (caller.organizer || it.member.id == caller.id) }.map { it.member.id },
                         audience.filter { it.liked }.map { it.member.id }, options, votes,
-                        audience.find { it.member.id == caller.id }?.choice,
+                        audience.find { it.member.id == caller.id }?.choice, branch,
                     ))
                 }
             } }
         }
     }
 
-    private fun notify(pace: String?, announcement: Boolean, exclude: Set<Int> = emptySet()) {
-        notifyBoard(sql, session.event, session.recipients(pace, exclude), if (announcement) "announcement" else "post")
+    private fun notify(pace: String?, branch: Int?, announcement: Boolean, exclude: Set<Int> = emptySet()) {
+        val recipients = session.recipients(pace, exclude) {
+            (branch == null || it.branch == branch) && (it.id != session.coordination.volunteer || it.branch != null)
+        }
+        notifyBoard(sql, session.event, recipients, if (announcement) "announcement" else "post")
     }
 
     private fun create(change: BoardChange) {
         val options = change.optionsForPost(caller.organizer)
+        if (change.branch != null && session.coordination.branches.none { it.id == change.branch }) throw GroupConflict()
         sql.prepareStatement("""
-            INSERT INTO ride_posts(event, author, posted_at, body, pace, announcement, pinned, required, options)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO ride_posts(event, author, posted_at, body, pace, announcement, pinned, required, options, departure)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """).use {
             it.setInt(1, session.event)
             it.setInt(2, caller.id)
@@ -89,9 +103,10 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
             it.setBoolean(7, change.pinned)
             it.setBoolean(8, change.required)
             it.setString(9, Json.encodeToString(options))
+            it.setObject(10, change.branch)
             it.executeUpdate()
         }
-        notify(change.pace, change.announcement)
+        notify(change.pace, change.branch, change.announcement)
     }
 
     fun applyChange(change: BoardChange) {
@@ -120,16 +135,17 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
                 }
                 val text = change.body()
                 if (text == post.text) return
-                sql.prepareStatement("UPDATE ride_posts SET body=?, version=version+1, reminded_at=NULL WHERE id=?").use {
+                sql.prepareStatement("UPDATE ride_posts SET body=?, version=version+1, reminded_at=NULL, edited_at=? WHERE id=?").use {
                     it.setString(1, text)
-                    it.setInt(2, post.id)
+                    it.setLong(2, group.now)
+                    it.setInt(3, post.id)
                     it.executeUpdate()
                 }
                 sql.prepareStatement("UPDATE ride_reactions SET confirmed=false WHERE post=? AND confirmed").use {
                     it.setInt(1, post.id)
                     it.executeUpdate()
                 }
-                notify(post.pace, post.announcement)
+                notify(post.pace, post.branch, post.announcement)
             }
             "remind" -> {
                 if (!caller.organizer) throw GroupDenied()
@@ -142,7 +158,7 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
                     it.setLong(3, group.now - 15 * 60_000L)
                     if (it.executeUpdate() == 0) throw GroupConflict()
                 }
-                notify(post.pace, true, post.confirmed.toSet() + post.author)
+                notify(post.pace, post.branch, true, post.confirmed.toSet() + post.author)
             }
             "like", "vote", "confirm" -> react(change, post)
             else -> throw IllegalArgumentException()
@@ -151,6 +167,7 @@ internal class RidePosts(private val sql: Connection, private val session: RideS
 
     private fun react(change: BoardChange, post: RidePost) {
         if (post.pace != null && caller.pace != post.pace) throw GroupDenied()
+        if (post.branch != null && caller.branch != post.branch) throw GroupDenied()
         val (field, value) = when (change.action) {
             "like" -> "liked" to requireNotNull(change.value)
             "confirm" -> {

@@ -42,9 +42,18 @@ Avant de partir, ouvrez la sortie sur le téléphone et confirmez **Partager ma 
 | Pompe ou symbole de pause | Station ou arrêt du parcours |
 
 - Avec **Sortie du club** ou un guidage de groupe repris du téléphone, la carte affiche les participants qui partagent leur position dans votre groupe d’allure. Le nombre en direct correspond aux positions visibles, pas au nombre d’inscrits. La carte regroupe les points proches et privilégie jusqu’à 16 repères, en commençant par les demandes d’aide, l’ouvreur et le serre-file. Le combiné secondaire affiche uniquement la navigation.
-- Le direct nécessite une connexion et les droits sur la sortie. Les repères obsolètes disparaissent. **Trajet → Groupe** donne l’état du direct. À l’arrêt, choisissez un signal puis confirmez pour prévenir le groupe ou retirer votre signal. Le service vérifie l’arrêt sur plusieurs positions GPS. Ce signal s’adresse aux participants de la sortie.
+- Le direct nécessite une connexion et les droits sur la sortie. Les repères obsolètes disparaissent. **Trajet → Groupe** donne l’état du direct. À l’arrêt, choisissez un signal puis confirmez pour prévenir le groupe. **Autres signaux** réunit la pause, la prochaine jonction, **Tout va bien** et **Effacer mon signal**. Le service vérifie l’arrêt sur plusieurs positions GPS. Ce signal s’adresse aux participants de la sortie.
 - **Trajet → Alertes et météo** indique les incidents sur le parcours et distingue un service indisponible d’une absence d’incident connu. Les prévisions nécessitent le consentement à l’envoi de points du trajet à Open-Meteo. Les alertes prioritaires utilisent l’affichage natif des hôtes compatibles et la voix selon les préférences du guidage. La météo, le trafic et le groupe restent gérés par le service lorsque l’interface du téléphone est fermée et qu’Android Auto reste connecté.
 - Le mode carte masquée retire aussi ces outils de l’écran du guidon. Le mode simulation ne lance aucun service de groupe.
+
+## Vérifier un changement de parcours
+
+À l’arrêt, ouvrez **Trajet → Groupe → Regroupement et plan B**. Cette commande s’utilise pendant le guidage en ligne d’une étape moto du club. Vérifiez la différence de temps et de distance ainsi que le lieu de regroupement. **Actualiser** recharge les informations du groupe.
+
+1. Vérifiez le numéro proposé avant de choisir **Confirmer la version 4**, par exemple. Une copie téléchargée reste distincte de cet accord.
+2. Choisissez **Guider sur le plan B** pour changer de trajet. Le téléphone vérifie la version après le téléchargement. Si elle a changé, le trajet actif reste en place. Vérifiez à nouveau les différences avant de confirmer.
+3. En quittant Android Auto, reprenez sur le téléphone le guidage réellement lancé. Une simple confirmation ne modifie aucun tracé.
+4. Si un résumé est disponible, un casque connecté permet d’**Écouter les changements** à l’arrêt. **Arrêter la lecture** coupe le résumé. La perte du casque interrompt la lecture et les instructions de guidage restent prioritaires. Si Android ne reconnaît pas de sortie audio privée, consultez le texte à l’arrêt.
 
 ## Prévoir une pause essence
 

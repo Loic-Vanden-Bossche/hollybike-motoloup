@@ -9,9 +9,11 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auto/auto_crew.dart';
+import 'package:hollybike/auto/auto_coordination.dart';
 import 'package:hollybike/auto/auto_fuel.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/group/crew_watch.dart';
+import 'package:hollybike/event/group/coordination_page.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/fuel/fuel_selection.dart';
@@ -134,6 +136,9 @@ Future<void> restoreGuidance(BuildContext context) async {
             title: transfer['title'] as String? ?? 'Guidage GPS',
             route: restored.original,
             crew: crew,
+            onGroup: crew != null && event != null
+                ? () => CoordinationPage.open(context, event, crew!.self)
+                : null,
             onFuel: restored.original.cycling || client == null
                 ? null
                 : (tool, progress) => FuelButton.open(
@@ -229,6 +234,7 @@ Future<bool> openGuidance(
   bool offline = false,
   GuidePack? saved,
   CrewWatch? crew,
+  int? branchMember,
   List<int>? pauses,
   SoloRide? ride,
   int? eventId,
@@ -307,8 +313,20 @@ Future<bool> openGuidance(
     requested: saved,
     route: route,
   );
+  // A branch can be launched directly from the timetable, without a Ride
+  // dashboard to own its roster. Never duplicate a running observer.
+  final branchCrew = crew == null && branchMember != null && !offline
+      ? AutoCrew.restore(client, session, {
+          'network': true,
+          'crewEnabled': true,
+          'crewSelf': branchMember,
+          'event': eventId,
+          'account': accountFolder(session),
+          'variant': variant,
+        }, route)
+      : null;
   var openEvent = false;
-  final finished = await nav.push<bool>(
+  final guidance = nav.push<bool>(
     MaterialPageRoute(
       builder: (page) => BlocListener<AuthBloc, AuthState>(
         bloc: auth,
@@ -339,8 +357,17 @@ Future<bool> openGuidance(
                 },
           options: options,
           authorize: Platform.isAndroid ? _authorize : null,
-          crew: offline ? null : crew,
-          onGroup: offline ? null : onGroup,
+          crew: offline ? null : crew ?? branchCrew,
+          onGroup: offline
+              ? null
+              : onGroup ??
+                    (eventId != null && branchMember != null
+                        ? () => CoordinationPage.open(
+                            context,
+                            eventId,
+                            branchMember,
+                          )
+                        : null),
           onlineMap: !offline && onlineMap,
           conditions: offline
               ? null
@@ -376,6 +403,7 @@ Future<bool> openGuidance(
       ),
     ),
   );
+  final finished = await guidance.whenComplete(() => branchCrew?.dispose());
   if (openEvent &&
       context.mounted &&
       auth.state.authSession?.key == session &&
@@ -439,7 +467,7 @@ class _GuidancePageState extends State<GuidancePage>
       widget.restored?.session ?? GuideSession(widget.route);
   bool _autoReturn = false, _mapUnavailable = false;
   RoadbookService? _router;
-  final _announcements = GuideAnnouncements();
+  var _announcements = GuideAnnouncements();
   late GuideOptions _options = widget.options;
   late final _service = widget.restored?.service ?? RideService(_action);
   GuideTransfer _transfer = GuideTransfer();
@@ -674,6 +702,7 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   final _autoSignal = AutoSignal();
+  final _coordination = AutoCoordination();
   AutoFuel? _autoFuel;
   Record? _lastFuelState;
   void _publishFuel({bool force = false}) {
@@ -723,6 +752,37 @@ class _GuidancePageState extends State<GuidancePage>
   void _action(String action) {
     if (!_active || !mounted || _ended) return;
     if (_service.projecting && _options.autoMap) {
+      if (action.startsWith('autoDay')) {
+        unawaited(
+          _coordination.run(
+            action,
+            crew: widget.crew,
+            identity: widget.identity ?? const {},
+            guide: _session,
+            stopped: () =>
+                mounted &&
+                _active &&
+                _service.projecting &&
+                _options.autoMap &&
+                _issue == null &&
+                _autoSignal.stopped(_session, now),
+            send: (state) =>
+                unawaited(_service.update(null, coordination: state)),
+            launch: (route, version) {
+              if (!_session.followPlan(route, version, now)) return false;
+              _autoFuel?.reset();
+              _announcements = GuideAnnouncements();
+              _routeChanged();
+              unawaited(
+                _service.update(_frame(force: true), transfer: _checkpoint()),
+              );
+              _publishFuel(force: true);
+              return true;
+            },
+          ),
+        );
+        return;
+      }
       if (action.startsWith('autoFuel')) {
         _publishFuel();
         unawaited(_autoFuel?.action(action));
@@ -742,6 +802,7 @@ class _GuidancePageState extends State<GuidancePage>
         _refresh();
         _publishFuel(force: true);
       case 'autoOff':
+        _coordination.close();
         _autoFuel?.reset();
         _lastFuelState = null;
         _frames.project(false);
@@ -1508,6 +1569,7 @@ class _GuidancePageState extends State<GuidancePage>
     widget.crew?.removeListener(_crewChanged);
     _finish?.cancel();
     _clearFeedback();
+    _coordination.close();
     _autoFuel?.dispose();
     _service.dispose();
     widget.crew?.guidance(false);
@@ -1563,7 +1625,7 @@ class _GuidancePageState extends State<GuidancePage>
             };
       details = GuideDetails(
         focus: _focus,
-        saved: widget.saved,
+        saved: _session.planVersion == null ? widget.saved : null,
         scene: scene,
         session: _session,
         day: day,
@@ -1602,7 +1664,9 @@ class _GuidancePageState extends State<GuidancePage>
         },
         onPassage: _passage,
         onFuel: action(
-          widget.onFuel == null || _session.detour != null
+          widget.onFuel == null ||
+                  _session.detour != null ||
+                  _session.planVersion != null
               ? null
               : () => _openTool(_stations),
         ),
@@ -1623,8 +1687,10 @@ class _GuidancePageState extends State<GuidancePage>
     final panel = GuidePanel(
       cycleSport: _options.cycleSport,
       clubColors: _clubColors(day),
-      saved: _current ? widget.saved : null,
-      title: widget.title,
+      saved: _current && _session.planVersion == null ? widget.saved : null,
+      title: _session.planVersion == null
+          ? widget.title
+          : 'Plan B · Version ${_session.planVersion}',
       banner: notice == null
           ? null
           : GuideFeedbackBanner(

@@ -50,8 +50,50 @@ typedef GuideCamera = ({
 /// Keeps the planned route immutable. A return leg is temporary and is never
 /// recorded as a change to the event, roadbook, or private ride.
 class GuideSession {
-  final GuideRoute original;
-  GuideSession(this.original);
+  GuideRoute _original;
+  GuideRoute get original => _original;
+  GuideSession(this._original);
+
+  int? planVersion;
+  // Keep the GPS stream, recording and last fix when Android Auto hands
+  // navigation back to the phone. No instruction from the old leg survives.
+  bool followPlan(GuideRoute route, int version, int now) {
+    final last = fix;
+    if (original.cycling ||
+        route.cycling ||
+        version <= 0 ||
+        last == null ||
+        !fresh(now) ||
+        last.speed < 0 ||
+        last.speed >= 1 ||
+        moving ||
+        uncertainGps ||
+        arrived) {
+      return false;
+    }
+    final ridden = fuelDistance;
+    cancel();
+    _original = route;
+    planVersion = version;
+    _detour = null;
+    connector = null;
+    _linkAt = _target = heading = gap = 0;
+    _since = null;
+    _backwards = _misses = 0;
+    _progress = null;
+    _spoken.clear();
+    _arrivalSpoken = _approachingStart = _displaced = false;
+    off = wrongWay = failed = false;
+    _alignedPoint = null;
+    _course = null;
+    _roadHeading = 0;
+    _awaitingFix = true;
+    fix = null;
+    accept(last, now);
+    _extraRidden = ridden - at;
+    return true;
+  }
+
   // Sent only when a route changes. Kept in RAM for as long as the rider
   // has an active session. Never put this in notification extras or prefs.
   Map<String, Object> plan() => {
@@ -63,6 +105,7 @@ class GuideSession {
   Map<String, Object?> checkpoint() {
     final last = fix;
     return {
+      'planVersion': ?planVersion,
       'progress': _progress,
       'target': _target,
       'linkAt': _linkAt,
@@ -93,7 +136,8 @@ class GuideSession {
   }
 
   factory GuideSession.restore(Map plan, Map data) {
-    final session = GuideSession(GuideRoute.restore(plan['original']));
+    final session = GuideSession(GuideRoute.restore(plan['original']))
+      ..planVersion = data['planVersion'] as int?;
     if (plan['detour'] case final Map detour) {
       session._detour = GuideDetour.restore(detour);
     }

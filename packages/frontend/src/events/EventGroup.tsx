@@ -1,5 +1,5 @@
 import {
-	useAction, dateLabel, Tabs,
+	useAction, dateLabel, Tabs, Feedback,
 } from "../club/shared";
 import {
 	EventBoard, groupTabs, plannedTabs,
@@ -8,7 +8,13 @@ import {
 	Group, Member, paces, duties, signals,
 } from "./board";
 import { EEventStatus } from "../types/EEventStatus";
-import { useState } from "preact/hooks";
+import {
+	useState, useRef, useEffect,
+} from "preact/hooks";
+import type { Step } from "../club/routePlan";
+import { useCoordination } from "./coordination/useCoordination";
+import { Departures } from "./coordination/Departures";
+import type { Intent } from "./coordination/Requests";
 import { toast } from "react-toastify";
 import { Button } from "../components/Button/Button.tsx";
 import { Modal } from "../components/Modal/Modal.tsx";
@@ -18,14 +24,19 @@ import {
 import { useEventDecision } from "./EventDecision.tsx";
 
 export function EventGroup({
-	id, refresh, onChange,
+	id, refresh, onChange, steps, start, departures,
 }: {
 	id: number;
+	steps: Step[];
+	start: number;
+	departures: number;
 	refresh: boolean;
 	onChange?: () => void
 }) {
 	const path = `/events/${id}/group`;
 	const [tick, setTick] = useState(0);
+	const section = useRef<HTMLDetailsElement>(null);
+	const [intent, direct] = useState<Intent>();
 	const [expanded, setExpanded] = useState(false);
 	const [tab, setTab] = useState<keyof typeof groupTabs>("people");
 	const {
@@ -36,6 +47,17 @@ export function EventGroup({
 		tick,
 	]);
 	const [target, setTarget] = useState<Member>();
+	const reload = () => setTick(t => t + 1);
+	const draft = group?.phase === EEventStatus.Pending && group.members.some(m => m.id === group.self && m.organizer);
+	const schedule = useCoordination(id, !!draft && expanded && tab === "departures", group?.now, reload);
+	const loaded = !!group;
+	useEffect(() => {
+		if (!departures || !loaded || !section.current) { return; }
+		direct(undefined);
+		setTab("departures");
+		section.current.open = true;
+		section.current.scrollIntoView({ block: "start" });
+	}, [departures, loaded]);
 	const [busy, setBusy] = useState(false);
 	const {
 		ask, dialog,
@@ -64,7 +86,7 @@ export function EventGroup({
 	const organizer = !!me?.organizer;
 	const active = group.phase === EEventStatus.Scheduled || group.phase === EEventStatus.Now;
 	const passenger = members.find(m => m.pilot === target?.id && m.pilot != null);
-	const pilots = members.filter(m => m.id !== target?.id && !m.pilot && !members.some(p => p.pilot === m.id && p.id !== target?.id));
+	const pilots = members.filter(m => m.id !== target?.id && m.branch === target?.branch && !m.pilot && !members.some(p => p.pilot === m.id && p.id !== target?.id));
 	async function save(member: Member) {
 		if (!organizer || busy) {
 			return;
@@ -112,25 +134,40 @@ export function EventGroup({
 		}
 	}
 	return (
-		<details className={"rounded-2xl border border-surface-2 mb-4"} onToggle={e => setExpanded(e.currentTarget.open)}>
+		<details ref={section} className={"rounded-2xl border border-surface-2 mb-4 scroll-mt-24"} onToggle={e => setExpanded(e.currentTarget.open)}>
 			<summary className={"p-4 font-semibold cursor-pointer"}>
 				Groupe · Présences { members.filter(m => m.attendance === "here").length }/{ members.length }
 			</summary>
+			{ draft && me &&
+				<div className="hb-stack px-4 pb-4">
+					<Tabs
+						items={{
+							people: "Présences",
+							departures: "Départs",
+						}} current={tab === "departures" ? tab : "people"} onSelect={setTab}
+					/>
+					{ expanded && tab === "departures" && (schedule.coord ?
+						<Departures
+							coord={schedule.coord} board={{ group }} steps={steps} start={start} me={me}
+							locked={schedule.busy || schedule.status !== 200} send={schedule.send}
+						/> : <Feedback status={schedule.status} retry={reload}/>) }
+				</div> }
 			{ active &&
 				<div className="hb-stack px-4 pb-4">
 					{ group.phase === EEventStatus.Now ?
 						<Tabs
 							items={groupTabs} current={tab}
 							onSelect={(value) => {
+								direct(undefined);
 								setTab(value);
 								if (value === "people") { setTick(t => t + 1); }
 							}}
 						/> :
 						<Tabs items={plannedTabs} current={tab === "incidents" || tab === "stops" ? "people" : tab} onSelect={setTab}/> }
 					{ tab !== "people" &&
-						<EventBoard key={`${id}-${self}`} event={id} self={self} active={expanded} tab={tab} onChange={onChange}/> }
+						<EventBoard steps={steps} start={start} intent={intent} key={`${id}-${self}`} event={id} self={self} active={expanded} tab={tab} onChange={onChange}/> }
 				</div> }
-			<div className={active && tab !== "people" ? "hidden" : "px-4 pb-4 grid gap-3"}>
+			<div className={active && tab !== "people" || draft && tab === "departures" ? "hidden" : "px-4 pb-4 grid gap-3"}>
 				<div className="hb-stack">
 					<div className="hb-between">
 						<strong>Mon groupe</strong>
@@ -199,7 +236,7 @@ export function EventGroup({
 						<div className={"flex-1 min-w-32 break-words"}>
 							<strong>{ m.name }</strong>
 							<p className={"text-sm text-subtext-1"}>
-								{ paces[m.pace] } · { m.pilot ? "Passager" : duties[m.duty] }
+								{ paces[m.pace] } · { m.pilot ? "Passager" : duties[m.branchDuty ?? m.duty] }
 							</p>
 							<p className={"text-sm text-teal"}>
 								{ m.attendance === "late" ? "En retard" : m.attendance === "here" ? "Sur place" : "À confirmer" }
@@ -258,7 +295,7 @@ export function EventGroup({
 									Rythme
 									<select
 										className={"ui-control w-full p-3"}
-										value={target.pace}
+										disabled={target.branch != null} value={target.pace}
 										onChange={e =>
 											setTarget({
 												...target,
@@ -289,8 +326,33 @@ export function EventGroup({
 									</select>
 								</label>
 							</> }
+						{ target.branch != null && <p>Le rythme et les responsables de ce départ se règlent dans Départs.</p> }
 						{ passenger && <p>{ passenger.name } suivra le même rythme.</p> }
 						<Button onClick={() => save(target)}>Enregistrer le groupe</Button>
+						{ group.phase === EEventStatus.Now && target.branch &&
+							<Button
+								tone="secondary" onClick={() => {
+									direct({
+										target: target.id,
+										kind: "transfer",
+									});
+									setTarget(undefined);
+									setTab("stops");
+								}}
+							>Transférer l’équipage à la pause
+							</Button> }
+						{ group.phase === EEventStatus.Now && target.branch && !target.pilot &&
+							<Button
+								tone="secondary" onClick={() => {
+									direct({
+										target: target.id,
+										kind: "relay",
+									});
+									setTarget(undefined);
+									setTab("stops");
+								}}
+							>Proposer la relève
+							</Button> }
 					</fieldset>
 				</Modal> }
 			{ dialog }

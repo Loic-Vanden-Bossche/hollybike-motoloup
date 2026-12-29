@@ -30,6 +30,8 @@ export const signals = {
 
 export type Pace = keyof typeof paces;
 export interface Member {
+	branchDuty?: keyof typeof duties | null;
+	branch?: number | null;
 	id: number;
 	name: string;
 	pace: Pace;
@@ -49,6 +51,7 @@ export interface Group {
 }
 
 export interface Post {
+	branch?: number | null;
 	id: number;
 	author: number;
 	name: string;
@@ -70,6 +73,7 @@ export interface Board {
 	muted: boolean;
 	posts: Post[];
 	steps: {
+		activity?: string;
 		id: number;
 		name: string;
 	}[];
@@ -82,6 +86,7 @@ export interface Board {
 }
 
 export interface NewPost {
+	branch?: number;
 	action: "post";
 	text: string;
 	pace?: Pace;
@@ -144,7 +149,7 @@ export function validOptions(values: string[]) {
 }
 
 export function readReceipts(post: Post, group: Group) {
-	const eligible = group.members.filter(m => post.required && post.author !== m.id && (!post.pace || post.pace === m.pace));
+	const eligible = group.members.filter(m => post.required && post.author !== m.id && (!post.pace || post.pace === m.pace) && (post.branch == null || post.branch === m.branch));
 	const confirmed = new Set(post.confirmed);
 	const missing = eligible.filter(m => !confirmed.has(m.id));
 	return {

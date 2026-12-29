@@ -18,6 +18,8 @@ import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 
 import '../widgets/details/event_details_scroll_wrapper.dart';
 import 'board_page.dart';
+import 'coordination.dart';
+import 'coordination_page.dart';
 import 'crew_tracker.dart';
 import 'crew_watch.dart';
 import 'crew_route.dart';
@@ -398,7 +400,18 @@ class _RideGroupScreenState extends State<RideGroupScreen>
   Future<void> _edit(Widget sheet) async {
     if (!_visible || _saving || _denied) return;
     final change = await groupSheet(context, sheet);
-    if (change != null && mounted && !_denied) await _load(change);
+    if (change == null || !mounted || _denied) return;
+    if (change['action'] == 'openCrew') {
+      await CoordinationPage.open(
+        context,
+        _api.eventId,
+        widget.self,
+        initial: DayTab.requests,
+        target: change['target'],
+      );
+      return;
+    }
+    await _load(change);
   }
 
   @override
@@ -498,6 +511,21 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                 ? null
                 : RideActions(
                     children: [
+                      RideAction(
+                        icon: Icons.merge_rounded,
+                        label: 'Regroupements',
+                        detail: Text(
+                          group.live
+                              ? 'Présences, consignes et prochains départs'
+                              : 'Départs, embranchements et rendez-vous',
+                        ),
+                        onTap: () => CoordinationPage.open(
+                          context,
+                          _api.eventId,
+                          widget.self,
+                          initial: group.live ? DayTab.next : DayTab.departures,
+                        ),
+                      ),
                       if (group.live)
                         RideAction(
                           icon: Icons.support_rounded,
@@ -541,7 +569,9 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                         RideAction(
                           icon: Icons.fact_check_outlined,
                           label: BoardTool.rollCall.title,
-                          detail: const Text('Personnes et motos par rythme'),
+                          detail: const Text(
+                            'Personnes et montures par rythme',
+                          ),
                           onTap: () => BoardPage.open(
                             context,
                             _api,

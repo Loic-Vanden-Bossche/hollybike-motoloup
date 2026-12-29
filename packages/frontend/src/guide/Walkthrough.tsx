@@ -45,7 +45,7 @@ function AnnotatedImage({
 	const fit = ratio ? Math.min(width, height * ratio) : 0;
 	// Keep the highlighted control and some context visible, including on small phones.
 	const scale = zoom && selected && fit ?
-		Math.max(1.1, Math.min(
+		Math.max(1, Math.min(
 			Math.max(1.5, (ratio > 1 ? 1650 : 800) / fit),
 			Math.min(width - 76, width * 0.86) / (fit * selected[3] / 100),
 			Math.min(height - 76, height * 0.82) / (fit / ratio * selected[4] / 100),

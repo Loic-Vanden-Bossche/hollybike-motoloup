@@ -45,6 +45,7 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
                 var confirmed = mutableListOf<Int>()
                 while (rows.next()) {
                     val step = rows.getInt(1)
+                    if (!session.allowedStep(session.caller, step, rows.getString(9))) continue
                     if (lastOrNull()?.step != step) {
                         confirmed = mutableListOf()
                         add(RidePlan(step, rows.getInt(2), rows.getString(3), rows.getInt(4),
@@ -57,7 +58,7 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
     }
 
     fun download(step: Int, version: Int): PlanTrack = sql.prepareStatement("""
-        SELECT p.track FROM ride_plans p
+        SELECT p.track, s.activity FROM ride_plans p
         JOIN event_journey_steps s ON s.id_event_journey_step=p.step
         JOIN events e ON e.id_event=s.event
         JOIN journeys j ON j.id_journey=s.journey AND j.association=e.association
@@ -68,6 +69,7 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
         it.setInt(3, version)
         it.executeQuery().use { rows ->
             if (!rows.next()) throw GroupConflict()
+            if (!session.allowedStep(session.caller, step, rows.getString(2))) throw GroupDenied()
             Json.decodeFromString<PlanTrack>(rows.getString(1))
         }
     }
@@ -109,7 +111,7 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
         val version = requireNotNull(change.version)
         // The event lock serializes edits; this additional lock prevents a base
         // journey replacement racing with preparation or confirmation.
-        sql.prepareStatement("""
+        val activity = sql.prepareStatement("""
             SELECT s.activity FROM event_journey_steps s JOIN events e ON e.id_event=s.event
             JOIN journeys j ON j.id_journey=s.journey AND j.association=e.association
             WHERE s.event=? AND s.id_event_journey_step=? FOR SHARE OF s,j
@@ -118,7 +120,11 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
             it.setInt(2, step)
             it.executeQuery().use { rows ->
                 if (!rows.next()) throw GroupConflict()
-                if (change.action == "preparePlan") require(change.track?.activity == rows.getString(1))
+                val activity = rows.getString(1)
+                if (change.action == "preparePlan") require(change.track?.activity == activity)
+                if (change.action == "confirmPlan" &&
+                    !session.allowedStep(session.caller, step, activity, manage = false)) throw GroupDenied()
+                activity
             }
         }
         val plan = list().find { it.step == step }
@@ -127,8 +133,9 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
             "preparePlan" -> prepare(step, change)
             "publishPlan" -> {
                 if (plan?.state != "prepared") throw GroupConflict()
-                sql.prepareStatement("UPDATE ride_plans SET state='published' WHERE step=?").use {
-                    it.setInt(1, step)
+                sql.prepareStatement("UPDATE ride_plans SET state='published', published_at=? WHERE step=?").use {
+                    it.setLong(1, session.group.now)
+                    it.setInt(2, step)
                     it.executeUpdate()
                 }
             }
@@ -150,6 +157,6 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
             }
             else -> throw IllegalArgumentException()
         }
-        notifyBoard(sql, session.event, session.recipients(), "plan")
+        notifyBoard(sql, session.event, session.recipients { session.allowedStep(it, step, activity, manage = false) }, "plan")
     }
 }

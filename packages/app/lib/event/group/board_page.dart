@@ -11,6 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import '../widgets/event_workspace.dart';
 import 'board_editor.dart';
 import 'board_messages.dart';
+import 'coordination.dart';
+import 'coordination_api.dart';
+import 'coordination_page.dart';
 import 'group_plans.dart';
 import 'group_finish.dart';
 import 'incidents.dart';
@@ -83,6 +86,7 @@ class BoardPage extends StatefulWidget {
 
 class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
   OutingBoard? _data;
+  String? _pending;
   String? _error;
   bool _saving = false, _reading = false;
   int _revision = 0;
@@ -138,6 +142,23 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
     return _load(change);
   }
 
+  Future<void> _pendingRequests(OutingBoardApi api, int revision) async {
+    try {
+      final day = await CoordinationApi(api).read();
+      if (!mounted || revision != _revision) return;
+      final mine = day.requests.where((r) => r.pending.contains(api.self));
+      setState(
+        () => _pending = mine.isEmpty
+            ? null
+            : mine.any((r) => r.kind == 'relay')
+            ? 'Accepter la relève'
+            : 'Vérifier le transfert',
+      );
+    } catch (_) {
+      if (mounted && revision == _revision) setState(() => _pending = null);
+    }
+  }
+
   Future<String?> _load(BoardData? change) async {
     // A read started before a write must never restore the previous version.
     final revision = ++_revision;
@@ -148,6 +169,13 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
       final result = await widget.request(change);
       if (!mounted || revision != _revision) return null;
       _data = result;
+      if (widget.tool == BoardTool.messages &&
+          widget.planApi != null &&
+          result.group.live) {
+        unawaited(_pendingRequests(widget.planApi!, revision));
+      } else {
+        _pending = null;
+      }
     } catch (e) {
       if (!mounted || revision != _revision) return null;
       final status = e is DioException ? e.response?.statusCode : null;
@@ -214,6 +242,22 @@ class _BoardPageState extends State<BoardPage> with WidgetsBindingObserver {
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            ),
+          if (data != null && _pending != null && widget.planApi != null)
+            ListTile(
+              leading: const Icon(Icons.handshake_outlined),
+              title: Text(_pending!),
+              subtitle: const Text('Ouvrir la demande du groupe'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await CoordinationPage.open(
+                  context,
+                  widget.planApi!.event,
+                  data.group.self,
+                  initial: DayTab.requests,
+                );
+                if (mounted) await _refresh();
+              },
             ),
           if (data != null)
             Expanded(

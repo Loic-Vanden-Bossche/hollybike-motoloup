@@ -178,6 +178,44 @@ class AutoHostTest {
         assertEquals(1, screens.stackSize)
     }
 
+    @Test fun additionalSignalsFitTheGroupMenuAndRequireAnExplicitChoice() {
+        AutoConnection.publish(AutoRide("club", position = AutoPoint(45.1, 6.1), privateMode = false,
+            speed = 0.0, fixTime = System.currentTimeMillis(), stale = false,
+            live = AutoLive(hasCrew = true, connected = true, riders = 4)))
+        control("Trajet")
+        tap(options().first().onClickDelegate)
+        tap(options().single { it.title.toString() == "Autres signaux" }.onClickDelegate)
+        tap(options().single { it.title.toString() == "Je vous rejoins au prochain arrêt" }.onClickDelegate)
+        assertEquals("Confirmer", (menu() as MessageTemplate).actions.single().title.toString())
+    }
+
+    @Test fun planSelectionRequiresConfirmationOfTheDisplayedVersionAndEndsOnMovement() {
+        val riding = AutoRide("club", position = AutoPoint(45.1, 6.1), privateMode = false,
+            speed = 0.0, fixTime = System.currentTimeMillis(), stale = false,
+            live = AutoLive(hasCrew = true, connected = true, riders = 4))
+        AutoConnection.publish(riding)
+        control("Trajet")
+        tap(options().first().onClickDelegate)
+        tap(options().single { it.title.toString() == "Regroupement et plan B" }.onClickDelegate)
+        fun update(version: Int, confirmed: Boolean) = AutoConnection.tools("club", mapOf(
+            "coordination" to mapOf("version" to version, "confirmed" to confirmed,
+                "difference" to "Version $version · +12 min · Pont du Lac",
+                "downloaded" to true, "updated" to 123456L, "briefing" to "Pause au pont")
+        ))
+        fun has(label: String) = options().any { it.title.toString() == label }
+        update(4, false)
+        assertTrue(has("Confirmer la version 4"))
+        assertTrue(has("Écouter les changements"))
+        assertFalse(has("Guider sur le plan B"))
+        update(4, true)
+        assertTrue(has("Guider sur le plan B"))
+        update(5, false)
+        assertFalse(has("Guider sur le plan B"))
+        assertTrue(has("Confirmer la version 5"))
+        AutoConnection.publish(riding.copy(speed = 3.0))
+        assertEquals(1, screens.stackSize)
+    }
+
     @Test fun movingMenusReturnToMapAndDoNotDelayUrgentAlerts() {
         val riding = AutoRide("club", position = AutoPoint(45.1, 6.1), privateMode = false,
             speed = 16.0, fixTime = System.currentTimeMillis(), stale = false,

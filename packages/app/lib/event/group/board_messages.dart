@@ -106,7 +106,12 @@ class _PostCard extends StatelessWidget {
       if (post.pinned) 'Épinglé',
       if (post.announcement) 'Annonce',
       if (post.options.isNotEmpty) 'Sondage',
-      ridePaces[post.pace] ?? 'Tous les inscrits',
+      if (post.branch != null)
+        post.branch == group.me.branch
+            ? 'Mon départ'
+            : 'Départ n° ${post.branch}'
+      else
+        ridePaces[post.pace] ?? 'Tous les inscrits',
     ];
     return EventPanel(
       highlighted: post.announcement || post.pinned,

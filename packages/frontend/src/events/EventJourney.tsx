@@ -50,13 +50,14 @@ function JourneyThumbnail({ journey }: { journey: TJourneyPartial }) {
 }
 
 interface Props {
+	openDepartures: () => void,
 	detail: TEventDetail,
 	editable: boolean,
 	doReload: () => void
 }
 
 export function EventJourney({
-	detail, editable, doReload,
+	detail, editable, doReload, openDepartures,
 }: Props) {
 	const {
 		event, journey_steps: steps,
@@ -189,6 +190,8 @@ export function EventJourney({
 		<Card className={"space-y-4"}>
 			{ dialog }
 			<h2 className={"text-xl font-bold"}>Itinéraire{ steps.length > 0 && ` · ${steps.length} étape${steps.length > 1 ? "s" : ""}` }</h2>
+			{ detail.callerParticipation && ([EEventStatus.Now, EEventStatus.Scheduled].includes(event.status) || event.status === EEventStatus.Pending && detail.callerParticipation.role === EEventRole.Organizer) &&
+				<Button tone="secondary" onClick={openDepartures}>Départs et embranchements</Button> }
 			<DownloadStages detail={detail}/>
 			{ detail.callerParticipation?.role === EEventRole.Organizer && [EEventStatus.Now, EEventStatus.Scheduled].includes(event.status) &&
 				<DifficultyLink id={event.id}/> }

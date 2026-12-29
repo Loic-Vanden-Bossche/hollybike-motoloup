@@ -11,6 +11,7 @@ import hollybike.api.exceptions.EventNotFoundException
 import hollybike.api.exceptions.NotParticipatingToEventException
 import hollybike.api.repository.*
 import hollybike.api.services.group.RideSeats
+import hollybike.api.services.group.leaveCoordination
 import hollybike.api.services.waitlist.Registration
 import hollybike.api.services.waitlist.WaitConflict
 import java.sql.Connection
@@ -218,6 +219,7 @@ class EventParticipationService(
 		userParticipation.isJoined = false
 		userParticipation.leftDateTime = Clock.System.now()
 		userParticipation.flush()
+		(connection.connection as Connection).leaveCoordination(eventId, userId, userParticipation.id.value)
 		RideSeats.forget(userParticipation.id.value)
 		seats.reconcile()
 
@@ -336,6 +338,7 @@ class EventParticipationService(
 		participation.isJoined = false
 		participation.leftDateTime = Clock.System.now()
 		participation.flush()
+		(connection.connection as Connection).leaveCoordination(eventId, caller.id.value, participation.id.value)
 		RideSeats.forget(participation.id.value)
 		seats.reconcile()
 

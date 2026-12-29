@@ -25,7 +25,7 @@ enum SearchDestination {
   solo(
     'Partir rouler',
     Icons.two_wheeler_rounded,
-    'balade personnelle solo enregistrement gps prive reprendre',
+    'balade personnelle solo enregistrement gps prive reprendre vélo VAE VTC VTT gravel cyclotourisme voie verte assistance électrique compteur recharge ravitaillement montée portage',
   ),
   loop(
     'Créer une boucle',
@@ -65,12 +65,12 @@ enum SearchDestination {
   garage(
     'Garage et entretien',
     Icons.two_wheeler_rounded,
-    'motos revision factures compteur autonomie reservoir carburant consommation',
+    'motos revision factures compteur autonomie reservoir carburant consommation vélos deux roues batterie',
   ),
   history(
     'Mes balades privées',
     Icons.lock_outline_rounded,
-    'historique trajets solo personnels sur ce telephone',
+    'historique trajets solo personnels sur ce telephone vélo portage marche',
   ),
   badges(
     'Badges',
@@ -91,6 +91,11 @@ enum SearchDestination {
   bool matches(String query) {
     final terms = foldSearch(query);
     if (terms.length < 2) return false;
+    if (this == SearchDestination.solo &&
+        terms.split(' ').any((word) => word.startsWith('import')) &&
+        terms.split(' ').contains('gpx')) {
+      return true;
+    }
     final words = foldSearch('$label $keywords').split(' ');
     return terms
         .split(' ')

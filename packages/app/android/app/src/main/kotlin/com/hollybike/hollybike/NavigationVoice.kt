@@ -1,6 +1,12 @@
 package com.hollybike.hollybike
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import androidx.core.content.ContextCompat
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -62,9 +68,75 @@ internal class NavigationVoice private constructor(context: Context) {
             .setAudioAttributes(attributes).setOnAudioFocusChangeListener(listener).build()
     } else null
 
+    // A briefing is private and interruptible. The normal navigation engine
+    // remains the only audio owner, including after an Activity handoff.
+    private var reading: MethodChannel.Result? = null
+    private var output: Int? = null
+    private val disconnect = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (reading != null) stop()
+        }
+    }
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (reading != null && (removed.any { it.id == output } || headset() != output)) stop()
+        }
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            if (reading != null && headset() != output) stop()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun headset(): Int? = runCatching {
+        val outputs = if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(attributes)
+        else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+            when (it.type) {
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> audio.isBluetoothA2dpOn
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET -> audio.isWiredHeadsetOn
+                else -> false
+            }
+        }
+        outputs.singleOrNull()?.takeIf {
+            it.type in setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID)
+        }?.id
+    }.getOrNull()
+
+    private fun read(text: String?, result: MethodChannel.Result) {
+        val device = headset()
+        if (device == null || playing != null || reading != null) return result.success("paused")
+        if (text.isNullOrBlank() || text.length > 240) return result.success("paused")
+        try {
+            ContextCompat.registerReceiver(app, disconnect,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
+            audio.registerAudioDeviceCallback(devices, main)
+            if (headset() == device && speak(text) == true) {
+                output = device
+                reading = result
+                return
+            }
+        } catch (_: RuntimeException) {
+            stop()
+        }
+        unwatch()
+        result.success("paused")
+    }
+
+    private fun unwatch() {
+        output = null
+        runCatching { app.unregisterReceiver(disconnect) }
+        runCatching { audio.unregisterAudioDeviceCallback(devices) }
+    }
+
     private fun attach(channel: MethodChannel) {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "prepareBriefing" -> if (headset() == null || playing != null || pending != null)
+                    result.success(false) else prepare(result)
+                "briefing" -> read(call.arguments as? String, result)
+                "stopBriefing" -> { if (reading != null) stop(); result.success(null) }
                 "prepare" -> prepare(result)
                 "speak" -> result.success(speak(call.arguments as? String))
                 "stop" -> { stop(); result.success(null) }
@@ -106,7 +178,7 @@ internal class NavigationVoice private constructor(context: Context) {
             tts.setAudioAttributes(attributes) != TextToSpeech.SUCCESS) return false
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) {}
-            override fun onDone(id: String) { main.post { finish(id) } }
+            override fun onDone(id: String) { main.post { finish(id, completed = true) } }
             @Deprecated("Legacy engine callback")
             override fun onError(id: String) { main.post { finish(id) } }
         })
@@ -127,16 +199,21 @@ internal class NavigationVoice private constructor(context: Context) {
         if (granted != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return "busy"
         val id = (++serial).toString()
         playing = id
-        main.postDelayed({ finish(id) }, 12000)
+        main.postDelayed({ if (playing == id) stop() }, if (output != null || text.length > 120) 30000L else 12000L)
         if (engine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS) return true
         finish(id)
         return false
     }
 
     @Suppress("DEPRECATION")
-    private fun finish(id: String) {
+    private fun finish(id: String, completed: Boolean = false) {
         if (playing != id) return
         playing = null
+        reading?.let {
+            reading = null
+            unwatch()
+            it.success(if (completed) "done" else "paused")
+        }
         if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(focus!!)
         else audio.abandonAudioFocus(listener)
     }

@@ -32,10 +32,24 @@ internal class RideSession(
     val participants: Map<Int, Int>,
     val muted: Set<Int>,
     val timing: RideTiming,
+    val coordination: CoordinationState = CoordinationState(),
 ) {
     val end get() = timing.finish
     val caller = group.members.first { it.id == group.self }
     val participation = participants.getValue(group.self)
+
+    fun branch(member: Int) = coordination.branches.find { member in it.members }
+
+    val mealOnly = coordination.volunteer == caller.id && !caller.organizer && branch(caller.id) == null
+
+    fun allowedStep(member: RideMember, step: Int, activity: String, manage: Boolean = true): Boolean {
+        if (manage && member.organizer) return true
+        val b = branch(member.id)
+        if (b == null && member.id == coordination.volunteer && !member.organizer) return false
+        if (b != null && (b.activity == "moto") != (activity == "moto")) return false
+        if (coordination.branches.none { it.step == step }) return true
+        return b?.step == step && b.activity == activity && b.closed == null
+    }
 
     fun recipients(
         pace: String? = null,
@@ -113,10 +127,24 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
     }
     if (user !in participants) throw GroupDenied()
     val ids = participants.entries.associate { it.value to it.key }
-    val original = RideGroup(user, phase, timing.start, now.toEpochMilliseconds(),
-        members.map { it.copy(pilot = ids[it.pilot]) }, timing.finish,
+    val coordination = readCoordination(event)
+    val organizer = members.any { it.id == user && it.organizer }
+    val time = now.toEpochMilliseconds()
+    val departures = coordination.branches.filter { organizer || user in it.members }
+        .flatMap { b -> b.members.map { it to b } }.toMap()
+    val original = RideGroup(user, phase, timing.start, time, members.map { member ->
+        val b = departures[member.id]
+        val duty = b?.let {
+            when (member.id) {
+                coordination.activeLead(it, time) -> "lead"
+                it.sweep -> "sweep"
+                else -> "rider"
+            }
+        }
+        member.copy(pilot = ids[member.pilot], branch = b?.id, branchDuty = duty)
+    }, timing.finish,
         timing.originalFinish, currentTiming.sharingUntil)
-    return RideSession(event, original, participants, muted, currentTiming)
+    return RideSession(event, original, participants, muted, currentTiming, coordination)
 }
 
 internal class RideGroupStore(private val db: Database) {
@@ -125,8 +153,22 @@ internal class RideGroupStore(private val db: Database) {
         val session = sql.rideSession(event, user, change != null)
         val original = session.group
         val participants = session.participants
+        if (session.mealOnly) {
+            if (change != null) throw GroupDenied()
+            return@transaction original.copy(members = listOf(session.caller))
+        }
         if (change == null) return@transaction original
         val updated = original.change(change)
+        if (change.action == "assign") {
+            for (member in updated.members) {
+                val b = session.branch(member.id)
+                if (b != null && member.pace != b.pace) throw GroupConflict()
+                if (member.pilot != null && (session.branch(member.pilot)?.id != b?.id ||
+                        b != null && (member.id == b.lead || member.id == b.sweep || b.activity != "moto"))) {
+                    throw GroupConflict()
+                }
+            }
+        }
         sql.prepareStatement("""
             INSERT INTO event_ride_members (participation, pace, duty, pilot, attendance, arrival, signal, reported)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)

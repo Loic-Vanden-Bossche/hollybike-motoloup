@@ -61,6 +61,12 @@ class UserEventPositionService(
 
 	// One membership query for a broadcast, regardless of the number of listeners.
 	fun participants(eventId: Int): Set<Int> = transaction(db) {
+        val volunteer = (connection.connection as java.sql.Connection).prepareStatement(
+            "SELECT meal_only FROM ride_coordination WHERE event=?"
+        ).use {
+            it.setInt(1, eventId)
+            it.executeQuery().use { rows -> if (rows.next()) rows.getObject(1) as Int? else null }
+        }
 		EventParticipations.innerJoin(Events)
 			.innerJoin(Users, { EventParticipations.user }, { Users.id })
 			.innerJoin(Associations, { Events.association }, { Associations.id })
@@ -68,7 +74,7 @@ class UserEventPositionService(
 				(EventParticipations.event eq eventId) and (EventParticipations.isJoined eq true) and
 					(Users.association eq Events.association) and (Users.status eq EUserStatus.Enabled.value) and
 					(Associations.status eq EAssociationsStatus.Enabled.value)
-			}.mapTo(mutableSetOf()) { it[EventParticipations.user].value }
+			}.mapTo(mutableSetOf()) { it[EventParticipations.user].value }.also { it.remove(volunteer) }
 	}
 
 	private val receiveChannels: MutableMap<Pair<Int, Int>, Channel<Body>> = mutableMapOf()

@@ -6,6 +6,8 @@ import { ride } from "./ride";
 import { web } from "./web";
 import { groupTopics } from "./groupTopics";
 import { cycleTopics } from "./cycleTopics";
+import { dayTopics } from "./dayTopics";
+import { coordinationTopics } from "./coordinationTopics";
 
 export const articles = [
 	...members,
@@ -13,6 +15,8 @@ export const articles = [
 	...web,
 	...groupTopics,
 	...cycleTopics,
+	...dayTopics,
+	...coordinationTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 

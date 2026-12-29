@@ -44,7 +44,8 @@ class SignalSheet extends StatefulWidget {
 /// The location stream is local to this sheet. It does not enable position
 /// sharing, change recording preferences or place coordinates in a command.
 class _SignalSheetState extends State<SignalSheet> with WidgetsBindingObserver {
-  final _check = StopCheck();
+  // A slow climb or pushing a bike is still movement.
+  late final _check = StopCheck(threshold: widget.stopTitle == null ? 1 : .4);
   StreamSubscription<Position>? _gps;
   late final Timer _ticker;
   Timer? _timeout;

@@ -54,6 +54,7 @@ function EventPage({ id }: { id: string }) {
 	const base = `/events/${id}`;
 	const [data, setData] = useState<TEvent>();
 	const [detail, setDetail] = useState<TEventDetail>();
+	const [departures, showDepartures] = useState(0);
 	const [participantRefresh, setParticipantRefresh] = useState(false);
 	const [closing, setClosing] = useState(false);
 	const [failed, setFailed] = useState(false);
@@ -161,8 +162,8 @@ function EventPage({ id }: { id: string }) {
 			{ finished && detail.callerParticipation && <Film key={`${data.id}-${detail.callerParticipation.isImagesPublic}`} id={data.id}/> }
 			<div className={"grid gap-6 xl:grid-cols-2 items-start"}>
 				<EventInfo event={data} organizer={organizer} editable={editable} steps={detail.journey_steps} participants={stats?.participants ?? detail.previewParticipantsCount} doReload={doReload} onSaved={setData} onClosing={setClosing}/>
-				<EventJourney detail={detail} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
-				<EventParticipant sameClub={user?.association.id === data.association.id} joined={!closing && !!detail.callerParticipation} refresh={participantRefresh} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
+				<EventJourney detail={detail} openDepartures={() => showDepartures(n => n + 1)} editable={editable && !finished && data.status !== EEventStatus.Cancelled} doReload={doReload}/>
+				<EventParticipant departures={departures} steps={detail.journey_steps} sameClub={user?.association.id === data.association.id} joined={!closing && !!detail.callerParticipation} refresh={participantRefresh} editable={organizer && !finished && data.status !== EEventStatus.Cancelled} event={data} onChange={doReload}/>
 				<EventGallery participation={detail.callerParticipation} key={data.id} eventId={data.id} onChange={doReload}/>
 				{ (detail.expenses || detail.callerParticipation) &&
 					<EventExpense key={data.id} expenses={detail.expenses ?? undefined} eventId={data.id} doReload={doReload} reload={reload}/> }

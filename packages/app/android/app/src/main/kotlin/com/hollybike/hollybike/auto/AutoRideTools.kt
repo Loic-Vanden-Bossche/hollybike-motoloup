@@ -30,6 +30,8 @@ internal class AutoRideTools(
     private val timer = Handler(Looper.getMainLooper())
     private var ride: AutoRide? = null
     private var fuel: Map<*, *> = emptyMap<Any, Any>()
+    private var coordination: Map<*, *>? = null
+    private var viewingDay = false
     private var planner: AutoPlanner? = null
     private var freeOwner: String? = null
     private var browsingFuel = false
@@ -57,6 +59,8 @@ internal class AutoRideTools(
         preview = null
         browsingFuel = false
         fuel = emptyMap<Any, Any>()
+        coordination = null
+        viewingDay = false
         ride = null
     }
 
@@ -64,9 +68,12 @@ internal class AutoRideTools(
         val old = ride
         if (old?.id != next?.id) close()
         ride = next
-        if (next?.privateMode == true) fuel = emptyMap<Any, Any>()
+        if (next?.privateMode == true) {
+            coordination = null
+            fuel = emptyMap<Any, Any>()
+        }
         if (next == null || screens.stackSize <= 1 || screens.top !is Menu) return
-        if (next.stale || next.arrived || next.privateMode ||
+        if (next.stale || next.arrived || next.privateMode || (viewingDay && !next.stopped) ||
             next.urgent && next.alert != old?.alert ||
             next.imminent) {
             screens.popToRoot()
@@ -79,6 +86,14 @@ internal class AutoRideTools(
 
     fun feedback(id: String, data: Map<*, *>) {
         if (ride?.id != id || ride?.privateMode != false) return
+        (data["coordination"] as? Map<*, *>)?.let { state ->
+            if (!viewingDay || ride?.stopped != true) return
+            coordination = state
+            state.line("message")?.let { ctx.message(it) }
+            if (state["launched"] == true) screens.popToRoot()
+            else (screens.top as? Menu)?.refresh()
+            return
+        }
         data.line("groupFeedback")?.let { ctx.message(it) }
         val state = data["fuel"] as? Map<*, *> ?: return
         fuel = state
@@ -214,7 +229,7 @@ internal class AutoRideTools(
             confirm("Groupe · ${live.riders} en direct",
                 "$status · ${live.alerts.firstOrNull() ?: "Signaux disponibles à l’arrêt"}")
         } else Options("Groupe · $status").apply {
-            fun signal(label: String, key: String, icon: Int? = null) {
+            fun Options.signal(label: String, key: String, icon: Int? = null) {
                 row(label, icon = icon) {
                     menu {
                         confirm(label, "Transmettre au groupe de la sortie ?", "Confirmer") {
@@ -226,11 +241,74 @@ internal class AutoRideTools(
             }
             signal("Besoin d’essence", "fuel", R.drawable.ic_auto_fuel)
             signal("Problème mécanique", "mechanical", R.drawable.ic_auto_alert)
-            signal("Effacer mon signal", "clear")
-            signal("Je fais une pause", "pause")
-            signal("Tout va bien", "ok")
-            signal("Je vous rejoins au prochain arrêt", "meet")
+            row("Regroupement et plan B", "Parcours et changements", R.drawable.ic_auto_route, ::regroup)
+            row("Autres signaux", "Pause, arrivée ou retrait du signal") {
+                menu { state ->
+                    if (!state.stopped) confirm("Groupe", "Signaux disponibles à l’arrêt")
+                    else Options("Autres signaux").apply {
+                        signal("Effacer mon signal", "clear")
+                        signal("Je fais une pause", "pause")
+                        signal("Tout va bien", "ok")
+                        signal("Je vous rejoins au prochain arrêt", "meet")
+                    }.template()
+                }
+            }
         }.template()
+    }
+
+    private fun regroup() {
+        if (ride?.stopped != true || ride?.privateMode == true) return
+        viewingDay = true
+        coordination = null
+        menu(cleanup = {
+            viewingDay = false
+            coordination = null
+            command("autoDayStop")
+        }) { current ->
+            val day = coordination
+            val version = (day?.get("version") as? Number)?.toInt()
+            val updated = (day?.get("updated") as? Number)?.toLong()
+            val summary = day?.line("briefing")
+            val reading = day?.get("reading") == true
+            fun request(value: String) {
+                if (ride?.stopped == true && ride?.privateMode == false && viewingDay) {
+                    command(value)
+                }
+            }
+            Options("Regroupement").apply {
+                if (!current.stopped) row("Disponible à l’arrêt")
+                else {
+                    if (day == null) row("Vérification en cours…")
+                    else if (version != null) {
+                        val confirmed = day["confirmed"] == true
+                        val difference = day.line("difference")
+                        val copy = when (day["downloaded"]) {
+                            true -> "Copie téléchargée"
+                            false -> "Sans copie locale"
+                            else -> "Copie non vérifiée"
+                        }
+                        row("Plan B · $copy", difference)
+                        if (confirmed) row("Guider sur le plan B", "Version $version confirmée") {
+                            request("autoDayGuide:$version")
+                        } else row("Confirmer la version $version", difference) {
+                            request("autoDayConfirm:$version")
+                        }
+                    } else row(day.line("message") ?: "Aucun plan B publié")
+                    if (!summary.isNullOrBlank() && updated != null) {
+                        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE)
+                            .format(java.util.Date(updated))
+                        row(if (reading) "Arrêter la lecture" else "Écouter les changements", "$time · $summary") {
+                            if (reading) {
+                                request("autoDayStop")
+                                request("autoDay")
+                            } else request("autoDayListen:$updated")
+                        }
+                    }
+                    row("Actualiser") { request("autoDay") }
+                }
+            }.template()
+        }
+        command("autoDay")
     }
 
     fun fuel() {

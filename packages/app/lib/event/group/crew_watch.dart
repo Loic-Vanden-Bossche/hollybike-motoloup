@@ -61,7 +61,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
             .where(
               (m) =>
                   m.id != self &&
-                  m.pace == group.me.pace &&
+                  m.ridingGroup == group.me.ridingGroup &&
                   currentSignal(m, now),
             )
             .toList()
@@ -162,7 +162,9 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (_group != null && group.now < _group!.now) return;
-    if (!available || _group?.me.pace != group.me.pace) _tracker.clear();
+    if (!available || _group?.me.ridingGroup != group.me.ridingGroup) {
+      _tracker.clear();
+    }
     _revision++;
     _group = group;
     _elapsed
@@ -265,7 +267,7 @@ class CrewWatch extends ChangeNotifier with WidgetsBindingObserver {
     final member = group.byId(p.userId);
     if (member == null ||
         member.pilot != null ||
-        member.pace != group.me.pace) {
+        member.ridingGroup != group.me.ridingGroup) {
       return;
     }
     _tracker.accept(p, _now);

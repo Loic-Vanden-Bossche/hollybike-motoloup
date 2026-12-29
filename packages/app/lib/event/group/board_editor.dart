@@ -10,16 +10,32 @@ Future<void> composePost(
   RideGroup group,
   BoardSave save, {
   BoardPost? post,
+  int? branch,
+  String? branchTitle,
 }) => showGroupSheet<void>(
   context,
-  _PostEditor(group: group, save: save, post: post),
+  _PostEditor(
+    group: group,
+    save: save,
+    post: post,
+    branch: branch,
+    branchTitle: branchTitle,
+  ),
 );
 
 class _PostEditor extends StatefulWidget {
   final RideGroup group;
   final BoardSave save;
   final BoardPost? post;
-  const _PostEditor({required this.group, required this.save, this.post});
+  final int? branch;
+  final String? branchTitle;
+  const _PostEditor({
+    required this.group,
+    required this.save,
+    this.post,
+    this.branch,
+    this.branchTitle,
+  });
   @override
   State<_PostEditor> createState() => _PostEditorState();
 }
@@ -29,7 +45,8 @@ class _PostEditorState extends State<_PostEditor> {
   final _before = TextEditingController(), _after = TextEditingController();
   final _options = List.generate(5, (_) => TextEditingController());
   int _count = 2;
-  bool _announcement = false, _required = false, _pinned = false;
+  late bool _announcement = widget.branch != null;
+  bool _required = false, _pinned = false;
   bool _meeting = false, _poll = false, _saving = false;
   String? _pace, _error;
 
@@ -72,6 +89,7 @@ class _PostEditorState extends State<_PostEditor> {
       else ...{
         'action': 'post',
         if (_pace != null) 'pace': _pace,
+        'branch': ?widget.branch,
         if (_announcement) 'announcement': true,
         if (_announcement && _required) 'required': true,
         if (_pinned) 'pinned': true,
@@ -142,25 +160,29 @@ class _PostEditorState extends State<_PostEditor> {
           if (widget.post?.required == true)
             const Text('La nouvelle version devra être confirmée à nouveau.'),
           if (manager) ...[
-            DropdownButtonFormField<String>(
-              initialValue: _pace ?? 'all',
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Destinataires'),
-              items: [
-                const DropdownMenuItem(
-                  value: 'all',
-                  child: Text('Tous les inscrits'),
-                ),
-                for (final entry in ridePaces.entries)
-                  if (widget.group.members.any((m) => m.pace == entry.key))
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-              ],
-              onChanged: (v) => setState(() => _pace = v == 'all' ? null : v),
-            ),
-            _toggle('Annonce', _announcement, (v) => _announcement = v),
+            if (widget.branch != null)
+              Text('Destinataires · ${widget.branchTitle}')
+            else
+              DropdownButtonFormField<String>(
+                initialValue: _pace ?? 'all',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Destinataires'),
+                items: [
+                  const DropdownMenuItem(
+                    value: 'all',
+                    child: Text('Tous les inscrits'),
+                  ),
+                  for (final entry in ridePaces.entries)
+                    if (widget.group.members.any((m) => m.pace == entry.key))
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                ],
+                onChanged: (v) => setState(() => _pace = v == 'all' ? null : v),
+              ),
+            if (widget.branch == null)
+              _toggle('Annonce', _announcement, (v) => _announcement = v),
             if (_announcement)
               _toggle(
                 'Demander une confirmation de lecture',

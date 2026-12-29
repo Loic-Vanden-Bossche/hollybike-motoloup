@@ -170,12 +170,12 @@ class CrewTracker {
   List<CrewPosition> positions(RideGroup group, int now) {
     final me = group.byId(group.self);
     if (!group.live || me == null) return const [];
-    final pace = (group.byId(me.pilot) ?? me).pace;
+    final scope = (group.byId(me.pilot) ?? me).ridingGroup;
     return List<CrewPosition>.unmodifiable([
       for (final entry in _pilots.entries)
         if (entry.key != me.id && entry.value.fresh(now))
           if (group.byId(entry.key) case final rider?)
-            if (rider.pilot == null && rider.pace == pace)
+            if (rider.pilot == null && rider.ridingGroup == scope)
               (member: rider, point: entry.value.point, time: entry.value.time),
     ]);
   }
@@ -204,14 +204,15 @@ class CrewTracker {
       clear();
       return (notices: const <CrewNotice>[], meeting: null, marshal: false);
     }
-    final pace = (group.byId(me.pilot) ?? me).pace;
+    final scope = (group.byId(me.pilot) ?? me).ridingGroup;
     final marshal =
-        me.pilot == null && (me.duty == 'lead' || me.duty == 'sweep');
+        me.pilot == null &&
+        (me.ridingDuty == 'lead' || me.ridingDuty == 'sweep');
     _pilots.removeWhere((id, p) {
       final rider = group.byId(id);
       return rider == null ||
           rider.pilot != null ||
-          rider.pace != pace ||
+          rider.ridingGroup != scope ||
           now - p.time > 300000;
     });
     final notices = <CrewNotice>[];

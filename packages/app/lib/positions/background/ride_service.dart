@@ -177,6 +177,7 @@ class RideService {
     Map<String, Object?>? transfer,
     Map<String, Object?>? auto,
     Map<String, Object?>? fuel,
+    Map<String, Object>? coordination,
     String? groupFeedback,
   }) async {
     final id = _session;
@@ -187,6 +188,7 @@ class RideService {
         'frame': ?frame,
         'auto': ?auto,
         'fuel': ?fuel,
+        'coordination': ?coordination,
         'groupFeedback': ?groupFeedback,
         'transfer': ?transfer,
       });

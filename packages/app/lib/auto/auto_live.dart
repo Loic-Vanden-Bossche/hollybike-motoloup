@@ -12,6 +12,7 @@ import 'package:hollybike/offline/pack.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 
 import 'auto_crew.dart';
+import 'auto_coordination.dart';
 import 'auto_fuel.dart';
 
 /// Live inputs belong to the projecting service only while it owns guidance.
@@ -47,6 +48,7 @@ class AutoLive {
     clock: _now,
   );
   var _signal = AutoSignal();
+  final _coordination = AutoCoordination();
   bool weather;
   bool _active = false;
   int _revision = 0, _retryAuth = 0, _nextAttempt = 0;
@@ -156,6 +158,7 @@ class AutoLive {
   }
 
   void _clear() {
+    _coordination.close();
     _request?.close();
     _request = null;
     _route = null;
@@ -219,7 +222,30 @@ class AutoLive {
     if (!_active || session.arrived) return;
     if (command.startsWith('autoFuel')) return _fuel.action(command);
     if (_data['network'] != true) return;
-    if (command == 'autoWeather') {
+    if (command.startsWith('autoDay')) {
+      final revision = _revision;
+      await _coordination.run(
+        command,
+        crew: _crew,
+        identity: _data,
+        guide: session,
+        stopped: () =>
+            _active &&
+            revision == _revision &&
+            _signal.stopped(session, _now()),
+        send: (data) => _send('coordination', data),
+        launch: (route, version) {
+          if (!session.followPlan(route, version, _now())) return false;
+          _data['variant'] = true;
+          _fuel.reset();
+          _report = null;
+          _conditions(force: true);
+          _publish(force: true);
+          _publishFuel(force: true);
+          return true;
+        },
+      );
+    } else if (command == 'autoWeather') {
       weather = !weather;
       _conditions(force: true);
       _publish(force: true);

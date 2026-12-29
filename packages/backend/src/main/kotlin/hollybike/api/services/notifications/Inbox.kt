@@ -46,6 +46,7 @@ internal data class Notice(
 
 internal fun NotificationBody.describe(): Notice = when (this) {
     is BoardNotification -> Notice("changes", name, when (kind) {
+        "coordination" -> "Votre départ a changé. Consultez les regroupements à l’arrêt."
         "announcement" -> "Une consigne vous attend dans les messages du groupe."
         "stop" -> "Un appel est ouvert. À l’arrêt, indiquez votre présence au regroupement."
         "incident" -> "Une personne de votre groupe demande de l’aide. Consultez l’assistance à l’arrêt."

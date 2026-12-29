@@ -19,7 +19,7 @@ class OutingBoard {
   final int? finish, originalFinish, sharingUntil;
   final bool muted;
   final List<BoardPost> posts;
-  final Map<int, String> steps;
+  final Map<int, String> steps, stepActivities;
   final List<RollCall> stops;
   final List<RideIncident> incidents;
   final List<GroupPlan> plans;
@@ -34,6 +34,10 @@ class OutingBoard {
       steps = {
         for (final s in data['steps'] ?? [])
           s['id'] as int: s['name'] as String,
+      },
+      stepActivities = {
+        for (final s in data['steps'] ?? [])
+          s['id'] as int: s['activity'] as String? ?? 'moto',
       },
       stops = [for (final s in data['stops'] ?? []) RollCall.fromJson(s)],
       plans = [for (final p in data['plans'] ?? []) GroupPlan.fromJson(p)],
@@ -115,11 +119,13 @@ class RollCall {
 
   bool canMark(RideGroup group, RideMember rider) {
     final me = group.me;
-    return group.live &&
-        !closed &&
-        (me.id == rider.id ||
-            me.organizer ||
-            (me.duty == 'lead' || me.duty == 'sweep') && me.pace == rider.pace);
+    if (!group.live || closed) return false;
+    if (me.id == rider.id || me.organizer) return true;
+    if (me.branch != null || rider.branch != null) {
+      return me.branch == rider.branch &&
+          (me.branchDuty == 'lead' || me.branchDuty == 'sweep');
+    }
+    return (me.duty == 'lead' || me.duty == 'sweep') && me.pace == rider.pace;
   }
 }
 
@@ -127,6 +133,7 @@ class BoardPost {
   final int id, author, at, version;
   final String name, text;
   final String? pace;
+  final int? branch;
   final bool announcement, pinned, required;
   final List<int> confirmed, likes, votes;
   final List<String> options;
@@ -140,6 +147,7 @@ class BoardPost {
       name = p['name'],
       text = p['text'],
       pace = p['pace'],
+      branch = p['branch'],
       announcement = p['announcement'],
       pinned = p['pinned'],
       required = p['required'],
@@ -150,7 +158,9 @@ class BoardPost {
       choice = p['choice'];
 
   bool concerns(RideMember rider) =>
-      rider.id != author && (pace == null || pace == rider.pace);
+      rider.id != author &&
+      (branch == null || branch == rider.branch) &&
+      (pace == null || pace == rider.pace);
 
   BoardData change(String action) => {
     'action': action,

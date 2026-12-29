@@ -225,10 +225,16 @@ void main() {
       expect(result, 'Groupe prévenu');
       expect(requests.last.method, 'PATCH');
       expect(requests.last.data, {'action': 'signal', 'value': 'fuel'});
+      for (final value in ['pause', 'ok', 'meet']) {
+        final next = signal.send(crew, 'autoSignal:$value', session, 4200);
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(await next, 'Groupe prévenu');
+        expect(requests.last.data, {'action': 'signal', 'value': value});
+      }
       await signal.send(crew, 'autoSignal:clear', session, 12000);
       update(13000, speed: 14);
       await signal.send(crew, 'autoSignal:mechanical', session, 13000);
-      expect(requests.length, 2);
+      expect(requests.length, 5);
       crew.guidance(false);
     },
   );

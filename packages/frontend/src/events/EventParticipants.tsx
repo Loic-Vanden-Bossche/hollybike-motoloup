@@ -1,3 +1,4 @@
+import type { Step } from "../club/routePlan";
 import { useUser } from "../user/useUser";
 /*
   Hollybike Back-office web application
@@ -27,6 +28,8 @@ import { Link } from "react-router-dom";
 import { Card } from "../components/Card/Card.tsx";
 
 interface EventParticipantsProps {
+	departures: number,
+	steps: Step[],
 	event: TEvent,
 	joined: boolean,
 	sameClub: boolean,
@@ -71,7 +74,7 @@ export function EventParticipant(props: EventParticipantsProps) {
 				EEventStatus.Pending,
 				EEventStatus.Scheduled,
 				EEventStatus.Now,
-			].includes(props.event.status) && <EventGroup id={props.event.id} refresh={props.refresh} onChange={doReload}/> }
+			].includes(props.event.status) && <EventGroup start={props.event.start_date_time.getTime()} steps={props.steps} departures={props.departures} id={props.event.id} refresh={props.refresh} onChange={doReload}/> }
 			<List
 				action={props.editable && <Button onClick={() => setVisible(true)}>Ajouter des participants</Button>}
 				if={props.event.id !== -1}

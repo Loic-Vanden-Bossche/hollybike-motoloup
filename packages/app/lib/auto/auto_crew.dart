@@ -237,6 +237,13 @@ class AutoSignal {
     _last = fix;
   }
 
+  bool stopped(GuideSession session, int now) =>
+      session.fresh(now) &&
+      !session.moving &&
+      !session.uncertainGps &&
+      _stop.stopped(now) &&
+      _last == session.fix;
+
   Future<String> send(
     CrewWatch? crew,
     String command,
@@ -249,14 +256,10 @@ class AutoSignal {
         !crew.available ||
         session.arrived ||
         !command.startsWith('autoSignal:') ||
-        !const {'fuel', 'mechanical', 'clear'}.contains(value)) {
+        (value != 'clear' && !rideSignals.containsKey(value))) {
       return 'Groupe indisponible';
     }
-    if (!session.fresh(now) ||
-        session.moving ||
-        session.uncertainGps ||
-        !_stop.stopped(now) ||
-        _last != session.fix) {
+    if (!stopped(session, now)) {
       return 'Arrêtez-vous avant de prévenir le groupe';
     }
     if (_sending) return 'Envoi en cours';

@@ -26,6 +26,10 @@ class GuideTransfer {
       'options': options.toJson(),
       'voice': voice,
       'state': session.checkpoint(),
+      if (session.planVersion != null) ...{
+        'variant': true,
+        'title': 'Plan B · Version ${session.planVersion}',
+      },
       if (changed)
         'plan': Uint8List.sublistView(
           const StandardMessageCodec().encodeMessage(session.plan())!,

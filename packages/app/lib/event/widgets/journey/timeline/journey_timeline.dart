@@ -16,6 +16,10 @@ import 'package:hollybike/event/widgets/journey/timeline/animated_timeline.dart'
 import 'package:hollybike/event/widgets/journey/upload_journey_menu.dart';
 import 'package:hollybike/shared/widgets/app_toast.dart';
 
+import '../../../group/coordination.dart';
+import '../../../group/coordination_page.dart';
+import '../../../types/event_status_state.dart';
+
 class JourneyTimeline extends StatelessWidget {
   final EventDetails eventDetails;
   final void Function(int stepId) onViewOnMap;
@@ -97,6 +101,25 @@ class JourneyTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildHeader(context, loading: loading),
+        if (eventDetails.isParticipating &&
+            const {
+              EventStatusState.scheduled,
+              EventStatusState.now,
+            }.contains(eventDetails.event.status))
+          TextButton.icon(
+            icon: const Icon(Icons.merge_rounded),
+            label: Text(
+              eventDetails.isOrganizer
+                  ? 'Départs'
+                  : 'Départs et embranchements',
+            ),
+            onPressed: () => CoordinationPage.open(
+              context,
+              eventDetails.event.id,
+              eventDetails.callerParticipation!.userId,
+              initial: DayTab.departures,
+            ),
+          ),
         const SizedBox(height: 12),
         _buildTimeline(context, steps),
       ],

@@ -1054,3 +1054,27 @@ CREATE TABLE difficulty_links (
     token UUID UNIQUE NOT NULL,
     expires BIGINT NOT NULL
 );
+
+--changeset hollybike:ride-departures
+-- Serialized event operations share the existing event lock. No copy of
+-- traces, positions or incident details is stored in this document.
+CREATE TABLE ride_coordination (
+    event INTEGER PRIMARY KEY REFERENCES events(id_event) ON DELETE CASCADE,
+    meal_only INTEGER REFERENCES users(id_user) ON DELETE SET NULL,
+    document JSONB NOT NULL CHECK (jsonb_typeof(document) = 'object')
+);
+ALTER TABLE ride_plans ADD COLUMN published_at BIGINT;
+ALTER TABLE ride_marks ADD COLUMN marked_at BIGINT;
+ALTER TABLE ride_posts ADD COLUMN edited_at BIGINT, ADD COLUMN departure INTEGER;
+-- An incident's original audience is independent of future group changes.
+CREATE TABLE ride_incident_recipients (
+    incident INTEGER NOT NULL REFERENCES ride_incidents(id) ON DELETE CASCADE,
+    participation INTEGER NOT NULL REFERENCES event_participations(id_participation) ON DELETE CASCADE,
+    PRIMARY KEY (incident, participation)
+);
+CREATE INDEX ride_incident_recipient ON ride_incident_recipients(participation);
+INSERT INTO ride_incident_recipients(incident, participation)
+SELECT i.id, p.id_participation
+FROM ride_incidents i JOIN event_participations p ON p.event=i.event AND p.is_joined
+LEFT JOIN event_ride_members m ON m.participation=p.id_participation
+WHERE i.state <> 'closed' AND COALESCE(m.pace,'main')=i.pace;

@@ -15,6 +15,8 @@ internal data class RideMember(
     val arrival: Long?,
     val signal: String?,
     val reported: Long?,
+    val branch: Int? = null,
+    val branchDuty: String? = null,
 )
 
 @Serializable

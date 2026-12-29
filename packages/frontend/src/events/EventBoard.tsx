@@ -16,9 +16,19 @@ import { RollCall } from "./RollCall";
 import { Assistance } from "./Assistance";
 import { PlanB } from "./PlanB";
 import { EndTime } from "./EndTime";
+import { useCoordination } from "./coordination/useCoordination";
+import { Departures } from "./coordination/Departures";
+import { Regroupement } from "./coordination/Regroupement";
+import { MealCounts } from "./coordination/Meeting";
+import {
+	Intent, Requests,
+} from "./coordination/Requests";
+import type { Step } from "../club/routePlan";
+import { EEventStatus } from "../types/EEventStatus";
 
 export const plannedTabs = {
 	people: "Présences",
+	departures: "Départs",
 	messages: "Messages",
 	plan: "Plan B",
 	timing: "Horaires",
@@ -32,6 +42,9 @@ export const groupTabs = {
 
 interface Props {
 	event: number;
+	steps: Step[];
+	start: number;
+	intent?: Intent;
 	self: number;
 	active: boolean;
 	tab: Exclude<keyof typeof groupTabs, "people">;
@@ -39,7 +52,7 @@ interface Props {
 }
 
 export function EventBoard({
-	event, self, active, tab, onChange,
+	event, self, active, tab, onChange, steps, start, intent,
 }: Props) {
 	const path = `/events/${event}/group/board`;
 	const [data, setData] = useState<Board>();
@@ -136,14 +149,49 @@ export function EventBoard({
 		}
 	}
 
+	const [stopped, setStopped] = useState(false);
+	useEffect(() => {
+		setStopped(false);
+		const reset = () => { if (document.hidden) { setStopped(false); } };
+		document.addEventListener("visibilitychange", reset);
+		return () => document.removeEventListener("visibilitychange", reset);
+	}, [
+		active,
+		tab,
+		data?.stops.find(s => !s.closed)?.id,
+	]);
+	const canWrite = status === 200 && !busy && (data?.group.phase === EEventStatus.Scheduled || data?.group.phase === EEventStatus.Now && stopped);
+	const coordination = useCoordination(event, active, data?.group.now, refresh, canWrite);
 	const me = data?.group.members.find(m => m.id === self);
 	if (!data || !me) { return <Feedback status={status} retry={refresh}/>; }
+	const { coord } = coordination;
+	const ongoing = data.group.phase === EEventStatus.Now;
+	const planned = data.group.phase === EEventStatus.Scheduled;
+	const locked = !canWrite || coordination.busy || coordination.status !== 200;
+	const programme = coord && {
+		coord,
+		steps,
+		start,
+		board: data,
+		me,
+		locked,
+		send: coordination.send,
+	};
 	const props = {
 		me,
 		data,
-		busy,
+		busy: busy || coordination.busy,
 		send,
 	};
+	if (coord?.mealOnly) {
+		return (
+			<div className="hb-stack">
+				<MealCounts coord={coord} start={start}/>
+				<Button tone="secondary" onClick={refresh}>Actualiser</Button>
+			</div>
+		);
+	}
+	const inbox = programme?.coord.requests.some(r => r.pending.includes(self));
 	return (
 		<section className="hb-stack">
 			<div className="hb-between">
@@ -152,10 +200,22 @@ export function EventBoard({
 			</div>
 			{ status !== 200 &&
 				<p role="alert" className="text-red">Dernière mise à jour impossible. Actualisez pour vérifier les informations.</p> }
-			{ tab === "messages" && <Messages {...props}/> }
+			{ programme && coordination.status !== 200 && <p role="alert" className="text-red">État du groupe non confirmé. Actualisez avant de continuer.</p> }
+			{ ongoing && (tab === "stops" || tab === "departures" || tab === "messages" && inbox) &&
+				<label className="flex items-center min-h-11 font-semibold">
+					<input type="checkbox" checked={stopped} onChange={() => setStopped(!stopped)}/>Je suis à l’arrêt
+				</label> }
+			{ tab === "departures" && (ongoing || planned) && (programme ?
+				<Departures {...programme}/> : <Feedback status={coordination.status} retry={refresh}/>) }
+			{ tab === "messages" && ongoing && programme && <Requests {...programme} inbox/> }
+			{ tab === "messages" && <Messages {...props} branches={coord?.branches}/> }
 			{ tab === "timing" && active && <EndTime {...props} current={status === 200}/> }
 			{ tab === "plan" && active && <PlanB {...props} event={event}/> }
-			{ tab === "stops" && active && <RollCall {...props}/> }
+			{ tab === "stops" && active && ongoing &&
+				<>
+					{ programme && <Regroupement {...programme} intent={intent}/> }
+					<RollCall {...props} stopped={stopped} coord={coord}/>
+				</> }
 			{ tab === "incidents" && active && <Assistance {...props} current={status === 200}/> }
 		</section>
 	);

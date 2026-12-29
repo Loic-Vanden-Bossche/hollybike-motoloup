@@ -4,6 +4,8 @@ import { webViews } from "./webViews";
 import { rideViews } from "./rideViews";
 import { groupViews } from "./groupTopics";
 import { cycleViews } from "./cycleTopics";
+import { dayViews } from "./dayTopics";
+import { coordinationViews } from "./coordinationTopics";
 
 export const views: Record<string, GuideView[]> = {
 	...memberViews,
@@ -11,6 +13,8 @@ export const views: Record<string, GuideView[]> = {
 	...rideViews,
 	...groupViews,
 	...cycleViews,
+	...dayViews,
+	...coordinationViews,
 	"moto-lieux": [
 		{
 			image: "lieux-explorer",

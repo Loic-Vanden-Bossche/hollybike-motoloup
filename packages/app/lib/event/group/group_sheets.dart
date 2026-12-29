@@ -166,6 +166,15 @@ class _AssignmentSheetState extends State<AssignmentSheet> {
       children: [
         RideSheetHeader(title: member.name, icon: Icons.groups_rounded),
         Text('Équipage', style: theme.textTheme.titleSmall),
+        if (group.live)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.swap_horiz_rounded),
+            label: const Text('Transfert et relève'),
+            onPressed: () => Navigator.pop(context, <String, dynamic>{
+              'action': 'openCrew',
+              'target': member.pilot ?? member.id,
+            }),
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,

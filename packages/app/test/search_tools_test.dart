@@ -24,6 +24,10 @@ void main() {
       ('Casque bluetooth', SearchDestination.intercom),
       ('Écran éteint', SearchDestination.intercom),
       ('GPX', SearchDestination.gpx),
+      ('Importer un GPX', SearchDestination.solo),
+      ('Gravel', SearchDestination.solo),
+      ('VAE', SearchDestination.solo),
+      ('Batterie vélo', SearchDestination.garage),
       ('Télécharger GPX', SearchDestination.gpx),
     ]) {
       expect(SearchDestination.values.where((tool) => tool.matches(query)), [

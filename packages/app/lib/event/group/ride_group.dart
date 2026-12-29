@@ -33,7 +33,8 @@ class RideMember {
   final bool organizer;
   final String pace;
   final String duty;
-  final int? pilot;
+  final int? pilot, branch;
+  final String? branchDuty;
   final String attendance;
   final int? arrival;
   final String? signal;
@@ -46,11 +47,16 @@ class RideMember {
       pace = json['pace'],
       duty = json['duty'],
       pilot = json['pilot'],
+      branch = json['branch'],
+      branchDuty = json['branchDuty'],
       attendance = json['attendance'],
       arrival = json['arrival'],
       signal = json['signal'],
       reported = json['reported'];
 
+  // Branches can use identical pace labels. Legacy rides still group by pace.
+  (int?, String?) get ridingGroup => (branch, branch == null ? pace : null);
+  String get ridingDuty => branchDuty ?? duty;
   bool get needsHelp => signal == 'fuel' || signal == 'mechanical';
   bool get late => attendance == 'late';
   bool get checkedIn => attendance == 'here';
@@ -158,6 +164,8 @@ class RideGroupApi {
 /// A recent series of stationary fixes is required to send a live message.
 /// A missing speed, a stale fix or a large jump can never unlock sending.
 class StopCheck {
+  final double threshold;
+  StopCheck({this.threshold = 1});
   int? _since;
   int? _last;
   bool moving = false;
@@ -189,7 +197,7 @@ class StopCheck {
     if (_last != null && time <= _last!) return;
     if (_last == null || time - _last! > 6000) _since = null;
     _last = time;
-    moving = speed >= 1 || distance > 12;
+    moving = speed >= threshold || distance > 12;
     if (moving) {
       _since = null;
     } else {

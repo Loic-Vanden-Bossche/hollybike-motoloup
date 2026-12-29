@@ -18,7 +18,7 @@ const _states = {
   'meet': 'Au prochain arrêt',
 };
 
-String _summary(RollCall call, List<RideMember> members) {
+String callSummary(RollCall call, List<RideMember> members, String? activity) {
   final expected = members.where((m) {
     final state = call.marks[m.id]?.state;
     return state != 'left' && state != 'meet';
@@ -26,7 +26,8 @@ String _summary(RollCall call, List<RideMember> members) {
   final here = expected.where((m) => call.marks[m.id]?.state == 'here');
   int bikes(Iterable<RideMember> people) =>
       people.where((m) => m.pilot == null).length;
-  return '${here.length}/${expected.length} personnes · ${bikes(here)}/${bikes(expected)} motos';
+  final units = activity == null || activity == 'moto' ? 'motos' : 'vélos';
+  return '${here.length}/${expected.length} personnes · ${bikes(here)}/${bikes(expected)} $units';
 }
 
 class RollCallView extends StatefulWidget {
@@ -238,12 +239,15 @@ class _RollCallViewState extends State<RollCallView> {
     final state = mark?.state;
     final conflict = draft != null && _changed(member.id, draft);
     final edit = stop.canMark(group, member);
+    final cycling = (widget.data.stepActivities[stop.step] ?? 'moto') != 'moto';
     final colors = Theme.of(context).colorScheme;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
         member.pilot == null
-            ? Icons.two_wheeler_rounded
+            ? cycling
+                  ? Icons.directions_bike
+                  : Icons.two_wheeler_rounded
             : Icons.person_outline_rounded,
       ),
       title: Text(
@@ -252,7 +256,9 @@ class _RollCallViewState extends State<RollCallView> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('${member.role} · ${_states[state] ?? 'Sans réponse'}'),
+          Text(
+            '${cycling && member.duty == 'rider' ? 'Cycliste' : member.role} · ${_states[state] ?? 'Sans réponse'}',
+          ),
           if (draft != null)
             Text(
               '${conflict ? 'À revoir' : 'Sur ce téléphone'} · ${_states[draft.state]}',
@@ -310,7 +316,11 @@ class _RollCallViewState extends State<RollCallView> {
                   Text(_caption(stop), style: theme.textTheme.bodySmall),
                   const EventSectionTitle('Présences reçues'),
                   Text(
-                    _summary(stop, group.members),
+                    callSummary(
+                      stop,
+                      group.members,
+                      widget.data.stepActivities[stop.step],
+                    ),
                     style: theme.textTheme.titleSmall,
                   ),
                   const Text(
@@ -345,7 +355,13 @@ class _RollCallViewState extends State<RollCallView> {
                     children: [
                       EventSectionTitle(pace.value),
                       const SizedBox(height: 6),
-                      Text(_summary(stop, members)),
+                      Text(
+                        callSummary(
+                          stop,
+                          members,
+                          widget.data.stepActivities[stop.step],
+                        ),
+                      ),
                       for (final m in members) _row(stop, m),
                     ],
                   ),

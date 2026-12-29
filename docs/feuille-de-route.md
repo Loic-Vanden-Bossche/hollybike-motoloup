@@ -97,7 +97,18 @@ Sur téléphone, afficher d’abord le prochain geste utile et déplacer les opt
 
 *Samedi, Léa roule à moto. Dimanche, elle charge un GPX gravel, grimpe lentement, pousse son vélo sur 200 m puis retrouve son groupe. Sa sortie compte pour le vélo et sa prochaine révision moto reste inchangée.*
 
-Le [calcul de route](../packages/backend/src/main/kotlin/hollybike/api/services/roadbook/IgnRoadbook.kt) utilise le profil voiture. Les [horaires d’un GPX sans temps de passage](../packages/app/lib/journey/navigation/guide_conditions.dart) reposent sur 50 km/h. Le [bilan solo](../packages/app/lib/solo/solo_report.dart) peut compter une minute sous 5,4 km/h comme une pause. Un [trajet sans véhicule précisé](../packages/backend/src/main/kotlin/hollybike/api/services/rider/RiderStore.kt) peut aussi être attribué à la moto active.
+### Mise en œuvre de la première mise à jour
+
+Le profil suit chaque parcours du départ jusqu’au bilan. Pour commencer sur Android, ouvrir **Explorer → Partir rouler**, puis choisir **Moto** ou **Vélo**. Pour une sortie du club, l’organisateur définit la pratique de l’étape et le participant choisit son équipement. Les fiches illustrées du [guide vélo](../packages/frontend/src/guide/cycleTopics.ts) expliquent les réglages.
+
+| Situation | Comportement à vérifier dans l’application |
+|---|---|
+| Première balade sans compte supplémentaire | Choisir un vélo de prêt, régler l’allure et importer un GPX privé. Les tronçons disjoints ont des départs distincts. Reprendre le dernier fichier sans réseau. |
+| Sortie à assistance électrique | Indiquer la charge, la capacité et les bagages. La fourchette affichée est indicative. Vérifier la date du relevé et les lieux de recharge sur le trajet. |
+| Planification en club | Créer les sections et régler les abonnements. Vérifier le niveau technique et l’effort avant inscription. Révoquer un lien de difficulté et vérifier qu’il ne donne plus accès à la fiche. |
+| Passage du vélo à la moto | Comparer les compteurs avant et après synchronisation, y compris si la moto active a changé. Vérifier la correction d’une portion poussée sans modifier les points GPS. |
+
+**Configuration du calcul en ligne.** L’[API de calcul vélo](../packages/backend/src/main/kotlin/hollybike/api/services/roadbook/CycleRouting.kt) demande une [instance BRouter configurée](developpement.md) avec les profils et les données de la région. Sans ce service, le suivi d’un GPX reste disponible. Un échec de calcul ou une réponse sans données vélo n’autorise aucun remplacement par le profil voiture. Les temps d’un GPX sans horaires utilisent l’allure choisie ou une estimation propre à la pratique.
 
 ### Écran de référence · Partir rouler
 
@@ -224,7 +235,23 @@ Autoriser plusieurs sections dans la même association avec calendrier filtrable
 
 *Douze motos partent de Grenoble et huit de Chambéry. Le col ferme. Les deux ouvreurs changent d’approche et gardent le même déjeuner à midi.*
 
-Aujourd’hui, [Android Auto](android-auto.md) affiche les pilotes qui partagent leur position et permet cinq signaux. Le [plan B](../packages/frontend/src/guide/groupTopics.ts) concerne une étape. Il reste à coordonner plusieurs itinéraires et à donner à chacun la bonne consigne.
+### Mise en œuvre de la deuxième mise à jour
+
+**Parcours d’essai.** Créer les étapes du club, puis préparer deux départs moto de même allure et un départ gravel. Leur donner un déjeuner en commun. Sur Android, ouvrir **Itinéraire → Départs** ou **Groupe → Regroupements**. Sur le web, ouvrir **Participants → Groupe** et utiliser **Départs** pour le programme ou **Regroupements** en cours de sortie. Les [fiches Android](../packages/app/lib/event/group/coordination_view.dart) et le [tableau web](../packages/frontend/src/events/coordination/Regroupement.tsx) s’appuient sur les mêmes décisions du groupe.
+
+| Étape de l’essai | Résultat attendu |
+|---|---|
+| Préparer des départs parallèles | Chaque départ conserve un identifiant même si sa lettre, sa ville ou son ordre d’affichage change. Une étape peut être désignée comme suite commune. Les choix de boucle restent soumis à leur état d’ouverture. |
+| Préparer un déjeuner | Les heures déclarées et les pointages reçus sont distingués. Le calcul du détour compare les extrémités des parcours aux deux lieux candidats, sans chercher la dernière position d’une personne. Un trajet vélo exige un calcul cyclable. |
+| Donner le départ | L’avis du serre-file et la décision de l’ouvreur sont deux gestes distincts. Toute modification d’effectif ou de tracé qui invalide une vérification impose de la reprendre. Le serveur refuse une décision sur une version dépassée. |
+| Pointer sans réseau | Vérifier **Sur ce téléphone** puis le nombre de présences reçues sur un second appareil. Au retour du réseau, relire la fiche et choisir **Envoyer le pointage**. La synchronisation nécessite une action du membre. |
+| Transférer un équipage | Demander les accords et contrôler les comptes des deux groupes. Un changement de départ conserve les destinataires initiaux d’un signalement existant. Un détachement reste à pointer même après résolution de l’incident. |
+| Faire une relève | Vérifier qui tient le rôle avant et après acceptation, puis à l’échéance. Le rôle porte sur le départ concerné. Les droits d’administration du club restent inchangés. |
+| Recevoir un plan B | Dans **Trajet → Groupe → Regroupement et plan B**, vérifier les écarts et confirmer la version. La copie locale, la confirmation et le démarrage du guidage ont chacun leur état. Republier pendant le téléchargement et contrôler que le trajet actif est conservé. |
+| Lire le briefing | Comparer le texte et l’audio après une pause. Débrancher le casque pendant la lecture. Tester la reprise du guidage et une manœuvre prioritaire. Les essais sur un guidon réel complètent les simulations AndroidX. |
+| Accueillir les participants | Le bénévole désigné uniquement pour le repas et sans départ reçoit les effectifs et les retards regroupés par pratique. Vérifier que les messages, incidents et positions des équipages restent inaccessibles avec ce rôle. |
+
+**Repères de maintenance.** Les commandes de [coordination](../packages/backend/src/main/kotlin/hollybike/api/services/group/CoordinationEngine.kt) utilisent la version lue sur le serveur. La [migration Liquibase](../packages/backend/src/main/resources/liquibase-changelog.sql) ajoute le programme, les dates de publication et de pointage et les destinataires des incidents. Les anciennes sorties sans départ conservent leur répartition par allure. Les procédures illustrées sont dans le [guide Android](../packages/frontend/src/guide/dayTopics.ts), le [guide du bureau](../packages/frontend/src/guide/coordinationTopics.ts) et la [fiche Android Auto](android-auto.md).
 
 ### Écran de référence · Départ du prochain groupe
 

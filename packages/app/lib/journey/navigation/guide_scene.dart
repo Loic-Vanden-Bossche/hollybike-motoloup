@@ -345,7 +345,7 @@ class GuideScene {
           GuidePin(
             point: rider.point,
             label: _initials(m.name),
-            kind: help.contains(m.id) ? 'help' : m.duty,
+            kind: help.contains(m.id) ? 'help' : m.ridingDuty,
           ),
         );
       }

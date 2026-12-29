@@ -8,9 +8,10 @@ import java.sql.Connection
 internal data class RideIncident(
     val id: Int, val member: Int, val kind: String, val text: String, val pace: String, val at: Long,
     val version: Int, val helper: Int?, val state: String, val lat: Double?, val lon: Double?, val expires: Long?,
+    @kotlinx.serialization.Transient val audience: Set<Int>? = null,
 ) {
     fun visibleTo(actor: RideMember) =
-        actor.organizer || actor.id == member || actor.id == helper || actor.pace == pace
+        actor.organizer || actor.id == member || actor.id == helper || (audience?.contains(actor.id) ?: (actor.pace == pace))
 
     fun change(actor: RideMember, command: BoardChange): RideIncident {
         if (!visibleTo(actor)) throw GroupDenied()
@@ -71,7 +72,8 @@ internal class RideIncidents(private val sql: Connection, private val session: R
         val users = session.participants.entries.associate { it.value to it.key }
         return sql.prepareStatement("""
             SELECT id, participation, kind, details, pace, reported_at, version, helper, state, lat, lon, expires_at
-            FROM ride_incidents WHERE event=? ORDER BY id DESC
+                , ARRAY(SELECT r.participation FROM ride_incident_recipients r WHERE r.incident=i.id)
+            FROM ride_incidents i WHERE event=? ORDER BY id DESC
         """).use {
             it.setInt(1, session.event)
             it.executeQuery().use { rows -> buildList {
@@ -85,6 +87,7 @@ internal class RideIncidents(private val sql: Connection, private val session: R
                         rows.getLong(6), rows.getInt(7), helper,
                         if (helper == null && state != "closed") "open" else state,
                         expires?.let { rows.getDouble(10) }, expires?.let { rows.getDouble(11) }, expires,
+                        (rows.getArray(13).array as Array<*>).mapNotNull { users[it as Int] }.toSet(),
                     )
                     if (incident.visibleTo(caller)) add(incident)
                 }
@@ -100,9 +103,9 @@ internal class RideIncidents(private val sql: Connection, private val session: R
             else -> null
         }
         sql.ensureRideMember(session.participation)
-        sql.prepareStatement("""
+        val incident = sql.prepareStatement("""
             INSERT INTO ride_incidents(event, participation, kind, details, pace, reported_at, signal_at, lat, lon, expires_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING
+            VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id
         """).use {
             it.setInt(1, session.event)
             it.setInt(2, session.participation)
@@ -114,10 +117,22 @@ internal class RideIncidents(private val sql: Connection, private val session: R
             it.setObject(8, command.lat)
             it.setObject(9, command.lon)
             it.setObject(10, if (command.lat == null) null else minOf(group.now + 7_200_000L, session.end))
-            if (it.executeUpdate() == 0) throw GroupConflict()
+            it.executeQuery().use { rows -> if (!rows.next()) throw GroupConflict() else rows.getInt(1) }
         }
-        val audience = session.recipients { it.organizer || it.pace == caller.pace }
-        notifyBoard(sql, session.event, audience, "incident")
+        val departure = session.branch(caller.id)
+        val audience = group.members.filter {
+            it.organizer || (if (departure != null) it.id in departure.members
+                else it.pace == caller.pace && session.branch(it.id) == null && it.id != session.coordination.volunteer)
+        }.map { it.id }.toSet()
+        sql.prepareStatement("INSERT INTO ride_incident_recipients(incident, participation) VALUES (?,?)").use {
+            for (id in audience) {
+                it.setInt(1, incident)
+                it.setInt(2, session.participants.getValue(id))
+                it.addBatch()
+            }
+            it.executeBatch()
+        }
+        notifyBoard(sql, session.event, session.recipients { it.id in audience }, "incident")
     }
 
     fun applyChange(command: BoardChange): RideGroup {

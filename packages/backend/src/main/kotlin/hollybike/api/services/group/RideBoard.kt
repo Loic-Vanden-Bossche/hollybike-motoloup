@@ -39,6 +39,7 @@ internal data class BoardChange(
     val track: PlanTrack? = null,
     val minutes: Int? = null,
     val expectedFinish: Long? = null,
+    val branch: Int? = null,
 ) {
     fun body() = requireNotNull(text).trim().also {
         require(it.length in 1..1000 && it.none { c -> c.isISOControl() && c !in "\r\n\t" })
@@ -46,6 +47,8 @@ internal data class BoardChange(
 
     fun optionsForPost(organizer: Boolean): List<String> {
         if (!organizer && (pace != null || announcement || required || pinned)) throw GroupDenied()
+        if (branch != null && !organizer) throw GroupDenied()
+        require(branch == null || pace == null)
         require(announcement || !required)
         require(pace == null || pace in setOf("main", "easy", "steady", "brisk"))
         require(options.isEmpty() || options.size in 2..5)
@@ -73,6 +76,13 @@ internal class RideBoardStore(private val db: Database) {
     }
 
     fun board(event: Int, user: Int, change: BoardChange?): RideBoard = access(event, user, change != null) { sql, session ->
+        if (session.mealOnly) {
+            if (change != null) throw GroupDenied()
+            val timing = session.timing
+            return@access RideBoard(session.group.copy(members = listOf(session.caller)), true,
+                emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), timing.finish,
+                timing.originalFinish, timing.sharingUntil)
+        }
         var group = session.group
         var timing = session.timing
         val plans = RidePlans(sql, session)
@@ -99,8 +109,15 @@ internal class RideBoardStore(private val db: Database) {
             "extend", "allowExtra" -> timing = sql.updateRideTiming(session, change)
             else -> posts.applyChange(change)
         }
+        val calls = stops.list()
+        val visible = if (session.caller.organizer || session.coordination.branches.isEmpty()) calls else {
+            val mine = session.branch(session.caller.id)
+            calls.map { call ->
+                call.copy(marks = call.marks.filter { it.member == session.caller.id || mine?.members?.contains(it.member) == true })
+            }
+        }
         RideBoard(group.copy(finish = timing.finish, originalFinish = timing.originalFinish, sharingUntil = timing.sharingUntil),
-            muted, posts.list(), stops.steps(), stops.list(), incidents.list(), plans.list(),
+            muted, posts.list(), stops.steps(), visible, incidents.list(), plans.list(),
             timing.finish, timing.originalFinish, timing.sharingUntil)
     }
 }

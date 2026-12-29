@@ -68,6 +68,7 @@ internal fun Connection.maySharePosition(event: Int, user: Int, fix: Instant, no
         JOIN users u ON u.id_user=p."user" AND u.association=e.association
         LEFT JOIN event_ride_members m ON m.participation=p.id_participation
         WHERE e.id_event=? AND u.id_user=? AND u.status=? AND a.status=? AND e.status IN (?,?)
+        AND NOT EXISTS (SELECT 1 FROM ride_coordination c WHERE c.event=e.id_event AND c.meal_only=u.id_user)
     """).use {
         it.setInt(1, event)
         it.setInt(2, user)

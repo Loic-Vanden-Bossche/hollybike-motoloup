@@ -44,6 +44,9 @@ internal class FuelRangeStore(private val db: Database) {
             JOIN event_participations p ON p.event = e.id_event AND p.is_joined
             JOIN users u ON u.id_user = p."user" AND u.association = e.association
             WHERE s.id_event_journey_step = ? AND s.is_current AND u.id_user = ? AND u.status = ?
+                AND s.activity='moto' AND NOT EXISTS (
+                    SELECT 1 FROM ride_coordination c WHERE c.event=e.id_event AND c.meal_only=u.id_user
+                )
             FOR SHARE OF p, s, e
         """.trimIndent()).use { stmt ->
             stmt.setInt(1, request.stepId)

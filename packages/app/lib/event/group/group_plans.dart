@@ -67,10 +67,24 @@ class _GroupPlansState extends State<GroupPlans> {
         _notice =
             'Tracé de la version ${plan.version} enregistré dans « Sorties hors connexion ».';
       } else if (mounted) {
+        final latest = await api();
+        if (!mounted || !_current(plan)) return;
+        if (!latest.plans.any(
+          (p) =>
+              p.published &&
+              p.step == plan.step &&
+              p.version == plan.version &&
+              p.confirmed.contains(api.self),
+        )) {
+          _notice = 'Le plan B a changé. Vérifiez la nouvelle version.';
+          await widget.refresh();
+          return;
+        }
         await openGuidance(
           context,
           title: 'Plan B · $title',
           eventId: api.event,
+          branchMember: api.self,
           activity: plan.activity,
           stepId: plan.step,
           variant: true,

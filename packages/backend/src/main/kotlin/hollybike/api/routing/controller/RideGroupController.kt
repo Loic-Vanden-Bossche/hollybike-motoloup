@@ -19,6 +19,7 @@ import org.jetbrains.exposed.v1.jdbc.Database
 fun Application.rideGroupController(db: Database) {
     val store = RideGroupStore(db)
     val board = RideBoardStore(db)
+    val coordination = CoordinationStore(db)
     routing {
         authenticate {
             route("/api/events/{eventId}/group") {
@@ -26,6 +27,14 @@ fun Application.rideGroupController(db: Database) {
                 patch {
                     val change = call.receive<GroupChange>()
                     call.groupResponse { event, user -> store.group(event, user, change) }
+                }
+                get("coordination") { call.groupResponse { event, user -> coordination.load(event, user, null) } }
+                patch("coordination") {
+                    val bytes = call.receiveChannel().readBuffer(64 * 1024L + 1).readByteArray()
+                    if (bytes.size > 64 * 1024) return@patch call.respond(HttpStatusCode.PayloadTooLarge)
+                    call.groupResponse { event, user ->
+                        coordination.load(event, user, json.decodeFromString<CoordinationChange>(bytes.decodeToString()))
+                    }
                 }
                 get("board") { call.groupResponse { event, user -> board.board(event, user, null) } }
                 get("board/plan/{step}/{version}") {

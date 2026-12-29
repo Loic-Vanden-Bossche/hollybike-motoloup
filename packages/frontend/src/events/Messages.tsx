@@ -12,7 +12,12 @@ import {
 	BoardProps, Post, Pace, messageText, paces, readReceipts, validOptions,
 } from "./board";
 
-export function Messages(props: BoardProps) {
+import {
+	Branch, label,
+} from "./coordination/model";
+
+type MessageProps = BoardProps & { branches?: Branch[] };
+export function Messages(props: MessageProps) {
 	const {
 		data, busy, send,
 	} = props;
@@ -56,10 +61,13 @@ export function Messages(props: BoardProps) {
 }
 
 function Composer({
-	me, busy, send, close,
-}: BoardProps & { close: () => void }) {
+	me, busy, send, close, branches,
+}: MessageProps & { close: () => void }) {
 	const [kind, setKind] = useState("message");
-	const [pace, target] = useState<Pace | "">("");
+	const [audience, target] = useState("");
+	const branchId = audience.startsWith("branch:") ? Number(audience.slice(7)) : undefined;
+	const pace = branchId ? undefined : audience as Pace | "";
+	const stale = !!branchId && !branches?.some(b => b.id === branchId);
 	const [required, requireRead] = useState(false);
 	const [pinned, pin] = useState(false);
 	const [options, setOptions] = useState<string[]>([]);
@@ -78,11 +86,12 @@ function Composer({
 			className="hb-item"
 			onSubmit={async (e) => {
 				e.preventDefault();
-				if (!text || text.length > 1000 || !valid) { return; }
+				if (!text || text.length > 1000 || !valid || stale) { return; }
 				if (await send({
 					action: "post",
 					text,
 					pace: me.organizer && pace ? pace : undefined,
+					branch: me.organizer ? branchId : undefined,
 					announcement: announce,
 					required: announce && required,
 					pinned: me.organizer && pinned,
@@ -107,8 +116,10 @@ function Composer({
 							</select>
 						</Field>
 						<Field name="Destinataires">
-							<select value={pace} onChange={e => target(e.currentTarget.value as Pace | "")}>
+							<select value={audience} onChange={e => target(e.currentTarget.value)}>
 								<option value="">Tous les inscrits</option>
+								{ stale && <option value={audience} disabled>Départ indisponible</option> }
+								{ branches?.map(b => <option key={b.id} value={`branch:${b.id}`}>Départ { label(b) }</option>) }
 								{ Object.entries(paces).map(([v, name]) => <option key={v} value={v}>{ name }</option>) }
 							</select>
 						</Field>
@@ -149,7 +160,7 @@ function Composer({
 						</Button> }
 				</div>
 				<div className="hb-row">
-					<Button type="submit" disabled={!text || text.length > 1000 || !valid} loading={busy}>Publier</Button>
+					<Button type="submit" disabled={!text || text.length > 1000 || !valid || stale} loading={busy}>Publier</Button>
 					<Button type="button" tone="secondary" onClick={close}>Annuler</Button>
 				</div>
 			</fieldset>
@@ -158,8 +169,8 @@ function Composer({
 }
 
 function Message({
-	post, data, me, busy, send,
-}: BoardProps & { post: Post }) {
+	post, data, me, busy, send, branches,
+}: MessageProps & { post: Post }) {
 	const {
 		ask, dialog,
 	} = useEventDecision();
@@ -169,7 +180,8 @@ function Message({
 	}>();
 	const own = me.id === post.author;
 	const canEdit = own && (me.organizer || !post.pace && !post.announcement);
-	const canReact = !post.pace || post.pace === me.pace;
+	const branch = branches?.find(b => b.id === post.branch);
+	const canReact = (!post.pace || post.pace === me.pace) && (post.branch == null || post.branch === me.branch);
 	const liked = post.likes.includes(me.id);
 	const {
 		total, missing, canConfirm,
@@ -198,10 +210,11 @@ function Message({
 				<strong>{ post.name }</strong>
 				<small>{ dateLabel(post.at) }{ post.version > 1 && ` · version ${post.version}` }</small>
 			</div>
-			{ (post.pinned || post.announcement || post.pace) &&
+			{ (post.pinned || post.announcement || post.pace || post.branch) &&
 				<div className="hb-row">
 					{ post.pinned && <span className="hb-chip"><Pin/>Épinglé</span> }
 					{ post.announcement && <span className="hb-chip"><Megaphone/>Annonce</span> }
+					{ post.branch && <span className="hb-chip">Départ { branch ? label(branch) : "du groupe" }</span> }
 					{ post.pace && <span className="hb-chip">Rythme { paces[post.pace] }</span> }
 				</div> }
 			<p className="whitespace-pre-wrap">{ post.text }</p>
