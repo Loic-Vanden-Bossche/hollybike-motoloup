@@ -84,7 +84,7 @@ class _RegistrationBadgeState extends State<RegistrationBadge> {
       EventRegistration.offered => (
         'Place à confirmer',
         Icons.confirmation_number_outlined,
-        colors.actionInk,
+        colors.copper,
       ),
     };
     return DecoratedBox(

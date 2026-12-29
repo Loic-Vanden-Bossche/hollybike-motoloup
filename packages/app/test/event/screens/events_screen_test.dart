@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/association/types/association.dart';
-import 'package:hollybike/event/widgets/club_date_band.dart';
 import 'package:hollybike/event/widgets/details/event_details_header.dart';
 import 'package:hollybike/event/widgets/details/event_join_button.dart';
 import 'package:hollybike/offline/recording.dart';
@@ -258,120 +257,127 @@ Future<void> _finishTransition(WidgetTester tester) async {
 void main() {
   group('Aperçu des sorties', () {
     loadVisualFonts();
-    const roadbook = Association(
+    const brandedClub = Association(
       id: 8,
       name: 'Les virées',
       status: 'Enabled',
-      style: 'roadbook',
+      clubLabel: 'Le local',
+      day: {'accent': '#8d4558', 'action': '#99563f'},
+      night: {'accent': '#bb8f9b', 'action': '#c38e7c'},
       meetup: 'Le vendredi à 21 h au local',
     );
 
-    testWidgets(
-      'Le carnet du club garde ses onglets et le rendez-vous sur petit écran',
-      (tester) async {
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(320, 740);
-        addTearDown(tester.view.reset);
-        final tomorrow = DateTime.now().add(const Duration(days: 1));
-        final api = _EventsApi()
-          ..future = [
-            MinimalEvent.empty().copyWith(
-              id: 70,
-              name: 'La forêt',
-              startDate: DateTime(
-                tomorrow.year,
-                tomorrow.month,
-                tomorrow.day,
-                9,
-                15,
-              ),
+    testWidgets('Le club conserve son nom et son rendez-vous sur petit écran', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 740);
+      addTearDown(tester.view.reset);
+      final tomorrow = DateTime.now().add(const Duration(days: 1));
+      final api = _EventsApi()
+        ..future = [
+          MinimalEvent.empty().copyWith(
+            id: 70,
+            name: 'La forêt',
+            startDate: DateTime(
+              tomorrow.year,
+              tomorrow.month,
+              tomorrow.day,
+              9,
+              15,
             ),
-          ];
-        final key = GlobalKey();
-        await _open(
-          tester,
-          api,
-          boundary: key,
-          club: roadbook,
-          theme: HollyTheme.forClub(Brightness.light, roadbook),
-          session: AuthConnected(authSession: PollAccount().user!),
-        );
-        await tester.runAsync(
-          () => precacheImage(
-            api.future.single.imageProvider,
-            key.currentContext!,
           ),
-        );
-        api.participations.complete([]);
-        await _finishTransition(tester);
-        expect(find.text('LES VIRÉES'), findsOneWidget);
-        await tester.tap(find.text('Club'));
-        await _finishTransition(tester);
-        await _finishTransition(tester);
-        expect(find.text('9 h 15'), findsOneWidget);
-        expect(find.text('Voir la balade'), findsOneWidget);
-        expect(find.text(roadbook.meetup), findsOneWidget);
-        await capture(tester, key, 'roadbook-agenda');
-        expect(find.byType(AddEventButton).hitTestable(), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+        ];
+      final key = GlobalKey();
+      await _open(
+        tester,
+        api,
+        boundary: key,
+        club: brandedClub,
+        theme: HollyTheme.forClub(Brightness.light, brandedClub),
+        session: AuthConnected(authSession: PollAccount().user!),
+      );
+      await tester.runAsync(
+        () =>
+            precacheImage(api.future.single.imageProvider, key.currentContext!),
+      );
+      api.participations.complete([]);
+      await _finishTransition(tester);
+      expect(find.text('Les virées'), findsOneWidget);
+      await tester.tap(find.text('Club'));
+      await _finishTransition(tester);
+      await _finishTransition(tester);
+      expect(find.textContaining('09:15'), findsOneWidget);
+      expect(find.text('Voir la sortie'), findsOneWidget);
+      expect(find.text(brandedClub.meetup), findsOneWidget);
+      await capture(tester, key, 'club-agenda');
+      expect(find.byType(AddEventButton).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
-    testWidgets(
-      'Le bandeau et les actions du carnet ne suivent pas un changement de club',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 730);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final event = MinimalEvent.empty().copyWith(
-          name: 'Cap sur le lac',
-          startDate: DateTime(2027, 5, 16, 9),
-        );
-        Future<void> show(Association? club) async {
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: HollyTheme.forClub(Brightness.dark, club),
-              home: ClubScope(
-                club: club,
-                child: Scaffold(
-                  body: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        EventDetailsHeader(
-                          event: event,
-                          animate: false,
-                          uniqueKey: 'example',
-                        ),
-                        EventJoinButton(
-                          isJoined: false,
-                          canJoin: true,
-                          onJoin: (_) {},
-                        ),
-                      ],
-                    ),
+    testWidgets('Un changement de club conserve les mêmes dates et boutons', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 730);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final event = MinimalEvent.empty().copyWith(
+        name: 'Cap sur le lac',
+        startDate: DateTime(2027, 5, 16, 9),
+      );
+      Future<void> show(Association? club) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: HollyTheme.forClub(Brightness.dark, club),
+            home: ClubScope(
+              club: club,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      EventDetailsHeader(
+                        event: event,
+                        animate: false,
+                        uniqueKey: 'example',
+                      ),
+                      EventJoinButton(
+                        isJoined: false,
+                        canJoin: true,
+                        onJoin: (_) {},
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-          );
-          await _finishTransition(tester);
-        }
-
-        await show(roadbook);
-        expect(find.byType(ClubDateBand), findsOneWidget);
-        expect(find.text('9 h 00'), findsOneWidget);
-        expect(find.text('Je participe'), findsOneWidget);
-        await show(
-          const Association(id: 1, name: 'HollyBike', status: 'Enabled'),
+          ),
         );
-        expect(find.byType(ClubDateBand), findsNothing);
-        expect(find.text('16 mai 2027 · 09:00'), findsOneWidget);
-        expect(find.text('Rejoindre'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+        await _finishTransition(tester);
+      }
+
+      await show(brandedClub);
+      expect(find.text('16 mai 2027 · 09:00'), findsOneWidget);
+      final join = find.byType(EventJoinButton);
+      final size = tester.getSize(join);
+      expect(find.text('Rejoindre'), findsOneWidget);
+      expect(
+        Theme.of(tester.element(join)).colorScheme.copper,
+        const Color(0xffc38e7c),
+      );
+      await show(
+        const Association(id: 1, name: 'HollyBike', status: 'Enabled'),
+      );
+      expect(tester.getSize(join), size);
+      expect(
+        Theme.of(tester.element(join)).colorScheme.copper,
+        HollyTheme.dark.colorScheme.copper,
+      );
+      expect(find.text('16 mai 2027 · 09:00'), findsOneWidget);
+      expect(find.text('Rejoindre'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'La dernière sortie reste accessible avec la barre de reprise',

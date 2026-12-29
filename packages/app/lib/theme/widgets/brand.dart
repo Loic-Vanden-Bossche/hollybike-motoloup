@@ -1,4 +1,3 @@
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'holly_mark.dart';
@@ -50,9 +49,6 @@ class RideBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    if (ClubScope.customOf(context) != null) {
-      return IgnorePointer(child: ColoredBox(color: scheme.primary));
-    }
     return IgnorePointer(
       child: RepaintBoundary(
         child: DecoratedBox(
@@ -120,25 +116,20 @@ class AuthPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final club = ClubScope.customOf(context);
     return Container(
       constraints: const BoxConstraints(maxWidth: 448),
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(club?.radius ?? 24),
-        color: club == null
-            ? scheme.primaryContainer.withValues(alpha: .92)
-            : scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(24),
+        color: scheme.primaryContainer.withValues(alpha: .92),
         border: Border.all(color: scheme.onPrimary.withValues(alpha: .13)),
-        boxShadow: club != null
-            ? null
-            : [
-                BoxShadow(
-                  color: scheme.surface.withValues(alpha: .28),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
+        boxShadow: [
+          BoxShadow(
+            color: scheme.surface.withValues(alpha: .28),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );

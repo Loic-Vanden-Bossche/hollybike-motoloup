@@ -11,11 +11,11 @@ typedef FilmMoment = ({double progress, int? shot, double phase});
 typedef FilmBrand = ({
   String name,
   String? tagline,
-  bool roadbook,
   Image? logo,
-  Color accent,
-  Color action,
-  Color onAction,
+  Color? accent,
+  Color? action,
+  Color? route,
+  Color? marker,
 });
 
 class FilmShot {

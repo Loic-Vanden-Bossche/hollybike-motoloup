@@ -57,7 +57,7 @@ class JourneyLocation extends StatelessWidget {
             Icon(
               Icons.sports_score_rounded,
               size: 16 * sizeFactor,
-              color: scheme.actionInk,
+              color: scheme.copper,
               semanticLabel: 'Arrivée',
             ),
             SizedBox(width: 4 * sizeFactor),

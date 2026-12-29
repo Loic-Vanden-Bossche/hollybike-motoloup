@@ -124,7 +124,7 @@ class _SignupScreenState extends State<SignupScreen> {
           ? snapshot.data?.club
           : null;
       // An invitation opened from another account has its own identity.
-      final themed = club != null || ClubScope.customOf(context) != null;
+      final themed = club != null || ClubScope.of(context) != null;
       if (!themed) return _screen(context, snapshot);
       return Theme(
         data: HollyTheme.forClub(Theme.of(context).brightness, club),
@@ -140,7 +140,6 @@ class _SignupScreenState extends State<SignupScreen> {
     BuildContext context,
     AsyncSnapshot<InvitationPreview?> snapshot,
   ) {
-    final club = ClubScope.customOf(context);
     final scheme = Theme.of(context).colorScheme;
     final popContext = context.routeData.queryParams.getString(
       'popContext',
@@ -178,7 +177,7 @@ class _SignupScreenState extends State<SignupScreen> {
             return Stack(
               fit: StackFit.expand,
               children: [
-                if (club == null) const Positioned.fill(child: RideBackdrop()),
+                const Positioned.fill(child: RideBackdrop()),
                 SafeArea(
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
@@ -198,23 +197,7 @@ class _SignupScreenState extends State<SignupScreen> {
                               ),
                             ),
                           const SizedBox(height: 12),
-                          if (club == null)
-                            const HollyBrand()
-                          else ...[
-                            if (club.logo(
-                                  scheme.brightness == Brightness.dark,
-                                ) !=
-                                null)
-                              ClubLogo(club, size: 184),
-                            const SizedBox(height: 12),
-                            Text(
-                              club.tagline?.isNotEmpty == true
-                                  ? club.tagline!
-                                  : club.name,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                          ],
+                          const HollyBrand(),
                           const SizedBox(height: 24),
                           _invitation(context, snapshot),
                           const SizedBox(height: RideSpacing.inset),
@@ -277,6 +260,10 @@ class _SignupScreenState extends State<SignupScreen> {
   ) {
     final scheme = Theme.of(context).colorScheme;
 
+    final logo =
+        preview?.club?.logo(scheme.brightness == Brightness.dark) ??
+        preview?.logo;
+    final tagline = preview?.club?.tagline;
     final formContent = Form(
       key: _formKey,
       child: Column(
@@ -295,11 +282,11 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                if (preview.club == null && preview.logo != null) ...[
+                if (logo != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: Image.network(
-                      preview.logo!,
+                      logo,
                       width: 52,
                       height: 52,
                       fit: BoxFit.contain,
@@ -321,6 +308,11 @@ class _SignupScreenState extends State<SignupScreen> {
                         preview.role,
                         style: TextStyle(color: scheme.secondary),
                       ),
+                      if (tagline != null && tagline.isNotEmpty)
+                        Text(
+                          tagline,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
                     ],
                   ),
                 ),
@@ -575,13 +567,7 @@ class _SignupScreenState extends State<SignupScreen> {
     child: FilledButton.icon(
       onPressed: _submitting ? null : () => _onSubmit(context),
       icon: const Icon(Icons.person_add_rounded, size: 18),
-      label: Text(
-        _submitting
-            ? "Inscription…"
-            : ClubScope.customOf(context) != null
-            ? "Créer mon compte"
-            : "S'inscrire",
-      ),
+      label: Text(_submitting ? "Inscription…" : "S'inscrire"),
     ),
   );
 

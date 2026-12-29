@@ -65,7 +65,7 @@ void main() {
       id: 5,
       name: 'Les virées',
       status: 'Enabled',
-      style: 'roadbook',
+      day: {'accent': '#8d4558', 'action': '#99563f'},
     );
     final colors = HollyTheme.forClub(Brightness.light, club).colorScheme;
     GuideCanvas canvas() =>
@@ -79,9 +79,7 @@ void main() {
             key: key,
             child: GuidePanel(
               title: clubRide ? 'Sortie du club' : 'Balade personnelle',
-              clubStyle: clubRide
-                  ? (colors: colors, radius: club.radius)
-                  : null,
+              clubColors: clubRide ? colors : null,
               session: session,
               now: now,
               day: true,
@@ -126,6 +124,7 @@ void main() {
     expect(canvas().clubColors, isNull);
     await render(12000, clubRide: true);
     expect(canvas().clubColors, same(colors));
+    expect(canvas().clubColors?.secondary, const Color(0xff8d4558));
     expect(find.text('Tournez à droite'), findsOneWidget);
 
     session.accept(fix(3, 10, 13000, accuracy: 34), 13000);

@@ -165,7 +165,7 @@ class _EventsListFragmentState<T extends EventsBloc>
     }
     switch (state.status) {
       case EventStatus.loading:
-        final club = ClubScope.customOf(context);
+        final club = ClubScope.brandedOf(context);
         return ScrollablePlaceholder(
           padding: MediaQuery.of(context).size.width * 0.2,
           child: FittedBox(

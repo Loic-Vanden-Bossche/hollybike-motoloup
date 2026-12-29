@@ -24,7 +24,7 @@ class RideFilmLink extends StatelessWidget {
       context.read<DioClient>(),
       session.key,
       event,
-      club: ClubScope.customOf(context),
+      club: ClubScope.brandedOf(context),
     );
     Navigator.of(context).push(
       MaterialPageRoute<void>(

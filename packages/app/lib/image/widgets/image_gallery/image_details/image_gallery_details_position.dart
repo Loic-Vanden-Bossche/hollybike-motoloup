@@ -77,7 +77,7 @@ class ImageGalleryDetailsPosition extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.location_on_rounded,
-                      color: colors.actionInk,
+                      color: colors.copper,
                       size: 28,
                     ),
                     const SizedBox(width: 10),

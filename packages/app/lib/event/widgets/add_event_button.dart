@@ -2,7 +2,6 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/events_bloc/future_events_bloc.dart';
@@ -46,7 +45,6 @@ class AddEventButton extends StatelessWidget {
 
     const description = 'Créer une sortie';
     final colors = Theme.of(context).colorScheme;
-    final club = ClubScope.customOf(context);
     return Tooltip(
       message: description,
       excludeFromSemantics: true,
@@ -61,11 +59,7 @@ class AddEventButton extends StatelessWidget {
           foregroundColor: colors.onCopper,
           elevation: 0,
           shadowColor: Colors.transparent,
-          shape: club == null
-              ? const StadiumBorder()
-              : RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(club.radius),
-                ),
+          shape: const StadiumBorder(),
           backgroundBuilder: (_, _, child) => child!,
         ),
         child: Semantics(

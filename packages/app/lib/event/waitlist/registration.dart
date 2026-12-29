@@ -5,7 +5,6 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bloc/event_details_bloc/event_details_bloc.dart';
@@ -348,8 +347,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
     final full = d?.full(pilot) == true;
     final offer = mine?.deadline != null && !expired;
     final closed = d != null && d.closed && (d.enabled || widget.fromOffer);
-    final tone = offer ? c.actionInk : c.secondary;
-    final club = ClubScope.customOf(context);
+    final tone = offer ? c.copper : c.secondary;
     final standalone = widget.roster == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,7 +369,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
           Material(
             color: c.primaryContainer,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(club?.radius ?? 20),
+              borderRadius: BorderRadius.circular(20),
               side: BorderSide(color: tone.withValues(alpha: .38)),
             ),
             child: Padding(
@@ -537,9 +535,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                           full
                               ? 'Rejoindre la liste d’attente'
                               : pilot == null
-                              ? (club?.roadbook == true
-                                    ? 'Je participe'
-                                    : 'Rejoindre')
+                              ? 'Rejoindre'
                               : 'Rejoindre comme passager',
                         ),
                       ),

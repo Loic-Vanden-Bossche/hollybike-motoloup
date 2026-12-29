@@ -10,8 +10,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../types/event_details.dart';
 import '../types/event_summary.dart';
-import '../widgets/club_date_band.dart';
-import '../widgets/event_cover.dart';
 import '../widgets/event_preview_card/registration_badge.dart';
 import 'departure_weather.dart';
 import 'home_landscape.dart';
@@ -65,8 +63,6 @@ class HomeCard extends StatelessWidget {
             child: child,
           );
     final club = ClubScope.of(context);
-    final custom = club?.custom == true;
-    final roadbook = club?.roadbook == true;
     final event = plan.event;
     final phase = plan.phase;
     final memories = phase == HomePhase.memories;
@@ -131,10 +127,10 @@ class HomeCard extends StatelessWidget {
         ? ['Départ à $place', if (distance.isNotEmpty) distance].join('  ·  ')
         : metrics.join('  ·  ');
 
-    final view = (
+    const view = (
       HomeAction.details,
       Icons.arrow_forward_rounded,
-      roadbook ? 'Voir la balade' : 'Voir la sortie',
+      'Voir la sortie',
     );
     const prepare = (
       HomeAction.prepare,
@@ -197,7 +193,7 @@ class HomeCard extends StatelessWidget {
       color: colors.primaryContainer,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(custom ? club!.radius : 24),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: colors.secondary.withValues(alpha: .28)),
       ),
       child: Column(
@@ -212,56 +208,31 @@ class HomeCard extends StatelessWidget {
                   children: [
                     // Landscape devices need less illustration above the
                     // action. Crop the panorama without stretching the scene.
-                    if (custom && event != null)
-                      SizedBox(
-                        height: (MediaQuery.sizeOf(context).height * .24).clamp(
-                          100.0,
-                          200.0,
-                        ),
-                        width: double.infinity,
-                        child: EventCover(
-                          event: event,
-                          uniqueKey: 'agenda',
-                          animate: false,
-                        ),
-                      )
-                    else ...[
-                      LayoutBuilder(
-                        builder: (context, box) {
-                          final height = MediaQuery.sizeOf(context).height;
-                          final limit = (height * .22).clamp(84.0, 150.0);
-                          return ClipRect(
-                            child: Align(
-                              heightFactor: (limit / (box.maxWidth * 150 / 360))
-                                  .clamp(0.0, 1.0),
-                              child: custom
-                                  ? AspectRatio(
-                                      aspectRatio: 360 / 150,
-                                      child: ColoredBox(
-                                        color: colors.primary,
-                                        child: Center(
-                                          child: ClubLogo(club!, size: 96),
-                                        ),
-                                      ),
-                                    )
-                                  : HomeLandscape(
-                                      now: now,
-                                      sky: forecast?.sky ?? Sky.clear,
-                                    ),
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final height = MediaQuery.sizeOf(context).height;
+                        final limit = (height * .22).clamp(84.0, 150.0);
+                        return ClipRect(
+                          child: Align(
+                            heightFactor: (limit / (box.maxWidth * 150 / 360))
+                                .clamp(0.0, 1.0),
+                            child: HomeLandscape(
+                              now: now,
+                              sky: forecast?.sky ?? Sky.clear,
                             ),
-                          );
-                        },
-                      ),
-                      if (club?.cover case final url?)
-                        Positioned.fill(
-                          child: Image(
-                            image: CachedNetworkImageProvider(url),
-                            frameBuilder: fadeImageFrame,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           ),
+                        );
+                      },
+                    ),
+                    if (club?.cover case final url?)
+                      Positioned.fill(
+                        child: Image(
+                          image: CachedNetworkImageProvider(url),
+                          frameBuilder: fadeImageFrame,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         ),
-                    ],
+                      ),
                     Positioned(
                       top: 12,
                       left: 12,
@@ -285,11 +256,10 @@ class HomeCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (!custom &&
-                              club?.logo(
-                                    colors.brightness == Brightness.dark,
-                                  ) !=
-                                  null) ...[
+                          if (club?.logo(
+                                colors.brightness == Brightness.dark,
+                              ) !=
+                              null) ...[
                             const Spacer(),
                             ClubLogo(club!),
                           ],
@@ -298,17 +268,12 @@ class HomeCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (roadbook && date != null)
-                  ClubDateBand(date, showYear: memories),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 14, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (event != null &&
-                          (!roadbook ||
-                              event.registration != null ||
-                              forecast != null)) ...[
+                      if (event != null) ...[
                         fit(
                           alignment: Alignment.topLeft,
                           child: SizedBox(
@@ -318,12 +283,11 @@ class HomeCard extends StatelessWidget {
                               runSpacing: 5,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                if (!roadbook)
-                                  _detail(
-                                    context,
-                                    Icons.calendar_today_outlined,
-                                    when,
-                                  ),
+                                _detail(
+                                  context,
+                                  Icons.calendar_today_outlined,
+                                  when,
+                                ),
                                 if (event.registration != null)
                                   RegistrationBadge(event: event),
                                 if (forecast != null)
@@ -377,15 +341,13 @@ class HomeCard extends StatelessWidget {
                               title,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
-                              style: roadbook
-                                  ? Theme.of(context).textTheme.titleLarge
-                                  : TextStyle(
-                                      color: colors.onPrimary,
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.16,
-                                      letterSpacing: -.55,
-                                    ),
+                              style: TextStyle(
+                                color: colors.onPrimary,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w800,
+                                height: 1.16,
+                                letterSpacing: -.55,
+                              ),
                             ),
                           ),
                           fit(
@@ -512,42 +474,32 @@ class HomeCard extends StatelessWidget {
     );
   }
 
-  Widget _badge(BuildContext context, IconData icon, String text) {
-    final club = ClubScope.customOf(context);
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: club == null ? const Color(0xe3091c27) : scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(club?.radius ?? 18),
-        border: Border.all(
-          color: club == null ? const Color(0x49ffffff) : scheme.outlineVariant,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          Icon(
-            icon,
-            size: 14,
-            color: club == null ? const Color(0xff62efd0) : scheme.secondary,
-          ),
-          Flexible(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: club == null ? Colors.white : scheme.onPrimary,
-                fontSize: 12,
-                height: 1.2,
-                fontWeight: FontWeight.w700,
-              ),
+  Widget _badge(BuildContext context, IconData icon, String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0xe3091c27),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0x49ffffff)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icon(icon, size: 14, color: const Color(0xff62efd0)),
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }
 
 const _transition = Duration(milliseconds: 280);

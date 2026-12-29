@@ -19,9 +19,6 @@ void loadVisualFonts() {
       'Inter',
     )..addFont(rootBundle.load('fonts/Inter-Variable.ttf'))).load();
     await (FontLoader(
-      'Oswald',
-    )..addFont(rootBundle.load('assets/ride_map/Oswald-Bold.ttf'))).load();
-    await (FontLoader(
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });

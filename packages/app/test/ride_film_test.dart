@@ -86,11 +86,11 @@ void main() {
         id: 8,
         name: 'Les Virages',
         status: 'Enabled',
-        style: 'roadbook',
         tagline: 'En route',
         picture: 'https://demo.invalid/large',
         compactLogo: 'https://demo.invalid/badge',
-        night: {'accent': '#ffd21a', 'action': '#ffda1a'},
+        day: {'accent': '#8d4558', 'action': '#99563f'},
+        night: {'accent': '#bb8f9b', 'action': '#c38e7c'},
       );
       final auth = _Account();
       final client = DioClient(authPersistence: auth);
@@ -122,8 +122,10 @@ void main() {
         expect(film.brand?.logo, isNotNull);
         expect(film.brand?.name, club.name);
         expect(film.brand?.tagline, club.tagline);
-        expect(film.brand?.action, const Color(0xffffda1a));
-        expect(film.brand?.accent, const Color(0xffffd21a));
+        expect(film.brand?.action, const Color(0xffc38e7c));
+        expect(film.brand?.accent, const Color(0xffbb8f9b));
+        expect(film.brand?.route, const Color(0xff8d4558));
+        expect(film.brand?.marker, const Color(0xff99563f));
         final frame = await FilmPainter(film, 1).frame();
         expect((frame.width, frame.height), (720, 1280));
         frame.dispose();

@@ -22,7 +22,7 @@ IconData alertIcon(String category) => switch (category) {
 Color alertAccent(ColorScheme c, String category) => switch (category) {
   'changes' => c.tertiary,
   'recap' => HollyTheme.gallery(c.brightness),
-  'hour' || 'weather' => c.actionInk,
+  'hour' || 'weather' => c.copper,
   'day' => HollyTheme.scheduled(c.brightness),
   _ => c.secondary,
 };
@@ -152,7 +152,7 @@ class NoticeMark extends StatelessWidget {
       dimension: 44,
       child: Stack(
         children: [
-          if (ClubScope.customOf(context) case final club?)
+          if (ClubScope.brandedOf(context) case final club?)
             ClubLogo(club, size: 38)
           else
             const CustomPaint(
@@ -218,7 +218,7 @@ class NoticeCard extends StatelessWidget {
       'recap' => 'Bilan de la sortie',
       'day' || 'hour' => 'Départ',
       'club' => 'Nouvelle sortie',
-      _ => ClubScope.customOf(context)?.name ?? 'HollyBike',
+      _ => ClubScope.brandedOf(context)?.name ?? 'HollyBike',
     };
     final message = switch (item.category) {
       _ when !actionable => item.body,
@@ -240,7 +240,7 @@ class NoticeCard extends StatelessWidget {
     final color = item.seen
         ? c.outline
         : offer && upcoming
-        ? c.actionInk
+        ? c.copper
         : alertAccent(c, item.category);
     final selected = featured && upcoming && actionable;
     const directions = [

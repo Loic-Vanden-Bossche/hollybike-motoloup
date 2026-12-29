@@ -1485,12 +1485,12 @@ class _GuidancePageState extends State<GuidancePage>
   // colors across GPS updates and keep the palette out of the service transfer.
   ({Association club, ColorScheme colors})? _guidePalette;
 
-  ClubGuideStyle? _clubStyle(bool day) {
+  ColorScheme? _clubColors(bool day) {
     final identity = widget.identity;
     final event = identity?['event'];
     if (event is! int || event <= 0 || identity?['solo'] != null) return null;
-    final club = ClubScope.customOf(context);
-    if (club == null) return null;
+    final club = ClubScope.brandedOf(context);
+    if (club == null || (day ? club.day : club.night).isEmpty) return null;
     final brightness = day ? Brightness.light : Brightness.dark;
     final cached = _guidePalette;
     if (cached == null ||
@@ -1501,7 +1501,7 @@ class _GuidancePageState extends State<GuidancePage>
         colors: HollyTheme.forClub(brightness, club).colorScheme,
       );
     }
-    return (colors: _guidePalette!.colors, radius: club.radius);
+    return _guidePalette!.colors;
   }
 
   @override
@@ -1581,7 +1581,7 @@ class _GuidancePageState extends State<GuidancePage>
     final notice = _notice;
     final returnLabel = notice?.returnLabel;
     final panel = GuidePanel(
-      clubStyle: _clubStyle(day),
+      clubColors: _clubColors(day),
       saved: _current ? widget.saved : null,
       title: widget.title,
       banner: notice == null

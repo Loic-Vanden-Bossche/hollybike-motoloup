@@ -9,6 +9,9 @@ import 'film_path.dart';
 import 'film_streets.dart';
 import 'ride_film.dart';
 
+const _ink = Color(0xff06121b);
+const _white = Color(0xfff3faf9);
+const _fog = Color(0xffb3cbd2);
 const _page = Rect.fromLTWH(0, 0, 360, 640);
 
 double _ease(double t) {
@@ -56,17 +59,8 @@ class _Frame {
   late final FilmMoment moment = film.moment(t);
   late final double p = moment.progress;
   late final FilmPath path = film.path;
-  bool get branded => film.brand != null;
-  Color get _ink => branded ? const Color(0xff101112) : const Color(0xff06121b);
-  Color get _white =>
-      branded ? const Color(0xfff5f2e9) : const Color(0xfff3faf9);
-  Color get _fog => branded ? const Color(0xffc7c6c1) : const Color(0xffb3cbd2);
   Color get _mint => film.brand?.accent ?? const Color(0xff63ffdc);
-  Color get _copper => film.brand == null
-      ? const Color(0xffff9a5c)
-      : film.brand!.onAction == const Color(0xff101112)
-      ? film.brand!.action
-      : _mint;
+  Color get _copper => film.brand?.action ?? const Color(0xffff9a5c);
 
   void text(
     String s,
@@ -74,25 +68,22 @@ class _Frame {
     double size, {
     double x = 26,
     double width = 308,
-    Color? color,
+    Color color = _white,
     double weight = 700,
     double spacing = 0,
     int lines = 1,
     bool center = false,
   }) {
-    final headline =
-        film.brand?.roadbook == true && (size >= 20 || weight >= 850);
     final tp = TextPainter(
       text: TextSpan(
         text: s,
         style: TextStyle(
-          fontFamily: headline ? 'Oswald' : 'Inter',
-          fontWeight: headline ? FontWeight.w700 : null,
+          fontFamily: 'Inter',
           fontSize: size,
           letterSpacing: spacing,
           height: 1.13,
           fontVariations: [ui.FontVariation('wght', weight)],
-          color: color ?? _white,
+          color: color,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -134,33 +125,28 @@ class _Frame {
       final logo = brand.logo;
       if (logo != null) {
         final size = Size(logo.width.toDouble(), logo.height.toDouble());
-        final scale = 40 / size.longestSide;
+        final scale = 36 / size.longestSide;
         c.drawImageRect(
           logo,
           Offset.zero & size,
           Rect.fromCenter(
-            center: const Offset(45, 50),
+            center: const Offset(41, 49),
             width: size.width * scale,
             height: size.height * scale,
           ),
           Paint()..filterQuality = FilterQuality.medium,
         );
       }
-      final x = logo == null ? 26.0 : 75.0;
+      final x = logo == null ? 26.0 : 65.0;
       text(
         brand.name.toUpperCase(),
-        40,
-        15,
+        42,
+        12,
         x: x,
         width: 332 - x,
-        spacing: 1.2,
+        spacing: 2.1,
         weight: 850,
       );
-      if (brand.roadbook) {
-        for (final y in [70.0, 73.0]) {
-          c.drawLine(Offset(26, y), Offset(334, y), Paint()..color = _mint);
-        }
-      }
       return;
     }
     c.save();
@@ -187,12 +173,7 @@ class _Frame {
       photo(image, box, 0);
       c.restore();
     } else {
-      c.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..color = branded ? const Color(0xff343536) : const Color(0xff10353d),
-      );
+      c.drawCircle(center, radius, Paint()..color = const Color(0xff10353d));
       text(
         film.credits[i].trim().characters.take(1).toString().toUpperCase(),
         center.dy - radius * .55,
@@ -244,18 +225,18 @@ class _Frame {
     }
     wash(
       [
-        _ink.withAlpha(0xf3),
-        _ink.withAlpha(0xb6),
-        _ink.withAlpha(0x08),
-        _ink.withAlpha(0x04),
-        _ink.withAlpha(0xa8),
-        _ink.withAlpha(0xf9),
+        const Color(0xf306121b),
+        const Color(0xb606121b),
+        const Color(0x0806121b),
+        const Color(0x0406121b),
+        const Color(0xa806121b),
+        const Color(0xf906121b),
       ],
       [0, .19, .34, .64, .83, 1],
     );
     if (intro > 0) {
       fade(intro, () {
-        wash([_ink.withAlpha(0x00), _ink.withAlpha(0xf0)], [.32, .85]);
+        wash([const Color(0x0006121b), const Color(0xf006121b)], [.32, .85]);
         c.save();
         c.translate(0, 20 * (1 - _ease(t / 1.2)) - 16 * (1 - intro));
         c.drawLine(
@@ -550,28 +531,22 @@ class _Frame {
       );
     }
     final signature = film.brand?.tagline;
-    if (signature != null && signature.isNotEmpty) {
-      text(signature, 542, 12, color: _copper, center: true, lines: 3);
-    } else {
-      text(
-        'À LA PROCHAINE',
-        549,
-        11,
-        color: _copper,
-        center: true,
-        spacing: 2.5,
-      );
-    }
+    text(
+      signature != null && signature.isNotEmpty ? signature : 'À LA PROCHAINE',
+      549,
+      11,
+      color: _copper,
+      center: true,
+      spacing: 2.5,
+      lines: 3,
+    );
   }
 
   void contours() {
-    wash(
-      [branded ? const Color(0xff232425) : const Color(0xff0d333c), _ink],
-      [0, 1],
-    );
+    wash([const Color(0xff0d333c), _ink], [0, 1]);
     final line = Paint()
       ..style = PaintingStyle.stroke
-      ..color = branded ? _mint.withAlpha(0x23) : const Color(0x2353d7c1)
+      ..color = const Color(0x2353d7c1)
       ..strokeWidth = .65;
     for (var i = 0; i < 38; i++) {
       final y = 55 + i * 13.0 + 16 * math.sin(i / 6 + t / 4);
@@ -773,13 +748,13 @@ class _Frame {
     c.drawPath(
       route,
       brush
-        ..color = branded ? _ink : const Color(0xfff6fbf7)
+        ..color = const Color(0xfff6fbf7)
         ..strokeWidth = street ? 9 : 6,
     );
     c.drawPath(
       route,
       brush
-        ..color = branded ? _mint : const Color(0xff006857)
+        ..color = film.brand?.route ?? const Color(0xff006857)
         ..strokeWidth = street ? 6 : 3.5,
     );
     c.drawPath(
@@ -819,13 +794,14 @@ class _Frame {
         Offset.zero,
         14,
         Paint()
-          ..color = branded ? _mint.withAlpha(0x44) : const Color(0x44be4a16),
+          ..color =
+              film.brand?.marker?.withAlpha(0x44) ?? const Color(0x44be4a16),
       );
       c.drawCircle(Offset.zero, 11, Paint()..color = _white);
       c.drawCircle(
         Offset.zero,
         9.5,
-        Paint()..color = branded ? _ink : const Color(0xffb34513),
+        Paint()..color = film.brand?.marker ?? const Color(0xffb34513),
       );
       c.drawPath(
         Path()

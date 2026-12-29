@@ -14,7 +14,6 @@ import 'package:hollybike/weather/services/route_weather.dart';
 import 'package:hollybike/weather/types/weather_trip.dart';
 import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import 'package:intl/intl.dart';
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../trip/trip.dart';
@@ -124,11 +123,7 @@ Future<DepartureTarget?> showDeparture(
               TextButton.icon(
                 onPressed: close,
                 icon: const Icon(Icons.event_outlined),
-                label: Text(
-                  ClubScope.customOf(sheet)?.roadbook == true
-                      ? 'Voir la balade'
-                      : 'Voir la sortie',
-                ),
+                label: const Text('Voir la sortie'),
               ),
             ],
           ),

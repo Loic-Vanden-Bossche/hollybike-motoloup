@@ -241,7 +241,7 @@ class _Overview extends StatelessWidget {
     final accent = closure
         ? c.error
         : n > 0 || report.partial
-        ? c.actionInk
+        ? c.copper
         : c.secondary;
     final title = n == 0
         ? (report.partial
@@ -324,7 +324,7 @@ class _Overview extends StatelessWidget {
           if (report.published == null)
             Text(
               'Trafic indisponible ou ancien. Fermetures non vérifiées.',
-              style: TextStyle(color: c.actionInk),
+              style: TextStyle(color: c.copper),
             )
           else if (report.alerts.every((a) => a.weather))
             Text(
@@ -336,7 +336,7 @@ class _Overview extends StatelessWidget {
               report.forecasts == 0
                   ? 'Météo indisponible pour ces horaires.'
                   : 'Météo partielle sur ${report.forecasts} des ${report.samples} points.',
-              style: TextStyle(color: c.actionInk),
+              style: TextStyle(color: c.copper),
             ),
           Text(
             'Trafic partiel en France · Horaires estimés',
@@ -414,7 +414,7 @@ class _Timeline extends StatelessWidget {
                                     : Icons.warning_rounded)
                               : Icons.circle,
                           size: a == selected ? 28 : 16,
-                          color: a.blocking ? c.error : c.actionInk,
+                          color: a.blocking ? c.error : c.copper,
                         ),
                       ),
                     ),
@@ -450,7 +450,7 @@ class _AlertCard extends StatelessWidget {
     final theme = Theme.of(context), c = theme.colorScheme;
     final a = alert;
     final notice = a.notice;
-    final color = a.blocking ? c.error : c.actionInk;
+    final color = a.blocking ? c.error : c.copper;
     final label = [
       if (report.stages.length > 1) 'Étape ${a.stage + 1}',
       'Prévu à ${passageTime(a.passage)}',

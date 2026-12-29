@@ -331,30 +331,21 @@ class _RoadPainter extends CustomPainter {
       return center + Offset(x * cos + y * sin, -x * sin + y * cos);
     }
 
-    final ink = clubColors?.onPrimary ?? (day ? _ink : _white);
+    final ink = day ? _ink : _white;
     // Use the contrast-checked accent, never the raw club button color.
     final route =
         clubColors?.secondary ??
         (day ? const Color(0xff006052) : const Color(0xff53edcb));
-    final surface =
-        clubColors?.primaryContainer ??
-        (day ? _white : const Color(0xff071217));
+    final surface = day ? _white : const Color(0xff071217);
     final link = road.route != road.original;
-    if (clubColors case final colors?) {
-      canvas.drawRect(bounds, _fill..color = colors.primary);
-    } else {
-      final background = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: day
-            ? const [Color(0xfff4f8e9), Color(0xffdcefe5), Color(0xffc1e3dc)]
-            : const [Color(0xff183c3b), Color(0xff102b33), Color(0xff07171f)],
-      );
-      canvas.drawRect(
-        bounds,
-        Paint()..shader = background.createShader(bounds),
-      );
-    }
+    final background = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: day
+          ? const [Color(0xfff4f8e9), Color(0xffdcefe5), Color(0xffc1e3dc)]
+          : const [Color(0xff183c3b), Color(0xff102b33), Color(0xff07171f)],
+    );
+    canvas.drawRect(bounds, Paint()..shader = background.createShader(bounds));
     final radius = math.min(view.width * .43, view.height * .48);
     for (final n in const [.48, 1.0, 1.52, 2.04]) {
       canvas.drawCircle(

@@ -309,7 +309,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       return MaterialApp.router(
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('fr', 'FR')],
-        title: club?.custom == true ? club!.name : 'HollyBike',
+        title: club?.name ?? 'HollyBike',
         theme: HollyTheme.forClub(Brightness.light, club),
         darkTheme: HollyTheme.forClub(Brightness.dark, club),
         themeMode: mode,

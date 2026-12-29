@@ -20,9 +20,9 @@ class ClubScope extends InheritedWidget {
   const ClubScope({super.key, required this.club, required super.child});
   static Association? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ClubScope>()?.club;
-  static Association? customOf(BuildContext context) {
+  static Association? brandedOf(BuildContext context) {
     final club = of(context);
-    return club?.custom == true ? club : null;
+    return club?.hasIdentity == true ? club : null;
   }
 
   @override
@@ -40,7 +40,7 @@ class ClubLogo extends StatelessWidget {
     final dark = scheme.brightness == Brightness.dark;
     final compact = size <= 64;
     final url = club.logo(dark, compact: compact);
-    final placeholder = club.custom && club.name.trim().isNotEmpty
+    final placeholder = club.hasIdentity && club.name.trim().isNotEmpty
         ? Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -75,9 +75,7 @@ class ClubLogo extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(
-          club.custom ? club.radius : size * .28,
-        ),
+        borderRadius: BorderRadius.circular(size * .28),
       ),
       child: url == null
           ? placeholder

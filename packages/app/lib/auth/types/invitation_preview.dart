@@ -56,8 +56,7 @@ class InvitationPreview {
       final logo = safeLogo(data['logo']);
       final brand = data['brand'];
       Association? club;
-      if (brand is Map &&
-          const {'modern', 'roadbook'}.contains(brand['style'])) {
+      if (brand is Map) {
         final images = brand['images'];
         club = Association.fromJsonObject({
           'id': int.parse(link['association']),
@@ -66,6 +65,8 @@ class InvitationPreview {
           'picture': logo,
           'brand': {
             'style': brand['style'],
+            'accent': brand['accent'],
+            'action': brand['action'],
             'day': brand['day'],
             'night': brand['night'],
             'tagline': brand['tagline'],

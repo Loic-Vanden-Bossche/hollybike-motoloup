@@ -2,6 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'dart:ui' show Color;
+
 class Association {
   final int id;
   final String name;
@@ -15,14 +17,14 @@ class Association {
   final Map<String, String> day;
   final Map<String, String> night;
   final int revision;
-  final String style;
   final String membersLabel;
   final String clubLabel;
   final String meetup;
 
-  bool get roadbook => style == 'roadbook';
-  bool get custom => roadbook || style == 'modern';
-  double get radius => roadbook ? 8 : 16;
+  // Keep the original HollyBike wordmark where the club hasn't supplied
+  // its own compact mark or labels. Color choices never alter the layout.
+  bool get hasIdentity =>
+      compactLogo != null || membersLabel.isNotEmpty || clubLabel.isNotEmpty;
 
   String? logo(bool dark, {bool compact = false}) {
     if (compact && compactLogo != null) return compactLogo;
@@ -42,7 +44,6 @@ class Association {
     this.day = const {},
     this.night = const {},
     this.revision = 0,
-    this.style = '',
     this.membersLabel = '',
     this.clubLabel = '',
     this.meetup = '',
@@ -59,8 +60,21 @@ class Association {
 
     final brand = object["brand"] as Map?;
     final images = brand?["images"] as Map?;
-    Map<String, String> colors(String mode) =>
-        Map<String, String>.from(brand?[mode] as Map? ?? const {});
+    Map<String, String> colors(String mode) {
+      // A 2.9.1 preset included automatic colors, even in the offline cache.
+      // Only carry over explicit choices, adapted for the original buttons.
+      final preset = (brand?['style'] as String?)?.isNotEmpty == true;
+      final palette = preset ? brand : brand?[mode] as Map?;
+      final result = <String, String>{};
+      for (final key in ['accent', 'action']) {
+        final value = palette?[key];
+        if (value is! String || value.isEmpty) continue;
+        final color = preset ? _legacyTint(value, mode == 'night') : value;
+        if (color != null) result[key] = color;
+      }
+      return result;
+    }
+
     return Association(
       picture: object["picture"],
       darkLogo: images?["darkLogo"],
@@ -69,7 +83,6 @@ class Association {
       eventCover: images?["eventCover"],
       tagline: brand?["tagline"],
       revision: brand?["revision"] ?? 0,
-      style: brand?["style"] ?? '',
       membersLabel: brand?["membersLabel"] ?? '',
       clubLabel: brand?["clubLabel"] ?? '',
       meetup: brand?["meetup"] ?? '',
@@ -79,5 +92,27 @@ class Association {
       name: object["name"],
       status: object["status"],
     );
+  }
+
+  // Match the studio for older servers. Current palettes arrive precomputed.
+  static String? _legacyTint(String hex, bool dark) {
+    if (!RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(hex)) return null;
+    final rgb = int.parse(hex.substring(1), radix: 16);
+    final target = dark ? 255 : 0;
+    for (var step = 0; step <= 100; step++) {
+      int tint(int channel) =>
+          (channel + (target - channel) * step / 100).round();
+      final color = Color.fromARGB(
+        255,
+        tint(rgb >> 16),
+        tint((rgb >> 8) & 255),
+        tint(rgb & 255),
+      );
+      final luminance = color.computeLuminance();
+      if (dark ? luminance >= .32 : luminance <= .14) {
+        return '#${color.toARGB32().toRadixString(16).substring(2)}';
+      }
+    }
+    return null;
   }
 }

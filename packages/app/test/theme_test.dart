@@ -367,7 +367,8 @@ void main() {
                     id: 7,
                     name: 'Les Virages',
                     status: 'Enabled',
-                    style: 'roadbook',
+                    day: {'accent': '#8d4558', 'action': '#99563f'},
+                    night: {'accent': '#bb8f9b', 'action': '#c38e7c'},
                     tagline: 'Bienvenue au club',
                   )
                 : null,
@@ -416,9 +417,15 @@ void main() {
           await capture(
             tester,
             key,
-            custom ? 'signup-roadbook-$name' : 'signup-$name',
+            custom ? 'signup-club-$name' : 'signup-$name',
           );
-          final submit = find.text(custom ? 'Créer mon compte' : "S'inscrire");
+          final submit = find.text("S'inscrire");
+          expect(
+            Theme.of(tester.element(submit)).colorScheme.copper,
+            custom
+                ? Color(name == 'day' ? 0xff99563f : 0xffc38e7c)
+                : theme.colorScheme.copper,
+          );
           await tester.ensureVisible(submit);
           await tester.tap(submit);
           await tester.pumpAndSettle();

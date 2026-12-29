@@ -2,10 +2,8 @@ import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:intl/intl.dart';
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../club_date_band.dart';
 import '../event_cover.dart';
 
 class EventDetailsHeader extends StatelessWidget {
@@ -25,37 +23,6 @@ class EventDetailsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final date = event.startDate.toLocal();
-    final club = ClubScope.customOf(context);
-    if (club?.roadbook == true) {
-      final theme = Theme.of(context);
-      return EventCover(
-        event: event,
-        uniqueKey: uniqueKey,
-        animate: animate,
-        foreground: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height:
-                  (statusBarInset ?? MediaQuery.viewPaddingOf(context).top) +
-                  Hud.appBarHeight +
-                  114,
-            ),
-            ClubDateBand(date, showYear: true),
-            Container(
-              color: theme.colorScheme.primary,
-              padding: const EdgeInsets.all(RideSpacing.inset),
-              child: Text(
-                event.name.toUpperCase(),
-                style: theme.textTheme.titleLarge,
-                semanticsLabel: event.name,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
     final titleSize = MediaQuery.sizeOf(context).width < 350 ? 23.0 : 26.0;
     return EventCover(
       event: event,
@@ -93,7 +60,7 @@ class EventDetailsHeader extends StatelessWidget {
           children: [
             Container(
               decoration: BoxDecoration(
-                color: club == null ? const Color(0xb5102026) : Colors.black87,
+                color: const Color(0xb5102026),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: Colors.white24),
               ),

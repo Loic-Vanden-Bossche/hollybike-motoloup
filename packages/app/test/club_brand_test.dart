@@ -30,66 +30,99 @@ final branded = {
 
 void main() {
   loadVisualFonts();
-  final roadbook = Association.fromJsonObject({
+  final personalized = Association.fromJsonObject({
     ...legacy,
     'picture': 'big.png',
     'brand': {
       'revision': 42,
-      'style': 'roadbook',
-      'day': {'accent': '#101112', 'action': '#ffda1a', 'onAction': '#101112'},
-      'night': {
-        'accent': '#ffda1a',
-        'action': '#ffda1a',
-        'onAction': '#101112',
-      },
+      'day': {'accent': '#8d4558', 'action': '#99563f'},
+      'night': {'accent': '#bb8f9b', 'action': '#c38e7c'},
       'images': {'compactLogo': 'small.png', 'darkLogo': 'white.png'},
       'meetup': 'Le vendredi au local',
       'clubLabel': 'Le local',
       'membersLabel': 'Les pilotes',
     },
   });
-  test('Le bouton du carnet conserve le jaune et une encre lisible dans les deux modes', () {
-    expect(roadbook.logo(true), 'white.png');
-    expect(roadbook.logo(false), 'big.png');
-    expect(roadbook.logo(true, compact: true), 'small.png');
-    expect(roadbook.clubLabel, 'Le local');
-    expect(roadbook.membersLabel, 'Les pilotes');
+  test('Les couleurs et le nom du club conservent le style HollyBike', () {
+    expect(personalized.logo(true), 'white.png');
+    expect(personalized.logo(false), 'big.png');
+    expect(personalized.logo(true, compact: true), 'small.png');
+    expect(personalized.clubLabel, 'Le local');
+    expect(personalized.membersLabel, 'Les pilotes');
     for (final mode in Brightness.values) {
-      final theme = HollyTheme.forClub(mode, roadbook);
+      final dark = mode == Brightness.dark;
+      final base = dark ? HollyTheme.dark : HollyTheme.light;
+      final theme = HollyTheme.forClub(mode, personalized);
       final scheme = theme.colorScheme;
-      expect(scheme.copper, const Color(0xffffda1a));
-      expect(scheme.onCopper, const Color(0xff101112));
-      expect(scheme.actionInk, scheme.secondary);
-      expect(theme.textTheme.titleLarge?.fontFamily, 'Oswald');
-      expect(theme.filledButtonTheme.style?.backgroundBuilder, isNull);
+      expect(scheme.copper, Color(dark ? 0xffc38e7c : 0xff99563f));
+      expect(scheme.secondary, Color(dark ? 0xffbb8f9b : 0xff8d4558));
+      expect(scheme.onCopper, base.colorScheme.onCopper);
+      expect(scheme.primary, base.colorScheme.primary);
+      expect(scheme.primaryContainer, base.colorScheme.primaryContainer);
+      expect(theme.textTheme.titleLarge, base.textTheme.titleLarge);
+      expect(theme.filledButtonTheme.style?.backgroundBuilder, isNotNull);
+      expect(
+        theme.filledButtonTheme.style?.shape?.resolve({}),
+        base.filledButtonTheme.style?.shape?.resolve({}),
+      );
       expect(
         HollyTheme.forClub(mode, Association.fromJsonObject(legacy)),
-        same(mode == Brightness.dark ? HollyTheme.dark : HollyTheme.light),
+        same(base),
       );
     }
   });
   test(
-    'Une couleur de texte incohérente ne rend pas les boutons illisibles',
+    'Les anciens styles ne rétablissent pas leurs couleurs automatiques',
     () {
-      final theme = HollyTheme.forClub(
-        Brightness.light,
-        const Association(
-          id: 8,
-          name: 'Balades',
-          status: 'Enabled',
-          style: 'modern',
-          day: {
-            'action': '#ffffff',
-            'onAction': '#ffffff',
-            'accent': '#ffffff',
+      for (final style in ['roadbook', 'modern']) {
+        final brand = {
+          'style': style,
+          'clubLabel': 'Le local',
+          'day': {
+            'accent': '#101112',
+            'action': '#ffda1a',
+            'onAction': '#101112',
           },
-        ),
-      );
-      expect(theme.colorScheme.onCopper, const Color(0xff101112));
-      expect(theme.colorScheme.secondary, const Color(0xff101112));
-      expect(theme.textTheme.titleLarge?.fontFamily, 'Inter');
+          'night': {
+            'accent': '#ffda1a',
+            'action': '#ffda1a',
+            'onAction': '#101112',
+          },
+        };
+        final old = Association.fromJsonObject({...legacy, 'brand': brand});
+        expect(old.clubLabel, 'Le local');
+        expect(
+          HollyTheme.forClub(Brightness.light, old),
+          same(HollyTheme.light),
+        );
+        expect(HollyTheme.forClub(Brightness.dark, old), same(HollyTheme.dark));
+        final chosen = Association.fromJsonObject({
+          ...legacy,
+          'brand': {...brand, 'accent': '#101112'},
+        });
+        expect(chosen.day, {'accent': '#101112'});
+      }
     },
   );
+  test('Une couleur personnelle brute garde sa teinte dans les deux modes', () {
+    final old = Association.fromJsonObject({
+      ...legacy,
+      'brand': {
+        'style': 'modern',
+        'action': '#aa6046',
+        'day': {'action': '#aa6046', 'onAction': '#101112'},
+        'night': {'action': '#aa6046', 'onAction': '#101112'},
+      },
+    });
+    expect(
+      HollyTheme.forClub(Brightness.light, old).colorScheme.copper,
+      const Color(0xff99563f),
+    );
+    expect(
+      HollyTheme.forClub(Brightness.dark, old).colorScheme.copper,
+      const Color(0xffc38e7c),
+    );
+  });
   test(
     'Le cache hors ligne reste isolé par serveur, compte et appareil',
     () async {
@@ -101,11 +134,13 @@ void main() {
         deviceId: 'one',
         email: 'user@example.invalid',
       );
-      await cache.save(key, roadbook);
+      await cache.save(key, personalized);
       final restored = ClubAppearanceCache(prefs).read(key)!;
       expect(restored.revision, 42);
-      expect(restored.day, roadbook.day);
-      expect(restored.roadbook, isTrue);
+      expect(restored.day, personalized.day);
+      expect(restored.hasIdentity, isTrue);
+      expect(restored.membersLabel, personalized.membersLabel);
+      expect(restored.clubLabel, personalized.clubLabel);
       expect(restored.meetup, isEmpty);
       expect(restored.picture, isNull);
       expect(restored.compactLogo, isNull);
@@ -136,6 +171,10 @@ void main() {
     expect(club.logo(true), 'night.png');
     expect(club.logo(false), 'light.png');
     expect(club.eventCover, 'ride.jpg');
+    expect(
+      HollyTheme.forClub(Brightness.dark, club).colorScheme.secondary,
+      const Color(0xffab82fa),
+    );
     expect(
       HollyTheme.club(Brightness.dark, club.night).colorScheme.copper,
       const Color(0xfffa789c),
@@ -184,40 +223,48 @@ void main() {
       addTearDown(tester.view.reset);
       final key = GlobalKey();
       SearchDestination? selected;
-      final club = Association.fromJsonObject({
-        ...branded,
-        'picture': null,
-        'brand': {
-          'night': {'accent': '#ab82fa', 'action': '#fa789c'},
-        },
-      });
-      await tester.pumpWidget(
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: HollyTheme.club(Brightness.dark, club.night),
-          home: ClubScope(
-            club: club,
-            child: RepaintBoundary(
-              key: key,
-              child: Scaffold(
-                body: SingleChildScrollView(
-                  child: SearchDirectory(
-                    items: SearchDestination.values,
-                    onSelected: (item) => selected = item,
+      Future<void> directory(String label) async {
+        final club = Association.fromJsonObject({
+          ...branded,
+          'picture': null,
+          'brand': {
+            'clubLabel': label,
+            'night': {'accent': '#ab82fa', 'action': '#fa789c'},
+          },
+        });
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: HollyTheme.club(Brightness.dark, club.night),
+            home: ClubScope(
+              club: club,
+              child: RepaintBoundary(
+                key: key,
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: SearchDirectory(
+                      items: SearchDestination.values,
+                      onSelected: (item) => selected = item,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump(const Duration(seconds: 1));
-      expect(tester.takeException(), isNull);
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.takeException(), isNull);
+      }
+
+      await directory('');
+      expect(find.text('Mon club'), findsOneWidget);
       final entry = find.text('Identité du club');
       await tester.ensureVisible(entry);
       await tester.tap(entry);
       expect(selected, SearchDestination.identity);
       await capture(tester, key, 'annuaire-club');
+      await directory('Le local');
+      expect(find.text('Le local'), findsOneWidget);
     },
   );
 }

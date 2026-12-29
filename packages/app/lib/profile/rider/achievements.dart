@@ -510,7 +510,7 @@ Color _tone(ThemeData theme, RiderMedal m) => switch (m.category) {
   MedalCategory.atlas => theme.colorScheme.tertiary,
   MedalCategory.crew => HollyTheme.scheduled(theme.brightness),
   MedalCategory.calendar => HollyTheme.gallery(theme.brightness),
-  MedalCategory.garage => theme.colorScheme.actionInk,
+  MedalCategory.garage => theme.colorScheme.copper,
 };
 
 class _MedalCard extends StatelessWidget {

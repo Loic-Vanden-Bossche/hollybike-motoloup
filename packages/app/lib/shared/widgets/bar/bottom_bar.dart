@@ -5,7 +5,6 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/glass_backdrop.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/profile/widgets/profile_bottom_bar_button.dart';
@@ -61,10 +60,7 @@ class _BottomBarState extends State<BottomBar> {
     return BlocBuilder<ProfileBloc, ProfileState>(
       builder: (context, state) {
         final scheme = Theme.of(context).colorScheme;
-        final club = ClubScope.customOf(context);
-        final selectedColor = club == null
-            ? scheme.secondary
-            : scheme.onSecondaryFixed;
+        final selectedColor = scheme.secondary;
         final unselectedColor = scheme.onPrimaryContainer;
         final blur = _routes[_currentIndex].routeName != MeRoute.name;
         const iconSize = 24.0;
@@ -76,16 +72,14 @@ class _BottomBarState extends State<BottomBar> {
               vertical: RideSpacing.small,
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(club?.radius ?? 28),
+              borderRadius: BorderRadius.circular(28),
               child: GlassBackdrop(
-                sigma: club == null && blur ? 24 : null,
+                sigma: blur ? 24 : null,
                 child: Container(
                   height: 60,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(club?.radius ?? 28),
-                    color: club != null
-                        ? scheme.primary
-                        : blur
+                    borderRadius: BorderRadius.circular(28),
+                    color: blur
                         ? scheme.primaryContainer.withValues(alpha: .90)
                         : null,
                     border: Border.all(
@@ -215,17 +209,14 @@ class NavBar extends StatelessWidget {
     final iconScale = isSelected ? 1.0 : .92;
 
     final c = Theme.of(context).colorScheme;
-    final club = ClubScope.customOf(context);
     return AnimatedContainer(
       duration: animationDuration,
       curve: Curves.easeOutCubic,
       margin: const EdgeInsets.all(4),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(club?.radius ?? 24),
-        color: club != null
-            ? (isSelected ? c.secondaryFixed : Colors.transparent)
-            : selectedColor.withValues(alpha: isSelected ? .12 : 0),
+        borderRadius: BorderRadius.circular(24),
+        color: selectedColor.withValues(alpha: isSelected ? .12 : 0),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

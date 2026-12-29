@@ -118,10 +118,6 @@ flutter:
     - family: Inter
       fonts:
         - asset: fonts/Inter-Variable.ttf
-    - family: Oswald
-      fonts:
-        - asset: assets/ride_map/Oswald-Bold.ttf
-          weight: 700
 
 flutter_native_splash:
   # This package generates native code to customize Flutter's default white native splash screen

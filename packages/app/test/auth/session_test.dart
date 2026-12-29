@@ -272,15 +272,14 @@ void main() {
           'role': 'User',
           'logo': 'https://club.invalid/mark',
           'brand': {
-            'style': 'roadbook',
             'tagline': 'Ensemble',
             'images': {'darkLogo': 'file:///private'},
-            'day': {'action': '#ffda1a'},
+            'day': {'action': '#99563f'},
           },
         }),
       );
       final custom = await InvitationPreview.load(link, client: client);
-      expect(custom?.club?.roadbook, isTrue);
+      expect(custom?.club?.day['action'], '#99563f');
       expect(custom?.club?.tagline, 'Ensemble');
       expect(custom?.club?.darkLogo, isNull);
       expect(custom?.club?.logo(true), 'https://club.invalid/mark');

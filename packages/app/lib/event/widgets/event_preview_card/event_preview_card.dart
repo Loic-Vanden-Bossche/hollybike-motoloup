@@ -6,14 +6,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_state.dart';
 import 'package:intl/intl.dart';
-import 'package:hollybike/association/club_scope.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../shared/utils/dates.dart';
 import '../../types/event_status_state.dart';
 import '../../types/event_summary.dart';
 import '../../types/minimal_event.dart';
-import '../club_date_band.dart';
 import '../event_cover.dart';
 import '../event_status.dart';
 import 'registration_badge.dart';
@@ -37,29 +35,23 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final club = ClubScope.customOf(context);
-    final radius = BorderRadius.circular(club?.radius ?? 22);
-    final roadbook = club?.roadbook == true;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: ClipRRect(
-        borderRadius: radius,
+        borderRadius: BorderRadius.circular(22),
         child: Container(
           constraints: const BoxConstraints(minHeight: 150),
           decoration: BoxDecoration(
-            borderRadius: radius,
-            color: club == null ? null : scheme.primaryContainer,
-            gradient: club != null
-                ? null
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      scheme.primaryContainer.withValues(alpha: .96),
-                      scheme.primaryContainer.withValues(alpha: .86),
-                    ],
-                  ),
+            borderRadius: BorderRadius.circular(22),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                scheme.primaryContainer.withValues(alpha: .96),
+                scheme.primaryContainer.withValues(alpha: .86),
+              ],
+            ),
             border: Border.all(
               color: scheme.onPrimary.withValues(alpha: 0.12),
               width: 1,
@@ -68,38 +60,12 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: radius,
+              borderRadius: BorderRadius.circular(22),
               onTap: () => widget.onTap(_uniqueKey),
               child: Padding(
-                padding: roadbook ? EdgeInsets.zero : const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(8),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    if (roadbook) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            height: (constraints.maxWidth * .42).clamp(
-                              120.0,
-                              184.0,
-                            ),
-                            child: EventCover(
-                              event: widget.event,
-                              uniqueKey: _uniqueKey,
-                            ),
-                          ),
-                          ClubDateBand(widget.event.startDate),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                            child: _buildDetailsPane(
-                              context,
-                              scheme,
-                              roadbook: true,
-                            ),
-                          ),
-                        ],
-                      );
-                    }
                     final scale =
                         MediaQuery.textScalerOf(context).scale(16) / 16;
                     if (constraints.maxWidth < 265 * scale) {
@@ -150,27 +116,18 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
     );
   }
 
-  Widget _buildDetailsPane(
-    BuildContext context,
-    ColorScheme scheme, {
-    bool roadbook = false,
-  }) {
+  Widget _buildDetailsPane(BuildContext context, ColorScheme scheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 2),
-        if (roadbook)
-          Text(widget.event.name, style: Theme.of(context).textTheme.titleLarge)
-        else ...[
-          _buildMetaRow(context, scheme),
-          const SizedBox(height: 8),
-          _buildTitle(context, scheme),
-        ],
+        _buildMetaRow(context, scheme),
+        const SizedBox(height: 8),
+        _buildTitle(context, scheme),
         const SizedBox(height: 8),
         _buildStatusRow(scheme),
         const SizedBox(height: 10),
         _buildStatsRow(scheme),
-        if (roadbook) _buildMetaRow(context, scheme, showTime: false),
       ],
     );
   }
@@ -316,27 +273,19 @@ class _EventPreviewCardState extends State<EventPreviewCard> {
     );
   }
 
-  Widget _buildMetaRow(
-    BuildContext context,
-    ColorScheme scheme, {
-    bool showTime = true,
-  }) {
+  Widget _buildMetaRow(BuildContext context, ColorScheme scheme) {
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        if (showTime)
-          _buildChip(
-            icon: Icons.schedule_rounded,
-            text: _getTimeLabel(),
-            color: scheme.onPrimaryContainer,
-          ),
+        _buildChip(
+          icon: Icons.schedule_rounded,
+          text: _getTimeLabel(),
+          color: scheme.onPrimaryContainer,
+        ),
         if (widget.event.registration != null)
-          Padding(
-            padding: EdgeInsets.only(top: showTime ? 0 : 8),
-            child: RegistrationBadge(event: widget.event),
-          ),
+          RegistrationBadge(event: widget.event),
         BlocSelector<MyPositionBloc, MyPositionState, bool>(
           selector: (state) =>
               state.isRunning && widget.event.id == state.eventId,

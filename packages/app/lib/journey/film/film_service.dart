@@ -258,18 +258,21 @@ class FilmService {
       await checkAccount();
       FilmBrand? brand;
       if (identity != null) {
-        final colors = HollyTheme.forClub(
-          ui.Brightness.dark,
-          identity,
-        ).colorScheme;
+        // Titles sit on the dark overlays. The map uses a light background.
+        final night = identity.night.isEmpty
+            ? null
+            : HollyTheme.forClub(ui.Brightness.dark, identity).colorScheme;
+        final day = identity.day.isEmpty
+            ? null
+            : HollyTheme.forClub(ui.Brightness.light, identity).colorScheme;
         brand = (
           name: identity.name,
           tagline: identity.tagline,
-          roadbook: identity.roadbook,
           logo: logo == null ? null : images.last,
-          accent: colors.secondary,
-          action: colors.copper,
-          onAction: colors.onCopper,
+          accent: night?.secondary,
+          action: night?.copper,
+          route: day?.secondary,
+          marker: day?.copper,
         );
       }
       return RideFilm(

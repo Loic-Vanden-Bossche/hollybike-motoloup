@@ -17,13 +17,19 @@ class ClubAppearanceCache {
     return 'appearance.club.${sha256.convert(utf8.encode(id))}';
   }
 
+  bool _hasAppearance(Association club) =>
+      club.day.isNotEmpty ||
+      club.night.isNotEmpty ||
+      club.membersLabel.isNotEmpty ||
+      club.clubLabel.isNotEmpty;
+
   Association? read(SessionKey? session) {
     if (session == null) return null;
     try {
       final data = _preferences?.getString(_key(session));
       if (data == null) return null;
       final club = Association.fromJsonObject(jsonDecode(data));
-      return club.custom ? club : null;
+      return _hasAppearance(club) ? club : null;
     } catch (_) {
       return null;
     }
@@ -34,7 +40,7 @@ class ClubAppearanceCache {
     if (prefs == null) return;
     final key = _key(session);
     try {
-      if (club == null || !club.custom) {
+      if (club == null || !_hasAppearance(club)) {
         if (prefs.containsKey(key)) await prefs.remove(key);
         return;
       }
@@ -44,7 +50,8 @@ class ClubAppearanceCache {
         'status': club.status,
         'brand': {
           'revision': club.revision,
-          'style': club.style,
+          'clubLabel': club.clubLabel,
+          'membersLabel': club.membersLabel,
           'day': club.day,
           'night': club.night,
         },

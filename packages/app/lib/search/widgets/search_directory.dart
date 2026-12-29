@@ -146,25 +146,22 @@ class _ClubMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final club = ClubScope.of(context);
-    final custom = club?.custom == true;
-    final scheme = Theme.of(context).colorScheme;
     return Material(
-      borderRadius: BorderRadius.circular(custom ? club!.radius : 20),
+      borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
-      color: custom ? scheme.primaryContainer : const Color(0xff10242f),
+      color: const Color(0xff10242f),
       child: Stack(
         children: [
-          if (!custom)
-            Positioned.fill(
-              child: FittedBox(
-                fit: BoxFit.cover,
-                alignment: Alignment.bottomCenter,
-                child: SizedBox(
-                  width: 360,
-                  child: HomeLandscape(now: DateTime.now(), sky: Sky.clear),
-                ),
+          Positioned.fill(
+            child: FittedBox(
+              fit: BoxFit.cover,
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: 360,
+                child: HomeLandscape(now: DateTime.now(), sky: Sky.clear),
               ),
             ),
+          ),
           if (club?.cover case final url?)
             Positioned.fill(
               child: Image(
@@ -174,25 +171,22 @@ class _ClubMap extends StatelessWidget {
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
-          if (custom)
-            const Positioned.fill(child: ColoredBox(color: Color(0xaa101112)))
-          else
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      Color(0xf2091a24),
-                      Color(0xa3091a24),
-                      Color(0x00091a24),
-                    ],
-                    stops: [0, .47, 1],
-                  ),
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xf2091a24),
+                    Color(0xa3091a24),
+                    Color(0x00091a24),
+                  ],
+                  stops: [0, .47, 1],
                 ),
               ),
             ),
+          ),
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -207,15 +201,12 @@ class _ClubMap extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 10,
                         children: [
-                          if (club != null &&
-                              (custom || club.logo(true) != null))
+                          if (club != null && club.logo(true) != null)
                             ClubLogo(club)
                           else
-                            Icon(
+                            const Icon(
                               Icons.map_outlined,
-                              color: custom
-                                  ? Colors.white
-                                  : const Color(0xff55e1c3),
+                              color: Color(0xff55e1c3),
                             ),
                           Text(
                             SearchDestination.places.label,
@@ -229,14 +220,12 @@ class _ClubMap extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    CircleAvatar(
+                    const CircleAvatar(
                       radius: 17,
-                      backgroundColor: custom
-                          ? scheme.secondaryFixed
-                          : const Color(0xe6091a24),
+                      backgroundColor: Color(0xe6091a24),
                       child: Icon(
                         Icons.arrow_forward_rounded,
-                        color: custom ? scheme.onSecondaryFixed : Colors.white,
+                        color: Colors.white,
                         size: 19,
                       ),
                     ),

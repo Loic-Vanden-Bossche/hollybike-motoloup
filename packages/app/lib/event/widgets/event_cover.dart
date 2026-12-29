@@ -65,7 +65,7 @@ class EventCover extends StatelessWidget {
         ? clubPhoto()
         : image(
             event.imageProvider,
-            club?.custom == true ? clubPhoto : unavailable,
+            club?.hasIdentity == true ? clubPhoto : unavailable,
           );
     final overlay = foreground;
     final content = overlay == null

@@ -268,7 +268,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
 
   Future<void> _share() async {
     final image = widget.image;
-    final club = ClubScope.customOf(context);
+    final club = ClubScope.brandedOf(context);
     setState(() => _pending = _Action.share);
     try {
       final result = await http
@@ -276,7 +276,7 @@ class _ImageGalleryBottomModalState extends State<ImageGalleryBottomModal> {
           .timeout(const Duration(seconds: 20));
       if (!mounted ||
           image.id != widget.image.id ||
-          club?.id != ClubScope.customOf(context)?.id ||
+          club?.id != ClubScope.brandedOf(context)?.id ||
           !widget.visible ||
           ModalRoute.isCurrentOf(context) != true) {
         return;
