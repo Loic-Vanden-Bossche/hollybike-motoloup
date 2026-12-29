@@ -138,6 +138,7 @@ export function SideBar() {
 							<SideBarMenu disabled={onboardingMode} to="/places">Lieux du club</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/roadbook">Roadbook</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/fuel">Carburant</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/saison">Ma saison</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/garage">{ garageName }</SideBarMenu>
 						</> }
 				</div>
@@ -225,6 +226,7 @@ function userMenu(onboardingMode: boolean, garageName:string) {
 		<SideBarMenu disabled={onboardingMode} to="/balades">Mes balades</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to="/polls">Sondages</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to="/notifications">Notifications</SideBarMenu>,
+		<SideBarMenu disabled={onboardingMode} to="/saison">Ma saison</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to="/garage">{ garageName }</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to={"/account"}>
 			Mon compte

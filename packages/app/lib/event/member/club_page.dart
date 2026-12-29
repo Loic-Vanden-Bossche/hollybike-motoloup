@@ -49,6 +49,22 @@ class ClubApi {
     return Uint8List.fromList(response.data!);
   }
 
+  Future<JsonMap> uploadFit(String path, Uint8List bytes) async {
+    await _check();
+    final response = await client.dio.post<JsonMap>(
+      path,
+      data: bytes,
+      options: Options(
+        contentType: 'application/octet-stream',
+        extra: {AuthInterceptor.sessionKey: session},
+        receiveTimeout: const Duration(seconds: 45),
+      ),
+      cancelToken: _cancel,
+    );
+    await _check();
+    return response.data!;
+  }
+
   ClubRequest at(String path) => ([change]) async {
     await _check();
     final response = await client.dio.request<JsonMap>(

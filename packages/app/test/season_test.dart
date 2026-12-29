@@ -1,0 +1,465 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart' show DioException, RequestOptions, Response;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/member/club_page.dart';
+import 'package:hollybike/season/season.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'event/visual_helpers.dart';
+
+final now = DateTime.now();
+final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+final start = DateTime(
+  now.year,
+  now.month,
+  now.day + 2,
+  9,
+).millisecondsSinceEpoch;
+const bike = 'c:road:Opale';
+const other = 'c:gravel:Atlas';
+final objective = <String, dynamic>{
+  'name': 'La traversée des Alpes',
+  'days': [2, 4, 6],
+  'date': DateTime(now.year + 1, 7, 18).millisecondsSinceEpoch,
+};
+final session = <String, dynamic>{
+  'id': 1,
+  'name': 'Répétitions en côte',
+  'activity': 'road',
+  'start': start,
+  'kind': 'endurance',
+  'target': 32,
+  'blocks': [
+    {'name': 'Échauffement', 'unit': 'seconds', 'target': 600, 'repeat': 1},
+    {'name': 'Montée', 'unit': 'seconds', 'target': 180, 'repeat': 4},
+    {'name': 'Récupération', 'unit': 'seconds', 'target': 600, 'repeat': 1},
+  ],
+};
+final entry = <String, dynamic>{
+  'name': 'Col des Ayes',
+  'activity': 'road',
+  'source': 'phone',
+  'meters': 15000,
+  'seconds': 2800,
+  'start': start - 864000000,
+  'key': 'p:1',
+  'selected': true,
+  'electric': false,
+  'load': 2,
+};
+final second = <String, dynamic>{
+  ...entry,
+  'source': 'fit',
+  'device': 'Compteur',
+  'start': start - 432000000,
+  'key': 'f:2',
+  'load': 6,
+  'electric': true,
+};
+final comparison = <String, dynamic>{
+  'first': second,
+  'second': entry,
+  'length': 2000,
+  'common': 1750,
+  'sections': [
+    for (int i = 0; i < 8; i++)
+      {
+        'from': 250 * i,
+        'to': 250 * (i + 1),
+        'first': {
+          'speed': [16, 15, 12, 16, 19, 17, 14, 13][i],
+          'seconds': 68,
+          'pause': 0,
+          'ascent': 22,
+          'power': 180,
+        },
+        'second': i == 2
+            ? null
+            : {
+                'speed': [14, 11, 15, 14, 16, 15, 12, 10][i],
+                'seconds': 72,
+                'pause': 3,
+                'ascent': 22,
+              },
+      },
+  ],
+};
+JsonMap season() => {
+  'revision': 12,
+  'goal': objective,
+  'sessions': [session],
+  'outings': [],
+  'records': [second, entry],
+  'bikes': [
+    {
+      'key': bike,
+      'name': 'Opale',
+      'activity': 'road',
+      'electric': true,
+      'capacity': 500,
+      'estimate': 11,
+    },
+    {'key': other, 'name': 'Atlas', 'activity': 'gravel', 'electric': false},
+  ],
+  'components': [
+    {
+      'id': 13,
+      'name': 'Roues carbone',
+      'kind': 'wheel',
+      'bike': bike,
+      'since': start - 6048000000,
+      'retired': false,
+      'meters': 1156200,
+      'seconds': 171200,
+      'limitMeters': 2000000,
+      'limitHours': 100,
+      'moves': [
+        {'at': start - 6048000000, 'bike': bike},
+      ],
+      'services': [
+        {
+          'at': start - 600000000,
+          'text': 'Contrôle de la tension',
+          'invoice': 'AT-2026',
+          'cost': 1900,
+        },
+      ],
+    },
+  ],
+  'consumptions': [
+    {
+      'bike': bike,
+      'spent': 1650,
+      'rate': 10,
+      'range': 50,
+      'count': 4,
+      'delta': -2,
+      'distance': 46,
+      'trips': [
+        {'key': 'p:1', 'cost': 120},
+      ],
+    },
+  ],
+  'readings': [
+    {
+      'id': 2,
+      'bike': bike,
+      'at': start - 400000000,
+      'amount': 230,
+      'cost': 350,
+      'odometer': 1340,
+      'before': 30,
+      'after': 76,
+    },
+  ],
+};
+
+final board = <String, dynamic>{
+  'admin': true,
+  'events': [
+    {
+      'id': 2,
+      'name': 'Balade du lac',
+      'start': start,
+      'phase': 'Scheduled',
+      'manager': false,
+      'session': {
+        'title': 'Grimper ensemble',
+        'revision': 2,
+        'members': [],
+        'options': [
+          {
+            'activity': 'road',
+            'name': 'Endurance',
+            'gear': 'Vélo de route',
+            'meeting': 'Parking du lac',
+            'minutes': 60,
+          },
+          {
+            'activity': 'mtb',
+            'name': 'Maniabilité',
+            'gear': 'VTT',
+            'meeting': 'Parking du lac',
+            'minutes': 45,
+          },
+        ],
+      },
+    },
+    {
+      'id': 1,
+      'name': 'Le col des Ayes',
+      'start': start - 604800000,
+      'phase': 'Finished',
+      'manager': true,
+    },
+  ],
+  'challenges': [
+    {
+      'id': 7,
+      'title': 'Les cols du massif',
+      'target': 20,
+      'progress': 12,
+      'activity': 'gravel',
+      'items': ['Col des Ayes'],
+      'mine': ['Col des Ayes'],
+      'badge': true,
+    },
+  ],
+  'assets': [
+    {
+      'event': 1,
+      'key': 'credit:1:2',
+      'kind': 'credit',
+      'label': 'Camille',
+      'mine': true,
+      'allowed': true,
+    },
+  ],
+};
+void main() {
+  loadVisualFonts();
+  late GlobalKey key;
+  late List<JsonMap> sent;
+  setUp(() {
+    key = GlobalKey();
+    sent = [];
+  });
+  Future<bool> submit(JsonMap body) async {
+    sent.add(body);
+    return true;
+  }
+
+  Future<void> render(WidgetTester t, Widget body, {bool club = false}) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: HollyTheme.dark,
+        builder: (_, child) => RepaintBoundary(key: key, child: child),
+        home: EventWorkspace(
+          title: club ? 'La saison du club' : 'Ma saison',
+          body: body,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+  }
+
+  Future<void> page(WidgetTester t, String tab, {JsonMap? data}) => render(
+    t,
+    SeasonView(
+      initial: tab,
+      data: data ?? season(),
+      submit: submit,
+      fetch: (path, [body]) async => comparison,
+      bytes: (_) async => Uint8List(0),
+      preview: (_) async => {},
+    ),
+  );
+  Future<void> team(WidgetTester t, String tab) => render(
+    t,
+    CollectiveView(
+      initial: tab,
+      submit: submit,
+      data: board,
+      event: 1,
+      request: ([body]) async {
+        sent.add(body!);
+        if (body['action'] == 'preview') {
+          return {
+            'revision': 'accepted',
+            'assets': board['assets'],
+            'missing': [],
+          };
+        }
+        final r = RequestOptions(path: 'book');
+        throw DioException(
+          requestOptions: r,
+          response: Response(requestOptions: r, statusCode: 409),
+        );
+      },
+    ),
+    club: true,
+  );
+  Future<void> tap(WidgetTester t, String text) async {
+    final f = find.text(text).first;
+    await t.ensureVisible(f);
+    await t.pumpAndSettle();
+    await t.tap(f);
+    await t.pumpAndSettle();
+  }
+
+  test('a club booking fills one slot, other sessions and days past the goal are excluded', () {
+    final start = DateTime(2027, 4, 5);
+    final out = <String, dynamic>{
+      'id': 5,
+      'name': 'Lac',
+      'activity': 'gravel',
+      'start': DateTime(2027, 4, 6, 9).millisecondsSinceEpoch,
+    };
+    final session = <String, dynamic>{
+      'start': DateTime(2027, 4, 8, 7).millisecondsSinceEpoch,
+    };
+    final result = weekSuggestions(
+      start,
+      {...objective, 'date': DateTime(2027, 4, 9).millisecondsSinceEpoch},
+      [session],
+      [out],
+      start,
+    );
+    expect(result.single['event'], 5);
+    expect(result.single['activity'], 'gravel');
+    expect(
+      weekSuggestions(
+        start,
+        objective,
+        [...result, session],
+        [out],
+        start,
+      ).where((s) => s['event'] == 5),
+      isEmpty,
+    );
+  });
+  testWidgets(
+    'calendar shows the next workout and lets me move it without replacing the blocks',
+    (t) async {
+      await page(t, 'Calendrier');
+      await capture(t, key, 'season-calendar');
+      await tap(t, 'Liste');
+      await tap(t, 'Modifier ou déplacer');
+      await capture(t, key, 'season-blocks');
+      await tap(t, 'Enregistrer la séance');
+      expect(sent.single['session']['blocks'], session['blocks']);
+      expect(sent.single['revision'], 12);
+    },
+  );
+  testWidgets(
+    'a skipped repeat is not counted twice and keeps the private note',
+    (t) async {
+      final data = season()
+        ..['sessions'] = [
+          {
+            ...session,
+            'feeling': 'Bonne reprise',
+            'result': {
+              'seconds': 1170,
+              'bike': bike,
+              'meters': 7400,
+              'laps': [
+                {'block': 0, 'repeat': 0, 'state': 'done', 'seconds': 600},
+                for (int i = 0; i < 3; i++)
+                  {
+                    'block': 1,
+                    'repeat': i,
+                    'state': i < 2 ? 'done' : 'partial',
+                    'seconds': i < 2 ? 180 : 90,
+                  },
+              ],
+            },
+          },
+        ];
+      await page(t, 'Calendrier', data: data);
+      await tap(t, 'Liste');
+      expect(find.textContaining('3 blocs sur 6'), findsOneWidget);
+      await tap(t, 'Enregistrer mon ressenti');
+      await t.enterText(
+        find.byType(TextFormField).last,
+        'Progression régulière',
+      );
+      await t.tap(find.text('Enregistrer mon ressenti').last);
+      await t.pumpAndSettle();
+      expect(sent.single['feeling'], 'Progression régulière');
+    },
+  );
+  testWidgets('activities and FIT tools are accessible from the journal', (
+    t,
+  ) async {
+    await page(t, 'Activités');
+    expect(find.text('Importer une activité'), findsOneWidget);
+    await capture(t, key, 'season-activities');
+  });
+  testWidgets('climb aligns distances with missing sections', (t) async {
+    await page(t, 'Mes ascensions');
+    await tap(t, 'Comparer deux passages');
+    await tap(t, 'Comparer');
+    expect(find.textContaining('EN COMMUN'), findsOneWidget);
+    await capture(t, key, 'season-climb');
+  });
+  testWidgets(
+    'component transfer asks for source, destination and confirmation',
+    (t) async {
+      await page(t, 'Composants');
+      await capture(t, key, 'season-components');
+      await tap(t, 'Transférer cette pièce');
+      expect(sent, isEmpty);
+      await tap(t, 'Confirmer le transfert');
+      expect(sent.single['bike'], other);
+      expect(sent.single['from'], bike);
+    },
+  );
+  testWidgets('observed rate is only applied after confirmation', (t) async {
+    await page(t, 'Consommation');
+    await capture(t, key, 'season-energy');
+    await tap(t, 'Ajuster le profil');
+    expect(sent, isEmpty);
+    await tap(t, 'Confirmer');
+    expect(sent.single['action'], 'adjust');
+  });
+  testWidgets('a variant never submits a workout result', (t) async {
+    await team(t, 'Séances du club');
+    await capture(t, key, 'season-team');
+    await tap(t, 'Choisir ma séance');
+    expect(sent, isEmpty);
+    await t.tap(find.text('Choisir ma séance').last);
+    await t.pumpAndSettle();
+    expect(sent.single, {
+      'action': 'choose',
+      'event': 2,
+      'revision': 2,
+      'choice': 0,
+    });
+  });
+  testWidgets('duplicate challenge names do not inflate the preview', (
+    t,
+  ) async {
+    await team(t, 'Défis');
+    await tap(t, 'Proposer ma contribution');
+    await t.enterText(find.byType(TextFormField), 'COL des AYÈS');
+    await t.pumpAndSettle();
+    expect(find.textContaining('Déjà reconnu'), findsOneWidget);
+    await capture(t, key, 'season-challenge');
+    await tap(t, 'Confirmer la contribution');
+    expect(sent.single.containsKey('speed'), isFalse);
+  });
+  testWidgets('withdrawal after preview blocks export and clears approval', (
+    t,
+  ) async {
+    await team(t, 'Récit de saison');
+    await capture(t, key, 'season-book');
+    await t.drag(find.byType(ListView).first, const Offset(0, -510));
+    await t.pumpAndSettle();
+    final credits = find
+        .descendant(
+          of: find.byType(ExpansionTile),
+          matching: find.text('Le col des Ayes'),
+        )
+        .last;
+    await t.ensureVisible(credits);
+    await t.pumpAndSettle();
+    await t.tap(credits);
+    await t.pumpAndSettle();
+    await tap(t, 'Camille');
+    await tap(t, 'Prévisualiser le montage');
+    await t.drag(find.byType(ListView).first, const Offset(0, -410));
+    await t.pumpAndSettle();
+    await capture(t, key, 'season-proof');
+    await tap(t, 'Exporter le livre');
+    expect(sent.last['revision'], 'accepted');
+    expect(find.text('Exporter le livre'), findsNothing);
+    expect(find.textContaining('accords ou les contenus'), findsOneWidget);
+  });
+}

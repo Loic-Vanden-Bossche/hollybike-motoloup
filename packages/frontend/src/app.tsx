@@ -59,6 +59,7 @@ const Guide = lazy(() => import("./guide/Guide"));
 const RideTools = lazy(() => import("./club/RideTools"));
 const Agenda = lazy(() => import("./portal/Agenda"));
 const MemberRide = lazy(() => import("./portal/MemberRide"));
+const SportsSeason = lazy(() => import("./season/SportsSeason"));
 const Workshop = lazy(() => import("./workshop/Workshop"));
 const Collections = lazy(() => import("./workshop/Collections"));
 const SharedPlaces = lazy(async() => ({ default: (await import("./workshop/Collections")).SharedPlaces }));
@@ -105,6 +106,7 @@ function WorkspaceGate() {
 			"/polls/:id?",
 			"/notifications",
 			"/garage",
+			"/saison",
 			"/collections",
 			"/atelier/:id",
 			"/user-journey/:id",
@@ -155,6 +157,10 @@ export function App() {
 		{
 			path: "collections",
 			element: <Suspense fallback={<p>Ouverture des collections…</p>}><Collections/></Suspense>,
+		},
+		{
+			path: "saison",
+			element: <Suspense fallback={<p>Ouverture de la saison…</p>}><SportsSeason/></Suspense>,
 		},
 		{
 			path: "garage",

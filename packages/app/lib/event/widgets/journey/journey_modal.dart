@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/season/season.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/widgets/journey/journey_modal_header.dart';
@@ -65,6 +66,12 @@ class JourneyModal extends StatelessWidget {
             const SizedBox(height: RideSpacing.inset),
 
             JourneyStats(journey: journey),
+            if (journey.file != null)
+              TextButton.icon(
+                onPressed: () => exportSeasonCourse(context, journey.id),
+                icon: const Icon(Icons.watch_outlined),
+                label: const Text('Exporter le parcours FIT'),
+              ),
             if (journey.file case final url?)
               PublishedRoadbook(
                 key: ValueKey((url, details?.event.updatedAt)),

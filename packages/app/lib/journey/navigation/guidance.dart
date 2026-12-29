@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hollybike/season/training/training_run.dart';
+import 'package:hollybike/season/training/guide_workout.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -255,6 +258,7 @@ Future<bool> openGuidance(
   bool variant = false,
   bool onlineMap = true,
   FuelSelection? initialStop,
+  TrainingRun? training,
   VoidCallback? onGroup,
   VoidCallback? onArrival,
 }) async {
@@ -264,7 +268,8 @@ Future<bool> openGuidance(
   final nav = Navigator.of(context);
   if (session == null) return false;
   final library = context.read<OfflineLibrary?>();
-  final recording = library == null || library.session != session
+  final recording =
+      training != null || library == null || library.session != session
       ? null
       : GuideRecording(
           library,
@@ -346,6 +351,7 @@ Future<bool> openGuidance(
         },
         child: GuidancePage(
           saved: localPack,
+          training: training,
           initialStop: detour,
           identity: {
             'account': accountFolder(session),
@@ -427,6 +433,7 @@ Future<bool> openGuidance(
 }
 
 class GuidancePage extends StatefulWidget {
+  final TrainingRun? training;
   final GuidePack? saved;
   final GuideDetour? initialStop;
   final Map<String, Object?>? identity;
@@ -448,6 +455,7 @@ class GuidancePage extends StatefulWidget {
   final RoadbookService Function()? router;
   const GuidancePage({
     super.key,
+    this.training,
     this.saved,
     this.initialStop,
     this.identity,
@@ -674,8 +682,21 @@ class _GuidancePageState extends State<GuidancePage>
 
   int _lastCheckpoint = 0;
 
+  bool _trainingQuiet(GuideScene? scene) {
+    final speed = _session.fix?.speed ?? 0;
+    return !_visible ||
+        !_session.fresh(now) ||
+        _session.uncertainGps ||
+        _session.off ||
+        _session.wrongWay ||
+        _session.arrived ||
+        _session.until <= (speed.isFinite ? (speed * 12).clamp(50, 480) : 50) ||
+        (scene?.alerts.isNotEmpty ?? false);
+  }
+
   void _refresh({GuideScene? scene, bool spoken = false}) {
     if (!mounted || !_active) return;
+    widget.training?.guidance(now, quiet: spoken || _trainingQuiet(scene));
     if (_visible) setState(() {});
     if (_service.active) {
       Map<String, Object?>? auto;
@@ -1795,6 +1816,9 @@ class _GuidancePageState extends State<GuidancePage>
 
     final notice = _notice;
     final returnLabel = notice?.returnLabel;
+    final training = widget.training;
+    final quiet = training == null || _trainingQuiet(scene);
+    training?.guidance(now, quiet: quiet);
     final panel = GuidePanel(
       cycleSport: _options.cycleSport,
       clubColors: _clubColors(day),
@@ -1803,7 +1827,13 @@ class _GuidancePageState extends State<GuidancePage>
           ? widget.title
           : 'Plan B · Version ${_session.planVersion}',
       banner: notice == null
-          ? null
+          ? training == null || quiet
+                ? null
+                : GuideWorkout(
+                    run: training,
+                    locked: () => !mounted || _locked || !_visible,
+                    day: day,
+                  )
           : GuideFeedbackBanner(
               message: notice.message,
               day: day,

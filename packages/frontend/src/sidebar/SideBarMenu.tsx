@@ -9,7 +9,7 @@ import {
 import { ComponentChildren } from "preact";
 import { clsx } from "clsx";
 import {
-	Bike, Bell, MapPin, Fuel, Vote, Map as RoadMap, Building2, CalendarDays, Flag, Mail, Route, Settings, User, Users,
+	Bike, Goal, Bell, MapPin, Fuel, Vote, Map as RoadMap, Building2, CalendarDays, Flag, Mail, Route, Settings, User, Users,
 } from "lucide-preact";
 import { useUser } from "../user/useUser.tsx";
 import { EUserScope } from "../types/EUserScope.ts";
@@ -20,6 +20,7 @@ const icons = new Map([
 	["balades", CalendarDays],
 	["notifications", Bell],
 	["garage", Bike],
+	["saison", Goal],
 	["places", MapPin],
 	["polls", Vote],
 	["fuel", Fuel],

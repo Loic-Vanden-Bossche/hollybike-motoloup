@@ -105,3 +105,19 @@ test("workshop searches lead to the corresponding web instructions", () => {
 		expect(searchArticles(phrase, "web")[0]?.id, phrase).toBe(id);
 	}
 });
+
+test("sports season searches lead to the corresponding web instructions", () => {
+	for (const [phrase, id] of [
+		["planifier ma semaine", "calendrier"],
+		["noter mon ressenti", "bilan"],
+		["importer un fichier FIT", "fit"],
+		["comparer deux passages", "ascensions"],
+		["transférer une pièce", "composants"],
+		["recharges autonomie", "consommation"],
+		["choisir ma séance", "club"],
+		["défi coopératif", "defis"],
+		["récit de saison", "recit"],
+	]) {
+		expect(searchArticles(phrase, "web")[0]?.id, phrase).toBe("web-saison-" + id);
+	}
+});

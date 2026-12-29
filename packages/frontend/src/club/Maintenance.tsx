@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "preact/hooks";
 import { toast } from "react-toastify";
 import { Card } from "../components/Card/Card";
@@ -109,6 +110,7 @@ export function Maintenance({
 			{ dialog }
 			<div className="hb-between">
 				<h2>Carnet d’entretien · { data.book.name }</h2>
+				<Link className="ui-trigger px-4 py-3" to={`/saison?vue=composants&moto=${bike}`}>Composants</Link>
 				<Button tone="secondary" onClick={retry}>
 					Actualiser
 				</Button>

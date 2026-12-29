@@ -38,7 +38,10 @@ export default function Agenda() {
 	const [tab, set] = useState<keyof typeof tabs>("agenda");
 	return (
 		<div className="hb-stack hb-enter w-full max-w-5xl mx-auto">
-			<Tabs items={tabs} current={tab} onSelect={set} />
+			<div className="hb-between">
+				<Tabs items={tabs} current={tab} onSelect={set} />
+				<Link className="ui-trigger px-4 py-3" to="/saison?vue=club">Séances du club</Link>
+			</div>
 			{ tab === "search" ?
 				<Selection /> :
 				tab === "meetings" ?

@@ -1,3 +1,4 @@
+import 'package:hollybike/season/season.dart';
 import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
@@ -691,6 +692,39 @@ class RiderJournal extends StatelessWidget {
           ),
           header: [
             ?notice,
+            if (library?.session != null && !focused)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      label: const Text('Ma saison'),
+                      onPressed: () async {
+                        await openSeason(context);
+                        if (context.mounted) await refresh();
+                      },
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.file_upload_outlined),
+                      label: const Text('Importer une activité'),
+                      onPressed: () => openSeason(context, tab: 'Activités'),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.terrain_outlined),
+                      label: const Text('Mes ascensions'),
+                      onPressed: () =>
+                          openSeason(context, tab: 'Mes ascensions'),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.emoji_events_outlined),
+                      label: const Text('Défis et badges'),
+                      onPressed: () => openSeasonClub(context, tab: 'Défis'),
+                    ),
+                  ],
+                ),
+              ),
             if (focused)
               Align(
                 alignment: Alignment.centerLeft,

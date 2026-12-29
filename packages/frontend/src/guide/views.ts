@@ -14,6 +14,9 @@ import { colsViews } from "./colsTopics";
 import { loopViews } from "./loopTopics";
 import { workshopViews } from "./workshopTopics";
 import { atelierViews } from "./atelierTopics";
+import { trainingViews } from "./trainingTopics";
+import { seasonViews } from "./seasonTopics";
+import { sportsViews } from "./sportsTopics";
 
 export const views: Record<string, GuideView[]> = {
 	...memberViews,
@@ -31,6 +34,9 @@ export const views: Record<string, GuideView[]> = {
 	...loopViews,
 	...workshopViews,
 	...atelierViews,
+	...trainingViews,
+	...seasonViews,
+	...sportsViews,
 	"moto-lieux": [
 		{
 			image: "lieux-explorer",

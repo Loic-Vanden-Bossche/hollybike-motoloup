@@ -1,3 +1,4 @@
+import { FitDownload } from "../season/FitDownload";
 import {
 	Link, Navigate, useLocation, useParams,
 } from "react-router-dom";
@@ -155,6 +156,7 @@ function Ride({ id }: { id: number }) {
 						{ last.required && !last.confirmed.includes(board.data!.group.self) &&
 							<small>Confirmez la lecture dans Groupe → Messages.</small> }
 					</div> }
+				{ joined && local && <Link className="ui-trigger px-4 py-3 justify-self-start" to={`/saison?vue=club&sortie=${id}`}>Séances du club</Link> }
 				{ joined && <CalendarLink event={event} /> }
 				{ section?.equipment && <p>Matériel conseillé · { section.equipment }</p> }
 			</Card>
@@ -188,6 +190,7 @@ function Ride({ id }: { id: number }) {
 								{ i + 1 }. { s.name || s.journey.name }
 							</strong>
 							<Facts activity={activityOf(s.activity ?? event.activity)} difficulty={s.difficulty} />
+							{ joined && local && s.journey.file && <FitDownload course={s.journey.id}/> }
 							{ joined && local && <Link to={`/atelier/${id}?step=${s.id}`}>Contributions et observations</Link> }
 						</div>) }
 				</Card> }

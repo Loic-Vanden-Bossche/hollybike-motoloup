@@ -1,3 +1,5 @@
+import 'package:hollybike/season/season.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -82,6 +84,26 @@ class Garage extends StatelessWidget {
             icon: const Icon(Icons.directions_bike_outlined),
             label: const Text('Mes vélos'),
             onPressed: () => chooseCycle(context, rider.session),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: () => openSeason(context, tab: 'Matériel'),
+                icon: const Icon(Icons.bluetooth),
+                label: const Text('Mon vélo'),
+              ),
+              TextButton.icon(
+                onPressed: () => openSeason(context, tab: 'Composants'),
+                icon: const Icon(Icons.build_outlined),
+                label: const Text('Composants'),
+              ),
+              TextButton.icon(
+                onPressed: () => openSeason(context, tab: 'Consommation'),
+                icon: const Icon(Icons.bolt_outlined),
+                label: const Text('Consommation'),
+              ),
+            ],
           ),
           for (final name
               in book.records.map((r) => r.cycle?.name).nonNulls.toSet())

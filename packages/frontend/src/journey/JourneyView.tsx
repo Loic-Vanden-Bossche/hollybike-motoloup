@@ -1,3 +1,4 @@
+import { FitDownload } from "../season/FitDownload";
 import { RouteActions } from "../club/RouteActions";
 import { Feedback } from "../club/shared";
 import {
@@ -30,6 +31,7 @@ export function JourneyView() {
 				</Button>
 				<h2 className={"text-xl break-words min-w-0"}>{ journey.data?.name }</h2>
 			</div>
+			{ journey.data?.file && <div className="hb-row"><FitDownload course={journey.data.id}/><small>Copiez le fichier sur votre compteur ou ouvrez-le dans son application.</small></div> }
 			{ journey.data?.file && <RouteActions query={`journey=${journey.data.id}`}/> }
 			{ journey.data ?
 				<TrackMap file={journey.data.file} loading={false}/> :

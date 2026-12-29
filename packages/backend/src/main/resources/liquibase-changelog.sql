@@ -1330,3 +1330,54 @@ CREATE TABLE workshop_notes (
     UNIQUE(event,author,client_id)
 );
 CREATE INDEX workshop_notes_event ON workshop_notes(event,id);
+
+--changeset hollybike:private-sport-season
+CREATE TABLE rider_seasons (
+    owner INTEGER PRIMARY KEY REFERENCES users(id_user) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 1,
+    plan TEXT NOT NULL
+);
+-- Keep physiological and location samples separate from the calendar and the club.
+CREATE TABLE rider_sport_tracks (
+    owner INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    record_key VARCHAR(64) NOT NULL,
+    samples TEXT NOT NULL,
+    PRIMARY KEY (owner,record_key)
+);
+
+--changeset hollybike:club-sports-and-books
+CREATE TABLE season_sessions (
+    event INTEGER PRIMARY KEY REFERENCES events(id_event) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    options TEXT NOT NULL
+);
+CREATE TABLE season_choices (
+    event INTEGER NOT NULL REFERENCES season_sessions(event) ON DELETE CASCADE,
+    member INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    choice INTEGER NOT NULL CHECK (choice BETWEEN 0 AND 5),
+    seconds INTEGER CHECK (seconds BETWEEN 1 AND 172800),
+    PRIMARY KEY (event, member)
+);
+CREATE TABLE season_challenges (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    association INTEGER NOT NULL REFERENCES associations(id_association) ON DELETE CASCADE,
+    title VARCHAR(100) NOT NULL,
+    activity VARCHAR(10) NOT NULL,
+    target INTEGER NOT NULL CHECK (target BETWEEN 1 AND 500)
+);
+CREATE INDEX season_challenges_club ON season_challenges(association);
+CREATE TABLE season_discoveries (
+    challenge INTEGER NOT NULL REFERENCES season_challenges(id) ON DELETE CASCADE,
+    member INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    label VARCHAR(100) NOT NULL,
+    normalized TEXT NOT NULL,
+    PRIMARY KEY (challenge, member, normalized)
+);
+CREATE TABLE season_permissions (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event INTEGER NOT NULL REFERENCES events(id_event) ON DELETE CASCADE,
+    member INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    item VARCHAR(64) NOT NULL,
+    UNIQUE (event, member, item)
+);

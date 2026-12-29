@@ -91,6 +91,8 @@ fun Application.api(storageService: StorageService, db: Database) {
 	clubBrandController(db, storageService)
 	tripController(db)
 	workshopController(db, storageService)
+	seasonController(db, storageService)
+	seasonClubController(db, storageService)
 	pollController(db, eventService)
 	waitlistController(db, !isTestEnv)
 	accessController(db, authService)

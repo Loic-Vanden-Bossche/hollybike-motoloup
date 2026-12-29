@@ -1,3 +1,4 @@
+import 'package:hollybike/season/season.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/types/event_summary.dart' show formatEventMoney;
@@ -182,6 +183,29 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
       if (data != null) ...[
         if (estimateNotice case final text?) Text(text),
         _Mileage(book: data, correct: _counter),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.build_outlined),
+              label: const Text('Composants'),
+              onPressed: () => openSeason(
+                context,
+                tab: 'Composants',
+                bike: 'm:${widget.bike}',
+              ),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.bolt),
+              label: const Text('Consommation'),
+              onPressed: () => openSeason(
+                context,
+                tab: 'Consommation',
+                bike: 'm:${widget.bike}',
+              ),
+            ),
+          ],
+        ),
         _Section(
           title: 'Échéances',
           action: 'Planifier',

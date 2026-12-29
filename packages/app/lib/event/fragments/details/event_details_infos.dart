@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/season/season.dart';
 import 'package:hollybike/event/practice/step_practice.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/theme/spacing.dart';
@@ -171,6 +172,25 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
                     : null,
               ),
             ],
+            if (eventDetails.isParticipating &&
+                event.status != EventStatusState.canceled &&
+                event.activity != 'moto')
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.groups_outlined),
+                    label: const Text('Séances du club'),
+                    onPressed: () => openSeasonClub(context, event: event.id),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.emoji_events_outlined),
+                    label: const Text('Défis'),
+                    onPressed: () =>
+                        openSeasonClub(context, event: event.id, tab: 'Défis'),
+                  ),
+                ],
+              ),
             if (!finished && !eventDetails.canJoin) ...[
               const SizedBox(height: RideSpacing.section),
               const EventSectionTitle('PARTICIPANTS'),

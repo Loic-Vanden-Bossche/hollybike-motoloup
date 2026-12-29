@@ -3,6 +3,8 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/season/season.dart';
+
 import 'dart:async';
 
 import '../group/crew_watch.dart';
@@ -720,8 +722,18 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
                     spacing: 12,
                     children: [
                       if (eventDetails.event.status ==
-                          EventStatusState.finished)
+                          EventStatusState.finished) ...[
                         RideFilmLink(event: eventDetails.event.id),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.auto_stories_outlined),
+                          label: const Text('Récit de saison'),
+                          onPressed: () => openSeasonClub(
+                            context,
+                            event: eventDetails.event.id,
+                            tab: 'Récit de saison',
+                          ),
+                        ),
+                      ],
                       SegmentedButton<bool>(
                         showSelectedIcon: false,
                         segments: const [

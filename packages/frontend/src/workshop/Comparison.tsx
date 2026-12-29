@@ -40,6 +40,7 @@ type Props = {
 	places?: Point[];
 	focus?: Point;
 	title: string;
+	still?: boolean;
 	alternate?: string;
 	onPick?: (point: Point) => void;
 };
@@ -74,7 +75,7 @@ export function Comparison(props: Props) {
 	const fit = frame([...current, ...others], places);
 	const extent = fit?.bounds.join(",");
 	useEffect(() => {
-		if (!fit || offline || !container.current) { return; }
+		if (!fit || props.still || offline || !container.current) { return; }
 		const node = container.current;
 		const request = new AbortController();
 		const bad = () => {
@@ -141,6 +142,7 @@ export function Comparison(props: Props) {
 		};
 	}, [
 		extent,
+		props.still,
 		dark,
 		offline,
 	]);
@@ -163,7 +165,7 @@ export function Comparison(props: Props) {
 	if (!fit) { return <p className="hb-sub">Aucun tracé disponible.</p>; }
 	return (
 		<figure className="hb-list">
-			{ offline ?
+			{ props.still || offline ?
 				<svg className="rounded-2xl bg-base w-full" viewBox="0 0 600 280" role="img" aria-label="Aperçu des tracés">
 					{ [...others, ...current].map((line, i) =>
 						<polyline
@@ -212,7 +214,7 @@ export function Comparison(props: Props) {
 						<i className="w-6 border-t-2 border-dashed" />
 						{ alternate ?? "Autres tracés" }
 					</span> }
-				{ offline &&
+				{ !props.still && offline &&
 					<button type="button" className="underline" onClick={() => fail(false)}>
 						Aperçu · Réessayer la carte
 					</button> }

@@ -43,6 +43,7 @@ private val APP_LINK = Regex(
 
 class MainActivity : FlutterActivity() {
 	private var fieldAudio: FieldAudio? = null
+	private var cycleSensors: CycleSensors? = null
 	private val channel = "com.hollybike/fgs_control"
 	private var guideBridge: GuideBridge? = null
 	private var releaseVoice: (() -> Unit)? = null
@@ -142,6 +143,8 @@ class MainActivity : FlutterActivity() {
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		cycleSensors?.close()
+		cycleSensors = null
 		appLinkChannel?.setMethodCallHandler(null)
 		appLinkChannel = null
 		guideBridge?.dispose()
@@ -165,6 +168,7 @@ class MainActivity : FlutterActivity() {
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
 		registerOfflineDevice(flutterEngine.dartExecutor.binaryMessenger)
 		fieldAudio = FieldAudio(this, flutterEngine.dartExecutor.binaryMessenger)
+		cycleSensors = CycleSensors(this, flutterEngine.dartExecutor.binaryMessenger)
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
 		guideBridge = GuideBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { isUiResumed }

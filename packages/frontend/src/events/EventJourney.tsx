@@ -1,3 +1,4 @@
+import { FitDownload } from "../season/FitDownload";
 import { activityOf } from "../club/activities";
 import { PracticePicker } from "../club/PracticePicker";
 import { EEventRole } from "../types/EEventRole";
@@ -210,6 +211,7 @@ export function EventJourney({
 						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
 					</h3>
 					<JourneyThumbnail journey={step.journey}/>
+					{ step.journey.file && <FitDownload course={step.journey.id}/> }
 					{ step.journey.file && <RouteActions activity={step.activity} query={`event=${event.id}&step=${step.id}`}/> }
 					<p className={"flex flex-wrap items-baseline gap-x-2 gap-y-1"}>
 						<span className={"break-words min-w-0"}>{ step.journey.name }</span>

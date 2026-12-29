@@ -1,6 +1,7 @@
 import {
 	useEffect, useLayoutEffect, useRef, useState,
 } from "preact/hooks";
+import { Link } from "react-router-dom";
 import { Button } from "../components/Button/Button";
 import { Card } from "../components/Card/Card";
 import {
@@ -23,6 +24,7 @@ export function Film({ id }: { id: number }) {
 					<h2>Film souvenir</h2>
 					<small>Le parcours, les photos de la sortie et tout le groupe au générique.</small>
 				</div>
+				<Link className="ui-trigger px-4 py-3" to="/saison?vue=recit">Récit de saison</Link>
 				<Button tone="secondary" onClick={() => toggle(!open)}>
 					{ open ? "Fermer le studio" : "Ouvrir le studio" }
 				</Button>

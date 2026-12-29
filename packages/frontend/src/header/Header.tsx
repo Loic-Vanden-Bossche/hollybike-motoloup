@@ -66,6 +66,11 @@ export function Header() {
 				subtitle: "Les lieux partagés dans votre club",
 			},
 			{
+				pattern: "/saison",
+				title: "Ma saison",
+				subtitle: "Entraînement, matériel et défis du club",
+			},
+			{
 				pattern: "/garage",
 				title: garageName,
 				subtitle: "Garage, carnet de route et entretien personnels",

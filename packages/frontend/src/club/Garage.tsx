@@ -272,7 +272,16 @@ export default function Garage() {
 						select(undefined);
 					}}
 				/>
-				{ mode === "atlas" && <Link className="ui-trigger px-4 py-3" to="/collections">Collections</Link> }
+				{ mode === "atlas" &&
+					<div className="hb-row">
+						<Link className="ui-trigger px-4 py-3" to="/collections">Collections</Link>
+						<Link className="ui-trigger px-4 py-3" to="/saison?vue=defis">Défis du club</Link>
+					</div> }
+				{ mode === "garage" && maintain == null && edit == null &&
+					<div className="hb-row">
+						<Link className="ui-trigger px-4 py-3" to="/saison?vue=composants">Composants</Link>
+						<Link className="ui-trigger px-4 py-3" to="/saison?vue=consommation">Consommation</Link>
+					</div> }
 				{ mode === "garage" && atCapacity && <small>Limite de 12 motos atteinte. Archivez une moto pour libérer une place.</small> }
 				{ mode === "garage" && edit == null && maintain == null && !atCapacity &&
 					<Button
@@ -427,6 +436,11 @@ export default function Garage() {
 				</> }
 			{ mode === "carnet" &&
 				<Card className="hb-stack">
+					<div className="hb-row">
+						<Link className="ui-trigger px-4 py-3" to="/saison">Ma saison</Link>
+						<Link className="ui-trigger px-4 py-3" to="/saison?vue=activites">Importer une activité</Link>
+						<Link className="ui-trigger px-4 py-3" to="/saison?vue=ascensions">Mes ascensions</Link>
+					</div>
 					<Tabs
 						items={{
 							all: "Tous",
@@ -467,6 +481,10 @@ export default function Garage() {
 										{ dateLabel(r.date) } · { distance(r.meters ?? undefined) }
 									</small>
 									{ r.event && <Link to={`/events/${ r.event}`}>Ouvrir la sortie →</Link> }
+									{ (r.personalId || r.id > 0) &&
+										<Link to={`/saison?vue=activites&activite=${r.personalId ? `p:${r.personalId}` : `j:${r.id}`}`}>
+											Mesures et export FIT →
+										</Link> }
 								</div>
 								{ activityOf(r.activity) === "moto" && r.id > 0 &&
 									<Field name="Moto du trajet">

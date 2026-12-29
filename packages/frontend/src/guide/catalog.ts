@@ -16,6 +16,9 @@ import { colsTopics } from "./colsTopics";
 import { loopTopics } from "./loopTopics";
 import { workshopTopics } from "./workshopTopics";
 import { atelierTopics } from "./atelierTopics";
+import { trainingTopics } from "./trainingTopics";
+import { seasonTopics } from "./seasonTopics";
+import { sportsTopics } from "./sportsTopics";
 
 export const articles = [
 	...members,
@@ -33,6 +36,9 @@ export const articles = [
 	...loopTopics,
 	...workshopTopics,
 	...atelierTopics,
+	...trainingTopics,
+	...seasonTopics,
+	...sportsTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 
