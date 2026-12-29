@@ -207,6 +207,12 @@ class NoticeCard extends StatelessWidget {
         actionable && !superseded && deadline != null && deadline.isAfter(now);
     final departure = item.departure;
     final offer = item.category == 'registration' && deadline != null;
+    final opening = switch (item.screen) {
+      'welcome' => NoticeTarget.welcome,
+      'saddles' => NoticeTarget.saddles,
+      'registration' => NoticeTarget.registration,
+      _ => null,
+    };
     final isReminder = item.category == 'day' || item.category == 'hour';
     final icon = offer ? Icons.event_seat_outlined : alertIcon(item.category);
     final label = switch (item.category) {
@@ -217,7 +223,7 @@ class NoticeCard extends StatelessWidget {
       'weather' => 'Alerte météo',
       'recap' => 'Bilan de la sortie',
       'day' || 'hour' => 'Départ',
-      'club' => 'Nouvelle sortie',
+      'club' => actionable ? 'Nouvelle sortie' : 'Vie du club',
       _ => ClubScope.brandedOf(context)?.name ?? 'HollyBike',
     };
     final message = switch (item.category) {
@@ -258,7 +264,19 @@ class NoticeCard extends StatelessWidget {
           item.category == 'registration' &&
           !offer &&
           !superseded)
-        (NoticeTarget.group, Icons.groups_rounded, 'Voir le groupe'),
+        switch (opening) {
+          NoticeTarget.welcome || NoticeTarget.saddles => (
+            opening!,
+            Icons.chat_bubble_outline,
+            'Mon échange',
+          ),
+          NoticeTarget.registration => (
+            NoticeTarget.registration,
+            Icons.how_to_reg_outlined,
+            'Mon inscription',
+          ),
+          _ => (NoticeTarget.group, Icons.groups_rounded, 'Voir le groupe'),
+        },
       if (item.category == 'weather' && upcoming) ...[
         (NoticeTarget.weather, Icons.cloud_outlined, 'Prévisions'),
         (NoticeTarget.radar, Icons.radar_rounded, 'Radar'),
@@ -342,11 +360,12 @@ class NoticeCard extends StatelessWidget {
             onTap: actionable || !item.seen
                 ? () => onOpen(
                     item,
-                    offer
-                        ? NoticeTarget.registration
-                        : item.category == 'weather' && upcoming
-                        ? NoticeTarget.weather
-                        : NoticeTarget.info,
+                    opening ??
+                        (offer
+                            ? NoticeTarget.registration
+                            : item.category == 'weather' && upcoming
+                            ? NoticeTarget.weather
+                            : NoticeTarget.info),
                   )
                 : null,
             child: Padding(

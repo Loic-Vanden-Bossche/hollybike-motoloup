@@ -21,6 +21,7 @@ type AuthContext = {
 	isLoggedIn: boolean;
 	loading: boolean;
 	login: (data: TLogin) => void;
+	accept: (session: TAuthInfo) => Promise<number | undefined>;
 	disconnect: () => void
 };
 
@@ -29,6 +30,7 @@ const Auth = createContext<AuthContext>({
 	isLoggedIn: false,
 	loading: true,
 	login: _data => void 0,
+	accept: async () => undefined,
 	disconnect: () => {},
 });
 
@@ -60,6 +62,16 @@ export const AuthContextProvider = ({ children }: Props) => {
 		}
 	}, []);
 
+	const accept = async (session: TAuthInfo) => {
+		localStorage.setItem("token", session.token);
+		localStorage.setItem("refreshToken", session.refresh_token);
+		localStorage.setItem("deviceId", session.deviceId);
+		const profile = await user.fetchUser();
+		if (!profile) { user.clean(); }
+		setToken(localStorage.getItem("token") ?? undefined);
+		return profile?.association.id;
+	};
+
 	const login = async (data: TLogin) => {
 		if (submitting.current || loading) { return; }
 		submitting.current = true;
@@ -71,11 +83,7 @@ export const AuthContextProvider = ({ children }: Props) => {
 				retryIfUnauthorized: false,
 			});
 			if (res.status === 200 && res.data) {
-				localStorage.setItem("token", res.data.token);
-				localStorage.setItem("refreshToken", res.data.refresh_token);
-				localStorage.setItem("deviceId", res.data.deviceId);
-				await user.fetchUser();
-				setToken(localStorage.getItem("token") ?? undefined);
+				await accept(res.data);
 			} else if (res.status === 404 || res.status === 401) {
 				toast.warning("Adresse e-mail ou mot de passe incorrect.");
 			} else {
@@ -94,7 +102,7 @@ export const AuthContextProvider = ({ children }: Props) => {
 		setToken(undefined);
 		user.clean();
 		// Expired sessions must not interrupt a public help article.
-		if (!/^\/(?:guide|difficulty)(?:\/|$)/.test(window.location.pathname)) { document.location.assign("/login"); }
+		if (!/^\/(?:guide|difficulty|invite|discovery)(?:\/|$)/.test(window.location.pathname)) { document.location.assign("/login"); }
 	}, []);
 
 	externalDisconnect = disconnect;
@@ -106,6 +114,7 @@ export const AuthContextProvider = ({ children }: Props) => {
 				isLoggedIn: !!token,
 				loading: loading,
 				login,
+				accept,
 				disconnect,
 			}}
 		>

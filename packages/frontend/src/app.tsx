@@ -53,8 +53,12 @@ import { Account } from "./account/Account.tsx";
 import { useUser } from "./user/useUser.tsx";
 import { EUserScope } from "./types/EUserScope.ts";
 
+import { Season } from "./portal/Season";
+
 const Guide = lazy(() => import("./guide/Guide"));
 const RideTools = lazy(() => import("./club/RideTools"));
+const Agenda = lazy(() => import("./portal/Agenda"));
+const MemberRide = lazy(() => import("./portal/MemberRide"));
 const Garage = lazy(() => import("./club/Garage"));
 function InitialSetup() {
 	const {
@@ -88,9 +92,22 @@ function WorkspaceGate() {
 			</div>
 		);
 	}
-	if (user.scope !== EUserScope.Admin && user.scope !== EUserScope.Root &&
-		!matchPath("/account", pathname) && !matchPath("/account/delete", pathname)) {
-		return <Navigate to={"/account"} replace/>;
+	if (user.scope !== EUserScope.Admin && user.scope !== EUserScope.Root) {
+		const ride = matchPath("/events/:id", pathname);
+		if (ride && /^\d+$/.test(ride.params.id ?? "")) {
+			return <Navigate to={`/balades/${ride.params.id}${search}${hash}`} replace/>;
+		}
+		if (![
+			"/balades/:id?",
+			"/polls/:id?",
+			"/notifications",
+			"/garage",
+			"/user-journey/:id",
+			"/account",
+			"/account/delete",
+		].some(route => matchPath(route, pathname))) {
+			return <Navigate to="/balades" replace/>;
+		}
 	}
 	if (matchPath("/associations", pathname) || matchPath("/associations/new", pathname)) {
 		if (user.scope !== EUserScope.Root || onPremise) {
@@ -106,6 +123,18 @@ function WorkspaceGate() {
 export function App() {
 	const theme = useTheme();
 	const protectedRoute = useMemo(() => [
+		{
+			path: "balades",
+			element: <Suspense fallback={<p>Ouverture de l’agenda…</p>}><Agenda/></Suspense>,
+		},
+		{
+			path: "balades/:id",
+			element: <Suspense fallback={<p>Ouverture de la sortie…</p>}><MemberRide/></Suspense>,
+		},
+		{
+			path: "season",
+			element: <Season office/>,
+		},
 		{
 			path: "polls/:id?",
 			element: <Polls/>,
@@ -260,6 +289,10 @@ export function App() {
 		{
 			path: "/difficulty/:token",
 			element: <PublicDifficulty/>,
+		},
+		{
+			path: "/discovery",
+			element: <Invite/>,
 		},
 		{
 			path: "/invite",

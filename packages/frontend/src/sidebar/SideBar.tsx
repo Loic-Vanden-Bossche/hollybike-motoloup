@@ -61,10 +61,11 @@ export function SideBar() {
 		} else if (user?.scope === EUserScope.Admin || user?.scope === EUserScope.Root) {
 			return adminMenu(user.association, false, onboardingMode);
 		} else {
-			return userMenu(onboardingMode);
+			return userMenu(onboardingMode, garageName);
 		}
 	}, [
 		user,
+		garageName,
 		onPremise,
 		association,
 		onboardingMode,
@@ -131,6 +132,7 @@ export function SideBar() {
 						<>
 							{ onPremise && <SideBarMenu disabled={onboardingMode} to="/conf">Configuration</SideBarMenu> }
 							<p className="text-[10px] uppercase tracking-widest font-bold text-subtext-1 px-2 mt-4">Mon club · { user.association?.name }</p>
+							<SideBarMenu disabled={onboardingMode} to="/balades">Mes balades</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/reports">Signalements</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/polls">Sondages</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/places">Lieux du club</SideBarMenu>
@@ -218,8 +220,12 @@ function rootMenu(association: TAssociation | undefined, onboardingMode: boolean
 	return menu;
 }
 
-function userMenu(onboardingMode: boolean) {
+function userMenu(onboardingMode: boolean, garageName:string) {
 	return [
+		<SideBarMenu disabled={onboardingMode} to="/balades">Mes balades</SideBarMenu>,
+		<SideBarMenu disabled={onboardingMode} to="/polls">Sondages</SideBarMenu>,
+		<SideBarMenu disabled={onboardingMode} to="/notifications">Notifications</SideBarMenu>,
+		<SideBarMenu disabled={onboardingMode} to="/garage">{ garageName }</SideBarMenu>,
 		<SideBarMenu disabled={onboardingMode} to={"/account"}>
 			Mon compte
 		</SideBarMenu>,

@@ -117,6 +117,36 @@ void main() {
     },
   );
 
+  testWidgets('mon alerte de publication reste indépendante des réponses', (
+    t,
+  ) async {
+    final club = PollClub()..manager = false;
+    final key = await show(
+      t,
+      PollDetail(
+        initial: club.poll,
+        request: club.request,
+        openDraft: club.open,
+      ),
+    );
+    await tap(t, find.text('Donner mes disponibilités'));
+    await tap(t, find.byKey(const ValueKey('poll-choice-0')));
+    await tap(t, find.text('Préviens-moi si ce choix est retenu'));
+    await t.ensureVisible(find.text('Enregistrer mon vote'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'club-vote');
+    await tap(t, find.text('Enregistrer mon vote'));
+    expect(club.changes.single, {
+      'action': 'vote',
+      'notify': true,
+      'answer': {
+        'picks': [0],
+        'passenger': false,
+      },
+    });
+    expect(club.opened, isNull);
+  });
+
   testWidgets('start a new club poll with dates, difficulty, cost and a note', (
     t,
   ) async {
@@ -239,10 +269,10 @@ void main() {
       await tap(t, find.text('La traversée des Bauges'));
       expect(find.text('Créer la sortie'), findsNothing);
       await tap(t, find.text('Donner mes disponibilités'));
-      await tap(t, find.byType(CheckboxListTile).at(1));
-      await tap(t, find.byType(CheckboxListTile).at(4));
+      await tap(t, find.byKey(const ValueKey('poll-choice-0')));
+      await tap(t, find.byKey(const ValueKey('poll-choice-3')));
       await tap(t, find.text('Je viens avec un passager'));
-      await tap(t, find.text('Enregistrer ma réponse'));
+      await tap(t, find.text('Enregistrer mon vote'));
       expect(club.answer, {
         'picks': [0, 3],
         'passenger': true,
@@ -251,7 +281,9 @@ void main() {
       await t.enterText(find.byType(TextFormField), '25,50');
       await t.pumpAndSettle();
       expect(find.text('Au-dessus de mon plafond'), findsOneWidget);
-      await tap(t, find.text('Enregistrer ma réponse'));
+      await t.drag(find.byType(ListView).last, const Offset(0, -350));
+      await t.pumpAndSettle();
+      await tap(t, find.text('Enregistrer mon vote'));
       expect(club.answer, {
         'picks': [0],
         'maxCost': 2550,
@@ -259,7 +291,7 @@ void main() {
       });
       await tap(t, find.text('Modifier ma réponse'));
       await tap(t, find.text('Aucune disponibilité'));
-      await tap(t, find.text('Enregistrer ma réponse'));
+      await tap(t, find.text('Enregistrer mon vote'));
       expect(club.answer, {'picks': [], 'passenger': false});
       await t.scrollUntilVisible(
         find.text('Retirer ma réponse'),
@@ -305,15 +337,15 @@ void main() {
       await tap(t, find.text('Donner mes disponibilités'));
       await t.enterText(find.byType(TextFormField), '40,50');
       await t.pumpAndSettle();
-      await tap(t, find.byType(CheckboxListTile).at(1));
-      await tap(t, find.byType(CheckboxListTile).at(4));
+      await tap(t, find.byKey(const ValueKey('poll-choice-0')));
+      await tap(t, find.byKey(const ValueKey('poll-choice-3')));
       await tap(t, find.text('Je viens avec un passager'));
-      await tap(t, find.text('Enregistrer ma réponse'));
+      await tap(t, find.text('Enregistrer mon vote'));
       expect(refreshes, 1);
       expect(find.textContaining('Choix indisponibles'), findsOneWidget);
       expect(find.text('1 choix retenu'), findsOneWidget);
       expect(club.answer, isNull);
-      await tap(t, find.text('Enregistrer ma réponse'));
+      await tap(t, find.text('Enregistrer mon vote'));
       expect(club.answer, {
         'picks': [3],
         'maxCost': 4050,
@@ -354,11 +386,11 @@ void main() {
         find.textContaining('Impossible de joindre le club'),
         findsOneWidget,
       );
-      expect(find.text('Enregistrer ma réponse'), findsNothing);
+      expect(find.text('Enregistrer mon vote'), findsNothing);
       offline = false;
       await tap(t, find.text('Actualiser le sondage'));
       expect(find.text('1 choix retenu'), findsOneWidget);
-      expect(find.text('Enregistrer ma réponse'), findsOneWidget);
+      expect(find.text('Enregistrer mon vote'), findsOneWidget);
       await t.pumpWidget(const SizedBox.shrink());
     },
   );

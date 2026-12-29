@@ -17,6 +17,10 @@ import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import '../../../app/app_router.gr.dart';
 
 import '../../home/departure.dart';
+import '../../member/rally.dart';
+
+import 'package:hollybike/ui/widgets/ride_actions.dart';
+
 import '../../waitlist/registration.dart';
 import '../../../journey/service/journey_repository.dart';
 import '../../bloc/event_details_bloc/event_details_bloc.dart';
@@ -172,6 +176,24 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
               const EventSectionTitle('PARTICIPANTS'),
               const SizedBox(height: RideSpacing.gap),
               registration,
+            ],
+            if (eventDetails.isParticipating &&
+                event.status != EventStatusState.canceled &&
+                (event.status != EventStatusState.pending ||
+                    eventDetails.isOrganizer)) ...[
+              const SizedBox(height: RideSpacing.section),
+              const EventSectionTitle('Programme'),
+              const SizedBox(height: RideSpacing.gap),
+              RideActions(
+                children: [
+                  RideAction(
+                    label: 'Rallye',
+                    detail: const Text('Énigmes, passages et entraide'),
+                    icon: Icons.explore_outlined,
+                    onTap: () => RallyPage.open(context, eventDetails),
+                  ),
+                ],
+              ),
             ],
             if (!finished) ...about,
 

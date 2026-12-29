@@ -97,7 +97,10 @@ class PushTap extends NoticeTap {
   String get payload => jsonEncode({
     'notification_id': id,
     'receipt': receipt,
-    if (target == NoticeTarget.weather || target == NoticeTarget.registration)
+    if (target == NoticeTarget.weather ||
+        target == NoticeTarget.registration ||
+        target == NoticeTarget.welcome ||
+        target == NoticeTarget.saddles)
       'screen': target.name,
   });
 
@@ -115,10 +118,12 @@ class PushTap extends NoticeTap {
     final target = action != null && action.isNotEmpty
         ? NoticeTarget.values.where((t) => t.name == action).firstOrNull
         : switch (data) {
+            {'screen': 'welcome'} => NoticeTarget.welcome,
+            {'screen': 'saddles'} => NoticeTarget.saddles,
             {'screen': 'registration'} ||
             {
               'category': 'registration',
-              'type': 'WaitlistNotification',
+              'type': 'WaitlistNotification' || 'ClubNotification',
             } => NoticeTarget.registration,
             {'screen': 'weather'} ||
             {'category': 'weather'} => NoticeTarget.weather,
@@ -318,6 +323,15 @@ class PushCard {
           ],
           'registration' when offer => [
             _action(NoticeTarget.registration, 'Voir la place'),
+          ],
+          'registration' when data['screen'] == 'welcome' => [
+            _action(NoticeTarget.welcome, 'Mon échange'),
+          ],
+          'registration' when data['screen'] == 'saddles' => [
+            _action(NoticeTarget.saddles, 'Mon échange'),
+          ],
+          'registration' when data['type'] == 'ClubNotification' => [
+            _action(NoticeTarget.registration, 'Mon inscription'),
           ],
           'registration' => [_action(NoticeTarget.group, 'Voir le groupe')],
           _ => [_action(NoticeTarget.info, 'Voir la sortie')],

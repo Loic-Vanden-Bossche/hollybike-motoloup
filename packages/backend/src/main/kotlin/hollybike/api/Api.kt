@@ -20,6 +20,7 @@ import hollybike.api.utils.websocket.AuthVerifier
 import io.ktor.server.application.*
 import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.resources.*
+import io.ktor.server.request.path
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	install(Resources)
 	install(CallLogging) {
 		this.level = Level.INFO
+		filter { call -> !call.request.path().startsWith("/api/calendars/") }
 	}
 
 	val positionService = PositionService(db, CoroutineScope(Dispatchers.Default), enableGeocoding = !isTestEnv)
@@ -89,6 +91,8 @@ fun Application.api(storageService: StorageService, db: Database) {
 	tripController(db)
 	pollController(db, eventService)
 	waitlistController(db, !isTestEnv)
+	accessController(db, authService)
+	clubLifeController(db)
 	inboxController(notificationService, !isTestEnv)
 	JourneyController(this, journeyService, positionService, storageService)
 	UserJourneyController(this, userEventPositionService, storageService, db)

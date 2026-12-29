@@ -18,7 +18,7 @@ export const audiences = {
 };
 export const platforms = {
 	android: "Application Android",
-	web: "Back-office",
+	web: "Site web",
 };
 
 export type Section = keyof typeof sections;

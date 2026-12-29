@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.jdbc.*
 import hollybike.api.database.addtime
 import hollybike.api.database.now
 import hollybike.api.exceptions.*
+import hollybike.api.services.club.pollPublication
 import hollybike.api.repository.*
 import hollybike.api.services.group.invalidateRidePlans
 import hollybike.api.services.group.resetRideTiming
@@ -755,6 +756,13 @@ class EventService(
 		}.firstOrNull() ?: return@transaction Result.failure(
 			EventJourneyStepNotFoundException("Étape $stepId introuvable")
 		)
+		val sql = connection.connection as java.sql.Connection
+		hollybike.api.services.waitlist.Registration.lock(sql, eventId)
+		if (hollybike.api.services.access.hasClubInvitation(sql, eventId, stepId)) {
+			return@transaction Result.failure(EventActionDeniedException(
+				"Retirez d’abord les invitations interclubs de cette étape."
+			))
+		}
 		if (EventParticipationStepJourney.count(EventParticipationStepJourneys.step eq step.id) > 0 ||
 			UserJourney.count(UsersJourneys.eventJourneyStep eq step.id) > 0 ||
 			UserEventPosition.count(UsersEventsPositions.journeyStep eq step.id) > 0) {
@@ -952,6 +960,10 @@ class EventService(
 						this.budget = budget
 					}
 
+					if (publish && previous == EEventStatus.Pending) {
+						event.flush()
+						(connection.connection as java.sql.Connection).pollPublication(eventId)
+					}
 					Result.success(event)
 				}
 		}.apply {
@@ -1039,6 +1051,8 @@ class EventService(
 		if(status != EEventStatus.Pending && oldStatus != EEventStatus.Pending) {
 			notificationService.send(event.participants.filter { it.isJoined }.map { it.user }, EventStatusUpdateNotification(event, oldStatus), caller)
 		} else if(oldStatus == EEventStatus.Pending && status == EEventStatus.Scheduled) {
+			event.flush()
+			(connection.connection as java.sql.Connection).pollPublication(eventId)
 			notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller, event.sectionId)
 		}
 

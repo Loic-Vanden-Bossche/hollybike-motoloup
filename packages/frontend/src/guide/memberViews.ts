@@ -172,9 +172,9 @@ export const memberViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 8.5, 51.5, 10, 11.3, "Cochez chaque date possible sous le nom du lieu. Faites de même pour les autres destinations."), pin(2, 3.5, 19.7, 93.1, 7.3, "Indiquez ici votre budget maximal par personne ou laissez cette case vide.")],
 		},
 		{
-			image: "club-05-b05",
+			image: "club-vote",
 			title: "Confirmer vos choix",
-			pins: [pin(3, 2.7, 87.3, 94.6, 7.2, "Ici, un trajet dépasse le budget. Vérifiez le choix restant, puis touchez « Enregistrer ma réponse ».")],
+			pins: [pin(3, 4, 76, 92, 22, "Choisissez si vous souhaitez recevoir le rappel, puis touchez « Enregistrer mon vote ».")],
 		},
 	],
 	groupe: [

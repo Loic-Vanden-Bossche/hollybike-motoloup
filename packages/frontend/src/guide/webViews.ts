@@ -9,19 +9,19 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-connexion",
 			title: "La page de connexion",
-			pins: [pin(2, 34.6, 56.4, 30.8, 6.3, "Après avoir saisi votre e-mail et votre mot de passe, cliquez sur « Se connecter ».")],
+			pins: [pin(2, 35, 55.6, 30, 5, "Après avoir saisi votre e-mail et votre mot de passe, cliquez sur « Se connecter ».")],
 		},
 		{
 			image: "web-compte",
 			title: "Les menus du site pour un administrateur",
-			pins: [pin(3, 3, 15.3, 14.8, 71.8, "À gauche, cliquez sur la rubrique qui vous intéresse. La liste dépend de vos droits."), pin(4, 81.8, 15.5, 15.5, 4.5, "En haut à droite, cliquez sur votre nom puis sur « Se déconnecter ».")],
+			pins: [pin(3, 3, 44.8, 14.2, 4.7, "À gauche, cliquez sur la rubrique qui vous intéresse. La liste dépend de vos droits."), pin(4, 82.6, 13, 15.5, 4.3, "En haut à droite, cliquez sur votre nom puis sur « Se déconnecter ».")],
 		},
 	],
 	"web-mot-de-passe": [
 		{
 			image: "web-connexion",
 			title: "Le lien sous le bouton de connexion",
-			pins: [pin(1, 43.2, 64.2, 13.8, 3.7, "Cliquez sur « Mot de passe oublié ? » pour demander le lien par e-mail.")],
+			pins: [pin(1, 44.2, 62.3, 11.6, 2.8, "Cliquez sur « Mot de passe oublié ? » pour demander le lien par e-mail.")],
 		},
 		{
 			image: "web-0203b",
@@ -33,7 +33,7 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-compte",
 			title: "Le menu à votre nom et la fiche de profil",
-			pins: [pin(1, 81.7, 10.6, 15.6, 4.4, "Cliquez sur « Mon compte » dans le menu en haut à droite."), pin(2, 29.3, 81.3, 16.3, 6.7, "Après avoir changé votre nom ou votre fonction, enregistrez votre profil.")],
+			pins: [pin(1, 82.6, 8.6, 15.5, 4.3, "Cliquez sur « Mon compte » dans le menu en haut à droite."), pin(2, 30.9, 69.3, 14.8, 4.9, "Après avoir changé votre nom ou votre fonction, enregistrez votre profil.")],
 		},
 		{
 			image: "web-0206",
@@ -45,7 +45,7 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-bas-compte",
 			title: "Le bas de votre page Mon compte",
-			pins: [pin(2, 72.3, 87.7, 17.4, 6.4, "Faites défiler la page et ouvrez « Supprimer mon compte » pour lire les avertissements.")],
+			pins: [pin(2, 75.2, 89.2, 19.5, 5.2, "Faites défiler la page et ouvrez « Supprimer mon compte » pour lire les avertissements.")],
 		},
 		{
 			image: "web-0209",
@@ -194,17 +194,17 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-0503",
 			title: "Une case pour chaque proposition",
-			pins: [pin(1, 17.7, 35, 3.7, 5.3, "Cochez chaque possibilité qui vous convient, même si plusieurs vous intéressent.")],
+			pins: [pin(1, 11.3, 35.6, 35, 3.3, "Cochez chaque possibilité qui vous convient, même si plusieurs vous intéressent.")],
 		},
 		{
 			image: "web-0504",
 			title: "Le bas du bulletin de vote",
-			pins: [pin(2, 17, 79.7, 26.3, 9.5, "Indiquez ici si vous venez avec un passager et votre budget maximum."), pin(3, 17, 88.6, 13, 7.1, "Cliquez sur « Enregistrer mes choix » pour transmettre votre vote.")],
+			pins: [pin(2, 7.4, 66.5, 61.5, 11.9, "Indiquez ici si vous venez avec un passager et votre budget maximum."), pin(3, 7.4, 80.4, 73, 3.9, "Cochez le rappel avant de cliquer sur « Enregistrer mon vote ».")],
 		},
 		{
 			image: "web-0510",
 			title: "Le choix de l’organisateur",
-			pins: [pin(4, 85.2, 43.9, 11.2, 6.5, "Sur la ligne retenue, cliquez sur « Créer le brouillon » pour préparer la sortie.")],
+			pins: [pin(4, 78.9, 39.6, 14.6, 5, "Sur la ligne retenue, cliquez sur « Créer le brouillon » pour préparer la sortie.")],
 		},
 	],
 	"web-bibliotheque": [
@@ -255,19 +255,24 @@ export const webViews: Record<string, GuideView[]> = {
 	],
 	"web-inscription": [
 		{
+			image: "portail-agenda",
+			title: "La prochaine balade et les autres sorties",
+			pins: [pin(1, 7.4, 43.8, 34.6, 5.4, "Ouvrez la prochaine sortie pour lire les informations de départ.")],
+		},
+		{
 			image: "web-0701",
 			title: "Une sortie avec une place passager disponible",
-			pins: [pin(1, 17.8, 24.3, 14.2, 6.5, "Déroulez la liste pour choisir votre moto ou le pilote qui vous accueille."), pin(2, 32.2, 24.3, 7.5, 6.5, "Cliquez sur « M’inscrire » après avoir vérifié votre choix.")],
+			pins: [pin(2, 52.6, 53.7, 28.1, 5.1, "Cliquez sur « M’inscrire » après avoir vérifié votre choix.")],
 		},
 		{
 			image: "web-0707",
 			title: "Une place proposée après l’attente",
-			pins: [pin(3, 38, 24, 12, 7.1, "Cliquez sur « Confirmer ma place » avant la date limite indiquée à gauche.")],
+			pins: [pin(3, 11.8, 61.6, 45, 5.3, "Cliquez sur « Confirmer ma place » avant la date limite indiquée au-dessus.")],
 		},
 		{
 			image: "web-0713",
 			title: "Une fois inscrit comme pilote",
-			pins: [pin(4, 17.8, 24.3, 11.8, 6.5, "Pour accueillir un passager, cliquez sur « Proposer une selle ».")],
+			pins: [pin(4, 11.8, 54.1, 75.4, 6.7, "Pour accueillir un passager directement, ouvrez votre selle aux inscriptions.")],
 		},
 	],
 	"web-capacite": [

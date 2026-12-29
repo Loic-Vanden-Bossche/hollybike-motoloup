@@ -8,6 +8,8 @@ import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
+import 'package:hollybike/event/member/calendar.dart';
+import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/notification/inbox_bell.dart' show showInbox;
 import 'package:hollybike/theme/widgets/theme_button.dart';
@@ -19,7 +21,7 @@ import '../../../app/app_router.gr.dart';
 import '../../bloc/profile_bloc/profile_bloc.dart';
 import 'profile_modal_list.dart';
 
-enum _Destination { edit, notifications, add }
+enum _Destination { edit, notifications, add, season, calendar }
 
 class ProfileModal extends StatefulWidget {
   const ProfileModal({super.key});
@@ -44,6 +46,10 @@ class ProfileModal extends StatefulWidget {
     switch (destination) {
       case _Destination.edit:
         await context.router.push(const EditProfileRoute());
+      case _Destination.season:
+        await MembershipPage.open(context);
+      case _Destination.calendar:
+        await SubscriptionPage.open(context);
       case _Destination.notifications:
         await showInbox(context);
       case _Destination.add:
@@ -204,6 +210,26 @@ class _ProfileModalState extends State<ProfileModal> {
                         enabled: _pending == null,
                       ),
               ),
+              if (context.read<DioClient?>() != null) ...[
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _open(_Destination.season),
+                  child: const _PreferenceRow(
+                    icon: Icons.badge_outlined,
+                    label: 'Mon adhésion',
+                    description: 'Sections et échéance',
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _open(_Destination.calendar),
+                  child: const _PreferenceRow(
+                    icon: Icons.event_repeat_rounded,
+                    label: 'Synchroniser mon agenda',
+                    description: 'Mes abonnements privés',
+                  ),
+                ),
+              ],
               InkWell(
                 borderRadius: BorderRadius.circular(14),
                 onTap: _open(_Destination.notifications),

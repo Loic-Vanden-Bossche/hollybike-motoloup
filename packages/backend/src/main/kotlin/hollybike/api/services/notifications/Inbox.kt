@@ -42,9 +42,11 @@ internal data class Notice(
     val event: Int?,
     val due: Long? = null,
     val departure: Long? = null,
+    val screen: String? = null,
 )
 
 internal fun NotificationBody.describe(): Notice = when (this) {
+    is ClubNotification -> Notice(if (event == null) "club" else "registration", title, message, event, departure = departure, screen = screen)
     is BoardNotification -> Notice("changes", name, when (kind) {
         "coordination" -> "Votre départ a changé. Consultez les regroupements à l’arrêt."
         "announcement" -> "Une consigne vous attend dans les messages du groupe."

@@ -17,6 +17,7 @@ import 'package:hollybike/weather/widgets/weather_forecast_card.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../member/pairs.dart';
 import '../trip/trip.dart';
 import '../trip/trip_page.dart';
 import '../types/event_details.dart';
@@ -249,6 +250,15 @@ class _DeparturePanelState extends State<DeparturePanel> {
             ],
           ),
         ),
+        if (session != null &&
+            details.isParticipating &&
+            context.read<DioClient?>() != null)
+          RideAction(
+            icon: Icons.waving_hand_outlined,
+            label: 'Accueil',
+            detail: const Text('Première sortie ou bénévole'),
+            onTap: () => WelcomePage.open(context, event.id, event.startDate),
+          ),
         if (showForecast)
           RideAction(
             icon: Icons.cloud_outlined,

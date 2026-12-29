@@ -28,6 +28,20 @@ void main() {
   };
   final hour = {...data('hour'), 'departure': '$time'};
 
+  test(
+    'une alerte de publication ouvre l’inscription sans simuler une offre',
+    () {
+      final card = PushCard.from({
+        ...data('registration'),
+        'type': 'ClubNotification',
+        'departure': '$time',
+      }, now: now)!;
+      expect(card.tap.target, NoticeTarget.registration);
+      expect(card.android.actions!.single.id, 'registration');
+      expect(card.android.usesChronometer, isFalse);
+    },
+  );
+
   test('all channels use a HollyBike badge and keep their original ids', () {
     final icons = <Object>{};
     for (final key in alertCategories.keys) {

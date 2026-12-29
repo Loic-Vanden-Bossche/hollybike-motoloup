@@ -26,6 +26,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_router.gr.dart';
 import '../bloc/events_bloc/user_events_bloc.dart';
 import '../screens/event_details_screen.dart';
+import '../member/calendar.dart';
+import '../member/selection.dart';
 import '../services/event/event_repository.dart';
 import '../types/event_details.dart';
 import '../types/event_summary.dart';
@@ -130,10 +132,10 @@ Widget? agendaActions(
         l!.personal == null &&
         l.active == null,
   );
-  final polls = club && session != null && context.read<DioClient?>() != null;
+  final online = session != null && context.read<DioClient?>() != null;
   final meetup = ClubScope.of(context)?.meetup ?? '';
   final showMeetup = session != null && meetup.isNotEmpty;
-  if (!polls && !solo && !showMeetup) return null;
+  if (!online && !solo && !showMeetup) return null;
   return RideActions(
     children: [
       if (showMeetup)
@@ -142,7 +144,20 @@ Widget? agendaActions(
           label: meetup,
           onTap: () => ClubStudio.open(context),
         ),
-      if (polls) const PollEntry(),
+      if (online && club) const PollEntry(),
+      if (online && club)
+        RideAction(
+          icon: Icons.tune_rounded,
+          label: 'Filtres de sorties',
+          onTap: () => SelectionPage.open(context),
+        ),
+      if (online && !club)
+        RideAction(
+          icon: Icons.event_repeat_rounded,
+          label: 'Mes inscriptions',
+          detail: const Text('Synchroniser mon agenda'),
+          onTap: () => SubscriptionPage.open(context),
+        ),
       if (solo) const SoloEntry(),
     ],
   );

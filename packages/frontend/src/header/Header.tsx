@@ -12,7 +12,6 @@ import { useUser } from "../user/useUser.tsx";
 import { useAuth } from "../auth/context.tsx";
 import { useMemo } from "preact/hooks";
 import { InboxLink } from "../club/Inbox";
-import { EUserScope } from "../types/EUserScope";
 import { Menu } from "lucide-preact";
 
 import { useSideBar } from "../sidebar/useSideBar.tsx";
@@ -41,6 +40,16 @@ export function Header() {
 			title: string,
 			subtitle: string
 		}[] = [
+			{
+				pattern: "/balades/:id?",
+				title: "Mes balades",
+				subtitle: "Sorties du club et inscriptions",
+			},
+			{
+				pattern: "/season",
+				title: "Membres",
+				subtitle: "Saison, sections et renouvellements",
+			},
 			{
 				pattern: "/polls/:id?",
 				title: "Sondages du club",
@@ -255,7 +264,7 @@ export function Header() {
 					<span className={"inline-flex text-xs px-2.5 sm:px-3 py-2 rounded-xl border border-blue/30 bg-blue/10 text-blue font-semibold whitespace-nowrap"}>
 						Premiers pas
 					</span> }
-				{ !onboardingMode && (user?.scope === EUserScope.Admin || user?.scope === EUserScope.Root) && <InboxLink/> }
+				{ !onboardingMode && user && <InboxLink/> }
 				<ThemePicker/>
 				<DropDown text={user?.username}>
 					<DropDownElement onClick={() => navigate("/account")}>Mon compte</DropDownElement>

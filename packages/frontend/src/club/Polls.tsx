@@ -38,6 +38,7 @@ type Summary = {
 	rides: number;
 };
 type Poll = {
+	notify?: boolean;
 	id: number;
 	revision: number;
 	author: string;
@@ -275,6 +276,7 @@ function Answers({
 	} = useEventDecision();
 	const [picks, set] = useState(() => p.mine?.picks.filter(i => slots[i % slots.length].start > p.now) ?? []);
 	const [budget, cost] = useState(p.mine?.maxCost != null ? String(p.mine.maxCost / 100) : "");
+	const [notify, setNotify] = useState(!!p.notify);
 	const [passenger, duo] = useState(!!p.mine?.passenger);
 	const navigate = useNavigate();
 	const maximum = budget.trim() ? cents(budget) : undefined;
@@ -314,6 +316,7 @@ function Answers({
 				action,
 				selected,
 				revision: p.revision,
+				notify: action === "vote" ? notify && !!picks.length : undefined,
 				answer,
 			},
 			(result) => {
@@ -384,6 +387,7 @@ function Answers({
 			}) }
 			{ p.open &&
 				<>
+					<h3>Mon vote</h3>
 					<div className="hb-row">
 						<label>
 							<input
@@ -404,8 +408,12 @@ function Answers({
 						</Field>
 					</div>
 					<div className="hb-row">
+						<label className="flex items-center min-h-11 w-full">
+							<input type="checkbox" checked={notify && !!picks.length} disabled={busy || !picks.length} onChange={e => setNotify(e.currentTarget.checked)}/>
+							Préviens-moi si ce choix est retenu
+						</label>
 						<Button loading={busy} onClick={() => change("vote")}>
-							{ picks.length ? "Enregistrer mes choix" : "Aucune disponibilité" }
+							{ picks.length ? "Enregistrer mon vote" : "Aucune disponibilité" }
 						</Button>
 						{ p.mine &&
 							<Button tone="secondary" disabled={busy} onClick={() => change("withdraw")}>
@@ -417,6 +425,7 @@ function Answers({
 							</Button> }
 					</div>
 				</> }
+			{ !p.open && p.notify && <Button disabled={busy} tone="secondary" onClick={() => change("unsubscribe")}>Me désabonner du rappel</Button> }
 			{ p.event && <Link to={`/events/${p.event}`}>Ouvrir la sortie créée →</Link> }
 		</Card>
 	);

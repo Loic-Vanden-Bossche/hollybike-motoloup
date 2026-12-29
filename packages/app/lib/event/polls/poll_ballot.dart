@@ -28,6 +28,7 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
   late bool passenger = poll.mine?['passenger'] == true;
   late bool unavailable =
       poll.mine != null && (poll.mine!['picks'] as List).isEmpty;
+  late bool notify = poll.notify;
   bool busy = false;
   bool stale = false;
   Timer? _expiration;
@@ -129,6 +130,7 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
     try {
       final saved = await widget.request(poll.id, {
         'action': 'vote',
+        'notify': !unavailable && notify,
         'answer': {
           'picks': unavailable ? <int>[] : accepted,
           if (!unavailable && amount != null) 'maxCost': amount,
@@ -159,7 +161,7 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
 
   Widget _screen(BuildContext context) {
     final bar = AppBar(
-      title: const FittedBox(child: Text('Mes disponibilités')),
+      title: const FittedBox(child: Text('Mon vote')),
       actions: [
         IconButton(
           onPressed: busy ? null : _refresh,
@@ -290,6 +292,17 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Préviens-moi si ce choix est retenu'),
+                  subtitle: const Text(
+                    'Une alerte à la publication pour l’un de mes choix. Je déciderai ensuite de m’inscrire.',
+                  ),
+                  value: notify,
+                  onChanged: accepted.isEmpty
+                      ? null
+                      : (value) => setState(() => notify = value),
+                ),
               ],
               const SizedBox(height: 12),
               if (error != null)
@@ -308,7 +321,7 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
                 FilledButton(
                   onPressed: ready ? () => _submit(accepted, limit) : null,
                   child: const Text(
-                    'Enregistrer ma réponse',
+                    'Enregistrer mon vote',
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -320,6 +333,7 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
   }
 
   Widget _choice(int id, String label) => CheckboxListTile(
+    key: ValueKey("poll-choice-$id"),
     controlAffinity: ListTileControlAffinity.leading,
     value: picks.contains(id),
     activeColor: Theme.of(context).colorScheme.secondary,

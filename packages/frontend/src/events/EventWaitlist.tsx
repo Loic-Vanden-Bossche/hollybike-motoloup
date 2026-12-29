@@ -1,4 +1,6 @@
-import { useState } from "preact/hooks";
+import {
+	useEffect, useState,
+} from "preact/hooks";
 import { toast } from "react-toastify";
 import { Button } from "../components/Button/Button.tsx";
 import {
@@ -39,13 +41,15 @@ interface Capacity {
 export function EventWaitlist({
 	id,
 	refresh,
-	scheduled, owner,
+	scheduled, owner, moto, participantView = false,
 	onChange,
 }: {
 	id: number;
 	refresh: boolean;
 	scheduled: boolean;
 	owner: boolean;
+	moto: boolean;
+	participantView?: boolean;
 	onChange: () => void;
 }) {
 	const path = `/events/${id}/waitlist`;
@@ -62,6 +66,16 @@ export function EventWaitlist({
 		refresh,
 		tick,
 	]);
+	useEffect(() => {
+		if (!scheduled) { return; }
+		const update=() => { if (!document.hidden) { reload(n => n+1); } };
+		const timer=setInterval(update, 60000);
+		document.addEventListener("visibilitychange", update);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener("visibilitychange", update);
+		};
+	}, [scheduled]);
 	if (!data) {
 		return status === 0 ? null :
 			<Button tone={"secondary"} onClick={() => reload(t => t + 1)}>
@@ -142,14 +156,14 @@ export function EventWaitlist({
 							<strong>
 								{ data.joined ? "Vous participez" : mine ? "Votre demande" : "Participer à la sortie" }
 							</strong>
-							<button className="text-teal" disabled={busy} onClick={() => reload(t => t + 1)}>
+							<button className="text-teal" disabled={busy} onClick={() => { reload(t => t + 1); onChange(); }}>
 								Actualiser
 							</button>
 						</div>
 						<div className="hb-row">
 							{ data.joined ?
 								<>
-									{ data.canOfferSeat &&
+									{ moto && data.canOfferSeat &&
 										<Button
 											disabled={busy}
 											tone="secondary"
@@ -158,7 +172,7 @@ export function EventWaitlist({
 												open: !data.seatOpen,
 											})}
 										>
-											{ data.seatOpen ? "Retirer ma selle" : "Proposer une selle" }
+											{ data.seatOpen ? "Fermer ma selle aux inscriptions directes" : "Ouvrir ma selle aux inscriptions directes" }
 										</Button> }
 									{ !owner &&
 										<Button tone="secondary" disabled={busy} onClick={() => participate(true)}>
@@ -196,11 +210,11 @@ export function EventWaitlist({
 												}
 											}}
 										>
-											Retirer ma demande
+											{ mine.deadline?"Décliner":"Retirer ma demande" }
 										</Button>
 									</> :
 									<>
-										{ Object.keys(data.pilots).length > 0 &&
+										{ moto && Object.keys(data.pilots).length > 0 &&
 										<select
 											aria-label="Équipage"
 											className="ui-control p-2"
@@ -227,7 +241,7 @@ export function EventWaitlist({
 						</div>
 					</div>
 				</div> }
-			{ data.manager &&
+			{ data.manager && !participantView &&
 				<details className={"rounded-2xl border border-surface-2 mb-4"}>
 					<summary className={"p-4 font-semibold cursor-pointer"}>
 						Capacité et liste d’attente · { data.waiting } en attente

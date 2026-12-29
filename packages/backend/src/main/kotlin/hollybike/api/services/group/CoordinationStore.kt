@@ -1,6 +1,7 @@
 package hollybike.api.services.group
 
 import hollybike.api.services.notifications.settings
+import hollybike.api.services.club.leaveClubActivities
 import hollybike.api.types.event.Difficulty
 import hollybike.api.types.event.EEventStatus
 import kotlinx.serialization.json.Json
@@ -32,9 +33,35 @@ private fun Connection.storeCoordination(event: Int, state: CoordinationState, m
     }
 }
 
+// A passenger follows the pilot's existing departure. Do not silently transfer
+// an agreement attached to an earlier crew or let the old head count stand.
+internal fun Connection.joinCrew(event: Int, pilot: Int, passenger: Int, now: Long) {
+    val state = readCoordination(event)
+    val branch = state.branches.singleOrNull { pilot in it.members } ?: return
+    if (branch.activity != "moto" || branch.closed != null || state.requests.any {
+            pilot in it.members && (it.until == null || it.until > now)
+        }) throw hollybike.api.services.waitlist.WaitConflict("Vérifiez le départ du pilote avant de confirmer.")
+    val updated = state.copy(
+        version = state.version + 1, updated = now,
+        branches = state.branches.map { b ->
+            if (b.id != branch.id) b else b.copy(
+                members = b.members + passenger, updated = now,
+                ready = if (b.ready == "pending") "pending" else "review",
+                reason = "Un passager a rejoint le départ",
+            )
+        },
+    )
+    val mealOnly = prepareStatement("SELECT meal_only FROM ride_coordination WHERE event=?").use {
+        it.setInt(1, event)
+        it.executeQuery().use { r -> if (r.next()) r.getObject(1) as Int? else null }
+    }
+    storeCoordination(event, updated, mealOnly)
+}
+
 // Leaving an event is a soft delete; do not restore roles, consents or
 // access to past incident coordinates if the same person joins again.
 internal fun Connection.leaveCoordination(event: Int, member: Int, participation: Int) {
+    leaveClubActivities(event, member)
     prepareStatement("DELETE FROM ride_incident_recipients WHERE participation=?").use {
         it.setInt(1, participation)
         it.executeUpdate()

@@ -1,3 +1,4 @@
+import { memberClubTopics } from "./memberClubTopics";
 import {
 	Article, audiences, platforms, sections,
 } from "./model";
@@ -8,15 +9,18 @@ import { groupTopics } from "./groupTopics";
 import { cycleTopics } from "./cycleTopics";
 import { dayTopics } from "./dayTopics";
 import { coordinationTopics } from "./coordinationTopics";
+import { portalTopics } from "./portalTopics";
 
 export const articles = [
 	...members,
+	...memberClubTopics,
 	...ride,
 	...web,
 	...groupTopics,
 	...cycleTopics,
 	...dayTopics,
 	...coordinationTopics,
+	...portalTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 

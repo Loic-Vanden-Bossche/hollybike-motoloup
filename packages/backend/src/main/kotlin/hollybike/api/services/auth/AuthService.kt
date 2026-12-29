@@ -117,7 +117,8 @@ class AuthService(
 
 	fun generateLink(host: String, invitation: Invitation): String {
 		val sign = getLinkSignature(host, invitation.role, invitation.association.id.value, invitation.id.value)
-		return "https://hollybike.chbrx.com/invite?host=$host&role=${invitation.role}&association=${invitation.association.id}&invitation=${invitation.id.value}&verify=$sign"
+		return "${conf.publicWebOrigin.trimEnd('/')}/invite?host=${host.encodeURLParameter()}&role=${invitation.role}" +
+			"&association=${invitation.association.id}&invitation=${invitation.id.value}&verify=${sign.encodeURLParameter()}"
 	}
 
 	fun login(login: TLogin): Result<TAuthInfo> {
@@ -249,17 +250,30 @@ class AuthService(
 				signup.role
 			).map { account ->
 				invitation.uses += 1
-				val refresh = generateRefreshToken()
-				val deviceId = UUID.randomUUID().toString()
-				Token.new {
-					user = account
-					token = hashRefreshToken(refresh)
-					device = deviceId
-					lastUse = Clock.System.now()
-				}
-				TAuthInfo(generateJWT(account.email, account.scope), refresh, deviceId)
+				firstSession(account)
 			}
 		}
+	}
+
+	// Called inside the transaction that validates and consumes the approved pass.
+	// The association, role and email never come from the sign-up form.
+	internal fun enrollGuest(email: String, association: Int, username: String, password: String): Pair<Int, TAuthInfo> {
+		if (Users.select(Users.id).where { lower(Users.email) eq lower(email) }.any()) throw UserAlreadyExists()
+		val account = userService.createUser(email, password, username, association, EUserScope.User).getOrThrow()
+		account.flush()
+		return account.id.value to firstSession(account)
+	}
+
+	private fun firstSession(account: User): TAuthInfo {
+		val refresh = generateRefreshToken()
+		val deviceId = UUID.randomUUID().toString()
+		Token.new {
+			user = account
+			token = hashRefreshToken(refresh)
+			device = deviceId
+			lastUse = Clock.System.now()
+		}
+		return TAuthInfo(generateJWT(account.email, account.scope), refresh, deviceId)
 	}
 
 	fun refreshAccessToken(refresh: TRefresh): TAuthInfo? {

@@ -1,8 +1,10 @@
 package hollybike.api.services.notifications
 
 import hollybike.api.json
+import hollybike.api.services.club.selectionAlerts
 import hollybike.api.services.group.clearExpiredIncidents
 import hollybike.api.types.websocket.NotificationBody
+import hollybike.api.types.websocket.ClubNotification
 import hollybike.api.types.websocket.EventStatusUpdateNotification
 import hollybike.api.types.websocket.AddedToEventNotification
 import hollybike.api.types.websocket.BoardNotification
@@ -27,6 +29,7 @@ internal class Delivery(private val db: Database) {
     fun reminders(now: Instant = Instant.now()) = transaction(db) {
         val sql = connection.connection as Connection
         sql.clearExpiredIncidents()
+        sql.selectionAlerts()
         for ((kind, minutes) in schedules) {
             val at = now.plusSeconds(minutes * 60)
             val date = if (kind == "recap") finish else "e.start_date_time"
@@ -124,6 +127,7 @@ internal class Delivery(private val db: Database) {
                     val joined = r.getBoolean(4)
                     fun time(i: Int) = r.getObject(i, LocalDateTime::class.java).toInstant(ZoneOffset.UTC).toEpochMilli()
                     when (body) {
+                        is ClubNotification -> if (status != 2 || time(2) != notice.departure || time(2) < now.toEpochMilli()) return null
                         is BoardNotification -> if (!joined || (body.kind != "extension" && r.getBoolean(6)) || status !in setOf(2, 5) ||
                             time(3) <= now.toEpochMilli()) return null
                         is RideReminderNotification -> {

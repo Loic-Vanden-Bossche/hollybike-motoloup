@@ -67,6 +67,7 @@ import '../types/event_details.dart';
 import '../widgets/details/event_details_actions_menu.dart';
 import '../widgets/details/event_recovery.dart';
 import '../waitlist/registration.dart';
+import '../member/pairs.dart';
 import '../widgets/images/show_event_images_picker.dart';
 
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
@@ -81,6 +82,8 @@ enum EventLanding {
   weather,
   radar,
   registration,
+  welcome,
+  saddles,
 }
 
 enum EventDetailsTab { info, map, group, photos }
@@ -173,6 +176,8 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
     if (_landingHandled ||
         (opening is! NoticeOpen &&
             widget.landing != EventLanding.registration &&
+            widget.landing != EventLanding.welcome &&
+            widget.landing != EventLanding.saddles &&
             widget.landing != EventLanding.weather &&
             widget.landing != EventLanding.radar &&
             widget.landing != EventLanding.ride &&
@@ -191,6 +196,13 @@ class _EventDetailsScreenState extends State<EventDetailsScreen>
       }
       if (widget.landing == EventLanding.registration) {
         RideRegistration.open(inner, details.event.id, fromOffer: true);
+      } else if (widget.landing == EventLanding.welcome &&
+          details.isParticipating &&
+          (details.event.status == EventStatusState.scheduled ||
+              details.event.status == EventStatusState.now)) {
+        WelcomePage.open(inner, details.event.id, details.event.startDate);
+      } else if (widget.landing == EventLanding.saddles) {
+        RideRegistration.openSaddles(inner, details.event.id);
       } else if (widget.landing == EventLanding.weather) {
         WeatherForecastCard.open(inner, details);
       } else if (widget.landing == EventLanding.radar) {

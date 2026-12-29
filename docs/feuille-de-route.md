@@ -380,7 +380,23 @@ Au déjeuner, ajouter un vélo classique et un vélo électrique chargé venant 
 
 *Camille reçoit un lien sur iPhone, vote pour dimanche et trouve une selle. Elle confirme sa présence depuis le navigateur. Le lendemain, l’horaire change dans son agenda.*
 
-La [page d’invitation](../packages/frontend/src/page/Invite.tsx) renvoie encore vers Android. Le [site connecté](../packages/frontend/src/app.tsx) limite les membres ordinaires à leur compte. Le premier investissement porte sur l’accès des participants depuis le web.
+### Mise en œuvre de la troisième mise à jour
+
+Le [portail web](../packages/frontend/src/portal/) ouvre les balades aux participants depuis un téléphone ou un ordinateur. Les écrans Android correspondants sont réunis dans [la rubrique membre](../packages/app/lib/event/member/). Les responsables retrouvent les demandes et les quotas dans les participants de la sortie. Le [guide illustré du portail](../packages/frontend/src/guide/portalTopics.ts) et [celui des membres](../packages/frontend/src/guide/memberClubTopics.ts) décrivent les actions avec des comptes fictifs.
+
+| Parcours | Comportement livré et limites |
+|---|---|
+| 46.1 et 46.2 · Entrer et participer | L’invitation permet de rejoindre le club ou de se connecter et de reprendre la destination dans le navigateur. Le membre retrouve les sorties dans `/balades`, puis l’inscription, la file, l’offre de place et les messages dans la fiche. Le serveur arbitre les conflits de places. Une invitation expirée ou adressée à un autre club ne donne pas accès à la sortie. |
+| 46.3 · Venir en invité | Le responsable ouvre, renouvelle ou ferme le lien de découverte. Le visiteur garde son lien personnel après la demande. L’accord consomme une place et donne accès au programme jusqu’à la fin. Un retrait ou une révocation libère la place. Le visiteur n’accède ni aux positions, ni à l’annuaire, ni à l’album. Les ouvertures mesurent les consultations du lien, une personne peut en faire plusieurs. |
+| 46.4 et 46.5 · Retrouver la sortie choisie | La préférence d’alerte du vote se retire indépendamment de la réponse. La publication du choix retenu déclenche un rappel dans les notifications, l’inscription reste volontaire. La sélection se prévisualise avant enregistrement. Elle croise pratiques, jours, heures de Paris, durée, effort, difficulté, dénivelé et distance entre points d’eau. Les données manquantes sont distinguées des critères vérifiés. |
+| 46.6 et 46.8 · Trouver un binôme | À moto, le pilote inscrit propose une selle. Les demandes rapprochent commune et horaires compatibles à une heure près. Le passager confirme après accord du pilote. Pour une première sortie, un bénévole disponible peut se proposer, fixer le rendez-vous et échanger avec le nouveau membre. Chacun peut se retirer et le nouveau peut demander un autre accueil. |
+| 46.7 · Suivre son calendrier | Le membre prévisualise les sorties, crée un abonnement privé et copie le lien lors de sa création. L’identifiant stable de chaque rendez-vous permet de mettre à jour l’événement. La fréquence de rafraîchissement dépend de l’agenda externe. La révocation coupe les lectures futures, les copies déjà importées restent à supprimer dans l’agenda. |
+| 46.9 · Revenir après un essai | Après la sortie, le lien personnel reste utilisable pendant 30 jours pour le retour et la demande d’adhésion. Une présence pointée et l’accord du bureau permettent de créer ou de rattacher un compte du même club avec la même adresse. Le pass cesse ensuite de fonctionner. |
+| 46.10 · Suivre la saison | Le bureau choisit la saison, affecte les sections et renseigne les échéances. La liste de renouvellement couvre les adhésions absentes, échues ou à échéance dans les 30 jours. Les relances respectent le choix du membre. L’export du bureau reprend la sélection. |
+| 46.11 · Rouler entre clubs | Le club hôte définit un quota et un référent pour toute la sortie ou une étape. Les membres invités ne voient que les contingents de leur club. Une inscription par personne et par sortie est admise. Un quota occupé ne peut pas être supprimé. |
+| 46.12 · Organiser un rallye | Le responsable ordonne les postes et choisit les bénévoles et leurs créneaux. L’équipe découvre les indices dans l’ordre et saisit ou scanne le code. Hors réseau, la saisie attend une confirmation du serveur. L’entraide peut être remerciée une fois par poste et par équipe. Aucun classement de vitesse. |
+
+**Recette.** Les tests de l’API couvrent les quotas, la confidentialité du pass, le rattachement, les rappels, l’agenda, les binômes et les postes. Les parcours du portail ont été essayés dans Chrome sur des données fictives. Les captures Android proviennent des widgets de l’application. La lecture par caméra et la synchronisation avec les différents agendas des membres restent à essayer sur appareils.
 
 ### Écran de référence · L’invitation ouverte sur téléphone
 

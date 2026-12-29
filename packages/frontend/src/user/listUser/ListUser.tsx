@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { useUser } from "../useUser";
 import { List } from "../../components/List/List.tsx";
 import { TUser } from "../../types/TUser.ts";
 import { Cell } from "../../components/List/Cell.tsx";
@@ -25,6 +26,7 @@ export function ListUser() {
 	} = useSideBar();
 
 	const { id } = useParams();
+	const { user }=useUser();
 	const navigate = useNavigate();
 	const isAssociationIdValid = useMemo(() => id === undefined || /^[0-9]+$/.test(id), [id]);
 
@@ -61,6 +63,7 @@ export function ListUser() {
 
 	return (
 		<Card>
+			{ (!id || Number(id)===user?.association.id) && <Link className="ui-trigger px-4 py-3 inline-flex mb-4 text-teal font-semibold" to="/season">Membres · Saison</Link> }
 			<List
 				line={(u: TUser) => [
 					<Cell>{ u.email }</Cell>,

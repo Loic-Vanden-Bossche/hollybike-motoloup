@@ -13,7 +13,6 @@ import 'package:hollybike/event/bloc/event_participations_bloc/event_participati
 import 'package:hollybike/event/bloc/event_participations_bloc/event_participations_state.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
-import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/shared/utils/strings.dart';
 import 'package:hollybike/shared/widgets/bar/top_bar_search_input.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
@@ -21,6 +20,8 @@ import 'package:hollybike/ui/widgets/content_motion.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/loaders/themed_refresh_indicator.dart';
 import '../../services/event/event_repository.dart';
+import '../../member/club_page.dart';
+import '../../member/discovery.dart';
 import '../../services/participation/event_participation_repository.dart';
 import '../../types/participation/event_participation.dart';
 import '../../widgets/participations/event_participation_card.dart';
@@ -227,6 +228,22 @@ class _EventParticipationsScreenState extends State<EventParticipationsScreen> {
                     ],
                   ),
                 ),
+                if (details.isOrganizer)
+                  TextButton.icon(
+                    icon: const Icon(Icons.badge_outlined),
+                    label: const Text('Demandes'),
+                    onPressed: () async {
+                      await openClubPage(
+                        context,
+                        (api) => DiscoveryRequests(
+                          request: api.at('/events/${details.event.id}/access'),
+                          name: details.event.name,
+                          status: details.event.status,
+                        ),
+                      );
+                      if (mounted) await _refreshParticipants();
+                    },
+                  ),
                 if (total >= 6 || _query.isNotEmpty) ...[
                   const SizedBox(height: RideSpacing.gap),
                   TopBarSearchInput(

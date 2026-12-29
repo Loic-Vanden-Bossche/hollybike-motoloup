@@ -34,6 +34,7 @@ type InboxPage = {
 			title: string;
 			body: string;
 			event?: number;
+			screen?: "registration" | "welcome" | "saddles";
 			due?: number;
 			departure?: number;
 		};
@@ -142,7 +143,8 @@ export function Inbox() {
 				}
 				reload();
 				if (open && res.event) {
-					navigate(`/events/${res.event}`);
+					const screen = data?.items.find(i => i.id===id)?.notice.screen;
+					navigate(screen ? `/balades/${res.event}#${screen}` : `/events/${res.event}`);
 				}
 			},
 		);

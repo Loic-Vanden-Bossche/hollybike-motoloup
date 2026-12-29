@@ -2,13 +2,14 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { inviteForRide } from "../portal/model";
 import { useSideBar } from "../sidebar/useSideBar.tsx";
 import { TInvitation } from "../types/TInvitation.ts";
 import { List } from "../components/List/List.tsx";
 import { Cell } from "../components/List/Cell.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import {
-	Link, useNavigate, useParams,
+	Link, useNavigate, useParams, useSearchParams,
 } from "react-router-dom";
 import {
 	CheckCircle, LinkIcon, Mail,
@@ -45,6 +46,10 @@ export function ListInvitations() {
 
 	const { user } = useUser();
 	const { id } = useParams();
+	const [params]=useSearchParams();
+	const event = Number(params.get("event"));
+	const target = Number.isSafeInteger(event) && event > 0 ? event : undefined;
+	const sharing = (link:string) => inviteForRide(link, location.origin, target);
 	const scopeId = id ?? (user?.scope === EUserScope.Admin ? user.association?.id : undefined);
 	const isAssociationIdValid = useMemo(() => id === undefined || /^[0-9]+$/.test(id), [id]);
 	const navigate = useNavigate();
@@ -121,6 +126,7 @@ export function ListInvitations() {
 	return (
 		<>
 			<Card>
+				{ target && <p className="hb-item mb-4">Le lien copié et le code QR ouvriront la sortie n° { target } après adhésion. L’inscription reste volontaire.</p> }
 				<List
 					reload={reload}
 					filter={filter}
@@ -169,14 +175,14 @@ export function ListInvitations() {
 									<button
 										type={"button"} className={"icon-control"} aria-label={"Afficher le QR code"} onClick={() => {
 											setModalQrCode(true);
-											setQrCode(i.link!);
+											setQrCode(sharing(i.link!));
 											setQrLogo(undefined);
 											setQrClub(i.association);
 										}}
 									><QRCodeScanner/>
 									</button>
-									<LinkCell link={i.link}/>
-									{ smtp.status === 200 &&
+									<LinkCell link={sharing(i.link)}/>
+									{ !target && smtp.status === 200 &&
 										<button
 											type={"button"} className={"icon-control"} aria-label={"Envoyer par e-mail"} onClick={() => {
 												setModalMail(true);

@@ -1,3 +1,5 @@
+import { CalendarSettings } from "../portal/Calendar";
+import { Season } from "../portal/Season";
 import { SectionsPanel } from "../club/SectionsPanel";
 import { ClubIdentity } from "../associations/ClubIdentity";
 import { MyProfile } from "./MyProfile";
@@ -30,6 +32,8 @@ export function Account() {
 				</div>
 			</Card>
 
+			<Season/>
+			<CalendarSettings/>
 			{ user?.association && <ClubIdentity key={user.association.id} club={user.association}/> }
 			{ user?.association && <SectionsPanel key={user.association.id} club={user.association.id} preferences/> }
 			<Card className={"border-red/30"}>

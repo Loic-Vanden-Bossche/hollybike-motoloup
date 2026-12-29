@@ -13,6 +13,8 @@ import '../bloc/event_details_bloc/event_details_state.dart';
 import '../services/event/event_repository.dart';
 import '../types/minimal_event.dart';
 import '../types/event_status_state.dart';
+import '../member/club_page.dart';
+import '../member/pairs.dart';
 import 'management.dart';
 import 'waitlist.dart';
 
@@ -26,6 +28,40 @@ class RideRegistration extends StatelessWidget {
     this.roster,
     this.fromOffer = false,
   });
+
+  static Future<void> openSaddles(BuildContext context, int event) async {
+    final bloc = context.read<EventDetailsBloc>();
+    final session = context.read<AuthBloc>().state.authSession?.key;
+    final details = bloc.state.eventDetails;
+    if (details == null ||
+        details.event.id != event ||
+        details.event.activity != 'moto' ||
+        details.event.status != EventStatusState.scheduled) {
+      return;
+    }
+    final repo = context.read<EventRepository?>();
+    final auth = context.read<AuthBloc>();
+    var changed = false;
+    await openClubPage(context, (api) {
+      final query = api.at('/events/$event/saddles');
+      return SaddlesPage(
+        request: ([change]) async {
+          final result = await query(change);
+          if (result['joined'] != details.isParticipating) changed = true;
+          return result;
+        },
+      );
+    });
+    if (!changed || auth.state.authSession?.key != session || bloc.isClosed) {
+      return;
+    }
+    bloc.add(LoadEventDetails());
+    try {
+      await repo?.refreshEvents('participating');
+    } catch (_) {
+      // The event details are refreshed independently of the agenda.
+    }
+  }
 
   static void open(BuildContext context, int event, {bool fromOffer = false}) {
     final bloc = context.read<EventDetailsBloc>();
@@ -76,7 +112,14 @@ class RideRegistration extends StatelessWidget {
       return roster?.call(false) ?? const Text('Connexion requise.');
     }
     final bloc = context.read<EventDetailsBloc>();
+    final details = bloc.state.eventDetails;
+    final motorcycle = details?.event.activity == 'moto';
     return RegistrationPanel(
+      motorcycle: motorcycle,
+      onSaddles:
+          motorcycle && details?.event.status == EventStatusState.scheduled
+          ? () => openSaddles(context, event)
+          : null,
       key: ValueKey((session, event)),
       request: WaitlistApi(client, session, event).call,
       onStatus: (status) {
@@ -121,6 +164,8 @@ class RideRegistration extends StatelessWidget {
 class RegistrationPanel extends StatefulWidget {
   final WaitRequest request;
   final JoinSeat join;
+  final bool motorcycle;
+  final Future<void> Function()? onSaddles;
   final ValueChanged<WaitStatus>? onStatus;
   final bool fromOffer;
   final Widget Function(bool managed)? roster;
@@ -128,6 +173,8 @@ class RegistrationPanel extends StatefulWidget {
     super.key,
     required this.request,
     required this.join,
+    this.motorcycle = true,
+    this.onSaddles,
     this.onStatus,
     this.fromOffer = false,
     this.roster,
@@ -483,7 +530,8 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                       child: Text(offer ? 'Décliner' : 'Quitter la liste'),
                     ),
                   ] else if (!d.joined && !closed) ...[
-                    if (d.pilots.isNotEmpty || seatLost) ...[
+                    if (widget.motorcycle &&
+                        (d.pilots.isNotEmpty || seatLost)) ...[
                       if (seatLost)
                         Semantics(
                           liveRegion: true,
@@ -539,9 +587,16 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                               : 'Rejoindre comme passager',
                         ),
                       ),
-                  ] else if (d.joined && d.seatOpen && !d.canOfferSeat)
+                  ] else if (widget.motorcycle &&
+                      d.joined &&
+                      d.seatOpen &&
+                      !d.canOfferSeat)
                     const Text('Une demande est en cours pour votre selle.')
-                  else if (d.joined && d.canOfferSeat && !d.closed && d.enabled)
+                  else if (widget.motorcycle &&
+                      d.joined &&
+                      d.canOfferSeat &&
+                      !d.closed &&
+                      d.enabled)
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Proposer ma selle'),
@@ -558,6 +613,29 @@ class _RegistrationPanelState extends State<RegistrationPanel>
               ),
             ),
           ),
+        if (d != null &&
+            widget.motorcycle &&
+            widget.onSaddles != null &&
+            !d.closed &&
+            mine == null)
+          if (d.seatOpen)
+            const Text(
+              'Désactivez « Proposer ma selle » pour choisir votre binôme dans la bourse aux selles.',
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      await widget.onSaddles!();
+                      if (mounted) await _load();
+                    },
+              icon: const Icon(Icons.handshake_outlined),
+              label: const Text(
+                'Bourse aux selles',
+                textAlign: TextAlign.center,
+              ),
+            ),
         if (!standalone) widget.roster!(managed),
         if (d?.manager == true && !d!.closed)
           OutlinedButton.icon(

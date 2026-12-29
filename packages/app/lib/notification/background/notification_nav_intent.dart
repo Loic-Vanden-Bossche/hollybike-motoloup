@@ -4,7 +4,17 @@ import 'package:flutter/foundation.dart';
 
 import '../../auth/types/auth_session.dart';
 
-enum NoticeTarget { info, group, map, photos, weather, radar, registration }
+enum NoticeTarget {
+  info,
+  group,
+  map,
+  photos,
+  weather,
+  radar,
+  registration,
+  welcome,
+  saddles,
+}
 
 /// Scoped to a single details route. A failed fetch, pop or account switch
 /// cannot acknowledge another route, even for the same event.

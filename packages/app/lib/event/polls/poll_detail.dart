@@ -192,6 +192,15 @@ class _PollDetailState extends State<PollDetail> {
                             ),
                           ),
                       ],
+                      if (poll.notify)
+                        TextButton.icon(
+                          onPressed: () => _act({'action': 'unsubscribe'}),
+                          icon: const Icon(Icons.notifications_off_outlined),
+                          label: const Text(
+                            'Désactiver mon alerte',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       if (poll.event != null) ...[
                         const SizedBox(height: 16),
                         FilledButton(

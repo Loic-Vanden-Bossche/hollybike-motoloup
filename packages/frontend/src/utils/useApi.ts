@@ -15,6 +15,7 @@ interface UseApiOptions {
 	method?: string,
 	body?: any,
 	if?: boolean,
+	anonymous?: boolean,
 	retryIfUnauthorized?: boolean
 }
 
@@ -31,6 +32,7 @@ interface ApiOptions {
 	headers?: Record<string, string>,
 	signal?: AbortSignal,
 	if?: boolean,
+	anonymous?: boolean,
 	retryIfUnauthorized?: boolean,
 }
 
@@ -41,6 +43,7 @@ interface ApiRawOptions {
 	headers?: Record<string, string>,
 	signal?: AbortSignal,
 	if?: boolean,
+	anonymous?: boolean,
 	retryIfUnauthorized?: boolean,
 }
 
@@ -91,6 +94,7 @@ export function useApi<T>(
 export async function api<T>(url: string, options?: ApiOptions): Promise<APIResponse<T>> {
 	return apiRaw<T>(url, "application/json", {
 		parseDates: options?.parseDates,
+		anonymous: options?.anonymous,
 		method: options?.method,
 		body: JSON.stringify(options?.body),
 		headers: options?.headers,
@@ -150,7 +154,7 @@ export async function apiRaw<T>(url: string, type?: string, options?: ApiRawOpti
 		return { status: 0 };
 	}
 	if (!response.ok) {
-		if (response.status === 401 && token && options?.retryIfUnauthorized !== false && !options?.signal?.aborted) {
+		if (response.status === 401 && !options?.anonymous && token && options?.retryIfUnauthorized !== false && !options?.signal?.aborted) {
 			if (token === localStorage.getItem("token") && renewal?.token !== token) {
 				const result = renew(token);
 				renewal = {
@@ -202,7 +206,7 @@ export async function apiRaw<T>(url: string, type?: string, options?: ApiRawOpti
 export async function apiResponseRaw(url: string, type?: string, options?: ApiRawOptions): Promise<Response> {
 	const headers = new Headers(options?.headers);
 	const token = localStorage.getItem("token") ?? "";
-	headers.append("Authorization", `Bearer ${token}`);
+	if (!options?.anonymous) { headers.append("Authorization", `Bearer ${token}`); }
 	if (type !== undefined) {
 		headers.append("Content-Type", type);
 	}
@@ -212,7 +216,8 @@ export async function apiResponseRaw(url: string, type?: string, options?: ApiRa
 		body: options?.body,
 		headers: headers,
 		signal: options?.signal,
-		credentials: "same-origin",
+		credentials: options?.anonymous ? "omit" : "same-origin",
+		referrerPolicy: options?.anonymous ? "no-referrer" : undefined,
 	};
 	return await fetch(backendBaseUrl + url, init);
 }

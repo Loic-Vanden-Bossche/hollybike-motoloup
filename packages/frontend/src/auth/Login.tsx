@@ -78,7 +78,7 @@ export default function () {
 				<Card className={"flex flex-col items-center gap-5 p-6 sm:p-10"}>
 					<div className={"w-full"}>
 						<h1 className={"text-2xl font-bold tracking-tight"}>Connexion</h1>
-						<p className={"text-subtext-0 text-sm mt-1"}>Connectez-vous à votre espace de gestion</p>
+						<p className={"text-subtext-0 text-sm mt-1"}>Connectez-vous à votre espace HollyBike</p>
 					</div>
 
 					<div className={"flex flex-col gap-4 w-full"}>

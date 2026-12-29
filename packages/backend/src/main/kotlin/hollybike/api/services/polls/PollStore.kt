@@ -2,6 +2,8 @@ package hollybike.api.services.polls
 
 import hollybike.api.repository.User
 import hollybike.api.services.EventService
+import hollybike.api.services.club.exists
+import hollybike.api.services.club.write
 import hollybike.api.types.association.EAssociationsStatus
 import hollybike.api.types.user.EUserStatus
 import kotlinx.serialization.json.Json
@@ -113,7 +115,9 @@ internal class PollStore(private val db: Database, private val events: EventServ
         }
         val now = Clock.System.now().toEpochMilliseconds()
         val future = question.slots.any { it.start > now }
-        if (change != null) {
+        if (change?.action == "unsubscribe") {
+            write("DELETE FROM ride_poll_alerts WHERE poll=? AND member=?", id, user)
+        } else if (change != null) {
             val closing = change.action == "draft" || change.action == "close"
             if (closing && !manager) throw PollDenied()
             if (final != null || closing && change.revision != revision) throw PollConflict()
@@ -154,6 +158,19 @@ internal class PollStore(private val db: Database, private val events: EventServ
                 }
                 else -> throw IllegalArgumentException()
             }
+            when (change.action) {
+                "vote", "withdraw" -> {
+                    write("DELETE FROM ride_poll_alerts WHERE poll=? AND member=?", id, user)
+                    if (change.action == "vote" && change.notify) {
+                        for (choice in requireNotNull(change.answer).picks) {
+                            write("INSERT INTO ride_poll_alerts(poll,member,choice) VALUES(?,?,?)", id, user, choice)
+                        }
+                    }
+                }
+                "draft", "close" -> write(
+                    "DELETE FROM ride_poll_alerts WHERE poll=? AND choice IS DISTINCT FROM ?", id, selected,
+                )
+            }
             revision++
             prepareStatement("UPDATE ride_polls SET revision=?,selected=?,event=?,final_tally=? WHERE id=?").use {
                 it.setInt(1, revision)
@@ -171,7 +188,8 @@ internal class PollStore(private val db: Database, private val events: EventServ
             it.people > 0 && question.slot(it.id).start > now
         }?.id else null
         return PollView(id, question, author, manager, revision, now, open, votes[user], tally,
-            recommended, selected, event.takeIf { manager })
+            recommended, selected, event.takeIf { manager },
+            exists("SELECT 1 FROM ride_poll_alerts WHERE poll=? AND member=?", id, user))
     }
 
     private fun draft(owner: Int, question: PollQuestion, score: PollScore): Int {

@@ -14,6 +14,7 @@ class InboxEntry {
   final DateTime created;
   bool seen;
   final String category;
+  final String? screen;
   final String title;
   final String body;
   final int? event;
@@ -25,6 +26,7 @@ class InboxEntry {
       created = _date(json['created'])!,
       seen = json['seen'],
       category = json['notice']['category'],
+      screen = json['notice']['screen'],
       title = json['notice']['title'],
       body = json['notice']['body'],
       event = json['notice']['event'],

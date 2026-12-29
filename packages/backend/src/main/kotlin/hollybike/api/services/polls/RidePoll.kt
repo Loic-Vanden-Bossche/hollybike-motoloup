@@ -78,6 +78,7 @@ internal data class PollTally(val responses: Int, val scores: List<PollScore>)
 @Serializable
 internal data class PollChange(
     val action: String, val answer: PollAnswer? = null, val selected: Int? = null, val revision: Int? = null,
+    val notify: Boolean = false,
 )
 
 @Serializable
@@ -90,7 +91,7 @@ internal data class PollSummary(
 internal data class PollView(
     val id: Int, val question: PollQuestion, val author: String, val manager: Boolean,
     val revision: Int, val now: Long, val open: Boolean, val mine: PollAnswer?, val tally: PollTally,
-    val recommended: Int?, val selected: Int?, val event: Int?,
+    val recommended: Int?, val selected: Int?, val event: Int?, val notify: Boolean,
 )
 
 internal class PollDenied : RuntimeException()

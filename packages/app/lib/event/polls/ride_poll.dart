@@ -69,7 +69,7 @@ class PollResult {
 class RidePoll {
   final int id, revision, now, responses;
   final String title, author, note;
-  final bool manager, open;
+  final bool manager, open, notify;
   final int? selected, recommended, event;
   final PollData? mine;
   final List<PollDate> dates;
@@ -86,6 +86,7 @@ class RidePoll {
       note = data['question']['note'] ?? '',
       manager = data['manager'],
       open = data['open'],
+      notify = data['notify'] == true,
       selected = data['selected'],
       recommended = data['recommended'],
       event = data['event'],

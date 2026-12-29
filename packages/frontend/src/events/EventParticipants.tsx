@@ -1,3 +1,10 @@
+import { Rally } from "../portal/Rally";
+import { EventAccess } from "../portal/Access";
+import {
+	Welcome, SaddleExchange,
+} from "../portal/BeforeDeparture";
+import { activityOf } from "../club/activities";
+import { effectiveFinish } from "./eventValues";
 import type { Step } from "../club/routePlan";
 import { useUser } from "../user/useUser";
 /*
@@ -34,12 +41,14 @@ interface EventParticipantsProps {
 	joined: boolean,
 	sameClub: boolean,
 	editable: boolean,
+	manageAccess: boolean,
 	onChange: () => void,
 	refresh: boolean
 }
 
 export function EventParticipant(props: EventParticipantsProps) {
 	const { user } = useUser();
+	const moto=activityOf(props.event.activity)==="moto";
 	const scheduled = props.event.status === EEventStatus.Scheduled;
 	const manageDraft = props.editable && props.event.status === EEventStatus.Pending;
 	const doReload = () => { props.onChange(); };
@@ -63,6 +72,7 @@ export function EventParticipant(props: EventParticipantsProps) {
 			<h2 className={"text-xl font-bold mb-4"}>Participants</h2>
 			{ (props.sameClub && scheduled || manageDraft) &&
 				<EventWaitlist
+					moto={moto}
 					owner={user?.id === props.event.owner.id}
 					scheduled={scheduled}
 					onChange={doReload}
@@ -70,6 +80,10 @@ export function EventParticipant(props: EventParticipantsProps) {
 					id={props.event.id}
 					refresh={props.refresh}
 				/> }
+			{ props.manageAccess && <EventAccess event={props.event} reload={doReload}/> }
+			{ scheduled && props.joined && <Welcome event={props.event.id} start={+props.event.start_date_time}/> }
+			{ scheduled && moto && props.sameClub && <SaddleExchange event={props.event.id} reload={doReload}/> }
+			{ props.joined && (scheduled || props.event.status === EEventStatus.Now) && <Rally event={props.event.id} start={+props.event.start_date_time} end={+effectiveFinish(props.event.start_date_time, props.event.end_date_time)}/> }
 			{ props.joined && [
 				EEventStatus.Pending,
 				EEventStatus.Scheduled,

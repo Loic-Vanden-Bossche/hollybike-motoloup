@@ -402,6 +402,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         animate: false,
         landing: switch (destination.target) {
           NoticeTarget.registration => EventLanding.registration,
+          NoticeTarget.welcome => EventLanding.welcome,
+          NoticeTarget.saddles => EventLanding.saddles,
           NoticeTarget.info => EventLanding.info,
           NoticeTarget.weather => EventLanding.weather,
           NoticeTarget.radar => EventLanding.radar,

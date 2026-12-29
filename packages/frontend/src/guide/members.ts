@@ -5,7 +5,7 @@ export const members: Article[] = [
 		id: "rejoindre",
 		section: "debut",
 		title: "Rejoindre un club avec une invitation",
-		intro: "Préparez le lien ou le QR code envoyé par le club. La création du compte se fait sur le téléphone Android.",
+		intro: "Préparez le lien ou le QR code envoyé par le club. Vous pouvez créer votre compte dans l’application Android ou depuis le site du club.",
 		platform: "android",
 		audience: "tous",
 		steps: [
@@ -181,10 +181,10 @@ export const members: Article[] = [
 		platform: "android",
 		audience: "membre",
 		steps: [
-			"Ouvrez le sondage du club et votre bulletin **Mes disponibilités**. Cochez les dates possibles pour chaque destination ou sélectionnez **Aucune disponibilité**.",
+			"Ouvrez le sondage du club et votre bulletin **Mon vote**. Cochez les dates possibles pour chaque destination ou sélectionnez **Aucune disponibilité**.",
 			"Si nécessaire, renseignez **Mon plafond** par personne. Ce montant est privé et écarte les options trop chères.",
-			"Cochez **Je viens avec un passager** uniquement si cette personne ne vote pas elle-même. Vérifiez les choix retenus et touchez **Enregistrer ma réponse**.",
-			"Si une date vient d’expirer, actualisez le sondage, relisez vos choix et enregistrez à nouveau. Vous pouvez modifier ou retirer votre réponse tant que le vote est ouvert.",
+			"Cochez **Je viens avec un passager** uniquement si cette personne ne vote pas elle-même. Si vous souhaitez être averti, activez **Préviens-moi si ce choix est retenu**. Touchez **Enregistrer mon vote**.",
+			"Si une date vient d’expirer, actualisez le sondage, relisez vos choix et enregistrez à nouveau. Vous pouvez modifier ou retirer votre réponse tant que le vote est ouvert. Ouvrez ensuite la sortie depuis le rappel pour vous inscrire.",
 		],
 		keywords: "voter disponibilité choisir budget prix date passager",
 		related: ["agenda", "sondage"],

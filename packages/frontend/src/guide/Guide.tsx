@@ -120,7 +120,7 @@ function Index() {
 						{ ([
 							["", "Tout"],
 							["android", "Android"],
-							["web", "Back-office"],
+							["web", "Site web"],
 						] as const).map(([key, label]) =>
 							<button
 								type="button" key={key} aria-pressed={key === (platform ?? "")}
