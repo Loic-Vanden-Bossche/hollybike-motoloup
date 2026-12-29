@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hollybike/cycling/cycle_motion.dart';
+import 'package:hollybike/journey/roadbook/cycle_places.dart';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -161,6 +164,22 @@ class _SoloDetailState extends State<SoloDetail> {
   void _showReport() {
     final report = _report;
     if (!valid || report == null) return;
+    if (ride.cycle != null) {
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  CycleMotion(ride: ride, report: report, library: library),
+            ),
+          )
+          .then((_) {
+            if (valid) {
+              _report = null;
+              unawaited(_load());
+            }
+          });
+      return;
+    }
     showRideSheet<void>(
       context: context,
       builder: (_) => Column(
@@ -344,6 +363,7 @@ class _SoloDetailState extends State<SoloDetail> {
           builder: (_) => EventFormModal(
             enforceNoPastDates: true,
             initialData: EventFormData(
+              activity: ride.cycle?.activity,
               name: ride.name,
               description: null,
               startDate: DateTime(week.year, week.month, week.day, 9),
@@ -391,6 +411,7 @@ class _SoloDetailState extends State<SoloDetail> {
   }
 
   Future<void> _fuel() async {
+    if (ride.cycle != null) return;
     final path = ride.plan?.path;
     final along = path != null && path.length > 1;
     final stop = await FuelButton.open(
@@ -435,6 +456,8 @@ class _SoloDetailState extends State<SoloDetail> {
       title: ride.name,
       ride: ride,
       initialStop: stop,
+      activity: ride.activity,
+      kph: ride.cycle?.kph,
       track: compute(prepareReplay, plan.route),
       positions: library.personalPositions,
     );
@@ -557,6 +580,7 @@ class _SoloDetailState extends State<SoloDetail> {
               ),
               const SizedBox(height: 6),
               Text(ride.name, style: Theme.of(context).textTheme.headlineSmall),
+              if (ride.cycle != null) Text(ride.cycle!.summary),
               const SizedBox(height: 14),
               AbsorbPointer(
                 absorbing: !canTap,
@@ -565,6 +589,7 @@ class _SoloDetailState extends State<SoloDetail> {
                   recorded: _trace ?? ride.path,
                   replay: _report?.replay,
                   onReport: _report == null ? null : _showReport,
+                  cycling: ride.cycle != null,
                   breaks: ride.breaks,
                   title: ride.name,
                 ),
@@ -636,7 +661,9 @@ class _SoloDetailState extends State<SoloDetail> {
                         if (_report != null)
                           FilledButton.icon(
                             icon: const Icon(Icons.insights_rounded),
-                            label: const Text('Bilan moto'),
+                            label: Text(
+                              ride.cycle == null ? 'Bilan moto' : 'Bilan vélo',
+                            ),
                             onPressed: canTap ? _showReport : null,
                           )
                         else if (_loadingReport)
@@ -729,7 +756,9 @@ class _SoloDetailState extends State<SoloDetail> {
                   ),
                   actionGap,
                 ],
-                if (hasPlan && plan.mode == SoloMode.destination) ...[
+                if (hasPlan &&
+                    plan.mode == SoloMode.destination &&
+                    ride.cycle == null) ...[
                   TextButton.icon(
                     icon: const Icon(Icons.navigation_outlined),
                     label: const Text('Ouvrir Google Maps'),
@@ -780,11 +809,25 @@ class _SoloDetailState extends State<SoloDetail> {
                       icon: const Icon(Icons.radar_rounded),
                       label: const Text('Radar météo'),
                     ),
-                    TextButton.icon(
-                      onPressed: canTap ? () => _run(_fuel) : null,
-                      icon: const Icon(Icons.local_gas_station_rounded),
-                      label: const Text('Trouver une station'),
-                    ),
+                    if (ride.cycle != null)
+                      TextButton.icon(
+                        onPressed: canTap
+                            ? () => openCyclePlaces(
+                                context,
+                                plan?.path ?? ride.path,
+                                activity: ride.activity,
+                                kph: ride.cycle!.kph,
+                              )
+                            : null,
+                        icon: const Icon(Icons.water_drop_outlined),
+                        label: const Text('Ravitaillement vélo'),
+                      )
+                    else
+                      TextButton.icon(
+                        onPressed: canTap ? () => _run(_fuel) : null,
+                        icon: const Icon(Icons.local_gas_station_rounded),
+                        label: const Text('Trouver une station'),
+                      ),
                   ],
                 ),
               ] else ...[

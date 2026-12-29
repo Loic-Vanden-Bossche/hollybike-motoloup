@@ -1,15 +1,27 @@
+import {
+	Activity, activityOf, speeds, estimatedTime,
+} from "./activities";
 import type { Point } from "./mapBridge";
 import type { TEventDetail } from "../types/TEventDetail";
 
 export type Step = TEventDetail["journey_steps"][number];
+export type CycleOptions = {
+	activity?: Activity;
+	variant?: string;
+	technical?: string;
+	trailPercent?: number;
+	kph?: number;
+};
 export type Line = {
+	activity?: Activity;
 	points: Point[];
 	feature: {
 		geometry?: { coordinates: Point[] };
 		properties?: {
+			activity?: Activity;
 			roadbook?: {
 				version?: number;
-				doc?: {
+				doc?: CycleOptions & {
 					stops: {
 						point: Point;
 						name: string;
@@ -79,6 +91,7 @@ export async function readLine(step: Step, signal: AbortSignal): Promise<Line> {
 		throw new Error("Le parcours doit être un tracé continu.");
 	}
 	return {
+		activity: activityOf(step.activity ?? feature?.properties?.roadbook?.doc?.activity ?? feature?.properties?.activity),
 		points: measured(shape.coordinates),
 		feature,
 	};
@@ -95,6 +108,7 @@ export function checkpoints({
 	const stops = book?.doc?.stops;
 	const sections = book?.sections;
 	if (
+		activityOf(book?.doc?.activity) === activityOf(step.activity ?? feature.properties?.activity) &&
 		stops &&
 		stops.length > 1 &&
 		stops.length <= 24 &&
@@ -130,6 +144,7 @@ export function checkpoints({
 			return row;
 		}) as Stop[];
 	}
+	const seconds = estimatedTime(distance, step.activity ?? feature.properties?.activity, step.difficulty?.seconds);
 	const n = Math.min(end, Math.max(3, Math.min(11, Math.ceil(distance / 12000))));
 	return Array.from({ length: n + 1 }, (_, i) => {
 		const point = points[Math.round(end * i / n)];
@@ -141,7 +156,7 @@ export function checkpoints({
 					"";
 		return {
 			point: point.slice(0, 2),
-			seconds: Math.round(point[2] * 3.6 / 50),
+			seconds: Math.round(seconds * point[2] / distance),
 			stage: 0,
 			at: point[2],
 			meters: point[2],
@@ -200,7 +215,8 @@ export async function forecast(line: Line, step: Step, departure: Date, signal: 
 		start,
 		duration,
 		distance: ending.meters,
-		timing: line.feature.properties?.roadbook ? "Horaires du roadbook" : "Estimation à 50 km/h",
+		timing: line.feature.properties?.roadbook && activityOf(line.feature.properties.roadbook.doc?.activity) === activityOf(line.activity) ?
+			"Horaires du roadbook" : step.difficulty?.seconds ? "Durée du club" : `Estimation à ${speeds[activityOf(line.activity)]} km/h`,
 		timed: false,
 	};
 }
@@ -313,7 +329,7 @@ export function copyRoute(points: Point[], name: string, when: Date) {
 	};
 }
 
-export type Leg = {
+export type Leg = CycleOptions & {
 	start: Point;
 	end: Point;
 	avoid: Point[];
@@ -334,6 +350,8 @@ export async function variant(
 	if (!doc) {
 		return;
 	}
+	const activity = activityOf(line.activity ?? doc.activity);
+	const cycle = activity !== "moto";
 	const stops = doc.stops.map(s => s.point);
 	if (stops.length < 2 || stops.length > 24 || obstacle.points.length > 8 || !obstacle.points.length) {
 		return;
@@ -343,9 +361,16 @@ export async function variant(
 		const shape = await route({
 			start: stops[i - 1],
 			end: stops[i],
-			profile: doc.profile,
-			avoidTolls: doc.avoidTolls,
-			avoidHighways: doc.avoidHighways,
+			profile: cycle ? "fast" : doc.profile,
+			avoidTolls: cycle || doc.avoidTolls,
+			avoidHighways: cycle || doc.avoidHighways,
+			...cycle ? {
+				activity,
+				variant: doc.variant ?? "direct",
+				kph: doc.kph,
+				trailPercent: doc.trailPercent,
+				technical: doc.technical,
+			} : {},
 			avoid: obstacle.points,
 		});
 		if (!shape?.length) {

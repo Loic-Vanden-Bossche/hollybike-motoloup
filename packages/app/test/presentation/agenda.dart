@@ -163,6 +163,7 @@ class _Club extends Club {
     int page,
     int eventsPerPage, {
     int? userId,
+    int? sectionId,
     String? query,
   }) async {
     final rows = switch (requestType) {

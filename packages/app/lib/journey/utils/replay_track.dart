@@ -1,4 +1,7 @@
 import 'dart:convert';
+
+import '../navigation/cycle_guidance.dart';
+
 import 'dart:math' as math;
 
 (List, Map) _readLine(String raw) {
@@ -133,6 +136,7 @@ String prepareReplay(String raw) {
 
   final altitude =
       aligned(properties['rawAltitude']) ??
+      aligned(properties['elevations']) ??
       aligned([for (final p in coords) p.length > 2 ? p[2] : null]);
   if (altitude != null) add('Altitude', 'm', 0, profile(altitude));
   final speed =
@@ -186,6 +190,8 @@ String prepareReplay(String raw) {
   final times = _times(properties, coords.length);
   final schedule = _schedule(properties['roadbook'], indices, points);
   return jsonEncode({
+    if (properties['activity'] is String) 'activity': properties['activity'],
+    if (properties['kph'] is num) 'kph': properties['kph'],
     'schedule': ?schedule,
     'navigation': ?_navigation(properties, indices, points),
     'points': List.generate(count, (i) => points[index(i)]),
@@ -311,7 +317,11 @@ int stageSeconds(Map track) {
     final speed = meters * 3.6 / seconds;
     if (speed >= 4 && speed <= 140) return seconds.round();
   }
-  return math.max(60, (meters * 3.6 / 50).round());
+  return math.max(
+    60,
+    (meters * 3.6 / cycleSpeed(track['activity'] ?? 'moto', track['kph']))
+        .round(),
+  );
 }
 
 double scheduleTime(List schedule, double meters) {

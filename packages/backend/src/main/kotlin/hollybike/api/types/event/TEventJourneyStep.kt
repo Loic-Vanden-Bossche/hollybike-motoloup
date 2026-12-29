@@ -20,6 +20,8 @@ data class TEventJourneyStep(
 	val isCurrent: Boolean,
 	val journey: TJourneyPartial,
 	val pauses: List<Int>? = null,
+	val activity: String = "moto",
+	val difficulty: Difficulty? = null,
 ) {
 	constructor(entity: EventJourneyStep) : this(
 		id = entity.id.value,
@@ -28,6 +30,8 @@ data class TEventJourneyStep(
 		position = entity.position,
 		isCurrent = entity.isCurrent,
 		journey = TJourneyPartial(entity.journey),
+		activity = entity.activity,
+		difficulty = entity.difficulty?.let { kotlinx.serialization.json.Json.decodeFromString<Difficulty>(it) },
 		pauses = entity.pauseMinutes?.split(",")?.map(String::toInt),
 	)
 }

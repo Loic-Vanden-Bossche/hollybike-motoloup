@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/group/signal_sheet.dart';
@@ -56,10 +58,16 @@ class _SavedGroupPlansState extends State<SavedGroupPlans> {
     }
     try {
       final raw = await plan.track();
+      final data = jsonDecode(raw) as Map;
+      final info = await plan.details();
       if (!mounted || !_active) return;
       await openGuidance(
         context,
         title: 'Plan B · ${copy.title}',
+        activity: info.activity == 'moto'
+            ? data['activity'] ?? 'moto'
+            : info.activity,
+        kph: (data['kph'] as num?)?.toDouble(),
         track: Future.value(raw),
         variant: true,
         offline: true,

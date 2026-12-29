@@ -58,7 +58,11 @@ class RideDestination {
   String get coordinates => '${point.y},${point.x}';
   String get name => label.isEmpty ? coordinates : label;
 
-  Future<void> open(BuildContext context, {VoidCallback? onArrival}) async {
+  Future<void> open(
+    BuildContext context, {
+    VoidCallback? onArrival,
+    String activity = 'moto',
+  }) async {
     final target = coordinates;
     final auth = context.read<AuthBloc>();
     final session = auth.state.authSession?.key;
@@ -83,23 +87,26 @@ class RideDestination {
             RideSheetOption(
               icon: Icons.navigation_rounded,
               title: 'Guidage HollyBike',
-              subtitle: 'Itinéraire en ligne · Sans activer le partage',
+              subtitle: activity == 'moto'
+                  ? 'Itinéraire en ligne · Sans activer le partage'
+                  : 'Vélo · Départ et arrivée transmis à BRouter via le serveur',
               onTap: () => Navigator.pop(sheet, _DirectionsAction.hollyBike),
             ),
           for (final (action, label, icon) in const [
             (_DirectionsAction.maps, 'Google Maps', Icons.directions_outlined),
             (_DirectionsAction.waze, 'Waze', Icons.navigation_outlined),
           ])
-            RideSheetOption(
-              icon: icon,
-              title: label,
-              trailing: Icon(
-                Icons.open_in_new_rounded,
-                color: Theme.of(sheet).colorScheme.onPrimaryContainer,
-                size: 18,
+            if (activity == 'moto' || action != _DirectionsAction.waze)
+              RideSheetOption(
+                icon: icon,
+                title: label,
+                trailing: Icon(
+                  Icons.open_in_new_rounded,
+                  color: Theme.of(sheet).colorScheme.onPrimaryContainer,
+                  size: 18,
+                ),
+                onTap: () => Navigator.pop(sheet, action),
               ),
-              onTap: () => Navigator.pop(sheet, action),
-            ),
           RideSheetOption(
             icon: Icons.copy_rounded,
             title: 'Copier les coordonnées',
@@ -131,8 +138,12 @@ class RideDestination {
       try {
         track = await showRideSheet<String>(
           context: context,
-          builder: (_) =>
-              _Approach(destination: this, fix: fix, service: router),
+          builder: (_) => _Approach(
+            destination: this,
+            fix: fix,
+            service: router,
+            activity: activity,
+          ),
         );
       } finally {
         router.close();
@@ -145,6 +156,7 @@ class RideDestination {
         await openGuidance(
           context,
           title: name,
+          activity: activity,
           track: Future.value(track),
           onArrival: onArrival,
         );
@@ -165,7 +177,7 @@ class RideDestination {
             : Uri.https('www.google.com', '/maps/dir/', {
                 'api': '1',
                 'destination': target,
-                'travelmode': 'driving',
+                'travelmode': activity == 'moto' ? 'driving' : 'bicycling',
               });
         if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
         message = 'Impossible d’ouvrir l’itinéraire.';
@@ -182,10 +194,12 @@ class RideDestination {
 
 class _Approach extends StatefulWidget {
   final RideDestination destination;
+  final String activity;
   final Position fix;
   final RoadbookService service;
   const _Approach({
     required this.destination,
+    required this.activity,
     required this.fix,
     required this.service,
   });
@@ -217,13 +231,18 @@ class _ApproachState extends State<_Approach> {
   Future<void> _calculate() async {
     final destination = widget.destination;
     try {
-      final feature = await crewLeg(widget.fix, (
-        name: destination.name,
-        point: destination.point,
-        finish: true,
-        avoidHighways: false,
-        avoidTolls: false,
-      ), widget.service.route);
+      final feature = await crewLeg(
+        widget.fix,
+        (
+          name: destination.name,
+          point: destination.point,
+          finish: true,
+          avoidHighways: false,
+          avoidTolls: false,
+        ),
+        widget.service.route,
+        activity: widget.activity,
+      );
       if (!_current()) return;
       final track = await compute(prepareCrewLeg, feature);
       if (mounted && _current()) Navigator.pop(context, track);

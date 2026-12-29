@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:hollybike/cycling/cycle_profile.dart';
+
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -315,12 +318,13 @@ class PersonalSync {
 
   Future<void> _push(SoloRide ride) async {
     final bike = ride.bike;
+    final cycle = ride.cycle;
     final payload = await ride.privatePayload();
     if (!rides.contains(ride) || _deleting.contains(ride.id)) return;
     final ack = await _request('/${ride.id}', payload);
     _verify(ack, ride.id, deleted: false);
     if (!rides.contains(ride) || _deleting.contains(ride.id)) return;
-    await ride.acknowledge(ack['revision'], bike);
+    await ride.acknowledge(ack['revision'], bike, remoteCycle: cycle);
     if (!ride.synced) _repeat = true;
   }
 
@@ -350,9 +354,13 @@ class PersonalSync {
       }
       if (_closed || !rides.contains(existing)) return;
       if (existing.missingTrack) await existing.restoreTrack(actual, body);
-      // Recorded data is immutable. Merge the only editable field, preserving
-      // any local reassignment made while this download was in flight.
-      await existing.acknowledge(actual, body['bike'], pull: true);
+      // Never undo a local activity or equipment change while pulling fixes.
+      await existing.acknowledge(
+        actual,
+        body['bike'],
+        pull: true,
+        remoteCycle: CycleProfile.read(body),
+      );
       if (!existing.synced) await _push(existing);
     }
     generation++;

@@ -26,6 +26,8 @@ object Events : IntIdTable("events", "id_event") {
 	val endDateTime = timestamp("end_date_time").nullable().default(null)
 	val createDateTime = timestamp("create_date_time").clientDefault { Clock.System.now() }
 	val updateDateTime = timestamp("update_date_time").clientDefault { Clock.System.now() }
+	val activity = varchar("activity", 10).default("moto")
+	val sectionId = integer("section_id").nullable()
 	val budget = integer("budget").nullable().default(null)
 }
 
@@ -44,6 +46,8 @@ class Event(id: EntityID<Int>) : IntEntity(id) {
 	var createDateTime by Events.createDateTime
 	var updateDateTime by Events.updateDateTime
 	var budget by Events.budget
+	var activity by Events.activity
+	var sectionId by Events.sectionId
 
 	companion object : IntEntityClass<Event>(Events)
 }

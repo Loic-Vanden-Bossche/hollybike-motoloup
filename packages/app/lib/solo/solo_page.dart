@@ -3,6 +3,12 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
+import 'package:hollybike/cycling/cycle_picker.dart';
+import 'package:hollybike/cycling/cycle_gpx.dart';
+import 'package:hollybike/cycling/cycle_routes.dart';
+import 'package:hollybike/journey/roadbook/cycle_places.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/journey/conditions/road_check_button.dart';
@@ -153,6 +159,12 @@ class _SoloPageState extends State<SoloPage> {
   (String, Point)? _destination;
   var _options = const SoloRouteOptions();
   SoloPlan? _plan;
+  CycleProfile? _cycle;
+  SoloPlan? _savedGpx;
+  List<SoloPlan> _alternatives = const [];
+  String? _progress;
+  int _cycleKm = 30;
+  bool _previewing = false;
   int _km = 80, _variant = 0;
   bool _busy = false, _launching = false;
   String? _error;
@@ -175,6 +187,175 @@ class _SoloPageState extends State<SoloPage> {
   RoadbookService? _service;
   int _request = 0;
   OfflineLibrary get library => widget.library;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = library.session;
+    if (session != null) {
+      PrivateGpx(library.directory).saved().then((p) {
+        if (p != null && mounted && !library.closed) {
+          setState(() => _savedGpx = p);
+        }
+      });
+    }
+  }
+
+  Future<void> _profile({bool motor = false}) async {
+    final session = library.session;
+    if (session == null || _busy) return;
+    final old = _plan;
+    if (old != null &&
+        old.mode != SoloMode.gpx &&
+        await showGlassConfirmationDialog(
+              context: context,
+              title: 'Changer de pratique ou de vélo ?',
+              message: 'Le parcours calculé devra être recalculé avec le nouveau profil.',
+              confirmLabel: 'Continuer',
+            ) !=
+            true) {
+      return;
+    }
+    if (!mounted || library.closed) return;
+    final p = motor
+        ? null
+        : await chooseCycle(context, session, current: _cycle);
+    if (!mounted || library.closed || !motor && p == null) return;
+    final destination = _destination;
+    _reset(_mode == SoloMode.gpx && motor ? SoloMode.free : _mode);
+    setState(() {
+      _cycle = p;
+      _destination = destination;
+      if (old != null && old.mode == SoloMode.gpx && p != null) {
+        _plan = SoloPlan.read({
+          ...old.toJson(),
+          'cycle': p.toJson(),
+          'seconds': (old.meters * 3.6 / p.kph).round(),
+        });
+      }
+    });
+  }
+
+  Future<void> _import() async {
+    if (_cycle == null) await _profile();
+    final cycle = _cycle;
+    if (cycle == null || !mounted || library.closed) return;
+    await _execute((id) async {
+      final result = await importCycleGpx(context, cycle);
+      if (result == null || !_valid(id)) return;
+      _useGpx(result);
+    });
+  }
+
+  void _useGpx(SoloPlan plan) {
+    setState(() {
+      _cycle = plan.cycle;
+      _mode = SoloMode.gpx;
+      _destination = null;
+      _plan = plan;
+      _alternatives = const [];
+      _previewing = false;
+      _error = null;
+    });
+    _showPreview();
+  }
+
+  Widget _practice(BuildContext context) {
+    final cycle = _cycle;
+    final plan = _plan;
+    final saved = _savedGpx;
+    return Column(
+      spacing: 8,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Moto'),
+              selected: cycle == null,
+              onSelected: _busy || cycle == null
+                  ? null
+                  : (_) => _profile(motor: true),
+            ),
+            ChoiceChip(
+              label: const Text('Vélo'),
+              selected: cycle != null,
+              onSelected: _busy ? null : (_) => _profile(),
+            ),
+          ],
+        ),
+        if (cycle != null) ...[
+          Text(cycle.summary),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.directions_bike_outlined),
+            label: const Text('Choisir mon vélo'),
+            onPressed: _busy ? null : () => _profile(),
+          ),
+        ],
+        TextButton.icon(
+          icon: const Icon(Icons.file_open_outlined),
+          label: const Text('Importer un GPX'),
+          onPressed: _busy ? null : _import,
+        ),
+        if (saved != null)
+          Row(
+            children: [
+              Expanded(
+                child: TextButton(
+                  onPressed: _busy ? null : () => _useGpx(saved),
+                  child: Text('Reprendre le GPX · ${kilometers(saved.meters)}'),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Retirer le GPX privé',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _busy
+                    ? null
+                    : () => _execute((id) async {
+                        await PrivateGpx(library.directory).remove();
+                        if (_valid(id)) setState(() => _savedGpx = null);
+                      }),
+              ),
+            ],
+          ),
+        if (cycle != null && plan != null) ...[
+          CycleRoutes(
+            choices: _alternatives,
+            selected: plan,
+            onSelect: (p) => setState(() {
+              _plan = p;
+              _previewing = false;
+            }),
+            onPreview: (v) => setState(() => _previewing = v),
+          ),
+          if (plan.mode == SoloMode.gpx && saved != plan)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.download_for_offline_outlined),
+              label: Text(
+                saved == null
+                    ? 'Garder le GPX hors connexion'
+                    : 'Remplacer le GPX hors connexion',
+              ),
+              onPressed: _busy
+                  ? null
+                  : () => _execute((id) async {
+                      await PrivateGpx(library.directory).save(plan);
+                      if (_valid(id)) setState(() => _savedGpx = plan);
+                    }),
+            ),
+        ],
+        if (cycle != null && cycle.electric)
+          CycleRangeCard(
+            profile: cycle,
+            distanceKm: (plan?.meters ?? 0) / 1000,
+            climb: plan == null ? 0 : (cycleGain(plan) ?? 0).toDouble(),
+            onEdit: _busy ? null : () => _profile(),
+          ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
 
   @override
   void dispose() {
@@ -206,6 +387,7 @@ class _SoloPageState extends State<SoloPage> {
         setState(() {
           _busy = false;
           _launching = false;
+          _progress = null;
         });
       }
     }
@@ -225,6 +407,8 @@ class _SoloPageState extends State<SoloPage> {
       _mode = mode;
       _error = null;
       _plan = null;
+      _alternatives = const [];
+      _previewing = false;
     });
   }
 
@@ -274,6 +458,26 @@ class _SoloPageState extends State<SoloPage> {
       service.route,
       (centers) => library.api('/fuel/stations', {'centers': centers}),
     );
+    if (_cycle case final cycle?) {
+      final loop = destination == null;
+      final results = await cycleRoutes(
+        service.route,
+        cycle,
+        loop ? cycleLoop(start, _cycleKm, _variant++) : [start, destination.$2],
+        loop ? 'Boucle vélo' : destination.$1,
+        targetKm: loop ? _cycleKm : null,
+        active: () => _valid(id),
+        progress: (text) {
+          if (_valid(id)) setState(() => _progress = text);
+        },
+      );
+      if (!_valid(id)) return;
+      _alternatives = results;
+      _plan = results.first;
+      _previewing = false;
+      _showPreview();
+      return;
+    }
     final next = destination == null
         ? await planner.loop(start, _km, _variant++)
         : await planner.destination(
@@ -293,7 +497,7 @@ class _SoloPageState extends State<SoloPage> {
   }
 
   Future<void> _launch(int id, {required bool withMap}) async {
-    if (_mode != SoloMode.free && _plan == null) return;
+    if (_mode != SoloMode.free && _plan == null || _previewing) return;
     _launching = true;
     if (!await ensureRideAccess(context, recording: true) || !_valid(id)) {
       return;
@@ -304,7 +508,7 @@ class _SoloPageState extends State<SoloPage> {
         library.starting) {
       return;
     }
-    final plan = _plan ?? const SoloPlan.free();
+    final plan = _plan ?? SoloPlan.free(cycle: _cycle);
     final name = plan.mode == SoloMode.free
         ? 'Balade du ${DateFormat('d MMMM', 'fr_FR').format(DateTime.now())}'
         : plan.title;
@@ -356,6 +560,7 @@ class _SoloPageState extends State<SoloPage> {
       final theme = Theme.of(context), c = theme.colorScheme;
       final history = library.soloRides.where((r) => r.owner == widget.owner);
       final blocked =
+          _previewing ||
           library.active != null ||
           library.personal != null ||
           library.starting;
@@ -363,7 +568,10 @@ class _SoloPageState extends State<SoloPage> {
       final destination = _destination;
       final free = _mode == SoloMode.free;
       final compact =
-          plan != null && plan.mode == SoloMode.loop && !_editingLoop;
+          _cycle == null &&
+          plan != null &&
+          plan.mode == SoloMode.loop &&
+          !_editingLoop;
       final pinActions =
           compact && !_history && MediaQuery.sizeOf(context).height >= 520;
       final actions = Column(
@@ -376,14 +584,22 @@ class _SoloPageState extends State<SoloPage> {
               'Sauvegarde privée · Position non partagée avec le club.',
             ),
           if (blocked)
-            const Text('Terminez le suivi en cours avant de repartir.'),
+            Text(
+              _previewing
+                  ? 'Retenez le parcours affiché avant de partir.'
+                  : 'Terminez le suivi en cours avant de repartir.',
+            ),
           FilledButton.icon(
             onPressed: _busy || blocked
                 ? null
                 : () => _execute((id) => _launch(id, withMap: true)),
             icon: Icon(free ? Icons.explore_rounded : Icons.navigation_rounded),
             label: Text(
-              free ? 'Rouler en mode Ride' : 'Démarrer avec guidage',
+              free
+                  ? 'Rouler en mode Ride'
+                  : _mode == SoloMode.gpx
+                  ? 'Suivre le tracé'
+                  : 'Démarrer avec guidage',
               textAlign: TextAlign.center,
             ),
           ),
@@ -443,7 +659,8 @@ class _SoloPageState extends State<SoloPage> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
                   children: [
-                    if (plan == null)
+                    if (library.session != null) _practice(context),
+                    if (_cycle == null && plan == null)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(22),
                         child: HomeLandscape(
@@ -451,7 +668,7 @@ class _SoloPageState extends State<SoloPage> {
                           sky: Sky.clear,
                         ),
                       )
-                    else
+                    else if (_cycle == null && plan != null)
                       SoloTrace(
                         path: plan.path,
                         cacheOnly: _restoredLoop,
@@ -506,6 +723,12 @@ class _SoloPageState extends State<SoloPage> {
                             const Text(
                               'Sans itinéraire imposé, même hors connexion.',
                             ),
+                          if (_cycle != null &&
+                              (_mode == SoloMode.destination ||
+                                  _mode == SoloMode.loop))
+                            const Text(
+                              'Le serveur transmet votre départ, les points de passage et l’arrivée au moteur vélo BRouter pour calculer les variantes.',
+                            ),
                           if (_mode == SoloMode.destination) ...[
                             if (destination != null) ...[
                               Text(
@@ -524,16 +747,17 @@ class _SoloPageState extends State<SoloPage> {
                                 ),
                               ),
                             ],
-                            SoloRouteSettings(
-                              options: _options,
-                              onChanged: _busy
-                                  ? null
-                                  : (options) => setState(() {
-                                      _options = options;
-                                      _plan = null;
-                                      _error = null;
-                                    }),
-                            ),
+                            if (_cycle == null)
+                              SoloRouteSettings(
+                                options: _options,
+                                onChanged: _busy
+                                    ? null
+                                    : (options) => setState(() {
+                                        _options = options;
+                                        _plan = null;
+                                        _error = null;
+                                      }),
+                              ),
                             const SizedBox(height: 12),
                             if (destination == null)
                               SoloPlaceSearch(
@@ -549,10 +773,44 @@ class _SoloPageState extends State<SoloPage> {
                                     ? null
                                     : () => _execute(_calculate),
                                 icon: const Icon(Icons.route_rounded),
-                                label: const Text('Calculer le trajet'),
+                                label: Text(
+                                  _cycle == null
+                                      ? 'Calculer le trajet'
+                                      : 'Calculer à vélo',
+                                ),
                               ),
                           ],
-                          if (_mode == SoloMode.loop && !compact) ...[
+                          if (_mode == SoloMode.loop && _cycle != null) ...[
+                            Text('Environ $_cycleKm km'),
+                            Slider(
+                              value: _cycleKm.toDouble(),
+                              min: 5,
+                              max: 120,
+                              divisions: 23,
+                              label: '$_cycleKm km',
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => setState(() {
+                                      _cycleKm = v.round();
+                                      _plan = null;
+                                      _previewing = false;
+                                    }),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _execute(_calculate),
+                              icon: const Icon(Icons.alt_route_rounded),
+                              label: Text(
+                                plan == null
+                                    ? 'Calculer à vélo'
+                                    : 'Autre boucle',
+                              ),
+                            ),
+                          ],
+                          if (_mode == SoloMode.loop &&
+                              !compact &&
+                              _cycle == null) ...[
                             if (plan == null) ...[
                               Text(
                                 'Environ $_km km',
@@ -608,7 +866,7 @@ class _SoloPageState extends State<SoloPage> {
                               ),
                             ],
                           ],
-                          if (!free && !compact)
+                          if (!free && !compact && _cycle == null)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               child: Text(
@@ -626,6 +884,7 @@ class _SoloPageState extends State<SoloPage> {
                                 style: TextStyle(color: c.error),
                               ),
                             ),
+                          if (_progress != null) Text(_progress!),
                           if (_busy && ModalRoute.isCurrentOf(context) == true)
                             const Padding(
                               padding: EdgeInsets.only(top: 14),
@@ -644,8 +903,19 @@ class _SoloPageState extends State<SoloPage> {
                               absorbing: _busy,
                               child: RideActions(
                                 children: [
-                                  if (plan != null)
+                                  if (plan != null && _cycle == null)
                                     RoadCheckButton.personal(plan),
+                                  if (plan != null && _cycle != null)
+                                    RideAction(
+                                      icon: Icons.water_drop_outlined,
+                                      label: 'Ravitaillement vélo',
+                                      onTap: () => openCyclePlaces(
+                                        context,
+                                        plan.path,
+                                        activity: plan.activity,
+                                        kph: _cycle!.kph,
+                                      ),
+                                    ),
                                   RideAction(
                                     icon: Icons.radar_rounded,
                                     label: 'Radar des précipitations',

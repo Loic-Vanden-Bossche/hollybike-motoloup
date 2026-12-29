@@ -1,3 +1,4 @@
+import { SectionsPanel } from "../club/SectionsPanel";
 import { ClubIdentity } from "../associations/ClubIdentity";
 import { MyProfile } from "./MyProfile";
 /*
@@ -30,6 +31,7 @@ export function Account() {
 			</Card>
 
 			{ user?.association && <ClubIdentity key={user.association.id} club={user.association}/> }
+			{ user?.association && <SectionsPanel key={user.association.id} club={user.association.id} preferences/> }
 			<Card className={"border-red/30"}>
 				<div className={"space-y-3"}>
 					<p className={"text-xs uppercase tracking-[0.16em] text-red font-bold"}>Suppression du compte</p>

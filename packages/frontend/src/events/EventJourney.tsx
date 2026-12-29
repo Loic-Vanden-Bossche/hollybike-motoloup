@@ -1,3 +1,10 @@
+import { activityOf } from "../club/activities";
+import { PracticePicker } from "../club/PracticePicker";
+import { EEventRole } from "../types/EEventRole";
+import { EEventStatus } from "../types/EEventStatus";
+import {
+	Facts, StepEditor, DifficultyLink,
+} from "./Difficulty";
 import { Link } from "react-router-dom";
 import {
 	RouteActions, DownloadStages,
@@ -57,6 +64,8 @@ export function EventJourney({
 	const {
 		ask, dialog,
 	} = useEventDecision();
+	const [choice, select] = useState<typeof event.activity>();
+	const activity = activityOf(choice ?? event.activity);
 	const [file, setFile] = useState<File | null>(null);
 	const [selected, setSelected] = useState("");
 	const [name, setName] = useState("");
@@ -151,6 +160,7 @@ export function EventJourney({
 					method: "POST",
 					body: {
 						journey_id: id,
+						activity,
 						name: label,
 					},
 				});
@@ -180,6 +190,8 @@ export function EventJourney({
 			{ dialog }
 			<h2 className={"text-xl font-bold"}>Itinéraire{ steps.length > 0 && ` · ${steps.length} étape${steps.length > 1 ? "s" : ""}` }</h2>
 			<DownloadStages detail={detail}/>
+			{ detail.callerParticipation?.role === EEventRole.Organizer && [EEventStatus.Now, EEventStatus.Scheduled].includes(event.status) &&
+				<DifficultyLink id={event.id}/> }
 			{ steps.length === 0 && <p>Aucune étape prévue.</p> }
 			{ steps.map(step =>
 				<section key={step.id} className={"space-y-2 border-b border-surface-2 pb-4"}>
@@ -187,7 +199,7 @@ export function EventJourney({
 						{ step.is_current && <span className={"ml-2 text-blue"}>Étape active</span> }
 					</h3>
 					<JourneyThumbnail journey={step.journey}/>
-					{ step.journey.file && <RouteActions query={`event=${event.id}&step=${step.id}`}/> }
+					{ step.journey.file && <RouteActions activity={step.activity} query={`event=${event.id}&step=${step.id}`}/> }
 					<p className={"flex flex-wrap items-baseline gap-x-2 gap-y-1"}>
 						<span className={"break-words min-w-0"}>{ step.journey.name }</span>
 						<span className={"whitespace-nowrap font-semibold text-teal"}>
@@ -198,8 +210,10 @@ export function EventJourney({
 						{ step.journey.totalElevationGain != null &&
 							<span className={"whitespace-nowrap"}>D+ { Math.round(step.journey.totalElevationGain) } m</span> }
 					</p>
+					<Facts activity={activityOf(step.activity ?? event.activity)} difficulty={step.difficulty}/>
 					{ editable &&
 						<div className={"flex gap-2 flex-wrap"}>
+							<StepEditor step={step} event={event.id} refresh={doReload}/>
 							{ !step.is_current && <Button tone={"secondary"} disabled={busy} onClick={() => change("activate", step)}>Activer</Button> }
 							<Button tone={"secondary"} disabled={busy} onClick={() => change("rename", step)}>Renommer</Button>
 							<ButtonDanger disabled={busy} onClick={() => change("remove", step)}>Retirer</ButtonDanger>
@@ -207,11 +221,13 @@ export function EventJourney({
 				</section>) }
 			{ editable &&
 				<fieldset disabled={busy} className={"grid gap-3 min-w-0"}>
+					<h3 className="font-semibold">Nouvelle étape</h3>
+					<PracticePicker value={activity} onSelect={select}/>
 					<div className="hb-row text-sm font-semibold text-teal">
-						<Link className="ui-trigger p-3" to={`/roadbook?event=${event.id}`}>
+						<Link className="ui-trigger p-3" to={`/roadbook?event=${event.id}&activity=${activity}`}>
 							Tracer une étape
 						</Link>
-						<Link className="ui-trigger p-3" to={`/roadbook?generate=1&event=${event.id}`}>
+						<Link className="ui-trigger p-3" to={`/roadbook?generate=1&event=${event.id}&activity=${activity}`}>
 							Générer une boucle
 						</Link>
 					</div>
@@ -223,6 +239,7 @@ export function EventJourney({
 					</label>
 					{ (library.data?.total_data ?? 0) > pageSize && <Button tone={"secondary"} onClick={() => setPageSize(n => n + 50)}>Afficher plus</Button> }
 					{ library.status !== 0 && !library.data && <Button onClick={() => setGeneration(n => n + 1)}>Recharger la bibliothèque</Button> }
+					{ activity !== "moto" && <small>Le GPX sera ajouté à la bibliothèque du club. Vérifiez les accès à vélo sur un tracé importé.</small> }
 					{ !selected &&
 						<div className={"flex flex-wrap gap-2 items-center"}>
 							<FileInput

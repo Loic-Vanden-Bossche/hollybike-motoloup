@@ -112,6 +112,10 @@ internal fun Connection.updateRideTiming(session: RideSession, change: BoardChan
 }
 
 internal fun Connection.resetRideTiming(event: Int) {
+    prepareStatement("DELETE FROM difficulty_links WHERE event=?").use {
+        it.setInt(1, event)
+        it.executeUpdate()
+    }
     prepareStatement("UPDATE events SET ride_original_finish=NULL WHERE id_event=? AND ride_original_finish IS NOT NULL").use {
         it.setInt(1, event)
         it.executeUpdate()

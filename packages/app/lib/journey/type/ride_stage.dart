@@ -9,6 +9,7 @@ class RideStage {
   final String file;
   final String? localGeoJson;
   final String title;
+  final String activity;
   final String end;
   final int index;
   final int count;
@@ -22,6 +23,7 @@ class RideStage {
     this.localGeoJson,
     required this.title,
     required this.end,
+    required this.activity,
     required this.index,
     required this.count,
     this.pauses,
@@ -31,12 +33,17 @@ class RideStage {
   /// invalid club track must still fail closed in [current].
   bool get free => file.isEmpty && localGeoJson == null;
 
-  factory RideStage.personal(String title, [String? route]) => RideStage._(
+  factory RideStage.personal(
+    String title, [
+    String? route,
+    String activity = 'moto',
+  ]) => RideStage._(
     stepId: null,
     journeyId: 0,
     riderId: 0,
     file: '',
     localGeoJson: route,
+    activity: activity,
     title: title,
     end: title,
     index: 0,
@@ -63,6 +70,7 @@ class RideStage {
     return RideStage._(
       stepId: step?.id ?? details.currentStepId,
       journeyId: journey.id,
+      activity: details.activity,
       riderId: rider.userId,
       file: file,
       title: step?.name ?? details.event.name,
@@ -77,6 +85,7 @@ class RideStage {
     'self': riderId,
     if (file.isEmpty) 'personal': true,
     if (free) 'free': true,
+    if (activity != 'moto') 'activity': activity,
     'pauses': ?pauses,
     'stepId': ?stepId,
     'end': end,

@@ -134,6 +134,7 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
     }
     if (!mounted || _failed) return;
     final options = {
+      'activity': widget.event?.activity ?? 'moto',
       'name': widget.event?.name,
       'start': widget.event?.startDate.millisecondsSinceEpoch,
       'day': Theme.of(context).brightness == Brightness.light,
@@ -185,6 +186,7 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
               eventId: widget.event!.id,
               name: title,
               stepName: title,
+              activity: feature['properties']['activity'] as String?,
               file: file,
             ),
           ),
@@ -231,7 +233,13 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
                         widget.places!.session) {
                   return false;
                 }
-                await target.open(context);
+                await target.open(
+                  context,
+                  activity:
+                      data['activity'] as String? ??
+                      widget.event?.activity ??
+                      'moto',
+                );
                 return true;
               },
               pickImage: () async {
@@ -493,6 +501,7 @@ class _PublishedRoadbookState extends State<PublishedRoadbook> {
           final track = jsonDecode(
             await compute(prepareReplay, utf8.decode(previous.bodyBytes)),
           );
+          track['activity'] = step.activity;
           track['schedule'] = stageSchedule(track['schedule'], step.pauses);
           departure = departure.add(Duration(seconds: stageSeconds(track)));
         }

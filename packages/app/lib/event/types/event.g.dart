@@ -23,6 +23,8 @@ _Event _$EventFromJson(Map<String, dynamic> json) => _Event(
   budget: (json['budget'] as num?)?.toInt(),
   participantsCount: (json['participants_count'] as num?)?.toInt() ?? 0,
   distance: (json['distance'] as num?)?.toInt(),
+  activity: json['activity'] as String? ?? 'moto',
+  sectionId: (json['sectionId'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$EventToJson(_Event instance) => <String, dynamic>{
@@ -40,6 +42,8 @@ Map<String, dynamic> _$EventToJson(_Event instance) => <String, dynamic>{
   'budget': instance.budget,
   'participants_count': instance.participantsCount,
   'distance': instance.distance,
+  'activity': instance.activity,
+  'sectionId': instance.sectionId,
 };
 
 const _$EventStatusStateEnumMap = {

@@ -20,8 +20,14 @@ import { AtlasFrame } from "./AtlasFrame";
 import { RiderBadges } from "./RiderBadges";
 import { AtlasTrace } from "./atlas";
 import {
-	Atlas, outing, RecordLine, Trace,
+	Atlas, outing, RecordLine, Trace, cycleGroups, filterRecords,
 } from "./riderProgress";
+import {
+	activityOf, practices,
+} from "./activities";
+import { usePersonalRecords } from "./usePersonalRecords";
+import { setGarageName } from "./useGarageName";
+import { RideCorrection } from "./RideCorrection";
 import { Maintenance } from "./Maintenance";
 import { distance } from "../journey/metrics";
 
@@ -166,7 +172,8 @@ export default function Garage() {
 	const [tick, refresh] = useState(0);
 	const {
 		data, status,
-	} = useApi<GarageBook>("/rider?garage=2", [tick, user?.id]);
+	} = useApi<GarageBook>("/rider?garage=2", [tick, user?.id], { parseDates: false });
+	const personal = usePersonalRecords(user?.id, tick);
 	const {
 		ask, dialog,
 	} = useEventDecision();
@@ -177,16 +184,25 @@ export default function Garage() {
 	const [edit, select] = useState<number>();
 	const [maintain, open] = useState<number>();
 	const [filter, choose] = useState("");
+	const [activity, selectActivity] = useState("");
+	const [kind, filterKind] = useState<"all" | "club" | "private">("all");
+	const [correction, changeRecord] = useState<RecordLine>();
+	useEffect(() => {
+		if (data && data.owner === user?.id) { setGarageName(data.owner, [...data.records, ...personal.records].some(r => activityOf(r.activity) !== "moto")); }
+	}, [data, user?.id, personal.records]);
+	useEffect(() => changeRecord(undefined), [user?.id]);
 	const retry = () => refresh(t => t + 1);
 	if (!data || data.owner !== user?.id) {
 		return <Feedback status={status} retry={retry} />;
 	}
 	const {
-		bikes, records, companions,
+		bikes, companions,
 	} = data;
-	function change(body: object) {
-		run<GarageBook>("/rider?garage=2", body, () => {
+	const records = [...data.records, ...personal.records].sort((a, b) => b.date - a.date);
+	function change(body: object, url = "/rider?garage=2") {
+		run(url, body, () => {
 			select(undefined);
+			changeRecord(undefined);
 			retry();
 			toast.success("Carnet mis à jour");
 		});
@@ -195,14 +211,28 @@ export default function Garage() {
 	const available = bikes.filter(b => !b.archived);
 	const outings = new Set(records.map(outing)).size;
 	const atCapacity = available.length >= 12;
-	const filtered = filter ? records.filter(r => (r.bike ?? 0) === +filter) : records;
+	const filtered = filterRecords(records, activity, filter, kind);
+	const cycles = records.filter(r => activityOf(r.activity) !== "moto");
+	const total = (list: RecordLine[]) => distance(list.reduce((n, r) => n + (r.meters ?? 0), 0));
 	return (
 		<div className="hb-stack hb-enter">
 			{ dialog }
+			{ correction && <RideCorrection record={correction} bikes={bikes} busy={busy} close={() => changeRecord(undefined)} save={body => {
+				if (correction.personalId) {
+					change({ ...body, owner: data.owner, revision: correction.revision }, `/rider/personal/${correction.personalId}/correct`);
+				} else {
+					change({ ...body, action: "correct", journey: correction.id });
+				}
+			}}/> }
+			{ personal.status === 0 && <p role="status">Chargement des trajets privés…</p> }
+			{ personal.status !== 0 && personal.status !== 200 && <div role="alert" className="hb-row">Les trajets privés manquent au bilan.<Button tone="secondary" onClick={retry}>Réessayer</Button></div> }
 			<div className="ride-stats">
 				<div>
-					<strong>{ distance(records.reduce((n, r) => n + (r.meters ?? 0), 0)) }</strong>Distance cumulée
+					<strong>{ total(records.filter(r => activityOf(r.activity) === "moto")) }</strong>Distance à moto
 				</div>
+				{ cycles.length > 0 && <div>
+					<strong>{ total(cycles) }</strong>Distance à vélo
+				</div> }
 				<div>
 					<strong>{ outings }</strong>{ outings > 1 ? "Balades" : "Balade" }
 				</div>
@@ -245,7 +275,24 @@ export default function Garage() {
 						<BikeEditor key={edit} bike={bike} busy={busy} close={() => select(undefined)} save={change} /> }
 					{ edit == null && maintain == null &&
 						<div className="grid gap-4 xl:grid-cols-2">
-							{ !bikes.length &&
+							{ cycleGroups(cycles).map(([name, rides]) => {
+								return (
+									<Card className="hb-stack" key={name}>
+										<Motorcycle size={40} className="text-teal"/>
+										<h2>{ name }</h2>
+										<strong>{ total(rides) } enregistrés</strong>
+										<small>Équipement du dernier trajet · { rides[0].cycle?.electric ? "Assistance électrique" : "Vélo" }
+											{ rides[0].cycle?.load != null && ` · Bagages ${rides[0].cycle?.load} kg` }</small>
+										<Button tone="secondary" onClick={() => {
+											selectActivity(activityOf(rides[0].activity));
+											choose("");
+											filterKind("all");
+											set("carnet");
+										}}>Carnet de route</Button>
+									</Card>
+								);
+							}) }
+							{ !bikes.length && !cycles.length &&
 								<Card>Ajoutez une première moto pour suivre son kilométrage et ses entretiens.</Card> }
 							{ bikes.map(b =>
 								<Card key={b.id} className="hb-stack">
@@ -267,7 +314,7 @@ export default function Garage() {
 									</div>
 									<small>{ specifications(b) }</small>
 									<strong>
-										{ distance(records.reduce((s, r) => s + (r.bike === b.id ? r.meters ?? 0 : 0), 0)) }{ " " }
+										{ distance(records.reduce((s, r) => s + (activityOf(r.activity) === "moto" && r.bike === b.id ? r.meters ?? 0 : 0), 0)) }{ " " }
 										enregistrés
 									</strong>
 									<div className="hb-row">
@@ -363,7 +410,21 @@ export default function Garage() {
 				</> }
 			{ mode === "carnet" &&
 				<Card className="hb-stack">
-					<Field name="Filtrer par moto">
+					<Tabs items={{
+						all: "Tous",
+						club: "Club",
+						private: "Privés",
+					}} current={kind} onSelect={filterKind}/>
+					<Field name="Filtrer par pratique">
+						<select value={activity} onChange={e => {
+							selectActivity(e.currentTarget.value);
+							choose("");
+						}}>
+							<option value="">Toutes les pratiques</option>
+							{ Object.entries(practices).map(([v, name]) => <option key={v} value={v}>{ name }</option>) }
+						</select>
+					</Field>
+					{ (!activity || activity === "moto") && <Field name="Filtrer par moto">
 						<select value={filter} onChange={e => choose(e.currentTarget.value)}>
 							<option value="">Toutes les motos</option>
 							<option value="0">Sans moto</option>
@@ -372,19 +433,20 @@ export default function Garage() {
 									{ title(b) }{ b.archived && " (archivée)" }
 								</option>) }
 						</select>
-					</Field>
+					</Field> }
 					{ !filtered.length && <p>Aucun trajet pour cette sélection.</p> }
 					{ filtered.map(r =>
-						<div key={r.id} className="hb-item">
+						<div key={r.personalId ? "private-"+r.personalId : r.id} className="hb-item">
 							<div className="hb-between">
 								<div className="hb-list">
-									<Link to={`/user-journey/${ r.id}`}>{ r.title || "Trajet personnel" }</Link>
+									{ r.id > 0 ? <Link to={`/user-journey/${ r.id}`}>{ r.title || "Trajet personnel" }</Link> : <strong>{ r.title || "Trajet privé" }</strong> }
+									<span className="hb-chip">{ practices[activityOf(r.activity)] }{ typeof r.cycle?.name === "string" && r.cycle.name && ` · ${r.cycle.name}` }</span>
 									<small>
 										{ dateLabel(r.date) } · { distance(r.meters ?? undefined) }
 									</small>
 									{ r.event && <Link to={`/events/${ r.event}`}>Ouvrir la sortie →</Link> }
 								</div>
-								<Field name="Moto du trajet">
+								{ activityOf(r.activity) === "moto" && r.id > 0 && <Field name="Moto du trajet">
 									<select
 										disabled={busy}
 										value={r.bike ?? ""}
@@ -401,13 +463,14 @@ export default function Garage() {
 												{ title(b) }{ b.archived && " (archivée)" }
 											</option>) }
 									</select>
-								</Field>
+								</Field> }
+								<Button tone="secondary" disabled={busy} onClick={() => changeRecord(r)}>Corriger l’activité</Button>
 							</div>
 						</div>) }
 				</Card> }
 			{ mode === "atlas" &&
 				<Card className="hb-stack">
-					<h2>Mes routes</h2>
+					<h2>Mes routes du club</h2>
 					<small>Les zones et cols sont estimés localement à partir des tracés disponibles.</small>
 					<AtlasMap key={`${data.owner}-${tick}`} book={data} />
 				</Card> }

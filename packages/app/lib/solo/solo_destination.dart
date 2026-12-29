@@ -1,4 +1,8 @@
 import 'dart:async';
+
+import 'package:hollybike/cycling/cycle_profile.dart';
+import 'package:hollybike/cycling/cycle_routes.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -156,6 +160,7 @@ Future<SoloPlan?> chooseRideDestination(
     return await showRideSheet<SoloPlan>(
       context: context,
       builder: (context) => RideDestinationSheet(
+        cycle: ride.cycle,
         fixes: fixes,
         start: ride.path.firstOrNull,
         route: service.route,
@@ -172,11 +177,13 @@ class RideDestinationSheet extends StatefulWidget {
   final Stream<Position> fixes;
   final Point? start;
   final Leg route;
+  final CycleProfile? cycle;
   const RideDestinationSheet({
     super.key,
     required this.fixes,
     required this.start,
     required this.route,
+    this.cycle,
   });
 
   @override
@@ -294,12 +301,17 @@ class _RideDestinationSheetState extends State<RideDestinationSheet>
     });
     try {
       final planner = SoloPlanner(widget.route, (_) async => null);
-      final plan = await planner.destination(
-        [p.longitude, p.latitude],
-        place.$2,
-        place.$1,
-        options: _options,
-      );
+      final plan = widget.cycle != null
+          ? await cycleRoute(widget.route, widget.cycle!, [
+              [p.longitude, p.latitude],
+              place.$2,
+            ], place.$1)
+          : await planner.destination(
+              [p.longitude, p.latitude],
+              place.$2,
+              place.$1,
+              options: _options,
+            );
       if (mounted &&
           id == _revision &&
           _ready &&
@@ -355,15 +367,20 @@ class _RideDestinationSheetState extends State<RideDestinationSheet>
                 ),
               ),
             ),
-          SoloRouteSettings(
-            options: _options,
-            onChanged: enabled
-                ? (options) => setState(() {
-                    _options = options;
-                    _error = null;
-                  })
-                : null,
-          ),
+          if (widget.cycle != null)
+            Text(
+              '${widget.cycle!.label} · Le serveur envoie la position et la destination au moteur vélo BRouter.',
+            )
+          else
+            SoloRouteSettings(
+              options: _options,
+              onChanged: enabled
+                  ? (options) => setState(() {
+                      _options = options;
+                      _error = null;
+                    })
+                  : null,
+            ),
           if (widget.start case final start?)
             OutlinedButton.icon(
               icon: const Icon(Icons.flag_rounded),

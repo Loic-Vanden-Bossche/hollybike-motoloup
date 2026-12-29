@@ -37,6 +37,7 @@ class AutoClub {
     return [
       for (final event in events.whereType<Map>())
         if (event['status'] == 'Now' &&
+            (event['activity'] ?? 'moto') == 'moto' &&
             (!event.containsKey('caller_registration') ||
                 event['caller_registration'] == 'joined') &&
             event['id'] is int &&
@@ -58,7 +59,9 @@ class AutoClub {
     );
     final details = EventDetails.fromJson(response.data!);
     final stage = RideStage.current(details);
-    if (stage == null) throw const NoActiveStage();
+    if (stage == null || details.activity != 'moto') {
+      throw const NoActiveStage();
+    }
     if (details.event.id != event) throw const FormatException();
     if ((await client.authPersistence?.currentSession)?.key != owner) {
       throw const ClubSessionChanged();

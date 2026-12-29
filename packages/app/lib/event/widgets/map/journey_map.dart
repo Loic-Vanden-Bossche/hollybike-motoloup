@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/journey/roadbook/cycle_places.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -125,6 +126,13 @@ class _JourneyMapState extends State<JourneyMap> {
   Widget _mapWithControls(BuildContext context) {
     final file = widget.journey?.file;
     final details = context.watch<EventDetailsBloc>().state.eventDetails;
+    final activity =
+        details?.journeySteps
+            .where((s) => s.id == widget.stepId)
+            .firstOrNull
+            ?.activity ??
+        details?.activity ??
+        'moto';
     final live = details == null ? null : RideStage.current(details);
     final open =
         details != null &&
@@ -159,7 +167,7 @@ class _JourneyMapState extends State<JourneyMap> {
                 _schematic = false;
               });
               widget.onMapLoaded();
-              unawaited(_preloadFuel());
+              if (activity == 'moto') unawaited(_preloadFuel());
             },
             onFallback: () {
               setState(() {
@@ -198,7 +206,23 @@ class _JourneyMapState extends State<JourneyMap> {
               onRecenter: _schematic
                   ? null
                   : () => _ride.currentState?.recenter(),
-              fuel: RideMap.supported
+              fuel: activity != 'moto' && file != null
+                  ? IconButton.filledTonal(
+                      tooltip: 'Ravitaillement vélo',
+                      icon: const Icon(Icons.water_drop_outlined),
+                      onPressed: () async {
+                        final raw = await _ride.currentState?.preparedTrack;
+                        if (raw == null || !context.mounted) return;
+                        await openCyclePlaces(context, [
+                          for (final p in jsonDecode(raw)['points'])
+                            [
+                              (p[0] as num).toDouble(),
+                              (p[1] as num).toDouble(),
+                            ],
+                        ], activity: activity);
+                      },
+                    )
+                  : activity == 'moto' && RideMap.supported
                   ? FuelButton(
                       stepId: live?.stepId == widget.stepId
                           ? widget.stepId

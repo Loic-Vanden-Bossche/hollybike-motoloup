@@ -449,6 +449,9 @@ class _SpotlightState extends State<_Spotlight> {
           if (start != null) {
             await RideDestination.start(start).open(
               context,
+              activity:
+                  current.journeySteps.firstOrNull?.activity ??
+                  current.activity,
               onArrival: () {
                 context.router.push(
                   EventDetailsRoute(event: event, animate: false),

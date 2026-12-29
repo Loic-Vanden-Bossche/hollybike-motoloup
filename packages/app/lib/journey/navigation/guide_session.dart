@@ -28,6 +28,10 @@ class ReturnRequest {
     'start': start.coordinates,
     'end': end.coordinates,
     'profile': 'fast',
+    if (original.cycling) ...{
+      'activity': original.activity,
+      'kph': original.kph,
+    },
     'avoidHighways': original.avoidHighways,
     'avoidTolls': original.avoidTolls,
   };
@@ -132,6 +136,7 @@ class GuideSession {
   void resetFuelDistance() => _extraRidden = 0;
 
   bool canAddStop(int now) =>
+      !original.cycling &&
       !arrived &&
       !moving &&
       fresh(now) &&
@@ -196,7 +201,13 @@ class GuideSession {
   ReturnRequest? pending;
   bool failed = false;
   bool fresh(int now) => !_awaitingFix && fix?.valid(now) == true;
-  bool get moving => (fix?.speed ?? 0) > 1.5 || _displaced;
+  int? _stationarySince;
+  bool get moving => original.cycling && fix != null
+      ? _stationarySince == null || fix!.time - _stationarySince! < 3000
+      : (fix?.speed ?? 0) > 1.5 || _displaced;
+
+  bool controlsLocked(int now) =>
+      moving || original.cycling && (!fresh(now) || uncertainGps);
   bool _displaced = false;
   bool _approachingStart = false;
   bool get approachingStart => _approachingStart && !_awaitingFix;
@@ -326,10 +337,15 @@ class GuideSession {
     final speed = fix!.speed.isFinite ? fix!.speed.clamp(0, 40) : 0;
     // A requested reading far from the junction must not consume the
     // automatic approach prompt when the rider subsequently gets closer.
-    if (distance > math.max(160, speed * 13)) {
+    if (distance >
+        math.max(
+          original.cycling ? 40 : 160,
+          speed * (original.cycling ? 10 : 13),
+        )) {
       if (!includeDistant) return special;
     } else {
-      final phase = distance <= math.max(35, speed * 3.5) ? 2 : 1;
+      final phase =
+          distance <= math.max(original.cycling ? 10 : 35, speed * 3.5) ? 2 : 1;
       if (!repeatTurn && (_spoken[cue] ?? 0) >= phase) return special;
       _spoken[cue] = phase;
     }
@@ -357,6 +373,23 @@ class GuideSession {
     final hasSpeed = p.speed >= 2 && p.speed <= 100;
     _displaced =
         elapsed < 10 && delta > math.max(6, p.accuracy + (prev?.accuracy ?? 0));
+    if (original.cycling) {
+      if (elapsed > 3 ||
+          _awaitingFix ||
+          _displaced ||
+          p.accuracy <= 0 ||
+          p.accuracy > 25 ||
+          !p.speed.isFinite ||
+          p.speed < 0 ||
+          p.speed > .4) {
+        _stationarySince = null;
+      } else {
+        _stationarySince ??=
+            prev?.time == null || prev!.speed > .4 || prev.speed < 0
+            ? p.time
+            : prev.time;
+      }
+    }
     final course = hasSpeed && p.course >= 0 && p.course < 360
         ? p.course
         : _displaced && prev != null

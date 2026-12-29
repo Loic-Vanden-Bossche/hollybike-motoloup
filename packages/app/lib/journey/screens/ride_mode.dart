@@ -1,3 +1,5 @@
+import 'package:hollybike/event/practice/step_practice.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -52,7 +54,7 @@ class RideMode extends StatefulWidget {
     required String title,
     required String route,
     required Stream<Position> fixes,
-  }) : stage = RideStage.personal(title, route),
+  }) : stage = RideStage.personal(title, route, ride.activity),
        eventId = 0,
        people = null,
        personalRide = ride,
@@ -63,7 +65,7 @@ class RideMode extends StatefulWidget {
     super.key,
     required SoloRide ride,
     required OfflineLibrary library,
-  }) : stage = RideStage.personal('Balade libre'),
+  }) : stage = RideStage.personal('Balade libre', null, ride.activity),
        eventId = 0,
        people = null,
        personalRide = ride,
@@ -197,6 +199,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
       _syncRecording();
       return;
     }
+    if (widget.stage.activity != 'moto') return;
     unawaited(_stations(_version));
     _refresh = Timer.periodic(const Duration(minutes: 1), (timer) {
       if (timer.tick % 15 == 0) {
@@ -420,6 +423,18 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         track = _map.currentState?.preparedTrack;
       }
       if (track == null || !mounted) return;
+      final profile =
+          widget.personalRide?.cycle ??
+          (widget.stage.activity != 'moto' &&
+                  _session != null &&
+                  widget.eventId > 0
+              ? await selectedCycle(
+                  _session,
+                  widget.stage.activity,
+                  widget.eventId,
+                )
+              : null);
+      if (!mounted || !_canOpen) return;
       final finished = await openGuidance(
         context,
         initialStop: initialStop,
@@ -428,6 +443,8 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
         positions: widget.privateGps,
         crew: widget.people?.crew,
         ride: widget.personalRide,
+        activity: widget.stage.activity,
+        kph: profile?.kph,
         eventId: widget.eventId,
         stepId: widget.stage.stepId,
         pauses: widget.stage.pauses,
@@ -445,6 +462,7 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
   }
 
   Future<void> _openFuel() async {
+    if (widget.stage.activity != 'moto') return;
     final map = _map.currentState;
     final version = _version;
     final progress = await map?.liveProgress();
@@ -546,7 +564,10 @@ class _RideModeState extends State<RideMode> with WidgetsBindingObserver {
                     live: widget.stage,
                     positions: widget.people,
                     onLiveAction: _action,
-                    onFuelRoute: widget.stage.free ? null : _route,
+                    onFuelRoute:
+                        widget.stage.free || widget.stage.activity != 'moto'
+                        ? null
+                        : _route,
                     onReady: () {
                       setState(() {
                         _failed = false;

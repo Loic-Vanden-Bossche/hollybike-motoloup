@@ -16,6 +16,8 @@ import hollybike.api.repository.EventParticipation
 import hollybike.api.services.storage.StorageService
 import hollybike.api.types.event.participation.EEventRole
 import hollybike.api.types.event.EEventStatus
+import hollybike.api.types.event.Difficulty
+import hollybike.api.types.event.activities
 import hollybike.api.types.event.TEventSummary
 import hollybike.api.types.event.TEventFinances
 import hollybike.api.types.user.EUserScope
@@ -619,7 +621,9 @@ class EventService(
 		startDate: Instant,
 		endDate: Instant?,
 		association: Association,
-		reuseRoute: Int? = null
+		reuseRoute: Int? = null,
+		activity: String? = null,
+		sectionId: Int? = null
 	): Result<Event> {
 		checkEventInputDates(startDate, endDate).onFailure { return Result.failure(it) }
 		checkEventTextFields(name, description).onFailure { return Result.failure(it) }
@@ -636,7 +640,13 @@ class EventService(
 				}
 				route
 			}
+			val practice = activity ?: template.firstOrNull()?.event?.activity ?: "moto"
+			if (!(connection.connection as java.sql.Connection).validSection(association.id.value, sectionId, practice)) {
+				return@transaction Result.failure(BadRequestException("Activité ou section invalide"))
+			}
 			val createdEvent = Event.new {
+				this.activity = practice
+				this.sectionId = sectionId?.takeUnless { it == 0 }
 				owner = caller
 				this.association = association
 				this.name = name
@@ -656,6 +666,8 @@ class EventService(
 					position = index + 1
 					isCurrent = index == 0
 					pauseMinutes = old.pauseMinutes
+					this.activity = old.activity
+					difficulty = old.difficulty
 				}
 			}
 			EventParticipation.new {
@@ -675,8 +687,13 @@ class EventService(
 		eventId: Int,
 		journeyId: Int,
 		name: String?,
-		position: Int?
+		position: Int?,
+		activity: String? = null,
+		difficulty: Difficulty? = null
 	): Result<List<EventJourneyStep>> = transaction(db) {
+		if (activity != null && activity !in activities || difficulty?.valid() == false) {
+			return@transaction Result.failure(BadRequestException("Activité ou difficulté invalide"))
+		}
 		val event = findEventIfOrganizer(eventId, caller).getOrElse { return@transaction Result.failure(it) }
 		val journey = Journey.find { (Journeys.id eq journeyId) and (Journeys.association eq event.association.id) }.firstOrNull() ?: return@transaction Result.failure(
 			JourneyNotFoundException("Trajet $journeyId introuvable")
@@ -710,6 +727,8 @@ class EventService(
 			this.journey = journey
 			this.name = normalizedName ?: "Étape $insertPosition"
 			this.position = insertPosition
+			this.activity = activity ?: event.activity
+			this.difficulty = difficulty?.encoded()
 			this.isCurrent = currentSteps.isEmpty()
 		}
 		currentSteps.filter { it.name.isNullOrBlank() }.forEach { existingStep ->
@@ -771,8 +790,14 @@ class EventService(
 		caller: User,
 		eventId: Int,
 		stepId: Int,
-		name: String?
+		name: String?,
+		activity: String? = null,
+		difficulty: Difficulty? = null
 	): Result<List<EventJourneyStep>> = transaction(db) {
+		Events.select(Events.id).where { Events.id eq eventId }.forUpdate().firstOrNull()
+		if (activity != null && activity !in activities || difficulty?.valid() == false) {
+			return@transaction Result.failure(BadRequestException("Activité ou difficulté invalide"))
+		}
 		findEventIfOrganizer(eventId, caller).getOrElse { return@transaction Result.failure(it) }
 
 		val step = EventJourneyStep.find {
@@ -785,8 +810,16 @@ class EventService(
 		if (normalizedName != null && normalizedName.length > 255) {
 			return@transaction Result.failure(BadRequestException("Le nom de l’étape dépasse 255 caractères"))
 		}
+		if (activity != null && activity != step.activity) {
+			if (EEventStatus.fromEvent(step.event) in listOf(EEventStatus.Now, EEventStatus.Finished)) {
+				return@transaction Result.failure(BadRequestException("Étape déjà commencée"))
+			}
+			(connection.connection as java.sql.Connection).invalidateRidePlans(step = stepId)
+			step.activity = activity
+		}
 		step.event.updateDateTime = Clock.System.now()
-		step.name = normalizedName
+		if (difficulty != null) step.difficulty = difficulty.encoded()
+		if (name != null || (activity == null && difficulty == null)) step.name = normalizedName
 		Result.success(getEventJourneyStepsForEvent(eventId))
 	}
 
@@ -824,7 +857,9 @@ class EventService(
 		budget: Int?,
 		publish: Boolean = false,
 		revision: Long? = null,
-		pauses: Map<Int, List<Int>> = emptyMap()
+		pauses: Map<Int, List<Int>> = emptyMap(),
+		activity: String? = null,
+		sectionId: Int? = null
 	): Result<Event> {
 		if (budget != null && budget < 0) return Result.failure(BadRequestException("Budget négatif"))
 		checkEventInputDates(startDate, endDate).onFailure { return Result.failure(it) }
@@ -835,6 +870,14 @@ class EventService(
 				Events.select(Events.id).where { Events.id eq eventId }.forUpdate().firstOrNull()
 				findEventIfOrganizer(eventId, caller).onFailure { return@transaction Result.failure(it) }
 				.onSuccess { event ->
+					if (!(connection.connection as java.sql.Connection).validSection(event.association.id.value,
+							sectionId ?: event.sectionId, activity ?: event.activity)) {
+						return@transaction Result.failure(BadRequestException("Activité ou section invalide"))
+					}
+					if (activity != null && activity != event.activity &&
+						EEventStatus.fromEvent(event) in listOf(EEventStatus.Now, EEventStatus.Finished)) {
+						return@transaction Result.failure(BadRequestException("Sortie déjà commencée"))
+					}
 					if (revision != null && revision != event.updateDateTime.toEpochMilliseconds()) {
 						return@transaction Result.failure(BadRequestException("La sortie a changé. Actualisez avant de continuer."))
 					}
@@ -896,6 +939,8 @@ class EventService(
 					event.apply {
 						this.updateDateTime = Clock.System.now()
 						if (publish) status = EEventStatus.Scheduled
+						if (activity != null) this.activity = activity
+						if (sectionId != null) this.sectionId = sectionId.takeUnless { it == 0 }
 						this.name = name
 						this.description = description
 						// A text-only edit must not move an active sharing deadline
@@ -912,7 +957,7 @@ class EventService(
 		}.apply {
 			onSuccess { event ->
 				if (publish && previous == EEventStatus.Pending) {
-					notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller)
+					notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller, event.sectionId)
 				} else if (publish) {
 					notificationService.send(event.participants.filter { it.isJoined }.map { it.user },
 						EventStatusUpdateNotification(event, requireNotNull(previous)), caller)
@@ -994,7 +1039,7 @@ class EventService(
 		if(status != EEventStatus.Pending && oldStatus != EEventStatus.Pending) {
 			notificationService.send(event.participants.filter { it.isJoined }.map { it.user }, EventStatusUpdateNotification(event, oldStatus), caller)
 		} else if(oldStatus == EEventStatus.Pending && status == EEventStatus.Scheduled) {
-			notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller)
+			notificationService.sendToAssociation(event.association.id.value, NewEventNotification(event), caller, event.sectionId)
 		}
 
 		Result.success(Unit)

@@ -84,6 +84,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	offlineRecordingController(userEventPositionService)
 	roadbookController()
 	clubPlaceController(db)
+	sectionController(db)
 	clubBrandController(db, storageService)
 	tripController(db)
 	pollController(db, eventService)

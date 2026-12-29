@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/event/practice/sections.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/events_bloc/events_bloc.dart';
@@ -15,10 +16,12 @@ class FutureEvents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return EventsListFragment<FutureEventsBloc>(
-      onNextPageRequested: () => _loadNextPage(context),
-      onRefreshRequested: () => _refreshEvents(context),
-      placeholderText: 'Aucune sortie à venir',
+    return ClubAgendaFilter(
+      child: EventsListFragment<FutureEventsBloc>(
+        onNextPageRequested: () => _loadNextPage(context),
+        onRefreshRequested: () => _refreshEvents(context),
+        placeholderText: 'Aucune sortie à venir',
+      ),
     );
   }
 

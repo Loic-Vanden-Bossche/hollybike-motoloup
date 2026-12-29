@@ -45,14 +45,15 @@ class OutingBoard {
 
 class GroupPlan {
   final int step, version, extraMeters, extraSeconds, pauses;
-  final String meeting, state;
+  final String meeting, state, activity;
   final List<int> confirmed;
 
   bool get published => state == 'published';
   bool get withdrawn => state == 'withdrawn';
 
   GroupPlan.fromJson(BoardData data)
-    : step = data['step'],
+    : activity = data['activity'] ?? 'moto',
+      step = data['step'],
       version = data['version'],
       extraMeters = data['extraMeters'] ?? 0,
       extraSeconds = data['extraSeconds'] ?? 0,

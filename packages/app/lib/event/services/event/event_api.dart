@@ -49,6 +49,7 @@ class EventApi {
     int page,
     int eventsPerPage, {
     int? userId,
+    int? sectionId,
     String? query,
   }) async {
     var sortDirection = 'asc';
@@ -63,6 +64,7 @@ class EventApi {
           {
               'page': page,
               'per_page': eventsPerPage,
+              'sectionId': ?sectionId,
               'sort': 'start_date_time.$sortDirection',
               if (requestType == 'participating' && userId == null)
                 'include_waitlist': 'true',
@@ -112,7 +114,9 @@ class EventApi {
   }
 
   Future<EventSummary> getSummary(int eventId) async {
-    final response = await client.dio.get<Map<String, dynamic>>('/events/$eventId/summary');
+    final response = await client.dio.get<Map<String, dynamic>>(
+      '/events/$eventId/summary',
+    );
     return EventSummary.fromJson(response.data!);
   }
 
@@ -127,10 +131,7 @@ class EventApi {
   }) async {
     final response = await client.dio.post(
       '/events/$eventId/participations',
-      queryParameters: {
-        'pilot': ?pilot,
-        'offer': ?offer,
-      },
+      queryParameters: {'pilot': ?pilot, 'offer': ?offer},
     );
 
     return EventParticipation.fromJson(response.data);
@@ -172,10 +173,16 @@ class EventApi {
     int journeyId, {
     String? name,
     int? position,
+    String? activity,
   }) async {
     final response = await client.dio.post(
       await _resolveApiPath('/events/$eventId/journey-steps'),
-      data: {'journey_id': journeyId, 'name': name, 'position': position},
+      data: {
+        'journey_id': journeyId,
+        'name': name,
+        'position': position,
+        'activity': ?activity,
+      },
     );
     return EventJourneyStepsState.fromJson(response.data);
   }
@@ -186,6 +193,19 @@ class EventApi {
   ) async {
     final response = await client.dio.delete(
       await _resolveApiPath('/events/$eventId/journey-steps/$stepId'),
+    );
+    return EventJourneyStepsState.fromJson(response.data);
+  }
+
+  Future<EventJourneyStepsState> setPractice(
+    int eventId,
+    int stepId,
+    String activity,
+    Map<String, dynamic> difficulty,
+  ) async {
+    final response = await client.dio.patch(
+      await _resolveApiPath('/events/$eventId/journey-steps/$stepId'),
+      data: {'activity': activity, 'difficulty': difficulty},
     );
     return EventJourneyStepsState.fromJson(response.data);
   }
@@ -213,20 +233,18 @@ class EventApi {
   }
 
   Future<UserJourney> terminateUserJourney(int eventId, {int? stepId}) async {
-    final path =
-        stepId == null
-            ? '/events/$eventId/participations/me/journey/terminate'
-            : '/events/$eventId/journey-steps/$stepId/participations/me/journey/terminate';
+    final path = stepId == null
+        ? '/events/$eventId/participations/me/journey/terminate'
+        : '/events/$eventId/journey-steps/$stepId/participations/me/journey/terminate';
     final response = await client.dio.post(await _resolveApiPath(path));
 
     return UserJourney.fromJson(response.data);
   }
 
   Future<void> resetUserJourney(int eventId, {int? stepId}) async {
-    final path =
-        stepId == null
-            ? '/events/$eventId/participations/me/journey/reset'
-            : '/events/$eventId/journey-steps/$stepId/participations/me/journey/reset';
+    final path = stepId == null
+        ? '/events/$eventId/participations/me/journey/reset'
+        : '/events/$eventId/journey-steps/$stepId/participations/me/journey/reset';
     await client.dio.patch(await _resolveApiPath(path));
   }
 

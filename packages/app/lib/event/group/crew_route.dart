@@ -11,8 +11,9 @@ import 'crew_tracker.dart';
 Future<Map<String, dynamic>> crewLeg(
   Position fix,
   Meeting meeting,
-  Future<Map<String, dynamic>> Function(Map<String, dynamic>) route,
-) async {
+  Future<Map<String, dynamic>> Function(Map<String, dynamic>) route, {
+  String activity = 'moto',
+}) async {
   final start = Location(fix.longitude, fix.latitude);
   if (!(fix.speed >= 0 &&
           fix.speed < 1 &&
@@ -36,10 +37,12 @@ Future<Map<String, dynamic>> crewLeg(
     'start': start.coordinates,
     'end': meeting.point.coordinates,
     'profile': 'fast',
+    if (activity != 'moto') 'activity': activity,
     'avoidHighways': meeting.avoidHighways,
     'avoidTolls': meeting.avoidTolls,
   });
-  if (result['error'] != null) {
+  if (result['error'] != null ||
+      activity != 'moto' && result['cycle'] is! Map) {
     throw const FormatException(
       'Aucune liaison disponible. Vérifiez le réseau et le point proposé.',
     );
@@ -59,6 +62,7 @@ Future<Map<String, dynamic>> crewLeg(
     'geometry': {'type': 'LineString', 'coordinates': shape},
     'properties': {
       'junctions': result['junctions'],
+      if (activity != 'moto') 'activity': activity,
       'avoidHighways': meeting.avoidHighways,
       'avoidTolls': meeting.avoidTolls,
     },

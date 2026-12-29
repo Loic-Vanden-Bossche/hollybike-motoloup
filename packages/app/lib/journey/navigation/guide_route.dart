@@ -1,4 +1,7 @@
 import 'dart:typed_data';
+
+import 'cycle_guidance.dart';
+
 import 'dart:math' as math;
 
 /// WGS84 longitude / latitude. Distances from the start are in metres.
@@ -103,6 +106,10 @@ class GuideRoute {
   final List<double> distances;
   final bool avoidTolls, avoidHighways;
   final List<GuideStop> checkpoints;
+  final String activity;
+  final double kph;
+  final CycleElevation? elevation;
+  bool get cycling => activity != 'moto';
   late final List<double> stops = [
     for (final stop in checkpoints)
       if (stop.pause > 0 || stop.kind == 'fuel') stop.at,
@@ -115,6 +122,9 @@ class GuideRoute {
     this.avoidTolls,
     this.avoidHighways,
     this.checkpoints,
+    this.activity,
+    this.kph,
+    this.elevation,
   );
 
   // Private, in-process checkpoint. Preserve the computed turns instead of
@@ -128,6 +138,9 @@ class GuideRoute {
     }
     return {
       'points': points,
+      if (cycling) 'activity': activity,
+      if (cycling) 'kph': kph,
+      if (elevation != null) 'elevation': elevation!.samples,
       'avoidTolls': avoidTolls,
       'avoidHighways': avoidHighways,
       'stops': [
@@ -144,6 +157,7 @@ class GuideRoute {
     if (points.length < 6 || points.length > 270000 || points.length % 3 != 0) {
       throw const FormatException('Parcours interrompu');
     }
+    final activity = data['activity'] as String? ?? 'moto';
     final route = GuideRoute._(
       [
         for (var i = 0; i < points.length; i += 3)
@@ -153,6 +167,9 @@ class GuideRoute {
       data['avoidTolls'],
       data['avoidHighways'],
       [for (final s in data['stops']) GuideStop(s[0], s[1], s[2], s[3], s[4])],
+      activity,
+      cycleSpeed(activity, data['kph']),
+      CycleElevation.read(data['elevation']),
     );
     for (final c in data['cues']) {
       route.cues.add(
@@ -210,12 +227,23 @@ class GuideRoute {
         ),
       );
     }
+    final activity = track['activity'] as String? ?? 'moto';
+    final metrics = track['metrics'];
+    final altitude = activity != 'moto' && metrics is List
+        ? metrics
+              .whereType<Map>()
+              .where((entry) => entry['label'] == 'Altitude')
+              .firstOrNull
+        : null;
     final route = GuideRoute._(
       path,
       distances,
       nav?['avoidTolls'] == true,
       nav?['avoidHighways'] == true,
       stops,
+      activity,
+      cycleSpeed(activity, track['kph']),
+      CycleElevation.read(altitude?['values']),
     );
     final marks = nav?['marks'];
     route._build(marks is List ? marks : const []);

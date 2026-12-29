@@ -33,6 +33,8 @@ sealed class Event with _$Event {
     int? budget,
     @JsonKey(name: "participants_count") @Default(0) int participantsCount,
     int? distance,
+    @Default('moto') String activity,
+    int? sectionId,
   }) = _Event;
 
   factory Event.fromJson(JsonMap json) => _$EventFromJson(json);
@@ -68,6 +70,8 @@ sealed class Event with _$Event {
       budget: budget,
       description: description,
       distance: distance,
+      activity: activity,
+      sectionId: sectionId,
       participantsCount: participantsCount,
     );
   }

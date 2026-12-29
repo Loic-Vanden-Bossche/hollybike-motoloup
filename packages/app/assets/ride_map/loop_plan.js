@@ -144,7 +144,9 @@ const LoopPlan = (() => {
     });
     return {
       start,
-      profile: style.profile,
+      profile: book.cycling(input) ? 'fast' : style.profile,
+      ...book.cycleOptions(input),
+      ...(style.variant ? { variant: style.variant } : {}),
       avoidHighways,
       avoidTolls,
       name: clean(style.name + ' · ' + origin.name),
@@ -264,16 +266,16 @@ const LoopPlan = (() => {
       minutes < 60 ||
       minutes > 720 ||
       !Number.isInteger(km) ||
-      km < 30 ||
+      km < (book.cycling(input) ? 5 : 30) ||
       km > 500
     )
-      throw new Error('Prévoyez entre 1 et 12 h et une distance maximale de 30 à 500 km.');
+      throw new Error('Prévoyez entre 1 et 12 h et une distance maximale de ' + (book.cycling(input) ? 5 : 30) + ' à 500 km.');
     if (
       ![coffee, lunch].every((v) => Number.isInteger(v) && v >= 0 && v <= 180) ||
       minutes - coffee - lunch < 45
     )
       throw new Error('Gardez au moins 45 min de route après les pauses.');
-    if (!Number.isFinite(consumption) || consumption < 1 || consumption > 30)
+    if (!book.cycling(input) && (!Number.isFinite(consumption) || consumption < 1 || consumption > 30))
       throw new Error('Indiquez une consommation de 1 à 30 L/100 km.');
     if (
       !['mountain', 'gentle', 'mixed'].includes(terrain) ||
@@ -288,7 +290,8 @@ const LoopPlan = (() => {
     signal.throwIfAborted();
     const budget = input.minutes - input.coffee - input.lunch;
     const mountain = input.terrain === 'mountain';
-    const radius = Math.min(input.km * 1000, budget * (mountain ? 575 : 750)) / (mountain ? 5.8 : 5.2);
+    const pace = book.cycling(input) ? book.cycleOptions(input).kph * 1000 / 60 : (mountain ? 575 : 750);
+    const radius = Math.min(input.km * 1000, budget * pace) / (mountain ? 5.8 : 5.2);
     const list = await towns(input.origin.point, radius, get, signal);
     const engine = book.routing(async (payload) => {
       signal.throwIfAborted();
@@ -303,7 +306,10 @@ const LoopPlan = (() => {
     const output = [],
       used = new Set();
     let error;
-    for (const [index, style] of styles.entries()) {
+    const options = book.cycling(input)
+      ? Object.entries(book.variants).map(([variant, name], i) => ({ variant, name, scale: styles[i].scale }))
+      : styles;
+    for (const [index, style] of options.entries()) {
       let scale = style.scale;
       for (let attempt = 0; attempt < 3; attempt++) {
         signal.throwIfAborted();

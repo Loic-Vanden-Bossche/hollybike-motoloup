@@ -27,6 +27,10 @@ import 'recording.dart';
 import 'saved_group_plans.dart';
 import 'saved_station.dart';
 
+import 'package:hollybike/cycling/cycle_picker.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
+import 'package:hollybike/journey/roadbook/cycle_places.dart';
+
 String _date(DateTime time) =>
     DateFormat('d MMM yyyy · HH:mm', 'fr_FR').format(time);
 String _size(Pack p) =>
@@ -230,7 +234,11 @@ class OfflinePage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
               children: [
                 if (l.ready && !l.closed && day == null)
-                  SavedGroupPlans(key: ValueKey((l, event)), library: l, event: event),
+                  SavedGroupPlans(
+                    key: ValueKey((l, event)),
+                    library: l,
+                    event: event,
+                  ),
                 if (busy) ...[
                   _card(
                     context,
@@ -520,8 +528,18 @@ class _SavedState extends State<_Saved> {
             ),
           );
     if (line == null || !mounted || library.closed || selected != index) return;
+    final activity = step['activity'] ?? pack.data['activity'] ?? 'moto';
+    final cycle = activity == 'moto' ? null : await _cycle(activity);
+    if (!mounted ||
+        library.closed ||
+        selected != index ||
+        activity != 'moto' && cycle == null) {
+      return;
+    }
     await openGuidance(
       context,
+      activity: activity,
+      kph: cycle?.kph,
       title: step['name'],
       eventId: pack.id,
       stepId: step['id'],
@@ -530,6 +548,8 @@ class _SavedState extends State<_Saved> {
       track: Future.value(
         jsonEncode({
           'points': lines[line],
+          'activity': activity,
+          'kph': ?cycle?.kph,
           if (lines.length == 1) 'schedule': ?step['schedule'],
           'navigation': ?(step['navigation'] as List?)?.elementAtOrNull(line),
         }),
@@ -537,7 +557,45 @@ class _SavedState extends State<_Saved> {
     );
   }
 
+  Future<CycleProfile?> _cycle(String activity) async {
+    final log = library.journal(
+      pack.id,
+      pack.steps.elementAtOrNull(index)?['id'],
+    );
+    if (log != null) return CycleProfile.read(log.meta);
+    final session = library.session;
+    if (session == null) return null;
+    return chooseCycle(context, session, activity: activity);
+  }
+
+  Future<void> _places(String activity) async {
+    final selected = index;
+    final lines = await pack.lines(selected);
+    if (!mounted || selected != index || library.closed) return;
+    await openCyclePlaces(
+      context,
+      [
+        for (final p in lines.firstOrNull ?? [])
+          [(p[0] as num).toDouble(), (p[1] as num).toDouble()],
+      ],
+      saved: pack.cyclePlaces,
+      activity: activity,
+    );
+  }
+
   Future<void> _start() async {
+    final selected = index;
+    final activity =
+        pack.steps.elementAtOrNull(index)?['activity'] ??
+        pack.data['activity'] ??
+        'moto';
+    final cycle = activity == 'moto' ? null : await _cycle(activity);
+    if (!mounted ||
+        library.closed ||
+        selected != index ||
+        activity != 'moto' && cycle == null) {
+      return;
+    }
     if (await _confirm(
           context,
           'Enregistrer mon parcours ?',
@@ -545,7 +603,8 @@ class _SavedState extends State<_Saved> {
           'Démarrer',
         ) &&
         mounted) {
-      await library.start(pack, index);
+      if (selected != index || library.closed) return;
+      await library.start(pack, index, cycle: cycle);
       if (mounted && library.active == null && library.message != null) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(library.message!)));
@@ -558,6 +617,7 @@ class _SavedState extends State<_Saved> {
     final theme = Theme.of(context), c = theme.colorScheme;
     final l = library, p = pack;
     final step = p.steps.isEmpty ? null : p.steps[index];
+    final activity = step?['activity'] ?? p.data['activity'] ?? 'moto';
     final logs = l.recordings.where((r) => r.event == p.id);
     final locked =
         step?['locked'] == true ||
@@ -844,7 +904,20 @@ class _SavedState extends State<_Saved> {
           context,
           Column(
             children: [
-              if (!p.rest)
+              if (!p.rest && activity != 'moto')
+                ListTile(
+                  leading: Icon(Icons.water_drop_outlined, color: c.secondary),
+                  title: const Text('Ravitaillement vélo'),
+                  subtitle: Text(
+                    p.data['cyclePlaces'] == null
+                        ? 'Téléchargement indisponible'
+                        : '${p.cyclePlaces.length} lieux enregistrés',
+                  ),
+                  onTap: p.data['cyclePlaces'] == null
+                      ? null
+                      : () => _places(activity),
+                )
+              else if (!p.rest)
                 ListTile(
                   leading: Icon(
                     Icons.local_gas_station_outlined,

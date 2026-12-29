@@ -34,6 +34,8 @@ sealed class MinimalEvent with _$MinimalEvent {
     int? budget,
     @JsonKey(name: "participants_count") @Default(0) int participantsCount,
     int? distance,
+    @Default('moto') String activity,
+    int? sectionId,
     @JsonKey(
       name: 'caller_registration',
       unknownEnumValue: JsonKey.nullForUndefinedEnumValue,

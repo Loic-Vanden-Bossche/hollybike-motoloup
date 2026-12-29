@@ -19,7 +19,7 @@ class SoloTrace extends StatelessWidget {
   final List<Point> path, recorded;
   final List<int> breaks;
   final String title;
-  final bool cacheOnly;
+  final bool cacheOnly, cycling;
   final String Function(List<Point> section)? replay;
   final VoidCallback? onReport;
   const SoloTrace({
@@ -29,6 +29,7 @@ class SoloTrace extends StatelessWidget {
     required this.title,
     this.breaks = const [],
     this.cacheOnly = false,
+    this.cycling = false,
     this.replay,
     this.onReport,
   });
@@ -77,7 +78,7 @@ class SoloTrace extends StatelessWidget {
             actions: [
               if (onReport != null)
                 IconButton(
-                  tooltip: 'Bilan moto',
+                  tooltip: cycling ? 'Bilan vélo' : 'Bilan moto',
                   onPressed: onReport,
                   icon: const Icon(Icons.insights_rounded),
                 ),

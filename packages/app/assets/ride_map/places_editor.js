@@ -1,6 +1,10 @@
 'use strict';
 
 Object.assign(paths, {
+  water: 'M12 2C7 9 5 11 5 15a7 7 0 1 0 14 0C19 11 17 9 12 2Z',
+  pump: 'M6 3H18M12 3V8M9 8H15V20H9ZM5 21H19M15 17C21 17 21 9 20 7',
+  shelter: 'M2 12 12 3 22 12M5 10V21H19V10',
+  charging: 'M14 2 4 14H11L10 22 20 10H13Z',
   parking: 'M8 21V3h5a5 5 0 0 1 0 10H8',
   picnic: 'M5 8h14M3 15h18M10 8l-5 13m9-13 5 13',
   stay: 'M3 21V9l9-7 9 7v12ZM7 21V11h10v10M7 15h10m-10 3h10',
@@ -156,7 +160,8 @@ function createClubPlaces(standalone) {
       indexedItems = items;
     }
     if (changed || force) {
-      visible = ClubPlaces.filter(entries, category, query, plan && nearby);
+      visible = ClubPlaces.filter(entries, category, query, plan && nearby)
+        .filter(({item}) => !isCycle() || item.category !== 'fuel');
       const hint = $('clubHint');
       hint.hidden = !standalone || loading || visible.length > 0 || locations.hasCard();
       hint.textContent =
@@ -217,7 +222,7 @@ function createClubPlaces(standalone) {
     select.setAttribute('aria-label', 'Catégorie');
     if (all) select.add(new Option('Toutes les catégories', ''));
     for (const [key, info] of Object.entries(categories))
-      if (key !== 'club' || all) select.add(new Option(info.label, key));
+      if ((key !== 'club' || all) && !(isCycle() && key === 'fuel')) select.add(new Option(info.label, key));
     select.value = initial;
     return select;
   }
@@ -638,6 +643,13 @@ function createClubPlaces(standalone) {
   pending = refresh();
   return {
     standalone,
+    supplies: async () => {
+      const source = plan;
+      $('sheet').close();
+      await pending;
+      if (source && plan === source) showSupplies(items, failure, renderItinerary);
+      function renderItinerary() { window.render(); }
+    },
     shortcut: (host, choose) =>
       pending.then(() => {
         if (isHere(host)) locations.shortcut(host, choose);

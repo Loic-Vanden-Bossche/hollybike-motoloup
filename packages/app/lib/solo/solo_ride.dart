@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/offline/recording.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 
 import 'solo_plan.dart';
 
@@ -17,6 +18,8 @@ class SoloRide {
   String name;
   final SoloMode mode;
   int? bike;
+  CycleProfile? cycle, _syncedCycle;
+  String get activity => cycle?.activity ?? 'moto';
   int meters, seconds, ascent;
   // Absent on pre-sync journals. These remain local until their owner
   // explicitly imports them. Zero means saved but not yet acknowledged.
@@ -24,7 +27,10 @@ class SoloRide {
   bool _missingTrack = false;
   bool get missingTrack => _missingTrack;
   int? get revision => _revision;
-  bool get synced => (_revision ?? 0) > 0 && bike == _syncedBike;
+  bool get synced =>
+      (_revision ?? 0) > 0 &&
+      bike == _syncedBike &&
+      jsonEncode(cycle) == jsonEncode(_syncedCycle);
   Recording? _log;
   SoloPlan? _plan;
   String? _destination;
@@ -98,7 +104,8 @@ class SoloRide {
   }
 
   bool stoppedAt(int now) {
-    if (!hasReliableFix(now) || (speed ?? double.infinity) > 5.4) {
+    if (!hasReliableFix(now) ||
+        (speed ?? double.infinity) > (cycle == null ? 5.4 : 1)) {
       return false;
     }
     // Some devices report zero speed while coordinates keep moving.
@@ -132,14 +139,18 @@ class SoloRide {
   ) async {
     final id = DateTime.now().microsecondsSinceEpoch;
     final dir = await Directory('${root.path}/solo-$id').create();
-    final log = await Recording.personal(dir, name);
+    final log = await Recording.personal(
+      dir,
+      name,
+      cycle: plan.cycle?.toJson(),
+    );
     final ride = SoloRide._(
       dir,
       id,
       owner,
       name,
       plan.mode,
-      bike,
+      plan.cycle == null ? bike : null,
       0,
       0,
       0,
@@ -148,6 +159,7 @@ class SoloRide {
       log,
       plan,
     );
+    ride.cycle = plan.cycle;
     await File('${dir.path}/plan.json')
         .writeAsString(jsonEncode(plan), flush: true);
     await ride._save(false);
@@ -184,6 +196,10 @@ class SoloRide {
     ride._destination = json['destination'];
     ride._revision = json['privateRevision'];
     ride._syncedBike = json['syncedBike'];
+    ride.cycle = CycleProfile.read(json);
+    if (json['syncedCycle'] is Map) {
+      ride._syncedCycle = CycleProfile.fromJson(json['syncedCycle']);
+    }
     ride._missingTrack = !hasTrack;
     if (!saved) {
       ride._plan = SoloPlan.read(
@@ -201,6 +217,7 @@ class SoloRide {
     'mode': mode.name,
     'destination': _destination,
     'bike': bike,
+    if (cycle != null) ...{'activity': activity, 'cycle': cycle!.toJson()},
     'meters': meters,
     'seconds': seconds,
     'ascent': ascent,
@@ -217,6 +234,7 @@ class SoloRide {
         'saved': saved,
         if (_revision != null) 'privateRevision': _revision,
         if (_revision != null) 'syncedBike': _syncedBike,
+        if (_revision != null) 'syncedCycle': ?_syncedCycle?.toJson(),
       }),
       flush: true,
     );
@@ -315,7 +333,7 @@ class SoloRide {
   Future<void> _edit(void Function() change) {
     final write = _writing.then((_) async {
       if (!saved) throw StateError('Balade en cours');
-      final old = (bike, _revision, _syncedBike);
+      final old = (bike, _revision, _syncedBike, cycle, _syncedCycle);
       change();
       try {
         await _save(true);
@@ -323,6 +341,8 @@ class SoloRide {
         bike = old.$1;
         _revision = old.$2;
         _syncedBike = old.$3;
+        cycle = old.$4;
+        _syncedCycle = old.$5;
         rethrow;
       }
     });
@@ -330,17 +350,31 @@ class SoloRide {
     return write;
   }
 
-  Future<void> assign(int? value) => _edit(() => bike = value);
+  Future<void> assign(int? value) => _edit(() {
+    if (cycle != null) {
+      throw StateError('Corrigez la pratique avant de choisir une moto.');
+    }
+    bike = value;
+  });
+  Future<void> correct(CycleProfile? profile, {int? motorcycle}) => _edit(() {
+    cycle = profile;
+    bike = profile == null ? motorcycle : null;
+  });
   Future<void> approveImport() => _edit(() => _revision ??= 0);
 
   Future<void> acknowledge(
     int revision,
     int? remoteBike, {
     bool pull = false,
+    CycleProfile? remoteCycle,
   }) => _edit(() {
-    if (pull && synced) bike = remoteBike;
+    if (pull && synced) {
+      bike = remoteCycle == null ? remoteBike : null;
+      cycle = remoteCycle;
+    }
     _revision = revision;
-    _syncedBike = remoteBike;
+    _syncedBike = remoteCycle == null ? remoteBike : null;
+    _syncedCycle = remoteCycle;
   });
 
   // Keep the private journal separate from trace(), used by the public
@@ -349,6 +383,11 @@ class SoloRide {
     if (!saved || _revision == null) throw StateError('Envoi non autorisé');
     final file = _track;
     final fields = _fields;
+    if (cycle != null) {
+      fields['bike'] = 0;
+    } else if (_syncedCycle != null) {
+      fields['activity'] = 'moto';
+    }
     final header = {'owner': owner, 'revision': _revision};
     return Isolate.run(() async {
       final journal = await Recording.read(file, repair: false);
@@ -366,7 +405,10 @@ class SoloRide {
   // this device has no receipt. Verify identity before merging a bike edit.
   Future<bool> matchesPrivate(Map<String, dynamic> remote) {
     final file = _track;
-    final fields = _fields..remove('bike');
+    final fields = _fields
+      ..remove('bike')
+      ..remove('cycle')
+      ..remove('activity');
     return Isolate.run(() async {
       for (final entry in fields.entries) {
         if (jsonEncode(entry.value) != jsonEncode(remote[entry.key])) {
@@ -445,6 +487,8 @@ class SoloRide {
           .._destination = data['destination']
           .._revision = revision
           .._syncedBike = data['bike'];
+    ride.cycle = ride._syncedCycle = CycleProfile.read(data);
+    if (ride.cycle != null) ride.bike = ride._syncedBike = null;
     if (fixes.length < 2 ||
         fixes.length > Recording.maxPoints ||
         breaks.any((b) => b <= 0 || b > fixes.length) ||
@@ -491,6 +535,7 @@ class SoloRide {
     'id': -id,
     'date': date.millisecondsSinceEpoch,
     'title': name,
+    if (cycle != null) ...{'activity': activity, 'cycle': cycle!.toJson()},
     'bike': bike,
     'meters': meters,
     'seconds': seconds,

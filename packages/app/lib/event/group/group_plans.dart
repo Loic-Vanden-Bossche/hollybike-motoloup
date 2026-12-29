@@ -71,6 +71,7 @@ class _GroupPlansState extends State<GroupPlans> {
           context,
           title: 'Plan B · $title',
           eventId: api.event,
+          activity: plan.activity,
           stepId: plan.step,
           variant: true,
           track: Future.value(raw),

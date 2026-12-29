@@ -15,6 +15,8 @@ _EventFormData _$EventFormDataFromJson(Map<String, dynamic> json) =>
           ? null
           : DateTime.parse(json['end_date'] as String),
       budget: (json['budget'] as num?)?.toInt(),
+      activity: json['activity'] as String?,
+      sectionId: (json['sectionId'] as num?)?.toInt(),
     );
 
 Map<String, dynamic> _$EventFormDataToJson(_EventFormData instance) =>
@@ -24,4 +26,6 @@ Map<String, dynamic> _$EventFormDataToJson(_EventFormData instance) =>
       'start_date': dateToJson(instance.startDate),
       'end_date': dateToJson(instance.endDate),
       'budget': instance.budget,
+      'activity': ?instance.activity,
+      'sectionId': ?instance.sectionId,
     };

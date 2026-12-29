@@ -94,7 +94,7 @@ export const AuthContextProvider = ({ children }: Props) => {
 		setToken(undefined);
 		user.clean();
 		// Expired sessions must not interrupt a public help article.
-		if (!/^\/guide(?:\/|$)/.test(window.location.pathname)) { document.location.assign("/login"); }
+		if (!/^\/(?:guide|difficulty)(?:\/|$)/.test(window.location.pathname)) { document.location.assign("/login"); }
 	}, []);
 
 	externalDisconnect = disconnect;

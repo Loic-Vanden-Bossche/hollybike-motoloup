@@ -20,6 +20,7 @@ class _Events extends Fake implements EventApi {
     int page,
     int eventsPerPage, {
     int? userId,
+    int? sectionId,
     String? query,
   }) async {
     if (query == 'lent') await slow.future;

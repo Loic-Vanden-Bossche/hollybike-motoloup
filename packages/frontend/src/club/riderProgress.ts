@@ -1,6 +1,16 @@
+import { Activity, activityOf, practices } from "./activities";
 import catalogue from "../../../app/assets/ride_map/rider_badges.json";
 
 export type RecordLine = {
+	activity?: Activity;
+	cycle?: {
+		name?: string;
+		kph?: number;
+		load?: number;
+		electric?: boolean;
+	};
+	revision?: number;
+	personalId?: string;
 	id: number;
 	event?: number | null;
 	date: number;
@@ -8,6 +18,25 @@ export type RecordLine = {
 	title?: string;
 	meters?: number | null;
 };
+export function cycleGroups(records: RecordLine[]) {
+	const groups = new Map<string, RecordLine[]>();
+	for (const ride of records) {
+		const activity = activityOf(ride.activity);
+		if (activity === "moto") { continue; }
+		const name = [practices[activity], typeof ride.cycle?.name === "string" && ride.cycle.name].filter(Boolean).join(" · ");
+		if (!groups.has(name)) { groups.set(name, []); }
+		groups.get(name)?.push(ride);
+	}
+	return [...groups.entries()];
+}
+
+export function filterRecords(records: RecordLine[], activity: string, bike: string, kind: "all" | "club" | "private") {
+	return records.filter(r =>
+		(!activity || activityOf(r.activity) === activity) &&
+		(!bike || activityOf(r.activity) === "moto" && (r.bike ?? 0) === +bike) &&
+		(kind === "all" || (kind === "club") === (r.id > 0)));
+}
+
 type Book = {
 	records: RecordLine[];
 	bikes: {
@@ -75,7 +104,7 @@ export function riderProgress(book: Book, atlas?: Atlas, now = new Date()) {
 		seasons.add(Math.floor((date.getMonth() + 1) % 12 / 3));
 		weekdays.add(date.getDay());
 		distance += r.meters ?? 0;
-		const bike = r.bike == null ? undefined : garage.get(r.bike);
+		const bike = r.bike == null || r.activity && r.activity !== "moto" ? undefined : garage.get(r.bike);
 		if (bike) {
 			bike.rides.add(key);
 			bike.meters += r.meters ?? 0;

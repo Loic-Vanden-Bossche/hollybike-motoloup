@@ -6,6 +6,7 @@ import hollybike.api.types.user.EUserStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import java.sql.Connection
@@ -34,6 +35,7 @@ internal data class Motorcycle(
 internal data class GarageEdit(
     val action: String, val bike: Int? = null, val journey: Int? = null,
     val spec: Motorcycle? = null, val photo: String? = null,
+    val activity: String? = null, val cycle: JsonObject? = null,
 ) {
     // Omitted keeps the current picture. An empty string explicitly removes it.
     fun picture(): ByteArray? {
@@ -58,6 +60,7 @@ internal data class Recording(
     val meters: Int?, val bike: Int?, val seconds: Long? = null,
     val ascent: Double? = null, val summit: Double? = null,
     val outing: String? = null, val step: String? = null, val destination: String? = null,
+    val activity: String = "moto", val cycle: JsonObject? = null,
 )
 
 @Serializable
@@ -92,18 +95,22 @@ internal fun GeoJson.outline(id: Int): Outline {
 }
 
 // Snapshot the chosen bike when recording is finalized, in the same transaction.
-internal fun attachRiderBike(sql: Connection, user: Int, id: Int, shape: GeoJson, bike: Int? = null) {
+internal fun attachRiderBike(sql: Connection, user: Int, id: Int, shape: GeoJson, bike: Int? = null,
+                             activity: String = "moto", cycle: JsonObject? = null) {
+    validateActivity(activity, bike, cycle)
     sql.prepareStatement("""
         UPDATE users_journeys SET rider_bike = (SELECT id FROM rider_bikes WHERE owner = ? AND
             CASE WHEN ?::int IS NULL THEN active ELSE id = ? END),
-            rider_outline = ? WHERE id_user_journey = ? AND "user" = ?
+            rider_outline = ?, activity = ?, rider_cycle = ? WHERE id_user_journey = ? AND "user" = ?
     """).use {
         it.setInt(1, user)
         it.setObject(2, bike)
         it.setObject(3, bike)
         it.setString(4, Json.encodeToString(shape.outline(id)))
-        it.setInt(5, id)
-        it.setInt(6, user)
+        it.setString(5, activity)
+        it.setString(6, cycle?.toString())
+        it.setInt(7, id)
+        it.setInt(8, user)
         check(it.executeUpdate() == 1)
     }
 }
@@ -150,7 +157,7 @@ internal class RiderStore(private val db: Database) {
         val records = prepareStatement("""
             SELECT j.id_user_journey, e.id_event, j.name, j.created_at, j.total_distance, j.rider_bike,
                    j.total_time, j.total_elevation_gain, j.max_elevation, e.name, s.name,
-                   NULLIF(concat_ws(' ', p.place_name, p.city_name, p.county_name, p.country_name), '')
+                   NULLIF(concat_ws(' ', p.place_name, p.city_name, p.county_name, p.country_name), ''), j.activity, j.rider_cycle
             FROM users_journeys j
             JOIN users u ON u.id_user = j."user"
             LEFT JOIN events e ON e.id_event = j.event AND e.association = u.association
@@ -172,9 +179,10 @@ internal class RiderStore(private val db: Database) {
                 buildList {
                     while (r.next()) {
                         add(Recording(r.getInt(1), r.getObject(2) as Int?, r.getString(3),
-                            r.getTimestamp(4).time, (r.getObject(5) as Number?)?.toDouble()?.roundToInt(), r.getObject(6) as Int?,
+                            r.getTimestamp(4).time, (r.getObject(5) as Number?)?.toDouble()?.roundToInt(), if (r.getString(13) == "moto") r.getObject(6) as Int? else 0,
                             r.getObject(7) as Long?, r.getObject(8) as Double?, r.getObject(9) as Double?,
-                            r.getString(10), r.getString(11), r.getString(12)))
+                            r.getString(10), r.getString(11), r.getString(12), r.getString(13),
+                            r.getString(14)?.let { cycle -> Json.decodeFromString<JsonObject>(cycle) }))
                     }
                 }
             }
@@ -201,10 +209,10 @@ internal class RiderStore(private val db: Database) {
             it.setInt(1, user)
             it.executeQuery().use { r -> buildMap { while (r.next()) put(r.getInt(1), r.getBoolean(2)) } }
         }
-        if (edit.bike != null) {
+        if (edit.bike != null && !(edit.action == "correct" && edit.bike == 0)) {
             val retired = archived[edit.bike] ?: throw RiderDenied()
             // Historical assignments, including undo, are independent of today's garage.
-            if (retired) require(edit.action in setOf("restore", "archive", "assign"))
+            if (retired) require(edit.action in setOf("restore", "archive", "assign", "correct"))
         }
         val available = archived.values.count { !it }
         when (edit.action) {
@@ -270,7 +278,23 @@ internal class RiderStore(private val db: Database) {
                 it.setInt(2, requireNotNull(edit.bike))
                 check(it.executeUpdate() == 1)
             }
-            "assign" -> prepareStatement("""UPDATE users_journeys SET rider_bike=? WHERE "user"=? AND id_user_journey=?""").use {
+            "correct" -> {
+                val activity = requireNotNull(edit.activity)
+                val bike = edit.bike ?: 0
+                validateActivity(activity, bike, edit.cycle)
+                prepareStatement("""
+                    UPDATE users_journeys SET rider_bike=?, activity=?, rider_cycle=?
+                    WHERE "user"=? AND id_user_journey=?
+                """).use {
+                    it.setObject(1, bike.takeIf { id -> id > 0 })
+                    it.setString(2, activity)
+                    it.setString(3, edit.cycle?.toString())
+                    it.setInt(4, user)
+                    it.setInt(5, requireNotNull(edit.journey))
+                    if (it.executeUpdate() != 1) throw RiderDenied()
+                }
+            }
+            "assign" -> prepareStatement("""UPDATE users_journeys SET rider_bike=? WHERE "user"=? AND id_user_journey=? AND activity='moto'""").use {
                 it.setObject(1, edit.bike)
                 it.setInt(2, user)
                 it.setInt(3, requireNotNull(edit.journey))

@@ -58,6 +58,7 @@ class EventJourneyBloc extends Bloc<EventJourneyEvent, EventJourneyState> {
         event.eventId,
         journey,
         name: event.stepName,
+        activity: event.activity,
       );
 
       emit(EventJourneyCreationSuccess(state));
@@ -71,7 +72,8 @@ class EventJourneyBloc extends Bloc<EventJourneyEvent, EventJourneyState> {
       emit(
         EventJourneyOperationFailure(
           state,
-          errorMessage: 'Import impossible. Vérifiez le fichier et votre connexion.',
+          errorMessage:
+              'Import impossible. Vérifiez le fichier et votre connexion.',
         ),
       );
     }

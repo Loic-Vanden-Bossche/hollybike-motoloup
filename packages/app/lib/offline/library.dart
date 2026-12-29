@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/notification/background/app_notifications.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
@@ -560,7 +561,10 @@ class OfflineLibrary extends ChangeNotifier {
       .where((r) => r.event == event && r.shared && !r.pending)
       .firstOrNull;
 
-  Future<Recording> prepareLive(EventDetails details) async {
+  Future<Recording> prepareLive(
+    EventDetails details, {
+    CycleProfile? cycle,
+  }) async {
     final key = session;
     final owner = details.callerParticipation?.userId;
     if (closed ||
@@ -576,6 +580,9 @@ class OfflineLibrary extends ChangeNotifier {
       if (await live() || closed) throw StateError('GPS déjà en cours');
       final id = details.event.id, step = details.currentStepId;
       final previous = journal(id, step);
+      if (previous == null && (cycle?.activity ?? 'moto') != details.activity) {
+        throw StateError('Choisissez la monture de cette étape.');
+      }
       final open = sharedDraft(id);
       if (open != null && open != previous) {
         throw StateError('Terminez le trajet précédent dans Hors connexion.');
@@ -585,6 +592,7 @@ class OfflineLibrary extends ChangeNotifier {
           (!previous.shared ||
               previous.pending ||
               previous.meta['owner'] != owner ||
+              (previous.meta['activity'] ?? 'moto') != details.activity ||
               previous.meta['route'] != route)) {
         throw StateError('Terminez le trajet précédent dans Hors connexion.');
       }
@@ -597,7 +605,10 @@ class OfflineLibrary extends ChangeNotifier {
             step,
             details.event.name,
             shared: true,
-            bike: await (bikeFor?.call(owner) ?? departureBike(key, owner)),
+            cycle: cycle?.toJson(),
+            bike: cycle != null
+                ? 0
+                : await (bikeFor?.call(owner) ?? departureBike(key, owner)),
             route: route,
             revision: details.event.updatedAt.millisecondsSinceEpoch,
           );
@@ -649,7 +660,9 @@ class OfflineLibrary extends ChangeNotifier {
         throw const FormatException('Carnet privé indisponible.');
       }
       final key = session;
-      final bike = key == null
+      final bike = plan.cycle != null
+          ? 0
+          : key == null
           ? await bikeFor?.call(owner)
           : await departureBike(key, owner);
       if (closed) throw StateError('Compte modifié');
@@ -768,13 +781,19 @@ class OfflineLibrary extends ChangeNotifier {
     }
   }
 
-  Future<void> start(Pack pack, int index) async {
+  Future<void> start(Pack pack, int index, {CycleProfile? cycle}) async {
     if (pack.rest) return;
     if (pack.steps.isNotEmpty && (index < 0 || index >= pack.steps.length)) {
       return;
     }
     final step = pack.steps.isEmpty ? null : pack.steps[index];
     final id = step?['id'] as int?;
+    if ((cycle?.activity ?? 'moto') !=
+        (step?['activity'] ?? pack.data['activity'] ?? 'moto')) {
+      message = 'Choisissez la monture de cette étape.';
+      _update();
+      return;
+    }
     if (step?['locked'] == true) {
       message = 'Un enregistrement existe déjà pour cette étape.';
       _update();
@@ -791,7 +810,10 @@ class OfflineLibrary extends ChangeNotifier {
         step?['name'] ?? pack.title,
         route: step?['route'],
         revision: pack.data['revision'] as int?,
-        bike: session == null
+        cycle: cycle?.toJson(),
+        bike: cycle != null
+            ? 0
+            : session == null
             ? null
             : await departureBike(session!, pack.owner),
       ),

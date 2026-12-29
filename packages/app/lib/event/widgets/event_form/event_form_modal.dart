@@ -40,6 +40,8 @@ class EventFormModal extends StatelessWidget {
               event.status == EventStatusState.canceled,
           initialData: EventFormData(
             name: event.name,
+            activity: event.activity,
+            sectionId: event.sectionId,
             description: event.description,
             startDate: event.startDate,
             endDate: event.endDate,

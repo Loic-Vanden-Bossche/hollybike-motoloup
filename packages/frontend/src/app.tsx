@@ -35,6 +35,7 @@ import { CreateAssociation } from "./associations/CreateAssociation.tsx";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { ListEvent } from "./events/ListEvent.tsx";
+import { PublicDifficulty } from "./events/Difficulty";
 import { CreateEvent } from "./events/CreateEvent.tsx";
 import { EventDetail } from "./events/EventDetail.tsx";
 import { ListJourneys } from "./journey/ListJourneys.tsx";
@@ -119,6 +120,7 @@ export function App() {
 		},
 		...[
 			"places",
+			"supplies",
 			"roadbook",
 			"fuel",
 			"weather",
@@ -254,6 +256,10 @@ export function App() {
 		{
 			path: "/privacy-policy",
 			element: <CGU/>,
+		},
+		{
+			path: "/difficulty/:token",
+			element: <PublicDifficulty/>,
 		},
 		{
 			path: "/invite",

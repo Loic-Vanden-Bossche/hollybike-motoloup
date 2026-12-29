@@ -223,6 +223,8 @@ class RouteWeather {
       for (final (i, track) in tracks.indexed)
         {
           ...track,
+          'activity':
+              ordered.elementAtOrNull(i)?.activity ?? details.event.activity,
           'schedule': stageSchedule(
             track['schedule'],
             ordered.elementAtOrNull(i)?.pauses,
@@ -268,6 +270,7 @@ class RouteWeather {
         seconds > 0 &&
         meters * 3.6 / seconds >= 4 &&
         meters * 3.6 / seconds <= 140;
+    final cycling = tracks.any((t) => (t['activity'] ?? 'moto') != 'moto');
     final roadbook = tracks.any((t) => t['schedule'] != null);
     final durations = tracks.map(stageSeconds).toList();
     final timed =
@@ -293,6 +296,8 @@ class RouteWeather {
                 ? planned
                 : timed
                 ? recorded.round()
+                : cycling
+                ? durations.reduce((a, b) => a + b)
                 : (total * 3.6 / 50).round(),
           );
     var distance = 0.0;
@@ -397,6 +402,8 @@ class RouteWeather {
           ? 'Horaires de la sortie'
           : timed
           ? 'Durée du GPX'
+          : cycling
+          ? 'Estimation selon la pratique'
           : 'Estimation à 50 km/h',
       'timed': timed,
       'lines': lines,

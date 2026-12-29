@@ -81,7 +81,8 @@ class AutoLive {
       _clear();
       return;
     }
-    if (_data['simulation'] == true ||
+    if (session.original.cycling ||
+        _data['simulation'] == true ||
         _data['account'] is! String ||
         session.arrived) {
       return;

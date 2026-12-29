@@ -37,11 +37,15 @@ data class TEventPartial(
 	@SerialName("caller_registration")
 	val callerRegistration: String? = null,
 	@SerialName("offer_deadline")
-	val offerDeadline: Long? = null
+	val offerDeadline: Long? = null,
+	val activity: String = "moto",
+	val sectionId: Int? = null
 ) {
 	constructor(entity: Event, distance: Int?, viewBudget: Boolean = false) : this(
 		id = entity.id.value,
 		name = entity.name,
+		activity = entity.activity,
+		sectionId = entity.sectionId,
 		description = entity.description,
 		image = entity.signedImage,
 		imageKey = entity.image,

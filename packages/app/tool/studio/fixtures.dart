@@ -59,6 +59,7 @@ class Club extends ReadOnly implements EventApi {
     int page,
     int eventsPerPage, {
     int? userId,
+    int? sectionId,
     String? query,
   }) async {
     final rows = requestType == 'archived' ? <MinimalEvent>[] : events;

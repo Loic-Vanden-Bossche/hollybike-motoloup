@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/event/group/ride_group.dart';
@@ -170,6 +171,33 @@ class GuideDetails extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
+                if (session.original.cycling &&
+                    focus == null &&
+                    onOptions != null)
+                  section('Configurer le compteur', [
+                    SwitchListTile(
+                      value: options.cycleSport,
+                      title: const Text('Vue sportive'),
+                      subtitle: Text(
+                        options.cycleSport
+                            ? 'Pente et montée restante'
+                            : 'Vue balade · prochaine pause et relief',
+                      ),
+                      onChanged: (v) =>
+                          onOptions!(options.copyWith(cycleSport: v)),
+                    ),
+                    SwitchListTile(
+                      value: options.vibrate,
+                      title: const Text('Vibrer avant un virage'),
+                      subtitle: const Text(
+                        'Selon les réglages du téléphone, à moins de 30 m.',
+                      ),
+                      onChanged: (v) {
+                        if (v) HapticFeedback.heavyImpact();
+                        onOptions!(options.copyWith(vibrate: v));
+                      },
+                    ),
+                  ]),
                 if (focus == null &&
                     backgroundIssue != null &&
                     !session.arrived)
@@ -236,7 +264,9 @@ class GuideDetails extends StatelessWidget {
                         ),
                     ],
                   ),
-                if (show(GuideSection.fuel) && saved != null)
+                if (!session.original.cycling &&
+                    show(GuideSection.fuel) &&
+                    saved != null)
                   GuidePackDetails(saved: saved!, session: session),
                 if (focus == null && !online && !session.arrived)
                   line(

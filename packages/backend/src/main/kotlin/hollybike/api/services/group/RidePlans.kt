@@ -7,7 +7,7 @@ import java.sql.Connection
 @Serializable
 internal data class RidePlan(
     val step: Int, val version: Int, val meeting: String, val extraMeters: Int, val extraSeconds: Int,
-    val pauses: Int, val state: String, val confirmed: List<Int>,
+    val pauses: Int, val state: String, val confirmed: List<Int>, val activity: String,
 )
 
 // A replacement GPX can reuse the same storage path. Invalidate the version in
@@ -33,7 +33,7 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
     fun list(): List<RidePlan> {
         val users = session.participants.entries.associate { it.value to it.key }
         return sql.prepareStatement("""
-            SELECT p.step,p.version,p.meeting,p.extra_meters,p.extra_seconds,p.pauses,p.state,c.participation
+            SELECT p.step,p.version,p.meeting,p.extra_meters,p.extra_seconds,p.pauses,p.state,c.participation,s.activity
             FROM event_journey_steps s JOIN events e ON e.id_event=s.event
             JOIN journeys j ON j.id_journey=s.journey AND j.association=e.association
             JOIN ride_plans p ON p.step=s.id_event_journey_step
@@ -48,7 +48,7 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
                     if (lastOrNull()?.step != step) {
                         confirmed = mutableListOf()
                         add(RidePlan(step, rows.getInt(2), rows.getString(3), rows.getInt(4),
-                            rows.getInt(5), rows.getInt(6), rows.getString(7), confirmed))
+                            rows.getInt(5), rows.getInt(6), rows.getString(7), confirmed, rows.getString(9)))
                     }
                     users[rows.getInt(8)]?.let { confirmed.add(it) }
                 }
@@ -110,13 +110,16 @@ internal class RidePlans(private val sql: Connection, private val session: RideS
         // The event lock serializes edits; this additional lock prevents a base
         // journey replacement racing with preparation or confirmation.
         sql.prepareStatement("""
-            SELECT s.id_event_journey_step FROM event_journey_steps s JOIN events e ON e.id_event=s.event
+            SELECT s.activity FROM event_journey_steps s JOIN events e ON e.id_event=s.event
             JOIN journeys j ON j.id_journey=s.journey AND j.association=e.association
             WHERE s.event=? AND s.id_event_journey_step=? FOR SHARE OF s,j
         """).use {
             it.setInt(1, session.event)
             it.setInt(2, step)
-            it.executeQuery().use { rows -> if (!rows.next()) throw GroupConflict() }
+            it.executeQuery().use { rows ->
+                if (!rows.next()) throw GroupConflict()
+                if (change.action == "preparePlan") require(change.track?.activity == rows.getString(1))
+            }
         }
         val plan = list().find { it.step == step }
         if ((plan?.version ?: 0) != version) throw GroupConflict()

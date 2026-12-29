@@ -2,9 +2,14 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import {
+	activityOf, practices,
+} from "../club/activities";
+import { useSections } from "../club/PracticePicker";
+import { Field } from "../club/shared";
 import { List } from "../components/List/List.tsx";
 import {
-	Link, useNavigate, useParams,
+	Link, useNavigate, useParams, useSearchParams,
 } from "react-router-dom";
 import { Cell } from "../components/List/Cell.tsx";
 import { TEvent } from "../types/TEvent.ts";
@@ -56,7 +61,16 @@ export function ListEvent() {
 		navigate,
 	]);
 
-	const filter = id === undefined ? "" : `id_association=eq:${id}`;
+	const [params, setParams] = useSearchParams();
+	const own = user?.association.id === Number(id) || !id && user?.scope !== EUserScope.Root;
+	const sections = useSections(own).data?.sections ?? [];
+	const selected = sections.length > 1 ? sections.find(s => s.id === Number(params.get("section"))) : undefined;
+	const filter = [id && `id_association=eq:${id}`, selected && `sectionId=${selected.id}`].filter(Boolean).join("&");
+	function filterBy(section: string) {
+		const next = new URLSearchParams(params);
+		if (section) { next.set("section", section); } else { next.delete("section"); }
+		setParams(next);
+	}
 
 	if (!isAssociationIdValid) {
 		return null;
@@ -64,6 +78,16 @@ export function ListEvent() {
 
 	return (
 		<Card>
+			{ sections.length > 1 &&
+				<div className="hb-row mb-4">
+					<Field name="Section du club">
+						<select value={selected?.id ?? ""} onChange={e => filterBy(e.currentTarget.value)}>
+							<option value="">Toutes les sections</option>
+							{ sections.map(s => <option key={s.id} value={s.id}>{ s.name }</option>) }
+						</select>
+					</Field>
+					{ selected && <Button tone="secondary" onClick={() => filterBy("")}>Réafficher toutes les sections</Button> }
+				</div> }
 			<List
 				columns={[
 					{
@@ -107,7 +131,9 @@ export function ListEvent() {
 								<strong>{ new Date(e.start_date_time).getDate() }</strong>
 								{ month.format(new Date(e.start_date_time)).replace(".", "") }
 							</span>
-							{ e.name }
+							<span>{ e.name }<small className="block font-medium text-subtext-0">
+								{ practices[activityOf(e.activity)] }{ sections.find(s => s.id === e.sectionId)?.name && ` · ${sections.find(s => s.id === e.sectionId)?.name}` }
+							</small></span>
 						</Link>
 					</Cell>,
 					<Cell>

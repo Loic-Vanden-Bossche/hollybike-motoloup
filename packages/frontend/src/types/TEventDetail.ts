@@ -1,3 +1,6 @@
+import type {
+	Activity, Difficulty,
+} from "../club/activities";
 import { TEvent } from "./TEvent.ts";
 import { TEventCallerParticipation } from "./TEventCallerParticipation.ts";
 import { TJourneyPartial } from "./TJourneyPartial.ts";
@@ -13,6 +16,8 @@ export interface TEventDetail {
 		name?: string,
 		position: number,
 		is_current: boolean,
+		activity?: Activity,
+		difficulty?: Difficulty,
 		pauses?: number[],
 		journey: TJourneyPartial
 	}[],

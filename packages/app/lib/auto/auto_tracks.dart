@@ -115,6 +115,9 @@ Future<List<AutoTrack>> autoTracks(Directory root, String account) async {
     if (pack == null) continue;
     try {
       for (final (index, step) in pack.steps.indexed) {
+        if ((step['activity'] ?? pack.data['activity'] ?? 'moto') != 'moto') {
+          continue;
+        }
         final count = step['lines'];
         if (count is! int ||
             count < 1 ||

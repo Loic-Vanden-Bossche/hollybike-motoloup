@@ -783,3 +783,52 @@ form input[type='datetime-local'] {
     padding-bottom: 4px;
   }
 }
+
+.cycle-controls {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  padding: 10px 0;
+}
+.cycle-controls > p { margin: 0; }
+.cycle-controls .choices { flex-wrap: wrap; }
+.cycle-option {
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  background: var(--card);
+  width: 100%;
+  margin-block: 4px;
+}
+.cycle-option small { color: var(--sub); line-height: 1.5; }
+.cycle-option[aria-pressed='true'] {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 9%, var(--card));
+}
+.cycle-strip, .cycle-key, .cycle-key small { display: flex; align-items: center; }
+.cycle-strip {
+  height: 15px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--edge);
+}
+.cycle-key { flex-wrap: wrap; gap: 7px; }
+.cycle-key small { gap: 5px; }
+.cycle-strip span, .cycle-key span { height: 14px; width: 14px; border-radius: 2px; background: var(--sub); }
+:is(.cycle-strip, .cycle-key) .cycleway { background: var(--mint); }
+:is(.cycle-strip, .cycle-key) .trail {
+  background: radial-gradient(var(--base) 1px, transparent 1px) var(--orange);
+  background-size: 4px 4px;
+}
+:is(.cycle-strip, .cycle-key) :is(.walk, .steps) {
+  background: repeating-linear-gradient(90deg, var(--red) 0 3px, var(--base) 3px 5px);
+}
+:is(.cycle-strip, .cycle-key) .unknown {
+  background: repeating-linear-gradient(135deg, var(--sub) 0 2px, var(--base) 2px 6px);
+}
+.cycle-controls summary { cursor: pointer; min-height: 44px; padding-block: 12px; }

@@ -65,7 +65,10 @@ class SoloClub {
     state['protection'] = approved.protection;
     if (state['event'] == null) {
       if (form == null) throw StateError('Informations de sortie manquantes');
-      final event = await api('/events', form.toJson());
+      final event = await api('/events', {
+        ...form.toJson(),
+        if (ride.cycle != null) 'activity': ride.activity,
+      });
       state['event'] = event['id'] as int;
       state['name'] = form.name;
       await _write(state);
@@ -128,7 +131,13 @@ class SoloClub {
     final linked = (current['journey_steps'] as List).any(
       (s) => s['journey_id'] == id,
     );
-    if (!linked) await api(steps, {'journey_id': id, 'name': name});
+    if (!linked) {
+      await api(steps, {
+        'journey_id': id,
+        'name': name,
+        if (ride.cycle != null) 'activity': ride.activity,
+      });
+    }
     part['linked'] = true;
     await _write(state);
   }

@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/event/practice/step_practice.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
@@ -128,6 +129,7 @@ class _EventDetailsInfosState extends State<EventDetailsInfos> {
           key: _content,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            PracticeCard(eventDetails),
             if (eventDetails.canJoin) ...[
               registration,
               const SizedBox(height: RideSpacing.gap),

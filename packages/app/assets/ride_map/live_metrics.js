@@ -13,14 +13,15 @@ const LiveMetrics = (() => {
   }
 
   class Session {
-    constructor(points, free = false) {
+    constructor(points, free = false, cycling = false) {
+      this.cycling = cycling;
       this.free = free;
       this.track = points;
       this.total = free ? null : points.at(-1)[2];
       this.meters = null;
       this.speed = null;
       this.average = null;
-      this.moving = false;
+      this.moving = cycling;
       this.heading = 0;
       this.hasHeading = false;
       this.fix = null;
@@ -62,7 +63,7 @@ const LiveMetrics = (() => {
       const speed = Number.isFinite(p.speed) && p.speed >= 0 && p.speed <= 110 ? p.speed : null;
       this.speed = speed == null ? null : speed < 0.7 ? 0 : speed;
       const displaced = dt < 12 && delta > Math.max(6, p.accuracy + last.accuracy);
-      if (this.speed >= 1.5 || displaced) {
+      if (this.speed >= 1.5 || displaced || (this.cycling && (speed === null || speed > 0.4 || p.accuracy === 0 || p.accuracy > 25))) {
         this.moving = true;
         this.stoppedAt = null;
       } else if (this.speed != null && this.speed < 1) {

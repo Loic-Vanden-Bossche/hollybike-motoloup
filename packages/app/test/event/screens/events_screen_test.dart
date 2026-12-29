@@ -81,6 +81,7 @@ class _EventsApi extends Fake implements EventApi {
     int page,
     int eventsPerPage, {
     int? userId,
+    int? sectionId,
     String? query,
   }) async {
     final items = switch (requestType) {

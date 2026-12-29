@@ -143,6 +143,8 @@ function apply(next, remember = true, fitRoute = true, selected = null) {
 }
 function calculate(fitRoute = true, selected = null) {
   const id = ++version;
+  previewCycle = null;
+  if (plan?.cycle) lastCyclePlan = plan;
   clearTimeout(delay);
   engine.invalidate();
   const timed = !selected && Roadbook.retime(plan, doc);
@@ -165,11 +167,12 @@ function calculate(fitRoute = true, selected = null) {
   }
   plan = null;
   previousFit = fitRoute;
-  message(doc.stops.length < 2 ? null : 'Calcul de la route…');
+  const needsConsent = isCycle() && !consentForRoute;
+  message(doc.stops.length < 2 || needsConsent ? null : 'Calcul de la route…');
   render();
   paint(false);
   if (fitRoute) fit();
-  if (doc.stops.length < 2) return;
+  if (doc.stops.length < 2 || needsConsent) return;
   delay = setTimeout(async () => {
     try {
       const result = await engine.calculate(doc, (done, total) =>
@@ -184,8 +187,9 @@ function calculate(fitRoute = true, selected = null) {
     } catch (error) {
       if (id !== version) return;
       message(error.message + ' · Réessayer', true);
+      if (isCycle()) $('steps').prepend(el('p', 'note', 'Déplacez un point ou conservez votre brouillon. Aucun calcul moto ne sera utilisé.'));
       if (Number.isInteger(error.leg)) {
-        const row = $('steps').children[error.leg + 1];
+        const row = $('steps').querySelectorAll('.step')[error.leg + 1];
         row?.classList.add('invalid');
         row?.scrollIntoView({ block: 'nearest' });
       }
@@ -200,9 +204,9 @@ function buttons() {
   $('options').disabled = working;
   $('search').disabled = $('add').disabled;
   $('actions').setAttribute('aria-busy', String(working));
-  $('fly').disabled = !plan || !loaded || working;
-  $('export').disabled = !plan || working;
-  $('save').disabled = !plan || working;
+  $('fly').disabled = !plan || !loaded || working || !!previewCycle;
+  $('export').disabled = !plan || working || !!previewCycle;
+  $('save').disabled = !plan || working || !!previewCycle;
   $('fit').disabled = !doc.stops.length || !loaded;
 }
 function arrival(t, startTime = doc.start) {
@@ -221,7 +225,7 @@ function render() {
   $('title').firstElementChild.textContent = [
     new Date(doc.start).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }),
     time(doc.start),
-    Roadbook.profiles[doc.profile],
+    isCycle() ? Roadbook.activities[doc.activity] : Roadbook.profiles[doc.profile],
   ].join(' · ');
   $('title').lastElementChild.textContent = doc.name;
   $('kms').textContent = plan ? km(plan.meters) : '—';
@@ -235,6 +239,7 @@ function render() {
     welcome(list);
     return;
   }
+  if (isCycle()) cycleRoutePanel(list);
   doc.stops.forEach((s, i) => {
     const row = stepRow(s, i);
     row.onclick = () => select(i);
@@ -255,7 +260,7 @@ function render() {
     );
     note.style.marginTop = '10px';
     list.append(note);
-    if (doc.profile !== 'fast')
+    if (!isCycle() && doc.profile !== 'fast')
       list.append(
         el(
           'p',
@@ -404,13 +409,13 @@ function openPin(i) {
     );
   }
 }
-function fit() {
+function fit(route = plan) {
   if (!loaded || !doc.stops.length || flight) return;
   if (doc.stops.length === 1) {
     map.easeTo({ center: doc.stops[0].point, zoom: Math.max(12, map.getZoom()), duration: animate(520) });
     return;
   }
-  const points = plan ? plan.line : doc.stops.map((s) => s.point);
+  const points = route?.line || doc.stops.map((s) => s.point);
   const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds());
   const h = $('scene').clientHeight;
   if (h < 100) return;
@@ -608,6 +613,7 @@ function select(i) {
   if (viewer && loaded && !isListMode())
     map.easeTo({ center: s.point, zoom: Math.max(map.getZoom(), 12), duration: animate(520) });
   if (viewer) {
+    if (!plan.schedule) return;
     toast(
       s.name +
         ' · ' +
@@ -620,6 +626,7 @@ function settings() {
   if (working || viewer) return;
   const next = clone(doc);
   const form = sheet('Mon roadbook');
+  form.append(practiceButton());
   const name = input(form, 'Nom du parcours', doc.name);
   const dt = new Date(doc.start);
   const start = input(
@@ -630,6 +637,10 @@ function settings() {
   );
   start.min = '1970-01-02T00:00';
   start.max = '2099-12-30T23:59';
+  if (isCycle()) {
+    form.append(el('p', 'note', cycleNotice));
+    submit('Appliquer', () => accept({ ...next, name: name.value.trim(), start: new Date(start.value).getTime() }));
+  } else {
   form.append(el('b', 'caption', 'Type de route'));
   const note = el('p', 'note');
   const explain = (p) => {
@@ -665,6 +676,7 @@ function settings() {
       avoidTolls: tolls.checked,
     });
   });
+  }
   if (doc.stops.length) {
     form.append(loopButton());
     form.append(
@@ -878,14 +890,25 @@ function openRoadbook(options) {
   if (options.placesOnly) options = { ...options, name: 'Lieux du club', start: Date.now(), draft: null };
   day = options.day;
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  viewer = !!options.file;
-  if (viewer) {
+  const suppliesOnly = options.supplyTrack && Roadbook.cycling(options);
+  viewer = !!options.file || !!suppliesOnly;
+  if (suppliesOnly) {
+    const track = options.supplyTrack;
+    doc = { name: options.name.trim().slice(0, 80), activity: options.activity, start: options.start,
+      profile: 'fast', avoidHighways: true, avoidTolls: true,
+      stops: [track[0], track.at(-1)].map((p, i) => ({
+        name: i ? 'Arrivée' : 'Départ', point: p.slice(0, 2), kind: 'via', pause: 0,
+      })),
+    };
+    plan = { doc, track, line: track.map(p => p.slice(0, 2)) };
+  } else if (viewer) {
     plan = Roadbook.read(options.file);
     doc = plan.doc;
   } else
     doc = Roadbook.valid(options.draft)
       ? options.draft
       : {
+          activity: options.activity ?? 'moto',
           name: options.name.trim().slice(0, 80) || 'Ma balade',
           start: options.start,
           profile: 'winding',
@@ -893,6 +916,7 @@ function openRoadbook(options) {
           avoidTolls: true,
           stops: [],
         };
+  if (!viewer && !options.draft?.activity && options.activity) doc = { ...doc, activity: options.activity };
   if (!Roadbook.valid(doc)) return false;
   document.documentElement.classList.toggle('day', day);
   document.documentElement.classList.toggle('reduced', reduced);
@@ -929,7 +953,12 @@ function openRoadbook(options) {
     if (document.hidden) stopFlight();
   });
   if (options.club && !viewer) club = createClubPlaces(options.placesOnly);
-  if (viewer) render();
+  if (suppliesOnly) {
+    $('title').firstElementChild.textContent = 'RAVITAILLEMENT';
+    $('title').lastElementChild.textContent = doc.name;
+    for (const id of ['bar', 'summary', 'actions', 'fly']) $(id).hidden = true;
+    showSupplies(options.supplies, options.supplyError);
+  } else if (viewer) render();
   else if (!club?.standalone) calculate();
   createMap();
   if (!viewer) {

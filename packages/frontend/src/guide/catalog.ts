@@ -5,12 +5,14 @@ import { members } from "./members";
 import { ride } from "./ride";
 import { web } from "./web";
 import { groupTopics } from "./groupTopics";
+import { cycleTopics } from "./cycleTopics";
 
 export const articles = [
 	...members,
 	...ride,
 	...web,
 	...groupTopics,
+	...cycleTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 

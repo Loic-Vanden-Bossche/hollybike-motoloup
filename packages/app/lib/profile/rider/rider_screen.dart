@@ -7,6 +7,8 @@ import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/cycling/cycle_picker.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/bar/glass_tab_bar.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
@@ -87,6 +89,7 @@ class RiderEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
+    final lib = context.watch<OfflineLibrary?>();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       child: Material(
@@ -107,9 +110,21 @@ class RiderEntry extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Expanded(
-                      child: Text(
-                        'Mon espace moto',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: FutureBuilder<List<CycleProfile>>(
+                        future: lib?.session == null
+                            ? null
+                            : CycleGarage(lib!.session!).load(),
+                        builder: (context, snapshot) => Text(
+                          snapshot.data?.isNotEmpty == true ||
+                                  lib?.soloRides.any(
+                                        (r) =>
+                                            r.owner == owner && r.cycle != null,
+                                      ) ==
+                                      true
+                              ? 'Mes deux-roues'
+                              : 'Mon espace moto',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
                     ),
                     Tooltip(
@@ -470,7 +485,17 @@ class _RiderScreenState extends State<RiderScreen>
     if (!mounted || _busy) return false;
     setState(() => _busy = _saving = true);
     try {
-      final book = await _source!.load(edit);
+      final source = _source!;
+      final Logbook book;
+      if (source is RiderService &&
+          edit['action'] == 'correct' &&
+          edit['journey'] < 0) {
+        await source.correctLocal(edit);
+        if (!mounted) return false;
+        book = source.withPersonal(_book!);
+      } else {
+        book = await source.load(edit);
+      }
       if (!mounted) return false;
       final old = _book!.records;
       setState(() {
@@ -646,8 +671,10 @@ class _RiderScreenState extends State<RiderScreen>
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Mon espace moto',
+        title: Text(
+          book?.records.any((r) => r.cycle != null) == true
+              ? 'Mes deux-roues'
+              : 'Mon espace moto',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -695,12 +722,23 @@ class _RiderScreenState extends State<RiderScreen>
                       children: [
                         journal,
                         if (_localOnly)
-                          Center(
-                            child: TextButton.icon(
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('Actualiser le garage'),
-                              onPressed: _busy ? null : _load,
-                            ),
+                          ListView(
+                            children: [
+                              if (source is RiderService)
+                                OutlinedButton.icon(
+                                  icon: const Icon(
+                                    Icons.directions_bike_outlined,
+                                  ),
+                                  label: const Text('Mes vélos'),
+                                  onPressed: () =>
+                                      chooseCycle(context, source.session),
+                                ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Actualiser le garage'),
+                                onPressed: _busy ? null : _load,
+                              ),
+                            ],
                           )
                         else
                           Garage(

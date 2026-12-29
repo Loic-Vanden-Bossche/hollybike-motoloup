@@ -91,10 +91,9 @@ class EventRepository {
     int? userId,
     String? query,
   }) async {
-    final streamKey =
-        requestType == "participating"
-            ? (userId ?? participatingStreamKey)
-            : null;
+    final streamKey = requestType == "participating"
+        ? (userId ?? participatingStreamKey)
+        : null;
 
     final revision = _searchRevision;
     final pageResult = await eventApi.getEvents(
@@ -152,10 +151,9 @@ class EventRepository {
     }
     final revision = _searchRevision;
 
-    final streamKey =
-        requestType == "participating"
-            ? (userId ?? participatingStreamKey)
-            : null;
+    final streamKey = requestType == "participating"
+        ? (userId ?? participatingStreamKey)
+        : null;
 
     final pageResult = await eventApi.getEvents(
       requestType,
@@ -286,10 +284,9 @@ class EventRepository {
       counter.add(
         counter.value
             .map(
-              (e) =>
-                  e.id == eventId
-                      ? e.copyWith(status: EventStatusState.scheduled)
-                      : e,
+              (e) => e.id == eventId
+                  ? e.copyWith(status: EventStatusState.scheduled)
+                  : e,
             )
             .toList(),
       );
@@ -402,7 +399,8 @@ class EventRepository {
     // The DELETE is authoritative. A failed list refresh must not turn a
     // confirmed withdrawal into an apparent failure or reset pagination.
     final details = _eventDetailsStreamMapper.get(eventId);
-    if (details == null || userId == null ||
+    if (details == null ||
+        userId == null ||
         details.callerParticipation?.userId != userId) {
       return;
     }
@@ -492,10 +490,9 @@ class EventRepository {
       counter.add(
         counter.value
             .map(
-              (e) =>
-                  e.id == eventId
-                      ? e.copyWith(status: EventStatusState.canceled)
-                      : e,
+              (e) => e.id == eventId
+                  ? e.copyWith(status: EventStatusState.canceled)
+                  : e,
             )
             .toList(),
       );
@@ -528,10 +525,9 @@ class EventRepository {
       counter.add(
         counter.value
             .map(
-              (e) =>
-                  e.id == eventId
-                      ? e.copyWith(status: EventStatusState.finished)
-                      : e,
+              (e) => e.id == eventId
+                  ? e.copyWith(status: EventStatusState.finished)
+                  : e,
             )
             .toList(),
       );
@@ -566,22 +562,27 @@ class EventRepository {
     }
 
     final updatedEvent = details.event.copyWith(
-      participantsCount: (details.previewParticipantsCount - 1).clamp(0, 1 << 30),
+      participantsCount: (details.previewParticipantsCount - 1).clamp(
+        0,
+        1 << 30,
+      ),
     );
 
     _eventDetailsStreamMapper.add(
       eventId,
       details.copyWith(
         event: updatedEvent,
-        previewParticipants:
-            details.previewParticipants
-                .where((p) => p.user.id != userId)
-                .toList(),
+        previewParticipants: details.previewParticipants
+            .where((p) => p.user.id != userId)
+            .toList(),
         previewParticipantsCount: details.previewParticipantsCount - 1,
       ),
     );
 
-    _propagateEventStatsToPreviews(eventId, participantsCount: updatedEvent.participantsCount);
+    _propagateEventStatsToPreviews(
+      eventId,
+      participantsCount: updatedEvent.participantsCount,
+    );
   }
 
   void onParticipantsAdded(
@@ -595,8 +596,10 @@ class EventRepository {
       return;
     }
 
-    final updatedPreviewParticipants =
-        [...details.previewParticipants, ...participants].take(5).toList();
+    final updatedPreviewParticipants = [
+      ...details.previewParticipants,
+      ...participants,
+    ].take(5).toList();
     final updatedEvent = details.event.copyWith(
       participantsCount: details.previewParticipantsCount + participants.length,
     );
@@ -608,14 +611,16 @@ class EventRepository {
         previewParticipants: updatedPreviewParticipants,
         previewParticipantsCount:
             details.previewParticipantsCount + participants.length,
-        callerParticipation:
-            firstAsCaller
-                ? participants.first.toEventCallerParticipation()
-                : details.callerParticipation,
+        callerParticipation: firstAsCaller
+            ? participants.first.toEventCallerParticipation()
+            : details.callerParticipation,
       ),
     );
 
-    _propagateEventStatsToPreviews(eventId, participantsCount: updatedEvent.participantsCount);
+    _propagateEventStatsToPreviews(
+      eventId,
+      participantsCount: updatedEvent.participantsCount,
+    );
   }
 
   void onImagesVisibilityUpdated(bool isPublic, int eventId) {
@@ -638,14 +643,32 @@ class EventRepository {
   Future<void> addJourneyStepToEvent(
     int eventId,
     Journey journey, {
+    String? activity,
     String? name,
     int? position,
   }) async {
     final state = await eventApi.addJourneyStepToEvent(
       eventId,
       journey.id,
+      activity: activity,
       name: name,
       position: position,
+    );
+    _applyJourneyStepsState(eventId, state);
+    await _refreshEventDetails(eventId);
+  }
+
+  Future<void> setPractice(
+    int eventId,
+    int stepId,
+    String activity,
+    Map<String, dynamic> difficulty,
+  ) async {
+    final state = await eventApi.setPractice(
+      eventId,
+      stepId,
+      activity,
+      difficulty,
     );
     _applyJourneyStepsState(eventId, state);
     await _refreshEventDetails(eventId);
@@ -694,31 +717,28 @@ class EventRepository {
       stepState,
       details,
     );
-    final currentStepState =
-        updatedStepJourneys
-            ?.where(
-              (EventCallerParticipationStepJourney stepJourney) =>
-                  stepJourney.stepId == stepState.currentStepId,
-            )
-            .firstOrNull;
+    final currentStepState = updatedStepJourneys
+        ?.where(
+          (EventCallerParticipationStepJourney stepJourney) =>
+              stepJourney.stepId == stepState.currentStepId,
+        )
+        .firstOrNull;
     final currentStepId = stepState.currentStepId;
-    final fallbackJourney =
-        currentStepId == null
-            ? caller?.journey
-            : (caller?.stepJourneys.isEmpty == true &&
-                stepState.journeySteps.length == 1 &&
-                caller?.journey != null &&
-                stepState.journeySteps.first.id == currentStepId)
-            ? caller?.journey
-            : null;
-    final fallbackHasRecordedPositions =
-        currentStepId == null
-            ? caller?.hasRecordedPositions ?? false
-            : (caller?.stepJourneys.isEmpty == true &&
-                stepState.journeySteps.length == 1 &&
-                stepState.journeySteps.first.id == currentStepId)
-            ? caller?.hasRecordedPositions ?? false
-            : false;
+    final fallbackJourney = currentStepId == null
+        ? caller?.journey
+        : (caller?.stepJourneys.isEmpty == true &&
+              stepState.journeySteps.length == 1 &&
+              caller?.journey != null &&
+              stepState.journeySteps.first.id == currentStepId)
+        ? caller?.journey
+        : null;
+    final fallbackHasRecordedPositions = currentStepId == null
+        ? caller?.hasRecordedPositions ?? false
+        : (caller?.stepJourneys.isEmpty == true &&
+              stepState.journeySteps.length == 1 &&
+              stepState.journeySteps.first.id == currentStepId)
+        ? caller?.hasRecordedPositions ?? false
+        : false;
     final totalDistance = _resolveTotalDistance(
       journeySteps: stepState.journeySteps,
       fallbackDistance: details.event.distance,
@@ -732,16 +752,15 @@ class EventRepository {
         journeySteps: stepState.journeySteps,
         currentStepId: stepState.currentStepId,
         currentJourney: stepState.currentJourney,
-        callerParticipation:
-            caller == null
-                ? null
-                : caller.copyWith(
-                  journey: currentStepState?.journey ?? fallbackJourney,
-                  hasRecordedPositions:
-                      currentStepState?.hasRecordedPositions ??
-                      fallbackHasRecordedPositions,
-                  stepJourneys: updatedStepJourneys ?? const [],
-                ),
+        callerParticipation: caller == null
+            ? null
+            : caller.copyWith(
+                journey: currentStepState?.journey ?? fallbackJourney,
+                hasRecordedPositions:
+                    currentStepState?.hasRecordedPositions ??
+                    fallbackHasRecordedPositions,
+                stepJourneys: updatedStepJourneys ?? const [],
+              ),
       ),
     );
 
@@ -856,15 +875,14 @@ class EventRepository {
       counter.add(
         counter.value
             .map(
-              (event) =>
-                  event.id == eventId
-                      ? event.copyWith(
-                        distance: distance ?? event.distance,
-                        budget: clearBudget ? null : budget ?? event.budget,
-                        participantsCount:
-                            participantsCount ?? event.participantsCount,
-                      )
-                      : event,
+              (event) => event.id == eventId
+                  ? event.copyWith(
+                      distance: distance ?? event.distance,
+                      budget: clearBudget ? null : budget ?? event.budget,
+                      participantsCount:
+                          participantsCount ?? event.participantsCount,
+                    )
+                  : event,
             )
             .toList(),
       );
@@ -893,10 +911,9 @@ class EventRepository {
           );
         }).toList() ??
         const [];
-    final currentStepState =
-        updatedStepJourneys
-            .where((entry) => entry.stepId == details.currentStepId)
-            .firstOrNull;
+    final currentStepState = updatedStepJourneys
+        .where((entry) => entry.stepId == details.currentStepId)
+        .firstOrNull;
 
     _eventDetailsStreamMapper.add(
       eventId,
@@ -924,20 +941,17 @@ class EventRepository {
     }
 
     final targetedStepId = stepId ?? details?.currentStepId;
-    final resetJourney =
-        caller.stepJourneys
-            .where((entry) => entry.stepId == targetedStepId)
-            .firstOrNull
-            ?.journey;
-    final updatedStepJourneys =
-        caller.stepJourneys.map((entry) {
-          if (entry.stepId != targetedStepId) return entry;
-          return entry.copyWith(journey: null, hasRecordedPositions: false);
-        }).toList();
-    final currentStepState =
-        updatedStepJourneys
-            .where((entry) => entry.stepId == details?.currentStepId)
-            .firstOrNull;
+    final resetJourney = caller.stepJourneys
+        .where((entry) => entry.stepId == targetedStepId)
+        .firstOrNull
+        ?.journey;
+    final updatedStepJourneys = caller.stepJourneys.map((entry) {
+      if (entry.stepId != targetedStepId) return entry;
+      return entry.copyWith(journey: null, hasRecordedPositions: false);
+    }).toList();
+    final currentStepState = updatedStepJourneys
+        .where((entry) => entry.stepId == details?.currentStepId)
+        .firstOrNull;
 
     _eventDetailsStreamMapper.add(
       eventId,
@@ -979,16 +993,14 @@ class EventRepository {
       return;
     }
 
-    final updatedStepJourneys =
-        caller.stepJourneys.map((stepJourney) {
-          if (stepJourney.stepId != currentStepId) return stepJourney;
-          if (stepJourney.hasRecordedPositions) return stepJourney;
-          return stepJourney.copyWith(hasRecordedPositions: true);
-        }).toList();
-    final currentStepState =
-        updatedStepJourneys
-            .where((stepJourney) => stepJourney.stepId == currentStepId)
-            .firstOrNull;
+    final updatedStepJourneys = caller.stepJourneys.map((stepJourney) {
+      if (stepJourney.stepId != currentStepId) return stepJourney;
+      if (stepJourney.hasRecordedPositions) return stepJourney;
+      return stepJourney.copyWith(hasRecordedPositions: true);
+    }).toList();
+    final currentStepState = updatedStepJourneys
+        .where((stepJourney) => stepJourney.stepId == currentStepId)
+        .firstOrNull;
 
     if (currentStepState?.hasRecordedPositions != true &&
         caller.hasRecordedPositions) {
@@ -1017,18 +1029,17 @@ class EventRepository {
 
     int? newTotal = details.totalExpense;
 
-    final newExpenses =
-        details.expenses?.where((e) {
-          if (e.id == expenseId) {
-            final totalExpense = details.totalExpense;
-            if (totalExpense != null) {
-              newTotal = totalExpense - e.amount;
-            }
-            return false;
-          }
+    final newExpenses = details.expenses?.where((e) {
+      if (e.id == expenseId) {
+        final totalExpense = details.totalExpense;
+        if (totalExpense != null) {
+          newTotal = totalExpense - e.amount;
+        }
+        return false;
+      }
 
-          return true;
-        }).toList();
+      return true;
+    }).toList();
 
     _eventDetailsStreamMapper.add(
       eventId,
@@ -1077,8 +1088,15 @@ class EventRepository {
     );
 
     final updatedEvent = details.event.copyWith(budget: budget);
-    _eventDetailsStreamMapper.add(eventId, details.copyWith(event: updatedEvent));
-    _propagateEventStatsToPreviews(eventId, budget: updatedEvent.budget, clearBudget: budget == null);
+    _eventDetailsStreamMapper.add(
+      eventId,
+      details.copyWith(event: updatedEvent),
+    );
+    _propagateEventStatsToPreviews(
+      eventId,
+      budget: updatedEvent.budget,
+      clearBudget: budget == null,
+    );
   }
 
   Future<void> downloadReport(int eventId) async {
@@ -1114,14 +1132,13 @@ class EventRepository {
       return;
     }
 
-    final newExpenses =
-        details.expenses?.map((e) {
-          if (e.id == expenseId) {
-            return updatedExpense;
-          }
+    final newExpenses = details.expenses?.map((e) {
+      if (e.id == expenseId) {
+        return updatedExpense;
+      }
 
-          return e;
-        }).toList();
+      return e;
+    }).toList();
 
     _eventDetailsStreamMapper.add(
       eventId,
@@ -1153,10 +1170,9 @@ class EventRepository {
       counter.add(
         counter.value
             .map(
-              (e) =>
-                  e.id == eventId
-                      ? e.copyWith(status: EventStatusState.now)
-                      : e,
+              (e) => e.id == eventId
+                  ? e.copyWith(status: EventStatusState.now)
+                  : e,
             )
             .toList(),
       );
@@ -1177,23 +1193,23 @@ class EventRepository {
 
       if (participation.journey?.id == userJourneyId ||
           hasMatchingStepJourney) {
-        final updatedStepJourneys =
-            participation.stepJourneys.map((stepJourney) {
-              if (stepJourney.journey?.id == userJourneyId) {
-                return stepJourney.copyWith(
-                  journey: null,
-                  hasRecordedPositions: false,
-                );
-              }
-              return stepJourney;
-            }).toList();
-        final currentStepState =
-            updatedStepJourneys
-                .where(
-                  (stepJourney) =>
-                      stepJourney.stepId == counter.value?.currentStepId,
-                )
-                .firstOrNull;
+        final updatedStepJourneys = participation.stepJourneys.map((
+          stepJourney,
+        ) {
+          if (stepJourney.journey?.id == userJourneyId) {
+            return stepJourney.copyWith(
+              journey: null,
+              hasRecordedPositions: false,
+            );
+          }
+          return stepJourney;
+        }).toList();
+        final currentStepState = updatedStepJourneys
+            .where(
+              (stepJourney) =>
+                  stepJourney.stepId == counter.value?.currentStepId,
+            )
+            .firstOrNull;
         counter.add(
           counter.value?.copyWith(
             callerParticipation: EventCallerParticipation(

@@ -10,14 +10,18 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans **Explorer**, cherchez **Partir rouler**. Si une balade est déjà ouverte, reprenez-la ou terminez-la avant de repartir.",
-			"Choisissez **Libre** pour improviser, **Destination** pour rejoindre un lieu ou **Boucle** pour revenir au départ.",
+			"Sélectionnez **Moto** ou **Vélo**. Choisissez **Libre** pour improviser, **Destination** pour rejoindre un lieu ou **Boucle** pour revenir au départ.",
 			"En mode libre, touchez **Rouler en mode Ride** pour afficher la carte. Pour un parcours calculé, choisissez **Démarrer avec guidage**. Dans les deux cas, vous pouvez aussi choisir **Enregistrer uniquement**.",
 			"Autorisez la localisation précise et les notifications si HollyBike vous le demande. Attendez la réception du signal GPS avant de partir.",
 			"Une fois stationné, choisissez **Terminer la balade**, donnez-lui un nom et touchez **Enregistrer**.",
 		],
 		tip: "Le mode libre fonctionne sans réseau. Le calcul d’un itinéraire en ligne utilise votre position et les points choisis.",
 		keywords: "privée solo tracer enregistrer sortie rouler seul randonnée",
-		related: ["moto-boucle", "moto-pause"],
+		related: [
+			"moto-boucle",
+			"moto-pause",
+			"velo-gpx",
+		],
 	},
 	{
 		id: "moto-boucle",

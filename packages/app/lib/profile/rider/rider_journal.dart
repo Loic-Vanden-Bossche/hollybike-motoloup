@@ -8,6 +8,11 @@ import 'package:hollybike/user_journey/widgets/journey_thumbnail.dart';
 import 'package:hollybike/user_journey/widgets/ride_history_section.dart';
 import 'package:hollybike/user_journey/widgets/ride_history_tile.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/cycling/cycle_picker.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
 
 import '../../offline/library.dart';
 import '../../solo/personal_sync_status.dart';
@@ -111,6 +116,72 @@ class RiderJournal extends StatelessWidget {
     if (context.mounted) await refresh();
   }
 
+  Future<void> _correct(BuildContext context, Recording r) async {
+    final session =
+        library?.session ?? context.read<AuthBloc?>()?.state.authSession?.key;
+    if (session == null || library?.closed == true) return;
+    final choice = await showRideSheet<int>(
+      context: context,
+      builder: (sheet) => ListView(
+        shrinkWrap: true,
+        children: [
+          const RideSheetHeader(
+            title: 'Corriger l’activité',
+            subtitle: 'Choisissez la pratique et la monture du trajet.',
+          ),
+          RideSheetOption(
+            title: 'Vélo',
+            icon: Icons.directions_bike_outlined,
+            onTap: () => Navigator.pop(sheet, -1),
+          ),
+          for (final bike in book.available)
+            RideSheetOption(
+              title: 'Moto · ${bike.title}',
+              icon: Icons.two_wheeler_rounded,
+              onTap: () => Navigator.pop(sheet, bike.id),
+            ),
+          RideSheetOption(
+            title: 'Moto sans affectation',
+            icon: Icons.two_wheeler_rounded,
+            onTap: () => Navigator.pop(sheet, 0),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    final cycle = choice == -1
+        ? await chooseCycle(context, session, current: r.cycle)
+        : null;
+    if (!context.mounted || cycle == null && choice < 0) return;
+    final before =
+        r.cycle?.summary ?? book.bike(r.bike)?.title ?? 'Moto sans affectation';
+    final after =
+        cycle?.summary ?? book.bike(choice)?.title ?? 'Moto sans affectation';
+    final distance = r.meters == null
+        ? 'Distance inconnue'
+        : kilometers(r.meters!);
+    if (await showGlassConfirmationDialog(
+              context: context,
+              title: 'Transférer ce trajet ?',
+              message:
+                  '$distance\nDe $before\nVers $after\nLe kilométrage d’entretien est recalculé. Les points GPS et photos restent inchangés.',
+              confirmLabel: 'Confirmer',
+            ) !=
+            true ||
+        !context.mounted ||
+        library?.closed == true) {
+      return;
+    }
+    final snapshot = cycle?.withIntervals(r.cycle?.walking ?? []);
+    await save({
+      'action': 'correct',
+      'journey': r.id,
+      'activity': snapshot?.activity ?? 'moto',
+      'bike': choice > 0 ? choice : 0,
+      'cycle': ?snapshot?.toJson(),
+    });
+  }
+
   Future<void> _record(BuildContext context, Recording record) async {
     final choice = await showRecordSheet(
       context,
@@ -121,6 +192,8 @@ class RiderJournal extends StatelessWidget {
     );
     if (!context.mounted || choice == null) return;
     switch (choice.action) {
+      case RecordAction.correct:
+        await _correct(context, record);
       case RecordAction.event:
         if (record.event case final event?) openEvent(event);
       case RecordAction.personal:
@@ -429,6 +502,7 @@ class RiderJournal extends StatelessWidget {
         switch (ride?.mode) {
           SoloMode.loop => 'Boucle privée',
           SoloMode.destination => 'Destination privée',
+          SoloMode.gpx => 'GPX privé',
           _ => 'Balade privée',
         }
       else if (r.eventName != null && label != r.eventName)
@@ -436,6 +510,7 @@ class RiderJournal extends StatelessWidget {
       else
         'Club',
       if (bike != null) bike.title,
+      if (r.cycle != null) '${r.cycle!.label} · ${r.cycle!.name}',
     ].join(' · ');
     final debrief = embedded && !private && details != null;
     return RideHistoryTile(
@@ -505,7 +580,11 @@ class RiderJournal extends StatelessWidget {
           _record(context, r);
         }
       },
-      actionTooltip: debrief ? 'Bilan moto et comparaison' : null,
+      actionTooltip: debrief
+          ? (r.cycle == null
+                ? 'Bilan moto et comparaison'
+                : 'Bilan vélo et comparaison')
+          : null,
       actionLabel: debrief ? 'Bilan' : 'Détails',
     );
   }
@@ -657,6 +736,8 @@ class RiderJournal extends StatelessWidget {
                     ? 'Trajets de cette sortie'
                     : journeyId! < 0
                     ? 'Ma balade privée'
+                    : records.any((r) => r.cycle != null)
+                    ? 'Monture utilisée'
                     : 'Moto utilisée',
               ),
             ],
@@ -664,6 +745,8 @@ class RiderJournal extends StatelessWidget {
                 !focused &&
                 !localOnly &&
                 !filter.filtered &&
+                (book.bikes.isNotEmpty ||
+                    !book.records.any((r) => r.cycle != null)) &&
                 scope == JournalScope.all) ...[
               const SizedBox(height: 12),
               Material(

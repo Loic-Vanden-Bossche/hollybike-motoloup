@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 
 typedef RiderJson = Map<String, dynamic>;
 
@@ -45,6 +46,8 @@ class Bike {
 }
 
 class Recording {
+  final CycleProfile? cycle;
+  String get activity => cycle?.activity ?? 'moto';
   final int id;
   final int? bike, event, meters, seconds;
   final num? ascent, summit;
@@ -57,7 +60,13 @@ class Recording {
 
   Recording.fromJson(RiderJson json)
     : id = json['id'],
-      bike = json['bike'],
+      cycle = CycleProfile.read(json),
+      bike =
+          json['activity'] != null && json['activity'] != 'moto' ||
+              json['cycle'] != null ||
+              json['bike'] == 0
+          ? null
+          : json['bike'],
       event = json['event'],
       meters = json['meters'],
       seconds = json['seconds'],

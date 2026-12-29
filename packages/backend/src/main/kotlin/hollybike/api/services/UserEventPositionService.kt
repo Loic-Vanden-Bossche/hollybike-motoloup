@@ -751,7 +751,12 @@ class UserEventPositionService(
 				}
 			}.apply {
 				computed.geoJson.roadProfile()?.let { sql.saveProfile(id.value, file, it) }
-				attachRiderBike(sql, user.id.value, this.id.value, computed.geoJson, recording?.bike)
+				// Older journals have no activity. Always derive it from their own step,
+				// not the current step or the vehicle selected at upload time.
+				val activity = step?.activity ?: event.activity
+				if (recording?.activity != null && recording.activity != activity) throw RecordingConflict()
+				attachRiderBike(sql, user.id.value, this.id.value, computed.geoJson,
+					if (activity == "moto") recording?.bike else 0, activity, recording?.cycle)
 				if (recording != null) {
 					sql.prepareStatement("UPDATE users_journeys SET offline_digest=? WHERE id_user_journey=?").use {
 						it.setString(1, digest)

@@ -2,6 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/cycling/cycle_profile.dart';
+import 'package:hollybike/event/practice/step_practice.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -146,6 +148,26 @@ class EventPositionSwitch extends StatelessWidget {
   }
 
   void _onStart(BuildContext context) async {
+    final library = context.read<OfflineLibrary?>();
+    CycleProfile? cycle;
+    if (eventDetails.activity != 'moto') {
+      if (library == null) return;
+      final key = library.session;
+      if (key == null) return;
+      cycle = await selectedCycle(
+        key,
+        eventDetails.activity,
+        eventDetails.event.id,
+      );
+      if (!context.mounted) return;
+      cycle ??= await pickEventCycle(
+        context,
+        key,
+        eventDetails.activity,
+        eventDetails.event.id,
+      );
+      if (!context.mounted || cycle == null) return;
+    }
     final accepted = await showGlassConfirmationDialog(
       context: context,
       title: 'Partager votre position ?',
@@ -161,7 +183,6 @@ class EventPositionSwitch extends StatelessWidget {
       confirmLabel: 'Partager',
     );
     if (accepted == true && context.mounted) {
-      final library = context.read<OfflineLibrary?>();
       context.read<MyPositionBloc>().add(
         EnableSendPosition(
           eventId: eventDetails.event.id,
@@ -172,7 +193,7 @@ class EventPositionSwitch extends StatelessWidget {
                   if (library.session != key) {
                     throw StateError('Compte modifié');
                   }
-                  await library.prepareLive(eventDetails);
+                  await library.prepareLive(eventDetails, cycle: cycle);
                 },
         ),
       );
@@ -180,6 +201,8 @@ class EventPositionSwitch extends StatelessWidget {
   }
 
   void _cancelPositions(BuildContext context) {
-    context.read<MyPositionBloc>().add(DisableSendPositions(eventDetails.event.id));
+    context.read<MyPositionBloc>().add(
+      DisableSendPositions(eventDetails.event.id),
+    );
   }
 }

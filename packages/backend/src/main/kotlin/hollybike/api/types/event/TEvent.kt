@@ -30,13 +30,17 @@ data class TEvent(
 	@SerialName("update_date_time")
 	val updateDateTime: Instant,
 	val association: TPartialAssociation,
-	val budget: Int? = null
+	val budget: Int? = null,
+	val activity: String = "moto",
+	val sectionId: Int? = null
 ) {
 	constructor(
 		entity: Event, viewBudget: Boolean
 	) : this(
 		id = entity.id.value,
 		name = entity.name,
+		activity = entity.activity,
+		sectionId = entity.sectionId,
 		description = entity.description,
 		image = entity.signedImage,
 		imageKey = entity.image,

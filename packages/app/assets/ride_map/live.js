@@ -367,6 +367,7 @@ function stops(state) {
     stopRow('rest', 'Pause · ' + planned.pause + ' min', planned.name, state.onTrack ? Math.max(0, planned.meters - m) : null);
   else if (pauseAt != null) stopRow('rest', 'Prochaine pause', 'Mon repère', state.onTrack ? pauseAt - m : null);
   else stopRow('rest', stage.more ? 'Prochaine pause' : 'Fin de l’étape', stage.end || 'Arrivée', state.remaining);
+  if (session.cycling) return;
   range = state.onTrack ? FuelAssistant.range(prefs, fuelKey, m, sharedRange, Date.now()) : null;
   $('tank').hidden = !range;
   if (range) {
@@ -552,7 +553,9 @@ function openRide(track, options) {
   if (stage.free ? !stage.personal || track.points.length !== 0 : track.points.length < 2) return false;
   stage.day = options.day;
   $('crew').hidden = !!stage.personal;
-  session = new LiveMetrics.Session(track.points, stage.free);
+  session = new LiveMetrics.Session(track.points, stage.free, !!stage.activity && stage.activity !== 'moto');
+  $('fuel').hidden = session.cycling;
+  if (session.cycling) $('tank').hidden = true;
   schedule = track.schedule || [];
   if (stage.pauses?.length === schedule.length) {
     schedule = schedule.map((stop, i) => ({...stop, pause: stage.pauses[i]}));

@@ -32,8 +32,17 @@ internal fun Application.riderController(db: Database, fetch: suspend (String) -
                 }
                 route("personal") {
                     get {
+                        val after = call.request.queryParameters["after"]
+                        if (call.request.queryParameters["summary"] == "1") {
+                            call.privateBook { store.personalCards(it, after?.toLong() ?: 0L) }
+                        } else call.privateBook { store.personalIndex(it, after?.toLong() ?: 0L) }
+                    }
+                    post("{id}/correct") {
+                        val bytes = call.receiveChannel().readBuffer(17001L).readByteArray()
+                        if (bytes.size > 17000) return@post call.respond(HttpStatusCode.PayloadTooLarge)
                         call.privateBook {
-                            store.personalIndex(it, call.request.queryParameters["after"]?.toLong() ?: 0L)
+                            store.correctPersonal(it, requireNotNull(call.parameters["id"]).toLong(),
+                                Json.decodeFromString<PersonalCorrection>(bytes.decodeToString()))
                         }
                     }
                     get("{id}") {

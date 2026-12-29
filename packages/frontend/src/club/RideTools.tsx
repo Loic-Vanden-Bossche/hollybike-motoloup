@@ -1,3 +1,7 @@
+import {
+	activityOf, practices,
+} from "./activities";
+import { supplies } from "./supplies";
 import { rideToolPath } from "./rideToolPath";
 import type { TJourney } from "../types/TJourney";
 import type { Bike } from "./Garage";
@@ -98,13 +102,16 @@ function Alternative({
 		const { signal } = ctl.current;
 		try {
 			const shape = await variant(line, notice, all, from, to, async (body) => {
-				const result = await api<{ shape: Point[] }>("/roadbooks/leg", {
+				const result = await api<{ shape: Point[]; cycle?: {variant: string} }>("/roadbooks/leg", {
 					method: "POST",
 					body,
 					signal,
 				});
 				if (!result.data) {
 					throw Error(result.status === 422 ? "Aucune variante trouvée entre les arrêts." : problem(result.status));
+				}
+				if (body.activity && body.activity !== "moto" && result.data.cycle?.variant !== body.variant) {
+					throw Error("Le calcul cyclable est indisponible.");
 				}
 				return result.data.shape;
 			});
@@ -157,6 +164,7 @@ function Alternative({
 					</div>
 				</> :
 				<div>
+					{ line.activity && line.activity !== "moto" && <small>Les points choisis sont transmis à BRouter via le serveur HollyBike pour le calcul à vélo.</small> }
 					<Button tone="secondary" loading={pending} onClick={calculate}>
 						Chercher une variante
 					</Button>
@@ -278,7 +286,7 @@ function Tool({
 	const [params] = useSearchParams();
 	const event = details?.event;
 	const stepID = Number(params.get("step"));
-	const step = useMemo(
+	const step = useMemo<TEventDetail["journey_steps"][number] | undefined>(
 		() =>
 			library ?
 				{
@@ -296,10 +304,13 @@ function Tool({
 			stepID,
 		],
 	);
+	const [line, load] = useState<Line>();
+	const activity = activityOf(step?.activity ?? line?.activity ?? params.get("activity") ?? event?.activity);
+	const supply = name === "supplies" || name === "fuel" && activity !== "moto";
 	const replay = name === "replay",
 		weather = name === "weather",
 		conditions = name === "conditions",
-		fuel = name === "fuel",
+		fuel = name === "fuel" && !supply,
 		club = name === "places";
 	const editable =
 		!!user &&
@@ -308,8 +319,9 @@ function Tool({
 		event?.status !== EEventStatus.Finished;
 	const base = event ? `/events/${event.id}` : library ? `/journeys/view/${ library.id}` : "/journeys";
 	const key = `hollybike.${user!.id}.${user!.association.id}.`;
-	const draftKey = `${key}book.${event?.id ?? "library"}.${step?.id ?? "new"}`;
-	const [line, load] = useState<Line>();
+	const draftKey = `${key}book.${event?.id ?? "library"}.${step?.id ?? "new"}${activity === "moto" ? "" : `.${activity}`}`;
+	const [placesSnapshot, setPlaces] = useState<Awaited<ReturnType<typeof supplies>>>();
+	const [supplyError, warn] = useState("");
 	const [error, fail] = useState("");
 	const [tick, retry] = useState(0);
 	const [picker, pick] = useState<{
@@ -326,6 +338,22 @@ function Tool({
 	const [fuelReady, setFuelReady] = useState(false);
 	const fuelKey = `${key}fuel`;
 	const close = () => navigate(base);
+	useEffect(() => {
+		if (!supply || !step || event && event.association.id !== user?.association.id) { return; }
+		const controller = new AbortController();
+		supplies(controller.signal).then(result => {
+			if (!controller.signal.aborted) { setPlaces(result); warn(""); }
+		}).catch((e) => {
+			if (!controller.signal.aborted) { warn(e.message); }
+		});
+		return () => controller.abort();
+	}, [
+		supply,
+		step,
+		tick,
+		event,
+		user?.association.id,
+	]);
 	const bikes = useApi<{ bikes: Bike[] }>("/rider?garage=2", [], { if: fuel });
 	const bike = bikes.data?.bikes.find(b => b.active && !b.archived)?.spec;
 	const canImport = !!(bike?.tankDl && bike.consumptionDl && bike.fuel);
@@ -468,6 +496,7 @@ function Tool({
 					case "places":
 						return places(input);
 					case "station":
+						if (activity !== "moto") { return null; }
 						return new Promise(resolve =>
 							pick({
 								points: input,
@@ -481,7 +510,7 @@ function Tool({
 						return (
 							res.data ?? {
 								unroutable: res.status === 422,
-								error: res.status === 422 ? "Aucune route trouvée entre ces points." : problem(res.status),
+								error: input.activity && res.status >= 500 ? "Calcul à vélo indisponible. Gardez le brouillon." : res.status === 422 ? "Aucune route trouvée entre ces points." : problem(res.status),
 							}
 						);
 					}
@@ -520,13 +549,20 @@ function Tool({
 			!frame.openRoadbook({
 				...options,
 				name: event?.name ?? "Ma balade",
+				activity,
+				supplyTrack: supply ? line?.points : undefined,
+				supplies: placesSnapshot?.items ?? [],
+				supplyError,
 				start: event ? +event.start_date_time : Date.now(),
 				generate: params.has("generate"),
-				file: copy ? undefined : file,
+				file: copy || supply ? undefined : file,
 				placesOnly: club,
 				club: !event || event.association.id === user?.association.id,
 				library: !event,
-				draft,
+				draft: copy && draft && !stored(draftKey) ? {
+					...draft,
+					activity,
+				} : draft,
 				consumption: stored(fuelKey)?.consumption,
 			})
 		) {
@@ -534,6 +570,9 @@ function Tool({
 		}
 	}
 	const tool = replay ? "index" : weather ? "weather" : fuel ? "fuel" : "roadbook";
+	if (supply && (!step || event && event.association.id !== user?.association.id || activity === "moto")) {
+		return <Link to={base}>Ravitaillement indisponible · Retour</Link>;
+	}
 	if (
 		(params.has("step") || weather || conditions || replay) && !step ||
 		!editable && !fuel && !weather && !conditions && !step
@@ -556,6 +595,8 @@ function Tool({
 					<ArrowLeft size={17} />
 					{ event?.name ?? library?.name ?? "Bibliothèque" }
 				</Link>
+				{ step && <span className="hb-chip">{ practices[activity] }</span> }
+				{ supply && <Button tone="secondary" onClick={() => retry(t => t + 1)}>Actualiser les lieux</Button> }
 				{ event && <span className="hb-chip">{ step?.name ?? "Nouvelle étape" }</span> }
 				{ line &&
 					<Button
@@ -605,7 +646,7 @@ function Tool({
 					{ replay && step && <TrackMap file={step.journey.file} loading={false} /> }
 					<Button onClick={reset}>Réessayer</Button>
 				</div> :
-				step && !line ?
+				step && !line || supply && !placesSnapshot && !supplyError ?
 					<p role="status">Lecture du tracé…</p> :
 					conditions && line && step?.journey.file ?
 						<Conditions
@@ -642,7 +683,7 @@ function Tool({
 								{ (!weather || plan) &&
 						<iframe
 							ref={frameRef}
-							key={tool + dark + tick}
+							key={tool + dark + tick + (placesSnapshot?.at ?? "") + supplyError}
 							title={replay ? "Relecture 3D" : club ? "Carte du club" : tool}
 							className="hb-maps"
 							src={`${rideToolPath}${tool}.html`}

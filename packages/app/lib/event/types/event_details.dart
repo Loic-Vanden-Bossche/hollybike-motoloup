@@ -50,6 +50,17 @@ sealed class EventDetails with _$EventDetails {
     totalExpense: null,
   );
 
+  String get activity =>
+      journeySteps
+          .where(
+            (step) =>
+                step.id == currentStepId ||
+                currentStepId == null && step.isCurrent,
+          )
+          .firstOrNull
+          ?.activity ??
+      event.activity;
+
   bool get isOwner =>
       callerParticipation != null &&
       callerParticipation!.userId == event.owner.id;
@@ -61,8 +72,9 @@ sealed class EventDetails with _$EventDetails {
       callerParticipation?.hasRecordedPositions == true;
 
   bool get canJoin =>
-      !isParticipating && (event.status == EventStatusState.scheduled ||
-      event.status == EventStatusState.now);
+      !isParticipating &&
+      (event.status == EventStatusState.scheduled ||
+          event.status == EventStatusState.now);
 
   bool get isOrganizer =>
       callerParticipation != null &&

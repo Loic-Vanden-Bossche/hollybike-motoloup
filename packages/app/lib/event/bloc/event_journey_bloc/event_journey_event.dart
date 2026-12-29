@@ -15,12 +15,14 @@ class UploadJourneyFileToEvent extends EventJourneyEvent {
   final int eventId;
   final String name;
   final String? stepName;
+  final String? activity;
   final File file;
 
   UploadJourneyFileToEvent({
     required this.eventId,
     required this.name,
     required this.stepName,
+    this.activity,
     required this.file,
   });
 }

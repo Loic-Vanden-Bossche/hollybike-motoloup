@@ -19,14 +19,18 @@ class SavedGroupPlan {
     this.published,
   );
 
-  Future<({String title, String meeting})> details() async {
+  Future<({String title, String meeting, String activity})> details() async {
     final line = await file
         .openRead()
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .first;
     final meta = jsonDecode(line);
-    return (title: meta['title'] as String, meeting: meta['meeting'] as String);
+    return (
+      title: meta['title'] as String,
+      meeting: meta['meeting'] as String,
+      activity: (meta['activity'] ?? 'moto') as String,
+    );
   }
 
   Future<String> track() async {
@@ -100,7 +104,11 @@ class GroupPlanStore {
       '${target.path}.${DateTime.now().microsecondsSinceEpoch}.part',
     );
     try {
-      final header = jsonEncode({'title': title, 'meeting': plan.meeting});
+      final header = jsonEncode({
+        'title': title,
+        'meeting': plan.meeting,
+        'activity': plan.activity,
+      });
       await writing.writeAsString('$header\n$track', flush: true);
       await writing.rename(target.path);
     } finally {

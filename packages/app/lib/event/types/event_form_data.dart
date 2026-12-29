@@ -21,6 +21,8 @@ sealed class EventFormData with _$EventFormData {
     required DateTime startDate,
     @JsonKey(toJson: dateToJson, name: "end_date") required DateTime? endDate,
     int? budget,
+    @JsonKey(includeIfNull: false) String? activity,
+    @JsonKey(includeIfNull: false) int? sectionId,
   }) = _EventFormData;
 
   EventFormData withBudget(int? budget) => EventFormData(
@@ -29,6 +31,8 @@ sealed class EventFormData with _$EventFormData {
     startDate: startDate,
     endDate: endDate,
     budget: budget,
+    activity: activity,
+    sectionId: sectionId,
   );
 
   factory EventFormData.fromJson(JsonMap json) => _$EventFormDataFromJson(json);

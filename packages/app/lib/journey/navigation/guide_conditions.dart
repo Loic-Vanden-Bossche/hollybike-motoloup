@@ -9,7 +9,7 @@ import 'guide_route.dart';
 import 'guide_session.dart';
 
 /// Seconds between two arrivals on the active leg. A pause belongs to the
-/// departing leg. Untimed GPX sections use the roadbook's 50 km/h estimate.
+/// departing leg. Untimed GPX sections use the speed of the selected activity.
 int guideSeconds(GuideRoute route, double from, double to) {
   from = from.clamp(0, route.length);
   to = to.clamp(0, route.length);
@@ -24,7 +24,7 @@ int guideSeconds(GuideRoute route, double from, double to) {
       final secondsPerMeter =
           arrival != null && departure != null && arrival > departure
           ? (arrival - departure) / (right - left)
-          : 3.6 / 50;
+          : 3.6 / route.kph;
       elapsed += (end - start) * secondsPerMeter;
     }
     if (right >= to) return elapsed.round();
@@ -32,7 +32,7 @@ int guideSeconds(GuideRoute route, double from, double to) {
     departure = arrival == null ? null : arrival + stop.pause * 60;
     left = right;
   }
-  return (elapsed + (to - math.max(from, left)) * 3.6 / 50).round();
+  return (elapsed + (to - math.max(from, left)) * 3.6 / route.kph).round();
 }
 
 extension type GuideWeather(RoadForecast _sample) implements RoadForecast {

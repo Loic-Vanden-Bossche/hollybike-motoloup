@@ -45,8 +45,10 @@ import 'guide_route.dart';
 import 'guide_scene.dart';
 import 'guide_session.dart';
 
-(GuideRoute, String) _read((String, List<int>?, int?) input) {
+(GuideRoute, String) _read((String, List<int>?, int?, String, double?) input) {
   final track = jsonDecode(input.$1) as Map;
+  if (input.$4 != 'moto') track['activity'] = input.$4;
+  if (input.$5 != null) track['kph'] = input.$5;
   track['schedule'] = stageSchedule(track['schedule'], input.$2);
   final route = GuideRoute.read(track);
   return (route, GuideFuel.scope(route, input.$3));
@@ -65,7 +67,10 @@ GuideRoute _readLink(Map<String, dynamic> response) {
     'geometry': {'type': 'LineString', 'coordinates': response['shape']},
     'properties': {'junctions': response['junctions']},
   });
-  return GuideRoute.read(jsonDecode(prepareReplay(raw)), connector: true);
+  final link = jsonDecode(prepareReplay(raw)) as Map;
+  link['activity'] = response['activity'];
+  link['kph'] = response['kph'];
+  return GuideRoute.read(link, connector: true);
 }
 
 Future<bool> _authorize(bool ask) async {
@@ -129,7 +134,7 @@ Future<void> restoreGuidance(BuildContext context) async {
             title: transfer['title'] as String? ?? 'Guidage GPS',
             route: restored.original,
             crew: crew,
-            onFuel: client == null
+            onFuel: restored.original.cycling || client == null
                 ? null
                 : (tool, progress) => FuelButton.open(
                     tool,
@@ -143,7 +148,7 @@ Future<void> restoreGuidance(BuildContext context) async {
                         ? null
                         : library.localPositions,
                   ),
-            readFuel: preferences == null
+            readFuel: restored.original.cycling || preferences == null
                 ? null
                 : () async => GuideFuel.read(
                     await preferences.read(),
@@ -228,6 +233,8 @@ Future<bool> openGuidance(
   SoloRide? ride,
   int? eventId,
   int? stepId,
+  String activity = 'moto',
+  double? kph,
   bool regrouping = false,
   bool variant = false,
   bool onlineMap = true,
@@ -257,7 +264,14 @@ Future<bool> openGuidance(
   try {
     final raw = await track;
     if (raw == null) throw const FormatException();
-    (route, fuelKey) = await compute(_read, (raw, pauses, stepId));
+    (route, fuelKey) = await compute(_read, (
+      raw,
+      pauses,
+      stepId,
+      activity,
+      kph,
+    ));
+    if (route.cycling && initialStop != null) throw const FormatException();
     if (!offline && initialStop != null) {
       detour = await compute(GuideDetour.prepare, (route, initialStop));
     }
@@ -314,6 +328,7 @@ Future<bool> openGuidance(
             'regrouping': regrouping,
             'variant': variant,
             'network': !offline,
+            if (route.cycling) 'activity': route.activity,
           },
           title: title,
           onArrival: onArrival == null
@@ -332,14 +347,14 @@ Future<bool> openGuidance(
               : () => GuideConditionsService(
                   RoadbookService(client, session, 0, null),
                 ),
-          readFuel: preferences == null
+          readFuel: route.cycling || preferences == null
               ? null
               : () async => GuideFuel.read(
                   await preferences.read(),
                   fuelKey,
                   DateTime.now().millisecondsSinceEpoch,
                 ),
-          onFuel: offline
+          onFuel: route.cycling || offline
               ? null
               : (tool, progress) => FuelButton.open(
                   tool,
@@ -446,6 +461,7 @@ class _GuidancePageState extends State<GuidancePage>
     };
   }
 
+  Maneuver? _vibrated;
   bool _resuming = false, _pendingExit = false;
   final _frames = GuideNotificationFrames();
   bool _ended = false, _askedNotifications = false, _localEnded = false;
@@ -498,7 +514,7 @@ class _GuidancePageState extends State<GuidancePage>
   GuideRoute? _requestedRoute;
   double _requestedAt = 0;
   int _nextAttempt = 0;
-  bool get _locked => _session.moving;
+  bool get _locked => _session.controlsLocked(now);
 
   // Keep the guidance route current while a stopped rider looks at a
   // forecast, station or confirmation. A moving fix removes the entire tool,
@@ -661,7 +677,11 @@ class _GuidancePageState extends State<GuidancePage>
   AutoFuel? _autoFuel;
   Record? _lastFuelState;
   void _publishFuel({bool force = false}) {
-    if (!_active || !mounted || !_service.projecting || !_options.autoMap) {
+    if (_session.original.cycling ||
+        !_active ||
+        !mounted ||
+        !_service.projecting ||
+        !_options.autoMap) {
       return;
     }
     final source = _autoFuel ??= AutoFuel(
@@ -1197,6 +1217,19 @@ class _GuidancePageState extends State<GuidancePage>
               unawaited(_conditions(force: true));
             }
           }
+          if (_options.vibrate &&
+              _session.original.cycling &&
+              !_session.off &&
+              !_session.wrongWay &&
+              !_session.uncertainGps &&
+              !_session.approachingStart &&
+              !_session.arrived &&
+              _session.fresh(now) &&
+              _session.next != _vibrated &&
+              _session.until < 30) {
+            _vibrated = _session.next;
+            unawaited(HapticFeedback.heavyImpact());
+          }
           final scene = _speaking || _service.active ? _scene() : null;
           var spoken = false;
           if (_speaking && now >= _audioRetryAt) {
@@ -1252,7 +1285,14 @@ class _GuidancePageState extends State<GuidancePage>
       if (result['shape'] is List &&
           _valid(version) &&
           _session.pending == request) {
-        link = await compute(_readLink, result);
+        if (request.original.cycling && result['cycle'] is! Map) {
+          throw const FormatException('Liaison vélo indisponible');
+        }
+        link = await compute(_readLink, {
+          ...result,
+          'activity': request.original.activity,
+          'kph': request.original.kph,
+        });
       }
     } catch (_) {
       // Preserve the original, even on a timeout or malformed response.
@@ -1357,7 +1397,7 @@ class _GuidancePageState extends State<GuidancePage>
   // Keep the last moving fix through a short signal loss. Once guidance has
   // released the GPS on arrival, a new stationary fix may never arrive.
   bool get _exitLocked =>
-      _locked && !_ended && now - _session.fix!.time < 20000;
+      _session.moving && !_ended && now - _session.fix!.time < 20000;
 
   void _requestExit() {
     if (!_visible || _saving) return;
@@ -1581,6 +1621,7 @@ class _GuidancePageState extends State<GuidancePage>
     final notice = _notice;
     final returnLabel = notice?.returnLabel;
     final panel = GuidePanel(
+      cycleSport: _options.cycleSport,
       clubColors: _clubColors(day),
       saved: _current ? widget.saved : null,
       title: widget.title,

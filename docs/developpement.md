@@ -37,6 +37,14 @@ Sous Windows, utilisez `.\gradlew.bat` avec les mêmes arguments. Dans IntelliJ,
 
 Vérifiez que [la route de configuration](http://127.0.0.1:18080/api/conf-done) renvoie `{"conf_done":true}`. Laissez le processus actif et ouvrez un second terminal pour le web.
 
+### Calcul vélo avec BRouter
+
+Configurez `HOLLYBIKE_BROUTER_URL` avant le démarrage de l’API avec l’adresse complète de votre [serveur BRouter](https://github.com/abrensch/brouter/tree/master/brouter-server). Par exemple, utilisez `http://brouter:17777/brouter` sur un réseau privé dédié. Utilisez HTTPS pour un serveur distant. Chargez les segments de la zone à couvrir et les profils `fastbike`, `fastbike-verylowtraffic`, `trekking`, `gravel` et `mtb`.
+
+Le calcul transmet au moteur le départ, l’arrivée, les zones à éviter et les options de parcours. Limitez la conservation des journaux contenant les URL. L’instance publique [limite les sessions simultanées](https://web.brouter.de/brouter/online.html) et [journalise les coordonnées](https://brouter.de/privacypolicy.html).
+
+Pour vérifier l’installation, calculez un tronçon vélo sur une voie cyclable connue dans l’éditeur. Contrôlez le profil, le tracé et les surfaces reçues. Sur `POST /api/roadbooks/leg`, une configuration absente produit une réponse 503, un moteur indisponible une réponse 502 et un tronçon impossible une réponse 422. L’import GPX reste disponible. Aucun calcul automobile ne prend le relais.
+
 ## Interface web
 
 Dans `packages/frontend`, copiez [environnement/.env.example](../packages/frontend/environnement/.env.example) vers `environnement/.env.development.local`. La variable `VITE_BACKEND_BASE_URL` doit pointer vers `http://127.0.0.1:18080/api`.

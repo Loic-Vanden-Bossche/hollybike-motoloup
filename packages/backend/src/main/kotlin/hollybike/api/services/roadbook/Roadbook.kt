@@ -14,8 +14,19 @@ internal data class LegRequest(
     val avoidHighways: Boolean,
     val avoidTolls: Boolean,
     val avoid: List<List<Double>> = emptyList(),
+    val activity: String = "moto",
+    val variant: String? = null,
+    val trailPercent: Int? = null,
+    val technical: String? = null,
+    val kph: Double? = null,
 ) {
-    fun valid() = profile in setOf("fast", "winding", "scenic") && start.validPoint() && end.validPoint() &&
+    fun valid() = activity in hollybike.api.types.event.activities &&
+        (activity != "moto" || (variant == null && trailPercent == null && technical == null && kph == null)) &&
+        (variant == null || variant in setOf("direct", "cycleways", "flat")) &&
+        (trailPercent == null || trailPercent in 0..100) &&
+        (technical == null || technical in hollybike.api.types.event.levels) &&
+        (kph == null || kph in 3.0..60.0) &&
+        profile in setOf("fast", "winding", "scenic") && start.validPoint() && end.validPoint() &&
         avoid.size <= 8 && avoid.all { it.validPoint() } &&
         calculateDistance(listOf(start, end)) in 20.0..150000.0
 }
@@ -31,6 +42,7 @@ internal data class RoadLeg(
     val alternatives: Int,
     val relief: Boolean,
     val junctions: List<RoadJunction> = emptyList(),
+    val cycle: CycleLeg? = null,
 )
 
 internal data class Candidate(
@@ -64,7 +76,7 @@ internal data class Candidate(
 
 // Check the segments, not just vertices. IGN can route straight through a
 // restriction between two otherwise distant points on a sparsely sampled road.
-private fun Candidate.clears(point: List<Double>): Boolean {
+internal fun Candidate.clears(point: List<Double>): Boolean {
     val scale = 111195 * cos(Math.toRadians(point[1]))
     var x = (shape.first()[0] - point[0]) * scale
     var y = (shape.first()[1] - point[1]) * 111195
@@ -87,9 +99,11 @@ internal enum class Variant { Direct, Short, Secondary }
 internal class RoadbookPlanner(
     private val request: suspend (LegRequest, Variant) -> Candidate?,
     private val heights: suspend (List<List<Double>>) -> List<Double>?,
+    private val cycling: suspend (LegRequest) -> RoadLeg? = { throw CycleUnavailable() },
 ) {
     suspend fun plan(input: LegRequest): RoadLeg? = coroutineScope {
         require(input.valid())
+        if (input.activity != "moto") return@coroutineScope cycling(input)
         val variants = if (input.profile == "fast" && !input.avoidTolls && input.avoid.isEmpty()) listOf(Variant.Direct)
             else Variant.entries
         var failed = false

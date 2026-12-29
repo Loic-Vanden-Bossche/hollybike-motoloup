@@ -66,6 +66,11 @@ class RoadbookService {
           receiveTimeout: const Duration(seconds: 35),
         ),
       );
+      if (request['activity'] != null &&
+          request['activity'] != 'moto' &&
+          response.data?['cycle'] is! Map) {
+        return {'error': 'Calcul vélo indisponible sur ce serveur.'};
+      }
       return response.data!;
     } on DioException catch (e) {
       return {
@@ -74,6 +79,10 @@ class RoadbookService {
           400 => 'Vérifiez les deux points de passage',
           422 =>
             'Aucune route compatible. Vérifiez les points et les exclusions',
+          503
+              when request['activity'] != null &&
+                  request['activity'] != 'moto' =>
+            'Calcul vélo non configuré. Importez un GPX ou contactez le club.',
           429 => 'Calculs en cours, patientez un instant',
           _ => 'Service de calcul indisponible',
         },

@@ -1,6 +1,9 @@
 import {
 	useEffect, useState,
 } from "preact/hooks";
+import {
+	activityOf, speeds, estimatedTime,
+} from "../club/activities";
 import { Clock3 } from "lucide-preact";
 import { TEventDetail } from "../types/TEventDetail.ts";
 
@@ -25,13 +28,13 @@ export function readStage(step: Step, source?: unknown): Stage {
 		step,
 		stops: [],
 		estimated: true,
-		seconds: [step.journey.totalDistance ? Math.max(60, Math.round(step.journey.totalDistance * 3.6 / 50)) : 0],
+		seconds: [estimatedTime(step.journey.totalDistance, step.activity, step.difficulty?.seconds)],
 	};
 	const file = source as {
 		properties?: {
 			roadbook?: {
 				version: number,
-				doc: { stops: Stop[] },
+				doc: { stops: Stop[]; activity?: string },
 				sections: Leg[]
 			}
 		},
@@ -40,7 +43,7 @@ export function readStage(step: Step, source?: unknown): Stage {
 	const book = file?.properties?.roadbook;
 	const stops = book?.doc?.stops;
 	const legs = book?.sections;
-	if (book?.version !== 1 || !Array.isArray(stops) || !Array.isArray(legs) ||
+	if (book?.version !== 1 || activityOf(book.doc?.activity) !== activityOf(step.activity) || !Array.isArray(stops) || !Array.isArray(legs) ||
 		stops.length < 2 || stops.length > 24 || legs.length !== stops.length - 1 ||
 		stops.some(s => typeof s?.name !== "string" || s.name.length > 80 || !Number.isInteger(s.pause) || s.pause < 0 || s.pause > 360) ||
 		legs.some((l, i) => !Number.isInteger(l?.end) || l.end <= (i ? legs[i - 1].end : 0) || !(l.seconds > 0 && l.seconds <= 86400) || !Number.isFinite(l.seconds)) ||
@@ -170,7 +173,7 @@ export function EventSchedule({
 						</div>) }
 					<p className={"flex flex-wrap gap-2 items-center text-sm text-subtext-1"}>
 						<Clock3 size={15}/>{ end ? `Fin à ${time(end)}` : "Horaire à préciser" }
-						{ estimated && (end ? " · estimation à 50 km/h" : " · tracé indisponible") }
+						{ estimated && (end ? step.difficulty?.seconds ? " · durée du club" : ` · estimation à ${speeds[activityOf(step.activity)]} km/h` : " · tracé indisponible") }
 					</p>
 				</section>) }
 		</div>

@@ -12,5 +12,7 @@ data class TCreateEventJourneyStep(
 	@SerialName("journey_id")
 	val journeyId: Int,
 	val name: String? = null,
+	val activity: String? = null,
+	val difficulty: Difficulty? = null,
 	val position: Int? = null,
 )

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/offline/library.dart';
@@ -100,8 +101,25 @@ class RiderService implements RiderSource, LocalJournal {
     return response.data!;
   }
 
+  Future<void> correctLocal(RiderJson change) async {
+    await _check();
+    final ride = _local.firstWhere((r) => -r.id == change['journey']);
+    await ride.correct(
+      CycleProfile.read(change),
+      motorcycle: change['bike'] == 0 ? null : change['bike'],
+    );
+    if (verifiedLibrary?.privateSync case final sync?) {
+      sync.generation++;
+      unawaited(sync.refresh(dirty: true));
+    }
+  }
+
   @override
   Future<Logbook> load([RiderJson? edit]) async {
+    if (edit?['action'] == 'correct' && edit!['journey'] < 0) {
+      await correctLocal(edit);
+      return localBook();
+    }
     // Keep private IDs and coordinates out of all association requests,
     // including bike changes and map outlines.
     final assignment = edit?['action'] == 'assign'

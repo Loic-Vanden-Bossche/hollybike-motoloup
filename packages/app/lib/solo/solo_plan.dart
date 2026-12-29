@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 
 typedef Point = List<double>;
 typedef Leg = Future<Map<String, dynamic>> Function(Map<String, dynamic>);
@@ -56,7 +57,7 @@ List<List<Point>> sections(List<Point> path, List<int> breaks) {
   return result;
 }
 
-enum SoloMode { free, destination, loop }
+enum SoloMode { free, destination, loop, gpx }
 
 class SoloRouteOptions {
   final bool winding, avoidHighways, avoidTolls;
@@ -80,6 +81,10 @@ class SoloRouteOptions {
 }
 
 class SoloPlan {
+  final CycleProfile? cycle;
+  final Map<String, dynamic>? analysis;
+  final List<double?> heights;
+  String get activity => cycle?.activity ?? 'moto';
   final SoloMode mode;
   final String title;
   final List<Point> path;
@@ -97,6 +102,9 @@ class SoloPlan {
     this.junctions = const [],
     this.targetKm,
     this.via,
+    this.cycle,
+    this.analysis,
+    this.heights = const [],
     SoloRouteOptions? options,
   }) : options =
            options ??
@@ -104,9 +112,21 @@ class SoloPlan {
                ? SoloRouteOptions.loop
                : const SoloRouteOptions());
 
-  String get route =>
-      geometry(path, properties: {'junctions': junctions, ...options.toJson()});
-  const SoloPlan.free() : this(SoloMode.free, 'Balade libre', const [], 0, 0);
+  String get route => geometry(
+    path,
+    properties: {
+      'junctions': junctions,
+      if (cycle == null)
+        ...options.toJson()
+      else ...{
+        'activity': activity,
+        'kph': cycle!.kph,
+        if (heights.isNotEmpty) 'elevations': heights,
+      },
+    },
+  );
+  const SoloPlan.free({CycleProfile? cycle})
+    : this(SoloMode.free, 'Balade libre', const [], 0, 0, cycle: cycle);
 
   Map<String, dynamic> toJson() => {
     'mode': mode.name,
@@ -115,6 +135,9 @@ class SoloPlan {
     'meters': meters,
     'seconds': seconds,
     'junctions': junctions,
+    'cycle': ?cycle?.toJson(),
+    'analysis': ?analysis,
+    if (heights.isNotEmpty) 'heights': heights,
     ...options.toJson(),
     if (targetKm != null) 'targetKm': targetKm,
     if (via != null) 'via': via,
@@ -127,6 +150,11 @@ class SoloPlan {
     data['meters'],
     data['seconds'],
     junctions: data['junctions'] ?? const [],
+    cycle: CycleProfile.read(data),
+    analysis: data['analysis'],
+    heights: [
+      for (final n in data['heights'] ?? const []) (n as num?)?.toDouble(),
+    ],
     targetKm: data['targetKm'],
     via: data['via'],
     options: data['profile'] == null

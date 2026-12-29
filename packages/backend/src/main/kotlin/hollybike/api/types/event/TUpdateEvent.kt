@@ -19,7 +19,9 @@ data class TUpdateEvent(
 	val budget: Int? = null,
 	val publish: Boolean = false,
 	val revision: Long? = null,
-	val pauses: Map<Int, List<Int>> = emptyMap()
+	val pauses: Map<Int, List<Int>> = emptyMap(),
+	val activity: String? = null,
+	val sectionId: Int? = null
 )
 
 

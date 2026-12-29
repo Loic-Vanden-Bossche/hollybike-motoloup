@@ -4,6 +4,9 @@ import {
 import {
 	Download, MapPin,
 } from "lucide-preact";
+import {
+	activityOf, practices,
+} from "../club/activities";
 import { toast } from "react-toastify";
 import type { BoardProps } from "./board";
 import { useEventDecision } from "./EventDecision";
@@ -242,7 +245,9 @@ function Prepare({
 			}, signal),
 		]).then(([source, alternative]) => {
 			if (!active) { return; }
-			setDraft(compareTracks(roadbookTrack(source, original.pauses), roadbookTrack(alternative)));
+			const initial = roadbookTrack(source, original.pauses);
+			if (initial.activity !== activityOf(original.activity)) { throw new Error("Pratique différente"); }
+			setDraft(compareTracks(initial, roadbookTrack(alternative)));
 		}).catch(() => { if (active) { fail(true); } }).finally(() => clearTimeout(timeout));
 		return () => {
 			active = false;
@@ -270,7 +275,7 @@ function Prepare({
 		<div className="hb-item">
 			{ dialog }
 			<h3>Nouvelle variante</h3>
-			<small>Utilisez deux roadbooks avec des horaires. Vérifiez le départ, les pauses et l’arrivée avant publication.</small>
+			<small>Utilisez deux roadbooks avec des horaires pour la même pratique ({ practices[activityOf(original?.activity)] }). Vérifiez le départ, les pauses et l’arrivée avant publication.</small>
 			{ !details.data || !library.data ?
 				<Feedback status={!details.data ? details.status : library.status} retry={() => retry(n => n+1)}/> :
 				<>
@@ -292,7 +297,7 @@ function Prepare({
 				</> }
 			{ error ?
 				<div role="alert" className="hb-list">
-					<p>Calcul impossible. Vérifiez que les deux tracés sont des roadbooks complets avec des horaires.</p>
+					<p>Calcul impossible. Vérifiez que les deux roadbooks ont la même pratique et des horaires complets.</p>
 					<Button tone="secondary" onClick={() => retry(n => n + 1)}>Réessayer</Button>
 				</div> :
 				candidate && !draft && <p role="status">Comparaison des parcours…</p> }

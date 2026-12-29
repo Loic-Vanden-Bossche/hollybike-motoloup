@@ -10,6 +10,9 @@ import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/cycling/cycle_picker.dart';
+
+import 'rider_service.dart';
 
 import 'logbook.dart';
 import 'maintenance/maintenance.dart';
@@ -74,6 +77,27 @@ class Garage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
       children: [
+        if (source case final RiderService rider) ...[
+          OutlinedButton.icon(
+            icon: const Icon(Icons.directions_bike_outlined),
+            label: const Text('Mes vélos'),
+            onPressed: () => chooseCycle(context, rider.session),
+          ),
+          for (final name
+              in book.records.map((r) => r.cycle?.name).nonNulls.toSet())
+            ListTile(
+              leading: const Icon(Icons.directions_bike_outlined),
+              title: Text(name),
+              subtitle: Text(
+                kilometers(
+                  book.records
+                      .where((r) => r.cycle?.name == name)
+                      .fold<int>(0, (sum, r) => sum + (r.meters ?? 0)),
+                ),
+              ),
+            ),
+          const Divider(height: 24),
+        ],
         if (book.bikes.isEmpty) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(22),

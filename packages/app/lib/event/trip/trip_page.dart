@@ -672,7 +672,8 @@ class _DayRoutes extends StatelessWidget {
               icon: Icons.near_me_rounded,
               label: 'Rendez-vous · $time',
               detail: Text(meeting.name),
-              onTap: () => meeting.open(context),
+              onTap: () =>
+                  meeting.open(context, activity: steps.first.activity),
             )
           else if (steps.isNotEmpty)
             Padding(

@@ -2,6 +2,8 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { chooseSection } from "../club/activities";
+import { EventPractice } from "../club/PracticePicker";
 import { Card } from "../components/Card/Card.tsx";
 import {
 	instant, localMinute, effectiveFinish,
@@ -19,6 +21,11 @@ import { RedStar } from "../components/RedStar/RedStar.tsx";
 export function CreateEvent() {
 	const navigate = useNavigate();
 	const target = useTargetAssociation();
+	const [choice, select] = useState(() => ({
+		club: target.association,
+		...chooseSection([], 0, "moto"),
+	}));
+	const practice = choice.club === target.association ? choice : chooseSection([], 0, choice.activity);
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [initialStart] = useState(() => localMinute(new Date(Date.now() + 3600000)));
@@ -27,7 +34,7 @@ export function CreateEvent() {
 	const [busy, setBusy] = useState(false);
 	const {
 		allowLeave, leaveDialog,
-	} = useUnsavedEvent(!!(name || description || end || target.association || start !== initialStart));
+	} = useUnsavedEvent(!!(practice.sectionId || practice.activity !== "moto" || name || description || end || target.association || start !== initialStart));
 
 	const departure = instant(start);
 	const arrival = instant(end);
@@ -63,6 +70,10 @@ export function CreateEvent() {
 							</p> }
 						{ invalid && <p className={"sm:col-span-2 text-red text-sm"} role={"alert"}>{ departure ? "La fin doit être après le départ." : "Indiquez le départ." }</p> }
 						{ target.field }
+						<EventPractice club={target.association} activity={practice.activity} sectionId={practice.sectionId} onChange={value => select({
+							...value,
+							club: target.association,
+						})}/>
 						<Button
 							type={"submit"}
 							loading={busy} disabled={invalid || !name.trim() || !target.ready}
@@ -78,6 +89,8 @@ export function CreateEvent() {
 										start_date: departure.toISOString(),
 										end_date: arrival?.toISOString(),
 										association: target.association,
+										activity: practice.activity,
+										sectionId: practice.sectionId || undefined,
 									},
 								}).then((res) => {
 									if (res.status === 201 && res.data !== undefined) {

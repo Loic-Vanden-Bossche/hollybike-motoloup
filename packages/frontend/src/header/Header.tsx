@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { useGarageName } from "../club/useGarageName";
 import { ThemePicker } from "../theme/ThemePicker.tsx";
 import {
 	DropDown,
@@ -23,6 +24,7 @@ import { useOnboardingMode } from "../home/OnboardingModeContext.tsx";
 
 export function Header() {
 	const { user } = useUser();
+	const garageName = useGarageName(user?.id);
 	const { disconnect } = useAuth();
 	const {
 		visible, setVisible,
@@ -56,7 +58,7 @@ export function Header() {
 			},
 			{
 				pattern: "/garage",
-				title: "Mon espace moto",
+				title: garageName,
 				subtitle: "Garage, carnet de route et entretien personnels",
 			},
 			{
@@ -78,6 +80,11 @@ export function Header() {
 				pattern: "/conditions",
 				title: "Conditions de route",
 				subtitle: "Avis à proximité de l’étape",
+			},
+			{
+				pattern: "/supplies",
+				title: "Ravitaillement",
+				subtitle: "Eau, pompes, ateliers et pauses à proximité du parcours",
 			},
 			{
 				pattern: "/fuel",
@@ -217,7 +224,7 @@ export function Header() {
 			title: "Administration",
 			subtitle: "Gestion de votre plateforme",
 		};
-	}, [location.pathname]);
+	}, [location.pathname, garageName]);
 
 	return (
 		<header className={"flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 relative z-10"}>

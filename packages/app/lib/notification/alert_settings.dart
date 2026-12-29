@@ -1,3 +1,4 @@
+import 'package:hollybike/event/practice/sections.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -205,6 +206,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
                     child: ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
+                        const SectionAlerts(),
                         SettingsPanel([
                           ListTile(
                             leading: compact

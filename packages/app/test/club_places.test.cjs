@@ -45,7 +45,9 @@ test('club visits prefill a pause and the right leg without modifying the draft 
   assert.equal(places.visit(food, stops.slice(0, 1), null).position, 1);
   assert.equal(places.visit(food, stops, null).position, 2);
   assert.equal(places.visit(food, [{ point: [5.15, 45.1101] }], null), null);
-  assert.equal(Object.keys(places.categories).length, 9);
+  for (const key of ['water', 'pump', 'shelter', 'charging', 'parking', 'workshop']) {
+    assert.equal(places.categories[key].kind, 'pause');
+  }
   for (const category of Object.keys(places.categories)) {
     const { stop } = places.visit({ ...food, category }, [], null);
     assert.ok(

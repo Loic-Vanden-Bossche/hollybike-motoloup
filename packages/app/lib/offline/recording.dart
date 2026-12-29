@@ -96,11 +96,23 @@ class Recording {
     'step': step,
     'points': fixes,
     if (meta.containsKey('bike')) 'bike': meta['bike'],
+    if (meta.containsKey('cycle')) ...{
+      'cycle': meta['cycle'],
+      'activity': meta['activity'],
+    },
     if (shared) 'shared': true,
   });
 
-  static Future<Recording> personal(Directory directory, String name) async {
-    final meta = {'name': name, 'personal': true};
+  static Future<Recording> personal(
+    Directory directory,
+    String name, {
+    Map<String, dynamic>? cycle,
+  }) async {
+    final meta = {
+      'name': name,
+      'personal': true,
+      if (cycle != null) ...{'activity': cycle['activity'], 'cycle': cycle},
+    };
     final file = File('${directory.path}/track.open');
     await file.writeAsString('${jsonEncode(meta)}\n', flush: true);
     return Recording(file, meta, []);
@@ -113,6 +125,7 @@ class Recording {
     int? step,
     String name, {
     int? bike,
+    Map<String, dynamic>? cycle,
     bool shared = false,
     int? route,
     int? revision,
@@ -122,7 +135,8 @@ class Recording {
       'event': event,
       'step': step,
       'name': name,
-      'bike': ?bike,
+      'bike': ?(cycle == null ? bike : 0),
+      if (cycle != null) ...{'activity': cycle['activity'], 'cycle': cycle},
       if (shared) 'shared': true,
       'route': ?route,
       'revision': ?revision,

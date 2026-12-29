@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 
+import 'package:hollybike/event/practice/sections.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
@@ -56,6 +57,8 @@ class _EventFormState extends State<EventForm> {
   var _endTime = TimeOfDay.now();
   var _selectEndDate = false;
 
+  late String _activity = widget.initialData?.activity ?? 'moto';
+  late int? _section = widget.initialData?.sectionId;
   bool _saving = false;
   bool _failed = false;
   late final (String, String, DateTime, TimeOfDay, DateTime?, TimeOfDay?)
@@ -94,7 +97,10 @@ class _EventFormState extends State<EventForm> {
 
   @override
   Widget build(BuildContext context) => UnsavedChanges(
-    isDirty: () => _values != _original,
+    isDirty: () =>
+        _values != _original ||
+        _activity != (widget.initialData?.activity ?? 'moto') ||
+        _section != widget.initialData?.sectionId,
     busy: _saving,
     onSave: _onSubmit,
     child: AbsorbPointer(absorbing: _saving, child: _form(context)),
@@ -144,6 +150,15 @@ class _EventFormState extends State<EventForm> {
             EventFormDescriptionField(
               descriptionController: _descriptionController,
             ),
+            if (widget.canEditDates && !widget.enforceNoPastDates)
+              ActivityField(
+                activity: _activity,
+                section: _section,
+                onChange: (activity, section) => setState(() {
+                  _activity = activity;
+                  _section = section;
+                }),
+              ),
             ..._buildDatesRelatedFields(),
             const SizedBox(height: RideSpacing.inset),
             if (_failed)
@@ -402,6 +417,10 @@ class _EventFormState extends State<EventForm> {
       success = await widget.onSubmit(
         EventFormData(
           name: _nameController.text.trim(),
+          activity: initialData == null || _activity != initialData.activity
+              ? _activity
+              : null,
+          sectionId: _section ?? (initialData?.sectionId == null ? null : 0),
           description: description,
           startDate: startDate,
           endDate: endDate,

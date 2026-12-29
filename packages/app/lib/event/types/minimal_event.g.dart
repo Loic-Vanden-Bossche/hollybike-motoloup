@@ -24,6 +24,8 @@ _MinimalEvent _$MinimalEventFromJson(Map<String, dynamic> json) =>
       budget: (json['budget'] as num?)?.toInt(),
       participantsCount: (json['participants_count'] as num?)?.toInt() ?? 0,
       distance: (json['distance'] as num?)?.toInt(),
+      activity: json['activity'] as String? ?? 'moto',
+      sectionId: (json['sectionId'] as num?)?.toInt(),
       registration: $enumDecodeNullable(
         _$EventRegistrationEnumMap,
         json['caller_registration'],
@@ -48,6 +50,8 @@ Map<String, dynamic> _$MinimalEventToJson(_MinimalEvent instance) =>
       'budget': instance.budget,
       'participants_count': instance.participantsCount,
       'distance': instance.distance,
+      'activity': instance.activity,
+      'sectionId': instance.sectionId,
       'caller_registration': _$EventRegistrationEnumMap[instance.registration],
       'offer_deadline': instance.offerDeadline,
     };

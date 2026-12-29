@@ -20,6 +20,7 @@ import { Select } from "../components/Select/Select.tsx";
 import { Button } from "../components/Button/Button.tsx";
 import { useUser } from "../user/useUser.tsx";
 import { toast } from "react-toastify";
+import { SectionsPanel } from "../club/SectionsPanel";
 import { ClubIdentity } from "./ClubIdentity";
 import { useReload } from "../utils/useReload.ts";
 import { AssociationData } from "./AssociationData.tsx";
@@ -123,6 +124,7 @@ function AssociationDetails({
 	return (
 		<div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
 			<ClubIdentity club={club} reload={reload}/>
+			{ own && <SectionsPanel club={club.id}/> }
 			<Card>
 				<form
 					className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"

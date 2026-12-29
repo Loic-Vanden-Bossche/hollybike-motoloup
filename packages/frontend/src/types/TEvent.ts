@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import type { Activity } from "../club/activities";
 import { TUserPartial } from "./TUserPartial.ts";
 import { EEventStatus } from "./EEventStatus.ts";
 import { TAssociationPartial } from "./TAssociationPartial.ts";
@@ -20,6 +21,8 @@ export interface TEvent {
 	create_date_time: Date,
 	update_date_time: Date,
 	association: TAssociationPartial,
+	activity?: Activity,
+	sectionId?: number | null,
 	budget?: number
 }
 

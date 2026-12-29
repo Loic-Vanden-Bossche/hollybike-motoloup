@@ -1,3 +1,4 @@
+import { activityOf } from "./activities";
 import { toast } from "react-toastify";
 import {
 	api, apiResponseRaw, apiRaw,
@@ -113,7 +114,7 @@ export function publisher(association: number, event?: number) {
 			uploaded: boolean;
 		} |
 		undefined;
-	return async (feature: { properties: { name: string }}) => {
+	return async (feature: { properties: { name: string; activity?: string }}) => {
 		const file = JSON.stringify(feature);
 		const { name } = feature.properties;
 		if (!pending || pending.file !== file) {
@@ -162,6 +163,7 @@ export function publisher(association: number, event?: number) {
 				method: "POST",
 				body: {
 					journey_id: id,
+					activity: activityOf(feature.properties.activity),
 					name,
 				},
 			});

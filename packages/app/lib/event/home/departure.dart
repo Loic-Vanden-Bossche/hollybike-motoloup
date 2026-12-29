@@ -1,3 +1,4 @@
+import 'package:hollybike/event/practice/step_practice.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
@@ -176,10 +177,19 @@ class _DeparturePanelState extends State<DeparturePanel> {
     final file = step == null
         ? details.currentJourney?.file
         : step.journey.file;
+    final activity = step?.activity ?? details.activity;
+    final cycling = activity != 'moto';
     final fuel =
-        scheduled && RideMap.supported && file != null && file.isNotEmpty;
+        !cycling &&
+        scheduled &&
+        RideMap.supported &&
+        file != null &&
+        file.isNotEmpty;
     final bike =
-        scheduled && session != null && context.read<DioClient?>() != null;
+        !cycling &&
+        scheduled &&
+        session != null &&
+        context.read<DioClient?>() != null;
     final trip = library && multiDay(event);
     final stages = RouteWeather.stages(details);
     final start = stages.firstOrNull?.start;
@@ -192,6 +202,7 @@ class _DeparturePanelState extends State<DeparturePanel> {
         !weather.early &&
         (weather.places.isNotEmpty || weather.route);
     final checks = [
+      if (cycling) 'Vélo et ravitaillement',
       if (bike) 'Entretien',
       if (fuel) 'Carburant',
       if (trip) 'Programme',
@@ -229,8 +240,11 @@ class _DeparturePanelState extends State<DeparturePanel> {
                 FilledButton.icon(
                   icon: const Icon(Icons.near_me_rounded),
                   label: const Text('Rejoindre le départ'),
-                  onPressed: () =>
-                      destination.open(context, onArrival: widget.onArrival),
+                  onPressed: () => destination.open(
+                    context,
+                    activity: activity,
+                    onArrival: widget.onArrival,
+                  ),
                 ),
             ],
           ),
@@ -270,6 +284,16 @@ class _DeparturePanelState extends State<DeparturePanel> {
           ),
         ),
       if (_expanded || !scheduled) ...[
+        if (cycling &&
+            session != null &&
+            (scheduled || event.status == EventStatusState.now))
+          CycleDeparture(
+            event.id,
+            session,
+            activity,
+            step?.journey ?? details.currentJourney,
+            key: ValueKey((session, event.id, activity)),
+          ),
         if (bike) DepartureMaintenance(details: details),
         if (fuel)
           RideAction(

@@ -15,7 +15,8 @@ function openGenerator() {
   const state = {
     origin: first ? { name: first.name, point: first.point } : null,
     start: doc.start,
-    km: 180,
+    ...Roadbook.cycleOptions(doc),
+    km: Roadbook.cycling(doc) ? 45 : 180,
     minutes: 240,
     terrain: 'mixed',
     lunch: 60,
@@ -74,6 +75,7 @@ function openGenerator() {
   }
   function formPage() {
     const [form] = page('Générer une boucle');
+    if (Roadbook.cycling(state)) form.append(el('b', 'caption', Roadbook.activities[state.activity]));
     const startBox = el('div', 'from-place'),
       actions = el('div', 'row');
     const query = input(actions, 'Départ et retour', state.origin?.name || '', 'search');
@@ -132,7 +134,7 @@ function openGenerator() {
       Array.from({ length: 23 }, (_, i) => [60 + i * 30, duration((60 + i * 30) * 60)]),
       state.minutes,
     );
-    const distance = number(bounds, 'Maximum (km)', state.km, 30, 500);
+    const distance = number(bounds, 'Maximum (km)', state.km, Roadbook.cycling(state) ? 5 : 30, 500);
     form.append(bounds, el('b', 'caption', 'Envie de route'));
     choices(
       form,
@@ -162,7 +164,8 @@ function openGenerator() {
     const tolls = input(avoids, 'Sans péage', state.avoidTolls, 'checkbox');
     const advanced = el('details', 'advanced');
     advanced.append(el('summary', '', 'Préférences et carburant'), avoids);
-    form.append(advanced);
+    if (Roadbook.cycling(state)) form.append(el('p', 'note', cycleNotice));
+    else form.append(advanced);
     const consumption = number(advanced, 'Consommation (L/100 km)', state.consumption, 1, 30, 0.1);
     consumption.oninvalid = () => (advanced.open = true);
     const error = el('div', 'bad');
@@ -290,6 +293,10 @@ function openGenerator() {
         'Temps hors trafic, dénivelé et carburant estimés. Pauses libres en centre de commune. Vérifiez les accès avant le départ. Tracé, lieux et relief IGN · Météo Open-Meteo.',
       ),
     );
+    if (Roadbook.cycling(state)) {
+      const absent = Object.values(Roadbook.variants).filter(name => !routes.some(r => r.style.name === name));
+      if (absent.length) form.append(el('p', 'note', 'Indisponible · ' + absent.join(' · ')));
+    }
     for (const choice of routes) {
       const tab = button('', () => display(choice, tab), '');
       tab.append(
@@ -313,7 +320,8 @@ function openGenerator() {
         metrics.append(item);
       };
       statistic('Dénivelé +', gain == null ? 'Indisponible' : gain.toLocaleString('fr-FR') + ' m');
-      statistic(
+      if (plan.cycle) statistic('Voies cyclables', cyclePercent(plan.cycle.cyclePercent));
+      else statistic(
         'Carburant',
         litres.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' L',
       );

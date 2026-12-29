@@ -17,7 +17,9 @@ data class TCreateEvent(
 	@SerialName("end_date")
 	val endDate: Instant? = null,
 	val association: Int? = null,
-	val reuseRoute: Int? = null
+	val reuseRoute: Int? = null,
+	val activity: String? = null,
+	val sectionId: Int? = null
 )
 
 

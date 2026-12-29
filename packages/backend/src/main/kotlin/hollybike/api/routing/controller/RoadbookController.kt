@@ -16,11 +16,12 @@ import kotlinx.coroutines.sync.Semaphore
 
 fun Application.roadbookController() {
     val client = HttpClient(CIO) {
+        followRedirects = false
         install(HttpTimeout) { requestTimeoutMillis = 14000 }
     }
     monitor.subscribe(ApplicationStopped) { client.close() }
     val service = IgnRoadbook(client)
-    val planner = RoadbookPlanner(service::route, service::elevations)
+    val planner = RoadbookPlanner(service::route, service::elevations, CycleRouting(client)::route)
     val conditions = RoadConditions(client)
     routing {
         authenticate {
@@ -43,6 +44,8 @@ internal fun Route.roadbookRoutes(planner: RoadbookPlanner) {
         if (!slots.tryAcquire()) return@post call.respond(HttpStatusCode.TooManyRequests)
         val route = try {
             planner.plan(request)
+        } catch (_: CycleUnavailable) {
+            return@post call.respond(HttpStatusCode.ServiceUnavailable)
         } catch (_: Exception) {
             currentCoroutineContext().ensureActive()
             return@post call.respond(HttpStatusCode.BadGateway)

@@ -5,7 +5,11 @@ const ClubPlaces = (() => {
   const categories = {
     club: { label: 'Lieu du club', kind: 'via', pause: 0, color: 'mint' },
     food: { label: 'Restaurant de groupe', kind: 'food', pause: 60, color: 'orange' },
-    parking: { label: 'Parking moto', kind: 'pause', pause: 5, color: 'blue' },
+    water: { label: 'Point d’eau', kind: 'pause', pause: 5, color: 'blue' },
+    pump: { label: 'Pompe à vélo', kind: 'pause', pause: 5, color: 'mint' },
+    shelter: { label: 'Abri', kind: 'pause', pause: 10, color: 'mint' },
+    charging: { label: 'Prise ou borne de recharge', kind: 'pause', pause: 30, color: 'orange' },
+    parking: { label: 'Stationnement', kind: 'pause', pause: 5, color: 'blue' },
     view: { label: 'Point de vue', kind: 'view', pause: 10, color: 'mint' },
     picnic: { label: 'Aire de pique-nique', kind: 'pause', pause: 30, color: 'mint' },
     stay: { label: 'Hébergement avec garage', kind: 'pause', pause: 0, color: 'blue' },

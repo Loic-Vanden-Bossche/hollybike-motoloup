@@ -22,8 +22,11 @@ internal data class PlanNavigation(val avoidTolls: Boolean, val avoidHighways: B
 @Serializable
 internal data class PlanTrack(
     val points: List<List<Double>>, val schedule: List<PlanStop>, val navigation: PlanNavigation? = null,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault val activity: String = "moto",
 ) {
     fun validate() {
+        require(activity in hollybike.api.types.event.activities)
         require(points.size in 2..30_000)
         for ((i, point) in points.withIndex()) {
             require(point.size == 3 && point[0] in -180.0..180.0 && point[1] in -85.0..85.0)
@@ -40,7 +43,7 @@ internal data class PlanTrack(
             require(abs(schedule.last().meters - length) <= 1.0)
             for ((i, stop) in schedule.withIndex()) {
                 require(stop.name.length <= 80 && stop.name.none(Char::isISOControl))
-                require(stop.kind in setOf("pause", "food", "fuel", "view", "via"))
+                require(stop.kind in setOf("pause", "food", "fuel", "view", "via", "pump", "water", "shelter", "charging", "workshop", "parking"))
                 require(stop.meters in 0.0..length + 1.0 && stop.pause in 0..360)
                 require(stop.arrival in 0..MAX_ROUTE_SECONDS && stop.departure in 0..MAX_ROUTE_SECONDS)
                 require(stop.departure == stop.arrival + stop.pause * 60)

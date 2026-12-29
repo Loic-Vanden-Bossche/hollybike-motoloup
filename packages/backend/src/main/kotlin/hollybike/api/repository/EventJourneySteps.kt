@@ -16,6 +16,8 @@ object EventJourneySteps : IntIdTable("event_journey_steps", "id_event_journey_s
 	val journey = reference("journey", Journeys)
 	val name = varchar("name", 255).nullable().default(null)
 	val position = integer("position")
+	val activity = varchar("activity", 10).default("moto")
+	val difficulty = text("difficulty").nullable()
 	val pauseMinutes = text("pause_minutes").nullable()
 	val isCurrent = bool("is_current").default(false)
 	val createDateTime = timestamp("create_date_time").clientDefault { Clock.System.now() }
@@ -27,6 +29,8 @@ class EventJourneyStep(id: EntityID<Int>) : IntEntity(id) {
 	var journey by Journey referencedOn EventJourneySteps.journey
 	var name by EventJourneySteps.name
 	var position by EventJourneySteps.position
+	var activity by EventJourneySteps.activity
+	var difficulty by EventJourneySteps.difficulty
 	var pauseMinutes by EventJourneySteps.pauseMinutes
 	var isCurrent by EventJourneySteps.isCurrent
 	var createDateTime by EventJourneySteps.createDateTime

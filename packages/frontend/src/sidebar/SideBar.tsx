@@ -2,6 +2,7 @@
   Hollybike Back-office web application
   Made by MacaronFR (Denis TURBIEZ) and enzoSoa (Enzo SOARES)
 */
+import { useGarageName } from "../club/useGarageName";
 import { ClubLogo } from "../associations/ClubIdentity";
 import { Brand } from "../theme/Brand.tsx";
 import { SideBarMenu } from "./SideBarMenu.tsx";
@@ -22,6 +23,7 @@ import { EUserScope } from "../types/EUserScope.ts";
 
 export function SideBar() {
 	const { user } = useUser();
+	const garageName = useGarageName(user?.id);
 	const { onboardingMode } = useOnboardingMode();
 	const {
 		association, visible, setVisible,
@@ -134,7 +136,7 @@ export function SideBar() {
 							<SideBarMenu disabled={onboardingMode} to="/places">Lieux du club</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/roadbook">Roadbook</SideBarMenu>
 							<SideBarMenu disabled={onboardingMode} to="/fuel">Carburant</SideBarMenu>
-							<SideBarMenu disabled={onboardingMode} to="/garage">Mon espace moto</SideBarMenu>
+							<SideBarMenu disabled={onboardingMode} to="/garage">{ garageName }</SideBarMenu>
 						</> }
 				</div>
 				<div className={"pt-1 border-t border-surface-2/30 px-2"}>

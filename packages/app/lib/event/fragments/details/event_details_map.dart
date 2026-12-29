@@ -260,13 +260,23 @@ class _EventDetailsMapState extends State<EventDetailsMap>
   }
 
   Widget _buildPlaceholder() {
+    final showFuel =
+        RideMap.supported &&
+        (_selectedStep?.activity ??
+                context
+                    .watch<EventDetailsBloc>()
+                    .state
+                    .eventDetails
+                    ?.activity ??
+                'moto') ==
+            'moto';
     return EmptyStatePlaceholder(
       icon: Icons.map_outlined,
       title: 'Aucun tracé pour le moment',
       subtitle: 'Le parcours, les positions partagées et les photos géolocalisées apparaîtront ici.',
-      actionLabel: RideMap.supported ? 'Stations à proximité' : null,
+      actionLabel: showFuel ? 'Stations à proximité' : null,
       actionIcon: Icons.local_gas_station_rounded,
-      onAction: RideMap.supported ? () => FuelButton.open(context) : null,
+      onAction: showFuel ? () => FuelButton.open(context) : null,
     );
   }
 

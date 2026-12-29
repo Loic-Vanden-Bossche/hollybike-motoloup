@@ -8,7 +8,7 @@ import 'atlas_sketch.dart';
 import 'logbook.dart';
 import 'rider_atlas.dart';
 
-enum RecordAction { event, personal, map, garage, assign }
+enum RecordAction { event, personal, map, garage, assign, correct }
 
 typedef RecordChoice = ({RecordAction action, int? bike});
 
@@ -80,71 +80,79 @@ Future<RecordChoice?> showRecordSheet(
             ),
           ),
         const SizedBox(height: 12),
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            Text('Moto utilisée', style: theme.textTheme.titleMedium),
-            if (bikes.isNotEmpty)
-              TextButton.icon(
-                onPressed: () => choose(RecordAction.garage),
-                label: const Text('Garage'),
-                icon: const Icon(Icons.north_east_rounded, size: 16),
-                iconAlignment: IconAlignment.end,
-              ),
-          ],
+        if (record.cycle != null) Text(record.cycle!.summary),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Corriger l’activité'),
+          onPressed: () => choose(RecordAction.correct),
         ),
-        if (bikes.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: FilledButton.icon(
-              icon: const Icon(Icons.add_rounded),
-              label: const Text(
-                'Ajouter une moto au garage',
-                textAlign: TextAlign.center,
-              ),
-              onPressed: () => choose(RecordAction.garage),
-            ),
-          )
-        else ...[
-          if (record.bike == null)
+        if (record.cycle == null) ...[
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text('Moto utilisée', style: theme.textTheme.titleMedium),
+              if (bikes.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => choose(RecordAction.garage),
+                  label: const Text('Garage'),
+                  icon: const Icon(Icons.north_east_rounded, size: 16),
+                  iconAlignment: IconAlignment.end,
+                ),
+            ],
+          ),
+          if (bikes.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Choisissez la moto de ce trajet.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: c.onPrimaryContainer,
+              padding: const EdgeInsets.only(top: 12),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(
+                  'Ajouter une moto au garage',
+                  textAlign: TextAlign.center,
+                ),
+                onPressed: () => choose(RecordAction.garage),
+              ),
+            )
+          else ...[
+            if (record.bike == null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Choisissez la moto de ce trajet.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: c.onPrimaryContainer,
+                  ),
                 ),
               ),
-            ),
-          for (final bike in bikes)
-            RideSheetOption(
-              leading: _BikePhoto(bike),
-              title: bike.title,
-              subtitle: [
-                if (bike.details.isNotEmpty) bike.details,
-                if (bike.active) 'Moto active',
-                if (bike.archived) 'Moto archivée',
-              ].join(' · '),
-              selected: record.bike == bike.id,
-              trailing: record.bike == bike.id
-                  ? Icon(Icons.check_circle_rounded, color: c.secondary)
-                  : Icon(
-                      Icons.radio_button_unchecked_rounded,
-                      color: c.onPrimaryContainer,
-                    ),
-              onTap: record.bike == bike.id
-                  ? null
-                  : () => choose(RecordAction.assign, bike.id),
+            for (final bike in bikes)
+              RideSheetOption(
+                leading: _BikePhoto(bike),
+                title: bike.title,
+                subtitle: [
+                  if (bike.details.isNotEmpty) bike.details,
+                  if (bike.active) 'Moto active',
+                  if (bike.archived) 'Moto archivée',
+                ].join(' · '),
+                selected: record.bike == bike.id,
+                trailing: record.bike == bike.id
+                    ? Icon(Icons.check_circle_rounded, color: c.secondary)
+                    : Icon(
+                        Icons.radio_button_unchecked_rounded,
+                        color: c.onPrimaryContainer,
+                      ),
+                onTap: record.bike == bike.id
+                    ? null
+                    : () => choose(RecordAction.assign, bike.id),
+              ),
+          ],
+          if (record.bike != null)
+            TextButton.icon(
+              icon: const Icon(Icons.link_off_rounded),
+              label: const Text('Retirer l’association'),
+              onPressed: () => choose(RecordAction.assign),
             ),
         ],
-        if (record.bike != null)
-          TextButton.icon(
-            icon: const Icon(Icons.link_off_rounded),
-            label: const Text('Retirer l’association'),
-            onPressed: () => choose(RecordAction.assign),
-          ),
       ],
     );
   },

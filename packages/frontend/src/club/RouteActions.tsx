@@ -1,3 +1,4 @@
+import { Activity } from "./activities";
 import { Link } from "react-router-dom";
 import {
 	useState, useRef, useEffect,
@@ -10,7 +11,9 @@ import {
 	readLine, trackFile,
 } from "./routePlan";
 
-export function RouteActions({ query }: { query: string }) {
+export function RouteActions({
+	query, activity,
+}: { query: string; activity?: Activity }) {
 	return (
 		<div className="hb-row text-sm">
 			{ Object.entries({
@@ -18,7 +21,7 @@ export function RouteActions({ query }: { query: string }) {
 				roadbook: "Roadbook",
 				weather: "Météo",
 				conditions: "Conditions",
-				fuel: "Carburant",
+				...activity && activity !== "moto" ? { supplies: "Ravitaillement" } : { fuel: "Carburant" },
 			}).map(([id, label]) =>
 				<Link className="ui-trigger px-3 py-2 text-teal font-semibold" key={id} to={`/${ id }?${ query}`}>
 					{ label }

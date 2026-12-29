@@ -1,3 +1,7 @@
+import {
+	activityOf, practices,
+} from "../club/activities";
+import { EventPractice } from "../club/PracticePicker";
 import { EventStatus } from "./EventStatus.tsx";
 import { useState } from "preact/hooks";
 import { useNavigate } from "react-router-dom";
@@ -34,6 +38,8 @@ interface Props {
 function fields(event: TEvent) {
 	return {
 		name: event.name,
+		activity: activityOf(event.activity),
+		sectionId: String(event.sectionId ?? 0),
 		description: event.description ?? "",
 		start: localMinute(event.start_date_time),
 		end: localMinute(event.end_date_time),
@@ -115,7 +121,7 @@ export function EventInfo({
 							<h3 className={"text-xl font-bold"}>{ form.name }</h3>
 							<p>{ date(start) } → { date(effectiveFinish(start, end)) }{ !end && " · 4 h par défaut" }</p>
 							{ shift && <p className={"text-teal font-semibold"}>{ shift }</p> }
-							<p>{ form.description.trim() }</p>
+							<p>{ practices[form.activity] } · { form.description.trim() }</p>
 							{ steps.length ? <EventSchedule rows={rows}/> : <p>Aucun itinéraire</p> }
 							<hr/>
 							<p className={"text-sm"}>Organisation · { count(participants) } · { budget == null ? "Budget non renseigné" : euros(budget) }</p>
@@ -156,6 +162,8 @@ export function EventInfo({
 					method: "PUT",
 					body: {
 						publish: publishing,
+						activity: form.activity,
+						sectionId: Number(form.sectionId),
 						revision: event.update_date_time.getTime(),
 						pauses,
 						name: form.name.trim(),
@@ -205,6 +213,8 @@ export function EventInfo({
 					{ conflicts.map(key =>
 						<p key={key}>Valeur enregistrée · {{
 							name: "Nom",
+						activity: "Pratique",
+						sectionId: "Section",
 							description: "Description",
 							budget: "Budget",
 							start: "Départ",
@@ -232,6 +242,14 @@ export function EventInfo({
 					</div>
 				</div> }
 			<fieldset disabled={busy || !editable} className={"grid gap-4 sm:grid-cols-2 min-w-0"}>
+				<EventPractice club={event.association.id} activity={form.activity} sectionId={Number(form.sectionId)} onChange={choice => setDraft({
+					original: draft?.original ?? latest,
+					values: {
+						...form,
+						activity: choice.activity,
+						sectionId: String(choice.sectionId),
+					},
+				})}/>
 				<label>Nom<input className={input} value={form.name} maxLength={100} onInput={e => update("name", e.currentTarget.value)}/></label>
 				<label>Budget (€)<input className={input} inputMode={"decimal"} value={form.budget} onInput={e => update("budget", e.currentTarget.value)}/></label>
 				<label>Départ<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.start} onInput={e => update("start", e.currentTarget.value)}/></label>

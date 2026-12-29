@@ -3,6 +3,23 @@ const Roadbook = (() => {
   const geo = typeof module === 'undefined' ? FuelPlan : require('./fuel_plan.js');
   const kinds = { via: 'Passage', pause: 'Pause', food: 'Restaurant', view: 'Panorama', fuel: 'Station' };
   const profiles = { fast: 'Rapide', winding: 'Sinueux', scenic: 'Panoramique' };
+  const activities = {
+    moto: 'Moto', road: 'Vélo de route', leisure: 'Balade sur voie verte', hybrid: 'VTC', gravel: 'Gravel', mtb: 'VTT',
+  };
+  const speeds = { road: 23, leisure: 14, hybrid: 17, gravel: 16, mtb: 11 };
+  const variants = { direct: 'Direct', cycleways: 'Voies cyclables', flat: 'Moins de montées' };
+  const cycling = (d) => Object.hasOwn(speeds, d?.activity);
+  function cycleOptions(d) {
+    if (!cycling(d)) return {};
+    return {
+      activity: d.activity,
+      variant: d.variant ?? 'direct',
+      kph: d.kph ?? speeds[d.activity],
+      ...(d.activity === 'mtb' || d.activity === 'gravel'
+        ? { technical: d.technical ?? 'moderate', trailPercent: d.trailPercent ?? (d.activity === 'mtb' ? 75 : 50) }
+        : {}),
+    };
+  }
   const limits = { stops: 24, total: 90000 };
   const point = (p) =>
     Array.isArray(p) &&
@@ -18,6 +35,11 @@ const Roadbook = (() => {
     d.start >= 0 &&
     d.start < 4102444800000 &&
     Object.hasOwn(profiles, d.profile) &&
+    (d.activity == null || Object.hasOwn(activities, d.activity)) &&
+    (d.variant == null || Object.hasOwn(variants, d.variant)) &&
+    (d.kph == null || (Number.isFinite(d.kph) && d.kph >= 3 && d.kph <= 60)) &&
+    (d.trailPercent == null || (Number.isInteger(d.trailPercent) && d.trailPercent >= 0 && d.trailPercent <= 100)) &&
+    (d.technical == null || ['easy', 'moderate', 'hard'].includes(d.technical)) &&
     typeof d.avoidTolls === 'boolean' &&
     typeof d.avoidHighways === 'boolean' &&
     Array.isArray(d.stops) &&
@@ -62,6 +84,7 @@ const Roadbook = (() => {
     if (!plan || !valid(doc)) return null;
     const before = plan.doc;
     if (
+      JSON.stringify(cycleOptions(before)) !== JSON.stringify(cycleOptions(doc)) ||
       before.profile !== doc.profile ||
       before.avoidHighways !== doc.avoidHighways ||
       before.avoidTolls !== doc.avoidTolls ||
@@ -94,14 +117,16 @@ const Roadbook = (() => {
     return {
       start: doc.stops[i].point,
       end: doc.stops[i + 1].point,
-      profile: doc.profile,
-      avoidHighways: doc.avoidHighways,
-      avoidTolls: doc.avoidTolls,
+      profile: cycling(doc) ? 'fast' : doc.profile,
+      avoidHighways: cycling(doc) || doc.avoidHighways,
+      avoidTolls: cycling(doc) || doc.avoidTolls,
+      ...cycleOptions(doc),
     };
   }
   function check(leg, input) {
     return (
       leg &&
+      (!cycling(input) || (leg.cycle && leg.cycle.variant === input.variant && Array.isArray(leg.cycle.terrain))) &&
       Array.isArray(leg.shape) &&
       leg.shape.length >= 2 &&
       leg.shape.length <= 30000 &&
@@ -129,6 +154,7 @@ const Roadbook = (() => {
           .then(() => fetchLeg(input))
           .then((value) => {
             if (!check(value, input)) throw new Error(value?.error || 'Aucune route compatible');
+            if (cycling(input)) value = { ...value, checked: Date.now() };
             cache.set(key, value);
             if (cache.size > 48) cache.delete(cache.keys().next().value);
             return value;
@@ -191,12 +217,52 @@ const Roadbook = (() => {
       },
     };
   }
+  // Keep the original shape indices for each leg, rebased after shared vertices
+  // are collapsed. Gaps remain unknown even if the rest of the leg is surveyed.
+  function terrainAt(leg, offsets) {
+    const ranges = [];
+    let cursor = 0;
+    const add = (to, row = {}) => {
+      if (offsets[to] > offsets[cursor]) {
+        ranges.push({
+          from: offsets[cursor], to: offsets[to],
+          surface: typeof row.surface === 'string' ? row.surface.slice(0, 60) : 'unknown',
+          kind: ['road', 'cycleway', 'walk', 'steps', 'trail'].includes(row.kind) ? row.kind : 'unknown',
+          ...(['easy', 'moderate', 'hard'].includes(row.technical) ? { technical: row.technical } : {}),
+        });
+      }
+      cursor = to;
+    };
+    for (const row of leg.cycle.terrain) {
+      if (!Number.isInteger(row?.from) || !Number.isInteger(row.to) ||
+          row.from < cursor || row.from >= row.to || row.to >= offsets.length) continue;
+      if (row.from > cursor) add(row.from);
+      add(row.to, row);
+    }
+    if (cursor < offsets.length - 1) add(offsets.length - 1);
+    return ranges;
+  }
+  function cycleMetrics(sections, elevations) {
+    const meters = sections.reduce((sum, s) => sum + s.meters, 0);
+    const weighted = (name) => sections.every((s) => Number.isFinite(s.cycle?.[name]))
+      ? Math.round(sections.reduce((sum, s) => sum + s.meters * s.cycle[name], 0) / meters)
+      : null;
+    return {
+      elevations,
+      knownPercent: weighted('knownPercent'), cyclePercent: weighted('cyclePercent'),
+      ascent: sections.every((s) => Number.isFinite(s.cycle?.ascent))
+        ? sections.reduce((sum, s) => sum + s.cycle.ascent, 0) : null,
+      checked: sections.every(s => Number.isFinite(s.checked)) ? Math.min(...sections.map(s => s.checked)) : null,
+      terrain: sections.flatMap((s) => s.cycle.terrain),
+    };
+  }
   function assemble(doc, legs) {
     if (!valid(doc) || !legs.length || legs.length !== doc.stops.length - 1)
       throw new Error('Parcours incomplet');
     let length = 0;
     const line = [],
       track = [],
+      elevations = [],
       sections = [],
       junctions = [];
     for (let i = 0; i < legs.length; i++) {
@@ -223,7 +289,18 @@ const Roadbook = (() => {
       }
       if (line.length > limits.total) throw new Error('Tracé trop long · Divisez la sortie en étapes');
       if (line.length <= first || line.length < 2) throw new Error('Tracé vide');
-      sections.push({ end: line.length - 1, meters: leg.meters, seconds: leg.seconds });
+      const section = { end: line.length - 1, meters: leg.meters, seconds: leg.seconds };
+      if (cycling(doc)) {
+        const { variant, ascent, cyclePercent, knownPercent } = leg.cycle;
+        for (const [i, index] of offsets.entries()) {
+          const value = leg.cycle.elevations?.[i];
+          if (Number.isFinite(value)) elevations[index] = value;
+          else if (elevations[index] == null) elevations[index] = null;
+        }
+        section.checked = leg.checked;
+        section.cycle = { variant, ascent, cyclePercent, knownPercent, terrain: terrainAt(leg, offsets) };
+      }
+      sections.push(section);
     }
     if (
       geo.distance(doc.stops[0].point, doc.stops.at(-1).point) < 1 &&
@@ -233,6 +310,7 @@ const Roadbook = (() => {
     return {
       doc,
       ...timing(doc, sections),
+      ...(cycling(doc) ? { cycle: cycleMetrics(sections, elevations) } : {}),
       line,
       track,
       length,
@@ -247,10 +325,12 @@ const Roadbook = (() => {
       type: 'Feature',
       properties: {
         name: plan.doc.name,
+        activity: plan.doc.activity ?? 'moto',
         roadbook: {
           version: 1,
           doc: plan.doc,
           sections: plan.sections,
+          ...(plan.cycle ? { elevations: plan.cycle.elevations } : {}),
           junctions: plan.junctions,
           relief: plan.relief,
           alternatives: plan.alternatives,
@@ -274,7 +354,7 @@ const Roadbook = (() => {
     )
       throw new Error('Roadbook illisible');
     let start = 0;
-    const legs = data.sections.map(({ end, meters, seconds }) => {
+    const legs = data.sections.map(({ end, meters, seconds, cycle, checked }) => {
       if (!Number.isInteger(end) || end <= start || end >= coords.length) throw new Error('Étape illisible');
       const shape = coords.slice(start, end + 1);
       const junctions = Array.isArray(data.junctions)
@@ -282,9 +362,19 @@ const Roadbook = (() => {
             .filter((j) => j?.index > start && j.index < end)
             .map((j) => ({ ...j, index: j.index - start }))
         : [];
+      const offset = start;
       start = end;
       return {
         shape,
+        ...(cycling(data.doc) ? {
+          checked,
+          cycle: {
+            elevations: Array.isArray(data.elevations) ? data.elevations.slice(offset, end + 1) : [],
+            ...cycle, variant: cycle?.variant ?? data.doc.variant ?? 'direct',
+            terrain: Array.isArray(cycle?.terrain)
+              ? cycle.terrain.map((r) => ({...r, from: r.from - offset, to: r.to - offset})) : [],
+          },
+        } : {}),
         junctions,
         meters,
         seconds,
@@ -364,6 +454,6 @@ const Roadbook = (() => {
     out.push('</trkseg></trk></gpx>');
     return out.join('\n');
   }
-  return { valid, profiles, kinds, limits, routing, assemble, read, feature, gpx, insertion, move, retime, flightPose };
+  return { valid, profiles, activities, cycling, cycleOptions, speeds, variants, kinds, limits, routing, assemble, read, feature, gpx, insertion, move, retime, flightPose };
 })();
 if (typeof module !== 'undefined') module.exports = Roadbook;

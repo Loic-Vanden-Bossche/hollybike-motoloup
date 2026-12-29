@@ -257,7 +257,8 @@ class _RideGroupScreenState extends State<RideGroupScreen>
         _group = null;
         error = 'Ce groupe n’est plus accessible.';
       } else {
-        phaseChanged = previous != null &&
+        phaseChanged =
+            previous != null &&
             (previous.phase != group.phase || previous.finish != group.finish);
         _denied = false;
         _group = group;
@@ -357,7 +358,14 @@ class _RideGroupScreenState extends State<RideGroupScreen>
     final router = RoadbookService(_api.client, session, _api.eventId, null);
     setState(() => _directions = router);
     try {
-      final data = await crewLeg(position, meeting, router.route);
+      final stage = watch.currentStage();
+      if (stage == null) return;
+      final data = await crewLeg(
+        position,
+        meeting,
+        router.route,
+        activity: stage.activity,
+      );
       if (!valid()) {
         message(changed);
         return;
@@ -371,6 +379,7 @@ class _RideGroupScreenState extends State<RideGroupScreen>
       await openGuidance(
         context,
         title: meeting.name,
+        activity: stage.activity,
         eventId: _api.eventId,
         regrouping: true,
         track: Future.value(track),
@@ -495,7 +504,10 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                           label: BoardTool.assistance.title,
                           detail: Text(
                             group.me.needsHelp &&
-                                    currentSignal(group.me, group.now + _elapsed.elapsedMilliseconds)
+                                    currentSignal(
+                                      group.me,
+                                      group.now + _elapsed.elapsedMilliseconds,
+                                    )
                                 ? 'Compléter mon statut par une demande d’aide'
                                 : 'Demander ou proposer de l’aide',
                           ),
@@ -515,7 +527,9 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                       RideAction(
                         icon: Icons.alt_route_rounded,
                         label: BoardTool.plans.title,
-                        detail: const Text('Variantes et points de regroupement'),
+                        detail: const Text(
+                          'Variantes et points de regroupement',
+                        ),
                         onTap: () => BoardPage.open(
                           context,
                           _api,
@@ -538,9 +552,11 @@ class _RideGroupScreenState extends State<RideGroupScreen>
                       RideAction(
                         icon: Icons.schedule_outlined,
                         label: BoardTool.finish.title,
-                        detail: Text(group.finish == null
-                            ? 'Horaires et partage GPS'
-                            : 'Fin prévue · ${finishTime(group.finish!)}'),
+                        detail: Text(
+                          group.finish == null
+                              ? 'Horaires et partage GPS'
+                              : 'Fin prévue · ${finishTime(group.finish!)}',
+                        ),
                         onTap: () => BoardPage.open(
                           context,
                           _api,

@@ -82,12 +82,17 @@ class Diversion {
     'start': stage.path[from].coordinates,
     'end': stage.path[to].coordinates,
     'profile': 'fast',
+    'activity': ?stage.track['activity'],
+    'kph': ?stage.track['kph'],
     'avoidHighways': stage.track['navigation']?['avoidHighways'] == true,
     'avoidTolls': stage.track['navigation']?['avoidTolls'] == true,
     'avoid': [for (final p in avoid) p.coordinates],
   };
 
   Data splice(Data leg) {
+    if ((stage.track['activity'] ?? 'moto') != 'moto' && leg['cycle'] is! Map) {
+      throw _noRoute;
+    }
     final shape = [for (final p in leg['shape']) Location.read(p)];
     final seconds = leg['seconds'] as int;
     if (seconds <= 0 ||
@@ -123,6 +128,8 @@ class Diversion {
     final shift = seconds - (stage.passage(b) - departure);
     final start = stage.passage(0);
     final result = <String, dynamic>{
+      'activity': ?stage.track['activity'],
+      'kph': ?stage.track['kph'],
       'points': [
         ...stage.track['points'].take(from),
         for (final p in points) [p[0], p[1], a + p[2]],

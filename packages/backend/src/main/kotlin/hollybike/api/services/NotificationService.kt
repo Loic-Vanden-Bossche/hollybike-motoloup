@@ -113,9 +113,18 @@ class NotificationService(
 		}
 	}
 
-	fun sendToAssociation(associationId: Int, notification: NotificationBody, caller: User) {
+	fun sendToAssociation(associationId: Int, notification: NotificationBody, caller: User, section: Int? = null) {
 		val users = transaction(db) {
-			User.find { (Users.association eq associationId) and (Users.status neq EUserStatus.Disabled.value) }.toList()
+			val excluded = if (section == null) emptySet() else {
+				(connection.connection as Connection).prepareStatement(
+					"SELECT member FROM club_section_members WHERE section=? AND NOT subscribed"
+				).use { stmt ->
+					stmt.setInt(1, section)
+					stmt.executeQuery().use { rows -> buildSet { while (rows.next()) add(rows.getInt(1)) } }
+				}
+			}
+			User.find { (Users.association eq associationId) and (Users.status neq EUserStatus.Disabled.value) }
+				.filter { it.id.value !in excluded }
 		}
 		send(users, notification, caller)
 	}

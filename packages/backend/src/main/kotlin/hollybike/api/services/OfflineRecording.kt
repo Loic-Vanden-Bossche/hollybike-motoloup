@@ -5,6 +5,8 @@ import hollybike.api.types.event.EEventStatus
 import hollybike.api.types.user.EUserStatus
 import hollybike.api.utils.PositionSample
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import hollybike.api.services.rider.validateActivity
 import java.sql.Connection
 import kotlin.time.Clock
 
@@ -33,10 +35,11 @@ internal fun validateFixes(
 internal data class OfflineRecording(
     val owner: Int, val event: Int, val step: Int?, val points: List<List<Long>>,
     // Old journals have no bike. Zero explicitly means no bike at departure.
-    val bike: Int? = null, val shared: Boolean = false
+    val bike: Int? = null, val shared: Boolean = false,
+    val activity: String? = null, val cycle: JsonObject? = null
 ) {
     fun samples(now: Long = Clock.System.now().toEpochMilliseconds()): List<PositionSample> {
-        require(bike == null || bike >= 0)
+        validateActivity(activity ?: "moto", bike, cycle)
         require(owner > 0 && event > 0 && (step == null || step > 0))
         validateFixes(points, now)
         return points.map { p ->

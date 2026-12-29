@@ -12,6 +12,7 @@ import 'guide_session.dart';
 export 'guide_scene.dart' show guideDistance;
 
 class GuidePanel extends StatelessWidget {
+  final bool cycleSport;
   final ColorScheme? clubColors;
   final GuidePack? saved;
   final String title;
@@ -30,6 +31,7 @@ class GuidePanel extends StatelessWidget {
   final VoidCallback? onRecalculate;
   const GuidePanel({
     super.key,
+    this.cycleSport = false,
     this.clubColors,
     this.saved,
     required this.title,
@@ -62,7 +64,7 @@ class GuidePanel extends StatelessWidget {
     final approaching = fresh && session.approachingStart;
     final done = session.arrived;
     final valid = done || fresh && !session.checkingDirection;
-    final locked = session.moving;
+    final locked = session.controlsLocked(now);
     final next = session.next;
     final lost = !valid || session.off;
     final back = session.connector != null;
@@ -190,6 +192,16 @@ class GuidePanel extends StatelessWidget {
         ? following
         : null;
     final accuracy = session.fix?.accuracy.ceil() ?? 0;
+    final cycleInfo =
+        session.original.cycling &&
+            fresh &&
+            !done &&
+            !approaching &&
+            !session.off &&
+            !session.uncertainGps &&
+            !session.wrongWay
+        ? cycleReadout(session, cycleSport)
+        : null;
     final status = fresh && !done && !approaching && session.uncertainGps
         ? accuracy == 0
               ? 'GPS IMPRÉCIS'
@@ -808,6 +820,20 @@ class GuidePanel extends StatelessWidget {
                                 ),
                                 if (warning != null)
                                   Expanded(child: floating(warning, 16))
+                                else if (cycleInfo != null && status == null)
+                                  Flexible(
+                                    child: floating(
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 9,
+                                          horizontal: 12,
+                                        ),
+                                        child: fit(cycleInfo, 14, focus),
+                                      ),
+                                      12,
+                                      color: panel,
+                                    ),
+                                  )
                                 else if (status != null)
                                   Flexible(
                                     child: floating(
@@ -1149,4 +1175,21 @@ class _RideStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+String? cycleReadout(GuideSession session, bool sport) {
+  final route = session.current;
+  final ascent = route.elevation?.at(session.at, route.length);
+  final pause = route.checkpoints
+      .where((p) => p.pause > 0 && p.at > session.at)
+      .firstOrNull;
+  if (!sport && pause != null) {
+    return 'Pause dans ${guideDistance(pause.at - session.at)}';
+  }
+  if (ascent == null) return sport ? 'Pente inconnue' : null;
+  final grade = '${ascent.grade.toStringAsFixed(1).replaceFirst('.', ',')} %';
+  if (ascent.climb == null) return 'Pente · $grade';
+  return sport
+      ? '$grade · +${ascent.climb} m'
+      : 'Sommet dans ${guideDistance(ascent.distance!.toDouble())} · +${ascent.climb} m';
 }

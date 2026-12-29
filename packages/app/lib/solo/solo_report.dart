@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/offline/recording.dart';
 import 'package:hollybike/user_journey/debrief/ride_summary.dart';
 import 'package:hollybike/user_journey/type/user_journey.dart';
@@ -17,7 +18,18 @@ class SoloReport {
   final List<Point> path;
   final Map<Point, (int, String)> _replays;
 
-  SoloReport._(this.journey, this.summary, this.path, this._replays);
+  final List<int> times;
+  final Set<int> gaps;
+  final Map<String, int> movement;
+  SoloReport._(
+    this.journey,
+    this.summary,
+    this.path,
+    this._replays,
+    this.times,
+    this.gaps,
+    this.movement,
+  );
 
   // sections() slices the list but retains the original point objects. Two
   // sections starting at the same GPS position can have different telemetry.
@@ -41,7 +53,8 @@ class SoloReport {
     final log = await Recording.read(File('$dir/track.open'), repair: false);
     if (log.fixes.length < 2) throw const FormatException('Tracé incomplet');
     final fixes = log.fixes.map(_Fix.new).toList();
-    final road = _analyse(fixes, breaks);
+    final cycle = CycleProfile.read(record);
+    final road = _analyse(fixes, breaks, cycle);
     final speeds = fixes.map((f) => f.speed).nonNulls.toList();
     final forces = fixes.map((f) => f.gForce).nonNulls.toList();
     final altitudes = fixes.map((f) => f.altitude).nonNulls.toList();
@@ -86,11 +99,33 @@ class SoloReport {
       final end = start + section.length;
       replays[section.first] = (
         section.length,
-        _replay(section, fixes.sublist(start, end)),
+        _replay(section, fixes.sublist(start, end), cycle),
       );
       start = end;
     }
-    return SoloReport._(journey, summary, path, replays);
+    return SoloReport._(
+      journey,
+      summary,
+      path,
+      replays,
+      [for (final f in fixes) f.ms],
+      {
+        for (final (i, f) in fixes.indexed)
+          if (f.gap) i,
+      },
+      {
+        for (final key in [
+          'moving',
+          'pedal',
+          'walk',
+          'carry',
+          'slow',
+          'stopped',
+          'unknown',
+        ])
+          key: road[key] ?? 0,
+      },
+    );
   });
 }
 
@@ -100,6 +135,7 @@ class _Fix {
   final double? altitude, accuracy, acceleration;
   double? get gForce => acceleration == null ? null : acceleration! / 9.80665;
   double? speed, heading, jerk, elevationDelta;
+  bool gap = true;
   double seconds = 0, distance = 0, gain = 0, loss = 0;
   _Fix(List<int> raw)
     : ms = raw.first,
@@ -114,11 +150,12 @@ class _Fix {
           : null;
 }
 
-String _replay(List<Point> section, List<_Fix> fixes) {
+String _replay(List<Point> section, List<_Fix> fixes, CycleProfile? cycle) {
   var distance = 0.0, gain = 0.0, loss = 0.0;
   return geometry(
     section,
     properties: {
+      if (cycle != null) ...{'activity': cycle.activity, 'kph': cycle.kph},
       'coordTimes': [
         for (final f in fixes)
           DateTime.fromMillisecondsSinceEpoch(
@@ -149,7 +186,8 @@ String _replay(List<Point> section, List<_Fix> fixes) {
 
 /// Match services/journey/RoadProfile.kt on the original phone fixes. A manual
 /// pause has no measured segment, including when both ends are near each other.
-RideData _analyse(List<_Fix> fixes, Set<int> breaks) {
+RideData _analyse(List<_Fix> fixes, Set<int> breaks, CycleProfile? cycle) {
+  final totals = <String, double>{};
   final bends = _Bends();
   var moving = 0.0, stopped = 0.0, unknown = 0.0, stop = 0.0, pauses = 0;
   var distance = 0.0, analysed = 0.0;
@@ -196,6 +234,7 @@ RideData _analyse(List<_Fix> fixes, Set<int> breaks) {
         length > 85 * dt ||
         (a.accuracy ?? 0) > 35 ||
         (b.accuracy ?? 0) > 35;
+    b.gap = gap;
     if (!gap) {
       if (length > 0) b.heading = math.atan2(y, x) * 180 / math.pi;
       if (a.altitude != null && b.altitude != null) {
@@ -209,7 +248,20 @@ RideData _analyse(List<_Fix> fixes, Set<int> breaks) {
       b.speed ??= length / dt;
       if (i == 1 || breaks.contains(i - 1)) a.speed ??= length / dt;
     }
-    final still = b.speed != null && b.speed! < 1.5;
+    final override = cycle?.walking
+        .where((w) => a.ms >= w.from && b.ms <= w.to)
+        .lastOrNull;
+    final still =
+        override == null &&
+        b.speed != null &&
+        b.speed! < (cycle == null ? 1.5 : .35);
+    if (cycle != null && !gap && !still) {
+      final mode = override?.mode ?? 'pedal';
+      totals[mode] = (totals[mode] ?? 0) + dt;
+      if (mode == 'pedal' && b.speed != null && b.speed! < 1.5) {
+        totals['slow'] = (totals['slow'] ?? 0) + dt;
+      }
+    }
     if (!gap && still) {
       stopped += dt;
       if (stop < 60 && stop + dt >= 60) pauses++;
@@ -251,7 +303,8 @@ RideData _analyse(List<_Fix> fixes, Set<int> breaks) {
       'hairpins': bends.pins,
       'sectors': sectors,
     },
-    if (moving + stopped > 0) ...{
+    if (moving + stopped > 0 || cycle != null) ...{
+      for (final entry in totals.entries) entry.key: entry.value.round(),
       'moving': moving.round(),
       'stopped': stopped.round(),
       'pauses': pauses,

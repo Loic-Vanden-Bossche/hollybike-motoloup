@@ -9,4 +9,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class TUpdateEventJourneyStep(
 	val name: String? = null,
+	val activity: String? = null,
+	val difficulty: Difficulty? = null,
 )

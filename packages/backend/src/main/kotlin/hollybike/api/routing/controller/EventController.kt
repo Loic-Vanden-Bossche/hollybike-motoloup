@@ -105,9 +105,18 @@ class EventController(
 		}
 	}
 
+	private fun ApplicationCall.eventFilter() = request.queryParameters.getSearchParam(mapper).apply {
+		request.queryParameters["sectionId"]?.let {
+			filter.add(Filter(hollybike.api.repository.Events.sectionId, (it.toIntOrNull() ?: -1).toString(), FilterMode.EQUAL))
+		}
+		request.queryParameters["activity"]?.let {
+			filter.add(Filter(hollybike.api.repository.Events.activity, it, FilterMode.EQUAL))
+		}
+	}
+
 	private fun Route.getAllEvents() {
 		get<Events> {
-			val params = call.request.queryParameters.getSearchParam(mapper)
+			val params = call.eventFilter()
 
 			val events = eventService.getAllEvents(call.user, params)
 			val totalEvents = eventService.countAllEvents(call.user, params)
@@ -118,7 +127,7 @@ class EventController(
 
 	private fun Route.getFutureEvents() {
 		get<Events.Future> {
-			val searchParam = call.request.queryParameters.getSearchParam(mapper)
+			val searchParam = call.eventFilter()
 
 			val events = eventService.getFutureEvents(call.user, searchParam)
 			val totalEvents = eventService.countFutureEvents(call.user, searchParam)
@@ -129,7 +138,7 @@ class EventController(
 
 	private fun Route.getParticipatingEvents() {
 		get<Events.Participating> {
-			val searchParam = call.request.queryParameters.getSearchParam(mapper)
+			val searchParam = call.eventFilter()
 			val participantColumn = searchParam.mapper["participant_id"]
 
 			// Waiting and offered seats are private to the caller, even when
@@ -154,7 +163,7 @@ class EventController(
 
 	private fun Route.getArchivedEvents() {
 		get<Events.Archived> {
-			val searchParam = call.request.queryParameters.getSearchParam(mapper)
+			val searchParam = call.eventFilter()
 
 			val events = eventService.getArchivedEvents(call.user, searchParam)
 			val totalEvents = eventService.countArchivedEvents(call.user, searchParam)
@@ -235,7 +244,7 @@ class EventController(
 				newEvent.startDate,
 				newEvent.endDate,
 				association,
-				newEvent.reuseRoute
+				newEvent.reuseRoute, newEvent.activity, newEvent.sectionId
 			).onSuccess {
 				call.respond(HttpStatusCode.Created, TEvent(it, expenseService.authorizeBudget(call.user, it)))
 			}.onFailure {
@@ -262,7 +271,7 @@ class EventController(
 				data.steps.id,
 				body.journeyId,
 				body.name,
-				body.position
+				body.position, body.activity, body.difficulty
 			).onSuccess { steps ->
 				call.respond(HttpStatusCode.OK, TEventJourneyStepsState(steps))
 			}.onFailure {
@@ -292,7 +301,7 @@ class EventController(
 				call.user,
 				data.journeySteps.steps.id,
 				data.stepId,
-				body.name
+				body.name, body.activity, body.difficulty
 			).onSuccess { steps ->
 				call.respond(HttpStatusCode.OK, TEventJourneyStepsState(steps))
 			}.onFailure {
@@ -329,7 +338,7 @@ class EventController(
 				updateEvent.budget,
 				updateEvent.publish,
 				updateEvent.revision,
-				updateEvent.pauses
+				updateEvent.pauses, updateEvent.activity, updateEvent.sectionId
 			).onSuccess {
 				call.respond(HttpStatusCode.OK, TEvent(it, expenseService.authorizeBudget(call.user, it)))
 			}.onFailure {

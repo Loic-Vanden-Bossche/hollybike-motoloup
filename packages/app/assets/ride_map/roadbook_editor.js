@@ -58,6 +58,7 @@ function welcome(list) {
   story.append($('landscape').content.cloneNode(true));
   intro.append(
     story,
+    practiceButton(),
     routeButton(origin ? 'Choisir l’arrivée' : 'Choisir le départ', 'search', () => search(), 'copper'),
   );
   const auto = loopButton();
@@ -235,7 +236,8 @@ function search(onPick) {
         }),
       );
     if (club) methods.append(routeButton('Adresses du club', 'via', () => $('addresses').click()));
-    if (plan) {
+    if (plan && isCycle() && club) methods.append(button('Ravitaillement', () => club.supplies()));
+    if (plan && !isCycle()) {
       const gas = routeButton('Station sur le trajet', 'fuel', async () => {
         const chosen = await chooseStation(plan.track, gas);
         if (chosen) pointEditor({ ...chosen, kind: 'fuel', pause: 10 });
@@ -274,7 +276,7 @@ function pointEditor(stop, index = -1, insertAt = null) {
   form.className = 'stop-editor';
   const minutes = { via: 0, pause: 15, food: 60, view: 10, fuel: 10 };
   let point = stop.point,
-    kind = stop.kind || 'via';
+    kind = isCycle() && stop.kind === 'fuel' ? 'pause' : stop.kind || 'via';
   const suggested = adding && others.length > 1 ? 'Passage ' + (at + 1) : title;
   const location = el('div', 'location-row');
   const label = input(location, 'Nom du lieu', stop.name || suggested);
@@ -305,7 +307,7 @@ function pointEditor(stop, index = -1, insertAt = null) {
     update();
   });
   station.hidden = kind !== 'fuel';
-  choices(form, { via: 'Point', pause: 'Pause', food: 'Repas', view: 'Vue', fuel: 'Station' }, kind, (k) => {
+  choices(form, { via: 'Point', pause: 'Pause', food: 'Repas', view: 'Vue', ...(!isCycle() ? { fuel: 'Station' } : {}) }, kind, (k) => {
     station.hidden = k !== 'fuel';
     if (label.value === suggested || label.value === Roadbook.kinds[kind])
       label.value = k === 'via' ? suggested : Roadbook.kinds[k];

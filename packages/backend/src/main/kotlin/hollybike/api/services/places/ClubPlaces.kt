@@ -16,7 +16,7 @@ internal data class PlaceInput(
     val address: String = "", val hours: String = ""
 ) {
     fun validate() {
-        require(category in setOf("food", "parking", "view", "picnic", "stay", "workshop", "fuel", "road", "club"))
+        require(category in setOf("food", "parking", "view", "picnic", "stay", "workshop", "fuel", "road", "club", "water", "pump", "shelter", "charging"))
         require(category == "club" || (address.isEmpty() && hours.isEmpty()))
         require(listOf(address, hours).all { it.length <= 240 && it.none { ch -> ch.isISOControl() } })
         require(name.isNotBlank() && name.length <= 80 && name.none { it.isISOControl() })

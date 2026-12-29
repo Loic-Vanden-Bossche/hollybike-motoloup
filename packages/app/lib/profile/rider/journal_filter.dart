@@ -1,4 +1,5 @@
 import 'package:hollybike/shared/utils/strings.dart';
+import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/user_journey/type/journey_order.dart';
 import 'package:hollybike/user_journey/widgets/journey_sort.dart';
@@ -10,6 +11,8 @@ import 'rider_atlas.dart';
 import 'route_picker.dart';
 
 enum JournalScope { all, club, solo, selection }
+
+const _activities = {'moto': 'Moto', 'cycle': 'Tous les vélos', ...cycleLabels};
 
 String journalMonth(DateTime date) => capitalize(_month.format(date));
 final _month = DateFormat('MMMM yyyy', 'fr_FR');
@@ -23,14 +26,19 @@ class JournalFilter {
   bool searching = false;
   JourneyOrder order = JourneyOrder.newest;
   int? bike;
+  String? activity;
   DateTime? month;
   bool get filtered =>
-      bike != null || month != null || input.text.trim().isNotEmpty;
+      activity != null ||
+      bike != null ||
+      month != null ||
+      input.text.trim().isNotEmpty;
 
   void reset() {
     input.clear();
     searching = false;
     bike = null;
+    activity = null;
     month = null;
     order = JourneyOrder.newest;
   }
@@ -59,6 +67,10 @@ class JournalFilter {
       }
       if (scope == JournalScope.club && r.id < 0 ||
           scope == JournalScope.solo && r.id > 0 ||
+          (activity != null &&
+              (activity == 'cycle'
+                  ? r.cycle == null
+                  : r.activity != activity)) ||
           bike != null && bike != r.bike ||
           month != null && !DateUtils.isSameMonth(month, r.date)) {
         return false;
@@ -66,7 +78,7 @@ class JournalFilter {
       if (words.isEmpty) return true;
       final ride = AtlasRide(
         r,
-        book.bike(r.bike)?.title,
+        r.cycle?.summary ?? book.bike(r.bike)?.title,
         places[r.id] ?? const [],
       );
       return words.every(ride.keywords.contains);
@@ -107,6 +119,7 @@ class JournalControls extends StatelessWidget {
         .toSet();
     var order = filter.order;
     var bike = filter.bike;
+    var activity = filter.activity;
     var month = filter.month;
     final confirm = await showRideSheet<bool>(
       context: context,
@@ -124,6 +137,25 @@ class JournalControls extends StatelessWidget {
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
                 children: [
+                  if (activity != null ||
+                      book.records.any((r) => r.cycle != null))
+                    ExpansionTile(
+                      title: Text(
+                        _activities[activity] ?? 'Toutes les pratiques',
+                      ),
+                      leading: const Icon(Icons.directions_bike_outlined),
+                      children: [
+                        for (final a in [null, ..._activities.keys])
+                          RideSheetOption(
+                            title: _activities[a] ?? 'Toutes les pratiques',
+                            selected: activity == a,
+                            onTap: () => update(() {
+                              activity = a;
+                              if (a != null && a != 'moto') bike = null;
+                            }),
+                          ),
+                      ],
+                    ),
                   for (final o in JourneyOrder.values)
                     RideSheetOption(
                       title: o.description,
@@ -144,7 +176,10 @@ class JournalControls extends StatelessWidget {
                                 ? 'Archivée'
                                 : null,
                             selected: bike == choice?.id,
-                            onTap: () => update(() => bike = choice?.id),
+                            onTap: () => update(() {
+                              bike = choice?.id;
+                              if (bike != null) activity = 'moto';
+                            }),
                           ),
                       ],
                     ),
@@ -180,6 +215,7 @@ class JournalControls extends StatelessWidget {
     if (!context.mounted || confirm != true) return;
     filter
       ..order = order
+      ..activity = activity
       ..bike = bike
       ..month = month;
     changed();
@@ -244,12 +280,21 @@ class JournalControls extends StatelessWidget {
                 onChanged: (_) => changed(),
               ),
             ),
-          if (filter.order != JourneyOrder.newest ||
+          if (filter.activity != null ||
+              filter.order != JourneyOrder.newest ||
               filter.bike != null ||
               filter.month != null)
             Wrap(
               spacing: 6,
               children: [
+                if (filter.activity != null)
+                  InputChip(
+                    label: Text(_activities[filter.activity]!),
+                    onDeleted: () {
+                      filter.activity = null;
+                      changed();
+                    },
+                  ),
                 if (filter.order != JourneyOrder.newest)
                   InputChip(
                     label: Text(filter.order.label),

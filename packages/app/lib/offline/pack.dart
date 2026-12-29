@@ -10,6 +10,7 @@ import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
+import 'package:hollybike/journey/roadbook/cycle_places.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/shared/types/position.dart';
 
@@ -46,6 +47,8 @@ class Pack {
   List<Json> get steps => (data['steps'] as List).cast<Json>();
   List<Json> get people => (data['people'] as List).cast<Json>();
   List<Json> get stations => (data['stations'] as List).cast<Json>();
+  List<Json> get cyclePlaces =>
+      (data['cyclePlaces'] as List? ?? const []).cast<Json>();
   Json get map => data['map'];
   // The host renderer can only request vector tiles in this account's
   // completed download. Never hand it arbitrary paths or the event manifest.
@@ -59,7 +62,8 @@ class Pack {
 
   bool stale(EventDetails d) {
     final event = d.event;
-    if (event.updatedAt.millisecondsSinceEpoch != data['revision'] ||
+    if ((data['activity'] ?? 'moto') != event.activity ||
+        event.updatedAt.millisecondsSinceEpoch != data['revision'] ||
         (day == null &&
             event.startDate.millisecondsSinceEpoch != data['date'])) {
       return true;
@@ -77,6 +81,7 @@ class Pack {
           final (index, step) = pair;
           final current = d.journeySteps[index];
           return step['id'] != current.id ||
+              (step['activity'] ?? 'moto') != current.activity ||
               step['route'] != current.journey.id;
         });
   }
@@ -97,7 +102,7 @@ class Pack {
     if (steps.isNotEmpty && map['terrain'] < 9) 'Relief incomplet',
     if (map['vector'] > 0 && !map['labels']) 'Noms de lieux incomplets',
     if (!data['group']) 'Groupe incomplet',
-    if (!data['fuel'] && !rest) 'Prix indisponibles ou incomplets',
+    if (!data['fuel'] && !rest) 'Ravitaillement indisponible ou incomplet',
   ];
   int get size => data['bytes'];
 
@@ -280,6 +285,7 @@ class PackDownload {
     final elapsed = <String?, int>{};
     final unknown = <String?>{};
     final steps = <Json>[], all = <List<List<num>>>[];
+    final motorLines = <List<List<num>>>[];
     final ordered = selected?.routes(details) ?? [...details.journeySteps]
       ..sort((a, b) => a.position.compareTo(b.position));
     final routes = ordered
@@ -311,6 +317,7 @@ class PackDownload {
           .firstOrNull;
       final step = <String, dynamic>{
         'id': route.id,
+        'activity': ordered.elementAtOrNull(i)?.activity ?? event.activity,
         'day': ?key,
         'route': j.id,
         'name': route.name?.trim().isNotEmpty == true
@@ -359,6 +366,7 @@ class PackDownload {
             .fold<double>(0, (n, line) => n + line.last[2])
             .round();
         all.addAll(lines);
+        if (step['activity'] == 'moto') motorLines.addAll(lines);
       } catch (_) {
         unknown.add(key);
         report('Tracé indisponible', .21);
@@ -388,11 +396,26 @@ class PackDownload {
         });
       }
     }
-    report('Stations et derniers prix', .26);
+    final cycle =
+        steps.any((s) => s['activity'] != 'moto') ||
+        (steps.isEmpty && event.activity != 'moto');
+    final motor =
+        steps.any((s) => s['activity'] == 'moto') ||
+        (steps.isEmpty && event.activity == 'moto');
+    List<Json>? places;
+    if (cycle) {
+      report('Ravitaillement vélo', .25);
+      try {
+        places = await fetchCyclePlaces(api);
+      } catch (_) {
+        places = null;
+      }
+    }
+    if (motor) report('Stations et derniers prix', .26);
     final stations = <int, Json>{};
     int? fetched;
     final centers = <List<double>>[];
-    for (final line in all) {
+    for (final line in motorLines) {
       // Split long tracks to retain even coverage through the last kilometre.
       for (int start = 0; start < line.length - 1;) {
         int end = start + 1;
@@ -409,10 +432,12 @@ class PackDownload {
       }
     }
     final start = routes.firstOrNull?.journey.start;
-    if (centers.isEmpty && start != null) {
+    if (motor && centers.isEmpty && start != null) {
       centers.add([start.longitude, start.latitude]);
     }
-    bool fuel = centers.isNotEmpty && centers.length <= 640;
+    bool fuel =
+        (!motor || centers.isNotEmpty && centers.length <= 640) &&
+        (!cycle || places != null);
     for (int i = 0; i < math.min(centers.length, 640); i += 64) {
       try {
         final result = await api('/fuel/stations', {
@@ -450,6 +475,8 @@ class PackDownload {
     final data = <String, dynamic>{
       'version': 1,
       'event': event.id,
+      'activity': event.activity,
+      'cyclePlaces': ?places,
       'owner': caller.userId,
       'name': selected == null
           ? event.name

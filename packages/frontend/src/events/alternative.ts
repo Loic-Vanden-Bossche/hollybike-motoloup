@@ -1,3 +1,6 @@
+import {
+	Activity, activityOf,
+} from "../club/activities";
 import type { Line } from "../club/routePlan";
 
 export const planStates = {
@@ -6,6 +9,7 @@ export const planStates = {
 	withdrawn: "Retiré",
 };
 export interface Plan {
+	activity?: Activity;
 	step: number;
 	version: number;
 	meeting: string;
@@ -16,6 +20,7 @@ export interface Plan {
 	confirmed: number[];
 }
 export interface PlanTrack {
+	activity?: Activity;
 	points: number[][];
 	schedule: {
 		meters: number;
@@ -114,6 +119,7 @@ export function roadbookTrack(line: Line, pauses?: number[]): PlanTrack {
 		circle: mark.roundabout,
 	})).sort((a, b) => a.at - b.at);
 	const track = {
+		activity: activityOf(doc.activity),
 		points,
 		schedule,
 		navigation: {
@@ -127,6 +133,7 @@ export function roadbookTrack(line: Line, pauses?: number[]): PlanTrack {
 }
 
 export function compareTracks(original: PlanTrack, track: PlanTrack) {
+	if (activityOf(original.activity) !== activityOf(track.activity)) { throw new Error("Pratiques incompatibles."); }
 	const length = (line: PlanTrack) => line.points[line.points.length - 1][2];
 	const time = (line: PlanTrack) => line.schedule[line.schedule.length - 1].departure;
 	return {
