@@ -2,6 +2,8 @@
 
 28 décembre 2026 · Code local `8ee4f4cc` · Android, Android Auto, web et API.
 
+La [feuille de route moto et vélo](feuille-de-route.md) reprend les propositions de l’audit et les regroupe en sept grandes mises à jour numérotées de 44 à 50.
+
 ## Suivi des cinq fonctionnalités retenues
 
 Les cinq parcours sont intégrés dans le code Android, web et API. Les constats de l’audit ci-dessous décrivent la version examinée avant ces ajouts. Les [articles du guide](../packages/frontend/src/guide/groupTopics.ts) détaillent chaque parcours.

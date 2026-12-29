@@ -1,6 +1,6 @@
 # HollyBike · MDR · Idées 10 à 27
 
-Propositions du 19 décembre 2026, dans la continuité des [idées 1 à 9](idees-produit.md). Conserver les numéros pour les demandes futures. « Implémente 24 » désigne toujours le mode balade personnelle. La suite figure dans l’[audit fonctionnel et les idées 28 à 43](audit-fonctionnel.md). Le prochain numéro disponible est le 44.
+Propositions du 19 décembre 2026, dans la continuité des [idées 1 à 9](idees-produit.md). Conserver les numéros pour les demandes futures. « Implémente 24 » désigne toujours le mode balade personnelle. La suite figure dans l’[audit fonctionnel et les idées 28 à 43](audit-fonctionnel.md) puis dans les [sept grandes mises à jour moto et vélo 44 à 50](feuille-de-route.md). Le prochain numéro disponible est le 51.
 
 L’objectif est de relier les sorties personnelles du motard à la vie de son club. Le classement, l’impact et la complexité sont des estimations initiales. Aucun calendrier de livraison n’est engagé. [L’unification des parcours](unification.md) est un chantier distinct de ces idées.
 
