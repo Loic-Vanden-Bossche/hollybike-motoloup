@@ -19,6 +19,7 @@ class Hud extends StatelessWidget {
   final Widget? floatingActionButton;
   final Widget? body;
   final bool displayNavBar;
+  final Animation<double>? backdropProgress;
 
   /// For screens with a cover photo, fade only as it scrolls under the bar.
   final ScrollController? topFadeController;
@@ -29,6 +30,7 @@ class Hud extends StatelessWidget {
     this.floatingActionButton,
     this.body,
     this.displayNavBar = false,
+    this.backdropProgress,
     this.topFadeController,
   });
 
@@ -59,7 +61,7 @@ class Hud extends StatelessWidget {
       floatingActionButton: floatingActionButton,
       body: Stack(
         children: [
-          const Positioned.fill(child: RideBackdrop()),
+          Positioned.fill(child: RideBackdrop(progress: backdropProgress)),
           SafeArea(top: false, bottom: false, child: body ?? Container()),
           if (topScrimHeight > 0)
             Positioned(

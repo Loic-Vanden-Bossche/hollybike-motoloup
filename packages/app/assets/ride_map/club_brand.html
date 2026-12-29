@@ -9,6 +9,7 @@
     />
     <title>Identité du club</title>
     <link rel="stylesheet" href="club_brand.css" />
+    <script defer src="club_effects.js"></script>
     <script defer src="club_brand.js"></script>
   </head>
   <body>
@@ -36,7 +37,9 @@
           </div>
           <p id="appointment" hidden></p>
         </div>
-        <button id="places" class="primary" hidden>Voir les lieux du club</button>
+        <button id="places" class="primary material" hidden>
+          <canvas width="672" height="112" aria-hidden="true" hidden></canvas>Voir les lieux du club
+        </button>
         <button id="edit" hidden>Personnaliser le club</button>
       </section>
       <section id="studio" hidden>
@@ -53,9 +56,24 @@
             Les nuances s’adaptent au thème clair ou sombre pour préserver la lisibilité. Les alertes gardent
             leurs couleurs.
           </p>
-          <div id="sample">
-            <span id="compact"></span><span id="sample-label"></span><strong>Rejoindre</strong>
+          <h3><label for="effect">Effet des boutons</label></h3>
+          <select id="effect">
+            <option value="none">Aucun</option>
+          </select>
+          <div id="strength" hidden>
+            <div class="row">
+              <label for="effectIntensity">Intensité</label>
+              <output for="effectIntensity"></output>
+            </div>
+            <input id="effectIntensity" type="range" min="0" max="100" step="1" />
           </div>
+          <div id="sample">
+            <span id="compact"></span><span id="sample-label"></span>
+            <button type="button" class="primary material" id="preview-effect">
+              <canvas width="672" height="112" aria-hidden="true" hidden></canvas>Voir la sortie
+            </button>
+          </div>
+          <p class="hint" id="effect-hint" hidden>Appuyez sur « Voir la sortie » pour rejouer l’animation.</p>
         </section>
         <section id="copy" hidden>
           <label

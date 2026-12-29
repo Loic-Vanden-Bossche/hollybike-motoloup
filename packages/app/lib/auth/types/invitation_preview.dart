@@ -67,6 +67,8 @@ class InvitationPreview {
             'style': brand['style'],
             'accent': brand['accent'],
             'action': brand['action'],
+            'effect': brand['effect'],
+            'effectIntensity': brand['effectIntensity'],
             'day': brand['day'],
             'night': brand['night'],
             'tagline': brand['tagline'],

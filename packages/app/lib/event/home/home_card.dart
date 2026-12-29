@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/theme/club_finish.dart';
 import 'package:hollybike/journey/type/minimal_journey.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
@@ -63,6 +64,7 @@ class HomeCard extends StatelessWidget {
             child: child,
           );
     final club = ClubScope.of(context);
+    final finished = Theme.of(context).extension<ClubFinish>() != null;
     final event = plan.event;
     final phase = plan.phase;
     final memories = phase == HomePhase.memories;
@@ -234,8 +236,8 @@ class HomeCard extends StatelessWidget {
                         ),
                       ),
                     Positioned(
-                      top: 12,
-                      left: 12,
+                      top: finished ? 9 : 12,
+                      left: finished ? 9 : 12,
                       right: 12,
                       child: Row(
                         children: [
@@ -244,6 +246,7 @@ class HomeCard extends StatelessWidget {
                               revision: tag,
                               child: _badge(
                                 context,
+                                finished,
                                 phase == HomePhase.ride
                                     ? Icons.radio_button_checked_rounded
                                     : memories
@@ -398,6 +401,9 @@ class HomeCard extends StatelessWidget {
                 builder: (_, box) {
                   final first = FilledButton.icon(
                     key: ValueKey(primary.$1),
+                    iconAlignment: finished && primary.$1 == HomeAction.details
+                        ? IconAlignment.end
+                        : IconAlignment.start,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -474,10 +480,17 @@ class HomeCard extends StatelessWidget {
     );
   }
 
-  Widget _badge(BuildContext context, IconData icon, String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+  Widget _badge(
+    BuildContext context,
+    bool finished,
+    IconData icon,
+    String text,
+  ) => Container(
+    padding: finished
+        ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
+        : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: BoxDecoration(
-      color: const Color(0xe3091c27),
+      color: finished ? const Color(0xe3141b23) : const Color(0xe3091c27),
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: const Color(0x49ffffff)),
     ),
@@ -485,7 +498,12 @@ class HomeCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
-        Icon(icon, size: 14, color: const Color(0xff62efd0)),
+        if (!finished || MediaQuery.sizeOf(context).width > 345)
+          Icon(
+            icon,
+            size: 14,
+            color: finished ? const Color(0xffe7ecf2) : const Color(0xff62efd0),
+          ),
         Flexible(
           child: Text(
             text,

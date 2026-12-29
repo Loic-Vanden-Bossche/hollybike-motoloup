@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/events_bloc/future_events_bloc.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/theme/club_finish.dart';
 
 import '../bloc/events_bloc/events_event.dart';
 import '../bloc/events_bloc/events_state.dart';
@@ -45,6 +46,7 @@ class AddEventButton extends StatelessWidget {
 
     const description = 'Créer une sortie';
     final colors = Theme.of(context).colorScheme;
+    final finish = Theme.of(context).extension<ClubFinish>();
     return Tooltip(
       message: description,
       excludeFromSemantics: true,
@@ -56,11 +58,17 @@ class AddEventButton extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.padded,
           padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
           backgroundColor: colors.copper,
-          foregroundColor: colors.onCopper,
+          foregroundColor: finish?.buttonInk ?? colors.onCopper,
           elevation: 0,
           shadowColor: Colors.transparent,
           shape: const StadiumBorder(),
-          backgroundBuilder: (_, _, child) => child!,
+          backgroundBuilder: (_, states, child) => finish == null
+              ? child!
+              : CopperFinish(
+                  shape: const StadiumBorder(),
+                  pressed: states.contains(WidgetState.pressed),
+                  child: child,
+                ),
         ),
         child: Semantics(
           label: description,

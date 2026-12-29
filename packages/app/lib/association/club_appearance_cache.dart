@@ -18,6 +18,7 @@ class ClubAppearanceCache {
   }
 
   bool _hasAppearance(Association club) =>
+      club.hasEffect ||
       club.day.isNotEmpty ||
       club.night.isNotEmpty ||
       club.membersLabel.isNotEmpty ||
@@ -54,6 +55,8 @@ class ClubAppearanceCache {
           'membersLabel': club.membersLabel,
           'day': club.day,
           'night': club.night,
+          'effect': club.effect.name,
+          'effectIntensity': club.effectIntensity,
         },
       });
       if (prefs.get(key) != data) await prefs.setString(key, data);

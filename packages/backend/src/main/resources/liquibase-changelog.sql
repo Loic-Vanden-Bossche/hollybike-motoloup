@@ -1439,3 +1439,21 @@ CREATE TABLE expense_payments (
     request_id VARCHAR(100) NOT NULL,
     UNIQUE (event,sender,request_id)
 );
+
+--changeset hollybike:moto-loup-chrome
+-- Keep the existing club artwork and text. Skip ambiguous matches (including
+-- the alternate spelling in the development seed) and explicit effect choices.
+UPDATE associations
+SET branding = ((branding::jsonb - 'style') || jsonb_build_object(
+    'revision', COALESCE((branding::jsonb ->> 'revision')::integer, 0) + 1,
+    'effect', 'chrome', 'effectIntensity', 100,
+    'accent', '#445467', 'action', '#535f70',
+    'day', jsonb_build_object('accent', '#445467', 'action', '#535f70'),
+    'night', jsonb_build_object('accent', '#939ca7', 'action', '#939aa5')
+))::text
+WHERE id_association = (
+    SELECT min(id_association) FROM associations
+    WHERE name IN ('Moto-Loup', 'Motoloup') HAVING count(*) = 1
+)
+AND branding::jsonb ->> 'effect' IS NULL
+AND branding::jsonb ->> 'effectIntensity' IS NULL;

@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/theme/club_finish.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassFab extends StatefulWidget {
@@ -27,6 +28,8 @@ class _GlassFabState extends State<GlassFab> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ink =
+        Theme.of(context).extension<ClubFinish>()?.buttonInk ?? scheme.onCopper;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 140);
@@ -60,10 +63,11 @@ class _GlassFabState extends State<GlassFab> {
             onTap: widget.onPressed,
             onHighlightChanged: (pressed) =>
                 setState(() => _isPressed = pressed),
-            splashColor: scheme.onCopper.withValues(alpha: .14),
+            splashColor: ink.withValues(alpha: .14),
             child: CopperFinish(
               shape: const StadiumBorder(),
-              child: _content(context, scheme),
+              pressed: _isPressed,
+              child: _content(context, ink),
             ),
           ),
         ),
@@ -71,7 +75,7 @@ class _GlassFabState extends State<GlassFab> {
     );
   }
 
-  Widget _content(BuildContext context, ColorScheme scheme) {
+  Widget _content(BuildContext context, Color ink) {
     final width = MediaQuery.sizeOf(context).width;
     final compact =
         width < 350 ||
@@ -89,16 +93,16 @@ class _GlassFabState extends State<GlassFab> {
             if (compact)
               Tooltip(
                 message: widget.label,
-                child: Icon(widget.icon, size: 22, color: scheme.onCopper),
+                child: Icon(widget.icon, size: 22, color: ink),
               )
             else ...[
-              Icon(widget.icon, size: 21, color: scheme.onCopper),
+              Icon(widget.icon, size: 21, color: ink),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   widget.label,
                   style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(color: scheme.onCopper),
+                      ?.copyWith(color: ink),
                 ),
               ),
             ],

@@ -275,11 +275,15 @@ void main() {
             'tagline': 'Ensemble',
             'images': {'darkLogo': 'file:///private'},
             'day': {'action': '#99563f'},
+            'effect': 'grenat',
+            'effectIntensity': 65,
           },
         }),
       );
       final custom = await InvitationPreview.load(link, client: client);
       expect(custom?.club?.day['action'], '#99563f');
+      expect(custom?.club?.effect.name, 'grenat');
+      expect(custom?.club?.effectIntensity, 65);
       expect(custom?.club?.tagline, 'Ensemble');
       expect(custom?.club?.darkLogo, isNull);
       expect(custom?.club?.logo(true), 'https://club.invalid/mark');

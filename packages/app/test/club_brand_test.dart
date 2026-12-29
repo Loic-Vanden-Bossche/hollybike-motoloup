@@ -30,6 +30,46 @@ final branded = {
 
 void main() {
   loadVisualFonts();
+  test('Les effets seuls sont restaurés pour le bon compte', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final cache = ClubAppearanceCache(prefs);
+    const key = (host: 'local', deviceId: 'one', email: 'a@example.invalid');
+    final club = Association.fromJsonObject({
+      ...legacy,
+      'brand': {'effect': 'lilas', 'effectIntensity': 37},
+    });
+    await cache.save(key, club);
+    final restored = ClubAppearanceCache(prefs).read(key)!;
+    expect(restored.effect, ClubEffect.lilas);
+    expect(restored.effectIntensity, 37);
+    expect(
+      cache.read((host: 'other', deviceId: key.deviceId, email: key.email)),
+      isNull,
+    );
+    await cache.save(key, Association.fromJsonObject(legacy));
+    expect(cache.read(key), isNull);
+  });
+
+  test('Le thème par défaut ne dépend ni du nom ni des effets inconnus', () {
+    for (final brand in [
+      null,
+      {'effect': 'none'},
+      {'effect': 'chrome', 'effectIntensity': 0},
+      {'effect': 'future-effect'},
+    ]) {
+      final club = Association.fromJsonObject({
+        ...legacy,
+        'name': 'Moto-Loup',
+        'brand': brand,
+      });
+      expect(
+        HollyTheme.forClub(Brightness.light, club),
+        same(HollyTheme.light),
+      );
+      expect(HollyTheme.forClub(Brightness.dark, club), same(HollyTheme.dark));
+    }
+  });
   final personalized = Association.fromJsonObject({
     ...legacy,
     'picture': 'big.png',

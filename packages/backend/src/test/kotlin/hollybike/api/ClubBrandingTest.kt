@@ -168,6 +168,20 @@ class ClubBrandingTest : IntegrationSpec({
             val labeled = requireNotNull(preview(proof).body<TInvitationPreview>().brand)
             labeled.tagline shouldBe classic.tagline
             labeled.night shouldBe current().night
+
+            val effect = ClubBrand(revision = 6, membersLabel = "", effect = "chrome", effectIntensity = 68)
+            save(effect.copy(effect = "other")).status shouldBe HttpStatusCode.BadRequest
+            save(effect.copy(effectIntensity = 101)).status shouldBe HttpStatusCode.BadRequest
+            save(effect).status shouldBe HttpStatusCode.OK
+            val branded = requireNotNull(preview(proof).body<TInvitationPreview>().brand)
+            branded.effect shouldBe "chrome"
+            branded.effectIntensity shouldBe 68
+            save(ClubBrand(revision = 7)).status shouldBe HttpStatusCode.OK
+            val reloaded = client.get("/api/users/me") { auth(UserStore.user1) }.body<TUser>()
+            reloaded.association.brand?.effect shouldBe "chrome"
+            reloaded.association.brand?.effectIntensity shouldBe 68
+            save(ClubBrand(revision = 8, effect = "none")).status shouldBe HttpStatusCode.OK
+            preview(proof).body<TInvitationPreview>().brand shouldBe null
         }
     }
 })

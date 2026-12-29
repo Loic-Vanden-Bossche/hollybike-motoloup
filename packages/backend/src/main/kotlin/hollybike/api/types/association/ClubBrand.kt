@@ -25,7 +25,20 @@ data class ClubBrand(
     val membersLabel: String? = null,
     val clubLabel: String? = null,
     val meetup: String? = null,
+    // Missing values come from older editors. "none" and 0 are explicit choices.
+    val effect: String? = null,
+    val effectIntensity: Int? = null,
 )
+
+private val clubEffects = setOf("none", "chrome", "virage", "grenat", "glacier", "dune", "lilas", "foret", "rallye")
+
+internal fun ClubBrand.withEffectSettings(current: ClubBrand): ClubBrand {
+    require(effect == null || effect in clubEffects)
+    require(effectIntensity == null || effectIntensity in 0..100)
+    val selected = effect ?: current.effect
+    val intensity = effectIntensity ?: current.effectIntensity ?: selected?.let { 100 }
+    return copy(effect = selected, effectIntensity = intensity)
+}
 
 @Serializable
 data class ClubStudio(val id: Int, val name: String, val editable: Boolean, val brand: ClubBrand)

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalize, tint, colorsFor, changedImages } = require('../assets/ride_map/club_brand.js');
+const { normalize, tint, colorsFor, changedImages, changes, material } = require('../assets/ride_map/club_brand.js');
+const { styles } = require('../assets/ride_map/club_effects.js');
 
 test('only changed image slots cross the bridge, including explicit removals', () => {
   const original = normalize({
@@ -16,6 +17,60 @@ test('only changed image slots cross the bridge, including explicit removals', (
   assert.equal(draft.revision, 9);
   assert.equal(draft.day, undefined);
   assert.deepEqual(changedImages(original.images, normalize({}).images), { logo: '', cover: '' });
+});
+
+test('existing clubs keep the original HollyBike rendering and can save on older servers', () => {
+  for (const effect of [undefined, null, '', 'not-a-style', 'toString', '__proto__']) {
+    const original = normalize({ effect, revision: 3 });
+    assert.equal(original.effect, 'none');
+    assert.equal(original.effectIntensity, 100);
+    assert.equal(material(original, true), null);
+    const payload = changes(original, { ...original, tagline: 'Sortons ensemble' });
+    assert.equal(Object.hasOwn(payload, 'effect'), false);
+    assert.equal(Object.hasOwn(payload, 'effectIntensity'), false);
+    assert.equal(payload.tagline, 'Sortons ensemble');
+    assert.equal(payload.revision, 3);
+  }
+});
+
+test('eight independent finishes preserve the selected colors, names and images', () => {
+  assert.deepEqual(Object.keys(styles), [
+    'virage', 'grenat', 'glacier', 'dune', 'lilas', 'foret', 'rallye', 'chrome',
+  ]);
+  const original = normalize({
+    revision: 7,
+    accent: '#481a35',
+    action: '#284396',
+    clubLabel: 'La Tanière',
+    images: { logo: 'existing' },
+  });
+  for (const [effect, preset] of Object.entries(styles)) {
+    const draft = normalize({ ...original, effect, effectIntensity: 65 });
+    const payload = changes(original, draft);
+    assert.deepEqual(payload, { ...original, effect, effectIntensity: 65, images: {} });
+    for (const day of [true, false]) {
+      const { action } = colorsFor(original, day);
+      assert.deepEqual(material(draft, day), { effect, intensity: 65, action, day, matching: false });
+      assert.equal(material({ ...draft, action: preset.action }, day).matching, true);
+    }
+  }
+});
+
+test('zero, clear and reset are distinct from an absent intensity', () => {
+  const current = normalize({ effect: 'chrome', effectIntensity: 85, revision: 8 });
+  const paused = normalize({ ...current, effectIntensity: 0 });
+  assert.equal(material(paused, false), null);
+  assert.equal(changes(current, paused).effectIntensity, 0);
+  assert.equal(changes(current, paused).effect, 'chrome');
+  const clear = changes(paused, { ...paused, effect: 'none' });
+  assert.equal(clear.effect, 'none');
+  assert.equal(clear.effectIntensity, 0);
+  const reset = changes(current, normalize({ revision: current.revision }));
+  assert.equal(reset.effect, 'none');
+  assert.equal(reset.effectIntensity, 100);
+  for (const effectIntensity of [null, 100.1, 13.5, '20', -1]) {
+    assert.equal(normalize({ ...current, effectIntensity }).effectIntensity, 100);
+  }
 });
 
 test('theme previews preserve compatible colors and adapt extremes', () => {

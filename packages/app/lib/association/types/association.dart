@@ -4,6 +4,19 @@
 */
 import 'dart:ui' show Color;
 
+/// Wire names shared with the club editor. A palette never implies an effect.
+enum ClubEffect {
+  none,
+  chrome,
+  virage,
+  grenat,
+  glacier,
+  dune,
+  lilas,
+  foret,
+  rallye,
+}
+
 class Association {
   final int id;
   final String name;
@@ -16,6 +29,9 @@ class Association {
   final String? tagline;
   final Map<String, String> day;
   final Map<String, String> night;
+  final ClubEffect effect;
+  final int effectIntensity;
+  bool get hasEffect => effect != ClubEffect.none && effectIntensity > 0;
   final int revision;
   final String membersLabel;
   final String clubLabel;
@@ -43,6 +59,8 @@ class Association {
     this.tagline,
     this.day = const {},
     this.night = const {},
+    this.effect = ClubEffect.none,
+    this.effectIntensity = 100,
     this.revision = 0,
     this.membersLabel = '',
     this.clubLabel = '',
@@ -59,6 +77,7 @@ class Association {
     ["id", "name", "status"].forEach(verifyObjectAttributeNotNull);
 
     final brand = object["brand"] as Map?;
+    final intensity = brand?['effectIntensity'];
     final images = brand?["images"] as Map?;
     Map<String, String> colors(String mode) {
       // A 2.9.1 preset included automatic colors, even in the offline cache.
@@ -88,6 +107,11 @@ class Association {
       meetup: brand?["meetup"] ?? '',
       day: colors("day"),
       night: colors("night"),
+      effect: ClubEffect.values.firstWhere(
+        (effect) => effect.name == brand?['effect'],
+        orElse: () => ClubEffect.none,
+      ),
+      effectIntensity: intensity is int ? intensity.clamp(0, 100) : 100,
       id: object["id"],
       name: object["name"],
       status: object["status"],

@@ -74,12 +74,21 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-0403",
 			title: "La palette Grenat en mode clair",
-			pins: [pin(4, 52.3, 28.1, 14.8, 9.2, "Sélectionnez « Grenat » pour essayer ces couleurs."), pin(5, 92.1, 1, 5, 6.1, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
+			pins: [pin(4, 63.5, 21.6, 11, 9.1, "Sélectionnez « Grenat » pour essayer ces couleurs."), pin(5, 92.1, 1, 5, 6.1, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
+		},
+		{
+			image: "web-effet",
+			title: "L’effet Chrome à 65 % sur la palette Grenat",
+			pins: [
+				pin(6, 52.3, 53.5, 19.2, 6.2, "Dans « Effet des boutons », sélectionnez « Chrome · Reflet mobile »."),
+				pin(7, 76.5, 60.7, 20.4, 8.3, "Déplacez le curseur « Intensité » pour ajuster le reflet."),
+				pin(8, 53.9, 76.5, 41.4, 6.6, "Appuyez sur « Voir la sortie » pour essayer l’effet sans quitter l’aperçu."),
+			],
 		},
 		{
 			image: "web-0404",
 			title: "Les titres des rubriques et le rendez-vous du club",
-			pins: [pin(6, 52.3, 44.2, 44.6, 36.7, "Dans « Présentation », faites défiler la page pour compléter ces trois champs facultatifs."), pin(7, 73.7, 92.6, 23.2, 6.4, "Cliquez sur « Enregistrer » pour appliquer les changements au club.")],
+			pins: [pin(9, 52.3, 44.2, 44.6, 36.7, "Dans « Présentation », faites défiler la page pour compléter ces trois champs facultatifs."), pin(10, 73.7, 92.6, 23.2, 6.4, "Cliquez sur « Enregistrer » pour appliquer les changements au club.")],
 		},
 	],
 	"web-invitation": [

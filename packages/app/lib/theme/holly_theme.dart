@@ -1,4 +1,5 @@
 import 'package:hollybike/association/types/association.dart';
+import 'package:hollybike/theme/club_finish.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Secondary is the selection color. Its fixed pair is reserved for primary actions.
@@ -16,13 +17,24 @@ class CopperFinish extends StatelessWidget {
   const CopperFinish({
     super.key,
     this.shape = buttonShape,
+    this.pressed = false,
     required this.child,
   });
   final ShapeBorder shape;
   final Widget? child;
+  final bool pressed;
 
   @override
   Widget build(BuildContext context) {
+    final finish = Theme.of(context).extension<ClubFinish>();
+    if (finish != null) {
+      return ClubButtonSurface(
+        finish: finish,
+        shape: shape,
+        pressed: pressed,
+        child: child,
+      );
+    }
     return DecoratedBox(
       decoration: ShapeDecoration(
         shape: shape,
@@ -59,9 +71,16 @@ abstract final class HollyTheme {
       club(
         brightness,
         brightness == Brightness.dark ? association?.night : association?.day,
+        finish: association != null && association.hasEffect
+            ? ClubFinish(association.effect, association.effectIntensity / 100)
+            : null,
       );
 
-  static ThemeData club(Brightness brightness, Map<String, String>? colors) {
+  static ThemeData club(
+    Brightness brightness,
+    Map<String, String>? colors, {
+    ClubFinish? finish,
+  }) {
     Color? read(String key) {
       final hex = colors?[key];
       if (hex == null || !RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(hex)) {
@@ -71,23 +90,31 @@ abstract final class HollyTheme {
     }
 
     final accent = read('accent'), action = read('action');
-    if (accent == null && action == null) {
+    if (accent == null && action == null && finish == null) {
       return brightness == Brightness.light ? light : dark;
     }
-    return _build(brightness, accent: accent, button: action);
+    return _build(brightness, accent: accent, button: action, finish: finish);
   }
 
   static ThemeData _build(
     Brightness brightness, {
     Color? accent,
     Color? button,
+    ClubFinish? finish,
   }) {
     final night = brightness == Brightness.dark;
     Color tone(int day, int dark) => Color(night ? dark : day);
-    final base = tone(0xffeff5f4, 0xff0a151c);
-    final card = tone(0xffffffff, 0xff13252e);
-    final ink = tone(0xff132e36, 0xffecf7f6);
-    final muted = tone(0xff48616a, 0xffa7bfc3);
+    final chrome = finish?.effect == ClubEffect.chrome;
+    final base = chrome
+        ? tone(0xfff3f5f7, 0xff0d1014)
+        : tone(0xffeff5f4, 0xff0a151c);
+    final card = tone(0xffffffff, chrome ? 0xff191e25 : 0xff13252e);
+    final ink = chrome
+        ? tone(0xff141922, 0xfff7f9fc)
+        : tone(0xff132e36, 0xffecf7f6);
+    final muted = chrome
+        ? tone(0xff485665, 0xffb1bdcb)
+        : tone(0xff48616a, 0xffa7bfc3);
     final action = accent ?? tone(0xff00695f, 0xff55e1c3);
     final onAction = night ? base : Colors.white;
     final scheme =
@@ -110,7 +137,9 @@ abstract final class HollyTheme {
           onSecondaryContainer: action,
           tertiary: tone(0xffa45108, 0xffffc071),
 
-          surface: tone(0xffe0ebea, 0xff060f15),
+          surface: chrome
+              ? tone(0xffe5e9ec, 0xff070a0d)
+              : tone(0xffe0ebea, 0xff060f15),
           surfaceContainer: card,
           onSurface: ink,
           onSurfaceVariant: tone(0xff364f58, 0xffc8dedd),
@@ -135,7 +164,7 @@ abstract final class HollyTheme {
         ElevatedButton.styleFrom(
           minimumSize: const Size(48, 48),
           backgroundColor: scheme.copper,
-          foregroundColor: scheme.onCopper,
+          foregroundColor: chrome ? ClubFinish.chromeInk : scheme.onCopper,
           shape: CopperFinish.buttonShape,
           disabledBackgroundColor: Color.alphaBlend(
             muted.withValues(alpha: .13),
@@ -144,12 +173,17 @@ abstract final class HollyTheme {
           disabledForegroundColor: muted,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           surfaceTintColor: Colors.transparent,
-          shadowColor: scheme.copper.withValues(alpha: night ? .62 : .54),
+          shadowColor: finish != null
+              ? Colors.transparent
+              : scheme.copper.withValues(alpha: night ? .62 : .54),
           animationDuration: const Duration(milliseconds: 140),
           backgroundBuilder: (_, states, child) =>
               states.contains(WidgetState.disabled)
               ? child!
-              : CopperFinish(child: child),
+              : CopperFinish(
+                  pressed: states.contains(WidgetState.pressed),
+                  child: child,
+                ),
           textStyle: typography.titleSmall?.copyWith(fontFamily: 'Inter'),
         ).copyWith(
           elevation: WidgetStateProperty.resolveWith((states) {
@@ -164,6 +198,7 @@ abstract final class HollyTheme {
         );
     return ThemeData(
       useMaterial3: true,
+      extensions: finish == null ? null : [finish],
       fontFamily: 'Inter',
       colorScheme: scheme,
       scaffoldBackgroundColor: base,

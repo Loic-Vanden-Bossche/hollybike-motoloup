@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:hollybike/theme/club_finish.dart';
 
+import 'club_header_painter.dart';
 import 'holly_mark.dart';
 
 class HollyBrand extends StatelessWidget {
@@ -44,11 +46,13 @@ TextSpan hollyWordmark(ColorScheme scheme) => TextSpan(
 );
 
 class RideBackdrop extends StatelessWidget {
-  const RideBackdrop({super.key});
+  const RideBackdrop({super.key, this.progress});
+  final Animation<double>? progress;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final finish = Theme.of(context).extension<ClubFinish>();
     return IgnorePointer(
       child: RepaintBoundary(
         child: DecoratedBox(
@@ -70,7 +74,13 @@ class RideBackdrop extends StatelessWidget {
             ),
           ),
           child: CustomPaint(
-            painter: _Contours(scheme.secondary.withValues(alpha: .13)),
+            painter: finish == null
+                ? _Contours(scheme.secondary.withValues(alpha: .13))
+                : ClubHeaderPainter(
+                    finish,
+                    scheme.secondary,
+                    MediaQuery.disableAnimationsOf(context) ? null : progress,
+                  ),
           ),
         ),
       ),

@@ -214,9 +214,11 @@ class AuthService(
 			// A logo, tagline or colors alone predate personalized sign-up screens.
 			val hasIdentity = !brand.images["compactLogo"].isNullOrBlank() ||
 				!brand.membersLabel.isNullOrBlank() || !brand.clubLabel.isNullOrBlank()
-			val preview = if (hasIdentity) {
+			val hasEffect = brand.effect != null && brand.effect != "none" && (brand.effectIntensity ?: 100) > 0
+			val preview = if (hasIdentity || hasEffect) {
 				TInvitationBrand(brand.tagline, brand.day, brand.night,
-					darkLogo?.let { url -> mapOf("darkLogo" to url) }.orEmpty())
+					darkLogo?.let { url -> mapOf("darkLogo" to url) }.orEmpty(),
+					brand.effect, brand.effectIntensity)
 			} else null
 			TInvitationPreview(club.name, invitation.role, logo, preview)
 		}

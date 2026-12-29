@@ -1,4 +1,5 @@
 import 'package:hollybike/offline/guide_pack.dart';
+import 'package:hollybike/theme/club_finish.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'guide_audio.dart';
@@ -485,6 +486,11 @@ class GuidePanel extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: selectedFill,
                           foregroundColor: colors?.onSecondaryFixed ?? panel,
+                          // Guidance has its own day/night switch and ink pair.
+                          backgroundBuilder:
+                              Theme.of(context).extension<ClubFinish>() == null
+                              ? null
+                              : (_, _, child) => child!,
                         ),
                         onPressed: onArrival,
                         icon: const Icon(Icons.event_rounded),

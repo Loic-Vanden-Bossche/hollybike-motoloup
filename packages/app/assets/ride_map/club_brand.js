@@ -18,15 +18,8 @@
     remove: 'M4 7h16M9 4h6M6 7l1 14h10l1-14M10 10v7m4-7v7',
     pen: 'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
   };
-  const presets = [
-    ['Virage', '', ''],
-    ['Grenat', '#8d4558', '#aa6046'],
-    ['Glacier', '#449de4', '#70ddce'],
-    ['Dune', '#e1aa63', '#e7784c'],
-    ['Lilas', '#ab82fa', '#fa789c'],
-    ['Forêt', '#70bc70', '#c7d96b'],
-    ['Rallye', '#ed5267', '#efaa26'],
-  ];
+  const { styles, paint } =
+    typeof module !== 'undefined' && module.exports ? require('./club_effects.js') : ClubEffects;
   const fields = ['tagline', 'about', 'website', 'email', 'clubLabel', 'membersLabel', 'meetup'];
   const defaults = { accent: ['#00695f', '#55e1c3'], action: ['#b04416', '#ff9456'] };
   const make = (name, text, cls) => {
@@ -106,6 +99,62 @@
     }
     return images;
   }
+  function changes(before, after) {
+    const data = { ...after, images: changedImages(before.images, after.images) };
+    // Older servers reject unrecognized keys. Omit unchanged settings, but
+    // keep the explicit "none" and 0 required to remove or disable an effect.
+    if (before.effect === after.effect && before.effectIntensity === after.effectIntensity) {
+      delete data.effect;
+      delete data.effectIntensity;
+    }
+    return data;
+  }
+  function material(brand, day) {
+    if (brand.effect === 'none' || brand.effectIntensity === 0) return null;
+    const { action } = colorsFor(brand, day);
+    return {
+      effect: brand.effect,
+      intensity: brand.effectIntensity,
+      action,
+      day,
+      matching: action === colorsFor(styles[brand.effect], day).action,
+    };
+  }
+  let animation;
+  function preview(origin) {
+    cancelAnimationFrame(animation);
+    const button = editing ? $('#preview-effect') : $('#places');
+    if (editing ? $('#colors').hidden : button.hidden) return;
+    const canvas = button.querySelector('canvas');
+    const design = material(draft, day);
+    const animate = !!design && !reducedMotion.matches;
+    button.classList.toggle('chrome', design?.effect === 'chrome');
+    if (editing) {
+      $('#effect').value = draft.effect;
+      $('#strength').hidden = draft.effect === 'none';
+      $('#effectIntensity').value = draft.effectIntensity;
+      const percent = draft.effectIntensity + ' %';
+      $('#effectIntensity').setAttribute('aria-valuetext', percent);
+      $('#strength output').value = percent;
+      $('#effect-hint').hidden = !animate;
+      button.disabled = !animate;
+    }
+    canvas.hidden = !design;
+    if (!design) return;
+    const ctx = canvas.getContext('2d');
+    if (!animate || origin === undefined) {
+      paint(ctx, design);
+      return;
+    }
+    const start = performance.now();
+    const duration = styles[design.effect].duration;
+    function tick(now) {
+      const t = Math.max(0, now - start) / duration;
+      paint(ctx, design, t >= 1 ? 0 : t, origin);
+      if (t < 1) animation = requestAnimationFrame(tick);
+    }
+    animation = requestAnimationFrame(tick);
+  }
   function dirty() {
     return (
       !!draft &&
@@ -116,6 +165,7 @@
   let shownMark, shownBanner, shownCompact;
   function update() {
     palette();
+    preview();
     $('#save').disabled = busy || !dirty();
     $('#badge').textContent = editing
       ? eventPreview
@@ -214,14 +264,14 @@
   }
   function renderColors() {
     $('#presets').replaceChildren();
-    for (const [name, accent, action] of presets) {
+    for (const { label, accent, action } of Object.values(styles)) {
       const button = make('button');
       for (const [key, color] of Object.entries({ accent, action })) {
         const dot = make('i');
         dot.style.backgroundColor = color || defaults[key][day ? 0 : 1];
         button.append(dot);
       }
-      button.append(make('br'), name);
+      button.append(make('br'), label);
       button.setAttribute('aria-pressed', String(draft.accent === accent && draft.action === action));
       button.onclick = () => {
         draft.accent = accent;
@@ -306,6 +356,11 @@
     return {
       revision: brand.revision || 0,
       style: '', // Clear the former style when saving to a 2.9.1 server.
+      effect: Object.keys(styles).includes(brand.effect) ? brand.effect : 'none',
+      effectIntensity:
+        Number.isInteger(brand.effectIntensity) && brand.effectIntensity >= 0 && brand.effectIntensity <= 100
+          ? brand.effectIntensity
+          : 100,
       ...Object.fromEntries([...fields, 'accent', 'action'].map((k) => [k, brand[k] || ''])),
       images: { ...brand.images },
     };
@@ -360,12 +415,12 @@
       $('#email').focus();
       return;
     }
-    const images = changedImages(original.images, draft.images);
+    const data = changes(original, draft);
     busy = true;
     $('main').inert = $('footer').inert = true;
     $('#save').textContent = 'Envoi…';
     try {
-      const result = await call('save', { ...draft, images });
+      const result = await call('save', data);
       if (!Number.isInteger(result?.revision)) {
         failure(result?.status);
         return;
@@ -403,7 +458,7 @@
     }
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { tint, colorsFor, normalize, changedImages };
+    module.exports = { tint, colorsFor, normalize, changedImages, changes, material };
     return;
   }
   $('#file').onchange = async (e) => {
@@ -426,7 +481,7 @@
     const source = photo(src);
     await source.decode();
     const [title, , ratio] = slots[slot],
-      canvas = $('canvas'),
+      canvas = $('#crop canvas'),
       ctx = canvas.getContext('2d');
     const logo = ratio === 1;
     const x = $('#x'),
@@ -512,6 +567,32 @@
   }
   $('#back').append(icon('back'));
   $('#back').onclick = back;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  reducedMotion.addEventListener('change', () => {
+    if (draft) preview();
+  });
+  for (const [key, { label, motif }] of Object.entries(styles)) {
+    const option = make('option', label + ' · ' + motif);
+    option.value = key;
+    $('#effect').append(option);
+  }
+  $('#effect').onchange = (event) => {
+    draft.effect = event.target.value;
+    $('#save').disabled = busy || !dirty();
+    preview(0.5);
+  };
+  $('#effectIntensity').oninput = (event) => {
+    draft.effectIntensity = event.target.valueAsNumber;
+    $('#save').disabled = busy || !dirty();
+    preview();
+  };
+  function playEffect(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const origin = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    preview(event.type === 'click' && !event.detail ? 0.5 : origin);
+  }
+  $('#preview-effect').onclick = playEffect;
+  $('#places').onpointerdown = playEffect;
   $('#theme').onclick = () => {
     day = !day;
     palette();
@@ -540,7 +621,7 @@
   $('#reset').onclick = () =>
     confirmAction(
       'Revenir à HollyBike ?',
-      'Les images, couleurs et textes personnalisés seront retirés après enregistrement. Le nom et les sorties du club seront conservés.',
+      'Les images, couleurs, effets et textes personnalisés seront retirés après enregistrement. Le nom et les sorties du club seront conservés.',
       'Réinitialiser',
       () => {
         draft = normalize({ revision: original.revision });

@@ -122,6 +122,7 @@ class _EventsScreenState extends State<EventsScreen>
           final inbox = context.read<NotificationBloc?>() != null;
           return Hud(
             displayNavBar: true,
+            backdropProgress: _controller.animation,
             body: SafeArea(
               bottom: false,
               child: Column(

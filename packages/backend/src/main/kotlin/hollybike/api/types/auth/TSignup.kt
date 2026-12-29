@@ -40,5 +40,7 @@ data class TInvitationBrand(
 	val tagline: String,
 	val day: Map<String, String>,
 	val night: Map<String, String>,
-	val images: Map<String, String>
+	val images: Map<String, String>,
+	val effect: String? = null,
+	val effectIntensity: Int? = null
 )

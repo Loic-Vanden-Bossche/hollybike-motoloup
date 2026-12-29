@@ -79,7 +79,7 @@ internal class ClubBranding(private val db: Database, private val storage: Stora
             meetup = label(data.meetup, current.meetup, 100),
             tagline = text(data.tagline, 80), about = text(data.about, 600, true),
             website = website, email = email, images = emptyMap(),
-        ).withPalette()
+        ).withEffectSettings(current).withPalette()
     }
 
     private fun decode(source: String): Pair<String, ByteArray> {

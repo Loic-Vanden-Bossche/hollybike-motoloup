@@ -12,6 +12,8 @@ export interface ClubPalette {
 export interface ClubBrand {
 	revision?: number,
 	style?: string | null,
+	effect?: "none" | "chrome" | "virage" | "grenat" | "glacier" | "dune" | "lilas" | "foret" | "rallye" | null,
+	effectIntensity?: number | null,
 	membersLabel?: string | null,
 	clubLabel?: string | null,
 	meetup?: string | null,
