@@ -78,22 +78,32 @@ function count(list: Slot[]) {
 }
 const label = (s: Slot) =>
 	`${calendar(civil(s.start, s.offset).slice(0, 10))} · ${clock(s.start, s.offset)} · ${s.name}`;
-export function Participation({ ctx }: { ctx: Context }) {
+export function Participation({
+	ctx, editing,
+}: {
+	ctx: Context;
+	editing: boolean
+}) {
 	const {
 		view, send, busy, slots,
 	} = ctx;
 	const all = ordered(view.services);
 	const ids = all.map(s => s.id);
-	const [draft, set] = useState<Choice>();
+	const active = !["Finished", "Cancelled"].includes(view.phase);
+	const initial = view.participation ?? {
+		from: ids[0],
+		to: ids[ids.length - 1],
+		services: [],
+	};
+	const [draft, set] = useState<Choice | undefined>(() => editing && active ? initial : undefined);
 	const {
 		ask, dialog,
 	} = useEventDecision();
 	if (!all.length) { return <p>Aucune prestation à choisir. L’organisateur peut en créer dans Réservations.</p>; }
-	const active = !["Finished", "Cancelled"].includes(view.phase);
 	const first = all.find(s => s.id === view.participation?.from),
 		last = all.find(s => s.id === view.participation?.to);
 	const mine = slots.filter(s => s.mine);
-	if (!draft) {
+	if (!draft || !active) {
 		return (
 			<div className="hb-stack">
 				{ dialog }
@@ -105,11 +115,7 @@ export function Participation({ ctx }: { ctx: Context }) {
 					{ active &&
 						<Button
 							disabled={busy}
-							onClick={() => set(view.participation ?? {
-								from: ids[0],
-								to: ids[ids.length - 1],
-								services: [],
-							})}
+							onClick={() => set(initial)}
 						>
 							{ first ? "Modifier ma participation" : "Choisir mes étapes" }
 						</Button> }

@@ -274,7 +274,6 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
       _busy = true;
       _loading = 'Vérification du départ';
       _error = null;
-      _warnings = [];
     });
     try {
       var draft = _read(_start ?? const LoopPlace('Ma position', [0, 0]));
@@ -727,6 +726,11 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
     );
   }
 
+  void _editConstraints() {
+    setState(() => _editing = true);
+    _jump();
+  }
+
   Widget _compareView(ThemeData theme) {
     final draft = _draft!, choice = _choices[_selected];
     final area = _discoveries.elementAtOrNull(_selected);
@@ -745,10 +749,7 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
             TextButton.icon(
               icon: const Icon(Icons.edit_outlined),
               label: const Text('Modifier'),
-              onPressed: () {
-                setState(() => _editing = true);
-                _jump();
-              },
+              onPressed: _editConstraints,
             ),
           ],
         ),
@@ -800,7 +801,10 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
           ),
         OutlinedButton.icon(
           onPressed: () => openSlots(context, widget.library, [
-            for (final option in _choices.take(3))
+            for (final option in [
+              choice,
+              ..._choices.where((option) => option != choice),
+            ].take(3))
               SlotRoute(
                 'Boucle ${option.name}',
                 option.plan.path,
@@ -825,16 +829,22 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_editing ? 'Rentrer avant' : 'Comparer les boucles'),
-      ),
-      body: SafeArea(
-        child: ListView(
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 30),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [_editing ? _form(theme) : _compareView(theme)],
+    return PopScope<Object?>(
+      canPop: _editing,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_editing) _editConstraints();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_editing ? 'Rentrer avant' : 'Comparer les boucles'),
+        ),
+        body: SafeArea(
+          child: ListView(
+            controller: _scroll,
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 30),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [_editing ? _form(theme) : _compareView(theme)],
+          ),
         ),
       ),
     );

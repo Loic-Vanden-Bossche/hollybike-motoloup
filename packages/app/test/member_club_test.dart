@@ -263,6 +263,44 @@ void main() {
     },
   );
 
+  testWidgets(
+    'un échec garde les critères et actualiser garde l’aperçu sans toucher à l’alerte',
+    (t) async {
+      final calls = <JsonMap?>[];
+      await _show(
+        t,
+        SelectionPage(
+          openRide: (_) async {},
+          request: ([change]) async {
+            calls.add(change);
+            if (calls.length == 2) throw Exception('offline');
+            return {
+              'filter': change?['filter'] ?? <String, dynamic>{},
+              'rides': [],
+              'subscribed': false,
+            };
+          },
+        ),
+      );
+      await _tap(t, 'Choisir mes critères');
+      await _tap(t, 'VTT');
+      await _tap(t, 'Voir les sorties');
+      expect(find.text('Mes critères'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      await _tap(t, 'Voir les sorties');
+      expect(find.text('Mes critères'), findsNothing);
+      expect(calls[2], calls[1]);
+      await t.tap(find.byTooltip('Actualiser'));
+      await t.pumpAndSettle();
+      expect(calls.last, calls[1]);
+      expect(calls.last!['filter']['activities'], ['mtb']);
+      await _tap(t, 'Effacer les filtres');
+      expect(calls.last, {'action': 'preview', 'filter': {}});
+      expect(find.text('Toutes les sorties'), findsOneWidget);
+    },
+  );
+
   testWidgets('agenda privé, aperçu de trois rendez-vous et révocation', (
     t,
   ) async {

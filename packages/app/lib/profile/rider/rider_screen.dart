@@ -7,6 +7,7 @@ import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart' show SessionKey;
 import 'package:hollybike/cycling/cycle_picker.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -39,6 +40,60 @@ enum RiderTab {
   final String label;
   final IconData icon;
   const RiderTab(this.label, this.icon);
+}
+
+/// Keep the profile and garage headings consistent even before the first ride.
+/// Re-read local bikes when returning from the editor, not on every GPS update.
+class _RiderTitle extends StatefulWidget {
+  final SessionKey? session;
+  final bool hasRides;
+  final TextStyle? style;
+  const _RiderTitle({
+    required this.session,
+    required this.hasRides,
+    this.style,
+  });
+
+  @override
+  State<_RiderTitle> createState() => _RiderTitleState();
+}
+
+class _RiderTitleState extends State<_RiderTitle> {
+  Future<List<CycleProfile>>? _cycles;
+  bool _visible = false;
+
+  void _read() {
+    final session = widget.session;
+    _cycles = session == null ? null : CycleGarage(session).load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = ModalRoute.isCurrentOf(context) != false;
+    if (visible && !_visible) _read();
+    _visible = visible;
+  }
+
+  @override
+  void didUpdateWidget(_RiderTitle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.session != oldWidget.session) _read();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<CycleProfile>>(
+    key: ValueKey(widget.session),
+    future: _cycles,
+    builder: (context, snapshot) => Text(
+      widget.hasRides || snapshot.data?.isNotEmpty == true
+          ? 'Mes deux-roues'
+          : 'Mon espace moto',
+      style: widget.style,
+      maxLines: widget.style == null ? 1 : null,
+      overflow: widget.style == null ? TextOverflow.ellipsis : null,
+    ),
+  );
 }
 
 class RiderEntry extends StatelessWidget {
@@ -110,21 +165,14 @@ class RiderEntry extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Expanded(
-                      child: FutureBuilder<List<CycleProfile>>(
-                        future: lib?.session == null
-                            ? null
-                            : CycleGarage(lib!.session!).load(),
-                        builder: (context, snapshot) => Text(
-                          snapshot.data?.isNotEmpty == true ||
-                                  lib?.soloRides.any(
-                                        (r) =>
-                                            r.owner == owner && r.cycle != null,
-                                      ) ==
-                                      true
-                              ? 'Mes deux-roues'
-                              : 'Mon espace moto',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                      child: _RiderTitle(
+                        session: lib?.session,
+                        hasRides:
+                            lib?.soloRides.any(
+                              (r) => r.owner == owner && r.cycle != null,
+                            ) ??
+                            false,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
                     Tooltip(
@@ -671,12 +719,9 @@ class _RiderScreenState extends State<RiderScreen>
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          book?.records.any((r) => r.cycle != null) == true
-              ? 'Mes deux-roues'
-              : 'Mon espace moto',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: _RiderTitle(
+          session: source is RiderService ? source.session : null,
+          hasRides: book?.records.any((r) => r.cycle != null) ?? false,
         ),
         actions: [
           if (context.select<OfflineLibrary?, bool>(
@@ -730,8 +775,11 @@ class _RiderScreenState extends State<RiderScreen>
                                     Icons.directions_bike_outlined,
                                   ),
                                   label: const Text('Mes vélos'),
-                                  onPressed: () =>
-                                      chooseCycle(context, source.session),
+                                  onPressed: () => chooseCycle(
+                                    context,
+                                    source.session,
+                                    manage: true,
+                                  ),
                                 ),
                               TextButton.icon(
                                 icon: const Icon(Icons.refresh_rounded),

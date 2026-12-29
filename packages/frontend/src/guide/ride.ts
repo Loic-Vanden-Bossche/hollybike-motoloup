@@ -482,7 +482,7 @@ export const ride: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Dans **Profil**, ouvrez **Mon espace moto** puis **Carnet**, ou cherchez **Carnet de route** dans **Explorer**.",
+			"Dans **Profil**, ouvrez **Carnet** sous **Mon espace moto** ou **Mes deux-roues**. Vous pouvez aussi chercher **Carnet de route** dans **Explorer**.",
 			"Choisissez **Tous**, **Club** ou **Privés**. Utilisez **Rechercher un trajet** ou **Trier et filtrer** pour sélectionner une moto et un mois.",
 			"Dans **Mes routes**, touchez **Explorer**. Touchez un tracé sur la carte ou utilisez **Choisir un trajet** pour ouvrir sa fiche.",
 			"Dans **Mes découvertes**, ouvrez les départements, les pays ou les cols. Recherchez un lieu, puis consultez les trajets associés et leur dernier passage.",
@@ -592,7 +592,7 @@ export const ride: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Ouvrez **Profil**, **Mon espace moto** puis **Garage**. Touchez **Ajouter une moto**. Renseignez la marque et le modèle.",
+			"Ouvrez **Profil** puis **Garage** sous **Mon espace moto** ou **Mes deux-roues**. Touchez **Ajouter une moto**. Renseignez la marque et le modèle.",
 			"Si vous souhaitez estimer l’autonomie, complétez le réservoir en litres, la consommation en litres pour 100 km et le carburant. Touchez **Enregistrer**.",
 			"La première moto devient active. Pour changer de monture, touchez **Utiliser cette moto** sur la fiche voulue et vérifiez la mention **Moto active**.",
 			"Dans **Carnet**, ouvrez les détails du trajet concerné. Sous **Moto utilisée**, choisissez la bonne moto ou **Retirer l’association**.",
@@ -600,7 +600,11 @@ export const ride: Article[] = [
 		],
 		tip: "Corriger le nom conserve le relevé d’autonomie. Modifier le réservoir, la consommation ou le carburant de la moto active le réinitialise. Une suppression définitive efface la photo, les entretiens et les factures de la moto.",
 		keywords: "garage véhicule marque modèle moto active archiver réservoir kilométrage",
-		related: ["moto-entretien", "moto-autonomie"],
+		related: [
+			"velo-garage",
+			"moto-entretien",
+			"moto-autonomie",
+		],
 	},
 	{
 		id: "moto-entretien",
@@ -628,7 +632,7 @@ export const ride: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Ouvrez **Profil** puis **Mon espace moto** et **Badges**. Consultez votre niveau, vos points et la progression vers le prochain niveau.",
+			"Ouvrez **Profil** puis **Badges** sous **Mon espace moto** ou **Mes deux-roues**. Consultez votre niveau, vos points et la progression vers le prochain niveau.",
 			"Filtrez par **Obtenus**, **À gagner** ou **Par thème**. Touchez un badge pour lire son objectif et voir ce qu’il reste à accomplir.",
 			"Pour comprendre un résultat, suivez le lien proposé vers le carnet, les découvertes, le garage ou l’entretien selon le badge.",
 			"Si le calcul est en attente, vérifiez la connexion et actualisez le carnet. L’analyse des tracés peut continuer après l’ouverture de l’écran.",

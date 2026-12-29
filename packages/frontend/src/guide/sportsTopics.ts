@@ -94,7 +94,7 @@ export const sportsTopics: Article[] = [
 		audience: "membre",
 		intro: "Une paire de roues peut passer d’un vélo à l’autre sans perdre ses kilomètres ni son historique d’entretien.",
 		steps: [
-			"Dans **Ma saison**, ouvrez **Matériel** puis **Composants**. Choisissez la monture d’origine ou cliquez sur **Ajouter un vélo**. Les motos proviennent du garage.",
+			"Dans **Ma saison**, ouvrez **Matériel** puis **Composants**. Depuis le garage, **Vélos et composants** mène au même écran. Choisissez la monture ou cliquez sur **Ajouter un vélo**. Les motos proviennent du garage.",
 			"Cliquez sur **Ajouter une pièce**. Indiquez son type, sa référence, sa date de pose et les échéances souhaitées en kilomètres ou en heures. Cliquez sur **Enregistrer la pièce**.",
 			"Sur sa fiche, cliquez sur **Ajouter une intervention**. Renseignez la date et les travaux. Vous pouvez ajouter le coût et une référence de facture privée. Cliquez sur **Enregistrer l’intervention**.",
 			"Choisissez **Transférer cette pièce**. Sélectionnez l’heure du changement et la **Destination**. Relisez le trajet de la pièce et le détail du cumul avant de cliquer sur **Confirmer le transfert**.",
@@ -112,7 +112,7 @@ export const sportsTopics: Article[] = [
 		audience: "membre",
 		intro: "Le suivi rapproche vos dépenses, le compteur kilométrique et la prévision du départ.",
 		steps: [
-			"Dans **Ma saison**, ouvrez **Matériel** puis **Consommation**. Choisissez la moto ou le vélo à assistance électrique.",
+			"Dans **Ma saison**, ouvrez **Matériel** puis **Consommation**. Choisissez la moto ou le vélo à assistance électrique. **Ajouter un vélo** prépare ici un vélo électrique. Pour un vélo sans assistance, ouvrez **Composants**.",
 			"Cliquez sur **Ajouter un relevé**. Indiquez la date, le compteur et la dépense. À moto, donnez les litres et cochez **Plein complet** seulement si vous avez fait le plein. À vélo, indiquez les niveaux avant et après la recharge et, si vous la connaissez, l’énergie en Wh.",
 			"Ajoutez éventuellement votre prévision pour le départ suivant puis cliquez sur **Enregistrer le relevé**. Relisez le dernier calcul, l’écart avec la prévision et le **Coût estimé par trajet**.",
 			"Pour reprendre la consommation calculée sur la fiche de la monture, cliquez sur **Ajuster le profil** puis **Confirmer l’ajustement**. Les sorties passées restent inchangées.",
@@ -129,7 +129,7 @@ export const sportsTopics: Article[] = [
 		audience: "membre",
 		intro: "Les inscrits peuvent rouler à des rythmes différents autour d’un objectif commun. Choisir une variante et partager son résultat sont deux décisions séparées.",
 		steps: [
-			"Depuis **Ma saison**, ouvrez **Club** puis **Séances du club**. Sélectionnez votre **Sortie du club**.",
+			"Depuis **Ma saison**, ouvrez **Club** puis **Séances du club**. Sélectionnez votre **Sortie du club**. Si vous venez de sa fiche, **Retour à la sortie** la rouvre. Si elle n’est plus disponible, choisissez une autre sortie avant de continuer.",
 			"Si vous encadrez cette sortie, cliquez sur **Préparer une séance**. Indiquez l’objectif commun et préparez deux à six variantes avec durée, pratique, matériel et point de retour. Vérifiez-les avant de cliquer sur **Publier les variantes**. Le premier choix d’un membre verrouille ces fiches.",
 			"Comparez les variantes puis cliquez sur **Choisir ma séance**. L’encadrant voit votre participation et la variante choisie. Votre trace, vos capteurs et votre ressenti restent privés.",
 			"Pour organiser votre entraînement personnel, cliquez sur **Préparer ma séance au calendrier**. Vérifiez les blocs et cliquez sur **Enregistrer la séance**.",

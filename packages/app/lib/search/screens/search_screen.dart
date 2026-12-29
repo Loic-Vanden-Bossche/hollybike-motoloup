@@ -3,6 +3,11 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/association/club_studio.dart';
+import 'package:hollybike/event/member/calendar.dart';
+import 'package:hollybike/event/member/selection.dart';
+import 'package:hollybike/event/trip/grand/grand_trip.dart';
+import 'package:hollybike/journey/loops/workshop.dart' show LoopSeed;
+import 'package:hollybike/season/season.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
@@ -117,7 +122,8 @@ class _ExplorerState extends State<_Explorer> {
         if (switch (item) {
           SearchDestination.stations ||
           SearchDestination.radar => RideMap.supported,
-          SearchDestination.loop => offline && !resume,
+          SearchDestination.loop ||
+          SearchDestination.workshop => offline && !resume,
           SearchDestination.solo || SearchDestination.downloads => offline,
           SearchDestination.history => saved,
           SearchDestination.gpx ||
@@ -130,7 +136,8 @@ class _ExplorerState extends State<_Explorer> {
               item.matches(_lastSearch!) ||
               (resume &&
                   item == SearchDestination.solo &&
-                  SearchDestination.loop.matches(_lastSearch!)))
+                  (SearchDestination.loop.matches(_lastSearch!) ||
+                      SearchDestination.workshop.matches(_lastSearch!))))
             item,
     ];
     final refreshTopInset =
@@ -436,6 +443,12 @@ class _ExplorerState extends State<_Explorer> {
         RoadbookScreen.clubMap(context);
       case SearchDestination.polls:
         PollEntry.open(context);
+      case SearchDestination.filters:
+        SelectionPage.open(context);
+      case SearchDestination.calendar:
+        SubscriptionPage.open(context);
+      case SearchDestination.membership:
+        MembershipPage.open(context);
       case SearchDestination.inbox:
         showInbox(context);
       case SearchDestination.solo:
@@ -443,6 +456,28 @@ class _ExplorerState extends State<_Explorer> {
         openPersonal(context, history: item == SearchDestination.history);
       case SearchDestination.loop:
         openPersonal(context, initialMode: SoloMode.loop);
+      case SearchDestination.workshop:
+        openPersonal(
+          context,
+          initialMode: SoloMode.loop,
+          workshop: const LoopSeed(),
+        );
+      case SearchDestination.voyage:
+        openSoloVoyage(context);
+      case SearchDestination.season:
+        openSeason(context);
+      case SearchDestination.activities:
+        openSeason(context, tab: 'Activités');
+      case SearchDestination.sensors:
+        openSeason(context, tab: 'Matériel');
+      case SearchDestination.parts:
+      case SearchDestination.climbs:
+        openSeason(context, tab: item.label);
+      case SearchDestination.sessions:
+      case SearchDestination.seasonBook:
+        openSeasonClub(context, tab: item.label);
+      case SearchDestination.challenges:
+        openSeasonClub(context, tab: 'Défis');
       case SearchDestination.intercom:
         showDepartureAudio(context);
       case SearchDestination.gpx:

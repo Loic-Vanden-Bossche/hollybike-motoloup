@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:hollybike/event/types/euros.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:hollybike/event/member/club_page.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +60,28 @@ class _DayEditorState extends State<DayEditor> {
   late TimeOfDay start = _initial(true), finish = _initial(false);
   bool saving = false;
   String? error;
+
+  // Compare the editable values, including bookings and room allocations.
+  // Build them before the first edit so a new day with defaults starts clean.
+  late final String _initialValues;
+  String _values() => jsonEncode([
+    tripDate(date),
+    name.text,
+    budget.text,
+    start.hour,
+    start.minute,
+    finish.hour,
+    finish.minute,
+    steps.toList()..sort(),
+    bookings,
+    rooms,
+  ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _initialValues = _values();
+  }
 
   TimeOfDay _initial(bool first) {
     if (original != null) {
@@ -322,8 +347,10 @@ class _DayEditorState extends State<DayEditor> {
     final stay = bookings.any((b) => b.kind == 'stay');
     final remaining =
         widget.plan.members.length - rooms.expand((r) => r.guests).length;
-    return PopScope(
-      canPop: !saving,
+    return UnsavedChanges(
+      isDirty: () => _initialValues != _values(),
+      busy: saving,
+      onSave: _save,
       child: Scaffold(
         appBar: AppBar(
           title: Text(

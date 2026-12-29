@@ -258,6 +258,13 @@ void main() {
         ),
       );
       await t.enterText(find.byType(TextField).at(1), '10,01');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Enregistrer les modifications ?'), findsOneWidget);
+      await capture(t, key, 'audit-saisie');
+      await tap(t, 'Continuer la saisie');
+      expect(find.text('10,01'), findsOneWidget);
+      expect(saved, isNull);
       await tap(t, 'Sans prestation');
       final option = find.textContaining('Dîner au refuge').last;
       await t.tap(option);

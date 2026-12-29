@@ -36,14 +36,18 @@ String _recap(List<JsonMap> chosen) {
 
 extension _Slots on _GrandTripState {
   Future<void> choose() async {
-    final old = data['participation'];
+    final revision = data['revision'];
+    final old = pendingChoice ?? data['participation'];
     final items = services;
     final labels = <int, String>{for (final s in items) s['id']: _slotName(s)};
     int first = old?['from'] ?? labels.keys.first,
         last = old?['to'] ?? labels.keys.last;
     final selected = <int>{
-      for (final s in items)
-        if (s['mine'] != null) s['id'],
+      if (pendingChoice != null)
+        ...(pendingChoice!['services'] as List).cast<int>()
+      else
+        for (final s in items)
+          if (s['mine'] != null) s['id'],
     };
     List<JsonMap> chosen() =>
         items.where((s) => selected.contains(s['id'])).toList();
@@ -90,35 +94,37 @@ extension _Slots on _GrandTripState {
             Text(_recap(chosen())),
           ],
           validate: () => checkParticipation(items, first, last, selected),
+          review: () {
+            final dropped = items
+                .where((s) => s['mine'] != null && !selected.contains(s['id']))
+                .map((s) => s['name']);
+            return confirmClub(
+              context,
+              'Ma participation',
+              [
+                'De ${labels[first]}',
+                'À ${labels[last]}',
+                _recap(chosen()),
+                if (dropped.isNotEmpty)
+                  'Places libérées · ${dropped.join(', ')}',
+                'Les disponibilités seront vérifiées à la confirmation.',
+              ].join('\n'),
+              'Confirmer mes choix',
+            );
+          },
         ) ||
         !mounted) {
       return;
     }
-    final dropped = items
-        .where((s) => s['mine'] != null && !selected.contains(s['id']))
-        .map((s) => s['name']);
-    if (!await confirmClub(
-          context,
-          'Ma participation',
-          [
-            'De ${labels[first]}',
-            'À ${labels[last]}',
-            _recap(chosen()),
-            if (dropped.isNotEmpty) 'Places libérées · ${dropped.join(', ')}',
-            'Les disponibilités seront vérifiées à la confirmation.',
-          ].join('\n'),
-          'Confirmer mes choix',
-        ) ||
-        !mounted) {
-      return;
-    }
-    await send('join', {
-      'participation': {
-        'from': first,
-        'to': last,
-        'services': [for (final s in chosen()) s['id']],
-      },
-    });
+    final choice = <String, dynamic>{
+      'from': first,
+      'to': last,
+      'services': [for (final s in chosen()) s['id']],
+    };
+    final saved = await send('join', {'participation': choice});
+    if (!mounted) return;
+    pendingChoice = !saved && data['revision'] == revision ? choice : null;
+    focus('Ma participation');
   }
 
   Future<void> _answer(JsonMap s, bool accept) async {
@@ -160,6 +166,10 @@ extension _Slots on _GrandTripState {
                   ? 'Le club n’a pas encore ouvert les réservations.'
                   : 'Choisissez vos dates et ce que vous réservez à chaque étape.',
             ),
+          if (active && pendingChoice != null)
+            const Text(
+              'Envoi non confirmé. Rouvrez vos choix pour vérifier votre saisie avant de réessayer.',
+            ),
           if (active && services.isNotEmpty)
             FilledButton(
               onPressed: choose,
@@ -172,7 +182,7 @@ extension _Slots on _GrandTripState {
           _slotName(s),
           children: [
             _line(context, s),
-            if (s['mine'] == 'offered') ...[
+            if (active && s['mine'] == 'offered') ...[
               if (s['expires'] != null)
                 Text("À confirmer avant le ${clubDate(s['expires'])}"),
               FilledButton(
@@ -356,6 +366,14 @@ extension _Slots on _GrandTripState {
           ],
           hint:
               "Début le ${tripLabel(day['date'])} entre ${_time(first, day['offset'])} et ${_time(last, day['endOffset'])}.",
+          review: slot == null
+              ? null
+              : () => confirmClub(
+                  context,
+                  'Vérifier les réservations',
+                  "${slot['name']} · ${_capacity(slot)}\nNouvel horaire · ${_span(fields)}\nVérifiez aussi les autres étapes et les réservations auprès des prestataires.",
+                  'Confirmer',
+                ),
           validate: () {
             if (fields['start'] < first || fields['start'] > last) {
               return 'Le départ doit être compris dans les heures de la journée.';
@@ -397,16 +415,6 @@ extension _Slots on _GrandTripState {
     final distance = fields.remove('km') as num?;
     if (fields['kind'] != 'ride' || fields['step'] == 0) fields['step'] = null;
     if (fields['booking'] == '') fields['booking'] = null;
-    if (slot != null &&
-        !await confirmClub(
-          context,
-          'Vérifier les réservations',
-          "${slot['name']} · ${_capacity(slot)}\nNouvel horaire · ${_span(fields)}\nVérifiez aussi les autres étapes et les réservations auprès des prestataires.",
-          'Confirmer',
-        )) {
-      return;
-    }
-    if (!mounted) return;
     await send('service', {
       'service': {
         ...fields,

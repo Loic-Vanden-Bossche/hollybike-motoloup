@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/cycling/cycle_gpx.dart';
+import 'package:hollybike/cycling/cycle_picker.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/cycling/cycle_routes.dart';
 import 'package:hollybike/offline/library.dart';
@@ -46,6 +47,83 @@ void main() {
     dir = await Directory.systemTemp.createTemp('hollybike-cycle-');
   });
   tearDown(() async => dir.delete(recursive: true));
+
+  testWidgets(
+    'garage edits stay in the list and only a charge entry updates its date',
+    (t) async {
+      final garage = CycleGarage(_session);
+      final old = DateTime(2026, 6, 21, 12).millisecondsSinceEpoch;
+      await garage.put(CycleProfile.fromJson({..._cycle.toJson(), 'at': old}));
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      final key = GlobalKey();
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: HollyTheme.light,
+            debugShowCheckedModeBanner: false,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: FilledButton(
+                  onPressed: () => chooseCycle(context, _session, manage: true),
+                  child: const Text('Garage'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final item = find.text(label).last;
+        await t.ensureVisible(item);
+        await t.pumpAndSettle();
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      await tap('Garage');
+      expect(find.text('Choisir'), findsNothing);
+      expect(find.text('Vélo de location ou de prêt'), findsNothing);
+      await capture(t, key, 'velo-garage');
+      await tap('Modifier');
+      await t.enterText(find.byType(TextFormField).first, 'Le lac');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap('Continuer la saisie');
+      await tap('Enregistrer la fiche');
+      expect(find.text('Mes vélos'), findsOneWidget);
+      expect(find.text('Le lac'), findsOneWidget);
+      expect((await garage.load()).single.at, old);
+      await tap('Modifier');
+      await t.enterText(
+        find.byKey(const ValueKey('Charge actuelle (%)')),
+        '80',
+      );
+      await tap('Enregistrer la fiche');
+      final updated = (await garage.load()).single;
+      expect(updated.charge, 80);
+      expect(updated.at, isNot(old));
+      t.view.physicalSize = const Size(320, 844);
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await t.pumpAndSettle();
+      await tap('Ajouter un vélo');
+      await t.enterText(find.byType(TextFormField).first, 'Ma balade');
+      await t.enterText(find.byKey(const ValueKey('leisure')), '12,5');
+      await tap('Enregistrer la fiche');
+      expect(find.textContaining('12,5 km/h'), findsOneWidget);
+      await tap('Ajouter un vélo');
+      await t.enterText(find.byType(TextFormField).first, 'Ma balade');
+      await tap('Enregistrer la fiche');
+      expect(
+        find.textContaining('Une fiche porte déjà ce nom'),
+        findsOneWidget,
+      );
+      expect((await garage.load()).first.kph, 12.5);
+    },
+  );
 
   test('Private profiles are isolated, reuse no walking intervals and adjust the estimated range', () async {
     final garage = CycleGarage(_session);

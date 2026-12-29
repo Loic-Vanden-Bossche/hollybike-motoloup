@@ -178,9 +178,9 @@ export const dayViews: Record<string, GuideView[]> = {
 			pins: [
 				[
 					1,
-					51,
+					35,
 					8,
-					32,
+					30,
 					4,
 					"Demandes des équipages",
 				],

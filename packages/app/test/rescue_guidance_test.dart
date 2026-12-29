@@ -241,6 +241,15 @@ void main() {
       await t.ensureVisible(find.text('Tester la couverture'));
       await t.pumpAndSettle();
       await capture(t, key, 'cols-largeur');
+      await t.ensureVisible(find.text('Retirer les routes de calcul'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Retirer les routes de calcul'));
+      await t.pumpAndSettle();
+      expect(find.text('Retirer les routes de calcul ?'), findsOneWidget);
+      await t.tap(find.text('Annuler'));
+      await t.pumpAndSettle();
+      expect(find.text('Voir les zones'), findsOneWidget);
+      expect(await t.runAsync(() => RescueNetwork.file(pack).exists()), isTrue);
     },
   );
   testWidgets('local detours stay in the stopped navigation sheet', (t) async {

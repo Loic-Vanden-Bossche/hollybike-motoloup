@@ -25,6 +25,11 @@ const movementLabels = {
 };
 typedef CycleInterval = ({int from, int to, String mode});
 
+// Keep the full precision for editing and avoid group separators in number fields.
+String cycleNumber(num value) => value == value.roundToDouble()
+    ? value.toInt().toString()
+    : value.toString().replaceFirst('.', ',');
+
 /// Snapshot taken at departure. A garage edit never rewrites past rides.
 class CycleProfile {
   final String activity, name, assistance, technical;
@@ -65,7 +70,7 @@ class CycleProfile {
     label,
     name,
     electric ? 'Assistance ${assistLabels[assistance]}' : 'Sans assistance',
-    if (load > 0) '${load.toStringAsFixed(1)} kg de bagages',
+    if (load > 0) '${cycleNumber(load)} kg de bagages',
   ].join(' · ');
   Map<String, dynamic> toJson() => {
     'activity': activity,

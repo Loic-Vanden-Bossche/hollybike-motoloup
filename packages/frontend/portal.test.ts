@@ -1,6 +1,7 @@
+import { isPublicVisit } from "./src/auth/publicPages";
 import { expect, test } from "bun:test";
 import {
-	afterJoining, checkpointKey, civilTime, invitationFrom, inviteForRide, minutes, privateCalendar,
+	afterJoining, agendaPosition, withAgenda, checkpointKey, civilTime, invitationFrom, inviteForRide, minutes, privateCalendar,
 } from "./src/portal/model";
 import { recipients, seasonCsv } from "./src/portal/renewals";
 
@@ -54,4 +55,24 @@ test("renewal preview excludes opt-outs, non-renewals and unselected members; ex
 	const csv = seasonCsv({ year: 2027, members, me: 1, admin: true, sections: [{ id: 3, name: 'Les "cols"' }] });
 	expect(csv).toContain('"\'=1+2"');
 	expect(csv).toContain('"Les ""cols"""');
+});
+
+test("returning through a ride or one of its tools preserves only the agenda tab and page", () => {
+	const source = new URLSearchParams("onglet=inscriptions&page=2&verify=private&vue=club&step=2");
+	const position = agendaPosition(source);
+	expect(withAgenda("/balades/6", position)).toBe("/balades/6?onglet=inscriptions&page=2");
+	expect(withAgenda("/atelier/6?step=5", position)).toBe("/atelier/6?step=5&onglet=inscriptions&page=2");
+	expect(withAgenda("/balades", agendaPosition(new URLSearchParams("onglet=filtres&page=2")))).toBe("/balades?onglet=filtres");
+	for (const bad of ["page=0", "page=1e2", "onglet=__proto__&page=-2", "page=999999999", "onglet=//example.invalid"]) {
+		expect(withAgenda("/balades", agendaPosition(new URLSearchParams(bad)))).toBe("/balades");
+	}
+});
+
+test("sharing a collection or arrival never requires a previous member session to remain valid", () => {
+	for (const path of ["/proche", "/collection", "/guide/web-filtres", "/difficulty/demo", "/discovery"]) {
+		expect(isPublicVisit(path)).toBe(true);
+	}
+	for (const path of ["/collections", "/balades", "/atelier/6", "/voyage/8", "/garage", "/saison", "/"]) {
+		expect(isPublicVisit(path)).toBe(false);
+	}
 });

@@ -12,7 +12,7 @@ export const cycleTopics: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans **Explorer**, ouvrez **Partir rouler**, puis **Vélo**. Sélectionnez une fiche, **Ajouter un vélo** ou **Vélo de location ou de prêt**. Choisissez la pratique et réglez votre allure.",
-			"Pour un vélo électrique, activez **Assistance électrique** et renseignez la batterie, sa charge et le niveau d’assistance. Gardez une fiche seulement si vous comptez la réutiliser.",
+			"Pour un vélo électrique, activez **Assistance électrique**. Renseignez la capacité de la batterie, sa charge et le niveau d’assistance. Touchez **Enregistrer et choisir** pour garder la fiche, ou désactivez **Garder une fiche dans mon garage** puis touchez **Utiliser pour ce trajet**.",
 			"Touchez **Importer un GPX**, puis **Choisir le fichier**. Dans **Choisir le départ**, sélectionnez un tronçon. Les coupures du fichier ne sont pas reliées entre elles. Le fichier reste sur le téléphone.",
 			"Repérez le départ et le relief sur la carte. Vérifiez les accès avant de partir. Si vous avez une assistance électrique, utilisez **Vérifier mon autonomie** pour actualiser l’estimation.",
 			"Ouvrez **Ravitaillement vélo** pour repérer les points d’eau, ateliers et recharges signalés. Vérifiez la date de chaque information. Revenez au parcours et touchez **Suivre le tracé**.",
@@ -22,9 +22,28 @@ export const cycleTopics: Article[] = [
 		keywords: "vélo VAE électrique location GPX portage autonomie compteur",
 		related: [
 			"moto-solo",
+			"velo-garage",
 			"moto-carnet",
 			"velo-calcul",
 		],
+	},
+	{
+		id: "velo-garage",
+		section: "carnet",
+		title: "Gérer mes vélos et leurs réglages",
+		intro: "Préparez vos fiches sur votre téléphone. Vous choisirez le vélo à utiliser au départ de la balade.",
+		audience: "membre",
+		platform: "android",
+		steps: [
+			"Dans **Profil**, ouvrez **Mes deux-roues** ou **Mon espace moto**, puis **Garage** et **Mes vélos**.",
+			"Touchez **Ajouter un vélo**, choisissez la pratique et donnez un nom à votre vélo. Deux fiches pour la même pratique doivent avoir des noms distincts.",
+			"Indiquez votre allure et vos bagages puis touchez **Enregistrer la fiche**. Vous retrouvez le vélo dans la liste.",
+			"Pour actualiser une fiche, touchez **Modifier**. Sur un vélo électrique, saisissez la **Charge actuelle (%)** après avoir vérifié la batterie. Modifier le nom ou l’allure conserve la date du précédent relevé.",
+			"Pour retirer une fiche de ce téléphone, touchez la corbeille du vélo, puis **Retirer**. Les trajets passés conservent le vélo utilisé.",
+		],
+		tip: "Pour un vélo emprunté le temps d’une balade, choisissez **Vélo de location ou de prêt** au départ de la sortie libre.",
+		keywords: "vélo VAE électrique charge batterie garage fiche",
+		related: ["velo-gpx", "moto-garage"],
 	},
 	{
 		id: "velo-calcul",
@@ -87,6 +106,38 @@ export const cycleTopics: Article[] = [
 ];
 
 export const cycleViews: Record<string, GuideView[]> = {
+	"velo-garage": [
+		{
+			image: "velo-garage",
+			title: "La fiche du VTC électrique dans Mes vélos",
+			pins: [
+				[
+					2,
+					4,
+					31,
+					92,
+					6,
+					"Ajoutez une fiche pour un autre vélo.",
+				],
+				[
+					4,
+					8,
+					22,
+					32,
+					6,
+					"Modifiez les réglages de ce vélo.",
+				],
+				[
+					5,
+					41,
+					22,
+					12,
+					6,
+					"Retirez uniquement la fiche choisie.",
+				],
+			],
+		},
+	],
 	"velo-gpx": [
 		{
 			image: "velo-profil",

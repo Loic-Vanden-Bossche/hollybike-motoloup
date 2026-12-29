@@ -15,6 +15,7 @@ import {
 import { api } from "../utils/useApi.ts";
 import { useUser } from "../user/useUser.tsx";
 import { toast } from "react-toastify";
+import { isPublicVisit } from "./publicPages";
 
 type AuthContext = {
 	token?: string;
@@ -101,8 +102,7 @@ export const AuthContextProvider = ({ children }: Props) => {
 		localStorage.removeItem("deviceId");
 		setToken(undefined);
 		user.clean();
-		// Expired sessions must not interrupt a public help article.
-		if (!/^\/(?:guide|difficulty|invite|discovery)(?:\/|$)/.test(window.location.pathname)) { document.location.assign("/login"); }
+		if (!isPublicVisit(window.location.pathname)) { document.location.assign("/login"); }
 	}, []);
 
 	externalDisconnect = disconnect;

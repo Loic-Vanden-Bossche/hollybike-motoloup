@@ -362,7 +362,7 @@ class _CycleRoutesState extends State<CycleRoutes> {
           ),
           if (gpx)
             Text(
-              'Accès à vérifier · estimation à ${plan.cycle!.kph} km/h. Départ au premier point.',
+              'Accès à vérifier · estimation à ${cycleNumber(plan.cycle!.kph)} km/h. Départ au premier point.',
             ),
           if (plan.heights.any((h) => h != null))
             SizedBox(

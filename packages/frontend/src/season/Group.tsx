@@ -1,3 +1,6 @@
+import {
+	agendaPosition, withAgenda,
+} from "../portal/model";
 import { useState } from "preact/hooks";
 import {
 	Link, useSearchParams,
@@ -13,7 +16,7 @@ import {
 } from "../club/shared";
 import { practices } from "../club/activities";
 import {
-	type Club, type ClubEvent, type Variant, duration, normalizedLabel,
+	type Club, type ClubEvent, type Variant, duration, normalizedLabel, clubSessionEvent, seasonView,
 } from "./model";
 import { Practice } from "./Fields";
 
@@ -301,12 +304,12 @@ function Choices({
 export function Group(props: Club) {
 	const [params, change] = useSearchParams();
 	const { events } = props.board;
-	const id = Number(params.get("sortie"));
-	const event =
-		events.find(e => e.id === id) ??
-		events.find(e => !!e.session && e.phase === "Scheduled") ??
-		events.find(e => e.manager && e.phase === "Scheduled") ??
-		events[0];
+	const request = params.get("sortie");
+	const event = clubSessionEvent(events, request);
+	const fromRide = event && params.get("origine") === "membre";
+	const fromOffice = event && params.get("origine") === "bureau";
+	const back = fromOffice ? `/events/${event.id}` :
+		withAgenda(fromRide ? `/balades/${event.id}` : "/balades", agendaPosition(params));
 	return (
 		<>
 			<Card className="hb-stack">
@@ -315,29 +318,31 @@ export function Group(props: Club) {
 						<Users size={20} className="text-teal" />
 						Séances du club
 					</h2>
-					<Link className="text-teal font-semibold" to="/balades">
-						Mes balades →
+					<Link className="text-teal font-semibold" to={back}>
+						{ fromOffice || fromRide ? "Retour à la sortie →" : "Mes balades →" }
 					</Link>
 				</div>
-				{ event ?
+				{ events.length > 0 ?
 					<>
 						<Field name="Sortie du club">
 							<select
-								value={event.id}
-								onChange={e =>
-									change({
-										vue: "club",
-										sortie: e.currentTarget.value,
-									})}
+								value={event?.id ?? ""}
+								disabled={props.busy}
+								onChange={(e) => {
+									const next = seasonView(params, "club");
+									next.set("sortie", e.currentTarget.value);
+									change(next);
+								}}
 							>
+								{ !event && <option value="" disabled>Choisir une autre sortie</option> }
 								{ events.map(o =>
 									<option key={o.id} value={o.id}>
 										{ o.name } · { dateLabel(o.start) } · { o.manager ? "Encadrant" : "Participant" }
 									</option>) }
 							</select>
 						</Field>
-						{ id > 0 && id !== event.id &&
-							<small role="alert">La sortie demandée n’est plus disponible. Vérifiez la sélection.</small> }
+						{ !event &&
+							<small role="alert">La sortie demandée n’est plus disponible. Choisissez une autre sortie pour continuer.</small> }
 					</> :
 					<p>Inscrivez-vous à une sortie du club pour retrouver ses séances collectives.</p> }
 			</Card>

@@ -1,6 +1,8 @@
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +13,7 @@ Future<CycleProfile?> chooseCycle(
   SessionKey session, {
   String? activity,
   CycleProfile? current,
+  bool manage = false,
 }) async {
   if (activity != null && !cycleLabels.containsKey(activity)) return null;
   final garage = CycleGarage(session);
@@ -18,7 +21,7 @@ Future<CycleProfile?> chooseCycle(
   if (!context.mounted) return null;
   return Navigator.of(context).push<CycleProfile>(
     MaterialPageRoute(
-      builder: (_) => _Picker(garage, profiles, activity, current),
+      builder: (_) => _Picker(garage, profiles, activity, current, manage),
     ),
   );
 }
@@ -28,19 +31,46 @@ class _Picker extends StatefulWidget {
   final List<CycleProfile> profiles;
   final String? activity;
   final CycleProfile? current;
-  const _Picker(this.garage, this.profiles, this.activity, this.current);
+  final bool manage;
+  const _Picker(
+    this.garage,
+    this.profiles,
+    this.activity,
+    this.current,
+    this.manage,
+  );
   @override
   State<_Picker> createState() => _PickerState();
 }
 
 class _PickerState extends State<_Picker> {
+  CycleProfile? _saved;
+  final _list = ScrollController();
+
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
   Future<void> _edit([CycleProfile? value]) async {
     final profile = await Navigator.of(context).push<CycleProfile>(
       MaterialPageRoute(
-        builder: (_) => _CycleEditor(widget.garage, widget.activity, value),
+        builder: (_) =>
+            _CycleEditor(widget.garage, widget.activity, value, widget.manage),
       ),
     );
-    if (profile != null && mounted) Navigator.pop(context, profile);
+    if (profile == null || !mounted) return;
+    if (!widget.manage) {
+      Navigator.pop(context, profile);
+      return;
+    }
+    setState(() {
+      widget.profiles.remove(value);
+      widget.profiles.insert(0, profile);
+      _saved = profile;
+    });
+    if (_list.hasClients) _list.jumpTo(0);
   }
 
   Future<void> _remove(CycleProfile p) async {
@@ -49,6 +79,7 @@ class _PickerState extends State<_Picker> {
               title: 'Retirer ${p.name} ?',
               message: 'Les trajets déjà enregistrés conservent leur monture.',
               confirmLabel: 'Retirer',
+              destructiveConfirm: true,
             ) !=
             true ||
         !mounted) {
@@ -70,14 +101,17 @@ class _PickerState extends State<_Picker> {
   Widget build(BuildContext context) {
     final current = widget.current;
     return EventWorkspace(
-      title: 'Choisir mon vélo',
+      title: widget.manage ? 'Mes vélos' : 'Choisir mon vélo',
       body: ListView(
+        controller: _list,
         padding: const EdgeInsets.all(16),
         children: [
           if (widget.activity != null)
             Text('Pratique du parcours · ${cycleLabels[widget.activity]}'),
-          const Text(
-            'Les fiches de ce compte restent sur ce téléphone. La monture choisie est enregistrée avec le trajet.',
+          Text(
+            widget.manage
+                ? 'Ces fiches restent sur ce téléphone. Choisissez votre vélo au départ de chaque trajet.'
+                : 'Les fiches de ce compte restent sur ce téléphone. La monture choisie est enregistrée avec le trajet.',
           ),
           const SizedBox(height: 14),
           if (current != null)
@@ -98,8 +132,18 @@ class _PickerState extends State<_Picker> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
-                      '${p.label} · ${p.kph} km/h${p.electric ? ' · Électrique' : ''}',
+                      '${p.label} · ${cycleNumber(p.kph)} km/h${p.electric ? ' · Électrique' : ''}',
                     ),
+                    if (p == _saved)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          'Fiche enregistrée',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.secondary,
+                          ),
+                        ),
+                      ),
                     if (widget.activity != null &&
                         widget.activity != p.activity)
                       Text(
@@ -108,24 +152,32 @@ class _PickerState extends State<_Picker> {
                     Wrap(
                       spacing: 6,
                       children: [
-                        FilledButton(
-                          onPressed: () =>
-                              widget.activity != null &&
-                                  widget.activity != p.activity
-                              ? _edit(p)
-                              : Navigator.pop(context, p),
-                          child: Text(
-                            widget.activity != null &&
+                        if (widget.manage)
+                          OutlinedButton.icon(
+                            onPressed: () => _edit(p),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Modifier'),
+                          )
+                        else ...[
+                          FilledButton(
+                            onPressed: () =>
+                                widget.activity != null &&
                                     widget.activity != p.activity
-                                ? 'Adapter'
-                                : 'Choisir',
+                                ? _edit(p)
+                                : Navigator.pop(context, p),
+                            child: Text(
+                              widget.activity != null &&
+                                      widget.activity != p.activity
+                                  ? 'Adapter'
+                                  : 'Choisir',
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Modifier ${p.name}',
-                          onPressed: () => _edit(p),
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
+                          IconButton(
+                            tooltip: 'Modifier ${p.name}',
+                            onPressed: () => _edit(p),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                        ],
                         IconButton(
                           tooltip: 'Retirer ${p.name}',
                           onPressed: () => _remove(p),
@@ -142,12 +194,13 @@ class _PickerState extends State<_Picker> {
             icon: const Icon(Icons.add),
             label: const Text('Ajouter un vélo'),
           ),
-          OutlinedButton.icon(
-            onPressed: () =>
-                _edit(CycleProfile(activity: widget.activity ?? 'leisure')),
-            icon: const Icon(Icons.directions_bike_outlined),
-            label: const Text('Vélo de location ou de prêt'),
-          ),
+          if (!widget.manage)
+            OutlinedButton.icon(
+              onPressed: () =>
+                  _edit(CycleProfile(activity: widget.activity ?? 'leisure')),
+              icon: const Icon(Icons.directions_bike_outlined),
+              label: const Text('Vélo de location ou de prêt'),
+            ),
         ],
       ),
     );
@@ -158,7 +211,8 @@ class _CycleEditor extends StatefulWidget {
   final CycleGarage garage;
   final CycleProfile? value;
   final String? activity;
-  const _CycleEditor(this.garage, this.activity, this.value);
+  final bool manage;
+  const _CycleEditor(this.garage, this.activity, this.value, this.manage);
   @override
   State<_CycleEditor> createState() => _CycleEditorState();
 }
@@ -172,7 +226,10 @@ class _CycleEditorState extends State<_CycleEditor> {
       name = cycle.name,
       assistance = cycle.assistance,
       technical = cycle.technical;
-  late bool electric = cycle.electric, save = cycle.name != 'Vélo de location';
+  late bool electric = cycle.electric,
+      save = widget.manage || cycle.name != 'Vélo de location';
+  bool _chargeEntered = false;
+  bool _dirty = false;
   late int trail = cycle.trailPercent;
   late double kph = activity == cycle.activity
           ? cycle.kph
@@ -183,7 +240,7 @@ class _CycleEditorState extends State<_CycleEditor> {
   String? error;
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (busy || !_form.currentState!.validate()) return;
     final result = CycleProfile(
       activity: activity,
       name: name.trim().isEmpty ? 'Vélo de location' : name.trim(),
@@ -194,7 +251,9 @@ class _CycleEditorState extends State<_CycleEditor> {
       batteryWh: electric ? battery : null,
       charge: electric ? charge : null,
       at: electric && charge != null
-          ? DateTime.now().millisecondsSinceEpoch
+          ? _chargeEntered
+                ? DateTime.now().millisecondsSinceEpoch
+                : cycle.at
           : null,
       technical: technical,
       trailPercent: trail,
@@ -202,17 +261,32 @@ class _CycleEditorState extends State<_CycleEditor> {
     setState(() => busy = true);
     try {
       if (save) {
-        await widget.garage.put(
-          result,
-          previous: cycle.activity == activity ? widget.value : null,
+        final previous = widget.manage || cycle.activity == activity
+            ? widget.value
+            : null;
+        final matching = (await widget.garage.load()).any(
+          (bike) =>
+              bike.name == result.name &&
+              bike.activity == result.activity &&
+              (bike.name != previous?.name ||
+                  bike.activity != previous?.activity),
         );
+        if (!mounted) return;
+        if (matching) {
+          setState(() {
+            busy = false;
+            error = 'Une fiche porte déjà ce nom pour cette pratique. Donnez un autre nom au vélo ou modifiez la fiche existante.';
+          });
+          return;
+        }
+        await widget.garage.put(result, previous: previous);
       }
       if (mounted) Navigator.pop(context, result);
     } catch (_) {
       if (mounted) {
         setState(() {
           busy = false;
-          error = 'Fiche non enregistrée. Réessayez ou utilisez ce vélo sans garder de fiche.';
+          error = widget.manage ? 'Fiche non enregistrée. Réessayez.' : 'Fiche non enregistrée. Réessayez ou utilisez ce vélo sans garder de fiche.';
         });
       }
     }
@@ -231,9 +305,9 @@ class _CycleEditorState extends State<_CycleEditor> {
         double.tryParse((s ?? '').trim().replaceAll(',', '.'));
     return TextFormField(
       key: key ?? ValueKey(label),
-      initialValue: value?.toString() ?? '',
+      initialValue: value == null ? '' : cycleNumber(value),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(labelText: label),
+      decoration: buildGlassInputDecoration(context, labelText: label),
       validator: (s) {
         if (optional && (s ?? '').trim().isEmpty) return null;
         final n = parse(s);
@@ -258,7 +332,7 @@ class _CycleEditorState extends State<_CycleEditor> {
     key: ValueKey(label),
     initialValue: current,
     isExpanded: true,
-    decoration: InputDecoration(labelText: label),
+    decoration: buildGlassInputDecoration(context, labelText: label),
     items: [
       for (final e in labels.entries)
         DropdownMenuItem(value: e.key, child: Text(e.value)),
@@ -268,10 +342,22 @@ class _CycleEditorState extends State<_CycleEditor> {
     },
   );
   @override
-  Widget build(BuildContext context) => EventWorkspace(
+  Widget build(BuildContext context) {
+    final workspace = _workspace();
+    if (!widget.manage) return workspace;
+    return UnsavedChanges(
+      isDirty: () => _dirty,
+      busy: busy,
+      onSave: _submit,
+      child: workspace,
+    );
+  }
+
+  Widget _workspace() => EventWorkspace(
     title: 'Mon vélo',
     body: Form(
       key: _form,
+      onChanged: () => _dirty = true,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -291,10 +377,10 @@ class _CycleEditorState extends State<_CycleEditor> {
               TextFormField(
                 initialValue: name,
                 maxLength: 60,
-                decoration: const InputDecoration(
+                decoration: buildGlassInputDecoration(
+                  context,
                   labelText: 'Nom du vélo',
-                  hintText: 'Vélo de location',
-                ),
+                ).copyWith(hintText: widget.manage ? null : 'Vélo de location'),
                 onChanged: (v) => name = v,
                 validator: (s) => save && (s ?? '').trim().isEmpty
                     ? 'Donnez un nom au vélo.'
@@ -318,7 +404,10 @@ class _CycleEditorState extends State<_CycleEditor> {
                   divisions: 20,
                   value: trail.toDouble(),
                   label: '$trail %',
-                  onChanged: (v) => setState(() => trail = v.round()),
+                  onChanged: (v) => setState(() {
+                    _dirty = true;
+                    trail = v.round();
+                  }),
                 ),
                 _choice(
                   'Difficulté technique',
@@ -331,7 +420,10 @@ class _CycleEditorState extends State<_CycleEditor> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Assistance électrique'),
                 value: electric,
-                onChanged: (v) => setState(() => electric = v),
+                onChanged: (v) => setState(() {
+                  _dirty = true;
+                  electric = v;
+                }),
               ),
               if (electric) ...[
                 _choice(
@@ -348,24 +440,21 @@ class _CycleEditorState extends State<_CycleEditor> {
                   (n) => battery = n?.isFinite == true ? n?.round() : null,
                   optional: true,
                 ),
-                _number(
-                  'Charge actuelle (%)',
-                  charge,
-                  0,
-                  100,
-                  (n) => charge = n?.isFinite == true ? n?.round() : null,
-                  optional: true,
-                ),
+                _number('Charge actuelle (%)', charge, 0, 100, (n) {
+                  _chargeEntered = true;
+                  charge = n?.isFinite == true ? n?.round() : null;
+                }, optional: true),
                 const Text(
                   'Laissez vide si la capacité ou la charge est inconnue. Vérifiez la charge à chaque départ.',
                 ),
               ],
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Garder une fiche dans mon garage'),
-                value: save,
-                onChanged: (v) => setState(() => save = v),
-              ),
+              if (!widget.manage)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Garder une fiche dans mon garage'),
+                  value: save,
+                  onChanged: (v) => setState(() => save = v),
+                ),
               if (error != null)
                 Text(
                   error!,
@@ -374,7 +463,11 @@ class _CycleEditorState extends State<_CycleEditor> {
               FilledButton(
                 onPressed: busy ? null : _submit,
                 child: Text(
-                  save ? 'Enregistrer et choisir' : 'Utiliser pour ce trajet',
+                  widget.manage
+                      ? 'Enregistrer la fiche'
+                      : save
+                      ? 'Enregistrer et choisir'
+                      : 'Utiliser pour ce trajet',
                 ),
               ),
             ],
@@ -424,7 +517,7 @@ class CycleRangeCard extends StatelessWidget {
             ),
             if (distanceKm > 0)
               Text(
-                'Trajet · ${distanceKm.toStringAsFixed(1)} km${distanceKm > range.low ? ' · Prévoir un raccourci ou vérifier une recharge.' : ''}',
+                'Trajet · ${distanceKm.toStringAsFixed(1).replaceFirst('.', ',')} km${distanceKm > range.low ? ' · Prévoir un raccourci ou vérifier une recharge.' : ''}',
               ),
           ],
           if (onEdit != null)

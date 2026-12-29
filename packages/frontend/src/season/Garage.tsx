@@ -57,13 +57,15 @@ function CycleForm({
 	send,
 	busy,
 	initial,
+	energy,
 	close,
 }: {
 	initial?: Bike;
+	energy: boolean;
 	close: (key?: string) => void;
 } & Personal) {
 	const [activity, choose] = useState<Activity>(initial?.activity ?? "road");
-	const [electric, toggle] = useState(initial?.electric ?? false);
+	const [electric, toggle] = useState(initial?.electric ?? energy);
 	return (
 		<Card className="hb-stack">
 			<h2>{ initial ? "Profil du vélo" : "Ajouter un vélo" }</h2>
@@ -103,10 +105,12 @@ function CycleForm({
 					<Practice activity={activity} change={choose} disabled={!!initial} />
 				</div>
 				<small>Reprenez la pratique et le nom du vélo utilisés sur le téléphone pour retrouver ses sorties.</small>
-				<label className="hb-row">
-					<input type="checkbox" checked={electric} onChange={e => toggle(e.currentTarget.checked)} />
-					Assistance électrique
-				</label>
+				{ energy ?
+					<small>La consommation concerne les vélos à assistance électrique. Pour un vélo sans assistance, ouvrez <Link to="/saison?vue=composants">Composants</Link>.</small> :
+					<label className="hb-row">
+						<input type="checkbox" checked={electric} onChange={e => toggle(e.currentTarget.checked)} />
+						Assistance électrique
+					</label> }
 				{ electric &&
 					<div className="hb-grid">
 						<Field name="Capacité de la batterie (Wh)">
@@ -459,6 +463,7 @@ export function Garage({
 			{ form ?
 				<CycleForm
 					{...props}
+					energy={energy}
 					initial={form === "edit" ? bike : undefined}
 					close={(key) => {
 						if (key) {

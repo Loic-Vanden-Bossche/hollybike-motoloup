@@ -12,7 +12,9 @@ import { useUser } from "../user/useUser.tsx";
 import { useAuth } from "../auth/context.tsx";
 import { useMemo } from "preact/hooks";
 import { InboxLink } from "../club/Inbox";
-import { Menu } from "lucide-preact";
+import {
+	Menu, UserRound,
+} from "lucide-preact";
 
 import { useSideBar } from "../sidebar/useSideBar.tsx";
 import { clsx } from "clsx";
@@ -286,7 +288,7 @@ export function Header() {
 					</span> }
 				{ !onboardingMode && user && <InboxLink/> }
 				<ThemePicker/>
-				<DropDown text={user?.username}>
+				<DropDown text={<><UserRound className="hidden max-[365px]:block" size={17} aria-hidden="true"/><span className="max-[365px]:sr-only">{ user?.username }</span></>}>
 					<DropDownElement onClick={() => navigate("/account")}>Mon compte</DropDownElement>
 					<DropDownElement onClick={disconnect}>Se déconnecter</DropDownElement>
 				</DropDown>

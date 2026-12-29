@@ -83,7 +83,7 @@ class Garage extends StatelessWidget {
           OutlinedButton.icon(
             icon: const Icon(Icons.directions_bike_outlined),
             label: const Text('Mes vélos'),
-            onPressed: () => chooseCycle(context, rider.session),
+            onPressed: () => chooseCycle(context, rider.session, manage: true),
           ),
           Wrap(
             spacing: 8,

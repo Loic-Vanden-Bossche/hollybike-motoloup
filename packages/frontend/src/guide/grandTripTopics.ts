@@ -34,12 +34,12 @@ export const grandTripTopics: Article[] = [
 		intro: "Vous venez seulement du samedi midi au dimanche matin. Choisissez les trajets, les repas et la nuit que vous souhaitez réserver.",
 		steps: [
 			"Dans le voyage, ouvrez **Le grand voyage** ou touchez **Ma journée et mes réservations** sur le jour souhaité. Faites défiler les onglets horizontalement pour les parcourir.",
-			"Dans **Ma participation**, touchez **Choisir mes étapes**. Indiquez à quel arrêt vous rejoignez le groupe puis votre dernière étape.",
+			"Dans **Ma journée**, touchez **Choisir mes étapes** ou **Modifier ma participation**. Vous pouvez aussi partir de **Ma participation** puis **Choisir mes étapes**. Indiquez à quel arrêt vous rejoignez le groupe puis votre dernière étape.",
 			"Cochez chaque prestation souhaitée, y compris les repas et les nuits. Une nuit se termine après votre départ prévu ? Changez votre dernière étape ou décochez la nuit.",
-			"Touchez **Vérifier ma participation**. Relisez les bornes, le nombre de repas et de nuits ainsi que les places que vous libérez. Touchez **Confirmer mes choix**.",
+			"Touchez **Vérifier ma participation**. Relisez les horaires, le nombre de repas et de nuits et les places que vous libérez. **Annuler** vous ramène à la saisie. Si tout est juste, touchez **Confirmer mes choix**.",
 			"Revenez dans **Ma participation** pour vérifier les places confirmées ou en attente. Si une place est proposée, touchez **Accepter la place** ou **Refuser cette place** avant l’échéance. Le refus concerne uniquement cette prestation.",
 		],
-		tip: "Dans **Ma journée**, vous retrouvez les horaires et les trajets ainsi que les accès à **Mes documents** et **Mes remboursements**. L’organisation voit le programme de tout le groupe.",
+		tip: "Si l’envoi échoue, rouvrez **Choisir mes étapes**. Vos cases restent cochées tant que la fiche reste ouverte et que la version du programme ne change pas. Vérifiez la réponse du club avant de compter sur une place.",
 		keywords: "participation partielle invités lit repas voyage arrivée départ",
 		related: [
 			"moto-voyage",

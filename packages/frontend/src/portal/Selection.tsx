@@ -265,7 +265,7 @@ export function Selection() {
 				{ rides.map(r =>
 					<div key={r.event} className="hb-item">
 						<div className="hb-between">
-							<Link className="hb-row min-h-11" to={`/balades/${r.event}`}>
+							<Link className="hb-row min-h-11" to={`/balades/${r.event}?onglet=filtres`}>
 								{ r.name }
 								<ChevronRight size={16} />
 							</Link>

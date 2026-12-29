@@ -9,6 +9,7 @@ import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -257,7 +258,8 @@ class _SeasonState extends State<SeasonView> {
         tab,
         (t) => update(() => tab = t),
       ),
-      if (busy) const LinearProgressIndicator(),
+      if (busy && ModalRoute.isCurrentOf(context) == true)
+        const LinearProgressIndicator(),
       Expanded(
         child: AbsorbPointer(
           absorbing: busy,
@@ -359,56 +361,110 @@ Future<bool> _edit(
   String action,
   List<Widget> Function(StateSetter) fields, {
   String? Function()? validate,
+  Future<String?> Function()? save,
 }) async {
   final form = GlobalKey<FormState>();
   String? error;
+  bool saving = false, dirty = false;
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
+    showDragHandle: save == null,
+    enableDrag: save == null,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, refresh) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          24 + MediaQuery.viewInsetsOf(ctx).bottom,
-        ),
-        child: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-              ...fields(refresh),
-              if (error != null)
-                Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(ctx).colorScheme.error),
-                ),
-              FilledButton(
-                onPressed: () {
-                  if (!form.currentState!.validate()) return;
-                  final reason = validate?.call();
-                  if (reason != null) {
-                    refresh(() => error = reason);
-                    return;
-                  }
-                  Navigator.pop(ctx, true);
-                },
-                child: Text(action),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Annuler'),
-              ),
-            ],
+      builder: (ctx, refresh) {
+        Future<void> confirm() async {
+          if (saving || ModalRoute.isCurrentOf(ctx) != true) return;
+          final invalid = form.currentState!.validateGranularly();
+          if (invalid.isNotEmpty) {
+            final first = invalid.first;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (first.mounted) {
+                Scrollable.ensureVisible(first.context, alignment: .35);
+              }
+            });
+            return;
+          }
+          final reason = validate?.call();
+          if (reason != null) {
+            refresh(() => error = reason);
+            return;
+          }
+          if (save != null) {
+            FocusScope.of(ctx).unfocus();
+            refresh(() {
+              saving = true;
+              error = null;
+            });
+            try {
+              error = await save();
+            } catch (_) {
+              error =
+                  'Envoi non confirmé. Vérifiez la connexion puis réessayez.';
+            }
+            if (!ctx.mounted) return;
+            if (!context.mounted) {
+              Navigator.pop(ctx);
+              return;
+            }
+            if (error != null) {
+              refresh(() => saving = false);
+              return;
+            }
+          }
+          Navigator.pop(ctx, true);
+        }
+
+        final body = SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            save == null ? 0 : 20,
+            20,
+            24 + MediaQuery.viewInsetsOf(ctx).bottom,
           ),
-        ),
-      ),
+          child: Form(
+            key: form,
+            onChanged: () => dirty = true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 14,
+              children: [
+                Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+                ...fields((change) {
+                  dirty = true;
+                  refresh(change);
+                }),
+                if (error != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error!,
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                    ),
+                  ),
+                if (saving) const LinearProgressIndicator(),
+                FilledButton(
+                  onPressed: saving ? null : confirm,
+                  child: Text(action),
+                ),
+                TextButton(
+                  onPressed: saving ? null : () => Navigator.maybePop(ctx),
+                  child: const Text('Annuler'),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (save == null) return body;
+        return UnsavedChanges(
+          isDirty: () => dirty,
+          busy: saving,
+          onSave: confirm,
+          child: AbsorbPointer(absorbing: saving, child: body),
+        );
+      },
     ),
   );
   return result == true;

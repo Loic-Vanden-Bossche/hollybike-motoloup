@@ -3,6 +3,9 @@ import {
 } from "../club/activities";
 import { localMinute } from "../events/eventValues";
 import { distance } from "../journey/metrics";
+import {
+	agendaParams, agendaPosition,
+} from "../portal/model";
 
 export const cycling = activities.filter(a => a !== "moto");
 export const kinds = {
@@ -227,6 +230,26 @@ export type ClubEvent = Outing & {
 	phase: "Pending" | "Scheduled" | "Now" | "Finished";
 	session?: GroupSession | null;
 };
+// An explicit deep link must never send a member's response to a different ride.
+export function seasonView(params: URLSearchParams, view: string) {
+	const next = agendaParams(agendaPosition(params));
+	next.set("vue", view);
+	const origin = params.get("origine");
+	if (origin === "bureau" || origin === "membre") { next.set("origine", origin); }
+	const ride = params.get("sortie");
+	// A malformed link still requires an explicit choice after a tab change.
+	if (ride !== null) { next.set("sortie", /^[1-9]\d*$/.test(ride) ? ride : ""); }
+	return next;
+}
+
+export function clubSessionEvent(events: ClubEvent[], requested: string | null) {
+	if (requested != null) {
+		return /^[1-9]\d*$/.test(requested) ? events.find(e => String(e.id) === requested) : undefined;
+	}
+	return events.find(e => !!e.session && e.phase === "Scheduled") ??
+		events.find(e => e.manager && e.phase === "Scheduled") ??
+		events[0];
+}
 export type Challenge = {
 	id: number;
 	title: string;

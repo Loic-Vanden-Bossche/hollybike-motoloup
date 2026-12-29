@@ -131,7 +131,7 @@ function EventPage({ id }: { id: string }) {
 						<EventStatus status={data.status}/>
 						<h2 className={"text-2xl font-bold mt-2 break-words"}>{ data.name }</h2>
 					</div>
-					{ organizer && <Link className="ui-trigger px-3 py-2 text-teal font-semibold" to={`/saison?vue=club&sortie=${data.id}`}>Séances du club</Link> }
+					{ organizer && data.status !== EEventStatus.Cancelled && <Link className="ui-trigger px-3 py-2 text-teal font-semibold" to={`/saison?vue=club&sortie=${data.id}&origine=bureau`}>Séances du club</Link> }
 					<CalendarLink event={data}/>
 					{ finished && organizer && detail.journey_steps.length > 0 &&
 						<Link className="ui-trigger px-3 py-2 text-teal font-semibold" to={`/atelier/${data.id}?tab=report`}>Prévu et réalisé</Link> }

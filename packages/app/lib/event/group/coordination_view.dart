@@ -49,6 +49,7 @@ class _CoordinationViewState extends State<CoordinationView> {
   bool missingOnly = false;
   int? selected;
   final _scroll = ScrollController();
+  final _tabs = {for (final entry in DayTab.values) entry: GlobalKey()};
   Coordination get day => widget.day.coordination;
   OutingBoard get board => widget.day.board!;
   RideGroup get group => board.group;
@@ -58,6 +59,22 @@ class _CoordinationViewState extends State<CoordinationView> {
   String name(int? id) => group.byId(id)?.name ?? 'Membre';
   ColorScheme get colors => Theme.of(context).colorScheme;
   TextTheme get fonts => Theme.of(context).textTheme;
+
+  @override
+  void initState() {
+    super.initState();
+    if (tab != DayTab.next) _revealTab();
+  }
+
+  void _revealTab() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final selected = _tabs[tab]?.currentContext;
+      if (selected != null) {
+        Scrollable.ensureVisible(selected, alignment: .5);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -72,6 +89,7 @@ class _CoordinationViewState extends State<CoordinationView> {
       missingOnly = false;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _revealTab();
   }
 
   Widget _panel(List<Widget> children, {bool highlighted = false}) =>
@@ -127,6 +145,7 @@ class _CoordinationViewState extends State<CoordinationView> {
               children: [
                 for (final entry in DayTab.values)
                   ChoiceChip(
+                    key: _tabs[entry],
                     showCheckmark: false,
                     selected: entry == tab,
                     label: Text(

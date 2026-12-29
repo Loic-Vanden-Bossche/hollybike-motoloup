@@ -405,12 +405,13 @@ export const web: Article[] = [
 			"Dans **Mes inscriptions**, ouvrez une place à confirmer. Vérifiez l’heure limite et le pilote éventuel. Choisissez **Confirmer ma place** ou **Décliner**. Après confirmation, recherchez **Vous participez** et lisez le dernier message du groupe.",
 			"Pour accueillir directement un passager, choisissez **Ouvrir ma selle aux inscriptions directes** si cette option est proposée. Pour discuter avant de confirmer, utilisez plutôt **Groupe · Places**.",
 		],
-		tip: "Sur la fiche, choisissez **Actualiser** pour vérifier les dernières informations. Le guidage et l’enregistrement du trajet restent disponibles dans l’application Android.",
+		tip: "Depuis la fiche, **Mes balades** vous ramène à l’onglet et à la page d’origine. Pour vérifier les frais après le retour, ouvrez **Mes remboursements**. Le guidage et l’enregistrement du trajet restent disponibles sur Android.",
 		keywords: "inscription participer pilote selle passager attente place calendrier ICS navigateur iPhone",
 		related: [
 			"web-selles",
 			"web-accueil",
 			"web-agenda-prive",
+			"web-voyage-comptes",
 			"web-filtres",
 		],
 	},
@@ -779,11 +780,11 @@ export const web: Article[] = [
 		id: "web-garage",
 		section: "outils",
 		title: "Ajouter une moto et lui attribuer un trajet",
-		intro: "Mon espace moto concerne votre compte personnel, même si vous administrez plusieurs membres.",
+		intro: "Le garage est personnel. Si HollyBike connaît déjà un vélo ou une activité à vélo, le menu peut s’appeler « Mes deux-roues ».",
 		audience: "admin",
 		platform: "web",
 		steps: [
-			"Dans **Mon espace moto**, choisissez **Garage** puis **Ajouter une moto**. Renseignez la marque et le modèle.",
+			"Dans **Mon espace moto** ou **Mes deux-roues**, choisissez **Garage** puis **Ajouter une moto**. Renseignez la marque et le modèle.",
 			"Pour préparer les pauses essence, précisez aussi le carburant, le réservoir en litres et la consommation en litres pour 100 km. Choisissez **Enregistrer**.",
 			"Cliquez sur **Activer** pour désigner la moto courante. Pour un trajet déjà effectué, ouvrez **Carnet de route**.",
 			"Retrouvez le trajet avec **Filtrer par moto**, notamment **Sans moto**. Sélectionnez la bonne machine sous **Moto du trajet**.",
@@ -793,6 +794,7 @@ export const web: Article[] = [
 		related: [
 			"web-entretien",
 			"web-badges",
+			"web-saison-composants",
 			"web-carburant",
 		],
 		action: {
@@ -808,7 +810,7 @@ export const web: Article[] = [
 		audience: "admin",
 		platform: "web",
 		steps: [
-			"Dans **Mon espace moto**, choisissez **Entretien** sur la bonne moto. Saisissez le kilométrage lu sur la moto puis cliquez sur **Actualiser le compteur**.",
+			"Dans **Mon espace moto** ou **Mes deux-roues**, choisissez **Entretien** sur la bonne moto. Saisissez le kilométrage lu sur la moto puis cliquez sur **Actualiser le compteur**.",
 			"Pour une opération déjà réalisée, choisissez **Ajouter une intervention**. Renseignez le type, la date, le kilométrage et le coût si vous le connaissez.",
 			"Joignez éventuellement une facture au format PDF ou JPEG de 4 Mo maximum, puis enregistrez.",
 			"Pour un rappel, choisissez **Planifier un entretien** et indiquez la prochaine date ou le prochain kilométrage. Vérifiez le résultat dans **Échéances**.",
@@ -829,7 +831,7 @@ export const web: Article[] = [
 		audience: "admin",
 		platform: "web",
 		steps: [
-			"Ouvrez **Mon espace moto** puis **Carte et badges**. Attendez le calcul de la carte à partir des tracés disponibles.",
+			"Ouvrez **Mon espace moto** ou **Mes deux-roues** puis **Carte et badges**. Attendez le calcul de la carte à partir des tracés disponibles.",
 			"Dans **Mes routes**, consultez les pays, départements et cols estimés. S’il manque une zone, vérifiez que le trajet correspondant possède un tracé GPS.",
 			"Dans **Mes badges**, choisissez **Obtenus** ou **À débloquer**. Lisez l’objectif, la progression et les points d’expérience du badge.",
 		],

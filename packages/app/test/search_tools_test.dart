@@ -29,6 +29,23 @@ void main() {
       ('VAE', SearchDestination.solo),
       ('Batterie vélo', SearchDestination.garage),
       ('Télécharger GPX', SearchDestination.gpx),
+      ('filtres de sorties', SearchDestination.filters),
+      ('Synchroniser mon agenda', SearchDestination.calendar),
+      ('Mon adhésion', SearchDestination.membership),
+      ('couverture hors connexion', SearchDestination.downloads),
+      ('Dossier de voyage', SearchDestination.downloads),
+      ('Rentrer avant', SearchDestination.workshop),
+      ('Comparer les créneaux', SearchDestination.workshop),
+      ('longue trace', SearchDestination.voyage),
+      ('Ma saison', SearchDestination.season),
+      ('Importer une activité', SearchDestination.activities),
+      ('Capteurs vélo', SearchDestination.sensors),
+      ('Composants', SearchDestination.parts),
+      ('Mes ascensions', SearchDestination.climbs),
+      ('Défis du club', SearchDestination.challenges),
+      ('Séances du club', SearchDestination.sessions),
+      ('Récit de saison', SearchDestination.seasonBook),
+      ('Mon espace moto', SearchDestination.garage),
     ]) {
       expect(SearchDestination.values.where((tool) => tool.matches(query)), [
         expected,
@@ -98,6 +115,79 @@ void main() {
       expect(restored.state, expected);
     },
   );
+
+  testWidgets(
+    'Les raccourcis de la saison ne surchargent pas la liste des outils',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: HollyTheme.dark,
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: SearchDirectory(
+                  items: SearchDestination.values,
+                  onSelected: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Réglages et comptes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Matériel et capteurs'), findsNothing);
+      expect(find.text('Préparer les journées').hitTestable(), findsOneWidget);
+      await capture(tester, key, 'explorer-outils-voyage');
+    },
+  );
+
+  testWidgets('Explorer exposes the season and solo trip planner at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final selected = <SearchDestination>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.light,
+        home: Scaffold(
+          body: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: SingleChildScrollView(
+              child: SearchDirectory(
+                items: SearchDestination.values,
+                recent: const [
+                  SearchDestination.sensors,
+                  SearchDestination.seasonBook,
+                ],
+                onSelected: selected.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mes deux-roues'), findsOneWidget);
+    for (final item in [SearchDestination.season, SearchDestination.voyage]) {
+      final label = find.text(item.label);
+      await tester.ensureVisible(label);
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+    }
+    expect(selected, [SearchDestination.season, SearchDestination.voyage]);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Raccourcis au-dessus de la carte, groupes et actions disponibles uniquement',

@@ -442,9 +442,15 @@ void main() {
         ([change]) async => sample(self: 1),
         initial: DayTab.meeting,
         width: 320,
-        scale: 1.75,
+        scale: 2,
       );
       expect(t.takeException(), isNull);
+      final active = find.byWidgetPredicate(
+        (w) => w is ChoiceChip && w.selected,
+      );
+      expect(active.hitTestable(), findsOneWidget);
+      expect(t.getRect(active).left, greaterThanOrEqualTo(0));
+      expect(t.getRect(active).right, lessThanOrEqualTo(320));
       expect(find.text('Déclarer une arrivée'), findsNWidgets(2));
       await t.pumpWidget(const SizedBox());
     },

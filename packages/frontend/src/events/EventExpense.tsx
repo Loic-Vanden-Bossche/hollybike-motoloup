@@ -31,6 +31,7 @@ import { clsx } from "clsx";
 import { ExpenseEditAddModal } from "./ExpenseEditAddModal.tsx";
 
 interface EventExpenseProps {
+	inlineSummary?: boolean,
 	expenses?: TExpense[],
 	day?: number,
 	reload: boolean,
@@ -59,6 +60,7 @@ export function EventExpense(props: EventExpenseProps) {
 		statement.status === 0 ? <p>Calcul des remboursements…</p> :
 			<Button onClick={doReload}>Bilan indisponible · Réessayer</Button>;
 	if (!expenses) {
+		if (props.inlineSummary) { return <section aria-label="Mes remboursements">{ summary }</section>; }
 		return <Card><h2 className={"text-xl font-bold mb-4"}>Mes remboursements</h2>{ summary }</Card>;
 	}
 	return (

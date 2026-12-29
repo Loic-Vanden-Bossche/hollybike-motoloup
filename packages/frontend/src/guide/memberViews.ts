@@ -48,6 +48,23 @@ export const memberViews: Record<string, GuideView[]> = {
 			pins: [pin(3, 66.2, 92, 29.2, 6.9, "Touchez « Profil » en bas à droite pour retrouver votre carnet."), pin(4, 83.8, 0.4, 11.9, 5.3, "La cloche en haut à droite ouvre les notifications.")],
 		},
 	],
+	"outils-android": [
+		{
+			image: "explorer-outils-voyage",
+			title: "Les deux accès directs dans Explorer",
+			pins: [pin(1, 4, 51.2, 92, 13.6, "Ouvrez le calendrier de la saison ou le découpage de la trace.")],
+		},
+		{
+			image: "audit-reprise-sombre",
+			title: "Réessayer après une coupure",
+			pins: [pin(3, 28, 41.5, 44, 9.2, "Relancez le chargement de la saison.")],
+		},
+		{
+			image: "audit-saisie",
+			title: "Revenir à la dépense sans perdre le montant",
+			pins: [pin(4, 6, 86.3, 88, 5.7, "Le montant et les choix du formulaire sont conservés.")],
+		},
+	],
 	profil: [
 		{
 			image: "club-02-i00",

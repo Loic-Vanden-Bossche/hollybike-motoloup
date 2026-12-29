@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../journey/navigation/guide_route.dart';
+import '../../ui/widgets/modal/glass_confirmation_dialog.dart';
 import '../library.dart';
 import '../pack.dart';
 import '../rescue_space.dart';
@@ -100,6 +101,7 @@ class CoverageCard extends StatefulWidget {
 }
 
 class _CoverageCardState extends State<CoverageCard> {
+  static const widths = {500: '500 m', 1500: '1,5 km', 3000: '3 km'};
   int width = 1500;
   int? free;
   NetworkInfo? info;
@@ -107,7 +109,7 @@ class _CoverageCardState extends State<CoverageCard> {
   Coverage? report;
   CoverageIssue? selected;
   String? task, problem;
-  bool cancelled = false, open = false;
+  bool cancelled = false, open = false, removing = false;
   int run = 0;
   int sectors = 0;
   bool active(int token) =>
@@ -129,6 +131,7 @@ class _CoverageCardState extends State<CoverageCard> {
       info = null;
       problem = null;
       task = null;
+      removing = false;
       _load();
     }
   }
@@ -192,8 +195,69 @@ class _CoverageCardState extends State<CoverageCard> {
     }
   }
 
+  Future<void> _remove() async {
+    final pack = widget.pack, token = run;
+    final ok = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Retirer les routes de calcul ?',
+      message: 'Sans ces routes, le téléphone ne pourra plus calculer de détour hors connexion pour cette copie. La carte, le tracé et le journal GPS seront conservés.',
+      confirmLabel: 'Retirer les routes',
+      destructiveConfirm: true,
+    );
+    if (ok != true ||
+        !mounted ||
+        widget.library.closed ||
+        run != token ||
+        widget.library.copyOf(pack.id, pack.day) != pack) {
+      return;
+    }
+    setState(() {
+      removing = true;
+      task = 'Retrait des routes';
+      problem = null;
+    });
+    try {
+      await RescueNetwork.remove(pack);
+      if (!mounted || run != token) return;
+      setState(() {
+        info = null;
+        report = null;
+        selected = null;
+      });
+    } on FileSystemException {
+      if (mounted && run == token) {
+        setState(
+          () => problem =
+              'Retrait impossible. Vérifiez le stockage puis réessayez.',
+        );
+      }
+    } finally {
+      if (mounted && run == token) {
+        setState(() {
+          task = null;
+          removing = false;
+        });
+      }
+    }
+    if (mounted && run == token && problem == null) await _load();
+  }
+
   Future<void> _work({required bool download}) async {
     if (task != null || area == null) return;
+    final previous = info, before = run;
+    if (download && previous != null && width < previous.width) {
+      final ok = await showGlassConfirmationDialog(
+        context: context,
+        title: 'Réduire la zone de secours ?',
+        message:
+            'La nouvelle copie couvrira ${widths[width]} de chaque côté du tracé au lieu de ${widths[previous.width]}. Les routes plus éloignées pourront manquer hors connexion.',
+        confirmLabel: 'Réduire la zone',
+        destructiveConfirm: true,
+      );
+      if (ok != true || !mounted || widget.library.closed || before != run) {
+        return;
+      }
+    }
     final token = ++run;
     cancelled = false;
     final pack = widget.pack, lib = widget.library;
@@ -376,11 +440,7 @@ class _CoverageCardState extends State<CoverageCard> {
             Wrap(
               spacing: 8,
               children: [
-                for (final entry in const {
-                  500: '500 m',
-                  1500: '1,5 km',
-                  3000: '3 km',
-                }.entries)
+                for (final entry in widths.entries)
                   ChoiceChip(
                     label: Text(entry.value),
                     selected: width == entry.key,
@@ -415,6 +475,8 @@ class _CoverageCardState extends State<CoverageCard> {
                       ? 'Télécharger la zone'
                       : width > copy.width
                       ? 'Étendre la zone'
+                      : width < copy.width
+                      ? 'Réduire la zone'
                       : (res?.gaps ?? 0) > 0
                       ? 'Compléter le téléchargement'
                       : 'Actualiser la zone',
@@ -427,17 +489,8 @@ class _CoverageCardState extends State<CoverageCard> {
               ),
               if (copy != null)
                 TextButton(
-                  onPressed: () async {
-                    await RescueNetwork.remove(pack);
-                    if (mounted) {
-                      setState(() {
-                        info = null;
-                        report = null;
-                        selected = null;
-                      });
-                    }
-                    await _load();
-                  },
+                  style: TextButton.styleFrom(foregroundColor: c.error),
+                  onPressed: _remove,
                   child: const Text('Retirer les routes de calcul'),
                 ),
             ],
@@ -445,10 +498,11 @@ class _CoverageCardState extends State<CoverageCard> {
           if (task != null) ...[
             const LinearProgressIndicator(),
             Text(task!),
-            TextButton(
-              onPressed: () => setState(() => cancelled = true),
-              child: const Text('Interrompre'),
-            ),
+            if (!removing)
+              TextButton(
+                onPressed: () => setState(() => cancelled = true),
+                child: const Text('Interrompre'),
+              ),
           ],
           if (problem != null) Text(problem!, style: TextStyle(color: c.error)),
         ],

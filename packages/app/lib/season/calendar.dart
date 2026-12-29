@@ -208,6 +208,7 @@ extension _Agenda on _SeasonState {
     if (item['event'] != null) {
       linked.putIfAbsent(item['event'], () => item['name']);
     }
+    final revision = data['revision'];
     final ok = await _edit(
       context,
       item['id'] == 0 ? 'Nouvelle séance' : 'Modifier la séance',
@@ -336,34 +337,45 @@ extension _Agenda on _SeasonState {
           blocks.fold<int>(0, (n, b) => n + (b['repeat'] as int)) > 120
           ? '120 répétitions maximum par séance.'
           : null,
+      save: () async {
+        if (!mounted) return null;
+        if (revision != data['revision']) {
+          return 'Le calendrier a changé depuis l’ouverture. Vérifiez la séance dans le calendrier avant de reprendre la modification.';
+        }
+        if (item['event'] == null) {
+          final match = available
+              .where(
+                (o) =>
+                    o['activity'] == item['activity'] &&
+                    _onDay(
+                      o['start'],
+                      DateTime.fromMillisecondsSinceEpoch(item['start']),
+                    ),
+              )
+              .firstOrNull;
+          if (match != null &&
+              await _confirm(
+                context,
+                'Associer la sortie du club ?',
+                "${match['name']} · ${_date(match['start'])}. L’horaire du club sera repris une seule fois.",
+                'Associer',
+              )) {
+            item['event'] = match['id'];
+            item['start'] = match['start'];
+          }
+        }
+        if (!mounted) return null;
+        final saved = await submit({
+          'revision': revision,
+          'action': 'session',
+          'session': {...item, 'blocks': blocks.map(JsonMap.of).toList()},
+        });
+        return saved
+            ? null
+            : 'Séance non confirmée. Votre saisie reste ici. Vérifiez les informations et la connexion avant de réessayer.';
+      },
     );
-    if (!ok || !mounted) return;
-    if (item['event'] == null) {
-      final match = available
-          .where(
-            (o) =>
-                o['activity'] == item['activity'] &&
-                _onDay(
-                  o['start'],
-                  DateTime.fromMillisecondsSinceEpoch(item['start']),
-                ),
-          )
-          .firstOrNull;
-      if (match != null &&
-          await _confirm(
-            context,
-            'Associer la sortie du club ?',
-            "${match['name']} · ${_date(match['start'])}. L’horaire du club sera repris une seule fois.",
-            'Associer',
-          )) {
-        item['event'] = match['id'];
-        item['start'] = match['start'];
-      }
-    }
-    item['blocks'] = blocks;
-    if (mounted &&
-        await submit({'action': 'session', 'session': item}) &&
-        mounted) {
+    if (ok && mounted) {
       update(
         () => monday = _monday(
           DateTime.fromMillisecondsSinceEpoch(item['start']),

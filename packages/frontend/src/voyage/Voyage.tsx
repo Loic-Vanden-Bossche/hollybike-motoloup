@@ -1,3 +1,7 @@
+import { useState } from "preact/hooks";
+import {
+	agendaPosition, withAgenda,
+} from "../portal/model";
 import {
 	ArrowLeft,
 	ChevronRight,
@@ -60,11 +64,12 @@ const sections = {
 type Page = keyof typeof sections;
 export default function Voyage() {
 	const { id } = useParams();
+	const [params] = useSearchParams();
 	const { user } = useUser();
 	if (id === "solo") {
 		return (
 			<div className="hb-stack">
-				<Link className="hb-row" to="/balades">
+				<Link className="hb-row" to={withAgenda("/balades", agendaPosition(params))}>
 					<ArrowLeft size={17} />
 					Mes balades
 				</Link>
@@ -84,6 +89,7 @@ function TripScreen({ id }: { id: number }) {
 	} = useReload();
 	const detail = useApi<TEventDetail>(`/events/${id}/details`, [reload]);
 	const [params, navigate] = useSearchParams();
+	const [editing, edit] = useState<number>();
 	const joined = !!detail.data?.callerParticipation;
 	const panel = usePanel<View>(`/events/${id}/voyage`, joined);
 	function refresh() {
@@ -93,7 +99,7 @@ function TripScreen({ id }: { id: number }) {
 	const view = panel.data;
 	const bureau = params.get("origine") === "bureau";
 	const link =
-		<Link className="hb-row font-semibold" to={`/${bureau ? "events" : "balades"}/${id}`}>
+		<Link className="hb-row font-semibold" to={bureau ? `/events/${id}` : withAgenda(`/balades/${id}`, agendaPosition(params))}>
 			<ArrowLeft size={17} />
 			{ detail.data?.event.name ?? "Retour à la sortie" }
 		</Link>;
@@ -137,7 +143,8 @@ function TripScreen({ id }: { id: number }) {
 		k === "modele" ? view.manager && view.phase === "Finished" : true);
 	const page = pages.find(k => k === params.get("vue")) ?? "jour";
 	const editable = view.manager && active;
-	function select(next: Page, dayId = day.id) {
+	function select(next: Page, dayId = day.id, editChoice = false) {
+		edit(editChoice ? view!.revision : undefined);
 		const url = new URLSearchParams(params);
 		url.set("jour", String(dayId));
 		url.set("vue", next);
@@ -199,6 +206,13 @@ function TripScreen({ id }: { id: number }) {
 						</Field>
 					</div>
 					<div className="voyage-grid">
+						<div className="voyage-picker">
+							<Field name="Rubrique du voyage">
+								<select value={page} disabled={panel.busy} onChange={e => select(e.currentTarget.value as Page)}>
+									{ pages.map(k => <option key={k} value={k}>{ sections[k][0] }</option>) }
+								</select>
+							</Field>
+						</div>
 						<nav aria-label="Voyage" className="voyage-menu">
 							{ pages.map((k) => {
 								const [label, Icon] = sections[k];
@@ -227,8 +241,8 @@ function TripScreen({ id }: { id: number }) {
 									doReload={doReload}
 								/> :
 								<Card className="hb-stack" key={`${day.id}-${page}-${view.revision}`}>
-									{ page === "jour" && <DayView ctx={ctx} select={select} /> }
-									{ page === "choix" && <Participation ctx={ctx} /> }
+									{ page === "jour" && <DayView ctx={ctx} select={select} edit={() => select("choix", day.id, true)} /> }
+									{ page === "choix" && <Participation ctx={ctx} editing={editing === view.revision} /> }
 									{ page === "reservations" && <Reservations ctx={ctx} /> }
 									{ page === "etapes" && <Planner ctx={ctx} steps={steps} /> }
 									{ page === "bagages" && <Gear ctx={ctx} /> }
@@ -249,27 +263,31 @@ function TripScreen({ id }: { id: number }) {
 	);
 }
 function DayView({
-	ctx, select,
+	ctx, select, edit,
 }: {
 	ctx: Context;
-	select: (page: Page) => void
+	select: (page: Page) => void;
+	edit: () => void
 }) {
 	const {
 		day, view, slots,
 	} = ctx;
 	const stage = view.stages.find(s => s.day === day.id);
 	const selected = slots.filter(s => s.mine);
+	const confirmed = selected.find(s => s.mine === "confirmed");
 	const options = slots.filter(s => s.mine === "offered");
+	const active = !["Finished", "Cancelled"].includes(view.phase);
 	const totals = Object.entries(day.totals).filter(([, n]) => n > 0);
 	return (
 		<>
 			<div className="hb-between">
 				<h2>Ma journée · { calendar(day.date) }</h2>
-				<Button onClick={() => select("choix")}>
-					{ view.participation ? "Modifier ma participation" : "Choisir mes étapes" }
-				</Button>
+				{ active && view.services.length > 0 &&
+					<Button onClick={edit}>
+						{ view.participation ? "Modifier ma participation" : "Choisir mes étapes" }
+					</Button> }
 			</div>
-			{ options.length > 0 &&
+			{ active && options.length > 0 &&
 				<button className="hb-item text-yellow" onClick={() => select("choix")}>
 					Place proposée · { options.map(o => o.name).join(", ") } · Répondre
 				</button> }
@@ -279,14 +297,19 @@ function DayView({
 					<h3>Trajets de la journée</h3>
 					{ totals.length===0&&<small>Distances à compléter</small> }
 					{ totals.map(([key, n]) => <div key={key} className="hb-between border-b border-surface-1 pb-2"><span>{ key==="ride"?"Distance roulée":kinds[key as Kind] }</span><strong>{ distance(n) }</strong></div>) }
-					{ selected.length > 0 &&
+					{ confirmed &&
 						<div className="hb-item" data-active>
-							<strong>Je rejoins le groupe à { clock(selected[0].start, selected[0].offset) }</strong>
-							<span>{ selected[0].name } · { statuses[selected[0].mine!] }</span>
+							<strong>Je rejoins le groupe à { clock(confirmed.start, confirmed.offset) }</strong>
+							<span>{ confirmed.name } · { statuses.confirmed }</span>
 						</div> }
 				</div>
 			</div>
-			{ !selected.length && <p>Votre programme personnel est vide pour cette journée.</p> }
+			{ !selected.length &&
+				<p>
+					{ slots.length ?
+						"Votre programme personnel est vide pour cette journée." :
+						"Aucune prestation prévue pour cette journée." }
+				</p> }
 			{ selected.map(s =>
 				<div key={s.id} className="hb-item">
 					<ServiceRow s={s} />
@@ -306,15 +329,15 @@ function DayView({
 							</b>
 						</div>) }
 					<Button className="justify-self-start" tone="secondary" onClick={() => select("reservations")}>
-						Vérifier les réservations
+						{ ctx.editable && !slots.length ? "Préparer les réservations" : "Vérifier les réservations" }
 					</Button>
 				</div> }
 			<div className="hb-between">
-				<button className="hb-row text-teal font-semibold" onClick={() => select("proche")}>
+				<button className="hb-row min-h-11 text-teal font-semibold" onClick={() => select("proche")}>
 					Prévenir un proche
 					<ChevronRight size={16} />
 				</button>
-				<button className="hb-row text-teal font-semibold" onClick={() => select("comptes")}>
+				<button className="hb-row min-h-11 text-teal font-semibold" onClick={() => select("comptes")}>
 					Mes remboursements
 					<ChevronRight size={16} />
 				</button>

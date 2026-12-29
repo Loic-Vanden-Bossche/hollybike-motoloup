@@ -425,6 +425,13 @@ void main() {
       await tap('Modifier la journée');
       await capture(tester, key, 'trip-editor-$mode');
       await tester.enterText(find.byType(TextField).first, 'Nouvelle étape');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Enregistrer les modifications ?'), findsOneWidget);
+      await tester.tap(find.text('Continuer la saisie'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle étape'), findsOneWidget);
+      expect(changes, isEmpty);
       await tester.tap(find.text('Enregistrer la journée'));
       await tester.pumpAndSettle();
       expect(changes.single['revision'], 2);

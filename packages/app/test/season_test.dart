@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart' show DioException, RequestOptions, Response;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/season/season.dart';
@@ -8,6 +9,32 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
+
+final class _WorkoutFile extends PlatformFile {
+  @override
+  String get name => 'col.fit';
+  @override
+  Stream<Uint8List> readAsByteStream() => Stream.value(Uint8List(20));
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _WorkoutPicker extends FilePickerPlatform {
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => _WorkoutFile();
+}
 
 final now = DateTime.now();
 final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
@@ -335,6 +362,69 @@ void main() {
       await tap(t, 'Enregistrer la séance');
       expect(sent.single['session']['blocks'], session['blocks']);
       expect(sent.single['revision'], 12);
+    },
+  );
+  testWidgets(
+    'a workout survives a failed save and an accidental back gesture',
+    (t) async {
+      await render(
+        t,
+        SeasonView(
+          data: season(),
+          submit: (body) async {
+            sent.add(body);
+            return sent.length > 1;
+          },
+          fetch: (path, [body]) async => {},
+          bytes: (_) async => Uint8List(0),
+          preview: (_) async => {},
+        ),
+      );
+      await tap(t, 'Liste');
+      await tap(t, 'Modifier ou déplacer');
+      await t.enterText(find.byType(TextFormField).first, 'Montée du lac');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap(t, 'Continuer la saisie');
+      await tap(t, 'Enregistrer la séance');
+      expect(find.textContaining('Séance non confirmée'), findsOneWidget);
+      expect(find.text('Montée du lac'), findsOneWidget);
+      await tap(t, 'Enregistrer la séance');
+      expect(find.text('Enregistrer la séance'), findsNothing);
+      expect(sent, hasLength(2));
+      expect(sent.last, sent.first);
+      expect(sent.last['session']['name'], 'Montée du lac');
+    },
+  );
+  testWidgets(
+    'two different activities close in time require confirmation before both count',
+    (t) async {
+      final original = FilePickerPlatform.instance;
+      FilePickerPlatform.instance = _WorkoutPicker();
+      addTearDown(() => FilePickerPlatform.instance = original);
+      await render(
+        t,
+        SeasonView(
+          initial: 'Activités',
+          data: season(),
+          submit: submit,
+          fetch: (path, [body]) async => {'samples': []},
+          bytes: (_) async => Uint8List(0),
+          preview: (_) async => {
+            'record': second,
+            'samples': [],
+            'matches': [entry],
+          },
+        ),
+      );
+      await tap(t, 'Importer une activité');
+      await tap(t, 'Garder la source actuelle');
+      await t.tap(find.text('Deux activités distinctes').last);
+      await t.pumpAndSettle();
+      await tap(t, 'Valider mon choix');
+      expect(sent, isEmpty);
+      await tap(t, 'Compter les deux');
+      expect(sent.single['path'], '/season/import?revision=12');
     },
   );
   testWidgets(

@@ -104,6 +104,7 @@
 	width: fit-content;
 }
 .hb-tabs button {
+	min-height: 44px;
 	font-weight: 620;
 	padding: 0.6rem 0.9rem;
 	border-radius: 0.78rem;
@@ -214,4 +215,22 @@
 			transform: none;
 		}
 	}
+}
+
+/* Keep Virage controls usable without triggering focus zoom on touch devices. */
+@media (pointer: coarse) {
+	.hb-field :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+		font-size: max(1rem, 16px);
+		min-height: 44px;
+	}
+}
+@media (max-width: 32rem) {
+	.member-actions > * {
+		width: 100%;
+		justify-content: center;
+		text-align: center;
+	}
+}
+.member-actions:empty {
+	display: none;
 }

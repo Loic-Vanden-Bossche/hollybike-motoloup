@@ -17,6 +17,21 @@ enum SearchDestination {
     Icons.how_to_vote_outlined,
     'votes propositions dates choix',
   ),
+  filters(
+    'Filtres de sorties',
+    Icons.tune_rounded,
+    'ma sélection personnalisée alertes abonnements club pratiques difficulté',
+  ),
+  calendar(
+    'Mes inscriptions',
+    Icons.event_repeat_rounded,
+    'agenda synchroniser mon calendrier club abonnement ical',
+  ),
+  membership(
+    'Mon adhésion',
+    Icons.card_membership_outlined,
+    'renouvellement cotisation adhérer sections club relances',
+  ),
   inbox(
     'Notifications',
     Icons.notifications_none_rounded,
@@ -31,6 +46,16 @@ enum SearchDestination {
     'Créer une boucle',
     Icons.loop_rounded,
     'boucles itineraire circuit balade moto aller retour générer tracer parcours',
+  ),
+  workshop(
+    'Rentrer avant',
+    Icons.route_outlined,
+    'boucles atelier heure de retour durée collections relier des lieux inconnus explorer comparer les créneaux météo',
+  ),
+  voyage(
+    'Préparer les journées',
+    Icons.date_range_rounded,
+    'voyages solo grand découper répartir une longue trace sur plusieurs jours étapes',
   ),
   intercom(
     'Voix et intercom',
@@ -55,7 +80,7 @@ enum SearchDestination {
   downloads(
     'Sorties hors connexion',
     Icons.download_for_offline_outlined,
-    'telecharger telechargements offline cartes synchronisation',
+    'telecharger telechargements offline cartes synchronisation zone de secours couverture recalcul repli rendez-vous code QR mes documents dossiers de voyage billets',
   ),
   journal(
     'Carnet de route',
@@ -65,7 +90,43 @@ enum SearchDestination {
   garage(
     'Garage et entretien',
     Icons.two_wheeler_rounded,
-    'motos revision factures compteur autonomie reservoir carburant consommation vélos deux roues batterie',
+    'mon espace motos revision factures compteur autonomie reservoir carburant consommation vélos mes deux roues batterie',
+  ),
+  season(
+    'Ma saison',
+    Icons.calendar_month_outlined,
+    'sportive entraînements séances guidées calendrier objectifs intérieur',
+  ),
+  activities(
+    'Importer une activité',
+    Icons.file_upload_outlined,
+    'activités FIT montre compteur sportif',
+  ),
+  sensors(
+    'Matériel et capteurs',
+    Icons.sensors_outlined,
+    'associer un capteur vélo bluetooth cardio cadence puissance',
+  ),
+  parts(
+    'Composants',
+    Icons.build_outlined,
+    'entretien vélo pièces chaîne pneus plaquettes usure',
+  ),
+  climbs('Mes ascensions', Icons.terrain_outlined, 'montées comparer mes cols'),
+  challenges(
+    'Défis du club',
+    Icons.emoji_events_outlined,
+    'coopératifs collectifs objectifs communs',
+  ),
+  sessions(
+    'Séances du club',
+    Icons.groups_outlined,
+    'collectives entraînement groupe variantes',
+  ),
+  seasonBook(
+    'Récit de saison',
+    Icons.auto_stories_outlined,
+    'livre photos souvenirs bilan annuel',
   ),
   history(
     'Mes balades privées',
@@ -97,6 +158,12 @@ enum SearchDestination {
       return true;
     }
     final words = foldSearch('$label $keywords').split(' ');
+    // The ordinary loop entry already offers timed loops. Only deep-link
+    // when the query identifies a more specific task, e.g. comparing slots.
+    if (this == SearchDestination.workshop &&
+        SearchDestination.loop.matches(terms)) {
+      return false;
+    }
     return terms
         .split(' ')
         .every((term) => words.any((word) => word.startsWith(term)));

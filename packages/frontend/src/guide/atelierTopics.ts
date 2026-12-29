@@ -56,7 +56,7 @@ export const atelierTopics: Article[] = [
 		platform: "web",
 		steps: [
 			"Dans **Mes balades**, ouvrez une sortie du club où vous êtes inscrit. Sous **Programme**, cliquez sur **Contributions et observations**. Dans le back-office, utilisez **L’atelier de parcours** dans l’itinéraire ou **Contributions** depuis le roadbook.",
-			"Vérifiez **Étape du programme**. L’organisateur peut choisir le **Responsable de cette étape**. Pour préciser une remarque, saisissez le kilomètre et le commentaire puis cliquez sur **Commenter**.",
+			"Vérifiez **Étape du programme**. L’onglet et l’étape restent sélectionnés après actualisation. Pour revenir à la fiche, cliquez sur le nom de la sortie. L’organisateur peut choisir le **Responsable de cette étape**. Pour préciser une remarque, saisissez le kilomètre et le commentaire puis cliquez sur **Commenter**.",
 			"Cliquez sur **Proposer une variante**. Choisissez un **Parcours du club** et expliquez votre proposition. Si vous modifiez les pauses, saisissez les minutes dans l’ordre des passages, y compris les zéros au départ et à l’arrivée. Cliquez sur **Envoyer la proposition**.",
 			"Sélectionnez une contribution. Dans **Historique du roadbook**, alternez **Actuel** et **Proposition** pour comparer les tracés. Regardez la durée avec les pauses, la distance et les groupes touchés. Si plusieurs variantes concernent cette étape, examinez-les tour à tour.",
 		],

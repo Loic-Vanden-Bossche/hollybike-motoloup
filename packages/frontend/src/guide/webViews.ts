@@ -257,7 +257,7 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "portail-agenda",
 			title: "La prochaine balade et les autres sorties",
-			pins: [pin(1, 7.4, 43.8, 34.6, 5.4, "Ouvrez la prochaine sortie pour lire les informations de départ.")],
+			pins: [pin(1, 7.4, 51.1, 34.6, 5.5, "Ouvrez la prochaine sortie pour lire les informations de départ.")],
 		},
 		{
 			image: "web-0701",
@@ -565,19 +565,19 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-2201",
 			title: "Les motos de votre garage",
-			pins: [pin(1, 86.3, 21.6, 12.5, 7.1, "Dans « Garage », cliquez sur « Ajouter une moto » en haut à droite."), pin(3, 67.3, 67.3, 6.5, 7.7, "Cliquez sur « Activer » sous la moto que vous utilisez actuellement.")],
+			pins: [pin(1, 86.6, 22.7, 11.8, 5.3, "Dans « Garage », cliquez sur « Ajouter une moto » en haut à droite."), pin(3, 67.5, 51.4, 6.2, 5.7, "Cliquez sur « Activer » sous la moto que vous utilisez actuellement.")],
 		},
 		{
 			image: "web-2212",
 			title: "Le carnet de route",
-			pins: [pin(4, 79.5, 43.6, 17.3, 10.1, "À droite de la balade, ouvrez « Moto du trajet » et choisissez la moto utilisée.")],
+			pins: [pin(4, 50, 70.7, 16.4, 8.5, "Sur la ligne de la balade, ouvrez « Moto du trajet » et choisissez la moto utilisée.")],
 		},
 	],
 	"web-entretien": [
 		{
 			image: "web-2201",
 			title: "Le bouton sous chaque moto",
-			pins: [pin(1, 17, 67.6, 9.2, 7.1, "Après avoir repéré la bonne moto, cliquez sur « Entretien ».")],
+			pins: [pin(1, 17.3, 52, 8.5, 5.6, "Après avoir repéré la bonne moto, cliquez sur « Entretien ».")],
 		},
 		{
 			image: "web-2207",
@@ -589,7 +589,7 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-2201",
 			title: "L’onglet de la carte dans Mon espace moto",
-			pins: [pin(1, 30.2, 22.2, 9.2, 6.2, "En haut de votre espace, choisissez « Carte et badges ».")],
+			pins: [pin(1, 30.1, 22.5, 9.1, 5.7, "En haut de votre espace, choisissez « Carte et badges ».")],
 		},
 		{
 			image: "web-2214",

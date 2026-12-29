@@ -1,3 +1,6 @@
+import {
+	agendaPosition, withAgenda,
+} from "../portal/model";
 import { useState } from "preact/hooks";
 import {
 	ArrowLeft, RefreshCw,
@@ -34,14 +37,14 @@ export default function Workshop() {
 type Tab = "review" | "notes" | "weather" | "rehearsal" | "report";
 function EventWorkshop({ id }: { id: number }) {
 	const { user } = useUser();
-	const [params] = useSearchParams();
-	const [selected, choose] = useState(Number(params.get("step")));
+	const [params, change] = useSearchParams();
+	const selected = Number(params.get("step"));
 	const [selection, select] = useState("");
 	const path = `/events/${id}/workshop`;
 	const {
 		data: view, send, busy, status, refresh,
 	} = usePanel<View>(path);
-	const [tab, set] = useState<Tab>((params.get("tab") as Tab) ?? "review");
+	const tab = (params.get("tab") as Tab) ?? "review";
 	const [conflict, alert] = useState(false);
 	const write: Send = async (body) => {
 		const result = await send(body, (code) => {
@@ -51,8 +54,8 @@ function EventWorkshop({ id }: { id: number }) {
 		if (result) { alert(false); }
 		return result;
 	};
-	const office = user?.scope !== EUserScope.User;
-	const base = office ? `/events/${id}` : `/balades/${id}`;
+	const office = user?.scope !== EUserScope.User && params.get("origine") !== "membre";
+	const base = office ? `/events/${id}` : withAgenda(`/balades/${id}`, agendaPosition(params));
 	const step = view?.steps.find(s => s.id === selected) ?? view?.steps[0];
 	if (!view || !step) {
 		return (
@@ -98,8 +101,14 @@ function EventWorkshop({ id }: { id: number }) {
 			stops: timedStops(r),
 			pause: r.pauses.reduce((sum, n) => sum + n, 0),
 		}));
+	function focus(step: number, tab: string) {
+		const next = new URLSearchParams(params);
+		next.set("step", String(step));
+		next.set("tab", tab);
+		change(next, { replace: true });
+	}
 	function selectStep(next: number) {
-		choose(next);
+		focus(next, active);
 		select("");
 	}
 	return (
@@ -135,7 +144,7 @@ function EventWorkshop({ id }: { id: number }) {
 				items={tabs as Record<string, string>}
 				current={active}
 				onSelect={(v) => {
-					if (!busy) { set(v as Tab); }
+					if (!busy && active !== v) { focus(step.id, v); }
 				}}
 			/>
 			{ conflict &&

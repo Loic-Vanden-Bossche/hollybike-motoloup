@@ -84,3 +84,35 @@ export function checkpointKey(backend: string, user: number, event: number, team
 		station,
 	])}`;
 }
+
+export const agendaTabs = {
+	agenda: "Agenda",
+	inscriptions: "Mes inscriptions",
+	filtres: "Filtres de sorties",
+	interclubs: "Interclubs",
+};
+
+export type AgendaTab = keyof typeof agendaTabs;
+
+export function agendaPosition(search: URLSearchParams) {
+	const raw = search.get("onglet") ?? "";
+	const tab: AgendaTab = Object.prototype.hasOwnProperty.call(agendaTabs, raw) ? raw as AgendaTab : "agenda";
+	const page = search.get("page") ?? "";
+	return {
+		tab,
+		page: (tab === "agenda" || tab === "inscriptions") && /^[1-9]\d{0,6}$/.test(page) ? Number(page) : 1,
+	};
+}
+
+// Only carry where the member came from. Never copy a filter, invite proof or unrelated query.
+export function agendaParams(position: ReturnType<typeof agendaPosition>) {
+	const params = new URLSearchParams();
+	if (position.tab !== "agenda") { params.set("onglet", position.tab); }
+	if (position.page > 1) { params.set("page", String(position.page)); }
+	return params;
+}
+
+export function withAgenda(path: string, position: ReturnType<typeof agendaPosition>) {
+	const params = agendaParams(position);
+	return params.size ? `${path}${path.includes("?") ? "&" : "?"}${params}` : path;
+}

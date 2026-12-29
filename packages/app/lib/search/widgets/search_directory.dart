@@ -100,6 +100,8 @@ class SearchDirectory extends StatelessWidget {
                         SearchDestination.history => 'Mes balades',
                         SearchDestination.journal => 'Carnet',
                         SearchDestination.garage => 'Garage',
+                        SearchDestination.sensors => 'Capteurs',
+                        SearchDestination.voyage => 'Voyage',
                         SearchDestination.account => 'Réglages',
                         _ => tool.label,
                       }),
@@ -124,9 +126,11 @@ class SearchDirectory extends StatelessWidget {
               SearchDestination.polls,
               SearchDestination.inbox,
             ]),
-            ...section('Mon espace moto', const [
+            ...section('Mes deux-roues', const [
               SearchDestination.journal,
               SearchDestination.garage,
+              SearchDestination.season,
+              SearchDestination.voyage,
               SearchDestination.history,
               SearchDestination.gpx,
               SearchDestination.badges,

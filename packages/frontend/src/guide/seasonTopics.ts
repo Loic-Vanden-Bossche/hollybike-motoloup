@@ -15,7 +15,7 @@ export const seasonTopics:Article[]=[
 			"Touchez **Enregistrer l’objectif**. Dans **Semaine**, les flèches changent la période affichée. Touchez **Liste** pour retrouver aussi les séances passées.",
 			"Touchez **Planifier ma semaine**. Relisez les créneaux proposés et décochez ceux que vous ne voulez pas garder. Les journées déjà planifiées sont réservées. Confirmez avec **Ajouter au calendrier**.",
 			"Pour une séance sur mesure, touchez **Nouvelle séance**. Choisissez **En solo** ou une **Sortie associée**. La date d’une sortie du club est reprise automatiquement.",
-			"Choisissez votre vélo et votre objectif. Pour chaque bloc, choisissez **Secondes** ou **Mètres**, la quantité et les répétitions. **Ajouter un bloc** complète le programme. Confirmez avec **Enregistrer la séance**.",
+			"Choisissez votre pratique et votre objectif. Pour chaque bloc, choisissez **Secondes** ou **Mètres**, la quantité et les répétitions. **Ajouter un bloc** complète le programme. Touchez **Enregistrer la séance**. Si la connexion se coupe, la fiche reste ouverte pour réessayer. En cas de retour involontaire, choisissez **Continuer la saisie**.",
 			"Touchez **Modifier ou déplacer** pour reprendre une séance manquée. Pour commencer, choisissez **Démarrer la séance**. Après l’effort, ouvrez **Bilan des blocs**, puis **Enregistrer mon ressenti** si vous souhaitez garder une note privée.",
 		],
 		tip: "Le club peut proposer plusieurs variantes d’une sortie. Choisissez la vôtre dans **Séances du club** avant de l’ajouter à votre calendrier.",
@@ -36,7 +36,7 @@ export const seasonTopics:Article[]=[
 		steps: [
 			"Dans le carnet, touchez **Importer une activité** ou ouvrez **Ma saison** puis **Activités**.",
 			"Touchez **Importer une activité** et sélectionnez un fichier FIT de 4 Mo maximum. Vérifiez la date, la durée, la pratique et les mesures disponibles.",
-			"Dans **Comparer les enregistrements**, comparez les sources proposées. Avec **Garder la source actuelle**, le fichier ne sera pas importé. Avec **Retenir le fichier FIT**, l’autre source restera consultable et sortira des totaux sportifs. Touchez **Valider mon choix**.",
+			"Dans **Comparer les enregistrements**, comparez les sources proposées. **Garder la source actuelle** laisse le carnet inchangé. **Retenir le fichier FIT** remplace l’autre source dans les totaux sportifs. Choisissez **Deux activités distinctes** uniquement pour deux efforts différents. Touchez **Valider mon choix** et, dans ce dernier cas, confirmez avec **Compter les deux**.",
 			"Pour récupérer l’activité, touchez **Mesures et export FIT** puis **Exporter l’activité FIT**. Pour préparer votre compteur avant une sortie, ouvrez **Détails** sur l’étape puis **Exporter le parcours FIT**. Enregistrez le fichier et ouvrez-le avec l’application du compteur.",
 		],
 		tip: "Un fichier d’activité peut contenir votre position et votre fréquence cardiaque. Vérifiez son destinataire. Un fichier de parcours sert au guidage et ne peut pas être importé comme un effort réalisé.",
@@ -200,7 +200,7 @@ export const seasonViews:Record<string, GuideView[]>={
 				[
 					4,
 					5,
-					20,
+					17,
 					90,
 					8,
 					"Associer une sortie ou garder la séance en solo",
@@ -208,7 +208,7 @@ export const seasonViews:Record<string, GuideView[]>={
 				[
 					5,
 					8,
-					79,
+					76,
 					84,
 					15,
 					"Régler l’unité, la cible et les répétitions",

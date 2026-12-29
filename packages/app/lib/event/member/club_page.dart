@@ -9,6 +9,7 @@ import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/types/json_map.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,8 @@ class ClubApi {
   final _cancel = CancelToken();
 
   ClubApi(this.client, this.session);
+
+  bool get closed => _cancel.isCancelled;
 
   Future<void> _check() async {
     if (_cancel.isCancelled ||
@@ -144,6 +147,7 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
   String? _error;
   bool _sending = false, _loading = false, _active = true;
   bool _forbidden = false;
+  DateTime? _lastSync;
   int _revision = 0;
   Timer? _timer;
 
@@ -193,6 +197,7 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
       final result = await widget.request(change);
       if (!mounted || id != _revision) return false;
       _data = result;
+      _lastSync = DateTime.now();
       _forbidden = false;
     } catch (e) {
       if (!mounted || id != _revision) return false;
@@ -200,28 +205,98 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
       if (e is _SessionChanged || const {401, 403, 404, 410}.contains(status)) {
         _forbidden = true;
         _data = null;
-        error = 'Cet accès n’est plus disponible. Vérifiez le compte et l’inscription.';
+        _lastSync = null;
+        error = 'Vérifiez votre compte et vos droits auprès du club.';
       } else if (status == 409) {
         reload = change != null;
         error = widget.conflict ?? 'Les informations ont changé. Vérifiez la fiche avant de réessayer.';
       } else if (status == 400 || status == 422) {
         error = 'Vérifiez les informations saisies avant de réessayer.';
       } else {
-        error = change == null
-            ? 'Actualisation impossible. Vérifiez la connexion.'
-            : 'Envoi non confirmé. Actualisez avant de réessayer.';
+        error = change != null
+            ? 'Envoi non confirmé. Actualisez avant de réessayer.'
+            : _data == null && widget.offline == null
+            ? 'Vérifiez votre connexion, puis réessayez.'
+            : 'Actualisation impossible. Vérifiez la connexion.';
       }
     }
     setState(() {
       _error = error;
       _loading = _sending = false;
     });
-    if (error != null && change != null) {
+    if (error != null && change != null && !_forbidden) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(error)));
     }
     if (reload) unawaited(_load());
     return error == null;
+  }
+
+  Widget _body(BuildContext context) {
+    final message = _error;
+    final value = _data;
+    final offline = _forbidden ? null : widget.offline;
+    if (message != null && value == null && offline == null) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          EmptyStatePlaceholder(
+            icon: _forbidden ? Icons.lock_outline : Icons.cloud_off_outlined,
+            title: _forbidden ? 'Accès indisponible' : 'Chargement impossible',
+            subtitle: message,
+            onAction: _forbidden ? () => Navigator.maybePop(context) : _load,
+            actionLabel: _forbidden ? 'Retour' : 'Réessayer',
+            actionIcon: _forbidden ? Icons.arrow_back : Icons.refresh_rounded,
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (message != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .24,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _lastSync == null
+                      ? message
+                      : '$message\nDernière actualisation · ${clubDate(_lastSync!.millisecondsSinceEpoch)}',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (value != null)
+                AbsorbPointer(
+                  absorbing: _sending,
+                  child: widget.content(value, _load),
+                )
+              else
+                ?offline,
+              if (_loading || _sending)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: LinearProgressIndicator(
+                    semanticsLabel: _sending
+                        ? 'Envoi en cours'
+                        : 'Actualisation en cours',
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -235,33 +310,7 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
         icon: const Icon(Icons.refresh_rounded),
       ),
     ],
-    body: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_sending || _data == null && _loading)
-          const LinearProgressIndicator(),
-        if (_error case final message?)
-          Semantics(
-            liveRegion: true,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                message,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          ),
-        if (_data case final value?)
-          Expanded(
-            child: AbsorbPointer(
-              absorbing: _sending,
-              child: widget.content(value, _load),
-            ),
-          )
-        else if (!_forbidden && widget.offline != null)
-          Expanded(child: widget.offline!),
-      ],
-    ),
+    body: _body(context),
   );
 }
 

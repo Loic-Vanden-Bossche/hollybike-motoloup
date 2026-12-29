@@ -46,7 +46,7 @@ List<String> selectionLabels(JsonMap filter) => [
   if (filter['water'] case final int value) 'Eau · ${value / 1000} km max.',
 ];
 
-class SelectionPage extends StatelessWidget {
+class SelectionPage extends StatefulWidget {
   final ClubRequest request;
   final Future<void> Function(int) openRide;
   const SelectionPage({
@@ -68,6 +68,7 @@ class SelectionPage extends StatelessWidget {
         openRide: (id) async {
           final details = await repo.fetchEventDetails(id);
           if (!context.mounted ||
+              api.closed ||
               auth.state.authSession?.key != api.session ||
               origin?.isActive != true) {
             return;
@@ -85,18 +86,34 @@ class SelectionPage extends StatelessWidget {
   }
 
   @override
+  State<SelectionPage> createState() => _SelectionPageState();
+}
+
+class _SelectionPageState extends State<SelectionPage> {
+  JsonMap? _preview;
+  bool _opening = false;
+
+  Future<JsonMap> _request([JsonMap? change]) async {
+    // A refresh should replay the visible filters, not replace them with a saved alert.
+    final result = await widget.request(change ?? _preview);
+    if (change != null) {
+      _preview = change['action'] == 'preview' ? change : null;
+    }
+    return result;
+  }
+
+  @override
   Widget build(BuildContext context) => ClubPage(
     title: 'Filtres de sorties',
-    request: request,
+    request: _request,
     content: (data, submit) {
       final filter = data['filter'] as JsonMap;
       final labels = selectionLabels(filter);
       final active = data['subscribed'] == true;
       final rides = rows(data, 'rides');
       final relax = data['relax'] as String?;
-      Future<void> preview(JsonMap value) async {
-        await submit({'action': 'preview', 'filter': value});
-      }
+      Future<bool> preview(JsonMap value) =>
+          submit({'action': 'preview', 'filter': value});
 
       return ClubList(
         children: [
@@ -113,14 +130,14 @@ class SelectionPage extends StatelessWidget {
               ),
               const Text('Vos préférences sont privées. Horaires de Paris.'),
               FilledButton.icon(
-                onPressed: () async {
-                  final edited = await Navigator.push<JsonMap>(
+                onPressed: () {
+                  Navigator.push<void>(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => _Filters(initial: filter),
+                      builder: (_) =>
+                          _Filters(initial: filter, preview: preview),
                     ),
                   );
-                  if (edited != null && context.mounted) await preview(edited);
                 },
                 icon: const Icon(Icons.tune),
                 label: Text(
@@ -193,6 +210,11 @@ class SelectionPage extends StatelessWidget {
                   ),
                 ] else
                   const Text('Revenez après la prochaine publication du club.'),
+                if (labels.isNotEmpty)
+                  TextButton(
+                    onPressed: () => preview({}),
+                    child: const Text('Effacer les filtres'),
+                  ),
               ],
             )
           else
@@ -226,8 +248,10 @@ class SelectionPage extends StatelessWidget {
                 ),
                 OutlinedButton(
                   onPressed: () async {
+                    if (_opening) return;
+                    _opening = true;
                     try {
-                      await openRide(ride['event']);
+                      await widget.openRide(ride['event']);
                     } catch (_) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -238,6 +262,8 @@ class SelectionPage extends StatelessWidget {
                           ),
                         );
                       }
+                    } finally {
+                      _opening = false;
                     }
                   },
                   child: const Text('Ouvrir la sortie'),
@@ -252,7 +278,8 @@ class SelectionPage extends StatelessWidget {
 
 class _Filters extends StatefulWidget {
   final JsonMap initial;
-  const _Filters({required this.initial});
+  final ClubSubmit preview;
+  const _Filters({required this.initial, required this.preview});
   @override
   State<_Filters> createState() => _FiltersState();
 }
@@ -260,6 +287,20 @@ class _Filters extends StatefulWidget {
 class _FiltersState extends State<_Filters> {
   late final values = {...widget.initial};
   final form = GlobalKey<FormState>();
+  bool busy = false;
+
+  Future<void> _apply() async {
+    if (busy || !form.currentState!.validate()) return;
+    setState(() => busy = true);
+    final success = await widget.preview({...values});
+    if (!mounted) return;
+    if (success) {
+      Navigator.pop(context);
+    } else {
+      setState(() => busy = false);
+    }
+  }
+
   Widget _choices<T>(String field, Map<T, String> options) {
     final selected = List<T>.from(values[field] ?? const []);
     return Wrap(
@@ -329,10 +370,20 @@ class _FiltersState extends State<_Filters> {
           : '${value / factor}',
       keyboardType: TextInputType.numberWithOptions(decimal: factor != 1),
       decoration: buildGlassInputDecoration(context, labelText: label),
-      validator: (text) =>
-          text != null && text.trim().isNotEmpty && (parsed(text) ?? 0) <= 0
-          ? 'Saisissez une limite positive.'
-          : null,
+      validator: (text) {
+        if (text == null || text.trim().isEmpty) return null;
+        final value = parsed(text);
+        if (value == null || value <= 0) {
+          return 'Saisissez une limite positive.';
+        }
+        if (field == 'minutes' && value > 10080) return 'Maximum 10 080 min.';
+        if (value > 1000000) {
+          return field == 'water'
+              ? 'Maximum 1 000 km.'
+              : 'Maximum 1 000 000 m.';
+        }
+        return null;
+      },
       onChanged: (text) => values[field] = parsed(text),
     );
   }
@@ -345,79 +396,79 @@ class _FiltersState extends State<_Filters> {
         values['from'] >= values['until'];
     return EventWorkspace(
       title: 'Mes critères',
-      body: Form(
-        key: form,
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              ClubCard(
-                'Pratique',
-                children: [_choices('activities', activities)],
-              ),
-              ClubCard(
-                'Disponibilités · heure de Paris',
-                children: [
-                  _choices('days', _days),
-                  _time('from', 480),
-                  _time('until', 1080),
-                  if (invalid)
-                    Text(
-                      'Choisissez une fin après le début.',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  _limit('minutes', 'Durée maximale (min)'),
-                ],
-              ),
-              ClubCard(
-                'Difficulté maximale',
-                children: [
-                  for (final field in ['effort', 'technical'])
-                    DropdownButtonFormField<String>(
-                      initialValue: values[field] ?? '',
-                      decoration: buildGlassInputDecoration(
-                        context,
-                        labelText: _criteria[field],
-                      ),
-                      isExpanded: true,
-                      items: [
-                        const DropdownMenuItem(
-                          value: '',
-                          child: Text('Indifférent'),
+      body: AbsorbPointer(
+        absorbing: busy,
+        child: Form(
+          key: form,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                ClubCard(
+                  'Pratique',
+                  children: [_choices('activities', activities)],
+                ),
+                ClubCard(
+                  'Disponibilités · heure de Paris',
+                  children: [
+                    _choices('days', _days),
+                    _time('from', 480),
+                    _time('until', 1080),
+                    if (invalid)
+                      Text(
+                        'Choisissez une fin après le début.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
                         ),
-                        for (final e in technicalLabels.entries)
-                          DropdownMenuItem(value: e.key, child: Text(e.value)),
-                      ],
-                      onChanged: (s) => values[field] = s == '' ? null : s,
+                      ),
+                    _limit('minutes', 'Durée maximale (min)'),
+                  ],
+                ),
+                ClubCard(
+                  'Difficulté maximale',
+                  children: [
+                    for (final field in ['effort', 'technical'])
+                      DropdownButtonFormField<String>(
+                        initialValue: values[field] ?? '',
+                        decoration: buildGlassInputDecoration(
+                          context,
+                          labelText: _criteria[field],
+                        ),
+                        isExpanded: true,
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('Indifférent'),
+                          ),
+                          for (final e in technicalLabels.entries)
+                            DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ),
+                        ],
+                        onChanged: (s) => values[field] = s == '' ? null : s,
+                      ),
+                    _limit('climb', 'Dénivelé positif (m)'),
+                    _limit(
+                      'water',
+                      'Distance entre points d’eau (km)',
+                      factor: 1000,
                     ),
-                  _limit('climb', 'Dénivelé positif (m)'),
-                  _limit(
-                    'water',
-                    'Distance entre points d’eau (km)',
-                    factor: 1000,
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
       bottomBar: SizedBox(
         width: double.infinity,
         child: FilledButton(
-          onPressed: invalid
-              ? null
-              : () {
-                  if (form.currentState!.validate()) {
-                    Navigator.pop(context, values);
-                  }
-                },
-          child: const Text('Voir les sorties'),
+          onPressed: invalid || busy ? null : _apply,
+          child: Text(busy ? 'Recherche en cours…' : 'Voir les sorties'),
         ),
       ),
     );

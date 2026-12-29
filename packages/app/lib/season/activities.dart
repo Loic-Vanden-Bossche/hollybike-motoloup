@@ -45,6 +45,8 @@ Widget _track(
   ),
 );
 
+enum _FitUse { current, replace, separate }
+
 extension _Journal on _SeasonState {
   Future<void> importFit() => run(() async {
     final file = await FilePicker.pickFile(type: FileType.any);
@@ -65,6 +67,7 @@ extension _Journal on _SeasonState {
     if (bytes.length < 15) {
       throw const FormatException('Fichier FIT incomplet.');
     }
+    final revision = data['revision'];
     final response = await widget.preview(bytes);
     if (!mounted) return;
     if (response['duplicate'] == true) {
@@ -75,7 +78,7 @@ extension _Journal on _SeasonState {
     final matches = _list(response['matches']);
     final uploaded = _lines(_list(response['samples']));
     JsonMap? match = matches.firstOrNull;
-    var replace = matches.isEmpty;
+    var use = matches.isEmpty ? _FitUse.separate : _FitUse.current;
     var request = match == null
         ? null
         : widget.fetch(
@@ -97,6 +100,7 @@ extension _Journal on _SeasonState {
               {for (final r in matches) r['key']: _recordName(r)},
               (key) => refresh(() {
                 match = matches.firstWhere((r) => r['key'] == key);
+                use = _FitUse.current;
                 request = widget.fetch(
                   '/season/record?key=${Uri.encodeQueryComponent(key)}',
                 );
@@ -130,13 +134,17 @@ extension _Journal on _SeasonState {
               );
             },
           ),
-          _options<bool>('Source à compter', replace, {
-            false: 'Garder la source actuelle',
-            true: 'Retenir le fichier FIT',
-          }, (v) => refresh(() => replace = v)),
-          const Text(
-            'Si vous retenez le FIT, l’enregistrement actuel reste consultable mais sort des totaux de la saison. Sinon le fichier ne sera pas importé.',
-          ),
+          _options<_FitUse>('Source à compter', use, const {
+            _FitUse.current: 'Garder la source actuelle',
+            _FitUse.replace: 'Retenir le fichier FIT',
+            _FitUse.separate: 'Deux activités distinctes',
+          }, (v) => refresh(() => use = v)),
+          Text(switch (use) {
+            _FitUse.current =>
+              'Le fichier ne sera pas importé. Le carnet reste inchangé.',
+            _FitUse.replace => 'L’activité actuelle restera consultable. Seul le fichier FIT comptera dans vos totaux.',
+            _FitUse.separate => 'Les deux activités compteront dans vos totaux. Choisissez cette option uniquement pour deux efforts différents.',
+          }),
         ] else ...[
           if (uploaded.isNotEmpty) _track(uploaded),
           const Text(
@@ -145,14 +153,25 @@ extension _Journal on _SeasonState {
         ],
       ],
     );
-    if (!mounted || !confirmed || !replace) return;
-    final key = match == null
-        ? ''
-        : '&replace=${Uri.encodeQueryComponent(match!['key'])}';
+    if (!mounted || !confirmed || use == _FitUse.current) return;
+    if (match != null && use == _FitUse.separate) {
+      if (!await _confirm(
+            context,
+            'Compter deux activités ?',
+            'Vérifiez que le fichier et l’activité du carnet correspondent à deux efforts différents. Sinon, le même trajet sera compté deux fois.',
+            'Compter les deux',
+          ) ||
+          !mounted) {
+        return;
+      }
+    }
+    final key = use == _FitUse.replace
+        ? '&replace=${Uri.encodeQueryComponent(match!['key'])}'
+        : '';
     if (await widget.submit({
       'action': 'importFile',
       'bytes': bytes,
-      'path': "/season/import?revision=${data['revision']}$key",
+      'path': '/season/import?revision=$revision$key',
     })) {
       notice('Activité ajoutée au carnet sportif.');
     }

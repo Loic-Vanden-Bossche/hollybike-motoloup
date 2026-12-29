@@ -17,7 +17,7 @@ export const rescueTopics: Article[] = [
 			"Touchez **Tester la couverture**. Le téléphone contrôle les parcours enregistrés et simule quelques écarts. Si vous lisez « 0/3 écarts vérifiés », aucun des trois essais n’a confirmé de retour possible.",
 			"Ouvrez **Voir les zones** et touchez une ligne pour situer le problème. Pour les routes manquantes, essayez **Compléter le téléchargement**. Pour le fond de carte, revenez à la sortie et utilisez **Actualiser la copie**. Refaites le test avant de partir.",
 		],
-		tip: "Le téléchargement indique au serveur les carrés de carte demandés. **Retirer les routes de calcul** libère de l’espace en conservant le tracé et le journal GPS.",
+		tip: "Le serveur reçoit les carrés de carte demandés. Pour libérer de l’espace, choisissez une largeur inférieure puis **Réduire la zone**, ou touchez **Retirer les routes de calcul**. Vérifiez la conséquence avant de confirmer. **Annuler** garde les routes actuelles. La carte, le tracé et le journal GPS restent disponibles dans les deux cas.",
 		keywords: "zone blanche secours carte partielle hors ligne col couverture routes recalcul OpenStreetMap plan B",
 		related: [
 			"moto-hors-ligne",

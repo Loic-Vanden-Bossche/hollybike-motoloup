@@ -30,14 +30,14 @@ export const travelTopics: Article[] = [
 		intro:
 			"Rejoignez le groupe pour un repas, un trajet ou une nuit et gardez seulement les prestations qui vous concernent.",
 		steps: [
-			"Depuis **Mes balades**, ouvrez le séjour auquel vous êtes inscrit et cliquez sur **Ouvrir mon voyage**. Utilisez **Journée sélectionnée** pour passer d’une date à l’autre.",
+			"Depuis **Mes balades**, ouvrez le séjour auquel vous êtes inscrit et cliquez sur **Ouvrir mon voyage**. Utilisez **Journée sélectionnée** pour changer de date. Sur un petit écran, **Rubrique du voyage** remplace le menu latéral.",
 			"Dans **Ma journée**, cliquez sur **Choisir mes étapes** ou **Modifier ma participation**.",
 			"Choisissez **Je rejoins le groupe à** puis **Je quitte le groupe après**. Pour dormir au gîte, prévoyez un départ après la nuitée.",
 			"Cochez chaque prestation souhaitée, y compris celles d’arrivée et de départ. Si un choix dépasse vos dates, corrigez-les ou cliquez sur **Retirer les choix hors séjour**.",
 			"Relisez votre récapitulatif puis choisissez **Confirmer mes choix**. Dans **Ma participation**, repérez les places confirmées, en attente ou proposées.",
 			"Pour une proposition, vérifiez l’échéance puis cliquez sur **Accepter la place** ou **Refuser cette place**. Le refus ne libère que cette prestation.",
 		],
-		tip: "Si vous libérez des places, vérifiez qui reprend votre matériel commun les jours concernés.",
+		tip: "Votre heure de rendez-vous correspond à la première prestation confirmée. Une place en attente ou proposée ne suffit pas. Si vous libérez des places, vérifiez qui reprend le matériel commun.",
 		keywords: "séjour partiel participation étapes arrivée départ repas nuitée place attente",
 		related: ["web-voyage-reservations", "web-voyage-bagages"],
 	},
@@ -180,7 +180,7 @@ export const travelTopics: Article[] = [
 		intro:
 			"Effectuez le paiement en dehors de HollyBike. L’application vous aide à distinguer les montants proposés, envoyés et reçus.",
 		steps: [
-			"Dans le voyage, ouvrez **Mes remboursements**. Le solde indique ce qui reste dû après les réceptions confirmées.",
+			"Dans **Mes balades** puis **Mes inscriptions**, ouvrez la sortie et cliquez sur **Mes remboursements**. Cette rubrique est aussi accessible dans le voyage. Le solde tient compte des réceptions confirmées.",
 			"Après avoir payé, cliquez sur **Déclarer un envoi**. Vérifiez la personne, la date et le montant réellement envoyé puis cliquez sur **Enregistrer l’envoi**.",
 			"Le paiement apparaît comme **Envoyé**. La somme encore envoyable exclut déjà cet envoi. Si vous vous êtes trompé, choisissez **Annuler l’envoi** avant sa réception.",
 			"Si vous êtes le destinataire, vérifiez d’abord votre compte puis cliquez sur **Confirmer la réception** et confirmez. Cette action est définitive.",
@@ -273,6 +273,28 @@ export const travelViews: Record<string, GuideView[]> = {
 		},
 	],
 	"web-voyage-choix": [
+		{
+			image: "web-voyage-mobile",
+			title: "Sur téléphone, seule la première place confirmée fixe le rendez-vous",
+			pins: [
+				[
+					1,
+					3,
+					42.8,
+					93,
+					8.4,
+					"Changer de rubrique sans quitter la journée",
+				],
+				[
+					2,
+					7,
+					59,
+					55,
+					5.8,
+					"Modifier les étapes et prestations retenues",
+				],
+			],
+		},
 		{
 			image: "web-voyage-journee",
 			title: "La journée du samedi et le rendez-vous au port",
@@ -633,6 +655,20 @@ export const travelViews: Record<string, GuideView[]> = {
 		},
 	],
 	"web-voyage-comptes": [
+		{
+			image: "web-member-balance",
+			title: "Le solde personnel d’une sortie à la journée",
+			pins: [
+				[
+					1,
+					7.4,
+					45.8,
+					84.1,
+					5.5,
+					"Ouvrir les remboursements de cette sortie",
+				],
+			],
+		},
 		{
 			image: "web-voyage-comptes",
 			title: "Un premier envoi de 25 € reste en attente de confirmation",

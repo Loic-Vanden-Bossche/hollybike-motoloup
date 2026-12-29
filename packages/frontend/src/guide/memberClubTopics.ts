@@ -28,8 +28,8 @@ export const memberClubTopics: Article[] = [
 		platform: "android",
 		audience: "membre",
 		steps: [
-			"Ouvrez **Filtres de sorties**, puis **Modifier les filtres**. Sélectionnez une ou plusieurs pratiques et les jours qui vous conviennent. Les horaires sont ceux de Paris.",
-			"Indiquez si besoin une durée maximale, un niveau ou un dénivelé. Touchez **Voir les sorties**. Si la liste est vide, retirez un critère et réessayez.",
+			"Ouvrez **Filtres de sorties**, puis **Choisir mes critères** ou **Modifier les filtres**. Sélectionnez vos pratiques et vos jours disponibles. Les horaires sont ceux de Paris.",
+			"Indiquez si besoin une durée maximale, un niveau ou un dénivelé. Touchez **Voir les sorties**. Si la liste est vide, retirez un critère ou touchez **Effacer les filtres**. Votre alerte reste active.",
 			"Sous chaque titre, lisez les critères vérifiés. Si une information manque, ouvrez la sortie et vérifiez ce point auprès du club.",
 			"Touchez **Créer une alerte**. Relisez les critères et choisissez **Activer l’alerte**. Vous serez prévenu une fois par sortie quand une place est disponible et que tous vos critères sont vérifiés.",
 		],

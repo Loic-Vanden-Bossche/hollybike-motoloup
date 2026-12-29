@@ -123,6 +123,7 @@ class _GrandTripState extends State<GrandTripView> {
   late String tab = widget.initial;
   bool busy = false;
   JsonMap? timings, model;
+  JsonMap? pendingChoice;
   @override
   void initState() {
     super.initState();
@@ -137,7 +138,9 @@ class _GrandTripState extends State<GrandTripView> {
     if (old.data['revision'] != data['revision']) {
       timings = null;
       model = null;
+      pendingChoice = null;
     }
+    if (tab == 'Réutiliser' && !(manager && finished)) tab = 'Ma journée';
   }
 
   void focus(String label) => setState(() => tab = label);
@@ -322,7 +325,7 @@ class _GrandTripState extends State<GrandTripView> {
           ),
           if (manager)
             Text(
-              "${day['members']} personnes attendues · ${slots.length} prestations",
+              "${day['members']} ${day['members'] == 1 ? 'personne attendue' : 'personnes attendues'} · ${slots.length} prestation${slots.length > 1 ? 's' : ''}",
             ),
           if (stage != null) ...[
             _route([stage]),
@@ -354,7 +357,7 @@ class _GrandTripState extends State<GrandTripView> {
             ),
           if (active && services.isNotEmpty)
             FilledButton(
-              onPressed: () => focus('Ma participation'),
+              onPressed: choose,
               child: Text(
                 data['participation'] == null
                     ? 'Choisir mes étapes'
@@ -368,18 +371,24 @@ class _GrandTripState extends State<GrandTripView> {
             ),
         ],
       ),
-      if (manager && slots.isEmpty)
+      if (slots.isEmpty && !edit)
+        const ClubCard(
+          'Programme de la journée',
+          children: [
+            Text('Aucune prestation n’a été proposée pour cette journée.'),
+          ],
+        ),
+      if (edit && slots.isEmpty)
         ClubCard(
           'Programme à préciser',
           children: [
             const Text(
               'Proposez chaque trajet, liaison, repas ou nuitée pour recueillir les choix du groupe.',
             ),
-            if (edit)
-              FilledButton(
-                onPressed: () => service(),
-                child: const Text('Ajouter une prestation'),
-              ),
+            FilledButton(
+              onPressed: () => service(),
+              child: const Text('Ajouter une prestation'),
+            ),
           ],
         ),
       if (show.isNotEmpty)

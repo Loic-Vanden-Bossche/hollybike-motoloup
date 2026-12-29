@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import {
 	blockSummary,
+	clubSessionEvent,
 	contribution,
 	day,
 	duration,
@@ -8,6 +9,7 @@ import {
 	length,
 	readyDays,
 	rideTotals,
+	seasonView,
 	sessionFor,
 	shown,
 	swap,
@@ -21,6 +23,16 @@ import {
 } from "./src/season/model";
 
 const date = (d: string) => new Date(d + "T09:00").getTime();
+
+test("returning from challenges keeps the requested ride and agenda page without unrelated parameters", () => {
+	const start = new URLSearchParams("vue=club&sortie=8&origine=membre&onglet=inscriptions&page=2&extra=ignore");
+	const back = seasonView(seasonView(start, "defis"), "club");
+	expect(Object.fromEntries(back)).toEqual({
+		vue: "club", sortie: "8", origine: "membre", onglet: "inscriptions", page: "2",
+	});
+	start.set("sortie", "8e0");
+	expect(seasonView(start, "recit").get("sortie")).toBe("");
+});
 
 test("local weeks advance across month and time changes without shifting the hour", () => {
 	const slots = week(date("2027-03-28"));
@@ -159,4 +171,13 @@ test("reordering chapters or blocks leaves the confirmed order intact", () => {
 	expect(swap(original, 0, -1)).toEqual(original);
 	expect(toggle(original, 3)).toEqual([1, 2]);
 	expect(original).toEqual([1, 3, 2]);
+});
+
+test("a missing session deep link does not preselect or edit another ride", () => {
+	const ride = { id: 8, name: "Les cols", start: 5, activity: "road", phase: "Scheduled", manager: true } as const;
+	expect(clubSessionEvent([ride], null)).toBe(ride);
+	expect(clubSessionEvent([ride], "8")).toBe(ride);
+	for (const value of ["7", "8e0", "", "-1"]) {
+		expect(clubSessionEvent([ride], value)).toBeUndefined();
+	}
 });

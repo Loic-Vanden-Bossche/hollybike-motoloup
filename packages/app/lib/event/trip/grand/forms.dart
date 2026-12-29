@@ -73,10 +73,12 @@ Future<bool> _sheet(
   String action,
   List<Widget> Function(StateSetter refresh) fields, {
   String? Function()? validate,
+  Future<bool> Function()? review,
   String? hint,
 }) async {
   final form = GlobalKey<FormState>();
   String? error;
+  var reviewing = false;
   return await showRideSheet<bool>(
         context: context,
         builder: (ctx) => StatefulBuilder(
@@ -101,7 +103,8 @@ Future<bool> _sheet(
                       ),
                     ),
                   FilledButton(
-                    onPressed: () {
+                    onPressed: () async {
+                      if (reviewing) return;
                       final valid = form.currentState!.validate();
                       final reason = valid
                           ? validate?.call()
@@ -109,6 +112,13 @@ Future<bool> _sheet(
                       if (reason != null) {
                         refresh(() => error = reason);
                         return;
+                      }
+                      if (review != null) {
+                        reviewing = true;
+                        FocusScope.of(ctx).unfocus();
+                        final confirmed = await review();
+                        reviewing = false;
+                        if (!ctx.mounted || !confirmed) return;
                       }
                       Navigator.pop(ctx, true);
                     },

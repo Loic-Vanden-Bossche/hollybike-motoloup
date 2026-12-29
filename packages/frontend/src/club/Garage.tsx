@@ -3,7 +3,7 @@ import {
 } from "preact/hooks";
 import { Link } from "react-router-dom";
 import {
-	Bike as Motorcycle, Plus, Wrench, Check, Archive, ArchiveRestore, ArrowLeft,
+	Bike as Bicycle, Motorbike, Plus, Wrench, Check, Archive, ArchiveRestore, ArrowLeft,
 } from "lucide-preact";
 import { toast } from "react-toastify";
 import { Button } from "../components/Button/Button";
@@ -279,7 +279,7 @@ export default function Garage() {
 					</div> }
 				{ mode === "garage" && maintain == null && edit == null &&
 					<div className="hb-row">
-						<Link className="ui-trigger px-4 py-3" to="/saison?vue=composants">Composants</Link>
+						<Link className="ui-trigger px-4 py-3" to="/saison?vue=composants">Vélos et composants</Link>
 						<Link className="ui-trigger px-4 py-3" to="/saison?vue=consommation">Consommation</Link>
 					</div> }
 				{ mode === "garage" && atCapacity && <small>Limite de 12 motos atteinte. Archivez une moto pour libérer une place.</small> }
@@ -302,7 +302,7 @@ export default function Garage() {
 						<div className="grid gap-4 xl:grid-cols-2">
 							{ cycleGroups(cycles).map(([name, rides]) =>
 								<Card className="hb-stack" key={name}>
-									<Motorcycle size={40} className="text-teal"/>
+									<Bicycle size={40} className="text-teal"/>
 									<h2>{ name }</h2>
 									<strong>{ total(rides) } enregistrés</strong>
 									<small>Équipement du dernier trajet · { rides[0].cycle?.electric ? "Assistance électrique" : "Vélo" }
@@ -319,7 +319,10 @@ export default function Garage() {
 									</Button>
 								</Card>) }
 							{ !bikes.length && !cycles.length &&
-								<Card>Ajoutez une première moto pour suivre son kilométrage et ses entretiens.</Card> }
+								<Card className="hb-list">
+									<h2>À vélo ou à moto</h2>
+									<p>Choisissez <strong>Vélos et composants</strong> pour enregistrer un vélo ou <strong>Ajouter une moto</strong>. Vos trajets à vélo apparaîtront aussi dans le garage dès le premier enregistrement.</p>
+								</Card> }
 							{ bikes.map(b =>
 								<Card key={b.id} className="hb-stack">
 									{ b.photo ?
@@ -328,7 +331,7 @@ export default function Garage() {
 											src={`data:image/jpeg;base64,${ b.photo}`}
 											className="object-cover w-full h-48 rounded-2xl"
 										/> :
-										<Motorcycle size={40} className="text-teal" /> }
+										<Motorbike size={40} className="text-teal" /> }
 									<div className="hb-between">
 										<h2>{ title(b) }</h2>
 										{ b.archived && <span className="hb-chip"><Archive/>Archivée</span> }

@@ -343,8 +343,23 @@ void main() {
       expect(sent?['deadline'], stamp + 180 * 60000);
       expect(find.text('Comparer les boucles'), findsOneWidget);
       await capture(t, key, 'atelier-mobile-choix');
-      await _tap(t, 'Modifier');
+      final b = find.textContaining('B · 17:41');
+      await t.tap(b);
+      await t.pumpAndSettle();
+      await _tap(t, 'Comparer les créneaux');
+      expect(
+        t.widget<SlotComparison>(find.byType(SlotComparison)).routes.first.name,
+        'Boucle B',
+      );
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Choisir la boucle B'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
       expect(find.text('= 2 h 15 de route'), findsOneWidget);
+      await _tap(t, 'Revoir la comparaison précédente');
+      expect(find.text('Choisir la boucle B'), findsOneWidget);
+      await _tap(t, 'Modifier');
     },
   );
 

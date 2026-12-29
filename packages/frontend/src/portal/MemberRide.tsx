@@ -3,7 +3,7 @@ import {
 	Link, Navigate, useLocation, useParams,
 } from "react-router-dom";
 import {
-	ArrowLeft, Megaphone, MapPin, RefreshCw,
+	ArrowLeft, Megaphone, MapPin, RefreshCw, Wallet, ChevronDown,
 } from "lucide-preact";
 import {
 	useState, useEffect,
@@ -19,6 +19,10 @@ import {
 } from "../club/shared";
 import { useSections } from "../club/PracticePicker";
 import { EventGroup } from "../events/EventGroup";
+import { EventExpense } from "../events/EventExpense";
+import {
+	agendaPosition, withAgenda,
+} from "./model";
 import { EventStatus } from "../events/EventStatus";
 import { EventWaitlist } from "../events/EventWaitlist";
 import { Facts } from "../events/Difficulty";
@@ -43,7 +47,16 @@ export default function MemberRide() {
 
 function Ride({ id }: { id: number }) {
 	const { user } = useUser();
-	const { hash } = useLocation();
+	const {
+		hash, search,
+	} = useLocation();
+	const position = agendaPosition(new URLSearchParams(search));
+	const [accounts, showAccounts] = useState(false);
+	const back =
+		<Link className="hb-row min-h-11" to={withAgenda("/balades", position)}>
+			<ArrowLeft size={17} />
+			Mes balades
+		</Link>;
 	const {
 		reload, doReload,
 	} = useReload();
@@ -85,7 +98,7 @@ function Ride({ id }: { id: number }) {
 		}
 	}, [loaded, hash]);
 	if (!data || !event) {
-		return <Feedback status={status} retry={doReload} />;
+		return <div className="hb-stack">{ back }<Feedback status={status} retry={doReload} /></div>;
 	}
 	const { journey_steps: steps } = data;
 	const local = user?.association.id === event.association.id;
@@ -97,10 +110,7 @@ function Ride({ id }: { id: number }) {
 	return (
 		<div className="hb-stack hb-enter w-full max-w-3xl mx-auto">
 			<div className="hb-between">
-				<Link className="hb-row" to="/balades">
-					<ArrowLeft size={17} />
-					Mes balades
-				</Link>
+				{ back }
 				<Button tone="secondary" onClick={doReload}>
 					<RefreshCw size={16} />
 					Actualiser
@@ -156,12 +166,21 @@ function Ride({ id }: { id: number }) {
 						{ last.required && !last.confirmed.includes(board.data!.group.self) &&
 							<small>Confirmez la lecture dans Groupe → Messages.</small> }
 					</div> }
-				{ joined && local && <Link className="ui-trigger px-4 py-3 justify-self-start" to={`/saison?vue=club&sortie=${id}`}>Séances du club</Link> }
-				{ local && event.end_date_time && event.start_date_time.toDateString() !== event.end_date_time.toDateString() &&
-					<Link className="ui-trigger px-4 py-3 justify-self-start" to={`/voyage/${id}`}>
+				<div className="hb-row member-actions">
+					{ joined && local && event.status !== EEventStatus.Cancelled && <Link className="ui-trigger px-4 py-3" to={withAgenda(`/saison?vue=club&sortie=${id}&origine=membre`, position)}>Séances du club</Link> }
+					{ local && event.end_date_time && event.start_date_time.toDateString() !== event.end_date_time.toDateString() &&
+					<Link className="ui-trigger px-4 py-3" to={withAgenda(`/voyage/${id}`, position)}>
 						{ joined ? "Ouvrir mon voyage" : "Aperçu de l’itinéraire" }
 					</Link> }
-				{ joined && <CalendarLink event={event} /> }
+					{ joined && local &&
+					<button type="button" className="ui-trigger px-4 py-3 inline-flex gap-2 items-center text-teal font-semibold" aria-expanded={accounts} onClick={() => showAccounts(!accounts)}>
+						<Wallet size={16} aria-hidden="true" />
+						Mes remboursements
+						<ChevronDown size={16} aria-hidden="true" className={accounts ? "rotate-180" : ""} />
+					</button> }
+					{ joined && <CalendarLink event={event} /> }
+				</div>
+				{ joined && local && accounts && <EventExpense inlineSummary eventId={id} reload={reload} doReload={doReload} /> }
 				{ section?.equipment && <p>Matériel conseillé · { section.equipment }</p> }
 			</Card>
 			{ active && local &&
@@ -195,7 +214,7 @@ function Ride({ id }: { id: number }) {
 							</strong>
 							<Facts activity={activityOf(s.activity ?? event.activity)} difficulty={s.difficulty} />
 							{ joined && local && s.journey.file && <FitDownload course={s.journey.id}/> }
-							{ joined && local && <Link to={`/atelier/${id}?step=${s.id}`}>Contributions et observations</Link> }
+							{ joined && local && <Link className="hb-row min-h-11" to={withAgenda(`/atelier/${id}?step=${s.id}&origine=membre`, position)}>Contributions et observations</Link> }
 						</div>) }
 				</Card> }
 		</div>

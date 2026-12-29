@@ -1,5 +1,10 @@
 import { useState } from "preact/hooks";
-import { Link } from "react-router-dom";
+import {
+	Link, useSearchParams, useNavigate,
+} from "react-router-dom";
+import {
+	agendaTabs, agendaPosition, withAgenda,
+} from "./model";
 import {
 	CalendarDays, ChevronRight, RefreshCw,
 } from "lucide-preact";
@@ -27,38 +32,52 @@ type Ride = TEvent & {
 	offer_deadline?: number;
 };
 
-const tabs = {
-	agenda: "Agenda",
-	mine: "Mes inscriptions",
-	search: "Filtres de sorties",
-	meetings: "Interclubs",
-};
-
 export default function Agenda() {
-	const [tab, set] = useState<keyof typeof tabs>("agenda");
+	const [params] = useSearchParams();
+	const navigate = useNavigate();
+	const position = agendaPosition(params);
+	const {
+		tab, page,
+	} = position;
+	function move(next: typeof tab, page = 1) {
+		const url = withAgenda("/balades", {
+			tab: next,
+			page,
+		});
+		navigate(url, { replace: true });
+	}
 	return (
 		<div className="hb-stack hb-enter w-full max-w-5xl mx-auto">
 			<div className="hb-between">
-				<Tabs items={tabs} current={tab} onSelect={set} />
+				<Tabs items={agendaTabs} current={tab} onSelect={(next) => { if (next !== tab) { move(next); } }} />
 				<div className="hb-row">
-					<Link className="ui-trigger px-4 py-3" to="/voyage/solo">Préparer un voyage</Link>
-					<Link className="ui-trigger px-4 py-3" to="/saison?vue=club">Séances du club</Link>
+					<Link className="ui-trigger px-4 py-3" to={withAgenda("/voyage/solo", position)}>Préparer un voyage</Link>
+					<Link className="ui-trigger px-4 py-3" to={withAgenda("/saison?vue=club", position)}>Séances du club</Link>
 				</div>
 			</div>
-			{ tab === "search" ?
+			{ tab === "filtres" ?
 				<Selection /> :
-				tab === "meetings" ?
+				tab === "interclubs" ?
 					<Meetings /> :
 					<>
-						{ tab === "mine" && <CalendarSettings /> }
-						<Rides key={tab} mine={tab === "mine"} />
+						{ tab === "inscriptions" && <CalendarSettings /> }
+						<Rides key={tab} mine={tab === "inscriptions"} page={page - 1} go={i => move(tab, i + 1)} />
 					</> }
 		</div>
 	);
 }
 
-function Rides({ mine }: { mine: boolean }) {
-	const [page, go] = useState(0);
+function Rides({
+	mine, page, go,
+}: {
+	mine: boolean;
+	page: number;
+	go: (next: number) => void
+}) {
+	const ride = (id: number) => withAgenda(`/balades/${id}`, {
+		tab: mine ? "inscriptions" : "agenda",
+		page: page + 1,
+	});
 	const [tick, retry] = useState(0);
 	const refresh = () => retry(t => t + 1);
 	const {
@@ -87,7 +106,7 @@ function Rides({ mine }: { mine: boolean }) {
 								{ dateLabel(+next.start_date_time) } · { practices[activityOf(next.activity)] }
 							</p>
 						</div>
-						<Link className="ui-button ride-primary px-4 py-3 font-semibold" to={`/balades/${next.id}`}>
+						<Link className="ui-button ride-primary px-4 py-3 font-semibold" to={ride(next.id)}>
 							Ouvrir la sortie
 						</Link>
 					</div>
@@ -101,33 +120,38 @@ function Rides({ mine }: { mine: boolean }) {
 			</div>
 			{ !data ?
 				<Feedback status={status} retry={refresh} /> :
-				!rows.length ?
-					<Card>
-						{ next ?
-							"Aucune autre sortie annoncée pour le moment." :
-							mine ?
-								"Vous n’avez aucune inscription." :
-								"Aucune sortie à venir. Consultez les sondages du club." }
+				page > 0 && page >= data.total_page ?
+					<Card className="hb-list">
+						Cette page n’est plus disponible.
+						<Button tone="secondary" onClick={() => go(0)}>Revenir à la première page</Button>
 					</Card> :
-					<div className="grid gap-3 xl:grid-cols-2">
-						{ rows.map(event =>
-							<Card key={event.id} className="hb-list">
-								<div className="hb-between">
-									<span className="hb-chip">{ practices[activityOf(event.activity)] }</span>
-									<EventStatus status={event.status} />
-								</div>
-								<Link className="hb-between min-h-11" to={`/balades/${event.id}`}>
-									{ event.name }
-									<ChevronRight size={17} />
-								</Link>
-								<p>{ dateLabel(+event.start_date_time) }</p>
-								{ event.caller_registration === "offered" && event.offer_deadline ?
-									<strong className="text-teal">Place à confirmer avant le { dateLabel(event.offer_deadline) }</strong> :
-									event.caller_registration === "waiting" ? <small>Sur liste d’attente</small> :
-										mine && <CalendarLink event={event} /> }
-							</Card>) }
-					</div> }
-			{ data && data.total_page > 1 &&
+					!rows.length ?
+						<Card>
+							{ next ?
+								"Aucune autre sortie annoncée pour le moment." :
+								mine ?
+									"Vous n’avez aucune inscription." :
+									"Aucune sortie à venir. Consultez les sondages du club." }
+						</Card> :
+						<div className="grid gap-3 xl:grid-cols-2">
+							{ rows.map(event =>
+								<Card key={event.id} className="hb-list">
+									<div className="hb-between">
+										<span className="hb-chip">{ practices[activityOf(event.activity)] }</span>
+										<EventStatus status={event.status} />
+									</div>
+									<Link className="hb-between min-h-11" to={ride(event.id)}>
+										{ event.name }
+										<ChevronRight size={17} />
+									</Link>
+									<p>{ dateLabel(+event.start_date_time) }</p>
+									{ event.caller_registration === "offered" && event.offer_deadline ?
+										<strong className="text-teal">Place à confirmer avant le { dateLabel(event.offer_deadline) }</strong> :
+										event.caller_registration === "waiting" ? <small>Sur liste d’attente</small> :
+											mine && <CalendarLink event={event} /> }
+								</Card>) }
+						</div> }
+			{ data && data.total_page > 1 && page < data.total_page &&
 				<div className="hb-between">
 					<Button tone="secondary" disabled={!page} onClick={() => go(page - 1)}>
 						Précédent

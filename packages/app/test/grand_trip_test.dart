@@ -400,6 +400,47 @@ void main() {
     },
   );
   testWidgets(
+    'from the day, a cancelled review and a failed send preserve the new selection',
+    (tester) async {
+      await render(
+        tester,
+        GrandTripView(
+          data: view(),
+          preview: preview,
+          submit: (v) async {
+            sent.add(v);
+            return sent.length > 1;
+          },
+        ),
+      );
+      await tap(tester, 'Modifier ma participation');
+      final dinner = find.widgetWithText(CheckboxListTile, 'Dîner au gîte');
+      await tester.ensureVisible(dinner);
+      await tester.pumpAndSettle();
+      await tester.tap(dinner);
+      await tester.pumpAndSettle();
+      await tap(tester, 'Vérifier ma participation');
+      expect(
+        find.textContaining('Places libérées · Dîner au gîte'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Annuler').last);
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+      expect(find.text('Vérifier ma participation'), findsOneWidget);
+      await tap(tester, 'Vérifier ma participation');
+      await tap(tester, 'Confirmer mes choix');
+      expect(find.textContaining('Envoi non confirmé'), findsOneWidget);
+      await tap(tester, 'Choisir mes étapes');
+      await tap(tester, 'Vérifier ma participation');
+      await tap(tester, 'Confirmer mes choix');
+      expect(sent, hasLength(2));
+      expect(sent.first['participation']['services'], [2, 3, 5, 6]);
+      expect(sent.last, sent.first);
+      expect(find.textContaining('Envoi non confirmé'), findsNothing);
+    },
+  );
+  testWidgets(
     'a partial stay has its own bounds and one summary before sending',
     (tester) async {
       await page(tester, 'Ma participation');

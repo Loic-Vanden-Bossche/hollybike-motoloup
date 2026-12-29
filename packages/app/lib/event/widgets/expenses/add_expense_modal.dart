@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/event/types/event_expense.dart';
@@ -50,6 +53,26 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
       return (a['date'] as String).compareTo(b['date']);
     });
   bool _saving = false;
+  late final String _initialValues;
+
+  String _values() => jsonEncode([
+    _name.text,
+    _amount.text,
+    _note.text,
+    _mode.name,
+    _service,
+    if (_mode != SplitMode.budget) ...[
+      _payer,
+      for (final id in _selected.toList()..sort())
+        [id, if (_custom) _parts[id]?.text],
+    ],
+  ]);
+
+  @override
+  void initState() {
+    super.initState();
+    _initialValues = _values();
+  }
 
   void _fromService(int? id) {
     if (id == null) return;
@@ -246,8 +269,10 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 220);
-    return PopScope(
-      canPop: !_saving,
+    return UnsavedChanges(
+      isDirty: () => _initialValues != _values(),
+      busy: _saving,
+      onSave: _submit,
       child: Scaffold(
         backgroundColor: scheme.primary,
         appBar: AppBar(

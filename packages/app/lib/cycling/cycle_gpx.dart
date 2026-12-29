@@ -175,9 +175,10 @@ Future<SoloPlan?> importCycleGpx(
         final start = p.path.first;
         return RideSheetOption(
           icon: Icons.flag_outlined,
-          title: '${p.title} · ${(p.meters / 1000).toStringAsFixed(1)} km',
+          title:
+              '${p.title} · ${(p.meters / 1000).toStringAsFixed(1).replaceFirst('.', ',')} km',
           subtitle:
-              'Départ ${start[1].toStringAsFixed(4)}, ${start[0].toStringAsFixed(4)} · ${soloDuration(p.seconds)} à ${cycle.kph} km/h',
+              'Départ ${start[1].toStringAsFixed(4)}, ${start[0].toStringAsFixed(4)} · ${soloDuration(p.seconds)} à ${cycleNumber(cycle.kph)} km/h',
           onTap: () => Navigator.pop(sheet, p),
         );
       },
