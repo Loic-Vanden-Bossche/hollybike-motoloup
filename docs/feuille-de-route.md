@@ -1,6 +1,10 @@
-# HollyBike · Les sept prochaines grandes mises à jour
+# HollyBike · Feuille de route et spécifications des interfaces moto et vélo
 
 Proposition du 29 décembre 2026, fondée sur le code local `d4b12615`. Les numéros 44 à 50 prolongent les [idées 1 à 9](idees-produit.md), les [idées 10 à 27](mdr.md) et l’[audit 28 à 43](audit-fonctionnel.md). Ils restent stables si l’ordre change. Chaque fonction a son propre repère, par exemple **44.3**. Aucune date de sortie n’est engagée.
+
+## Sommaire
+
+**[Intégration dans l’interface](#comment-utiliser-ce-cahier-des-charges) · [Critères de livraison](#contrôles-avant-livraison) · [Essais vélo](#les-quatre-essais-vélo-à-lancer-ensemble)**
 
 **Je ferais de HollyBike l’application des sorties à deux roues.** Une association peut préparer un même week-end avec une boucle moto, une voie verte pour les familles, un tour gravel et une montée sportive. Chacun a son tracé, son matériel, son rythme et ses consignes. Tous se retrouvent pour le déjeuner. Une personne qui roule à moto le samedi et à vélo le dimanche garde un seul compte.
 
@@ -18,231 +22,964 @@ Chaque mise à jour rassemble **quatre lots de trois fonctions**. Le premier lot
 
 **Première décision recommandée** — commencer par 44.1 à 44.3 et les [quatre essais vélo](#les-quatre-essais-vélo-à-lancer-ensemble). En parallèle, vérifier sur une petite zone que le calcul cyclable 44.4 et le recalcul hors connexion 47.2 respectent les mêmes accès. Cette vérification conditionne le choix du moteur d’itinéraire.
 
+## Comment utiliser ce cahier des charges
+
+Ce fichier réunit les sept mises à jour et les **84 fiches fonctionnelles et visuelles**. Les parcours décrivent l’interface cible. Les lots disposent de liens directs au début de chaque chapitre. Les liens vers le code identifient les écrans et composants disponibles aujourd’hui. Les nouveaux libellés, chiffres et situations de démonstration sont des propositions à valider sur maquette puis sur appareil.
+
+Chaque fiche indique l’objectif, le point d’entrée, le comportement de l’écran et un test d’acceptation. Le bouton en gras désigne l’action attendue à cette étape. Un numéro comme **47.6** suffit pour retrouver une fonction. Les lettres A à D indiquent les lots dans leur ordre proposé. Les règles communes s’appliquent à chaque fiche, y compris à ses variantes hors connexion, aux notifications et aux prochaines fonctions ajoutées au fichier.
+
+[Identité visuelle](#identité-visuelle-virage) · [Navigation](#où-ranger-une-nouvelle-fonction) · [États communs](#états-et-retours-à-prévoir) · [Contrôles avant livraison](#contrôles-avant-livraison) · [Tri des idées](#le-tri-des-43-premières-idées)
+
+## Identité visuelle Virage
+
+**Une seule interface HollyBike.** Quand une même personne passe de sa moto à son vélo, la carte, le bouton d’action et le retour au carnet gardent leur place. Les informations utiles à l’activité changent. Le nom, le logo disponible et les couleurs du club s’intègrent à cette structure. Aucun club, sport ou type de terrain ne demande un second thème.
+
+### Couleurs et hiérarchie
+
+Suivre le [système Virage](design-system.md), le [thème Flutter](../packages/app/lib/theme/holly_theme.dart) et la [palette web](../packages/frontend/src/theme/palette.ts). Les valeurs ci-dessous servent à vérifier le rendu par défaut. Les composants lisent le thème actif, y compris sur une feuille ouverte depuis la carte.
+
+| Rôle | Flutter et web | Clair / Sombre | Application aux nouveautés |
+|---|---|---|---|
+| Fond et surface | `primary` / `base` puis `primaryContainer` / `mantle` | `#eff5f4` / `#0a151c` et `#ffffff` / `#13252e` | Courbes de niveau discrètes en arrière-plan. Le centre des cartes et les chiffres restent dégagés. |
+| Texte principal | `onPrimary` / `text` | `#132e36` / `#ecf7f6` | Titre, décision attendue, distance, prix et échéance. Toujours opaque. |
+| Texte secondaire | `onPrimaryContainer` / `subtext-0` | `#48616a` / `#a7bfc3` | Source, date du relevé, portée du partage et détails. |
+| Accent | `secondary` / `teal` | `#00695f` / `#55e1c3` | Sélection, lien, suivi actif et contour des actions de second rang. Remplaçable par l’accent du club. |
+| Action principale | `copper` / `copper` | `#b04416` / `#ff9456` | Une action mise en avant dans la zone de décision. Utiliser le texte associé `onCopper` / `--on-action`. Le club peut personnaliser l’action. |
+| Planifié et contenu photo | `HollyTheme.scheduled` / `sapphire` et `HollyTheme.gallery` / `mauve` | Saphir et mauve du thème | Dates à venir, tracé prévu, médias. Légende textuelle également visible. |
+| Attente et erreur | `tertiary` / `yellow` et `error` / `red` | Ambre et rouge du thème | « À synchroniser » et « Accès refusé » ont chacun une icône et un texte. Réserver le rouge aux erreurs et actes destructifs. |
+
+- Garder **Clair, Sombre, Système** et la préférence enregistrée sur l’appareil. Vérifier la lisibilité du bouton en thème de club et sur surface réelle, y compris avec une photo derrière. Si les couleurs du club se ressemblent, la forme, le texte et l’état sélectionné suffisent à comprendre le choix.
+- Employer Inter. Sur Android, reprendre les titres du thème en 28, 18 et 14 pixels logiques selon leur niveau et conserver la taille de texte choisie sur l’appareil. Aligner les chiffres des horaires, distances et montants. Afficher « 12,4 km », « 650 m de montée », « 1 h 35 » et « 18,50 € ». Expliciter « D+ » à la première lecture.
+- Reprendre les [espacements](../packages/app/lib/theme/spacing.dart) de 8 entre éléments liés, 12 dans un groupe, 16 aux bords et 24 entre sections. Préserver les angles de 20 à 24 des panneaux et de 14 des actions principales. Utiliser les composants de plateforme pour les autres dimensions.
+- Garder les pictogrammes de l’écran hôte. Distinguer les activités par un pictogramme **et** un libellé. Sur une carte, doubler la couleur par un motif, un numéro ou une lettre. Un repère sélectionné affiche son nom et correspond à une entrée de liste.
+- Les effets de verre, reflets cuivrés et transitions viennent des composants existants. Éviter les couches de flou empilées et les animations derrière des données de guidage. Si l’utilisateur réduit les animations, afficher directement l’état final et conserver le même ordre de lecture.
+
+## Où ranger une nouvelle fonction
+
+| Besoin | Point d’entrée à prolonger | Ce qui reste stable |
+|---|---|---|
+| Retrouver la sortie du jour | [Sorties](../packages/app/lib/event/screens/events_screen.dart) → Mes sorties, Club, Archives. [Carte d’accueil](../packages/app/lib/event/home/home_card.dart) selon l’avancement. | Conserver **Sorties · Explorer · Profil** et la [barre de reprise GPS](../packages/app/lib/shared/widgets/hud/hud.dart). Le trajet actif garde la priorité sur une suggestion de séance ou de balade. |
+| Partir seul et trouver un outil | [Explorer](../packages/app/lib/search/widgets/search_directory.dart) → En route → [Partir rouler](../packages/app/lib/solo/solo_page.dart). | Moto ou Vélo définit la pratique. Libre, Destination et Boucle restent les modes de départ. Ajouter les nouveaux synonymes dans [la recherche](../packages/app/lib/search/search_destination.dart), par exemple « VAE », « recharge » et « compteur ». |
+| Consulter une sortie | [Fiche](../packages/app/lib/event/screens/event_details_screen.dart) → Aperçu, Carte, Groupe, Souvenirs. | Aperçu prépare, Carte guide, Groupe coordonne, Souvenirs rassemble le bilan. Garder le libellé court « Album » lorsqu’il est utilisé. Les outils secondaires s’ouvrent depuis le bon onglet. |
+| Revoir son activité | [Profil personnel](../packages/app/lib/profile/widgets/profile_page/profile_page.dart) → [Mon espace moto](../packages/app/lib/profile/rider/rider_screen.dart). | Conserver Carnet, Garage et Badges. Proposer « Mon espace vélo » au profil vélo et « Mes deux-roues » au profil mixte. Les anciennes recherches retrouvent le même écran. Un visiteur n’accède jamais aux données privées du propriétaire. |
+| Utiliser le web | [Navigation](../packages/frontend/src/sidebar/SideBar.tsx), [en-tête](../packages/frontend/src/header/Header.tsx) et [accès aux pages](../packages/frontend/src/app.tsx). | Utiliser les mêmes composants pour les actions autorisées. Le membre voit ses sorties, l’invité sa seule invitation et le bureau les outils de gestion. Vérifier la portée côté serveur, y compris lors de l’ouverture d’un lien direct. |
+| Suivre un itinéraire | [Mode Ride](../packages/app/lib/journey/screens/ride_mode.dart), [panneau de guidage](../packages/app/lib/journey/navigation/guide_panel.dart) et [Android Auto](android-auto.md). | Garder les commandes de consultation séparées du guidage actif. Sur l’écran moto projeté, utiliser les modèles natifs de l’hôte. Garder les formulaires et la préparation sur téléphone. |
+
+### Construire l’écran avec les composants actuels
+
+| Situation | Android | Web |
+|---|---|---|
+| Présenter une tâche complète | [EventWorkspace](../packages/app/lib/event/widgets/event_workspace.dart) avec `RideBackdrop`, retour, titre court et panneau. Largeur maximale actuelle de 680 pixels logiques. | [Card et styles Virage](../packages/frontend/src/polish.css), titre, contexte, contenu et actions. Reprendre [l’identité du club](../packages/frontend/src/associations/ClubIdentity.tsx) quand elle est disponible. |
+| Choisir un outil | [RideActions et RideAction](../packages/app/lib/ui/widgets/ride_actions.dart) pour un groupe de lignes, détail court et accès sur toute la ligne. | [Field, Tabs, Feedback et useAction](../packages/frontend/src/club/shared.tsx) pour les champs, sélections, messages et envois. |
+| Régler une option | [showRideSheet](../packages/app/lib/ui/widgets/modal/ride_sheet.dart) avec titre, résumé, fermeture et contenu défilant. Largeur maximale de 600, hauteur maximale de 87 % de l’écran. | Panneau de détail dans la même page, fenêtre de confirmation pour une décision ponctuelle. Replacer le focus sur la commande d’origine à la fermeture. |
+| Modifier une liste et sa carte | [MapSurface](../packages/app/lib/ui/widgets/map_surface.dart) et panneau qui respecte la zone de la prochaine manœuvre. Conserver la carte montée au retour. | [Mise en page du club](../packages/frontend/src/club/workspace.css) en une colonne puis `hb-split` à partir de 68 rem. Les [fonds et outils de carte](../packages/frontend/rideAssets.ts) sont communs aux deux interfaces. |
+| Sauvegarder ou quitter | [UnsavedChanges](../packages/app/lib/ui/widgets/unsaved_changes.dart) pour la flèche, le geste retour et la fermeture. Mettre la validation à portée après fermeture du clavier. | Signaler les modifications avant sortie, préserver les valeurs invalides et revenir au premier champ en erreur. Le retour navigateur restaure filtre, sélection et défilement. |
+
+Sur téléphone, afficher d’abord le prochain geste utile et déplacer les options détaillées dans une feuille. Pour une édition en plusieurs étapes, ouvrir un écran complet. Sur le web, conserver le tiroir de navigation sous 48 rem et les lignes de tableau converties en fiches quand le conteneur le prévoit à 46 rem ou moins. Vérifier que le montant, l’état et le bouton appartiennent visuellement au même élément après ce changement.
+
+## États et retours à prévoir
+
+| Situation | Réponse attendue de l’interface | Critère observable |
+|---|---|---|
+| Ouverture et mise à jour | Réserver la place des cartes et des chiffres. Garder le dernier contenu utilisable, sa date et la mention « Actualisation… ». | Le bouton sous le doigt reste à sa place. Une réponse ancienne ne remplace jamais la sélection courante. |
+| Première utilisation et filtre vide | Expliquer comment obtenir un premier résultat. En présence de filtres, offrir « Effacer les filtres ». | Un service en panne ne produit jamais un écran de première utilisation trompeur. |
+| Connexion interrompue | Distinguer « Sur ce téléphone », « En attente d’envoi », « Reçu » et « À revoir ». Préciser ce qui reste utilisable et l’heure du dernier échange. | Un enregistrement local ne confirme ni une présence distante ni la dernière version d’un trajet. Les données privées restent liées au bon compte et au bon serveur. |
+| Envoi, conflit et réussite | Garder le libellé et la place de l’action, signaler le traitement puis actualiser le résultat au même endroit. En conflit, comparer les écarts avant de réessayer. | Un double appui ne crée aucun doublon. Une erreur laisse les saisies récupérables et une correction possible. La réussite est visible après retour à la liste. |
+| Autorisation ou lien révoqué | Expliquer le besoin au moment du geste. Proposer si possible une saisie manuelle, un import ou un retour au dernier écran accessible. | Au changement de compte, retirer cartes, photos, dossiers et actions du précédent. Un message d’erreur ne révèle ni coordonnées privées ni lien d’accès. |
+| Guidage en cours | Réserver le haut à la manœuvre, le centre au trajet et le bas à l’information utile. Les décisions de groupe, réglages et comparaisons attendent l’arrêt. | Une perte GPS ou une montée lente ne déverrouille aucune interaction avancée. Préserver le guidage quand un outil secondaire échoue. |
+| Fin du trajet | Séparer « Terminer mon trajet », « Clôturer la sortie pour tous », la fin du guidage et l’arrêt du partage personnel. Donner la portée de l’action avant confirmation. | Une prolongation de la sortie ne réactive pas le partage. Le retour du réseau ne transforme jamais le journal passé en positions en direct. |
+
+**Accessibilité à vérifier partout.** Conserver les cibles tactiles de 48 pixels logiques sur Android, y compris pour la fermeture et les commandes de carte. Avec le texte à 200 %, déplacer les actions sous le texte dès que nécessaire. Donner un nom, une valeur et un état aux commandes lues par TalkBack. Rendre les graphiques accessibles sous forme de liste ou de tableau. Autoriser la saisie ou les boutons pour les gestes de glissement. Sur le web, rendre la sélection et la validation possibles au clavier avec focus visible. Annoncer les changements importants une seule fois, sans lire chaque nouveau point GPS.
+
 ## 44 · À moto et à vélo
+
+[A. Rouler et enregistrer dès le premier essai](#a--rouler-et-enregistrer-dès-le-premier-essai) · [B. Trouver une route adaptée](#b--trouver-une-route-adaptée) · [C. Adapter le guidage au terrain](#c--adapter-le-guidage-au-terrain) · [D. Préparer la sortie à la façon d’un cycliste](#d--préparer-la-sortie-à-la-façon-dun-cycliste)
 
 *Samedi, Léa roule à moto. Dimanche, elle charge un GPX gravel, grimpe lentement, pousse son vélo sur 200 m puis retrouve son groupe. Sa sortie compte pour le vélo et sa prochaine révision moto reste inchangée.*
 
 Le [calcul de route](../packages/backend/src/main/kotlin/hollybike/api/services/roadbook/IgnRoadbook.kt) utilise le profil voiture. Les [horaires d’un GPX sans temps de passage](../packages/app/lib/journey/navigation/guide_conditions.dart) reposent sur 50 km/h. Le [bilan solo](../packages/app/lib/solo/solo_report.dart) peut compter une minute sous 5,4 km/h comme une pause. Un [trajet sans véhicule précisé](../packages/backend/src/main/kotlin/hollybike/api/services/rider/RiderStore.kt) peut aussi être attribué à la moto active.
 
-**A · Rouler et enregistrer dès le premier essai**
+### Écran de référence · Partir rouler
 
-- **44.1 · Profil par activité.** Le club ou le membre en solo choisit la pratique par parcours. À moto ou à vélo, chacun renseigne sa monture et son chargement. L’assistance électrique peut s’ajouter à tout profil vélo, de la balade sur voie verte à la route sportive, au VTC, au gravel ou au VTT.
-- **44.2 · Suivi d’un GPX vélo.** Importer un parcours, consulter son relief, le télécharger et le suivre avec une estimation d’arrivée adaptée. En dehors de la trace, conserver le tracé si aucun calcul cyclable n’est disponible. Indiquer quand les accès restent à vérifier.
-- **44.3 · Carnets et garages séparés.** Enregistrer l’activité et la monture dès le départ, même hors réseau ou avec un vélo loué. Distinguer progression lente, arrêt et perte GPS dans le bilan. Isoler kilomètres, dépenses et entretien. Préserver l’historique moto et permettre une correction explicite.
+| Position | Exemple affiché | Interaction |
+|---|---|---|
+| Haut de l’écran | Partir rouler · Vélo sélectionné | Changer de pratique, puis retrouver « Gravel · Vélo de Léa ». Le vélo de location est disponible sans création obligatoire d’une fiche. |
+| Choix de la sortie | Libre · Destination · Boucle | Garder les [trois modes actuels](../packages/app/lib/solo/solo_page.dart). Ajouter « Importer un GPX » comme action secondaire à côté des outils de parcours. |
+| Zone centrale | Carte du Vercors · 32,6 km · 480 m de montée | Toucher la bande de terrain pour déplacer le repère sur la carte. La carte ne masque ni le profil ni l’état de vérification des accès. |
+| Bas de l’écran | « Suivre le tracé » puis « Modifier » | Selon le mode, reprendre « Rouler en mode Ride » ou « Démarrer avec guidage ». L’option d’enregistrement seul reste accessible. |
 
-**B · Trouver une route adaptée**
+**Continuité.** L’[import de sortie du club](../packages/app/lib/event/widgets/journey/upload_journey_menu.dart) sert de référence pour le futur import privé. Expliquer la destination du fichier avant de l’importer. L’entrée [Mon espace moto sur le web](../packages/frontend/src/club/Garage.tsx) suit le même principe de libellé selon les pratiques.
 
-- **44.4 · Calcul cyclable de bout en bout.** Tenir compte des accès, pistes, sens autorisés, escaliers, revêtements et pentes connus. Utiliser le même profil pour une boucle, un détour, un plan B et un retour au tracé. Exclure tout repli automatique sur un calcul voiture.
-- **44.5 · Route, VTC et voie verte.** Comparer trois propositions selon le temps, le dénivelé et la part d’aménagements cyclables renseignée. Montrer les coupures de piste et les portions où les données manquent.
-- **44.6 · Gravel et VTT.** Choisir la proportion de pistes et la difficulté technique souhaitées. Visualiser les changements de sol, passages à pied, obstacles signalés et échappatoires. Distinguer une difficulté évaluée d’une portion inconnue.
+### A · Rouler et enregistrer dès le premier essai
 
-**C · Adapter le guidage au terrain**
+#### 44.1 · Profil par activité
 
-- **44.7 · Compteur vélo.** Afficher la prochaine bifurcation, la pente, les mètres de montée restants et la prochaine pause. Proposer une vue balade, une vue sportive et des indications vocales ou vibrantes adaptées à l’allure.
-- **44.8 · Vélo poussé et portage.** Identifier les portions où l’on marche ou porte le vélo. Permettre de les corriger au bilan et de les signaler pour la prochaine sortie. Garder les commandes complexes verrouillées tant que l’arrêt réel reste incertain.
-- **44.9 · Assistance électrique.** Estimer une plage d’autonomie selon la batterie déclarée, le relief, la charge et l’assistance choisie. Prévoir une marge de retour et proposer un raccourci ou une recharge signalée.
+Le club ou le membre en solo choisit la pratique par parcours. À moto ou à vélo, chacun renseigne sa monture et son chargement. L’assistance électrique peut s’ajouter à tout profil vélo, de la balade sur voie verte à la route sportive, au VTC, au gravel ou au VTT.
 
-**D · Préparer la sortie à la façon d’un cycliste**
+- **Accès** — Android · Explorer → Partir rouler. Web · Édition d’une étape.
+- **Interface** — Placer « Moto / Vélo » avant le choix du parcours. À vélo, une ligne résume « Gravel · Sans assistance · Sacoches ». **Choisir mon vélo** ouvre le garage puis revient au même brouillon. Le responsable choisit la discipline, chaque membre son équipement.
+- **À vérifier** — Basculer de Moto à Vélo puis revenir. Les préférences des deux modes restent distinctes. Sur une trace déjà calculée, demander confirmation avant de recalculer. Garder la reprise GPS prioritaire.
 
-- **44.10 · Carte de ravitaillement.** Remplacer les suggestions de stations-service à vélo par les fontaines, pompes, ateliers, abris, stationnements et prises signalées. Afficher la dernière vérification et une alternative.
-- **44.11 · Difficulté lisible.** Résumer la plus longue montée, les passages techniques, la distance entre deux points d’eau et le temps de roulage prévu. Séparer effort physique et difficulté de pilotage.
-- **44.12 · Club à plusieurs pratiques.** Autoriser plusieurs sections dans la même association avec calendrier filtrable, responsables, vocabulaire et matériel conseillé propres à chacune. Le membre choisit les sections dont il reçoit les annonces.
+#### 44.2 · Suivi d’un GPX vélo
+
+Importer un parcours, consulter son relief, le télécharger et le suivre avec une estimation d’arrivée adaptée. En dehors de la trace, conserver le tracé si aucun calcul cyclable n’est disponible. Indiquer quand les accès restent à vérifier.
+
+- **Accès** — Android · Partir rouler → Importer un GPX.
+- **Interface** — Montrer la trace sur la carte, le sens de départ, la distance et le profil d’altitude. Sous la carte, préciser « Accès à vérifier » et la source de l’estimation. **Suivre le tracé** ouvre le guidage du tronçon sélectionné.
+- **À vérifier** — Charger un fichier à deux tronçons sans horaires. Afficher la rupture, demander le point de départ et permettre une estimation personnalisée. Si les données manquent, afficher « Durée inconnue ».
+
+#### 44.3 · Carnets et garages séparés
+
+Enregistrer l’activité et la monture dès le départ, même hors réseau ou avec un vélo loué. Distinguer progression lente, arrêt et perte GPS dans le bilan. Isoler kilomètres, dépenses et entretien. Préserver l’historique moto et permettre une correction explicite.
+
+- **Accès** — Android · Profil → Mon espace moto → Carnet ou Garage.
+- **Interface** — Conserver l’entrée actuelle pour un compte moto. Pour un compte mixte, proposer « Mes deux-roues » à la même place. Dans le carnet, combiner le filtre d’activité et Club / Privés. **Corriger l’activité** montre le transfert de kilomètres avant validation.
+- **À vérifier** — Terminer en mode avion sur un vélo loué, sélectionner la moto puis synchroniser. La fiche reste à vélo. La révision moto ne bouge pas. Une ancienne sortie garde sa catégorie et ses photos.
+
+### B · Trouver une route adaptée
+
+#### 44.4 · Calcul cyclable de bout en bout
+
+Tenir compte des accès, pistes, sens autorisés, escaliers, revêtements et pentes connus. Utiliser le même profil pour une boucle, un détour, un plan B et un retour au tracé. Exclure tout repli automatique sur un calcul voiture.
+
+- **Accès** — Android et web · Éditeur de roadbook et aperçu de boucle.
+- **Interface** — Afficher le profil actif près du tracé. **Calculer à vélo** montre la progression par portion. Le panneau identifie le premier segment impossible et propose de déplacer un point ou de conserver le brouillon.
+- **À vérifier** — Rendre le moteur vélo indisponible sur un détour et sur le plan B. Aucun trajet voiture ne remplace le trajet vélo. Le dernier itinéraire vérifié reste lisible avec sa date.
+
+#### 44.5 · Route, VTC et voie verte
+
+Comparer trois propositions selon le temps, le dénivelé et la part d’aménagements cyclables renseignée. Montrer les coupures de piste et les portions où les données manquent.
+
+- **Accès** — Android et web · Résultats du calcul à vélo.
+- **Interface** — Sur une carte commune, sélectionner « Direct », « Voies cyclables » ou « Moins de montées ». La fiche active aligne durée, distance, dénivelé et proportion documentée de pistes. **Retenir ce parcours** reporte le choix dans le brouillon.
+- **À vérifier** — Avec deux variantes sur trois, garder leurs vrais noms et expliciter l’option absente. Le choix au clavier recadre la portion utile sans perdre le point inspecté.
+
+#### 44.6 · Gravel et VTT
+
+Choisir la proportion de pistes et la difficulté technique souhaitées. Visualiser les changements de sol, passages à pied, obstacles signalés et échappatoires. Distinguer une difficulté évaluée d’une portion inconnue.
+
+- **Accès** — Android et web · Profil Gravel ou VTT → Terrain.
+- **Interface** — Associer au relief une bande de revêtements avec motifs et légende. **Examiner les passages** ouvre une liste ordonnée par kilomètre. Sélectionner « km 12,4 · Portage » centre le segment et montre le contournement disponible.
+- **À vérifier** — Une portion inconnue est hachurée et décrite dans la liste. Une piste facile physiquement peut rester technique. Le niveau et l’effort ont chacun leur libellé.
+
+### C · Adapter le guidage au terrain
+
+#### 44.7 · Compteur vélo
+
+Afficher la prochaine bifurcation, la pente, les mètres de montée restants et la prochaine pause. Proposer une vue balade, une vue sportive et des indications vocales ou vibrantes adaptées à l’allure.
+
+- **Accès** — Android · Guidage à vélo → Compteur.
+- **Interface** — Réserver le haut à la manœuvre et le centre à la carte. En bas, une seule ligne prioritaire, par exemple « Sommet dans 1,8 km · 135 m à monter ». À l’arrêt, **Configurer le compteur** permet de choisir les données et de tester les vibrations.
+- **À vérifier** — Déclencher une bifurcation pendant une montée avec texte agrandi. La consigne reste entière. Si l’altitude devient incertaine, retirer la pente estimée et garder la distance.
+
+#### 44.8 · Vélo poussé et portage
+
+Identifier les portions où l’on marche ou porte le vélo. Permettre de les corriger au bilan et de les signaler pour la prochaine sortie. Garder les commandes complexes verrouillées tant que l’arrêt réel reste incertain.
+
+- **Accès** — Android · Bilan d’une sortie vélo → Temps en mouvement.
+- **Interface** — Sous le profil, séparer les portions pédalées, à pied et en pause. **Corriger une portion** ouvre deux bornes ajustables avec champs horaires accessibles, un aperçu sur carte puis le nouveau total.
+- **À vérifier** — Corriger une montée lente confondue avec un arrêt puis annuler. Les points GPS d’origine restent intacts. Le temps sans mesure reste identifiable. Cette correction ne déverrouille aucune commande en roulant.
+
+#### 44.9 · Assistance électrique
+
+Estimer une plage d’autonomie selon la batterie déclarée, le relief, la charge et l’assistance choisie. Prévoir une marge de retour et proposer un raccourci ou une recharge signalée.
+
+- **Accès** — Android · Avant le départ → Vélo électrique.
+- **Interface** — Remplacer le bloc carburant par une estimation en kilomètres avec sa marge. **Vérifier mon autonomie** ouvre charge, assistance et bagages, puis compare le parcours, le raccourci et une recharge. Afficher la date du relevé.
+- **À vérifier** — Avec une batterie inconnue, proposer une saisie et masquer la promesse d’arrivée. Une prise signalée mais non vérifiée reste distincte d’une recharge confirmée.
+
+### D · Préparer la sortie à la façon d’un cycliste
+
+#### 44.10 · Carte de ravitaillement
+
+Remplacer les suggestions de stations-service à vélo par les fontaines, pompes, ateliers, abris, stationnements et prises signalées. Afficher la dernière vérification et une alternative.
+
+- **Accès** — Android et web · Carte du parcours → Ravitaillement.
+- **Interface** — À vélo, présenter d’abord le prochain point utile. **Voir les alternatives** ouvre les filtres par besoin, une liste triée dans le sens du trajet et le coût du détour en temps et dénivelé.
+- **À vérifier** — Couper le réseau puis filtrer « Eau ». Conserver les lieux téléchargés et leur date. Distinguer « Aucun point enregistré dans cette zone » d’un échec de recherche.
+
+#### 44.11 · Difficulté lisible
+
+Résumer la plus longue montée, les passages techniques, la distance entre deux points d’eau et le temps de roulage prévu. Séparer effort physique et difficulté de pilotage.
+
+- **Accès** — Android et web · Fiche de sortie avant inscription.
+- **Interface** — Sous le résumé de l’étape, distinguer « Effort · Soutenu » et « Technique · Facile ». **Comprendre la difficulté** explique les deux mentions par des faits, par exemple la pente la plus longue et la nature du sol.
+- **À vérifier** — Sans profil personnel, montrer les mêmes faits. Un champ inconnu garde son libellé. Vérifier la lisibilité avant l’inscription, y compris depuis une invitation sans compte.
+
+#### 44.12 · Club à plusieurs pratiques
+
+Autoriser plusieurs sections dans la même association avec calendrier filtrable, responsables, vocabulaire et matériel conseillé propres à chacune. Le membre choisit les sections dont il reçoit les annonces.
+
+- **Accès** — Web · Gestion du club. Android · Sorties → Club et Mes alertes.
+- **Interface** — Le bureau utilise **Créer une section** pour associer activités et responsables. Côté membre, un filtre au-dessus de la liste permet de changer de section. Les préférences de notification restent séparées du filtre.
+- **À vérifier** — Dans une association monoactivité, masquer ce sélecteur. Changer de club et vérifier que les sections de l’autre association disparaissent. Un filtre sans résultat propose de réafficher toutes les sections.
 
 **Essai décisif.** Faire essayer le premier lot aux quatre publics détaillés en fin de document avec leurs propres GPX. Rejouer une montée à 4 km/h, une vraie pause, une perte GPS et une synchronisation après changement de véhicule. Vérifier le temps en mouvement et l’absence de kilomètres vélo sur la moto. Avant d’ouvrir le calcul automatique, vérifier des parcours témoins avec voie verte, accès interdit, escalier, portion non renseignée et détour.
 
+[Retour au sommaire](#sommaire)
+
 ## 45 · Le groupe au guidon
+
+[A. Réussir le prochain départ](#a--réussir-le-prochain-départ) · [B. Faire converger plusieurs groupes](#b--faire-converger-plusieurs-groupes) · [C. Réagir aux imprévus](#c--réagir-aux-imprévus) · [D. Se retrouver malgré les différences de rythme](#d--se-retrouver-malgré-les-différences-de-rythme)
 
 *Douze motos partent de Grenoble et huit de Chambéry. Le col ferme. Les deux ouvreurs changent d’approche et gardent le même déjeuner à midi.*
 
 Aujourd’hui, [Android Auto](android-auto.md) affiche les pilotes qui partagent leur position et permet cinq signaux. Le [plan B](../packages/frontend/src/guide/groupTopics.ts) concerne une étape. Il reste à coordonner plusieurs itinéraires et à donner à chacun la bonne consigne.
 
-**A · Réussir le prochain départ**
+### Écran de référence · Départ du prochain groupe
 
-- **45.1 · Fiche de regroupement.** Réunir dernière consigne, heure de départ, fin prévue après prolongation, trajet retenu, présences reçues, personnes attendues et demandes d’aide ouvertes. Chaque rôle voit ce qui le concerne.
-- **45.2 · Changement au guidon.** À l’arrêt, afficher sur Android Auto la différence entre les deux parcours, confirmer la bonne version et lancer le guidage. Le téléphone reprend le même choix après déconnexion.
-- **45.3 · Feu vert du serre-file.** Le serre-file signale « Mon groupe est prêt » ou ce qui bloque. Un changement de parcours ou d’effectif rouvre la vérification. L’ouvreur décide du départ.
+| Position | Affichage du serre-file à l’arrêt | Lecture pour le membre |
+|---|---|---|
+| En-tête | « Grenoble A · Tranquille · 11 h 20 » | Nom du groupe et prochaine jonction. |
+| Synthèse | « 11 personnes sur 13 · 10 motos sur 12 » | « Ma présence · Reçue » ou « Sur ce téléphone ». |
+| À traiter | « 1 demande d’aide · 2 réponses attendues » | Seulement les consignes et demandes auxquelles il a accès. |
+| Décision | « Voir les réponses manquantes » puis « Mon groupe est prêt » | « Confirmer la version 4 » puis « Guider sur le plan B ». |
 
-**B · Faire converger plusieurs groupes**
+**Continuité.** Prolonger le [tableau Android](../packages/app/lib/event/group/board_page.dart) et les [outils du groupe web](../packages/frontend/src/events/EventBoard.tsx). Les outils en cours de route apparaissent uniquement dans les phases prévues. Le rôle d’ouvreur ne donne aucun droit de gestion du club. Sur [Android Auto](../packages/app/android/app/src/main/kotlin/com/hollybike/hollybike/auto/AutoRideTools.kt), garder une liste courte adaptée aux limites de l’hôte. Vérifier la priorité de la manœuvre et le retour automatique au guidage lorsque le véhicule repart.
 
-- **45.4 · Départs multiples.** Dessiner plusieurs routes d’approche avec des heures distinctes, un lieu commun et une étape partagée après la jonction. Deux groupes de même allure peuvent partir de villes différentes.
-- **45.5 · Rendez-vous ajustable.** Estimer une plage d’arrivée par groupe depuis le dernier pointage ou une heure déclarée. Si les plages divergent, proposer deux lieux de rencontre accessibles aux deux groupes.
-- **45.6 · Changement de groupe.** À la pause, transférer un cycliste ou un binôme moto après accord. Mettre à jour les deux appels et les futures consignes. Conserver les destinataires initiaux des positions transmises pour un incident.
+### A · Réussir le prochain départ
 
-**C · Réagir aux imprévus**
+#### 45.1 · Fiche de regroupement
 
-- **45.7 · Détachement temporaire.** Créer un petit groupe pour la station ou une panne, désigner qui accompagne, fixer le point de retour et réunir les effectifs à l’arrivée.
-- **45.8 · Relève de l’ouvreur.** Transmettre au remplaçant le tronçon à guider, les confirmations manquantes et les tâches ouvertes après acceptation explicite. Les droits temporaires expirent à la fin de la relève.
-- **45.9 · Briefing dans le casque.** À l’arrêt, écouter un résumé des seules modifications depuis la dernière pause. Pendant le guidage, donner la priorité aux manœuvres et garder les décisions collectives pour l’arrêt suivant.
+Réunir dernière consigne, heure de départ, fin prévue après prolongation, trajet retenu, présences reçues, personnes attendues et demandes d’aide ouvertes. Chaque rôle voit ce qui le concerne.
 
-**D · Se retrouver malgré les différences de rythme**
+- **Accès** — Android et web · Participants → Groupe → Regroupements.
+- **Interface** — En tête, afficher « Col du Granier · Départ 11 h 20 ». Sous l’horaire, deux compteurs séparent personnes et motos ou vélos. **Voir les réponses manquantes** filtre la liste. Une aide en cours reste visible au-dessus du filtre.
+- **À vérifier** — Couper le réseau après un pointage. La ligne « Sur ce téléphone » ne gonfle pas le total reçu. Une fin de sortie décalée garde une ligne « Mon partage GPS » avec sa propre échéance.
 
-- **45.10 · Montée à son rythme.** Fixer un regroupement au sommet ou après une difficulté. Donner une plage d’attente d’après les passages déclarés, avec possibilité de signaler une pause ou un retour sans partage GPS permanent.
-- **45.11 · Boucles courtes et longues.** Préparer des embranchements et des jonctions pour les groupes de niveaux différents. Chacun choisit sa branche à l’arrêt et sait à quelle pause on l’attend.
-- **45.12 · Journée commune moto et vélo.** Prévoir des tracés et des départs indépendants avec un repas partagé. Transmettre à la personne chargée du repas les effectifs et les retards de chaque section. Chaque groupe conserve son propre guidage et ses droits d’accès.
+#### 45.2 · Changement au guidon
+
+À l’arrêt, afficher sur Android Auto la différence entre les deux parcours, confirmer la bonne version et lancer le guidage. Le téléphone reprend le même choix après déconnexion.
+
+- **Accès** — Moto · Android Auto → Trajet → Groupe. Android · Plan B collectif.
+- **Interface** — À l’arrêt, afficher « Version 4 · +12 min · Pont du Lac ». **Confirmer la version 4** change le statut. Proposer ensuite « Guider sur le plan B ». La copie téléchargée garde son indicateur propre.
+- **À vérifier** — Si la version 5 paraît avant le dernier geste, afficher la nouvelle différence et attendre un choix. Aucune validation implicite. Après déconnexion de l’écran, retrouver le guidage réellement lancé sur le téléphone.
+
+#### 45.3 · Feu vert du serre-file
+
+Le serre-file signale « Mon groupe est prêt » ou ce qui bloque. Un changement de parcours ou d’effectif rouvre la vérification. L’ouvreur décide du départ.
+
+- **Accès** — Android et web · Regroupements → Mon groupe. Serre-file et ouvreur.
+- **Interface** — Le serre-file choisit **Mon groupe est prêt** ou indique ce qui manque. L’ouvreur voit les groupes prêts et les motifs en attente avec l’heure de confirmation. Les membres voient uniquement la consigne de leur groupe.
+- **À vérifier** — Changer la composition après confirmation. Afficher « À revérifier · 1 arrivée » uniquement pour le groupe touché. Un retard de réseau reste distingué d’un refus.
+
+### B · Faire converger plusieurs groupes
+
+#### 45.4 · Départs multiples
+
+Dessiner plusieurs routes d’approche avec des heures distinctes, un lieu commun et une étape partagée après la jonction. Deux groupes de même allure peuvent partir de villes différentes.
+
+- **Accès** — Android et web · Organisateur → Itinéraire → Départs.
+- **Interface** — Au-dessus de la liste des étapes, **Ajouter un départ** crée une branche avec ville, horaire, responsable et première jonction. La carte et la frise portent les mêmes lettres A et B. La partie commune apparaît une seule fois.
+- **À vérifier** — Créer deux groupes « Tranquille » avec des villes différentes. Les listes, les alertes et les rôles restent attachés au bon départ lorsque les groupes sont renommés ou réordonnés.
+
+#### 45.5 · Rendez-vous ajustable
+
+Estimer une plage d’arrivée par groupe depuis le dernier pointage ou une heure déclarée. Si les plages divergent, proposer deux lieux de rencontre accessibles aux deux groupes.
+
+- **Accès** — Android et web · Organisateur → Regroupements → Rendez-vous.
+- **Interface** — Une frise montre les fenêtres d’arrivée et leur dernière source. **Comparer les lieux** aligne deux rendez-vous, durées et détours pour chaque groupe. Demander une confirmation avant d’envoyer la nouvelle consigne.
+- **À vérifier** — Si un groupe ne partage aucune position, proposer une heure déclarée. Sans horaire, garder « Arrivée inconnue ». Un lieu inaccessible à une pratique reste visible avec le motif de son exclusion.
+
+#### 45.6 · Changement de groupe
+
+À la pause, transférer un cycliste ou un binôme moto après accord. Mettre à jour les deux appels et les futures consignes. Conserver les destinataires initiaux des positions transmises pour un incident.
+
+- **Accès** — Android et web · Participants → Répartir → Équipage.
+- **Interface** — Depuis la ligne d’un membre, présenter départ et destination côte à côte, le passager lié et les prochains arrêts. **Demander le transfert** affiche les accords encore attendus. Après validation, actualiser les deux listes ensemble.
+- **À vérifier** — Deux responsables déplacent le même équipage. La seconde demande affiche le groupe actuel et invite à revoir le choix. Vérifier les effectifs et l’accès aux signalements antérieurs.
+
+### C · Réagir aux imprévus
+
+#### 45.7 · Détachement temporaire
+
+Créer un petit groupe pour la station ou une panne, désigner qui accompagne, fixer le point de retour et réunir les effectifs à l’arrivée.
+
+- **Accès** — Android et web · Groupe → Assistance ou Regroupements.
+- **Interface** — **Créer un détachement** propose un motif, un accompagnant et un point de retour. La fiche de regroupement indique « 2 personnes rejoignent à la station ». Seuls les intervenants autorisés voient le détail de l’assistance.
+- **À vérifier** — Fermer l’incident avant le retour du binôme. Son retour reste à pointer. Aucun membre n’est compté à deux endroits ni déclaré revenu par la seule résolution de l’incident.
+
+#### 45.8 · Relève de l’ouvreur
+
+Transmettre au remplaçant le tronçon à guider, les confirmations manquantes et les tâches ouvertes après acceptation explicite. Les droits temporaires expirent à la fin de la relève.
+
+- **Accès** — Android et web · Participants → Rôle → Ouvreur.
+- **Interface** — **Proposer la relève** récapitule le remplaçant, le tronçon, les confirmations manquantes et l’heure de fin. Le remplaçant reçoit « Accepter la relève » dans les messages de la sortie. Afficher le titulaire actuel jusqu’à acceptation.
+- **À vérifier** — Simuler un refus et une proposition expirée. Conserver un seul titulaire. À la fin de la relève, le remplaçant perd les commandes temporaires sans perdre sa fiche membre.
+
+#### 45.9 · Briefing dans le casque
+
+À l’arrêt, écouter un résumé des seules modifications depuis la dernière pause. Pendant le guidage, donner la priorité aux manœuvres et garder les décisions collectives pour l’arrêt suivant.
+
+- **Accès** — Android · Guidage → Groupe. Moto · Trajet → Groupe sur écran compatible.
+- **Interface** — À l’arrêt, **Écouter les changements** lit le nouveau lieu, l’horaire et la version retenue. Montrer le même résumé sous forme de texte avec l’heure de mise à jour. Permettre l’arrêt de la lecture.
+- **À vérifier** — Débrancher le casque. Suspendre la lecture privée et proposer de la reprendre à l’arrêt. À l’approche d’une manœuvre, la consigne de navigation passe en premier.
+
+### D · Se retrouver malgré les différences de rythme
+
+#### 45.10 · Montée à son rythme
+
+Fixer un regroupement au sommet ou après une difficulté. Donner une plage d’attente d’après les passages déclarés, avec possibilité de signaler une pause ou un retour sans partage GPS permanent.
+
+- **Accès** — Android · Groupe vélo → Prochain regroupement.
+- **Interface** — Afficher le sommet, les mètres de montée restants et une plage de passage. Au point convenu, **Je suis arrivé** met à jour le nombre de présents. Une personne peut aussi signaler qu’elle rentre de son côté.
+- **À vérifier** — Tester un cycliste sans partage et un second sans réseau. Les statuts « Pas de réponse » et « Sur ce téléphone » restent distincts. Aucune position n’est déduite d’un silence.
+
+#### 45.11 · Boucles courtes et longues
+
+Préparer des embranchements et des jonctions pour les groupes de niveaux différents. Chacun choisit sa branche à l’arrêt et sait à quelle pause on l’attend.
+
+- **Accès** — Android et web · Programme → Embranchement.
+- **Interface** — Deux fiches sélectionnables décrivent kilomètres, montée, effort et heure de jonction. **Choisir la boucle courte** ou l’équivalent pour la longue modifie la prochaine pause attendue après confirmation. Sur mobile, garder la carte au même zoom.
+- **À vérifier** — Si une branche ferme pendant le choix, conserver le trajet actuel. Montrer le motif et permettre de revoir la solution disponible à l’arrêt avant d’en changer.
+
+#### 45.12 · Journée commune moto et vélo
+
+Prévoir des tracés et des départs indépendants avec un repas partagé. Transmettre à la personne chargée du repas les effectifs et les retards de chaque section. Chaque groupe conserve son propre guidage et ses droits d’accès.
+
+- **Accès** — Android et web · Vue d’ensemble de la journée → Rendez-vous commun.
+- **Interface** — Une frise par activité rejoint le même bloc « Déjeuner ». **Voir mon départ** ramène chaque inscrit à son parcours. La personne chargée du repas voit les effectifs et fenêtres d’arrivée agrégés par section.
+- **À vérifier** — Ouvrir la fiche comme cycliste, motard puis bénévole. Le bénévole peut compter les repas sans lire les positions, les consignes privées ou l’état des batteries.
 
 **Essai décisif.** Sur 20 motos et 23 personnes, faire changer de groupe un binôme, publier deux variantes et couper le réseau d’un téléphone. Retrouver 20 motos et 23 personnes au total avec les confirmations de la dernière version clairement identifiées. Comparer temps de regroupement et appels avec une pause habituelle. Vérifier les commandes sur un écran Android Auto physique.
 
 Au déjeuner, ajouter un vélo classique et un vélo électrique chargé venant d’une même boucle. Ils reçoivent les mêmes consignes vélo, gardent leurs propres carnets et estimations et ne reçoivent aucun détour moto.
 
+[Retour au sommaire](#sommaire)
+
 ## 46 · Le club sans installation
+
+[A. De l’invitation à une place confirmée](#a--de-linvitation-à-une-place-confirmée) · [B. Choisir la bonne balade](#b--choisir-la-bonne-balade) · [C. Donner envie de revenir](#c--donner-envie-de-revenir) · [D. Organiser la saison et les rencontres](#d--organiser-la-saison-et-les-rencontres)
 
 *Camille reçoit un lien sur iPhone, vote pour dimanche et trouve une selle. Elle confirme sa présence depuis le navigateur. Le lendemain, l’horaire change dans son agenda.*
 
 La [page d’invitation](../packages/frontend/src/page/Invite.tsx) renvoie encore vers Android. Le [site connecté](../packages/frontend/src/app.tsx) limite les membres ordinaires à leur compte. Le premier investissement porte sur l’accès des participants depuis le web.
 
-**A · De l’invitation à une place confirmée**
+### Écran de référence · L’invitation ouverte sur téléphone
 
-- **46.1 · Invitation web complète.** Prévisualiser le club, rejoindre l’association ou se connecter, puis revenir à la sortie d’origine. Prévoir un parcours de récupération si le lien a expiré.
-- **46.2 · Espace membre mobile.** Depuis le navigateur, consulter les prochaines sorties, s’inscrire, suivre la file d’attente, accepter une place libérée et lire les consignes ciblées.
-- **46.3 · Pass découverte.** Un invité demande une place pour une sortie précise. Le responsable valide un accès temporaire, révocable et compté dans les quotas, sans annuaire, album ni positions du groupe.
+| Moment | Information qui vient en premier | Action proposée |
+|---|---|---|
+| Avant identification | Club, sortie accessible et nature de la demande | « Rejoindre le club » pour une adhésion ou « Demander une place » pour une invitation ponctuelle. |
+| Après identification | Date, activité, accès autorisé au programme et place disponible | « M’inscrire » ou « Rejoindre la liste d’attente ». |
+| Place proposée | Heure limite, place et éventuel binôme | « Confirmer ma place » puis lien discret « Décliner ». |
+| Participation confirmée | Prochain rendez-vous, changements depuis la dernière visite et matériel utile | « Ouvrir la sortie ». Le statut reste visible après actualisation. |
 
-**B · Choisir la bonne balade**
+**Continuité.** Prolonger la [page d’invitation](../packages/frontend/src/page/Invite.tsx), l’[agenda](../packages/frontend/src/club/ClubAgenda.tsx) et les [actions d’inscription](../packages/frontend/src/events/EventWaitlist.tsx). Le portail web couvre ici la participation. Le guidage moto projeté et l’enregistrement Android restent des fonctions de l’application. Une invitation ponctuelle ne présente ni navigation du bureau ni répertoire des membres.
 
-- **46.4 · Du vote à l’inscription.** Proposer une alerte si le choix du membre est publié. Conserver cette demande séparément des [réponses au sondage](../packages/backend/src/main/kotlin/hollybike/api/services/polls/PollStore.kt). L’inscription reste volontaire.
-- **46.5 · Sélection personnalisée.** Croiser les critères de la fiche 44.11 avec les pratiques, plages horaires et préférences privées du membre. Proposer une alerte quand une balade compatible ouvre des places et expliquer les critères incertains.
-- **46.6 · Bourse aux selles.** Rapprocher demandes et offres par secteur de départ, trajet retour et horaires. Proposer un échange privé, puis confirmer le binôme à deux avant d’actualiser les places.
+### A · De l’invitation à une place confirmée
 
-**C · Donner envie de revenir**
+#### 46.1 · Invitation web complète
 
-- **46.7 · Agenda personnel synchronisé.** Fournir un abonnement privé révocable avec reports et annulations. Garder les alertes directes pour les modifications urgentes.
-- **46.8 · Première sortie accompagnée.** Un bénévole se propose comme référent, partage un point de rencontre et accueille le nouveau au départ. Le membre peut changer de référent ou poursuivre seul.
-- **46.9 · De l’essai à l’adhésion.** Après la sortie, proposer un retour privé, une autre date adaptée et une demande d’adhésion. Si le club l’accepte, rattacher la participation au même profil sans prendre une seconde place.
+Prévisualiser le club, rejoindre l’association ou se connecter, puis revenir à la sortie d’origine. Prévoir un parcours de récupération si le lien a expiré.
 
-**D · Organiser la saison et les rencontres**
+- **Accès** — Web public · Lien ou code QR → Invitation.
+- **Interface** — En haut, identité du club et nature de l’accès. Afficher l’aperçu autorisé puis **Rejoindre le club** et le lien secondaire « J’ai déjà un compte ». Après connexion, ouvrir la sortie demandée sur le même serveur.
+- **À vérifier** — Ouvrir un lien expiré depuis une session d’un autre club. Nommer le problème sans dévoiler l’événement. Proposer le changement de compte ou une demande de nouveau lien sans évincer la session active.
 
-- **46.10 · Adhésions saisonnières.** Gérer sections, renouvellements, échéances, relances et export pour le bureau. Une cotisation arrivée à échéance laisse l’accès au compte et au carnet personnel.
-- **46.11 · Rencontre interclubs.** Inviter une autre association, répartir les places par parcours et désigner des référents. Ne mettre en commun que le programme et les informations nécessaires aux participants autorisés.
-- **46.12 · Rallye découverte.** Créer des étapes à énigmes, des points de passage par QR et des permanences de bénévoles. Une équipe peut arriver à vélo ou à moto par son tracé. Récompenser les découvertes et l’entraide, sans classement de vitesse.
+#### 46.2 · Espace membre mobile
+
+Depuis le navigateur, consulter les prochaines sorties, s’inscrire, suivre la file d’attente, accepter une place libérée et lire les consignes ciblées.
+
+- **Accès** — Web membre · Ma prochaine balade → Ouvrir la sortie.
+- **Interface** — Date, lieu autorisé et résumé précèdent un seul bouton selon la place réelle. Passer de **M’inscrire** à « Rejoindre la liste d’attente » ou « Confirmer ma place ». Après inscription, présenter le dernier message ciblé.
+- **À vérifier** — Simuler la dernière place prise dans un autre onglet. Mettre à jour la fiche et proposer la file, sans inscription automatique. Sur téléphone, préserver l’échéance quand le texte du bouton revient à la ligne.
+
+#### 46.3 · Pass découverte
+
+Un invité demande une place pour une sortie précise. Le responsable valide un accès temporaire, révocable et compté dans les quotas, sans annuaire, album ni positions du groupe.
+
+- **Accès** — Web · Aperçu invité. Android et web · Responsable → Participants → Demandes.
+- **Interface** — **Demander une place** détaille les informations communiquées, l’échéance et les règles de la sortie. Côté responsable, approuver ou refuser depuis la ligne de demande avec les quotas restants. Côté invité, afficher un pass daté après acceptation.
+- **À vérifier** — Révoquer un pass déjà ouvert. Effacer les informations protégées au prochain contrôle, refuser les accès directs et libérer la place une seule fois. L’invité n’obtient aucun accès général au club.
+
+### B · Choisir la bonne balade
+
+#### 46.4 · Du vote à l’inscription
+
+Proposer une alerte si le choix du membre est publié. Conserver cette demande séparément des [réponses au sondage](../packages/backend/src/main/kotlin/hollybike/api/services/polls/PollStore.kt). L’inscription reste volontaire.
+
+- **Accès** — Android et web · Sondages → Mon vote.
+- **Interface** — Sous les choix du sondage, proposer « Préviens-moi si ce choix est retenu ». **Enregistrer mon vote** confirme aussi la préférence. Le rappel ouvre la fiche publiée au niveau de l’inscription.
+- **À vérifier** — Fermer le sondage, modifier la date puis publier. Le rappel nomme la date finale. Une personne désabonnée ne reçoit rien. Ni son budget ni sa réponse individuelle n’apparaissent sur la fiche publique.
+
+#### 46.5 · Sélection personnalisée
+
+Croiser les critères de la fiche 44.11 avec les pratiques, plages horaires et préférences privées du membre. Proposer une alerte quand une balade compatible ouvre des places et expliquer les critères incertains.
+
+- **Accès** — Android et web · Club → Filtres de sorties.
+- **Interface** — Des filtres simples exposent pratique, disponibilité et durée. Dans la liste, expliquer « 2 critères sur 3 · Sol inconnu ». **Créer une alerte** récapitule la recherche et sa fréquence avant activation.
+- **À vérifier** — Si rien ne correspond, montrer le critère à retirer et permettre d’élargir un seul filtre. Sur un autre profil, les critères privés restent inaccessibles. Le désabonnement se fait depuis l’alerte.
+
+#### 46.6 · Bourse aux selles
+
+Rapprocher demandes et offres par secteur de départ, trajet retour et horaires. Proposer un échange privé, puis confirmer le binôme à deux avant d’actualiser les places.
+
+- **Accès** — Android et web · Sortie moto → Groupe → Places.
+- **Interface** — Conserver « Proposer une selle ». En face, **Chercher une selle** recueille un secteur et les horaires aller et retour. Afficher la progression « Demande envoyée », « Accord du pilote », « Binôme confirmé ».
+- **À vérifier** — Un désistement entre les deux accords actualise les places disponibles. La liste montre un secteur approximatif, sans adresse précise. Pour une sortie vélo, cette entrée disparaît.
+
+### C · Donner envie de revenir
+
+#### 46.7 · Agenda personnel synchronisé
+
+Fournir un abonnement privé révocable avec reports et annulations. Garder les alertes directes pour les modifications urgentes.
+
+- **Accès** — Android et web · Agenda → Mes inscriptions.
+- **Interface** — **Synchroniser mon agenda** ouvre un aperçu de trois rendez-vous, le nom du calendrier et les données incluses. Distinguer « S’abonner » de l’ajout ponctuel. Réunir les abonnements actifs et leur révocation dans les préférences.
+- **À vérifier** — Reporter puis annuler une sortie. Conserver un seul événement par inscription et expliquer le délai de mise à jour de l’agenda externe. Après révocation, l’ancien lien n’obtient plus de données.
+
+#### 46.8 · Première sortie accompagnée
+
+Un bénévole se propose comme référent, partage un point de rencontre et accueille le nouveau au départ. Le membre peut changer de référent ou poursuivre seul.
+
+- **Accès** — Android et web · Première sortie confirmée → Avant le départ.
+- **Interface** — Proposer **Demander un accueil** sur la carte de départ. Après acceptation, montrer prénom, lieu et heure convenus, puis l’action de contact limitée au binôme. Le bénévole peut se retirer et proposer un relais.
+- **À vérifier** — En l’absence de bénévole, l’inscription et les informations de départ restent disponibles. La demande peut être retirée. Les messages du binôme n’apparaissent pas dans les annonces du groupe.
+
+#### 46.9 · De l’essai à l’adhésion
+
+Après la sortie, proposer un retour privé, une autre date adaptée et une demande d’adhésion. Si le club l’accepte, rattacher la participation au même profil sans prendre une seconde place.
+
+- **Accès** — Web invité · Fin de la sortie → Mon retour.
+- **Interface** — Une courte question privée précède deux suites possibles. **Demander à adhérer** récapitule les données conservées. « Voir une autre date » ouvre les seules sorties accessibles aux invités. Le contact ultérieur reste facultatif.
+- **À vérifier** — Approuver la demande depuis le bureau alors que l’invité possède déjà un profil. Afficher la procédure de rattachement vérifiée. Le premier passage reste unique et les anciennes permissions invité ne persistent pas.
+
+### D · Organiser la saison et les rencontres
+
+#### 46.10 · Adhésions saisonnières
+
+Gérer sections, renouvellements, échéances, relances et export pour le bureau. Une cotisation arrivée à échéance laisse l’accès au compte et au carnet personnel.
+
+- **Accès** — Web · Bureau → Membres → Saison. Android et web · Profil → Mon adhésion.
+- **Interface** — En tête, choisir la saison et lire les nombres à renouveler. **Préparer les relances** montre les destinataires autorisés, les exclusions et le message avant confirmation. Chaque adhérent voit seulement ses sections et son échéance.
+- **À vérifier** — Changer de saison avec une sélection en cours. Vider la sélection et recalculer les totaux. Une adhésion échue ne supprime ni l’historique ni l’accès au compte personnel.
+
+#### 46.11 · Rencontre interclubs
+
+Inviter une autre association, répartir les places par parcours et désigner des référents. Ne mettre en commun que le programme et les informations nécessaires aux participants autorisés.
+
+- **Accès** — Web · Organisateur → Édition de la sortie → Clubs invités.
+- **Interface** — **Inviter un club** ouvre le choix des parcours, du référent et des places. Un tableau résume « Attribuées / Confirmées / Restantes » par club, avec une fiche par association sur petit écran.
+- **À vérifier** — Réduire un quota sous le nombre d’inscrits. Expliquer le conflit sans exclure personne. Les deux clubs voient les totaux nécessaires sans pouvoir consulter leurs annuaires respectifs.
+
+#### 46.12 · Rallye découverte
+
+Créer des étapes à énigmes, des points de passage par QR et des permanences de bénévoles. Une équipe peut arriver à vélo ou à moto par son tracé. Récompenser les découvertes et l’entraide, sans classement de vitesse.
+
+- **Accès** — Android et web · Programme → Rallye. Web · Poste bénévole.
+- **Interface** — Une frise révèle le prochain indice et les étapes validées. À l’arrêt, **Valider le passage** ouvre le lecteur de code QR ou la saisie manuelle. Le bénévole ne voit que son poste et les équipes attendues.
+- **À vérifier** — Refuser la caméra et valider à la main. Scanner deux fois le même code. Conserver une seule validation. Hors réseau, distinguer la saisie locale d’une validation reçue par le poste.
 
 **Essai décisif.** Faire accepter la dernière place simultanément sur Android et dans le navigateur. Une seule inscription doit aboutir. Révoquer un pass et vérifier les accès côté serveur. Mesurer la part des invitations ouvertes qui mènent à une première présence, puis à une deuxième sortie. Vérifier qu’aucun des deux clubs invités ne peut parcourir l’annuaire de l’autre.
 
+[Retour au sommaire](#sommaire)
+
 ## 47 · Les cols hors réseau
+
+[A. Retrouver sa route en mode avion](#a--retrouver-sa-route-en-mode-avion) · [B. Pouvoir changer de plan sur place](#b--pouvoir-changer-de-plan-sur-place) · [C. Conserver toute la journée](#c--conserver-toute-la-journée) · [D. S’orienter sur les sentiers](#d--sorienter-sur-les-sentiers)
 
 *À la sortie d’un tunnel, le pilote manque une bifurcation. Sans réseau, il rejoint la prochaine pause par une route calculée sur son téléphone. Au retour, il retrouve une seule balade dans son carnet.*
 
 Le guidage suit déjà une étape téléchargée. Le [détour vers une station](android-auto.md#prévoir-une-pause-essence) nécessite le réseau. Le journal est limité à 16 000 points sur [Android](../packages/app/lib/offline/recording.dart) et dans [l’API](../packages/backend/src/main/kotlin/hollybike/api/services/OfflineRecording.kt).
 
-**A · Retrouver sa route en mode avion**
+### Écran de référence · Vérification hors connexion
 
-- **47.1 · Zone de secours téléchargeable.** Inclure autour de la route principale et des variantes les routes, les sens de circulation et les restrictions nécessaires au calcul. Choisir la largeur de la zone selon l’espace disponible.
-- **47.2 · Recalcul embarqué.** Attendre une position fiable et calculer un retour au tracé selon l’activité. À l’arrêt, comparer un raccourci vers le regroupement en indiquant les étapes sautées. Transmettre les manœuvres au téléphone et à Android Auto pour la moto.
-- **47.3 · Vérification avant départ.** Simuler plusieurs écarts, signaler les trous de couverture et les données datées, puis permettre de compléter le téléchargement. Hors zone, garder le tracé et signaler que le calcul est indisponible.
+| Ligne de la fiche du col | Exemple d’état simultané | Action utile |
+|---|---|---|
+| Tracé et consignes | « Version 4 · Enregistrée hier à 18 h 10 » | « Ouvrir le tracé ». |
+| Fond de carte | « Copie partielle · 2 zones manquantes » | « Voir les zones » puis « Compléter le téléchargement ». |
+| Recalcul local | « Indisponible sur les 6 derniers kilomètres » | « Étendre la zone » si une connexion est disponible. |
+| Journal de la veille | « Conservé sur ce téléphone · 2 parties sur 3 reçues » | « Reprendre l’envoi » depuis la fiche du journal, indépendamment de la carte. |
 
-**B · Pouvoir changer de plan sur place**
+**Continuité.** Depuis [Avant le départ](../packages/app/lib/event/home/departure.dart), conserver le passage vers la [bibliothèque hors connexion](../packages/app/lib/offline/offline_page.dart). Une fonctionnalité indisponible ne doit pas griser la fiche complète. Montrer le contenu qui peut encore servir et la résolution de l’anomalie précise.
 
-- **47.4 · Étape de repli.** Rechercher localement une station compatible, une fontaine, un atelier ou un hébergement enregistré. Calculer le détour et le retour, avec la date des informations disponibles.
-- **47.5 · Route bloquée.** À l’arrêt, barrer localement un tronçon impraticable et chercher une solution dans la zone disponible. Expirer cette exclusion à la fin du trajet ou sur demande.
-- **47.6 · Rendez-vous par code QR.** Deux membres côte à côte peuvent échanger le point de rencontre et la référence d’une variante préchargée. Si les versions diffèrent, le téléphone l’indique. Seul le serveur peut confirmer une publication collective.
+### A · Retrouver sa route en mode avion
 
-**C · Conserver toute la journée**
+#### 47.1 · Zone de secours téléchargeable
 
-- **47.7 · Journal continu.** Enregistrer la balade par morceaux récupérables après fermeture du téléphone. Rassembler les morceaux dans une seule fiche et conserver les interruptions GPS visibles.
-- **47.8 · Reprise des envois.** Transmettre uniquement les morceaux manquants après validation du membre. Reprendre après coupure sans doublon et séparer strictement les anciens relevés du direct.
-- **47.9 · Autonomie du téléphone.** Estimer l’espace et la batterie nécessaires à partir d’un essai sur l’appareil. Proposer un profil écran éteint avec voix et une gestion séparée des cartes et journaux en attente.
+Inclure autour de la route principale et des variantes les routes, les sens de circulation et les restrictions nécessaires au calcul. Choisir la largeur de la zone selon l’espace disponible.
 
-**D · S’orienter sur les sentiers**
+- **Accès** — Android · Avant le départ → Télécharger la sortie ou la journée.
+- **Interface** — Sous la carte, sélectionner la largeur de la zone autour du tracé et des variantes. Une légende identifie le parcours, le fond de carte et les routes disponibles pour le calcul. **Télécharger la zone** précise le volume estimé et l’espace libre.
+- **À vérifier** — Simuler un manque de place en cours d’actualisation. Garder la copie précédente et son numéro de version. Proposer de réduire la zone ou de gérer les cartes sans effacer un journal en attente.
 
-- **47.10 · Carte de terrain.** Télécharger courbes de niveau, relief, intersections et repères du parcours. Personnaliser les informations visibles selon le vélo, le terrain et l’échelle.
-- **47.11 · Retour sur ses pas.** Retrouver le dernier embranchement connu en remontant sa trace enregistrée à vélo. Signaler les ruptures et les restrictions de retour connues avant toute proposition.
-- **47.12 · Fiche de sortie de secours.** Préparer des points de sortie du massif, leurs accès et des notes à conserver hors connexion. Afficher ses coordonnées avec l’heure et la précision de la dernière mesure pour une communication manuelle.
+#### 47.2 · Recalcul embarqué
+
+Attendre une position fiable et calculer un retour au tracé selon l’activité. À l’arrêt, comparer un raccourci vers le regroupement en indiquant les étapes sautées. Transmettre les manœuvres au téléphone et à Android Auto pour la moto.
+
+- **Accès** — Android · Guidage hors connexion. Moto · Android Auto.
+- **Interface** — Après un écart confirmé, proposer une liaison avec le tracé. À l’arrêt, **Comparer les retours** indique kilomètres, temps et pauses manquées si l’on rejoint directement le groupe. Lancer le guidage choisi sans interrompre le journal.
+- **À vérifier** — Sortir d’un tunnel avec une mesure imprécise puis retrouver un point fiable en bord de zone. Montrer « Position à confirmer » puis, si nécessaire, « Hors zone de calcul ». La trace initiale reste visible.
+
+#### 47.3 · Vérification avant départ
+
+Simuler plusieurs écarts, signaler les trous de couverture et les données datées, puis permettre de compléter le téléchargement. Hors zone, garder le tracé et signaler que le calcul est indisponible.
+
+- **Accès** — Android · Avant le départ → Couverture. Explorer → Sorties hors connexion.
+- **Interface** — **Tester la couverture** contrôle chaque tronçon, ses variantes et quelques écarts simulés. Aligner sous la carte des lignes « Tracé », « Fond de carte », « Recalcul » avec résultat et date. Toucher une anomalie centre la zone concernée.
+- **À vérifier** — Une étape dont le fond manque mais dont la trace est lisible peut être ouverte. Préciser ce qui manquera sur place. Un contrôle interrompu ne devient jamais un contrôle réussi.
+
+### B · Pouvoir changer de plan sur place
+
+#### 47.4 · Étape de repli
+
+Rechercher localement une station compatible, une fontaine, un atelier ou un hébergement enregistré. Calculer le détour et le retour, avec la date des informations disponibles.
+
+- **Accès** — Android · Guidage → Pauses. Moto · Trajet ou Essence sur l’écran projeté.
+- **Interface** — Afficher le prochain lieu accessible selon l’activité, sa dernière vérification, la distance et l’incidence sur l’heure de retour. À l’arrêt, **Ajouter la pause** dessine la liaison et le retour, puis propose la validation.
+- **À vérifier** — Tester une fontaine proche à vol d’oiseau située de l’autre côté d’une rivière sans traversée connue. Afficher « Liaison indisponible » et proposer un autre point avec trajet calculable.
+
+#### 47.5 · Route bloquée
+
+À l’arrêt, barrer localement un tronçon impraticable et chercher une solution dans la zone disponible. Expirer cette exclusion à la fin du trajet ou sur demande.
+
+- **Accès** — Android · Carte à l’arrêt → Conditions → Passage bloqué.
+- **Interface** — **Éviter ce tronçon** sélectionne deux intersections sur la carte ou dans une liste. Montrer le segment barré, la fin de validité et le détour en pointillés avant application. Le retrait reste accessible dans les conditions du trajet.
+- **À vérifier** — Si aucun détour n’existe, garder l’indication du blocage et le parcours de référence. Une exclusion personnelle ne publie aucune alerte au club et disparaît à l’échéance annoncée.
+
+#### 47.6 · Rendez-vous par code QR
+
+Deux membres côte à côte peuvent échanger le point de rencontre et la référence d’une variante préchargée. Si les versions diffèrent, le téléphone l’indique. Seul le serveur peut confirmer une publication collective.
+
+- **Accès** — Android · Groupe → Rendez-vous → Partager sur place.
+- **Interface** — À l’arrêt, **Afficher le code QR** présente le lieu, l’étape, la référence et la version de la variante. À la lecture, comparer la copie locale et le code avant d’ouvrir le rendez-vous. Proposer aussi une référence lisible.
+- **À vérifier** — Scanner une version différente, un code expiré puis un code d’une autre sortie. Expliquer le refus ou l’écart. Aucune publication, confirmation collective ou transmission de position ne résulte du scan.
+
+### C · Conserver toute la journée
+
+#### 47.7 · Journal continu
+
+Enregistrer la balade par morceaux récupérables après fermeture du téléphone. Rassembler les morceaux dans une seule fiche et conserver les interruptions GPS visibles.
+
+- **Accès** — Android · Barre de reprise GPS → Enregistrement en cours.
+- **Interface** — Préserver une seule durée et une seule distance pendant les changements de segment. Après interruption, **Reprendre le GPS sans partage** restaure le dernier trajet du compte. Le bilan signale les portions manquantes sur la carte et la chronologie.
+- **À vérifier** — Passer le seuil des 16 000 points, arrêter le processus puis redémarrer. Une seule fiche doit proposer la reprise. Un changement de compte ne donne accès à aucun des morceaux du premier compte.
+
+#### 47.8 · Reprise des envois
+
+Transmettre uniquement les morceaux manquants après validation du membre. Reprendre après coupure sans doublon et séparer strictement les anciens relevés du direct.
+
+- **Accès** — Android · Fin du trajet → En attente d’envoi.
+- **Interface** — Une ligne par balade montre « 2 parties sur 3 reçues ». **Reprendre l’envoi** complète le transfert à partir des segments confirmés. Un conflit d’étape ouvre une comparaison et conserve la possibilité d’exporter le GPX local.
+- **À vérifier** — Interrompre après réception du dernier morceau mais avant retour de la confirmation. Au nouvel essai, retrouver une seule balade. Aucun ancien point ne réapparaît dans le suivi du groupe.
+
+#### 47.9 · Autonomie du téléphone
+
+Estimer l’espace et la batterie nécessaires à partir d’un essai sur l’appareil. Proposer un profil écran éteint avec voix et une gestion séparée des cartes et journaux en attente.
+
+- **Accès** — Android · Avant le départ → Autonomie du téléphone.
+- **Interface** — Séparer le téléphone et la batterie du vélo. **Tester le mode économe** lance un essai à l’arrêt avec voix, écran éteint et retour à la carte. Présenter l’autonomie comme une fourchette datée et indiquer les réglages effectifs.
+- **À vérifier** — Sans mesure exploitable, proposer l’essai au lieu d’un chiffre. Après refus d’une autorisation, expliquer ce qui ne continuera pas écran éteint. Restaurer les préférences précédentes à la sortie du test.
+
+### D · S’orienter sur les sentiers
+
+#### 47.10 · Carte de terrain
+
+Télécharger courbes de niveau, relief, intersections et repères du parcours. Personnaliser les informations visibles selon le vélo, le terrain et l’échelle.
+
+- **Accès** — Android · Sorties hors connexion → Carte → Couches.
+- **Interface** — **Choisir les couches** liste relief, courbes de niveau, repères et intersections avec volume supplémentaire. Une vignette montre le résultat au zoom courant. Mémoriser les choix par activité et les reprendre en guidage.
+- **À vérifier** — Avec le mode sombre et une carte chargée, contrôler la lisibilité du tracé et des noms de bifurcations. Une couche absente affiche son état et peut être retirée sans interrompre la navigation.
+
+#### 47.11 · Retour sur ses pas
+
+Retrouver le dernier embranchement connu en remontant sa trace enregistrée à vélo. Signaler les ruptures et les restrictions de retour connues avant toute proposition.
+
+- **Accès** — Android · Guidage vélo à l’arrêt → Retour sur la trace.
+- **Interface** — Présenter la dernière intersection fiable et le chemin parcouru en sens inverse. **Examiner le retour** affiche les ruptures, accès et portions à pied avant tout choix de guidage.
+- **À vérifier** — Un sens interdit connu au retour, une coupure GPS ou une traversée non documentée bloque la proposition continue sur ce secteur. Afficher les portions connues sans tracer de raccourci fictif.
+
+#### 47.12 · Fiche de sortie de secours
+
+Préparer des points de sortie du massif, leurs accès et des notes à conserver hors connexion. Afficher ses coordonnées avec l’heure et la précision de la dernière mesure pour une communication manuelle.
+
+- **Accès** — Android · Copie téléchargée → Points de sortie du massif.
+- **Interface** — La fiche locale présente le dernier point GPS avec heure et précision, les sorties préparées et les notes. **Copier mes coordonnées** est une action manuelle dont le résultat est confirmé sur place. Afficher clairement les limites de connexion.
+- **À vérifier** — Désactiver le GPS. Marquer la mesure comme ancienne ou indisponible et laisser les repères consultables. La consultation de cette fiche n’envoie aucun message et ne contacte pas les secours.
 
 **Essai décisif.** Dès le début de la feuille de route, tester le calcul sur un seul massif et un téléphone modeste. Mesurer place occupée, délai, batterie et respect des restrictions par activité. Puis rejouer 40 000 points avec une coupure GPS, un redémarrage et un envoi répété. Attendre une seule balade, sans doublon ni raccord inventé. Si le calcul local coûte trop cher, livrer d’abord le journal continu et les variantes précalculées.
 
+[Retour au sommaire](#sommaire)
+
 ## 48 · L’atelier de parcours
+
+[A. Partir avec le temps dont on dispose](#a--partir-avec-le-temps-dont-on-dispose) · [B. Explorer sa région](#b--explorer-sa-région) · [C. Reconnaître la route à plusieurs](#c--reconnaître-la-route-à-plusieurs) · [D. Améliorer chaque nouvelle édition](#d--améliorer-chaque-nouvelle-édition)
 
 *« J’ai trois heures, dont une demi-heure de pause. Je veux découvrir des pistes sans dépasser 500 m de dénivelé positif. » Le samedi suivant, le club reprend la boucle en évitant un passage boueux signalé pendant la reconnaissance.*
 
 Les [boucles solo](../packages/app/lib/solo/solo_plan.dart) s’appuient sur une distance et des stations comme points de passage. L’[atlas](../packages/app/lib/profile/rider/rider_atlas.dart) conserve les découvertes. L’[éditeur de roadbook](../packages/app/lib/journey/roadbook/roadbook_screen.dart) et la [copie d’une balade privée](../packages/app/lib/solo/club_copy_screen.dart) donnent le point de départ pour préparer une sortie à plusieurs.
 
-**A · Partir avec le temps dont on dispose**
+### Écran de référence · Comparer deux boucles
 
-- **48.1 · Boucle à heure de retour fixée.** Indiquer son heure limite, les pauses, une marge et le point d’arrivée. Comparer les parcours possibles. Si aucun ne convient, indiquer quelle contrainte empêche le calcul.
-- **48.2 · Parcours selon l’envie.** À vélo, fixer un dénivelé maximal, une part de pistes et une préférence pour le vent de dos au retour. À moto, privilégier les routes sinueuses, le panorama ou un budget carburant. Expliquer les compromis et la qualité des données.
-- **48.3 · Retour anticipé.** Après une longue pause, comparer le temps restant, une boucle écourtée et un retour direct avec leurs marges estimées. Préserver les arrêts imposés ou préciser ceux qui seraient perdus.
+| Zone | Téléphone | Ordinateur |
+|---|---|---|
+| Contraintes | « Retour 18 h · 30 min de pause · 500 m de montée max. » avec « Modifier » | Colonne des paramètres, valeurs et exclusions visibles durant la comparaison. |
+| Carte | Carte unique. Le tracé retenu est continu, l’alternative est en pointillés. | Même légende et repères. La sélection dans la liste met en évidence le tronçon sur la carte. |
+| Comparaison | « A · 17 h 38 · 420 m » et « B · 17 h 51 · 350 m ». Avec 15 min de marge, signaler « B · 6 min de marge manquantes ». | Colonnes d’arrivée, marge, revêtement, kilomètres inconnus et couverture des données. |
+| Validation | « Choisir la boucle A » puis aperçu de départ | « Modifier une copie » dans l’éditeur, puis comparaison avant publication. |
 
-**B · Explorer sa région**
+**Continuité.** Reprendre [Itinéraire](../packages/frontend/src/events/EventJourney.tsx), les [outils par étape](../packages/frontend/src/club/RouteActions.tsx) et les [actions du roadbook](../packages/frontend/src/club/RideTools.tsx). Un retour depuis Météo ou Conditions conserve la variante sélectionnée. L’édition d’un brouillon, une simulation horaire et la publication d’un plan B sont trois actions distinctes.
 
-- **48.4 · Routes encore inconnues.** Superposer le carnet personnel à la carte et proposer une part de kilomètres inédits par pratique. Distinguer une première visite d’une période sans enregistrement.
-- **48.5 · Collections à compléter.** Créer une liste privée de cols, voies vertes, points de vue ou villages et trouver une boucle qui relie plusieurs envies. Partager uniquement la sélection choisie.
-- **48.6 · Comparateur de créneaux.** Confronter plusieurs tracés et horaires aux prévisions disponibles le long du trajet. Repérer le vent de face, les passages exposés et les heures de pluie prévues avec l’âge des données.
+### A · Partir avec le temps dont on dispose
 
-**C · Reconnaître la route à plusieurs**
+#### 48.1 · Boucle à heure de retour fixée
 
-- **48.7 · Carnet de reconnaissance.** À l’arrêt, placer une note, une photo ou un mémo vocal sur un tronçon. Transférer au club les seules observations choisies après aperçu du parcours et masquage des zones privées.
-- **48.8 · Édition collaborative.** Attribuer une portion à chaque volontaire. Commenter un virage, déposer une variante et corriger ailleurs en parallèle. Si deux personnes changent la même portion, présenter les deux versions.
-- **48.9 · État des chemins.** Dater les observations de terrain, par exemple barrière, travaux, boue, portage ou fontaine tarie. Demander une nouvelle vérification après expiration et distinguer un constat de terrain d’une autorisation de passage.
+Indiquer son heure limite, les pauses, une marge et le point d’arrivée. Comparer les parcours possibles. Si aucun ne convient, indiquer quelle contrainte empêche le calcul.
 
-**D · Améliorer chaque nouvelle édition**
+- **Accès** — Android · Partir rouler → Boucle. Web · Itinéraire → Générer une boucle.
+- **Interface** — Près de la distance, proposer « Rentrer avant ». Afficher départ, heure limite, pauses et marge. Sous les champs, montrer le calcul « 3 h disponibles − 30 min de pause − 15 min de marge = 2 h 15 de route ». **Chercher une boucle** garde ces paramètres visibles.
+- **À vérifier** — Tester une arrivée le lendemain puis un horaire impossible. Indiquer le jour et le paramètre incompatible. La recherche ne raccourcit aucune pause sans accord.
 
-- **48.10 · Répétition du parcours.** Simuler côte à côte les passages des différents groupes et les horaires de pause. Mettre en évidence un rendez-vous manqué ou une portion sans ravitaillement accessible.
-- **48.11 · Publication avec historique.** Comparer les variantes sur la carte, approuver une version, conserver une solution de repli et produire les GPX par pratique. Signaler aux participants quelle copie doit être retéléchargée.
-- **48.12 · Prévu et réalisé.** Comparer horaires, temps de pause, détour et budget de la sortie avec le programme initial. Proposer au responsable de reprendre les corrections dans la prochaine édition sans publier les traces individuelles.
+#### 48.2 · Parcours selon l’envie
+
+À vélo, fixer un dénivelé maximal, une part de pistes et une préférence pour le vent de dos au retour. À moto, privilégier les routes sinueuses, le panorama ou un budget carburant. Expliquer les compromis et la qualité des données.
+
+- **Accès** — Android et web · Boucle → Préférences de parcours.
+- **Interface** — Présenter trois réglages adaptés à la pratique et replier les détails secondaires. **Comparer les boucles** affiche une sélection de tracés et, pour chacun, le compromis dominant, par exemple « 80 m de montée en moins · 12 min de plus ».
+- **À vérifier** — Changer de pratique en conservant le temps disponible. Aucun filtre de carburant ne limite un parcours vélo. Les préférences souples restent distinguées des exclusions à respecter.
+
+#### 48.3 · Retour anticipé
+
+Après une longue pause, comparer le temps restant, une boucle écourtée et un retour direct avec leurs marges estimées. Préserver les arrêts imposés ou préciser ceux qui seraient perdus.
+
+- **Accès** — Android · Guidage à l’arrêt → Retour prévu.
+- **Interface** — Après une pause, présenter la nouvelle marge dans le bandeau d’arrivée. **Revoir le retour** ouvre trois lignes comparables, trajet actuel, boucle courte et retour direct, avec les arrêts touchés. Le choix reste personnel jusqu’à une éventuelle publication collective.
+- **À vérifier** — Prolonger une pause hors couverture de calcul. Garder la route active et dater l’estimation. Si la variante évite un rendez-vous obligatoire, afficher le conflit avant la décision.
+
+### B · Explorer sa région
+
+#### 48.4 · Routes encore inconnues
+
+Superposer le carnet personnel à la carte et proposer une part de kilomètres inédits par pratique. Distinguer une première visite d’une période sans enregistrement.
+
+- **Accès** — Android · Carnet → Carte et créateur de boucle.
+- **Interface** — Distinguer les routes déjà enregistrées par un trait discret. **Explorer de nouvelles routes** ouvre le générateur en gardant la région et l’activité. Afficher « 18 km absents de mon carnet » sur la proposition.
+- **À vérifier** — Tester un carnet vide puis une synchronisation incomplète. Préciser le périmètre et omettre le pourcentage quand la comparaison manque de données. Le club ne reçoit pas la carte personnelle.
+
+#### 48.5 · Collections à compléter
+
+Créer une liste privée de cols, voies vertes, points de vue ou villages et trouver une boucle qui relie plusieurs envies. Partager uniquement la sélection choisie.
+
+- **Accès** — Android et web membre · Carnet → Carte et badges → Collections.
+- **Interface** — Un point enregistré depuis la fiche d’un lieu rejoint une liste privée. Sélectionner des étapes puis **Relier ces lieux**. Une carte et une liste réordonnable montrent distance et durée. Le partage propose un aperçu limité aux points choisis.
+- **À vérifier** — Retirer un point de l’aperçu et vérifier sa disparition du lien partagé, y compris dans les détails. Si deux arrêts sont incompatibles, préserver toute la collection et identifier la liaison concernée.
+
+#### 48.6 · Comparateur de créneaux
+
+Confronter plusieurs tracés et horaires aux prévisions disponibles le long du trajet. Repérer le vent de face, les passages exposés et les heures de pluie prévues avec l’âge des données.
+
+- **Accès** — Android et web · Outils du parcours → Météo.
+- **Interface** — Placer les variantes en lignes et les heures de départ en colonnes. Sur mobile, choisir une heure à la fois et lire les passages dans l’ordre du trajet. **Simuler cet horaire** actualise le passage estimé, le vent et les pluies prévues.
+- **À vérifier** — Changer l’heure deux fois à la suite. Les heures du radar observé restent celles des images. Une prévision manquante porte « Non couvert ». Aucune simulation ne reporte la sortie publiée.
+
+### C · Reconnaître la route à plusieurs
+
+#### 48.7 · Carnet de reconnaissance
+
+À l’arrêt, placer une note, une photo ou un mémo vocal sur un tronçon. Transférer au club les seules observations choisies après aperçu du parcours et masquage des zones privées.
+
+- **Accès** — Android · Balade privée à l’arrêt puis Mes balades privées → Créer une sortie du club.
+- **Interface** — **Ajouter une note de terrain** associe un texte, une photo ou un mémo à un emplacement. Au transfert, une liste à cocher et un aperçu de carte montrent exactement ce que recevra le club.
+- **À vérifier** — Masquer le départ près du domicile. Exclure aussi les notes, coordonnées et métadonnées des médias de cette zone. Si le micro est refusé, la saisie texte reste possible.
+
+#### 48.8 · Édition collaborative
+
+Attribuer une portion à chaque volontaire. Commenter un virage, déposer une variante et corriger ailleurs en parallèle. Si deux personnes changent la même portion, présenter les deux versions.
+
+- **Accès** — Web · Roadbook → Modifier une copie. Android · Étape → Contributions.
+- **Interface** — Chaque portion associe un responsable et un état de relecture. **Proposer une variante** ouvre la comparaison avec l’original, les commentaires et les pauses touchées. Sur téléphone, alterner « Actuel » et « Proposition » sans déplacer la carte.
+- **À vérifier** — Deux contributions modifient la même portion. Montrer les deux versions et les différences. Conserver les changements non concurrents ailleurs. Un contributeur ne publie pas au nom de l’organisateur.
+
+#### 48.9 · État des chemins
+
+Dater les observations de terrain, par exemple barrière, travaux, boue, portage ou fontaine tarie. Demander une nouvelle vérification après expiration et distinguer un constat de terrain d’une autorisation de passage.
+
+- **Accès** — Android et web · Portion du parcours → Observations.
+- **Interface** — La fiche montre le type, l’activité concernée, la date et la source du constat. **Actualiser l’observation** permet de confirmer, corriger ou signaler une résolution. Réserver la saisie sur téléphone aux arrêts.
+- **À vérifier** — Une note expirée demande une nouvelle vérification. La disparition d’un obstacle signalé ne transforme pas un accès inconnu en autorisation. La légende distingue ces deux informations.
+
+### D · Améliorer chaque nouvelle édition
+
+#### 48.10 · Répétition du parcours
+
+Simuler côte à côte les passages des différents groupes et les horaires de pause. Mettre en évidence un rendez-vous manqué ou une portion sans ravitaillement accessible.
+
+- **Accès** — Web · Préparation → Aperçu du programme. Android · Organisateur → Aperçu.
+- **Interface** — **Simuler la journée** aligne sur la même échelle les départs, pauses et arrivées de chaque groupe. Un repère de conflit ouvre le créneau concerné et les conséquences d’un décalage. Sur mobile, présenter la liste chronologique équivalente.
+- **À vérifier** — Décaler un départ et allonger une pause. Seuls les passages concernés changent. Les invitations, alertes et horaires publiés restent intacts tant que l’organisateur travaille sur la simulation.
+
+#### 48.11 · Publication avec historique
+
+Comparer les variantes sur la carte, approuver une version, conserver une solution de repli et produire les GPX par pratique. Signaler aux participants quelle copie doit être retéléchargée.
+
+- **Accès** — Android et web · Historique du roadbook → Comparer.
+- **Interface** — Résumer les tronçons remplacés, le temps ajouté, les arrêts supprimés et les groupes touchés. **Publier cette version** récapitule la diffusion puis propose les GPX et le nouveau téléchargement. Une sortie en cours renvoie au plan B pour décider à l’arrêt.
+- **À vérifier** — Publier depuis une ancienne fenêtre. Bloquer l’écrasement et proposer de comparer avec la dernière version. La copie hors connexion conserve son numéro et reste utilisable avec la mention de son ancienneté.
+
+#### 48.12 · Prévu et réalisé
+
+Comparer horaires, temps de pause, détour et budget de la sortie avec le programme initial. Proposer au responsable de reprendre les corrections dans la prochaine édition sans publier les traces individuelles.
+
+- **Accès** — Android et web · Sortie terminée → Bilan → Prévu et réalisé.
+- **Interface** — Aligner deux tracés et un tableau des écarts. Sélectionner « Pause déjeuner · +25 min » centre l’arrêt. **Préparer la prochaine édition** permet de choisir les corrections à transférer dans un brouillon.
+- **À vérifier** — Sur une sortie avec mesures partielles, afficher le nombre d’étapes couvertes. Le futur brouillon conserve le nouvel horaire choisi et exclut les noms, positions individuelles, confirmations et soldes.
 
 **Essai décisif.** Demander une boucle avec 180 minutes disponibles, 30 de pause et 15 de marge. Avec 135 minutes de roulage possibles, vérifier que les variantes annoncées compatibles respectent cette estimation. Prolonger la pause, puis faire modifier le même tronçon par deux personnes. Mesurer l’écart à l’heure de retour et vérifier qu’aucune correction ne disparaît.
 
+[Retour au sommaire](#sommaire)
+
 ## 49 · Ma saison sportive
+
+[A. Préparer un objectif à vélo](#a--préparer-un-objectif-à-vélo) · [B. Utiliser ses instruments](#b--utiliser-ses-instruments) · [C. Mesurer ses progrès et ses coûts](#c--mesurer-ses-progrès-et-ses-coûts) · [D. Progresser en club](#d--progresser-en-club)
 
 *Nora prépare une cyclosportive avec un capteur de cadence. Son partenaire roule sans capteur. Ils suivent les mêmes séances et comparent chacun leur progression sur une montée familière. Le club prépare un film de fin de saison.*
 
 Le [bilan de trajet](journey.md#13-motorcycle-ride-debrief) décrit déjà la sortie. Le [garage](../packages/app/lib/profile/rider/garage.dart) et le [carnet d’entretien](../packages/app/lib/profile/rider/maintenance/departure_maintenance.dart) suivent les motos. Cette mise à jour relie un objectif personnel aux séances, au matériel réellement utilisé et aux souvenirs de la saison.
 
-**A · Préparer un objectif à vélo**
+### Écran de référence · Une séance de vélo
 
-- **49.1 · Calendrier d’entraînement.** Fixer un objectif, une date et ses jours disponibles. Planifier des séances de distance, de dénivelé, d’endurance ou de technique. Intégrer les sorties du club au programme personnel.
-- **49.2 · Séances guidées.** Construire échauffement, blocs, répétitions et récupération en temps ou en distance. Donner les transitions dans le casque ou par vibration et suspendre les consignes sportives à l’approche d’une manœuvre.
-- **49.3 · Bilan de séance.** Comparer les blocs prévus et réalisés, ajouter son ressenti, déplacer une séance et choisir la suite du programme. Une séance reste exploitable avec le GPS seul.
+| Moment | Valeurs prioritaires | Accès secondaire |
+|---|---|---|
+| Avant | « 4 répétitions de 3 min · Vélo de route » et état des capteurs choisis | Modifier la séance, vérifier les capteurs ou continuer avec les mesures disponibles. |
+| Pendant | Prochaine manœuvre, puis « Bloc 2 sur 4 · 1 min 15 restante » | Une mesure configurée si la place suffit. Aucune saisie en mouvement. |
+| Après | Blocs terminés, temps mesuré et lacunes éventuelles | Ressenti privé, détail par portion et choix de partage. |
 
-**B · Utiliser ses instruments**
+**Continuité.** Prolonger [le carnet et ses filtres](../packages/app/lib/profile/rider/journal_filter.dart), [l’entretien web](../packages/frontend/src/club/Maintenance.tsx) et le [film souvenir Android](../packages/app/lib/journey/film/film_screen.dart). Les données sportives appartiennent au membre. Le passage au film ou au défi collectif propose une sélection explicite, sans reprendre les mesures par défaut.
 
-- **49.4 · Capteurs vélo.** Associer par vélo des capteurs Bluetooth de cadence, de vitesse, de puissance et de fréquence cardiaque compatibles. Afficher leur charge quand elle est disponible, détecter les coupures et conserver les mesures manquantes comme telles.
-- **49.5 · Compteurs et montres.** Importer et exporter les activités au format FIT, transférer un parcours compatible et rapprocher les doubles enregistrements téléphone et compteur. L’utilisateur choisit la source à garder.
-- **49.6 · Entraînement en intérieur.** Suivre une séance sur vélo d’intérieur avec durée et mesures disponibles, sans GPS. Séparer kilomètres déclarés, temps d’entraînement et routes réellement découvertes.
+### A · Préparer un objectif à vélo
 
-**C · Mesurer ses progrès et ses coûts**
+#### 49.1 · Calendrier d’entraînement
 
-- **49.7 · Mes ascensions.** Revoir ses propres passages sur une montée en comparant régularité, dénivelé, pauses et puissance disponible. Distinguer vélo classique, assistance électrique et chargement. Garder les mesures personnelles privées par défaut.
-- **49.8 · Entretien par composant.** Affecter chaînes, pneus, roues, plaquettes et batteries à la bonne monture. Suivre leurs kilomètres ou heures d’usage, transférer une paire de roues et conserver les interventions après remplacement.
-- **49.9 · Coût et autonomie observés.** Enregistrer pleins complets ou partiels à moto et recharges à vélo électrique. Calculer consommation et coût par trajet lorsque les relevés suffisent. Comparer l’estimation de départ au résultat et proposer d’ajuster le profil.
+Fixer un objectif, une date et ses jours disponibles. Planifier des séances de distance, de dénivelé, d’endurance ou de technique. Intégrer les sorties du club au programme personnel.
 
-**D · Progresser en club**
+- **Accès** — Android et web membre · Carnet → Ma saison.
+- **Interface** — Au-dessus du calendrier personnel, afficher l’objectif et la prochaine séance. **Planifier ma semaine** place les créneaux disponibles autour des sorties de club déjà prévues. Sur téléphone, alterner la vue de semaine et la liste chronologique.
+- **À vérifier** — Planifier une sortie de club et une séance identique le même jour. Proposer de les associer sans les compter deux fois. Une date manquée reste modifiable par le membre.
 
-- **49.10 · Séances collectives.** L’encadrant prépare un même thème avec plusieurs durées ou niveaux, par exemple maniabilité VTT et endurance sur route. Chacun choisit sa variante et les résultats qu’il communique.
-- **49.11 · Défis coopératifs.** Rassembler les contributions volontaires autour d’un objectif de saison, par exemple reconnaître vingt liaisons cyclables ou visiter les cols d’un massif. Prévoir des objectifs propres à chaque pratique, sans palmarès de vitesse sur route.
-- **49.12 · Récit de saison.** Réunir cartes, photos, étapes marquantes et accomplissements dans un livre ou un film. Recueillir séparément les accords sur chaque photo, trace et crédit. Vérifier les choix avant chaque nouvel export et rappeler les limites du retrait pour les fichiers déjà diffusés.
+#### 49.2 · Séances guidées
+
+Construire échauffement, blocs, répétitions et récupération en temps ou en distance. Donner les transitions dans le casque ou par vibration et suspendre les consignes sportives à l’approche d’une manœuvre.
+
+- **Accès** — Android · Fiche de séance → Mode Ride vélo.
+- **Interface** — **Démarrer la séance** affiche le bloc courant, son unité et le temps ou la distance restante. La prochaine manœuvre garde sa priorité. À l’arrêt, proposer de répéter, passer ou arrêter un bloc avec un retour explicite au guidage.
+- **À vérifier** — Déclencher une fin de bloc au même instant qu’une bifurcation. La voix de guidage passe seule, le bloc est enregistré et son nouveau statut reste consultable après la manœuvre.
+
+#### 49.3 · Bilan de séance
+
+Comparer les blocs prévus et réalisés, ajouter son ressenti, déplacer une séance et choisir la suite du programme. Une séance reste exploitable avec le GPS seul.
+
+- **Accès** — Android et web membre · Fin de séance → Bilan.
+- **Interface** — Présenter la durée réellement effectuée, les répétitions validées et un tableau des écarts. **Enregistrer mon ressenti** ajoute une note privée facultative. Une séance suivante peut être déplacée dans le calendrier sans écraser les résultats.
+- **À vérifier** — Rouvrir une séance interrompue sans capteur. Indiquer « 3 blocs sur 5 » et la durée connue. Les mesures absentes sont marquées « Non mesuré » et exclues des moyennes.
+
+### B · Utiliser ses instruments
+
+#### 49.4 · Capteurs vélo
+
+Associer par vélo des capteurs Bluetooth de cadence, de vitesse, de puissance et de fréquence cardiaque compatibles. Afficher leur charge quand elle est disponible, détecter les coupures et conserver les mesures manquantes comme telles.
+
+- **Accès** — Android · Garage → Mon vélo → Capteurs.
+- **Interface** — **Associer un capteur** explique l’autorisation Bluetooth puis présente les appareils trouvés par type. Après association, montrer la dernière valeur datée, l’état de liaison et le niveau de batterie lorsqu’il est disponible. L’utilisateur peut dissocier l’appareil.
+- **À vérifier** — Couper puis rétablir la connexion. Afficher la lacune sur la courbe, sans prolonger la dernière valeur comme une mesure réelle. Un capteur non associé ne se connecte pas automatiquement.
+
+#### 49.5 · Compteurs et montres
+
+Importer et exporter les activités au format FIT, transférer un parcours compatible et rapprocher les doubles enregistrements téléphone et compteur. L’utilisateur choisit la source à garder.
+
+- **Accès** — Android et web membre · Carnet → Importer une activité. Fiche du parcours → Exporter.
+- **Interface** — Avant import, afficher date, source, pratique, appareil, durée et correspondances possibles. **Comparer les enregistrements** aligne le fichier FIT et le trajet téléphone. Afficher les données conservées par source avant validation.
+- **À vérifier** — Importer deux fois le même fichier puis un fichier incomplet. Une seule activité contribue au carnet. En cas d’échec, expliquer le problème sans altérer la trace existante ni le fichier d’origine.
+
+#### 49.6 · Entraînement en intérieur
+
+Suivre une séance sur vélo d’intérieur avec durée et mesures disponibles, sans GPS. Séparer kilomètres déclarés, temps d’entraînement et routes réellement découvertes.
+
+- **Accès** — Android · Séance vélo → En intérieur.
+- **Interface** — **Démarrer en intérieur** présente le minuteur, le bloc et les mesures disponibles à la place de la carte. Les données saisies à la main portent la mention « Déclaré ». Aucun accès GPS n’est sollicité pour cette séance.
+- **À vérifier** — Lancer sans capteur, verrouiller l’écran puis revenir. Le minuteur reste cohérent. Le bilan ne crée aucun point de carte, col visité ou partage de position et confirme le matériel utilisé.
+
+### C · Mesurer ses progrès et ses coûts
+
+#### 49.7 · Mes ascensions
+
+Revoir ses propres passages sur une montée en comparant régularité, dénivelé, pauses et puissance disponible. Distinguer vélo classique, assistance électrique et chargement. Garder les mesures personnelles privées par défaut.
+
+- **Accès** — Android et web membre · Carnet → Mes ascensions.
+- **Interface** — Choisir une montée puis **Comparer deux passages**. Aligner les courbes sur la distance depuis le pied du col. Afficher dates, assistance et charge dans la légende. Une liste par portion reprend les valeurs de la courbe.
+- **À vérifier** — Comparer un passage partiel en vélo électrique et un passage complet sans assistance. Faire apparaître les différences de conditions et limiter les écarts chiffrés aux sections communes documentées.
+
+#### 49.8 · Entretien par composant
+
+Affecter chaînes, pneus, roues, plaquettes et batteries à la bonne monture. Suivre leurs kilomètres ou heures d’usage, transférer une paire de roues et conserver les interventions après remplacement.
+
+- **Accès** — Android et web membre · Garage → Carnet d’entretien → Composants.
+- **Interface** — Chaque pièce indique sa monture actuelle, son usage et sa prochaine échéance renseignée. **Transférer cette pièce** demande une date, l’équipement d’origine et la destination. L’aperçu indique ce qui suivra la pièce.
+- **À vérifier** — Déplacer une roue d’un vélo à l’autre entre deux sorties. Le cumul de la roue suit les deux montures sans doubler une sortie. Les anciennes factures restent consultables par leur propriétaire.
+
+#### 49.9 · Coût et autonomie observés
+
+Enregistrer pleins complets ou partiels à moto et recharges à vélo électrique. Calculer consommation et coût par trajet lorsque les relevés suffisent. Comparer l’estimation de départ au résultat et proposer d’ajuster le profil.
+
+- **Accès** — Android et web membre · Garage → Consommation.
+- **Interface** — **Ajouter un relevé** adapte les champs à la monture, litres et plein complet ou partiel à moto, énergie et niveau de charge à vélo. La synthèse montre les données exploitées, le coût et la différence avec la prévision de départ.
+- **À vérifier** — Saisir deux pleins partiels ou une recharge sans quantité connue. Afficher les dépenses connues tout en différant le calcul de consommation. Le profil de départ ne change qu’après confirmation.
+
+### D · Progresser en club
+
+#### 49.10 · Séances collectives
+
+L’encadrant prépare un même thème avec plusieurs durées ou niveaux, par exemple maniabilité VTT et endurance sur route. Chacun choisit sa variante et les résultats qu’il communique.
+
+- **Accès** — Android et web · Espace de l’encadrant → Séances du club.
+- **Interface** — L’encadrant donne un objectif commun, puis prépare une fiche par variante avec durée, matériel et point de retour. **Choisir ma séance** indique au participant ce qui sera partagé. Les mesures individuelles nécessitent un choix séparé.
+- **À vérifier** — Un membre participe en gardant ses données privées. L’encadrant voit la variante choisie et la participation, sans recevoir fréquence cardiaque, puissance, ressenti ou trace privée.
+
+#### 49.11 · Défis coopératifs
+
+Rassembler les contributions volontaires autour d’un objectif de saison, par exemple reconnaître vingt liaisons cyclables ou visiter les cols d’un massif. Prévoir des objectifs propres à chaque pratique, sans palmarès de vitesse sur route.
+
+- **Accès** — Android et web · Club → Défis. Profil → Badges.
+- **Interface** — Afficher une progression commune et la prochaine contribution possible, par exemple « 12 liaisons reconnues sur 20 ». **Proposer ma contribution** présente les données utiles et le résultat prévisible sur le total avant validation.
+- **À vérifier** — Deux membres envoient la même liaison. Le club voit une découverte unique. Les deux contributions peuvent être reconnues sans publier l’itinéraire privé ni classer les membres par vitesse.
+
+#### 49.12 · Récit de saison
+
+Réunir cartes, photos, étapes marquantes et accomplissements dans un livre ou un film. Recueillir séparément les accords sur chaque photo, trace et crédit. Vérifier les choix avant chaque nouvel export et rappeler les limites du retrait pour les fichiers déjà diffusés.
+
+- **Accès** — Android et web · Souvenirs → Film souvenir et bilan de saison.
+- **Interface** — Un sélecteur d’édition ouvre les chapitres, puis les médias, crédits et traces séparément. **Prévisualiser le montage** reconstruit l’aperçu avec les accords actuels. Indiquer l’audience et le format du livre ou du film avant export.
+- **À vérifier** — Retirer une autorisation entre aperçu et export. Refaire le contrôle, enlever le contenu et demander une nouvelle validation. Indiquer que les fichiers déjà distribués restent hors du contrôle de l’application.
 
 **Essai décisif.** Suivre la même séance avec et sans capteur, couper la connexion Bluetooth, puis importer le fichier du compteur. Retrouver une seule séance, les lacunes visibles et les bons kilomètres d’entretien. Vérifier qu’une activité intérieure ne colore aucune route. Mesurer combien de participants reprennent une séance la semaine suivante.
 
+[Retour au sommaire](#sommaire)
+
 ## 50 · Le grand voyage
+
+[A. Construire un séjour à la carte](#a--construire-un-séjour-à-la-carte) · [B. Voyager avec des sacoches](#b--voyager-avec-des-sacoches) · [C. Tenir les horaires et garder le contact](#c--tenir-les-horaires-et-garder-le-contact) · [D. Régler les comptes et repartir](#d--régler-les-comptes-et-repartir)
 
 *Deux cyclistes partent cinq jours avec des sacoches. Des amis les rejoignent le samedi au déjeuner et repartent le dimanche matin. Un groupe moto retrouve tout le monde au gîte. Une seule personne réserve le dîner et chacun retrouve sa part.*
 
 Les [journées, chambres et réservations](../packages/backend/src/main/kotlin/hollybike/api/services/trip/TripPlan.kt) existent déjà. Les [parts d’une dépense](../packages/backend/src/main/kotlin/hollybike/api/services/ExpenseSharing.kt) sont fixées à l’enregistrement. La suite consiste à relier la présence réelle, les contraintes du terrain et les dépenses de chaque étape.
 
-**A · Construire un séjour à la carte**
+### Écran de référence · Samedi au gîte
 
-- **50.1 · Découpage en journées.** Transformer une longue trace en étapes selon le temps disponible, les montées, le chargement, l’autonomie et les nuits prévues. Déplacer une halte et visualiser l’effet sur les jours suivants.
-- **50.2 · Participation partielle.** Choisir son arrêt d’arrivée et de départ puis confirmer chaque repas, nuit et activité. Afficher un programme personnel et les effectifs par tronçon pour l’organisateur.
-- **50.3 · Quotas par prestation.** Gérer séparément places sur les parcours, lits, couverts et traversées. Proposer une liste d’attente ciblée, une date limite et une substitution sans perdre les autres réservations.
+| Zone | Participant | Organisateur |
+|---|---|---|
+| Date sélectionnée | « Samedi · Je rejoins le groupe à midi » | Personnes attendues par étape et variations depuis la dernière modification. |
+| Programme | Étapes personnelles, heure, moyen de déplacement et accès au guidage | Journée complète et conflits de réservation. |
+| Repas et chambre | « Dîner confirmé · 1 nuit » | « Dîner 8 sur 10 · Couchages 8 sur 8 ». Le détail s’ouvre par prestation. |
+| Bas de fiche | « Modifier ma participation » et lien privé vers les remboursements | « Vérifier les réservations », puis accès aux dépenses de la journée. |
 
-**B · Voyager avec des sacoches**
+**Continuité.** Le [voyage Android](../packages/app/lib/event/trip/trip_page.dart) et le [voyage web](../packages/frontend/src/club/Trip.tsx) conservent la journée sélectionnée quand on consulte [les dépenses](../packages/frontend/src/events/EventExpense.tsx). La [fiche web existante](../packages/frontend/src/events/EventDetail.tsx) propose le voyage aux inscrits sur plusieurs jours. Pour une préparation solo ou un aperçu avant inscription, n’exposer que l’itinéraire autorisé. Les réservations personnelles restent dans le dossier du participant.
 
-- **50.4 · Bagages et matériel commun.** Composer des listes réutilisables, répartir tente, outils et chargeurs entre volontaires, estimer le poids par personne et repérer le matériel à réaffecter si quelqu’un se désiste.
-- **50.5 · Carnet d’autonomie.** Visualiser par journée les distances sans eau, alimentation, recharge ou carburant. Renseigner volontairement ses besoins, repérer les inconnues et préparer un arrêt de repli pour chaque groupe.
-- **50.6 · Nuits et étapes multimodales.** Comparer les hébergements selon abri vélo, stationnement moto, recharge ou accès tardif. Intégrer train, bac, transfert de bagages et liaison à pied au programme sans les compter comme kilomètres roulés.
+### A · Construire un séjour à la carte
 
-**C · Tenir les horaires et garder le contact**
+#### 50.1 · Découpage en journées
 
-- **50.7 · Calcul à rebours.** Partir de l’heure limite d’un ferry ou d’un train et remonter chaque pause jusqu’au départ. Si la marge se réduit, comparer deux solutions de remplacement et signaler les réservations touchées.
-- **50.8 · Dossier de voyage hors connexion.** Télécharger par personne billets, coordonnées des prestataires, adresses, parcours et solutions de repli. Distinguer document personnel et document collectif et indiquer les pièces à actualiser.
-- **50.9 · Lien pour un proche.** Partager une étape, une arrivée estimée et une confirmation de retour. La position reste facultative, la date de dernière mise à jour visible et le lien révocable avec expiration automatique.
+Transformer une longue trace en étapes selon le temps disponible, les montées, le chargement, l’autonomie et les nuits prévues. Déplacer une halte et visualiser l’effet sur les jours suivants.
 
-**D · Régler les comptes et repartir**
+- **Accès** — Android et web · Voyage → Préparer les journées.
+- **Interface** — Afficher la trace longue en tête et une ligne par journée avec distance, dénivelé, durée et lieu de nuit. **Répartir sur plusieurs jours** propose un découpage modifiable en déplaçant une halte sur la carte ou en choisissant une étape dans la liste.
+- **À vérifier** — Déplacer un hébergement réservé. Présenter les conséquences sur les dates et les repas avant validation. Les références aux journées sont conservées même après changement de date.
 
-- **50.10 · Répartition selon les présences.** Proposer les bénéficiaires d’une dépense d’après la prestation choisie, permettre une correction avant validation et conserver les répartitions déjà confirmées.
-- **50.11 · Règlements suivis.** Distinguer montant suggéré, envoyé, reçu et restant dû. Gérer les acomptes, remboursements partiels et factures tardives. Les paiements se font en dehors de HollyBike.
-- **50.12 · Voyage réutilisable.** Transformer le séjour en modèle avec étapes, horaires relatifs, prestataires et notes de terrain à vérifier. Exclure les noms, affectations, documents privés, réservations, liens de suivi et règlements de l’édition précédente.
+#### 50.2 · Participation partielle
+
+Choisir son arrêt d’arrivée et de départ puis confirmer chaque repas, nuit et activité. Afficher un programme personnel et les effectifs par tronçon pour l’organisateur.
+
+- **Accès** — Android et web membre · Voyage → Ma participation.
+- **Interface** — Une frise montre où rejoindre et quitter le groupe. **Choisir mes étapes** permet de confirmer séparément trajets, repas et nuits. Résumer « Du samedi midi au dimanche matin · 2 repas · 1 nuit » avant envoi.
+- **À vérifier** — Choisir un coucher après le départ prévu du membre. Expliquer le conflit et proposer de corriger les bornes ou la nuitée. Au retour, retrouver les effectifs par prestation et le programme personnel.
+
+#### 50.3 · Quotas par prestation
+
+Gérer séparément places sur les parcours, lits, couverts et traversées. Proposer une liste d’attente ciblée, une date limite et une substitution sans perdre les autres réservations.
+
+- **Accès** — Web bureau et Android organisateur · Voyage → Réservations.
+- **Interface** — Montrer par prestation la capacité, les places confirmées, les options et l’attente. **Proposer la place** permet de vérifier le premier membre compatible et la date limite. L’invité voit l’effet d’un refus sur cette seule prestation.
+- **À vérifier** — Simuler deux confirmations pour le dernier lit. L’une aboutit, l’autre garde une possibilité d’attente. La réservation du repas et les autres étapes restent inchangées.
+
+### B · Voyager avec des sacoches
+
+#### 50.4 · Bagages et matériel commun
+
+Composer des listes réutilisables, répartir tente, outils et chargeurs entre volontaires, estimer le poids par personne et repérer le matériel à réaffecter si quelqu’un se désiste.
+
+- **Accès** — Android et web · Voyage → Matériel commun.
+- **Interface** — Grouper le matériel par sacoche ou porteur. **Je le prends** affiche le poids ajouté et fait passer l’objet de « À répartir » à « Attribué ». Prévoir les quantités multiples et les objets sans poids connu. La liste personnelle reste privée.
+- **À vérifier** — Lorsqu’un membre quitte une journée, remettre ses objets communs à répartir uniquement sur les jours concernés. Un poids manquant est signalé dans le total au lieu d’être compté comme nul.
+
+#### 50.5 · Carnet d’autonomie
+
+Visualiser par journée les distances sans eau, alimentation, recharge ou carburant. Renseigner volontairement ses besoins, repérer les inconnues et préparer un arrêt de repli pour chaque groupe.
+
+- **Accès** — Android et web · Fiche du jour → Autonomie.
+- **Interface** — Une frise par activité situe eau, alimentation, recharge ou essence entre les étapes avec la plus longue distance sans solution. **Prévoir une alternative** compare les haltes et leur date de vérification. Chacun choisit les besoins qu’il déclare.
+- **À vérifier** — Si une personne ne renseigne aucune autonomie, préciser combien de déclarations manquent. Un responsable voit le besoin à traiter sans accéder aux historiques individuels du garage.
+
+#### 50.6 · Nuits et étapes multimodales
+
+Comparer les hébergements selon abri vélo, stationnement moto, recharge ou accès tardif. Intégrer train, bac, transfert de bagages et liaison à pied au programme sans les compter comme kilomètres roulés.
+
+- **Accès** — Android et web · Voyage → Réservations et liaisons.
+- **Interface** — **Ajouter une liaison** permet de choisir train, bac, marche ou transfert des bagages. Une ligne distincte associe horaires, point de reprise et réservation éventuelle. La nuit suivante indique stationnement, accès tardif ou recharge connus.
+- **À vérifier** — Combiner vélo, train et marche, puis afficher les totaux de journée. Séparer chaque mode et vérifier le compteur du vélo. Un service d’hébergement non renseigné est indiqué « À confirmer ».
+
+### C · Tenir les horaires et garder le contact
+
+#### 50.7 · Calcul à rebours
+
+Partir de l’heure limite d’un ferry ou d’un train et remonter chaque pause jusqu’au départ. Si la marge se réduit, comparer deux solutions de remplacement et signaler les réservations touchées.
+
+- **Accès** — Android et web · Fiche du jour → Horaires.
+- **Interface** — **Fixer une heure limite** place le train ou le ferry en bout de frise. Remonter les étapes avec l’heure de départ au plus tard, la marge et les pauses. Une marge négative ouvre une comparaison de deux plans si disponibles.
+- **À vérifier** — Avancer un ferry traversant un fuseau horaire. Montrer les dates et heures locales des deux ports. Les réservations à revoir sont nommées. Une simulation ne modifie aucun billet ni rendez-vous.
+
+#### 50.8 · Dossier de voyage hors connexion
+
+Télécharger par personne billets, coordonnées des prestataires, adresses, parcours et solutions de repli. Distinguer document personnel et document collectif et indiquer les pièces à actualiser.
+
+- **Accès** — Android · Voyage → Télécharger la journée → Mes documents.
+- **Interface** — Séparer « Pour moi » et « Pour le groupe ». Pour chaque pièce, afficher type, date, taille et disponibilité locale. **Préparer mon dossier** résume les éléments à actualiser et préserve la dernière copie exploitable lors d’une coupure.
+- **À vérifier** — Ouvrir en mode avion puis changer de compte. Les documents du premier compte doivent être inaccessibles. Expliquer la limite de révocation hors réseau et contrôler les droits dès la reconnexion.
+
+#### 50.9 · Lien pour un proche
+
+Partager une étape, une arrivée estimée et une confirmation de retour. La position reste facultative, la date de dernière mise à jour visible et le lien révocable avec expiration automatique.
+
+- **Accès** — Android et web membre · Ma journée → Prévenir un proche. Web · Page privée du destinataire.
+- **Interface** — Choisir l’étape, l’échéance et les informations visibles. **Voir comme mon proche** présente une estimation d’arrivée sans position par défaut. Après création du lien, afficher « Confirmer mon arrivée » et « Révoquer le lien ».
+- **À vérifier** — Ouvrir un lien révoqué puis un lien expiré. N’afficher aucune dernière position. Sans actualisation, le destinataire voit l’ancienneté de la donnée. Une perte de réseau ne vaut jamais confirmation d’arrivée.
+
+### D · Régler les comptes et repartir
+
+#### 50.10 · Répartition selon les présences
+
+Proposer les bénéficiaires d’une dépense d’après la prestation choisie, permettre une correction avant validation et conserver les répartitions déjà confirmées.
+
+- **Accès** — Android et web · Dépenses → Ajouter une dépense → Prestation.
+- **Interface** — Après sélection du repas ou de la nuit, afficher les convives proposés, le payeur et la part de chacun. **Vérifier la répartition** montre le total, les écarts et les arrondis avant enregistrement. Permettre une correction individuelle.
+- **À vérifier** — Ajouter une personne le lendemain de la validation. Le reçu déjà réparti garde ses bénéficiaires et ses centimes. Toute correction ultérieure affiche explicitement les personnes concernées.
+
+#### 50.11 · Règlements suivis
+
+Distinguer montant suggéré, envoyé, reçu et restant dû. Gérer les acomptes, remboursements partiels et factures tardives. Les paiements se font en dehors de HollyBike.
+
+- **Accès** — Android et web · Groupe → Mes remboursements.
+- **Interface** — Afficher le solde personnel puis chaque règlement « À envoyer », « Envoyé », « Reçu » ou « Partiel ». **Déclarer un envoi** demande date et montant. Le destinataire confirme séparément la réception. Préciser qu’aucun virement n’est exécuté ici.
+- **À vérifier** — Sur 60 € dus, déclarer 25 € envoyés. Avant réception, distinguer les 25 € en attente. Après confirmation, afficher 35 € restants. Une nouvelle facture ne modifie pas le versement reçu.
+
+#### 50.12 · Voyage réutilisable
+
+Transformer le séjour en modèle avec étapes, horaires relatifs, prestataires et notes de terrain à vérifier. Exclure les noms, affectations, documents privés, réservations, liens de suivi et règlements de l’édition précédente.
+
+- **Accès** — Android et web · Archives → Voyage terminé → Réutiliser.
+- **Interface** — **Créer un modèle de voyage** présente les journées en dates relatives, variantes et prestataires avec les vérifications à reprendre. Un aperçu récapitule les données exclues. Après choix des dates, ouvrir un nouveau brouillon privé.
+- **À vérifier** — Rouvrir le modèle depuis un autre compte organisateur autorisé. Aucun nom, document, montant réglé, affectation ou lien de proche n’est repris. La modification du brouillon laisse le séjour d’origine intact.
 
 **Essai décisif.** Pour six personnes présentes tout le week-end et deux invités du samedi midi au dimanche matin, vérifier huit dîners et huit nuitées le samedi, puis six déjeuners le dimanche. Après un premier règlement, déplacer une étape et ajouter une facture. Aucun centime déjà reçu ne doit disparaître. Mesurer les corrections manuelles de réservation et le délai de clôture des comptes.
+
+[Retour au sommaire](#sommaire)
 
 ## Le tri des 43 premières idées
 
@@ -270,3 +1007,37 @@ Préparer quatre traces connues avec des pratiquants et conserver une sortie mot
 | Vélo sportif et entraînement | Refaire une montée sur route à deux allures et séparer le temps d’effort de la pause au sommet. | Rejouer une séance avec ou sans capteurs, sans double activité après import et sans exposer de mesure privée au club. |
 
 **Décision à l’issue du premier lot.** Vérifier que chacun a pu terminer une sortie et la retrouver sous la bonne activité. Tester ensuite la même moto et le même compte avec et sans réseau. Corriger toute confusion d’itinéraire, de compteur ou de droits avant d’ouvrir les sorties à plusieurs pratiques. Demander à chaque groupe quelle manipulation l’a obligé à ouvrir une autre application. Cette réponse départagera les lots suivants.
+
+## Contrôles avant livraison
+
+Ces contrôles sont à effectuer sur les écrans implémentés. Les exemples ci-dessus décrivent des résultats attendus. Ils ne constituent pas une validation du rendu de l’application.
+
+### Matrice visuelle et fonctionnelle
+
+| Contexte | Essai à réaliser | Résultat requis |
+|---|---|---|
+| Android compact et large | Essayer les largeurs de référence de 320, 360 et 412 pixels logiques, portrait et paysage, texte normal puis à 200 %, clavier ouvert et fermé. | Le geste principal reste atteignable, aucun montant ou horaire critique n’est coupé. La barre de reprise, le bouton flottant et le clavier laissent le dernier élément accessible. |
+| Web membre et bureau | Vérifier les vues téléphone, tablette et ordinateur, notamment de part et d’autre des seuils de 46, 48 et 68 rem. Essayer à 200 % de zoom. | Aucune action perdue en passant du tableau à la fiche. Le contenu principal défile dans une seule zone. Carte et formulaire retrouvent la sélection. |
+| Modes et identité | Ouvrir en Clair, Sombre puis Système. Modifier la préférence de l’appareil avec un panneau ouvert, recharger puis changer de club. Essayer un nom très long et deux couleurs proches. | Aucun éclair de l’ancien thème. Libellés, focus et tracés restent reconnaissables. La structure ne change pas avec l’identité du club. |
+| Accessibilité | Naviguer exclusivement au clavier sur le web et avec TalkBack sur Android. Activer les animations réduites. Refaire une sélection sans glisser ni utiliser la couleur. | Le titre, la sélection, la valeur et l’état sont annoncés. Le focus revient à l’élément d’origine. La liste donne accès aux mêmes décisions que la carte. |
+| Guidage et Android Auto | En simulation puis sur matériel compatible, vérifier navigation, intercom, carte masquée, coupure de projection, écran éteint et retour. Simuler une montée lente, un arrêt puis un GPS perdu. | La manœuvre reste prioritaire. Pas de nouveau formulaire en mouvement. Une déconnexion ne déclenche aucun nouveau partage, enregistrement ou changement de trajet. |
+| Réseau et versions | Couper la connexion avant l’envoi, après réception serveur et pendant le téléchargement. Rouvrir l’application, revenir en ligne et comparer deux versions concurrentes. | Pas de doublon, de perte de copie utilisable ni de confirmation erronée. La version et la date du contenu consulté restent visibles. |
+| Droits | Rejouer les liens comme visiteur, invité, membre, responsable de groupe, organisateur et administrateur. Retirer un droit en cours de consultation puis changer de compte. | Les menus, la fiche et le contrôle serveur donnent une réponse cohérente. Aucun contenu privé du premier compte n’est accessible au suivant. |
+| Régression moto et vélo | Reprendre une sortie moto existante, ouvrir le même compte à vélo puis revenir à moto. Vérifier les cartes, alertes, dépenses, totaux et entretien. | Les données restent associées à la bonne activité. Les anciens raccourcis et les libellés familiers de la moto restent disponibles. |
+
+### Pièces à réunir par lot
+
+1. **Avant développement**, repérer le numéro, le rôle et la phase de sortie. Relever l’écran existant, le geste actuel et le composant à reprendre. Décrire ce qui disparaît ou se déplace si une nouvelle action arrive.
+2. **Pendant la conception**, préparer un exemple nominal et un exemple dégradé par fonction avec des données fictives. Pour chaque lot, vérifier une vue compacte et une vue large sur les plateformes concernées. Nommer la décision qui reste possible sans GPS ou sans réseau.
+3. **Après développement**, exécuter le test « À vérifier » de chaque fiche, les tests ciblés des composants concernés puis l’essai décisif de la mise à jour. Pour chaque échec, conserver le numéro, la plateforme, la taille et la situation nécessaire pour le reproduire.
+4. **Avant publication**, joindre les captures réelles en clair et sombre, le contrôle d’accessibilité et le résultat des scénarios de reprise. Mettre à jour le [guide public](../packages/frontend/src/guide/) avec les libellés définitifs et ses captures annotées. Vérifier le téléphone, l’ordinateur, le zoom et la position des repères. Documenter les limites matérielles ou les contrôles encore manquants.
+
+### Modèle pour toute fonction ajoutée à cette feuille de route
+
+Conserver le prochain identifiant disponible et rattacher l’idée à un objectif utilisateur. Renseigner les cinq éléments suivants avant de la considérer comme spécifiée.
+
+- **Objectif** — situation de départ, personne concernée et résultat observable.
+- **Accès** — plateforme, rôle, écran parent, chemins secondaires et destination de retour.
+- **Interface** — composant Virage à prolonger, information prioritaire, action explicitement nommée, retour après réussite et adaptation au petit écran.
+- **Cas limites** — état vide, erreur, refus de droit, hors connexion ou concurrence selon le besoin. Préciser les données qui restent locales ou privées.
+- **À vérifier** — une situation reproductible, le résultat visible attendu et la fonctionnalité existante à préserver.
