@@ -57,6 +57,8 @@ class UserEventPositionService(
 	private val scope: CoroutineScope,
 	private val storageService: StorageService
 ) {
+	internal val recordingParts = RecordingParts(db, this)
+
 	data class Broadcast(val message: Body, val participants: Set<Int>)
 
 	// One membership query for a broadcast, regardless of the number of listeners.
@@ -419,8 +421,8 @@ class UserEventPositionService(
 			(loadRawJourneySamples(user, event, recording.step) + journal)
 				.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
 		} else journal
-		val filter = computeFilteringArtifacts(raw)
-		val computed = buildJourneyComputation(raw, filter.smoothedStates, filter.origin, filter.accelMetrics)
+		val cuts = recording.breaks.mapTo(hashSetOf()) { journal[it].timeMillis }
+		val computed = computeRecording(raw, cuts)
 		val file = uploadUserJourney(computed.geoJson, recording.event, recording.owner)
 		return try {
 			persistJourney(user, event, recording.step, file, computed, recording, digest).id.value
@@ -459,6 +461,29 @@ class UserEventPositionService(
 			}
 	}
 
+	// Smooth each continuous interval independently. A Kalman pass spanning a
+	// tunnel would move fixes on both sides, even if the line was split later.
+	private fun computeRecording(raw: List<PositionSample>, cuts: Set<Long>): JourneyComputation {
+		val sections = recordingSections(raw, cuts)
+		if (sections.isEmpty()) throw RecordingConflict()
+		val origin = EkfJourney.originFrom(sections.first().first().lat, sections.first().first().lon)
+		val states = ArrayList<EkfState>(raw.size)
+		val metrics = ArrayList<AccelPreprocess.AccelMetrics?>(raw.size)
+		val breaks = linkedSetOf<Int>()
+		for (section in sections) {
+			if (states.isNotEmpty()) breaks.add(states.size)
+			val filtered = computeFilteringArtifacts(section)
+			metrics.addAll(filtered.accelMetrics)
+			if (filtered.origin == origin) states.addAll(filtered.smoothedStates)
+			else for (state in filtered.smoothedStates) {
+				val (lat, lon) = EkfJourney.xyToLatLon(filtered.origin, state.x, state.y)
+				val (x, y) = EkfJourney.latLonToXY(origin, lat, lon)
+				states.add(state.copy(x = x, y = y))
+			}
+		}
+		return buildJourneyComputation(sections.flatten(), states, origin, metrics, breaks)
+	}
+
 	private fun computeFilteringArtifacts(raw: List<PositionSample>): FilteringArtifacts {
 		val ekfSamples = raw.map {
 			EkfPositionSample(
@@ -483,7 +508,8 @@ class UserEventPositionService(
 		raw: List<PositionSample>,
 		smoothedStates: List<EkfState>,
 		origin: EkfJourney.Origin,
-		accelMetrics: List<AccelPreprocess.AccelMetrics?>
+		accelMetrics: List<AccelPreprocess.AccelMetrics?>,
+		breaks: Set<Int> = emptySet(),
 	): JourneyComputation {
 		val coord = mutableListOf<GeoJsonCoordinates>()
 		val times = mutableListOf<JsonPrimitive>()
@@ -536,6 +562,11 @@ class UserEventPositionService(
 		var maxJerk = Double.NEGATIVE_INFINITY
 
 		for (i in raw.indices) {
+			if (i in breaks) {
+				prevAltitude = null
+				prevTimeMillis = null
+				prevState = null
+			}
 			val s = raw[i]
 			val st = smoothedStates[i]
 
@@ -628,14 +659,17 @@ class UserEventPositionService(
 		val maxJerkSafe = if (maxJerk.isFinite()) maxJerk else 0.0
 		val meanAccuracy = if (accuracyCount > 0) totalAccuracy / accuracyCount else 0.0
 
-		val totalTime = (Instant.parse(times.last().content) - Instant.parse(times.first().content)).inWholeSeconds
-		val totalDistance = calculateDistance(coord)
+		val boundaries = listOf(0) + breaks + coord.size
+		val lines = boundaries.zipWithNext { a, b -> coord.subList(a, b) }
+		val totalTime = boundaries.zipWithNext { a, b -> raw[b - 1].timeMillis - raw[a].timeMillis }.sum() / 1000
+		val totalDistance = lines.sumOf { calculateDistance(it) }
 
 		val geoJson = Feature(
-			geometry = LineString(coord),
+			geometry = if (breaks.isEmpty()) LineString(coord) else MultiLineString(lines),
 			properties = JsonObject(
 				mapOf(
 					"coordTimes" to JsonArray(times),
+					"breaks" to JsonArray(breaks.map { JsonPrimitive(it) }),
 					"speed" to JsonArray(speedArr),
 					"rawLatitude" to JsonArray(rawLatArr),
 					"rawLongitude" to JsonArray(rawLonArr),

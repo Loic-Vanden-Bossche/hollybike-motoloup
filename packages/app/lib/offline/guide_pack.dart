@@ -21,6 +21,8 @@ class GuidePack {
   final OfflineLibrary _library;
   final Pack _pack;
   GuidePack(this._library, this._pack);
+  Pack get pack => _pack;
+  OfflineLibrary get library => _library;
 
   bool get available =>
       !_library.closed && _library.copyOf(_pack.id, _pack.day) == _pack;

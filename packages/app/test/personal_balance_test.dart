@@ -151,7 +151,7 @@ void main() {
         expect(find.text('Équilibré'), findsOneWidget);
       }
 
-      final pending = find.text('À synchroniser');
+      final pending = find.text('En attente d’envoi');
       await render(other);
       expect(pending, findsNothing);
       await render(session, owner: 2);
@@ -165,7 +165,7 @@ void main() {
       await tester.tap(pending);
       await tester.pumpAndSettle();
       expect(tester.widget<OfflinePage>(find.byType(OfflinePage)).event, 19);
-      expect(find.text('Synchroniser'), findsOneWidget);
+      expect(find.text('Reprendre l’envoi'), findsOneWidget);
       account.signOut();
       await tester.pumpAndSettle();
       expect(find.byType(OfflinePage), findsNothing);

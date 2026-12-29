@@ -49,6 +49,18 @@ class Pack {
   List<Json> get stations => (data['stations'] as List).cast<Json>();
   List<Json> get cyclePlaces =>
       (data['cyclePlaces'] as List? ?? const []).cast<Json>();
+  List<Json> get rescuePlaces => cyclePlaces
+      .where(
+        (place) => const {
+          'water',
+          'workshop',
+          'stay',
+          'shelter',
+          'pump',
+          'charging',
+        }.contains(place['category']),
+      )
+      .toList();
   Json get map => data['map'];
   // The host renderer can only request vector tiles in this account's
   // completed download. Never hand it arbitrary paths or the event manifest.
@@ -403,8 +415,8 @@ class PackDownload {
         steps.any((s) => s['activity'] == 'moto') ||
         (steps.isEmpty && event.activity == 'moto');
     List<Json>? places;
-    if (cycle) {
-      report('Ravitaillement vélo', .25);
+    if (cycle || motor) {
+      report('Points de ravitaillement et de repli', .25);
       try {
         places = await fetchCyclePlaces(api);
       } catch (_) {

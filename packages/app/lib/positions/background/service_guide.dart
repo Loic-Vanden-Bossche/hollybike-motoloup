@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auto/auto_live.dart';
+import 'package:hollybike/offline/pack.dart';
+import 'package:hollybike/offline/recording.dart';
+import 'package:hollybike/offline/rescue/network.dart';
 import 'package:hollybike/journey/navigation/guide_audio.dart';
 import 'package:hollybike/journey/navigation/guide_notification.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
@@ -52,11 +57,46 @@ class GuideTransfer {
   }
 }
 
+typedef ServiceReturn = Future<GuideRoute?> Function(
+  String account,
+  String folder,
+  ReturnRequest request,
+  Set<String> blocked,
+);
+
+/// The detached service can only reuse the download selected by the UI. A
+/// personal trip can borrow this network without opening a club itinerary.
+Future<GuideRoute?> _offlineLink(
+  String account,
+  String folder,
+  ReturnRequest request,
+  Set<String> blocked,
+) async {
+  if (!RegExp(r'^ride-\d+$').hasMatch(folder)) return null;
+  final auth = AuthPersistence.isolated(background: true);
+  final key = (await auth.currentSession)?.key;
+  if (key == null || accountFolder(key) != account) return null;
+  final root = await recordingRoot(key);
+  final dir = Directory('${root.path}/$folder');
+  if (await FileSystemEntity.type(dir.path, followLinks: false) !=
+      FileSystemEntityType.directory) {
+    return null;
+  }
+  final pack = await Pack.open(dir, routesOnly: true);
+  if (pack == null) return null;
+  final result = await localReturn(pack, request, blocked);
+  return (await auth.currentSession)?.key == key && await dir.exists()
+      ? result
+      : null;
+}
+
 class ServiceGuide {
   final String id;
   final GuideSession session;
   final GuideOptions options;
   final bool _online;
+  final String? _account, _folder;
+  final ServiceReturn _return;
   final Future<void> Function(String, Map<String, Object>) send;
   final int Function() _now;
   final _announcements = GuideAnnouncements();
@@ -69,12 +109,22 @@ class ServiceGuide {
   String? _audioIssue, _issue;
   Timer? _timer, _finish;
 
-  ServiceGuide(this.id, Map data, this.send, {int Function()? clock})
-    : session = GuideTransfer.restore(data),
-      options = GuideOptions.read(data['options']),
-      _online = data['online'] == true,
-      voice = data['voice'] == true,
-      _now = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
+  ServiceGuide(
+    this.id,
+    Map data,
+    this.send, {
+    int Function()? clock,
+    ServiceReturn calculateReturn = _offlineLink,
+  }) : session = GuideTransfer.restore(data),
+       options = GuideOptions.read(data['options']),
+       _online = data['online'] == true,
+       _account = data['simulation'] == true
+           ? null
+           : data['account'] as String?,
+       _folder = data['localPack'] as String?,
+       _return = calculateReturn,
+       voice = data['voice'] == true,
+       _now = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     if (data['announcements'] case final Map saved) {
       _announcements.restore(saved, _now());
     }
@@ -117,6 +167,11 @@ class ServiceGuide {
     }
     _issue = null;
     _live.accept(now);
+    final account = _account, folder = _folder;
+    if (session.automaticLocal && account != null && folder != null) {
+      final request = session.request(now);
+      if (request != null) unawaited(_rejoin(account, folder, request));
+    }
     final scene = _scene(now);
     if (voice && now >= _retry) {
       final text = _announcements.next(
@@ -130,6 +185,23 @@ class ServiceGuide {
       if (text != null) unawaited(_say(text));
     }
     _publish(scene: scene);
+  }
+
+  Future<void> _rejoin(
+    String account,
+    String folder,
+    ReturnRequest request,
+  ) async {
+    GuideRoute? route;
+    try {
+      route = await _return(account, folder, request, {...session.blocked});
+    } catch (_) {
+      // No network fallback or lost journal on a missing or damaged file.
+    }
+    if (_closed || !session.automaticLocal || session.pending != request) {
+      return;
+    }
+    if (session.install(request, route, _now())) _publish(force: true);
   }
 
   Future<Object?> _audio(String command, [String? text]) async {

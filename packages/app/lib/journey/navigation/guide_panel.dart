@@ -116,7 +116,9 @@ class GuidePanel extends StatelessWidget {
         : approaching
         ? 'Rejoindre le départ'
         : session.off
-        ? (session.pending != null
+        ? (session.uncertainGps
+              ? 'Position à confirmer'
+              : session.pending != null
               ? 'Calcul de la liaison'
               : session.deviated
               ? 'Hors du tracé'
@@ -130,7 +132,9 @@ class GuidePanel extends StatelessWidget {
         ? 'Distance à vol d’oiseau'
         : session.off
         ? (session.failed
-              ? 'Liaison indisponible'
+              ? session.outsideNetwork
+                    ? 'Hors zone de calcul'
+                    : 'Liaison indisponible'
               : session.pending != null
               ? 'Vers le parcours initial'
               : session.wrongWay

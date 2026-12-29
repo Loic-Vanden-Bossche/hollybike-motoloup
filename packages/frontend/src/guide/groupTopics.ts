@@ -127,6 +127,7 @@ export const groupTopics: Article[] = [
 		related: [
 			"groupe",
 			"web-plan-b",
+			"cols-rendez-vous",
 			"appel",
 		],
 	},

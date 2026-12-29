@@ -42,6 +42,59 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'an opted-in local return survives screen lock, but not a stale service',
+    () async {
+      for (final close in [false, true]) {
+        final source = journey()..automaticLocal = true;
+        final data = GuideTransfer().save(source, const GuideOptions(), false)
+          ..addAll({'account': 'club', 'localPack': 'ride-32'});
+        var now = 0;
+        final ready = Completer<void>();
+        final service = ServiceGuide(
+          'test',
+          data,
+          (_, _) async {},
+          clock: () => now,
+          calculateReturn: (account, folder, request, blocked) async {
+            expect((account, folder), ('club', 'ride-32'));
+            await ready.future;
+            return link(request);
+          },
+        );
+        for (final (east, north, time) in [
+          (0, 80, 0),
+          (90, 90, 2000),
+          (120, 100, 4000),
+          (140, 110, 6000),
+        ]) {
+          now = time;
+          final sample = _sample(north, time);
+          service.accept(
+            Position(
+              longitude: p(east, north).x,
+              latitude: p(east, north).y,
+              timestamp: sample.timestamp,
+              accuracy: 5,
+              altitude: 240,
+              altitudeAccuracy: 1,
+              heading: 0,
+              headingAccuracy: 1,
+              speed: 12,
+              speedAccuracy: 1,
+            ),
+          );
+        }
+        expect(service.session.pending, isNotNull);
+        if (close) service.dispose();
+        ready.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(service.session.connector, close ? isNull : isNotNull);
+        if (!close) service.dispose();
+      }
+    },
+  );
+
+  test(
     'un seul plan par révision, même progression et voix après détachement',
     () async {
       final session = journey();

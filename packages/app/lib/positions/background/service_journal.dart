@@ -41,7 +41,7 @@ class ServiceJournal {
     if (log.pending || log.isPersonal || log.event != args['event']) {
       throw const FormatException();
     }
-    return ServiceJournal._(id, log, null, {log.fixes.length});
+    return ServiceJournal._(id, log, null, {...log.gaps, log.fixes.length});
   }
 
   Future<bool> append(Position p) async {

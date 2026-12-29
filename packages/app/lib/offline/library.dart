@@ -200,8 +200,7 @@ class OfflineLibrary extends ChangeNotifier {
       }
       // Move only the verified, explicitly paused draft. Never migrate
       // queued uploads, other event data or another member's recording.
-      final file = await source.rename(target.path);
-      final resumed = Recording(file, log.meta, log.fixes);
+      final resumed = await log.moveDraft(target);
       recordings.insert(0, resumed);
       await rememberPause(resumed);
     } on IOException {
@@ -217,6 +216,7 @@ class OfflineLibrary extends ChangeNotifier {
     final sync = PersonalSync(dir, owner, soloRides, api, _update);
     await sync.readRemovals();
     await _readPersonal(dir, owner);
+    await sync.readProgress();
     if (!closed) await _restorePause(dir, owner);
     if (closed) return;
     _privateRoot = dir;
@@ -294,6 +294,7 @@ class OfflineLibrary extends ChangeNotifier {
   double progress = 0;
   PublicFiles? _files;
   Recording? active, sending;
+  final conflicts = <Recording>{};
   StreamSubscription<Position>? _stream;
   String? _managed;
   bool get _useService =>
@@ -464,12 +465,18 @@ class OfflineLibrary extends ChangeNotifier {
     _files?.close();
   }
 
+  // A journal has its own files and identifies its original route. Updating
+  // or removing a map must never erase, retarget or send the journal.
+  bool canChangeMap(int event) =>
+      !closed &&
+      !starting &&
+      active?.event != event &&
+      !recordings.any(
+        (log) => log.event == event && log.shared && !log.pending,
+      );
+
   Future<void> download(int event, {String? day}) async {
-    if (!ready ||
-        closed ||
-        downloading != null ||
-        starting ||
-        recordings.any((r) => r.event == event)) {
+    if (!ready || closed || downloading != null || !canChangeMap(event)) {
       return;
     }
     downloading = event;
@@ -508,6 +515,15 @@ class OfflineLibrary extends ChangeNotifier {
         message = 'Mise à jour incomplète. Copie précédente conservée.';
         return;
       }
+      // The public road network has its own date and coverage. Copy it
+      // before replacing a pack, even if the new route later needs an extension.
+      if (old != null && old.owner == pack.owner) {
+        final network = File('${old.dir.path}/rescue.bin');
+        if (await network.exists()) {
+          await network.copy('${stage.path}/rescue.bin');
+          status('Sauvegarde', 1);
+        }
+      }
       final dest = await stage.rename('${root.path}/ride-$stamp');
       _store(Pack(dest, pack.data));
       if (old != null) {
@@ -537,7 +553,9 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   Future<void> remove(Pack pack) async {
-    if (downloading == pack.id || recordings.any((r) => r.event == pack.id)) {
+    if (downloading == pack.id ||
+        !canChangeMap(pack.id) ||
+        copyOf(pack.id, pack.day) != pack) {
       return;
     }
     try {
@@ -636,9 +654,7 @@ class OfflineLibrary extends ChangeNotifier {
       try {
         final copy = await Recording.read(log.file, repair: false);
         if (!recordings.contains(log) || closed || log == active) continue;
-        log.fixes
-          ..clear()
-          ..addAll(copy.fixes);
+        log.refreshFrom(copy);
       } on IOException {
         continue;
       }
@@ -863,9 +879,8 @@ class OfflineLibrary extends ChangeNotifier {
       if (closed) return;
       if (resume != null) {
         final copy = await Recording.read(resume.file);
-        resume.fixes
-          ..clear()
-          ..addAll(copy.fixes);
+        resume.refreshFrom(copy);
+        await resume.startSection();
       }
       final log = await open();
       if (closed) return;
@@ -997,7 +1012,10 @@ class OfflineLibrary extends ChangeNotifier {
       }
       final sealed = await log.finish();
       recordings[recordings.indexOf(log)] = sealed;
-      final stats = RecordingProgress().take(sealed.fixes);
+      final stats = RecordingProgress().take(
+        sealed.fixes,
+        breaks: sealed.gaps.toSet(),
+      );
       unawaited(
         AppNotifications.saved(
           session,
@@ -1018,6 +1036,20 @@ class OfflineLibrary extends ChangeNotifier {
     }
   }
 
+  Future<EventDetails> compareJournal(Recording log) async {
+    if (closed || !recordings.contains(log)) throw StateError('Compte modifié');
+    final details = EventDetails.fromJson(
+      await api('/events/${log.event}/details'),
+    );
+    if (closed ||
+        !recordings.contains(log) ||
+        details.event.id != log.event ||
+        details.callerParticipation?.userId != log.meta['owner']) {
+      throw StateError('Compte modifié');
+    }
+    return details;
+  }
+
   Future<void> discard(Recording log) async {
     if (log.isPersonal ||
         log == sending ||
@@ -1028,8 +1060,9 @@ class OfflineLibrary extends ChangeNotifier {
     try {
       recordings.remove(log);
       if (log == active) await _stop();
-      await log.file.delete();
+      await log.erase();
       errors.remove(log);
+      conflicts.remove(log);
       message = null;
     } on IOException {
       recordings.add(log);
@@ -1038,9 +1071,9 @@ class OfflineLibrary extends ChangeNotifier {
     _update();
   }
 
-  Future<void> sync({bool manual = false}) async {
+  Future<void> sync({bool manual = false, Recording? only}) async {
     if (closed || !ready) return;
-    final personal = privateSync?.refresh();
+    final personal = only == null ? privateSync?.refresh() : null;
     if (_syncing) {
       await personal;
       return;
@@ -1050,6 +1083,7 @@ class OfflineLibrary extends ChangeNotifier {
     try {
       for (final log in recordings.toList()) {
         if (!log.pending ||
+            only != null && only != log ||
             closed ||
             !recordings.contains(log) ||
             (!manual && errors.containsKey(log))) {
@@ -1057,14 +1091,19 @@ class OfflineLibrary extends ChangeNotifier {
         }
         sending = log;
         errors.remove(log);
+        conflicts.remove(log);
         _update();
         try {
-          await log.upload((content) => api('/rider/recordings', content));
+          await log.sync(
+            api,
+            () => !closed && recordings.contains(log),
+            _update,
+          );
           if (closed) return;
           await File('${root.path}/sent-${log.event}-${log.step ?? 0}')
               .create();
           completed.add((log.event, log.step));
-          await log.file.delete();
+          await log.erase();
           recordings.remove(log);
           if (onSent != null) {
             unawaited(onSent!(log.event).catchError((Object _) {}));
@@ -1073,6 +1112,7 @@ class OfflineLibrary extends ChangeNotifier {
         } catch (e) {
           final status = e is DioException ? e.response?.statusCode : null;
           if ([400, 403, 404, 409, 413].contains(status)) {
+            if (status == 409) conflicts.add(log);
             errors[log] = status == 409
                 ? 'Étape modifiée ou trajet déjà enregistré. Copie locale conservée.'
                 : 'Envoi refusé. Vérifiez votre inscription ou exportez le GPX.';

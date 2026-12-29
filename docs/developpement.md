@@ -45,6 +45,20 @@ Le calcul transmet au moteur le départ, l’arrivée, les zones à éviter et l
 
 Pour vérifier l’installation, calculez un tronçon vélo sur une voie cyclable connue dans l’éditeur. Contrôlez le profil, le tracé et les surfaces reçues. Sur `POST /api/roadbooks/leg`, une configuration absente produit une réponse 503, un moteur indisponible une réponse 502 et un tronçon impossible une réponse 422. L’import GPX reste disponible. Aucun calcul automobile ne prend le relais.
 
+### Routes à emporter pour le guidage hors connexion
+
+Configurez `HOLLYBIKE_OVERPASS_URL` avant le démarrage de l’API. Indiquez l’adresse complète de l’interpréteur Overpass du réseau routier OpenStreetMap choisi par l’exploitant, par exemple `http://overpass:80/api/interpreter` sur un réseau privé dédié. Utilisez HTTPS pour un serveur distant. Choisissez une instance dimensionnée et autorisée pour ces téléchargements. Le service n’est pas installé par cette mise à jour. L’adresse n’accepte ni identifiants, ni paramètres, ni fragment et les redirections sont désactivées.
+
+La route authentifiée `POST /api/offline/network` accepte quatre bornes numériques `south`, `west`, `north`, `east`. L’application demande les cellules de 0,05° qui couvrent la bande choisie. Le serveur limite chaque axe à deux pas de grille, puis construit lui-même la requête des voies, des nœuds et des restrictions de circulation. Il ne transmet ni compte, ni tracé GPS, ni identifiant de sortie à Overpass. La suite des cellules peut toutefois révéler le secteur préparé. Limitez la conservation des journaux de requêtes.
+
+L’API autorise deux consultations simultanées par instance, limite la réponse à 8 000 000 octets et vérifie la date de la base et la liste des éléments reçus. Une requête invalide renvoie 400 ou 413. Une saturation renvoie 429, une source absente ou mal configurée 503 et un échec en amont 502. La réponse est privée et non mise en cache par HTTP.
+
+Pour vérifier l’installation, téléchargez une courte sortie, ouvrez **Couverture hors connexion**, choisissez **500 m**, puis **Télécharger la zone** et **Tester la couverture**. Vérifiez la date, coupez les données mobiles et le Wi-Fi et essayez **Comparer les retours** à l’arrêt. Testez également une interruption d’actualisation. La précédente zone validée doit rester ouverte.
+
+### Reprise des journaux GPS
+
+La migration Liquibase `continuous-recordings` ajoute la table temporaire de transfert `recording_parts` et étend la capacité des journaux privés. Les données persistent entre redémarrages de l’API. Vérifiez que le proxy autorise les morceaux de 384 Kio encodés en base64 avec leur enveloppe JSON. Le plafond de 6 Mio concerne le journal reconstitué. Des fragments âgés de plus de sept jours peuvent être purgés au cours des opérations de transfert. Le téléphone conserve le journal jusqu’à confirmation et renvoie les parties qui manquent.
+
 ## Interface web
 
 Dans `packages/frontend`, copiez [environnement/.env.example](../packages/frontend/environnement/.env.example) vers `environnement/.env.development.local`. La variable `VITE_BACKEND_BASE_URL` doit pointer vers `http://127.0.0.1:18080/api`.

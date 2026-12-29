@@ -2,6 +2,7 @@ package hollybike.api.services.journey
 
 import hollybike.api.types.journey.Feature
 import hollybike.api.types.journey.LineString
+import hollybike.api.types.journey.MultiLineString
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import kotlin.math.*
@@ -21,7 +22,17 @@ private fun JsonArray?.time(index: Int) =
     (this?.getOrNull(index) as? JsonPrimitive)?.contentOrNull?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() }
 
 internal fun Feature.roadProfile(): RoadProfile? {
-    val line = (geometry as? LineString)?.coordinates ?: return null
+    val interruptions = mutableSetOf<Int>()
+    val line = when (val track = geometry) {
+        is LineString -> track.coordinates
+        is MultiLineString -> buildList {
+            for (section in track.coordinates) {
+                if (isNotEmpty()) interruptions.add(size)
+                addAll(section)
+            }
+        }
+        else -> return null
+    }
     if (line.size < 2 || line.any { it.size < 2 || abs(it[0]) > 180 || abs(it[1]) > 90 }) return null
     val times = properties?.get("coordTimes") as? JsonArray
     val speeds = properties?.get("speed") as? JsonArray
@@ -44,12 +55,12 @@ internal fun Feature.roadProfile(): RoadProfile? {
         val x = (delta - 360 * round(delta / 360)) * 111195 * cos(Math.toRadians((a[1] + b[1]) / 2))
         val y = (b[1] - a[1]) * 111195
         val length = hypot(x, y)
-        distance += length
+        if (i !in interruptions) distance += length
         val now = times.time(i)
         val dt = if (now != null && previous != null) (now - previous) / 1000.0 else null
         previous = now
         if (dt == null || dt < 0) timed = false
-        val gap = (dt != null && (dt !in 0.0..30.0 || length > 85 * dt)) ||
+        val gap = i in interruptions || (dt != null && (dt !in 0.0..30.0 || length > 85 * dt)) ||
             (accuracy.number(i) ?: 0.0) > 35 || (accuracy.number(i - 1) ?: 0.0) > 35
         val speed = speeds.number(i)?.takeIf { it >= 0 } ?: dt?.takeIf { it > 0 }?.let { length / it }
         val still = speed != null && speed < 1.5

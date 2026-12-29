@@ -161,7 +161,7 @@ class PersonalJourney extends StatelessWidget {
                   icon: Icons.cloud_upload_outlined,
                   label: pending.contains(library.sending)
                       ? 'Synchronisation en cours'
-                      : 'À synchroniser',
+                      : 'En attente d’envoi',
                   detail: Text(
                     pending.length == 1
                         ? 'Trajet sauvegardé sur ce téléphone'

@@ -1,6 +1,7 @@
 package hollybike.api.services.notifications
 
 import hollybike.api.json
+import hollybike.api.services.expireRecordingParts
 import hollybike.api.services.club.selectionAlerts
 import hollybike.api.services.group.clearExpiredIncidents
 import hollybike.api.types.websocket.NotificationBody
@@ -29,6 +30,7 @@ internal class Delivery(private val db: Database) {
     fun reminders(now: Instant = Instant.now()) = transaction(db) {
         val sql = connection.connection as Connection
         sql.clearExpiredIncidents()
+        sql.expireRecordingParts()
         sql.selectionAlerts()
         for ((kind, minutes) in schedules) {
             val at = now.plusSeconds(minutes * 60)

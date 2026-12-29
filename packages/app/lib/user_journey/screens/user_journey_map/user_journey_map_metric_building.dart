@@ -8,6 +8,7 @@ import 'models/user_journey_metric_layer.dart';
 typedef SketchTrack = ({
   List<List<List<double>>> lines,
   List<JourneyMetricLayer> metrics,
+  List<(int, int)> gaps,
 });
 
 class JourneyTrackBuilder {
@@ -52,6 +53,7 @@ class JourneyTrackBuilder {
   // Keep separate GPX sections disconnected, even without a GeoJSON bbox.
   SketchTrack parse(String raw) {
     final lines = <List<List<double>>>[];
+    final gaps = <(int, int)>[];
     Map<String, dynamic>? properties;
     void collect(Map<String, dynamic> item, [Map<String, dynamic>? data]) {
       switch (item['type']) {
@@ -64,6 +66,21 @@ class JourneyTrackBuilder {
           final geometry = _asMap(item['geometry']);
           if (geometry != null) collect(geometry, _asMap(item['properties']));
         case 'MultiLineString':
+          final times = data?['coordTimes'];
+          final breaks = data?['breaks'];
+          if (times is List && breaks is List) {
+            for (final i in breaks.whereType<int>()) {
+              if (i <= 0 || i >= times.length) continue;
+              final start = DateTime.tryParse('${times[i - 1]}');
+              final end = DateTime.tryParse('${times[i]}');
+              if (start != null && end != null && end.isAfter(start)) {
+                gaps.add((
+                  start.millisecondsSinceEpoch,
+                  end.millisecondsSinceEpoch,
+                ));
+              }
+            }
+          }
           for (final coordinates in item['coordinates'] as List) {
             collect({'type': 'LineString', 'coordinates': coordinates});
           }
@@ -81,6 +98,7 @@ class JourneyTrackBuilder {
     final data = properties;
     return (
       lines: lines,
+      gaps: gaps,
       metrics: data != null && lines.length == 1
           ? _buildMetricLayers(lines.single, data)
           : <JourneyMetricLayer>[],

@@ -14,6 +14,7 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'auto_crew.dart';
 import 'auto_coordination.dart';
 import 'auto_fuel.dart';
+import 'auto_rescue.dart';
 
 /// Live inputs belong to the projecting service only while it owns guidance.
 /// Neither Android Auto nor the activity starts a second GPS subscription.
@@ -49,6 +50,7 @@ class AutoLive {
   );
   var _signal = AutoSignal();
   final _coordination = AutoCoordination();
+  final _rescue = AutoRescue();
   bool weather;
   bool _active = false;
   int _revision = 0, _retryAuth = 0, _nextAttempt = 0;
@@ -159,6 +161,7 @@ class AutoLive {
 
   void _clear() {
     _coordination.close();
+    _rescue.close();
     _request?.close();
     _request = null;
     _route = null;
@@ -220,6 +223,26 @@ class AutoLive {
 
   Future<void> action(String command) async {
     if (!_active || session.arrived) return;
+    if (command.startsWith('autoLocal')) {
+      final revision = _revision;
+      return _rescue.run(
+        command,
+        identity: _data,
+        guide: session,
+        now: _now,
+        stopped: () =>
+            _active &&
+            revision == _revision &&
+            _signal.stopped(session, _now()),
+        send: (value) => _send('rescue', value),
+        launched: () {
+          _fuel.reset();
+          _report = null;
+          _publish(force: true);
+          _publishFuel(force: true);
+        },
+      );
+    }
     if (command.startsWith('autoFuel')) return _fuel.action(command);
     if (_data['network'] != true) return;
     if (command.startsWith('autoDay')) {

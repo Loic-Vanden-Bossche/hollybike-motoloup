@@ -314,6 +314,18 @@ export const rideViews: Record<string, GuideView[]> = {
 			pins: [pin(5, 2.9, 86, 11.9, 9.2, "À l’arrivée, touchez « Terminer » pour arrêter les consignes. Vérifiez le journal sur le téléphone.")],
 		},
 	],
+	"moto-auto-hors-ligne": [
+		{
+			image: "ride-auto-accueil",
+			title: "Choisir l’étape sur Android Auto en simulation",
+			pins: [pin(1, 3.4, 65.2, 93.3, 15.6, "Ouvrez « Sorties téléchargées » pour retrouver l’étape préparée sur le téléphone.")],
+		},
+		{
+			image: "ride-auto-guidage",
+			title: "Repérer le bouton Trajet sur Android Auto en simulation",
+			pins: [pin(2, 26.9, 85.6, 5.2, 10, "La carte pliée, à droite de la pompe, ouvre « Trajet ». Le menu « Hors connexion » est réservé au guidage réel, à l’arrêt.")],
+		},
+	],
 	"moto-auto-groupe": [
 		{
 			image: "ride-auto-trajet",

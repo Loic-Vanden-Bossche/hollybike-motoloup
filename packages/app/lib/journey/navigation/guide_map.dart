@@ -1,3 +1,5 @@
+import 'package:hollybike/offline/field_layers.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -302,6 +304,26 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
   }
 
   // Radar data never blocks a position update or the fallback trace.
+  Future<void> _layers() async {
+    final source = widget.view.saved;
+    if (!_offline || source == null || !source.available) return;
+    final web = _web, day = widget.view.day;
+    try {
+      final layers = FieldLayers(
+        source.library.root,
+        source.pack,
+        widget.view.session.original.activity,
+      );
+      await layers.read();
+      final script = await layers.script(day, guide: true);
+      if (mounted && source.available && web == _web) {
+        await web?.evaluateJavascript(source: script);
+      }
+    } catch (_) {
+      // Optional layers must not delay the next navigation fix.
+    }
+  }
+
   Future<void> _sendRadar(Map<String, Object>? value) async {
     try {
       await _web?.evaluateJavascript(
@@ -484,6 +506,7 @@ class _DocumentState extends State<_Document> with WidgetsBindingObserver {
       if (message.message == 'guide:failed') {
         _fail();
       } else if (message.message == 'guide:ready') {
+        unawaited(_layers());
         _ready = true;
         _syncRadar();
         widget.onReady();

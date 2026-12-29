@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'field_layers.dart';
 import 'pack.dart';
 
 class OfflineMap extends StatefulWidget {
@@ -36,6 +37,30 @@ class _OfflineMapState extends State<OfflineMap> {
   InAppWebViewController? _web;
   Timer? _timer;
   bool _ready = false;
+  late final _layers = FieldLayers(
+    widget.library.root,
+    widget.pack,
+    widget.pack.steps[widget.index]['activity'] ??
+        widget.pack.data['activity'] ??
+        'moto',
+  );
+  Future<void> _preview() async {
+    if (!mounted || widget.library.closed || _fallback) return;
+    final script = await _layers.script(
+      Theme.of(context).brightness == Brightness.light,
+    );
+    if (mounted && !widget.library.closed && !_fallback) {
+      try {
+        await _web?.evaluateJavascript(source: script);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _restoreLayers() async {
+    await _layers.read();
+    await _preview();
+  }
+
   late bool _fallback = !RideMap.supported || widget.pack.map['vector'] < 7;
 
   @override
@@ -118,6 +143,17 @@ class _OfflineMapState extends State<OfflineMap> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (_ready && !_fallback)
+            IconButton(
+              tooltip: 'Choisir les couches',
+              icon: const Icon(Icons.layers_outlined),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                isScrollControlled: true,
+                builder: (_) => LayerPanel(layers: _layers, preview: _preview),
+              ),
+            ),
           if (_ready && !_fallback && _fix != null)
             IconButton(
               tooltip: 'Ma position',
@@ -203,6 +239,7 @@ class _OfflineMapState extends State<OfflineMap> {
                   if (msg.message == 'offline:ready') {
                     _timer?.cancel();
                     _ready = true;
+                    unawaited(_restoreLayers());
                     _position();
                     if (widget.focus != null) {
                       _call('focusSaved(${jsonEncode(widget.focus)})');

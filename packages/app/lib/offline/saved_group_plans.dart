@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'group_plan_store.dart';
 import 'library.dart';
+import 'meeting_code.dart';
 
 class SavedGroupPlans extends StatefulWidget {
   final OfflineLibrary library;
@@ -123,6 +124,13 @@ class _SavedGroupPlansState extends State<SavedGroupPlans> {
           const Text(
             'Version non vérifiée hors connexion. Vérifiez le choix du groupe à l’arrêt. Aucune confirmation ne sera envoyée.',
           ),
+          if (widget.event != null && widget.library.session != null)
+            ShareMeeting(
+              store: () async => GroupPlanStore(widget.library.root),
+              event: widget.event!,
+              host: widget.library.session!.host,
+              current: () => _active,
+            ),
           for (final copy in items)
             EventPanel(
               child: Column(

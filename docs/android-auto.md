@@ -61,7 +61,17 @@ Avant de partir, ouvrez la sortie sur le téléphone et confirmez **Partager ma 
 
 - Sur un itinéraire, la recherche privilégie les stations proches des 80 prochains kilomètres. À l’arrêt, vérifiez la station et choisissez **Ajouter la pause** pour calculer le détour et rejoindre le tracé. Si la position ou la sélection n’est plus valide, le trajet reste inchangé. Vous pouvez retirer la pause à l’arrêt.
 - En balade libre, la recherche couvre les 10 km autour de la moto. Une station peut devenir une nouvelle destination.
-- Sur une étape téléchargée, consultez les stations enregistrées avec le parcours. Le calcul du détour nécessite le réseau. Les données téléchargées peuvent avoir vieilli.
+- Sur une étape téléchargée, consultez les stations enregistrées avec le parcours. Pour calculer un détour sans réseau, passez par **Trajet** puis **Hors connexion**. Vérifiez la date des données.
+
+## Rejoindre le parcours sans réseau
+
+Avant le départ, téléchargez la sortie et vérifiez sa zone de secours dans **Couverture hors connexion** sur le téléphone. Lancez le guidage d’une étape moto depuis **Sorties téléchargées**. À l’arrêt, avec la carte visible et une position GPS fiable, ouvrez **Trajet** puis **Hors connexion**. Le téléphone calcule les liaisons dans la zone enregistrée.
+
+1. Dans **Comparer les retours**, comparez **Retour au tracé** avec le raccourci vers le regroupement ou l’arrivée, si le téléphone en trouve un. Vérifiez la durée, la distance et les arrêts sautés après **Sans**. Ouvrez la proposition puis touchez **Guider**.
+2. Pour rejoindre une station, ouvrez plutôt **Pause essence**. Vérifiez la durée supplémentaire et la date des données. Sélectionnez une station accessible puis **Ajouter la pause**.
+3. Pour interrompre le détour à l’arrêt, revenez dans **Trajet**, **Hors connexion**, **Comparer les retours** puis **Reprendre le tracé initial**.
+
+Un choix expire au bout d’une minute. Touchez **Actualiser** pour relancer le calcul. Si aucune liaison n’est disponible, le guidage reste inchangé. Le menu se ferme si la moto repart pendant le choix. Le mode simulation ne permet pas de lancer ces détours.
 
 ## Recette avant diffusion
 
@@ -81,6 +91,7 @@ La simulation est limitée à la session Android Auto. Elle doit être refusée 
 5. Tester une perte du GPS, un passage hors réseau, la reprise et la fin. Vérifier le son avec intercom, écran verrouillé et téléphone débranché. Comparer le journal avant et après **Terminer**. Vérifier le silence de HollyBike lorsqu’un autre GPS prend la main.
 6. Avec deux comptes de test inscrits dans la même allure, vérifier l’apparition du second pilote puis l’arrêt de son partage. Refaire le test après fermeture de l’interface du téléphone. Vérifier la disparition des positions lors d’une coupure du réseau et leur retour après reconnexion.
 7. Vérifier le refus de modifier le trajet en mouvement avec des positions simulées en test. Sur un trajet réel à l’arrêt, confirmer puis retirer une pause, contrôler la reprise sur téléphone, les alertes et l’absence de partage implicite. Vérifier le comportement sans réseau et sans autorisation météo.
-8. Contrôler le rendu et le fonctionnement avec la version signée du canal de test. Vérifier l’activation du format Android Auto dans Play Console et fournir un accès de test au contrôle Google via le formulaire prévu.
+8. À l’arrêt sur une étape téléchargée, couper les données mobiles et le Wi-Fi. Vérifier les retours, une station et l’annulation du détour. Laisser expirer un choix, puis tester **Actualiser**. Vérifier que le journal initial est conservé et que le menu des détours est absent en simulation.
+9. Contrôler le rendu et le fonctionnement avec la version signée du canal de test. Vérifier l’activation du format Android Auto dans Play Console et fournir un accès de test au contrôle Google via le formulaire prévu.
 
 Voir les [règles de navigation Android Auto](https://developer.android.com/training/cars/apps/navigation), les [critères de qualité](https://developer.android.com/docs/quality-guidelines/car-app-quality) et les [étapes de distribution Google Play](https://developer.android.com/training/cars/distribute).

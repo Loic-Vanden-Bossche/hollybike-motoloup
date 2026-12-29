@@ -50,6 +50,7 @@ function updateGuideQuality() {
       guideMap.setLayoutProperty(layer.id, 'visibility', layer.layout?.visibility ?? 'visible');
     }
   }
+  if (guideMap.__fieldConfig) showField(guideMap, guideMap.__fieldConfig);
   guideMap.setMaxPitch(economy ? 0 : 60);
   guideMap.setPixelRatio(economy ? 1 : Math.min(devicePixelRatio, 1.5));
   document.getElementById('guideEco').setAttribute('aria-pressed', economy);

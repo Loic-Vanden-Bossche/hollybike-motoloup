@@ -480,7 +480,7 @@ class TrackingForegroundService : Service() {
 
 	internal fun updateGuide(id: String, args: Map<*, *>, headless: Boolean = false): Boolean {
 		if (id != guideId || detached != headless) return false
-		if ("fuel" in args || "groupFeedback" in args || "coordination" in args) {
+		if ("fuel" in args || "groupFeedback" in args || "coordination" in args || "rescue" in args) {
 			AutoConnection.tools(id, args)
 			if ("frame" !in args && "auto" !in args && "transfer" !in args) return true
 		}

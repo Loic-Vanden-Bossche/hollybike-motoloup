@@ -10,11 +10,17 @@ import { cycleTopics } from "./cycleTopics";
 import { dayTopics } from "./dayTopics";
 import { coordinationTopics } from "./coordinationTopics";
 import { portalTopics } from "./portalTopics";
+import { journalTopics } from "./journalTopics";
+import { rescueTopics } from "./rescueTopics";
+import { colsTopics } from "./colsTopics";
 
 export const articles = [
 	...members,
 	...memberClubTopics,
 	...ride,
+	...rescueTopics,
+	...colsTopics,
+	...journalTopics,
 	...web,
 	...groupTopics,
 	...cycleTopics,

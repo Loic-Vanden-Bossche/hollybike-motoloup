@@ -1,3 +1,4 @@
+import 'package:hollybike/offline/journal_transfer.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +44,7 @@ class PersonalSyncStatus extends StatelessWidget {
           ? 0
           : 1;
       final error = item == null ? sync.error : sync.errorFor(item);
+      final progress = item == null ? null : sync.progressFor(item);
       final individualFailure = item != null && sync.failed.contains(item);
       final syncing =
           sync.running &&
@@ -129,6 +131,22 @@ class PersonalSyncStatus extends StatelessWidget {
                       ),
                   ],
                 ),
+                if (progress != null && pending > 0) ...[
+                  LinearProgressIndicator(
+                    value: progress.received / progress.total,
+                  ),
+                  Text(progress.label),
+                  if (!syncing)
+                    OutlinedButton.icon(
+                      onPressed: sync.running
+                          ? null
+                          : () => individualFailure
+                                ? sync.retry(item)
+                                : sync.refresh(),
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      label: const Text('Reprendre l’envoi'),
+                    ),
+                ],
                 if (error != null && !syncing) Text(error),
                 if (item == null && !syncing)
                   for (final ride in sync.failed)

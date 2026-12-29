@@ -20,6 +20,7 @@ import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/screens/ride_mode.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/offline/journal_timeline.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/profile/rider/rider_screen.dart';
@@ -533,6 +534,7 @@ class _SoloDetailState extends State<SoloDetail> {
       final c = Theme.of(context).colorScheme;
       final plan = ride.plan;
       final isRunning = running;
+      final recordedTimes = _report?.times;
       final canTap = !_busy && !library.starting && !moving;
       final hasPlan = plan != null && plan.path.length >= 2;
       final stale = !ride.hasReliableFix(_now);
@@ -652,6 +654,15 @@ class _SoloDetailState extends State<SoloDetail> {
                           _metric('Dénivelé +', '${ride.ascent} m'),
                         ],
                       ),
+                      if (recordedTimes != null && ride.breaks.isNotEmpty)
+                        JournalTimeline(
+                          compact: true,
+                          gaps: [
+                            for (final i in ride.breaks)
+                              if (i > 0 && i < recordedTimes.length)
+                                (recordedTimes[i - 1], recordedTimes[i]),
+                          ],
+                        ),
                       if (hasPlan) ...[
                         const Divider(height: 26),
                         Text('Itinéraire prévu · ${kilometers(plan.meters)}'),

@@ -19,7 +19,7 @@ internal class AlreadyImported(val journey: Int) : RuntimeException()
 internal fun validateFixes(
     points: List<List<Long>>, now: Long = Clock.System.now().toEpochMilliseconds(), allowAcceleration: Boolean = false,
 ) {
-    require(points.size in 2..16000)
+    require(points.size in 2..JOURNAL_POINTS)
     var previous = 0L
     for (p in points) {
         // Only private recordings may include the linear acceleration magnitude in cm/s².
@@ -36,12 +36,19 @@ internal data class OfflineRecording(
     val owner: Int, val event: Int, val step: Int?, val points: List<List<Long>>,
     // Old journals have no bike. Zero explicitly means no bike at departure.
     val bike: Int? = null, val shared: Boolean = false,
-    val activity: String? = null, val cycle: JsonObject? = null
+    val activity: String? = null, val cycle: JsonObject? = null,
+    val route: Int? = null, val breaks: List<Int> = emptyList(),
 ) {
     fun samples(now: Long = Clock.System.now().toEpochMilliseconds()): List<PositionSample> {
         validateActivity(activity ?: "moto", bike, cycle)
         require(owner > 0 && event > 0 && (step == null || step > 0))
         validateFixes(points, now)
+        require(route == null || route > 0)
+        var last = 0
+        for (index in breaks) {
+            require(index in (last + 1) until points.size)
+            last = index
+        }
         return points.map { p ->
             PositionSample(p[0], p[2] / 1e5, p[1] / 1e5, p[3] / 10.0, p[4] / 10.0,
                 p[5].takeIf { it >= 0 }?.div(100.0), null, null, null)
@@ -74,7 +81,7 @@ internal data class OfflineRecording(
             it.executeQuery().use { r -> if (r.next()) throw AlreadyImported(r.getInt(1)) }
         }
         sql.prepareStatement("""
-            SELECT EXISTS (SELECT 1 FROM event_journey_steps WHERE event=? AND id_event_journey_step=?),
+            SELECT EXISTS (SELECT 1 FROM event_journey_steps WHERE event=? AND id_event_journey_step=? AND journey=COALESCE(?,journey)),
                    EXISTS (SELECT 1 FROM event_journey_steps WHERE event=?),
                    EXISTS (SELECT 1 FROM users_journeys WHERE "user"=? AND event=?
                            AND event_journey_step IS NOT DISTINCT FROM ?),
@@ -83,8 +90,9 @@ internal data class OfflineRecording(
         """).use {
             it.setInt(1, event)
             it.setObject(2, step)
-            it.setInt(3, event)
-            for (i in listOf(4, 7)) {
+            it.setObject(3, route)
+            it.setInt(4, event)
+            for (i in listOf(5, 8)) {
                 it.setInt(i, owner)
                 it.setInt(i + 1, event)
                 it.setObject(i + 2, step)
@@ -96,4 +104,23 @@ internal data class OfflineRecording(
             }
         }
     }
+}
+
+// Single, isolated fixes do not describe a line. Keep them out of the
+// computed track rather than joining them to a distant point.
+internal fun recordingSections(raw: List<PositionSample>, cuts: Set<Long>): List<List<PositionSample>> = buildList {
+    var from = 0
+    for (i in 1 until raw.size) {
+        val a = raw[i - 1]
+        val b = raw[i]
+        val dt = b.timeMillis - a.timeMillis
+        val x = Math.IEEEremainder(b.lon - a.lon, 360.0) * 111195 * Math.cos(Math.toRadians((a.lat + b.lat) / 2))
+        val y = (b.lat - a.lat) * 111195
+        val jump = Math.hypot(x, y) > maxOf(100.0, dt * .1)
+        if (b.timeMillis in cuts || dt > 120000 || jump) {
+            if (i - from >= 2) add(raw.subList(from, i))
+            from = i
+        }
+    }
+    if (raw.size - from >= 2) add(raw.subList(from, raw.size))
 }

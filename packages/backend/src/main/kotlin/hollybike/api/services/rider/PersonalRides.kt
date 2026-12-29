@@ -1,6 +1,8 @@
 package hollybike.api.services.rider
 
 import hollybike.api.services.validateFixes
+import hollybike.api.services.JOURNAL_BYTES
+import hollybike.api.services.clearRecordingParts
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -81,7 +83,7 @@ internal fun RiderStore.personal(owner: Int, id: Long): PersonalDetail = account
 
 // All mutations take the same user lock, including the first insert. The login
 // supplies the owner for every query; the body only guards against a session switch.
-internal fun RiderStore.savePersonal(owner: Int, id: Long, change: PersonalWrite): PersonalReceipt {
+internal fun RiderStore.savePersonal(owner: Int, id: Long, change: PersonalWrite, digest: String? = null): PersonalReceipt {
     if (owner != change.owner) throw RiderDenied()
     require(change.revision >= 0)
     change.ride.validate()
@@ -98,15 +100,16 @@ internal fun RiderStore.savePersonal(owner: Int, id: Long, change: PersonalWrite
         }
         if (revision != change.revision) throw PersonalRideConflict()
         val journal = Json.encodeToString(change.ride)
-        require(journal.encodeToByteArray().size <= PERSONAL_RIDE_BYTES)
+        require(journal.encodeToByteArray().size <= JOURNAL_BYTES)
         prepareStatement("""
-            INSERT INTO rider_personal_rides(owner, ride_id, revision, journal) VALUES (?, ?, 1, ?)
+            INSERT INTO rider_personal_rides(owner, ride_id, revision, journal, transfer_digest) VALUES (?, ?, 1, ?, ?)
             ON CONFLICT (owner, ride_id) DO UPDATE
-                SET revision = rider_personal_rides.revision + 1, journal = EXCLUDED.journal
+                SET revision = rider_personal_rides.revision + 1, journal = EXCLUDED.journal, transfer_digest = EXCLUDED.transfer_digest
         """).use {
             it.setInt(1, owner)
             it.setLong(2, id)
             it.setString(3, journal)
+            it.setString(4, digest)
             check(it.executeUpdate() == 1)
         }
         PersonalReceipt(owner, id, revision + 1, false)
@@ -117,10 +120,11 @@ internal fun RiderStore.deletePersonal(owner: Int, id: Long, change: PersonalDel
     if (owner != change.owner) throw RiderDenied()
     require(id in 1..LAST_RIDE_ID)
     return account(owner, lock = true) {
+        clearRecordingParts(owner, id)
         // Deleting before the initial upload must also defeat a late first POST.
         prepareStatement("""
             INSERT INTO rider_personal_rides(owner, ride_id, revision) VALUES (?, ?, 1)
-            ON CONFLICT (owner, ride_id) DO UPDATE SET journal = NULL,
+            ON CONFLICT (owner, ride_id) DO UPDATE SET journal = NULL, transfer_digest = NULL,
                 revision = rider_personal_rides.revision + CASE WHEN rider_personal_rides.journal IS NULL THEN 0 ELSE 1 END
             RETURNING revision
         """).use {
@@ -188,8 +192,8 @@ internal fun RiderStore.correctPersonal(owner: Int, id: Long, edit: PersonalCorr
             it.executeQuery().use { r -> if (!r.next()) throw RiderDenied() }
         }
         val journal = Json.encodeToString(ride.copy(bike = edit.bike, activity = edit.activity, cycle = edit.cycle))
-        require(journal.encodeToByteArray().size <= PERSONAL_RIDE_BYTES)
-        prepareStatement("UPDATE rider_personal_rides SET revision=revision+1,journal=? WHERE owner=? AND ride_id=?").use {
+        require(journal.encodeToByteArray().size <= JOURNAL_BYTES)
+        prepareStatement("UPDATE rider_personal_rides SET revision=revision+1,journal=?,transfer_digest=NULL WHERE owner=? AND ride_id=?").use {
             it.setString(1, journal)
             it.setInt(2, owner)
             it.setLong(3, id)

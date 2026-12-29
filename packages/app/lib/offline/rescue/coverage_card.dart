@@ -1,0 +1,458 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../journey/navigation/guide_route.dart';
+import '../library.dart';
+import '../pack.dart';
+import '../rescue_space.dart';
+import 'network.dart';
+import 'preview.dart';
+
+typedef CoverageIssue = ({String label, Location point});
+typedef Coverage = ({
+  int samples,
+  int linked,
+  int gaps,
+  int mapGaps,
+  List<CoverageIssue> issues,
+});
+
+bool _mapTile(Set<String> files, Location p) {
+  final sin = math.sin(p.y * math.pi / 180);
+  for (var z = 12; z >= 10; z--) {
+    final n = 1 << z;
+    final x = ((p.x + 180) * n / 360).floor() % n;
+    final y = ((.5 - math.log((1 + sin) / (1 - sin)) / (4 * math.pi)) * n)
+        .floor();
+    if (files.contains('v-$z-$x-$y')) return true;
+  }
+  return false;
+}
+
+Future<Coverage> testCoverage((RescueArea, String, Set<String>) input) async {
+  final (area, dir, files) = input;
+  final graph = (await readNetwork(dir))?.roads;
+  final issues = <CoverageIssue>[];
+  int samples = 0, linked = 0, gaps = 0, mapGaps = 0;
+  for (final ref in area.references) {
+    final plan = ref.route;
+    bool lastMissing = false, lastMap = false;
+    void warn(String label, double d, Location p) {
+      if (issues.length < 80) {
+        issues.add((
+          label:
+              '${ref.name} · ${(d / 1000).toStringAsFixed(1).replaceFirst('.', ',')} km · $label',
+          point: p,
+        ));
+      }
+    }
+
+    for (double d = 0; d < plan.length + 100; d += 100) {
+      final at = math.min(d, plan.length);
+      final p = plan.point(at);
+      final missing = graph == null || !graph.covers(p, plan.activity);
+      final mapMissing = !_mapTile(files, p);
+      if (missing && !lastMissing) {
+        gaps++;
+        warn('Recalcul indisponible', at, p);
+      }
+      if (mapMissing && !lastMap) {
+        mapGaps++;
+        warn('Fond manquant', at, p);
+      }
+      lastMissing = missing;
+      lastMap = mapMissing;
+    }
+    if (graph == null || plan.length < 50) continue;
+    // Simulate entering from a real nearby street, never an arbitrary point
+    // displaced perpendicular to the reference line across a river.
+    for (final fraction in [.18, .48, .78]) {
+      samples++;
+      final at = plan.length * fraction, point = plan.point(at);
+      final end = plan.point(math.min(at + 350, plan.length));
+      final approach = graph.approach(point, plan);
+      if (approach != null && graph.route(approach, end, plan, {}) != null) {
+        linked++;
+      } else {
+        warn('Écart non vérifié', at, point);
+      }
+    }
+  }
+  return (
+    samples: samples,
+    linked: linked,
+    gaps: gaps,
+    mapGaps: mapGaps,
+    issues: issues,
+  );
+}
+
+class CoverageCard extends StatefulWidget {
+  final Pack pack;
+  final OfflineLibrary library;
+  const CoverageCard({super.key, required this.pack, required this.library});
+  @override
+  State<CoverageCard> createState() => _CoverageCardState();
+}
+
+class _CoverageCardState extends State<CoverageCard> {
+  int width = 1500;
+  int? free;
+  NetworkInfo? info;
+  RescueArea? area;
+  Coverage? report;
+  CoverageIssue? selected;
+  String? task, problem;
+  bool cancelled = false, open = false;
+  int run = 0;
+  int sectors = 0;
+  bool active(int token) =>
+      mounted && !widget.library.closed && token == run && !cancelled;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(CoverageCard old) {
+    super.didUpdateWidget(old);
+    if (old.pack != widget.pack) {
+      run++;
+      area = null;
+      report = null;
+      selected = null;
+      info = null;
+      problem = null;
+      task = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final token = ++run;
+    cancelled = false;
+    try {
+      final copy = await NetworkInfo.read(widget.pack);
+      final space = await rescueFreeBytes();
+      if (!active(token)) return;
+      setState(() {
+        info = copy;
+        free = space;
+        width = copy?.width ?? width;
+      });
+      if (open) await _read();
+    } catch (_) {
+      if (active(token)) {
+        setState(() => problem = 'Lecture de la copie impossible.');
+      }
+    }
+  }
+
+  Future<void> _read() async {
+    if (task != null) return;
+    final token = ++run;
+    cancelled = false;
+    setState(() {
+      task = 'Lecture des parcours';
+      problem = null;
+      report = null;
+      selected = null;
+    });
+    try {
+      final copy = await NetworkInfo.read(widget.pack);
+      final space = await rescueFreeBytes();
+      final data = await RescueArea.forPack(widget.pack);
+      if (active(token)) {
+        setState(() {
+          info = copy;
+          free = space;
+          if (area == null) width = copy?.width ?? width;
+          area = data;
+          sectors = data.cells(width).length;
+        });
+      }
+    } catch (_) {
+      if (active(token)) {
+        setState(
+          () => problem = 'Une étape est illisible. Actualisez le tracé.',
+        );
+      }
+    } finally {
+      if (mounted && token == run) {
+        setState(() {
+          task = null;
+          if (cancelled) problem = 'Lecture interrompue.';
+        });
+      }
+    }
+  }
+
+  Future<void> _work({required bool download}) async {
+    if (task != null || area == null) return;
+    final token = ++run;
+    cancelled = false;
+    final pack = widget.pack, lib = widget.library;
+    bool current() =>
+        active(token) &&
+        lib.copyOf(pack.id, pack.day) == pack &&
+        lib.downloading != pack.id;
+    setState(() {
+      task = download ? 'Préparation de la zone' : 'Vérification en cours';
+      problem = null;
+      report = null;
+      selected = null;
+    });
+    try {
+      if (download) {
+        final copy = await RescueNetwork.download(
+          pack,
+          area!,
+          width,
+          lib.api,
+          free: rescueFreeBytes,
+          current: current,
+          progress: (n, total) {
+            if (current()) {
+              setState(
+                () => task = n == total
+                    ? 'Contrôle des routes'
+                    : 'Téléchargement · $n sur $total',
+              );
+            }
+          },
+        );
+        if (!current()) return;
+        setState(() {
+          info = copy;
+          task = 'Vérification des écarts';
+        });
+      }
+      final result = await compute(testCoverage, (
+        area!,
+        pack.dir.path,
+        (pack.map['files'] as Map).keys.cast<String>().toSet(),
+      ));
+      if (current()) setState(() => report = result);
+    } on FileSystemException {
+      if (current()) {
+        setState(
+          () => problem = 'Espace insuffisant ou stockage inaccessible. Réduisez la zone. La copie précédente est conservée.',
+        );
+      }
+    } on FormatException catch (e) {
+      if (current()) setState(() => problem = e.message);
+    } catch (_) {
+      if (current()) {
+        setState(
+          () => problem = 'Données routières indisponibles. Vérifiez le réseau et le service du club. La copie précédente est conservée.',
+        );
+      }
+    } finally {
+      final space = await rescueFreeBytes();
+      if (mounted && run == token) {
+        setState(() {
+          task = null;
+          free = space;
+          if (cancelled) {
+            problem = 'Contrôle interrompu. Relancez la vérification.';
+          }
+        });
+      }
+    }
+  }
+
+  static String _size(int n) => n < 1000000
+      ? '${(n / 1000).ceil()} ko'
+      : '${(n / 1000000).toStringAsFixed(1).replaceFirst('.', ',')} Mo';
+  static String _date(DateTime d) => DateFormat('dd/MM/yyyy · HH:mm').format(d);
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final copy = info, res = report, data = area;
+    final pack = widget.pack;
+    final old =
+        copy != null && DateTime.now().difference(copy.saved).inDays > 30;
+    final estimate = RescueNetwork.estimate(sectors);
+    String count(int n, String one, String many) => '$n ${n > 1 ? many : one}';
+    final tooLarge =
+        sectors > 160 ||
+        free != null && free! < estimate + RescueNetwork.reserve;
+    Widget row(IconData icon, String name, String value, {bool warn = false}) =>
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: warn ? c.error : c.secondary),
+          title: Text(
+            name,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(value),
+        );
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        iconColor: c.secondary,
+        collapsedIconColor: c.secondary,
+        leading: Icon(Icons.radar_rounded, color: c.secondary),
+        title: const Text('Couverture hors connexion'),
+        subtitle: Text(
+          copy == null
+              ? 'Zone de secours à télécharger'
+              : 'Zone de secours · version ${copy.version} · ${_size(copy.bytes)}',
+        ),
+        onExpansionChanged: (visible) {
+          open = visible;
+          if (visible && task == null) _read();
+        },
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          if (data != null) ...[
+            RescuePreview(
+              lines: [for (final ref in data.references) ref.route.path],
+              selected: selected?.point,
+            ),
+            if (selected != null)
+              TextButton.icon(
+                onPressed: () => setState(() => selected = null),
+                icon: const Icon(Icons.zoom_out_map),
+                label: const Text('Voir tout le parcours'),
+              ),
+            row(
+              Icons.route,
+              'Tracé',
+              '${count(data.references.length, 'tronçon', 'tronçons')} · ${_date(pack.saved)}${data.incomplete.isEmpty ? '' : '\nManquant · ${data.incomplete.join(', ')}'}',
+              warn: data.incomplete.isNotEmpty,
+            ),
+            row(
+              Icons.map_outlined,
+              'Fond de carte',
+              '${res == null
+                  ? pack.map['vector'] >= 10
+                        ? 'Détails enregistrés'
+                        : 'Copie partielle'
+                  : count(res.mapGaps, 'zone manquante', 'zones manquantes')} · ${_date(pack.saved)}',
+              warn: (res?.mapGaps ?? 0) > 0 || pack.map['vector'] < 10,
+            ),
+            row(
+              Icons.alt_route_rounded,
+              'Recalcul',
+              [
+                if (copy == null)
+                  'Aucune route téléchargée'
+                else
+                  _date(copy.saved),
+                if (old) 'Données de plus de 30 jours',
+                if (res != null && copy != null)
+                  '${count(res.gaps, 'zone', 'zones')} sans route · ${res.linked}/${res.samples} écarts vérifiés',
+              ].join('\n'),
+              warn: old || copy == null || (res?.gaps ?? 0) > 0,
+            ),
+            if (res != null && res.issues.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Voir les zones'),
+                children: [
+                  for (final issue in res.issues)
+                    ListTile(
+                      selected: selected == issue,
+                      title: Text(issue.label),
+                      trailing: const Icon(Icons.my_location),
+                      onTap: () {
+                        setState(() => selected = issue);
+                        Scrollable.ensureVisible(context, alignment: 0);
+                      },
+                    ),
+                ],
+              ),
+            const Divider(),
+            const Text(
+              'Largeur autour du tracé et des variantes publiées',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final entry in const {
+                  500: '500 m',
+                  1500: '1,5 km',
+                  3000: '3 km',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: width == entry.key,
+                    onSelected: task != null
+                        ? null
+                        : (_) {
+                            setState(() {
+                              width = entry.key;
+                              sectors = data.cells(width).length;
+                            });
+                          },
+                  ),
+              ],
+            ),
+            Text(
+              tooLarge
+                  ? 'Réduisez la largeur ou choisissez une journée.'
+                  : 'Volume estimé · ${_size(estimate)}\nEspace libre · ${free == null ? 'non mesuré' : _size(free!)}',
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Le serveur reçoit uniquement les carrés de carte à télécharger. Les données OpenStreetMap peuvent être incomplètes. Vérifiez les panneaux sur place.',
+              style: TextStyle(fontSize: 13),
+            ),
+            if (task == null && data.references.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: tooLarge ? null : () => _work(download: true),
+                icon: const Icon(Icons.download),
+                label: Text(
+                  copy == null
+                      ? 'Télécharger la zone'
+                      : width > copy.width
+                      ? 'Étendre la zone'
+                      : (res?.gaps ?? 0) > 0
+                      ? 'Compléter le téléchargement'
+                      : 'Actualiser la zone',
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _work(download: false),
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Tester la couverture'),
+              ),
+              if (copy != null)
+                TextButton(
+                  onPressed: () async {
+                    await RescueNetwork.remove(pack);
+                    if (mounted) {
+                      setState(() {
+                        info = null;
+                        report = null;
+                        selected = null;
+                      });
+                    }
+                    await _load();
+                  },
+                  child: const Text('Retirer les routes de calcul'),
+                ),
+            ],
+          ],
+          if (task != null) ...[
+            const LinearProgressIndicator(),
+            Text(task!),
+            TextButton(
+              onPressed: () => setState(() => cancelled = true),
+              child: const Text('Interrompre'),
+            ),
+          ],
+          if (problem != null) Text(problem!, style: TextStyle(color: c.error)),
+        ],
+      ),
+    );
+  }
+}

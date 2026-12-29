@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:hollybike/offline/guide_pack.dart';
+import 'package:hollybike/offline/rescue/rescue_tools.dart';
 import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/theme/holly_theme.dart';
@@ -16,6 +17,7 @@ enum GuideSection { group, weather, traffic, fuel, stops }
 /// fix can immediately return the rider to the next instruction.
 class GuideDetails extends StatelessWidget {
   final GuidePack? saved;
+  final VoidCallback? onLocalChange, onLocalRoute;
   final GuideSection? focus;
   final GuideScene scene;
   final GuideSession session;
@@ -36,6 +38,8 @@ class GuideDetails extends StatelessWidget {
   const GuideDetails({
     super.key,
     this.saved,
+    this.onLocalChange,
+    this.onLocalRoute,
     this.focus,
     required this.scene,
     required this.session,
@@ -230,6 +234,19 @@ class GuideDetails extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (saved != null &&
+                    onLocalChange != null &&
+                    onLocalRoute != null &&
+                    (focus == null ||
+                        focus == GuideSection.traffic ||
+                        focus == GuideSection.stops ||
+                        focus == GuideSection.fuel))
+                  RescueTools(
+                    saved: saved!,
+                    session: session,
+                    changed: onLocalChange!,
+                    applied: onLocalRoute!,
+                  ),
                 if (session.detour case final stop?
                     when show(GuideSection.fuel))
                   section('Pause essence personnelle', [
@@ -268,7 +285,10 @@ class GuideDetails extends StatelessWidget {
                     show(GuideSection.fuel) &&
                     saved != null)
                   GuidePackDetails(saved: saved!, session: session),
-                if (focus == null && !online && !session.arrived)
+                if (focus == null &&
+                    !online &&
+                    !session.arrived &&
+                    saved == null)
                   line(
                     Icons.alt_route_rounded,
                     'Retour au tracé · Désactivé',

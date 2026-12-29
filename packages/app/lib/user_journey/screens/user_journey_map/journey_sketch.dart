@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hollybike/offline/journal_timeline.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,6 +55,7 @@ class _JourneySketchState extends State<JourneySketch> {
         return const Center(child: CircularProgressIndicator());
       }
       final lines = snapshot.data?.lines ?? const <List<List<double>>>[];
+      final gaps = snapshot.data?.gaps ?? const <JournalGap>[];
       final metrics = snapshot.data?.metrics ?? const <JourneyMetricLayer>[];
       final hasData =
           lines.isNotEmpty ||
@@ -88,16 +90,19 @@ class _JourneySketchState extends State<JourneySketch> {
                     ),
                   ),
                 ),
-              TextButton.icon(
-                onPressed: widget.onRetry,
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(
-                  hasData
-                      ? 'Tracé simplifié · Réessayer la carte'
-                      : 'Carte indisponible · Réessayer',
-                  textAlign: TextAlign.center,
+              if (gaps.isNotEmpty)
+                JournalTimeline(gaps: gaps, compact: true)
+              else
+                TextButton.icon(
+                  onPressed: widget.onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(
+                    hasData
+                        ? 'Tracé simplifié · Réessayer la carte'
+                        : 'Carte indisponible · Réessayer',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
               if (!widget.event && metrics.isNotEmpty)
                 Flexible(
                   flex: _expanded ? 2 : 1,

@@ -8,12 +8,18 @@ import { cycleViews } from "./cycleTopics";
 import { dayViews } from "./dayTopics";
 import { coordinationViews } from "./coordinationTopics";
 import { portalViews } from "./portalTopics";
+import { journalViews } from "./journalTopics";
+import { rescueViews } from "./rescueTopics";
+import { colsViews } from "./colsTopics";
 
 export const views: Record<string, GuideView[]> = {
 	...memberViews,
 	...memberClubViews,
 	...webViews,
 	...rideViews,
+	...rescueViews,
+	...colsViews,
+	...journalViews,
 	...groupViews,
 	...cycleViews,
 	...dayViews,

@@ -20,8 +20,12 @@ import '../event/trip/trip.dart';
 import '../event/trip/agenda.dart';
 import 'entry.dart';
 import 'guide_pack.dart';
+import 'journal_summary.dart';
 import 'library.dart';
 import 'offline_map.dart';
+import 'mountain_exit.dart';
+import 'rescue/coverage_card.dart';
+import 'device_trial.dart';
 import 'pack.dart';
 import 'recording.dart';
 import 'saved_group_plans.dart';
@@ -36,7 +40,7 @@ String _date(DateTime time) =>
 String _size(Pack p) =>
     '${NumberFormat('0.#', 'fr_FR').format(p.size / 1e6)} Mo';
 const _network =
-    'Connexion nécessaire pour le suivi du groupe en direct, la météo, les prix actualisés et le calcul des détours.';
+    'Connexion nécessaire pour le suivi du groupe en direct, la météo et les prix actualisés. Le recalcul local dépend de la zone téléchargée.';
 Future<bool> _confirm(
   BuildContext context,
   String title,
@@ -157,6 +161,7 @@ class DownloadsPage extends StatelessWidget {
                 _Journal(library: l, log: r),
               if (l.packs.isEmpty &&
                   l.dayPacks.isEmpty &&
+                  l.recordings.isEmpty &&
                   l.downloading == null)
                 const Text(
                   'Depuis une sortie à laquelle vous participez, choisissez « Télécharger la sortie ».',
@@ -204,11 +209,11 @@ class OfflinePage extends StatelessWidget {
                   tooltip: 'Retirer la copie',
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
-                    if (logs.isNotEmpty) {
+                    if (!l.canChangeMap(event)) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Terminez et synchronisez le trajet ou retirez le tracé local avant de supprimer la copie de la sortie.',
+                            'Mettez le GPS en pause et terminez le suivi en direct avant de retirer la carte.',
                           ),
                         ),
                       );
@@ -217,7 +222,9 @@ class OfflinePage extends StatelessWidget {
                     if (await _confirm(
                       context,
                       'Retirer la copie de la sortie ?',
-                      'Seule la copie sur ce téléphone sera supprimée.',
+                      logs.isEmpty
+                          ? 'Seule la copie sur ce téléphone sera supprimée.'
+                          : 'Les cartes et le programme seront retirés. Vos journaux GPS resteront dans Hors connexion.',
                       'Retirer',
                     )) {
                       await l.remove(pack);
@@ -275,6 +282,14 @@ class OfflinePage extends StatelessWidget {
                 ],
                 if (pack == null && logs.isNotEmpty) ...[
                   for (final log in logs) _Journal(library: l, log: log),
+                  if (l.canChangeMap(event))
+                    OutlinedButton.icon(
+                      onPressed: l.downloading == null
+                          ? () => l.download(event, day: day)
+                          : null,
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text('Télécharger la carte'),
+                    ),
                 ] else if (pack == null &&
                     day == null &&
                     l.completed.any((key) => key.$1 == event)) ...[
@@ -364,7 +379,7 @@ class OfflinePage extends StatelessWidget {
                   const SizedBox(height: 16),
                   if (!busy)
                     OutlinedButton.icon(
-                      onPressed: l.downloading == null && logs.isEmpty
+                      onPressed: l.downloading == null && l.canChangeMap(event)
                           ? () => l.download(event, day: day)
                           : null,
                       icon: const Icon(Icons.refresh),
@@ -737,6 +752,39 @@ class _SavedState extends State<_Saved> {
                 ),
               ),
             ),
+        if (p.steps.isNotEmpty)
+          CoverageCard(key: ValueKey(p.dir.path), pack: p, library: l),
+        _card(
+          context,
+          Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.landscape_outlined),
+                title: const Text("Points de sortie du massif"),
+                subtitle: const Text("Accès, notes et dernière mesure GPS"),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        MountainExit(library: l, pack: p, focus: _map),
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.battery_saver_outlined),
+                title: const Text("Autonomie du téléphone"),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => DeviceTrial(library: l, event: p.id),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
         if (p.missing.isNotEmpty)
           Text(p.missing.join(' · '), style: TextStyle(color: c.tertiary)),
         if (p.steps.isNotEmpty) ...[
@@ -1090,7 +1138,7 @@ class _Journal extends StatelessWidget {
                   : sending
                   ? 'Synchronisation…'
                   : r.pending
-                  ? 'À synchroniser'
+                  ? 'En attente d’envoi'
                   : 'Enregistrement interrompu',
               style: TextStyle(
                 color: theme.colorScheme.secondary,
@@ -1102,7 +1150,16 @@ class _Journal extends StatelessWidget {
                   ? 'En attente du GPS…'
                   : '$count point${count > 1 ? 's' : ''} sur le téléphone',
             ),
-            if (l.errors[r] != null) Text(l.errors[r]!),
+            JournalSummary(log: r, active: active),
+            if (l.errors[r] != null) ...[
+              Text(l.errors[r]!),
+              if (l.conflicts.contains(r))
+                OutlinedButton.icon(
+                  onPressed: () => compareJournal(context, l, r),
+                  icon: const Icon(Icons.difference_outlined),
+                  label: const Text('Comparer les étapes'),
+                ),
+            ],
             if (!active && !r.pending && count > 0)
               Text(
                 'Dernier point · ${_date(DateTime.fromMillisecondsSinceEpoch(r.fixes.last.first))}',
@@ -1116,8 +1173,10 @@ class _Journal extends StatelessWidget {
               ),
             if (r.pending)
               OutlinedButton(
-                onPressed: sending ? null : () => l.sync(manual: true),
-                child: const Text('Synchroniser'),
+                onPressed: l.sending != null
+                    ? null
+                    : () => l.sync(manual: true, only: r),
+                child: const Text('Reprendre l’envoi'),
               )
             else
               FilledButton(

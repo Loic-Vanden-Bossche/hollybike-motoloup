@@ -1,3 +1,6 @@
+import 'package:hollybike/offline/meeting_code.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -221,6 +224,15 @@ class _GroupPlansState extends State<GroupPlans> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(_notice!),
           ),
+        ShareMeeting(
+          host: widget.api.session.host,
+          event: widget.api.event,
+          store: widget.api.plans,
+          current: () =>
+              mounted &&
+              context.read<AuthBloc>().state.authSession?.key ==
+                  widget.api.session,
+        ),
         if (widget.data.plans.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 18),

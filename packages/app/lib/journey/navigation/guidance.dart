@@ -10,6 +10,7 @@ import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auto/auto_crew.dart';
 import 'package:hollybike/auto/auto_coordination.dart';
+import 'package:hollybike/auto/auto_rescue.dart';
 import 'package:hollybike/auto/auto_fuel.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/group/crew_watch.dart';
@@ -21,6 +22,7 @@ import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/journey/roadbook/roadbook_service.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/guide_pack.dart';
+import 'package:hollybike/offline/rescue/network.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/pack.dart' show accountFolder;
 import 'package:hollybike/positions/background/service_guide.dart';
@@ -477,6 +479,10 @@ class _GuidancePageState extends State<GuidancePage>
     if (initial) _transfer = GuideTransfer();
     return {
       if (initial) ...identity,
+      if (initial && widget.saved?.available == true)
+        'localPack': widget.saved!.pack.dir.uri.pathSegments.lastWhere(
+          (s) => s.isNotEmpty,
+        ),
       if (initial) 'crewEnabled': widget.crew != null,
       if (initial) 'crewSelf': ?widget.crew?.self,
       if (initial && identity['network'] == false && _options.autoMap)
@@ -703,6 +709,7 @@ class _GuidancePageState extends State<GuidancePage>
 
   final _autoSignal = AutoSignal();
   final _coordination = AutoCoordination();
+  final _autoRescue = AutoRescue();
   AutoFuel? _autoFuel;
   Record? _lastFuelState;
   void _publishFuel({bool force = false}) {
@@ -752,6 +759,34 @@ class _GuidancePageState extends State<GuidancePage>
   void _action(String action) {
     if (!_active || !mounted || _ended) return;
     if (_service.projecting && _options.autoMap) {
+      if (action.startsWith('autoLocal')) {
+        unawaited(
+          _autoRescue.run(
+            action,
+            identity: widget.identity ?? const {},
+            guide: _session,
+            now: () => now,
+            stopped: () =>
+                mounted &&
+                _active &&
+                _service.projecting &&
+                _options.autoMap &&
+                _issue == null &&
+                _autoSignal.stopped(_session, now),
+            send: (state) => unawaited(_service.update(null, rescue: state)),
+            launched: () {
+              _autoFuel?.reset();
+              _announcements = GuideAnnouncements();
+              _routeChanged();
+              unawaited(
+                _service.update(_frame(force: true), transfer: _checkpoint()),
+              );
+              _publishFuel(force: true);
+            },
+          ),
+        );
+        return;
+      }
       if (action.startsWith('autoDay')) {
         unawaited(
           _coordination.run(
@@ -803,6 +838,7 @@ class _GuidancePageState extends State<GuidancePage>
         _publishFuel(force: true);
       case 'autoOff':
         _coordination.close();
+        _autoRescue.close();
         _autoFuel?.reset();
         _lastFuelState = null;
         _frames.project(false);
@@ -1308,10 +1344,11 @@ class _GuidancePageState extends State<GuidancePage>
             }
           }
           if (_session.pending == null) _closeRouter();
-          if (_autoReturn) {
+          if (_autoReturn ||
+              _session.automaticLocal && widget.saved?.available == true) {
             final request = _session.request(now);
             if (request != null) {
-              final router = _router = widget.router!();
+              final router = _router = _autoReturn ? widget.router!() : null;
               unawaited(_rejoin(router, request, version));
             }
           }
@@ -1336,13 +1373,38 @@ class _GuidancePageState extends State<GuidancePage>
   }
 
   Future<void> _rejoin(
-    RoadbookService service,
+    RoadbookService? service,
     ReturnRequest request,
     int version,
   ) async {
     GuideRoute? link;
+    var outside = false;
     try {
-      final result = await service.route(request.body);
+      final saved = widget.saved;
+      if (saved != null && saved.available) {
+        final info = await NetworkInfo.read(saved.pack);
+        outside =
+            info != null &&
+            (!info.cells.contains(cellAt(request.start)) ||
+                !info.cells.contains(cellAt(request.end)));
+        if (!outside &&
+            info != null &&
+            _valid(version) &&
+            _session.pending == request) {
+          link = await localReturn(saved.pack, request, _session.blocked);
+          if (!saved.available) link = null;
+        }
+      }
+      // Never send a bypass request to a remote router that cannot honour
+      // private exclusions. Remote fallback requires explicit prior opt-in.
+      final result =
+          service == null ||
+              link != null ||
+              _session.blocked.isNotEmpty ||
+              !_valid(version) ||
+              _session.pending != request
+          ? const <String, dynamic>{}
+          : await service.route(request.body);
       if (result['shape'] is List &&
           _valid(version) &&
           _session.pending == request) {
@@ -1361,6 +1423,7 @@ class _GuidancePageState extends State<GuidancePage>
     if (!_valid(version) || service != _router) return;
     _closeRouter();
     if (_session.pending != request) return;
+    _session.outsideNetwork = outside;
     final installed = _session.install(request, link, now);
     _refresh();
     if (installed) unawaited(_conditions(force: true));
@@ -1570,6 +1633,7 @@ class _GuidancePageState extends State<GuidancePage>
     _finish?.cancel();
     _clearFeedback();
     _coordination.close();
+    _autoRescue.close();
     _autoFuel?.dispose();
     _service.dispose();
     widget.crew?.guidance(false);
@@ -1625,7 +1689,15 @@ class _GuidancePageState extends State<GuidancePage>
             };
       details = GuideDetails(
         focus: _focus,
-        saved: _session.planVersion == null ? widget.saved : null,
+        saved: widget.saved,
+        onLocalChange: () {
+          if (_active && !_locked) _refresh();
+        },
+        onLocalRoute: () {
+          if (!_active || _locked) return;
+          close();
+          _routeChanged();
+        },
         scene: scene,
         session: _session,
         day: day,

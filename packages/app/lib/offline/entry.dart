@@ -353,7 +353,7 @@ class ResumeRideBar extends StatelessWidget {
         : library.active != null
         ? 'GPS en cours'
         : log!.pending
-        ? 'À synchroniser'
+        ? 'En attente d’envoi'
         : 'Reprendre le trajet';
     final name = log?.event == id ? log!.name : library.packs[id]?.title;
     return Padding(

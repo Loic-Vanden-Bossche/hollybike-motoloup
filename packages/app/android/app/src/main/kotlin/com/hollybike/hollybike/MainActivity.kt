@@ -162,6 +162,7 @@ class MainActivity : FlutterActivity() {
 			runOnUiThread { TrackingForegroundService.current?.refreshPresentation() }
 		}
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
+		registerOfflineDevice(flutterEngine.dartExecutor.binaryMessenger)
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
 		guideBridge = GuideBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { isUiResumed }

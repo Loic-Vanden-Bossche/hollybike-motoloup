@@ -1248,3 +1248,20 @@ CREATE TABLE rally_visits (
     thanks BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY(step,team)
 );
+
+--changeset hollybike:continuous-recordings
+-- Bounded, account-scoped staging. Never use live event positions to stage older fixes.
+CREATE TABLE recording_parts (
+    owner INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    personal BIGINT NOT NULL CHECK (personal >= 0),
+    digest VARCHAR(64) NOT NULL,
+    part INTEGER NOT NULL CHECK (part BETWEEN 0 AND 15),
+    payload BYTEA NOT NULL CHECK (octet_length(payload) BETWEEN 1 AND 393216),
+    touched TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (owner,personal,digest,part)
+);
+CREATE INDEX recording_parts_expiry ON recording_parts(touched);
+ALTER TABLE rider_personal_rides
+    DROP CONSTRAINT rider_personal_rides_journal_check,
+    ADD CONSTRAINT personal_journal_size CHECK (octet_length(journal) <= 6291456),
+    ADD COLUMN transfer_digest VARCHAR(64);

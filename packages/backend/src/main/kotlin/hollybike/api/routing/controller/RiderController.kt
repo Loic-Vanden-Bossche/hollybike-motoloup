@@ -47,7 +47,7 @@ internal fun Application.riderController(db: Database, fetch: suspend (String) -
                     }
                     get("{id}") {
                         call.privateBook {
-                            // Keep the 16 000 GPS samples compact even with the API's pretty printer enabled.
+                            // Keep long GPS journals compact even with the API's pretty printer enabled.
                             val detail = store.personal(it, requireNotNull(call.parameters["id"]).toLong())
                             TextContent(Json.encodeToString(detail), ContentType.Application.Json)
                         }

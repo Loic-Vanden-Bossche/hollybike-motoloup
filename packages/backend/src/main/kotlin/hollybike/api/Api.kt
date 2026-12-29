@@ -84,6 +84,7 @@ fun Application.api(storageService: StorageService, db: Database) {
 	rideFilmController(db)
 	riderController(db, storageService::retrieve)
 	offlineRecordingController(userEventPositionService)
+	offlineNetworkController()
 	roadbookController()
 	clubPlaceController(db)
 	sectionController(db)

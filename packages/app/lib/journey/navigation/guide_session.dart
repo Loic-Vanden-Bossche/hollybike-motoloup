@@ -73,6 +73,7 @@ class GuideSession {
     }
     final ridden = fuelDistance;
     cancel();
+    _local = _retreat = false;
     _original = route;
     planVersion = version;
     _detour = null;
@@ -106,6 +107,10 @@ class GuideSession {
     final last = fix;
     return {
       'planVersion': ?planVersion,
+      if (blocked.isNotEmpty) 'blocked': blocked.toList(),
+      if (automaticLocal) 'automaticLocal': true,
+      if (_local) 'local': true,
+      if (_retreat) 'retreat': true,
       'progress': _progress,
       'target': _target,
       'linkAt': _linkAt,
@@ -138,6 +143,12 @@ class GuideSession {
   factory GuideSession.restore(Map plan, Map data) {
     final session = GuideSession(GuideRoute.restore(plan['original']))
       ..planVersion = data['planVersion'] as int?;
+    session.blocked.addAll(
+      (data['blocked'] as List? ?? const []).cast<String>(),
+    );
+    session.automaticLocal = data['automaticLocal'] == true;
+    session._local = data['local'] == true;
+    session._retreat = data['retreat'] == true;
     if (plan['detour'] case final Map detour) {
       session._detour = GuideDetour.restore(detour);
     }
@@ -222,6 +233,66 @@ class GuideSession {
     return true;
   }
 
+  // Session-only exclusions travel with the in-process handover. They
+  // are neither stored in the account nor sent to the roadbook service.
+  final blocked = <String>{};
+  bool automaticLocal = false;
+  bool outsideNetwork = false;
+  bool _local = false, _retreat = false;
+  bool get local => _local;
+  bool get retreat => _retreat;
+  double get plannedAt => _progress ?? 0;
+  bool localReady(int now) =>
+      fresh(now) &&
+      !arrived &&
+      !uncertainGps &&
+      !moving &&
+      fix!.speed >= 0 &&
+      fix!.speed < 1 &&
+      !checkingDirection &&
+      detour == null;
+
+  bool followLocal(
+    GuideRoute route,
+    double target,
+    int now, {
+    bool retreat = false,
+  }) {
+    if (!localReady(now) ||
+        route.activity != original.activity ||
+        !target.isFinite ||
+        target < 0 ||
+        target > itinerary.length ||
+        (retreat && !original.cycling) ||
+        route.length > 100000 ||
+        route.path.first.distance(fix!.point) > 25 ||
+        !retreat && route.path.last.distance(itinerary.point(target)) > 20) {
+      return false;
+    }
+    cancel();
+    _local = true;
+    _retreat = retreat;
+    connector = route;
+    _linkAt = 0;
+    _target = target;
+    _alignedPoint = null;
+    _spoken.clear();
+    _misses = _backwards = 0;
+    _since = null;
+    off = wrongWay = failed = false;
+    return true;
+  }
+
+  bool leaveLocal(int now) {
+    if (!_local || moving || !fresh(now) || uncertainGps) return false;
+    _local = _retreat = _arrived = _arrivalSpoken = false;
+    connector = null;
+    _spoken.clear();
+    _extraRidden += _linkAt;
+    suspend();
+    return true;
+  }
+
   GuideRoute? connector;
   GuideRoute get current => connector ?? itinerary;
   GuideFix? fix;
@@ -232,7 +303,7 @@ class GuideSession {
   double get remaining =>
       current.length -
       at +
-      (connector == null ? 0 : itinerary.length - _target);
+      (connector == null || _retreat ? 0 : itinerary.length - _target);
   bool get checkingDirection => _backwards > 0 && !wrongWay;
   bool _arrived = false, _awaitingFix = true;
   bool get arrived => _arrived;
@@ -347,7 +418,7 @@ class GuideSession {
         distance > 30) {
       return distance;
     }
-    return math.max(distance, fix!.point.distance(itinerary.path.last));
+    return math.max(distance, fix!.point.distance(current.path.last));
   }
 
   bool get deviated => off && _misses >= 3 && fix!.time - _since! >= 4000;
@@ -494,7 +565,31 @@ class GuideSession {
         window: range,
       );
       final ending = link.length - local.at < 35;
-      if (main.gap < 25 &&
+      // A chosen bypass can run parallel to the original for kilometres.
+      // Keep following it until its own endpoint, including an out-and-back
+      // stop. A trace reversal ends at the intersection and never auto-merges.
+      if (_retreat) {
+        match = local;
+        if (link.length - local.at < 14 &&
+            p.point.distance(link.path.last) < 14) {
+          _arrived = true;
+          _linkAt = link.length;
+          off = wrongWay = false;
+          return true;
+        }
+      } else if (_local && ending && p.point.distance(link.path.last) < 20) {
+        final resume = itinerary.nearest(p.point, near: _target, window: 40);
+        if (resume.gap <= 24) {
+          _extraRidden += (_progress ?? 0) + local.at - resume.at;
+          match = main = resume;
+          _local = false;
+          connector = null;
+          rejoined = true;
+        } else {
+          match = local;
+        }
+      } else if (!_local &&
+          main.gap < 25 &&
           (ending ||
               main.gap + 12 < local.gap ||
               (main.at - _target).abs() < 45)) {
@@ -583,7 +678,12 @@ class GuideSession {
   }
 
   ReturnRequest? request(int now) {
-    if (!fresh(now) || !deviated || pending != null || now < _retryAfter) {
+    if (!fresh(now) ||
+        uncertainGps ||
+        _local ||
+        !deviated ||
+        pending != null ||
+        now < _retryAfter) {
       return null;
     }
     final position = fix!.point;
@@ -621,7 +721,7 @@ class GuideSession {
   bool install(ReturnRequest request, GuideRoute? route, int now) {
     if (request != pending) return false;
     pending = null;
-    if (!fresh(now) || !deviated) return false;
+    if (!fresh(now) || uncertainGps || !deviated) return false;
     final match = route?.nearest(fix!.point);
     if (route == null ||
         route.path.first.distance(request.start) > 45 ||
@@ -634,6 +734,7 @@ class GuideSession {
     if (connector != null) {
       _spoken.removeWhere((m, _) => connector!.cues.contains(m));
     }
+    _local = _retreat = false;
     connector = route;
     _target = request.target;
     _linkAt = match.at;

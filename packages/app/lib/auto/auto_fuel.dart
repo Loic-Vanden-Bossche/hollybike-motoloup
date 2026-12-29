@@ -568,3 +568,6 @@ class AutoFuel {
     _report('added', 'Pause ajoutée · Retour au ${choice.returnLabel}', true);
   }
 }
+
+Future<String> savedAutoFuel(SessionKey key, Directory root) async =>
+    _grade(await _preferences(key, root));

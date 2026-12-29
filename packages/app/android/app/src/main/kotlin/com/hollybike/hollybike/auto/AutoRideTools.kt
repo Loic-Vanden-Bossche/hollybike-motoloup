@@ -32,6 +32,14 @@ internal class AutoRideTools(
     private var fuel: Map<*, *> = emptyMap<Any, Any>()
     private var coordination: Map<*, *>? = null
     private var viewingDay = false
+    private var viewingRescue = false
+    private var rescue: Map<*, *>? = null
+    private val rescueTimeout = Runnable {
+        if (viewingRescue && rescue == null) {
+            rescue = mapOf("message" to "Téléphone indisponible. Relancez le calcul.")
+            (screens.top as? Menu)?.refresh()
+        }
+    }
     private var planner: AutoPlanner? = null
     private var freeOwner: String? = null
     private var browsingFuel = false
@@ -61,6 +69,8 @@ internal class AutoRideTools(
         fuel = emptyMap<Any, Any>()
         coordination = null
         viewingDay = false
+        viewingRescue = false
+        rescue = null
         ride = null
     }
 
@@ -73,7 +83,7 @@ internal class AutoRideTools(
             fuel = emptyMap<Any, Any>()
         }
         if (next == null || screens.stackSize <= 1 || screens.top !is Menu) return
-        if (next.stale || next.arrived || next.privateMode || (viewingDay && !next.stopped) ||
+        if (next.stale || next.arrived || next.privateMode || ((viewingDay || viewingRescue) && !next.stopped) ||
             next.urgent && next.alert != old?.alert ||
             next.imminent) {
             screens.popToRoot()
@@ -86,6 +96,15 @@ internal class AutoRideTools(
 
     fun feedback(id: String, data: Map<*, *>) {
         if (ride?.id != id || ride?.privateMode != false) return
+        (data["rescue"] as? Map<*, *>)?.let { state ->
+            if (!viewingRescue || ride?.stopped != true) return
+            timer.removeCallbacks(rescueTimeout)
+            rescue = state
+            state.line("message")?.let { ctx.message(it) }
+            if (state["launched"] == true) screens.popToRoot()
+            else (screens.top as? Menu)?.refresh()
+            return
+        }
         (data["coordination"] as? Map<*, *>)?.let { state ->
             if (!viewingDay || ride?.stopped != true) return
             coordination = state
@@ -176,6 +195,9 @@ internal class AutoRideTools(
             if (!data.privateMode && !data.simulation) {
                 row("Alertes et météo", live.alerts.firstOrNull() ?: live.weather ?: traffic(live),
                     R.drawable.ic_auto_alert, ::alerts)
+            }
+            if (data.stopped && data.guided && !data.privateMode && !data.simulation) {
+                row("Hors connexion", "Retour au tracé ou pause essence", R.drawable.ic_auto_route, ::offline)
             }
             if (data.canGuide) row("Répéter", data.turn, R.drawable.ic_auto_repeat) {
                 screens.popToRoot()
@@ -309,6 +331,65 @@ internal class AutoRideTools(
             }.template()
         }
         command("autoDay")
+    }
+
+    private fun offline() = menu { data ->
+        Options("Hors connexion").apply {
+            if (data.stopped) {
+                row("Comparer les retours") { localOptions(false) }
+                row("Pause essence", "Stations enregistrées") { localOptions(true) }
+            } else row("Disponible à l’arrêt")
+        }.template()
+    }
+
+    private fun localOptions(stops: Boolean) {
+        if (ride?.stopped != true || ride?.privateMode != false) return
+        val query = if (stops) "autoLocalStops" else "autoLocalReturns"
+        fun request(action: String) {
+            if (ride?.stopped != true || !viewingRescue) return
+            rescue = null
+            timer.removeCallbacks(rescueTimeout)
+            timer.postDelayed(rescueTimeout, 20000)
+            (screens.top as? Menu)?.refresh()
+            command(action)
+        }
+        viewingRescue = true
+        rescue = null
+        menu(cleanup = {
+            timer.removeCallbacks(rescueTimeout)
+            viewingRescue = false
+            rescue = null
+            command("autoLocalClose")
+        }) { current ->
+            val state = rescue
+            Options(if (stops) "Pauses enregistrées" else "Retours hors connexion").apply {
+                when {
+                    !current.stopped -> row("Disponible à l’arrêt")
+                    state == null -> row("Calcul sur le téléphone…")
+                    state["active"] == true -> row("Reprendre le tracé initial") { request("autoLocalCancel") }
+                    else -> {
+                        state.line("message")?.let { row(it) }
+                        (state["choices"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.forEach { item ->
+                            val name = item.line("title") ?: return@forEach
+                            val detail = item.line("detail") ?: return@forEach
+                            val key = item.line("key")
+                            if (key == null) row(name, detail) else row(name, detail) {
+                                menu { next ->
+                                    if (next.stopped) confirm(name, detail, if (stops) "Ajouter la pause" else "Guider") {
+                                        if (ride?.stopped == true && viewingRescue) {
+                                            screens.pop()
+                                            request("autoLocalGo:$key")
+                                        }
+                                    } else confirm("Hors connexion", "Disponible à l’arrêt")
+                                }
+                            }
+                        }
+                        row("Actualiser") { request(query) }
+                    }
+                }
+            }.template()
+        }
+        request(query)
     }
 
     fun fuel() {

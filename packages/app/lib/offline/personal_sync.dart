@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:hollybike/cycling/cycle_profile.dart';
 
@@ -9,6 +11,7 @@ import 'package:dio/dio.dart';
 import '../journey/preview/preview_cache.dart';
 import '../solo/solo_ride.dart';
 import 'pack.dart' show Endpoint;
+import 'journal_transfer.dart';
 import 'tiles.dart' show Json;
 
 /// One instance per authenticated library. The directory is keyed by host
@@ -33,6 +36,9 @@ class PersonalSync {
   bool running = false;
   String? _generalError;
   final _errors = <int, String>{};
+  final _progress = <int, JournalProgress>{};
+  JournalProgress? progressFor(SoloRide ride) => _progress[ride.id];
+  File _progressFile(SoloRide ride) => File('${ride.dir.path}/upload.progress');
   String? get error =>
       _generalError ??
       (_errors.isEmpty
@@ -80,6 +86,13 @@ class PersonalSync {
       _saved.where((r) => r.revision != null && !r.synced).length;
 
   File _marker(int id) => File('${root.path}/remove-$id');
+
+  Future<void> readProgress() async {
+    for (final ride in _saved.where((r) => !r.synced)) {
+      final progress = await savedProgress(_progressFile(ride));
+      if (progress != null) _progress[ride.id] = progress;
+    }
+  }
 
   Future<void> readRemovals() async {
     await for (final entry in root.list(followLinks: false)) {
@@ -138,6 +151,7 @@ class PersonalSync {
     }
     if (!rides.remove(ride)) return;
     _errors.remove(ride.id);
+    _progress.remove(ride.id);
     if (ride.saved) unawaited(PreviewCache.shared.forget(ride.previewIdentity));
     generation++;
     if (!_closed) changed();
@@ -316,15 +330,51 @@ class PersonalSync {
     }
   }
 
+  static Future<JournalTransfer> _transfer(
+    int owner,
+    int id,
+    String json,
+    File marker,
+  ) => Isolate.run(
+    () => JournalTransfer(owner, utf8.encode(json), marker, personal: id),
+  );
+
   Future<void> _push(SoloRide ride) async {
     final bike = ride.bike;
     final cycle = ride.cycle;
     final payload = await ride.privatePayload();
     if (!rides.contains(ride) || _deleting.contains(ride.id)) return;
-    final ack = await _request('/${ride.id}', payload);
+    final Json ack;
+    if (payload.length <= JournalTransfer.partBytes) {
+      ack = await _request('/${ride.id}', payload);
+    } else {
+      final transfer = await _transfer(
+        owner,
+        ride.id,
+        payload,
+        _progressFile(ride),
+      );
+      ack = await transfer.send(
+        api,
+        active: () =>
+            !_closed && rides.contains(ride) && !_deleting.contains(ride.id),
+        changed: (progress) {
+          _progress[ride.id] = progress;
+          changed();
+        },
+      );
+      _progress.remove(ride.id);
+    }
     _verify(ack, ride.id, deleted: false);
     if (!rides.contains(ride) || _deleting.contains(ride.id)) return;
     await ride.acknowledge(ack['revision'], bike, remoteCycle: cycle);
+    if (payload.length > JournalTransfer.partBytes) {
+      try {
+        await _progressFile(ride).delete();
+      } on IOException {
+        // A missing progress hint does not invalidate a confirmed ride.
+      }
+    }
     if (!ride.synced) _repeat = true;
   }
 

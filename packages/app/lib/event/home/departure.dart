@@ -6,6 +6,7 @@ import 'package:hollybike/journey/navigation/departure_access.dart';
 import 'package:hollybike/journey/navigation/directions.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/offline/entry.dart';
+import 'package:hollybike/offline/device_trial.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/maintenance/departure_maintenance.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -280,6 +281,19 @@ class _DeparturePanelState extends State<DeparturePanel> {
       ],
       if (library && (scheduled || event.status == EventStatusState.now))
         OfflineLink(event: event.id, details: details),
+      if (library && scheduled)
+        RideAction(
+          icon: Icons.battery_saver_outlined,
+          label: "Autonomie du téléphone",
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => DeviceTrial(
+                library: context.read<OfflineLibrary?>()!,
+                event: event.id,
+              ),
+            ),
+          ),
+        ),
       if (scheduled)
         Semantics(
           expanded: _expanded,

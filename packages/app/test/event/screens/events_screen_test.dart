@@ -960,7 +960,7 @@ void main() {
           expect(find.text('Découvrir les sorties'), findsNothing);
           await tester.tap(find.text('Finaliser l’enregistrement'));
           await _finishTransition(tester);
-          expect(find.text('Synchroniser'), findsOneWidget);
+          expect(find.text('Reprendre l’envoi'), findsOneWidget);
         },
       );
     }

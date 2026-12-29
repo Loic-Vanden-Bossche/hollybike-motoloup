@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -16,6 +17,7 @@ import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'journal_transfer.dart';
 import 'pack.dart';
 import 'tiles.dart';
 
@@ -52,14 +54,69 @@ Future<int> departureBike(SessionKey session, int owner) async {
 /// No token or profile details in the journal. Only an explicit Finish makes a
 /// draft eligible for sync. A torn last line never invalidates previous fixes.
 class Recording {
-  static const maxPoints = 16000;
+  // 48 h at the fastest supported cadence. Storage and upload windows
+  // are intentionally independent of this guard against runaway recordings.
+  static const maxPoints = 86400;
+  static const partPoints = 8000;
   bool get full => fixes.length >= maxPoints;
   static const fullMessage =
-      'Journal plein (16 000 points). Terminez et enregistrez ce trajet avant d’en démarrer un autre.';
+      'Journal plein (86 400 points). Terminez et enregistrez ce trajet avant d’en démarrer un autre.';
   final File file;
   final Json meta;
   final List<List<int>> fixes;
   Recording(this.file, this.meta, this.fixes);
+
+  int _firstSize = partPoints;
+  final _resumes = <int>{};
+  final _gaps = <int>[];
+  int _examined = 1;
+  JournalProgress? progress;
+  String get _base => file.path.replaceFirst(RegExp(r'\.(open|ready)$'), '');
+  File get _marker => File('$_base.progress');
+  File _part(int number) => number == 0 ? file : File('$_base.part-$number');
+  int _index(int count) =>
+      count < _firstSize ? 0 : 1 + (count - _firstSize) ~/ partPoints;
+
+  /// Index of the first fix after each interruption. Storage boundaries
+  /// deliberately do not break a continuous line.
+  List<int> get gaps {
+    while (_examined < fixes.length) {
+      final i = _examined++, a = fixes[i - 1], b = fixes[i];
+      final dt = b[0] - a[0];
+      final jump =
+          dt <= 120000 &&
+          Geolocator.distanceBetween(
+                a[2] / 1e5,
+                a[1] / 1e5,
+                b[2] / 1e5,
+                b[1] / 1e5,
+              ) >
+              math.max(100, dt * .1);
+      if (_resumes.contains(i) || dt > 120000 || jump) _gaps.add(i);
+    }
+    return List.unmodifiable(_gaps);
+  }
+
+  /// Explicitly resume without pretending that the gap was travelled.
+  Future<void> startSection() async {
+    final at = fixes.length;
+    if (isPersonal || pending || at == 0 || _resumes.contains(at)) return;
+    await _part(_index(at - 1))
+        .writeAsString('#pause\n', mode: FileMode.append, flush: true);
+    _resumes.add(at);
+  }
+
+  void refreshFrom(Recording copy) {
+    fixes
+      ..clear()
+      ..addAll(copy.fixes);
+    _resumes
+      ..clear()
+      ..addAll(copy._resumes);
+    _firstSize = copy._firstSize;
+    _gaps.clear();
+    _examined = 1;
+  }
 
   bool get isPersonal => meta['personal'] == true;
   // Positive identifiers are reserved for club events.
@@ -95,6 +152,9 @@ class Recording {
     'event': event,
     'step': step,
     'points': fixes,
+    if (meta['format'] == 2 && meta['route'] != null) 'route': meta['route'],
+    if (_resumes.isNotEmpty)
+      'breaks': _resumes.where((i) => i < fixes.length).toList(),
     if (meta.containsKey('bike')) 'bike': meta['bike'],
     if (meta.containsKey('cycle')) ...{
       'cycle': meta['cycle'],
@@ -131,6 +191,7 @@ class Recording {
     int? revision,
   }) async {
     final meta = {
+      'format': 2,
       'owner': owner,
       'event': event,
       'step': step,
@@ -149,23 +210,94 @@ class Recording {
   }
 
   static Future<Recording> read(File file, {bool repair = true}) async {
-    final raw = await file.readAsString();
-    final last = raw.lastIndexOf('\n');
-    if (last < 0) throw const FormatException();
-    final lines = raw.substring(0, last).split('\n');
-    final fixes = [
-      for (final line in lines.skip(1)) (jsonDecode(line) as List).cast<int>(),
-    ];
-    if (repair && last < raw.length - 1) {
-      if (file.path.endsWith('.ready')) throw const FormatException();
-      final handle = await file.open(mode: FileMode.append);
-      try {
-        await handle.truncate(utf8.encode(raw.substring(0, last + 1)).length);
-      } finally {
-        await handle.close();
+    final log = Recording(file, {}, []);
+    var part = 0;
+    while (true) {
+      final source = log._part(part);
+      final raw = await source.readAsString();
+      final last = raw.lastIndexOf('\n');
+      if (last < 0 && part == 0) throw const FormatException();
+      final lines = last < 0 ? <String>[] : raw.substring(0, last).split('\n');
+      if (part == 0) log.meta.addAll(jsonDecode(lines.first));
+      final before = log.fixes.length;
+      for (final line in lines.skip(part == 0 ? 1 : 0)) {
+        if (line == '#pause') {
+          log._resumes.add(log.fixes.length);
+        } else {
+          log.fixes.add((jsonDecode(line) as List).cast<int>());
+        }
       }
+      if (part == 0) log._firstSize = math.max(partPoints, log.fixes.length);
+      final next = await log._part(part + 1).exists();
+      if (log.fixes.length > maxPoints ||
+          next && log.fixes.length - before < partPoints ||
+          part > 0 && log.fixes.length - before > partPoints) {
+        throw const FormatException('Partie GPS incomplète.');
+      }
+      if (last < raw.length - 1) {
+        if (log.pending || next) throw const FormatException();
+        if (repair) {
+          final handle = await source.open(mode: FileMode.append);
+          try {
+            await handle.truncate(
+              utf8.encode(raw.substring(0, last + 1)).length,
+            );
+          } finally {
+            await handle.close();
+          }
+        }
+      }
+      if (!next) {
+        // Do not resume a damaged draft at the first missing file and
+        // accidentally join it to later, previously recorded positions.
+        if (log.fixes.length - before >= partPoints) {
+          for (var n = part + 2; n <= maxPoints ~/ partPoints; n++) {
+            if (await log._part(n).exists()) {
+              throw const FormatException('Partie GPS manquante.');
+            }
+          }
+        }
+        break;
+      }
+      part++;
     }
-    return Recording(file, jsonDecode(lines.first), fixes);
+    if (log.pending) {
+      final count = File('${log._base}.count');
+      if (await count.exists() &&
+          int.tryParse(await count.readAsString()) != log.fixes.length) {
+        throw const FormatException('Partie GPS manquante.');
+      }
+      log.progress = await savedProgress(log._marker);
+    }
+    return log;
+  }
+
+  /// Copy continuation files before publishing the entry in the new session.
+  /// A failed copy always leaves the complete original recording usable.
+  Future<Recording> moveDraft(File target) async {
+    if (pending || isPersonal) throw StateError('Journal non transférable');
+    final moved = Recording(target, meta, []);
+    final last = _index(fixes.length - 1);
+    for (var part = 1; part <= last; part++) {
+      await _part(part).copy(moved._part(part).path);
+    }
+    await file.rename(target.path);
+    for (var part = 1; part <= last; part++) {
+      await _part(part).delete();
+    }
+    return moved..refreshFrom(this);
+  }
+
+  Future<void> erase() async {
+    final last = _index(fixes.length - 1);
+    await file.delete();
+    for (final extra in [
+      for (var i = 1; i <= last; i++) _part(i),
+      File('$_base.count'),
+      _marker,
+    ]) {
+      if (await extra.exists()) await extra.delete();
+    }
   }
 
   StreamSubscription<UserAccelerometerEvent>? _motion;
@@ -238,7 +370,7 @@ class Recording {
           : -1,
       if (isPersonal) ?_acceleration(p.timestamp),
     ];
-    await file.writeAsString(
+    await _part(_index(fixes.length)).writeAsString(
       '${jsonEncode(next)}\n',
       mode: FileMode.append,
       flush: true,
@@ -251,11 +383,43 @@ class Recording {
     if (isPersonal || pending || fixes.length < 2) {
       throw StateError('Tracé incomplet');
     }
+    if (fixes.length > _firstSize) {
+      await File('$_base.count').writeAsString('${fixes.length}', flush: true);
+    }
     final sealed = await file.rename(
       file.path.replaceFirst(RegExp(r'\.open$'), '.ready'),
     );
-    return Recording(sealed, meta, fixes);
+    return Recording(sealed, meta, fixes)
+      .._firstSize = _firstSize
+      .._resumes.addAll(_resumes);
   }
+
+  Future<void> sync(
+    Endpoint api,
+    bool Function() active,
+    void Function() changed,
+  ) async {
+    if (isPersonal || !pending) throw StateError('Trajet non terminé');
+    if (fixes.length <= partPoints) {
+      return upload((content) => api('/rider/recordings', content));
+    }
+    final owner = meta['owner'] as int;
+    final transfer = await _prepare(this, owner, _marker);
+    await transfer.send(
+      api,
+      active: active,
+      changed: (next) {
+        progress = next;
+        changed();
+      },
+    );
+  }
+
+  static Future<JournalTransfer> _prepare(
+    Recording log,
+    int owner,
+    File marker,
+  ) => Isolate.run(() => JournalTransfer(owner, utf8.encode(log.body), marker));
 
   Future<void> upload(EndpointSend send) async {
     if (isPersonal || !pending) throw StateError('Trajet non terminé');
@@ -274,7 +438,7 @@ class Recording {
     final xml = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="HollyBike"><trk><trkseg>',
     );
-    final cuts = breaks.toSet();
+    final cuts = {...breaks, ...gaps};
     for (final (index, p) in fixes.indexed) {
       if (index > 0 && cuts.contains(index)) xml.write('</trkseg><trkseg>');
       xml.write(

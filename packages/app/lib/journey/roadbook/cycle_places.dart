@@ -18,6 +18,7 @@ const cyclePlaceNames = {
   'water': 'Eau',
   'pump': 'Pompe',
   'workshop': 'Atelier',
+  'stay': 'Hébergement',
   'shelter': 'Abri',
   'charging': 'Recharge',
   'parking': 'Stationnement',

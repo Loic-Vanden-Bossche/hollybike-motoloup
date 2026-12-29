@@ -680,6 +680,8 @@ void main() {
       fake.network = false;
       await library.start(p, 1);
       final r = library.active!;
+      await library.remove(p);
+      expect(library.packs[19], isNotNull);
       fake.stream.add(fix(0));
       fake.stream.add(fix(0));
       fake.stream.add(fix(5));
@@ -687,7 +689,8 @@ void main() {
       expect(r.fixes, hasLength(2));
       expect(library.recordings.single.pending, true);
       await library.remove(p);
-      expect(library.packs[19], isNotNull);
+      expect(library.packs[19], isNull);
+      expect(await library.recordings.single.file.exists(), isTrue);
       library.dispose();
       library = fake.shelf(dir);
       await library.restore();

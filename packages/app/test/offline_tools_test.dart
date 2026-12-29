@@ -1,0 +1,299 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auto/auto_rescue.dart';
+import 'package:hollybike/journey/navigation/guide_session.dart';
+import 'package:hollybike/offline/device_trial.dart';
+import 'package:hollybike/offline/field_layers.dart';
+import 'package:hollybike/offline/group_plan_store.dart';
+import 'package:hollybike/offline/library.dart';
+import 'package:hollybike/offline/meeting_code.dart';
+import 'package:hollybike/offline/mountain_exit.dart';
+import 'package:hollybike/offline/pack.dart';
+import 'package:hollybike/offline/rescue/shortcuts.dart';
+import 'package:hollybike/offline/rescue_space.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'event/visual_helpers.dart';
+import 'rescue_network_test.dart' show plan, start;
+import 'roll_call_test.dart' show NoGps;
+
+void main() {
+  loadVisualFonts();
+  late Directory folder;
+  late OfflineLibrary library;
+  late Pack pack;
+  const note = ExitNote(
+    'Pont des Moulins',
+    'Retrouver le groupe au parking du pont.',
+    45.043,
+    6.012,
+  );
+
+  setUpAll(() async {
+    folder = await Directory.systemTemp.createTemp('hollybike-mountain-');
+    library = OfflineLibrary(
+      directory: () async => folder,
+      api: (_, [data]) async => {},
+      live: () async => false,
+    );
+    await library.restore();
+    pack = Pack(folder, {
+      'event': 42,
+      'name': 'La boucle des alpages',
+      'bytes': 32400000,
+      'map': {
+        'terrain': 10,
+        'files': {'r-10-520-340': 3400000},
+      },
+      'stations': [],
+    });
+    library.packs[42] = pack;
+    await ExitNote.save(folder, 42, [note]);
+    await File('${folder.path}/plan-42-2-3-published').writeAsString(
+      '{"title":"Retour","meeting":"Pont des Moulins"}\n{"points":[[6.012,45.043,0],[6.017,45.045,460]]}',
+    );
+  });
+  tearDownAll(() async {
+    library.dispose();
+    await folder.delete(recursive: true);
+  });
+
+  test('a code only compares against the same published outing, server, meeting and version', () {
+    final server = meetingServer('club.example');
+    final code = MeetingCode(server, 42, 2, 3, 601000, note.name);
+    MeetingCode parse({String? text, String? host, int? event, int? time}) =>
+        MeetingCode.parse(
+          text ?? code.text,
+          host ?? server,
+          event ?? 42,
+          time ?? 1000,
+        );
+    expect(parse().compare(3, note.name, true), isNull);
+    expect(parse().compare(4, note.name, true), contains('Version'));
+    expect(parse().compare(3, note.name, false), isNotNull);
+    expect(parse().compare(3, 'Autre lieu', true), isNotNull);
+    expect(() => parse(time: 601000), throwsFormatException);
+    expect(() => parse(time: 999), throwsFormatException);
+    expect(
+      () => parse(host: meetingServer('other.example')),
+      throwsFormatException,
+    );
+    expect(() => parse(event: 43), throwsFormatException);
+    expect(() => parse(text: '{}'), throwsFormatException);
+    expect(
+      () => parse(text: code.text.replaceFirst(note.name, r'Pont\nRue')),
+      throwsFormatException,
+    );
+  });
+
+  test('a range requires enough time, discharge and an unplugged battery', () {
+    final a = {'percent': 80, 'elapsed': 0, 'plugged': false};
+    final b = {'percent': 78, 'elapsed': 300000, 'plugged': false};
+    expect(measuredMinutes(a, b), (low: 136, high: 244));
+    expect(measuredMinutes(a, {...b, 'percent': 79}), isNull);
+    expect(
+      measuredMinutes(
+        {...a, 'charge': 4000000},
+        {...b, 'charge': 3960000, 'percent': 79},
+      ),
+      isNotNull,
+    );
+    expect(measuredMinutes(a, {...b, 'elapsed': 299999}), isNull);
+    expect(measuredMinutes(a, {...b, 'plugged': true}), isNull);
+    expect(measuredMinutes({}, b), isNull);
+  });
+
+  test('local notes are private to the account and trip, layer settings to the activity', () async {
+    final other = Directory('${folder.path}/other');
+    expect(await ExitNote.load(other, 42), isEmpty);
+    expect(await ExitNote.load(folder, 43), isEmpty);
+    expect((await ExitNote.load(folder, 42)).single.label, '45.04300, 6.01200');
+    expect(
+      () => ExitNote.read({...note.json, 'lat': 91}),
+      throwsFormatException,
+    );
+    final road = FieldLayers(folder, pack, 'road');
+    await road.set('contours', true);
+    final restored = FieldLayers(folder, pack, 'road');
+    await restored.read();
+    final mtb = FieldLayers(folder, pack, 'mtb');
+    await mtb.read();
+    expect(restored.enabled, contains('contours'));
+    expect(mtb.enabled, isNot(contains('contours')));
+    final script = await restored.script(false, guide: true);
+    expect(script, startsWith('showField(guideMap,'));
+    expect(script, contains(jsonEncode([note.lon, note.lat])));
+    await restored.set('marks', false);
+    expect(await restored.script(true), isNot(contains('6.012')));
+  });
+
+  test('Android Auto confirms a fresh selection at rest, never a choice after movement, expiry or a closure', () async {
+    final original = plan();
+    final guide = GuideSession(original);
+    var now = 100000, starts = 0;
+    var stopped = true;
+    final bridge = AutoRescue(
+      load: (_, session, stops) async => [
+        LocalChoice(
+          name: 'Retour',
+          route: plan(),
+          target: original.length,
+          checked: DateTime(2026, 12, 10),
+        ),
+      ],
+    );
+    Map result = {};
+    Future<void> run(String action) async {
+      guide.accept(GuideFix(start, now, 4, 0, 0), now);
+      await bridge.run(
+        action,
+        identity: const {'event': 42},
+        guide: guide,
+        stopped: () => stopped,
+        now: () => now,
+        send: (reply) => result = reply,
+        launched: () => starts++,
+      );
+      now++;
+    }
+
+    Future<String> pick() async {
+      await run('autoLocalReturns');
+      return 'autoLocalGo:${result["choices"].first["key"]}';
+    }
+
+    final first = await pick();
+    stopped = false;
+    await run(first);
+    stopped = true;
+    await run(first);
+    expect(starts, 0);
+    final expired = await pick();
+    now += 61000;
+    await run(expired);
+    expect(starts, 0);
+    final stale = await pick();
+    guide.blocked.add('1/2/3');
+    await run(stale);
+    expect(starts, 0);
+    await run(await pick());
+    expect(guide.local, isTrue);
+    expect(starts, 1);
+    await run('autoLocalCancel');
+    expect(guide.local, isFalse);
+    expect(guide.original, same(original));
+  });
+
+  Future<GlobalKey> show(WidgetTester t, Widget child) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    final gps = GeolocatorPlatform.instance;
+    GeolocatorPlatform.instance = NoGps();
+    addTearDown(() => GeolocatorPlatform.instance = gps);
+    final key = GlobalKey();
+    await t.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          theme: HollyTheme.dark,
+          debugShowCheckedModeBanner: false,
+          home: child,
+        ),
+      ),
+    );
+    return key;
+  }
+
+  Future<void> waitFor(WidgetTester t, String label) async {
+    for (var i = 0; i < 60 && find.text(label).evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await t.pump(const Duration(milliseconds: 80));
+    }
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text(label), findsOneWidget);
+  }
+
+  testWidgets('personal notes remain readable without GPS', (t) async {
+    final key = await show(
+      t,
+      MountainExit(library: library, pack: pack, focus: (_) {}),
+    );
+    await waitFor(t, note.name);
+    expect(find.text('Position indisponible'), findsOneWidget);
+    expect(find.text('Copier mes coordonnées'), findsNothing);
+    await capture(t, key, 'cols-sorties');
+    await t.tap(find.byTooltip('Modifier ce repère'));
+    await t.pumpAndSettle();
+    expect(find.text('Enregistrer'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('no fabricated battery range at first launch', (t) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      rescueDevice,
+      (call) async => 2351000000,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(rescueDevice, null));
+    final key = await show(t, DeviceTrial(library: library));
+    await waitFor(t, '2351 Mo libres');
+    expect(find.textContaining('Aucune mesure'), findsOneWidget);
+    await capture(t, key, 'cols-autonomie');
+  });
+
+  testWidgets('terrain panel lists the offline layers and their volume', (
+    t,
+  ) async {
+    final layers = FieldLayers(folder, pack, 'gravel')
+      ..junctionBytes = 1820000
+      ..enabled.addAll(['contours', 'junctions']);
+    final key = await show(
+      t,
+      Scaffold(
+        appBar: AppBar(title: Text(pack.title)),
+        body: LayerPanel(layers: layers, preview: () async {}),
+      ),
+    );
+    expect(find.text('Intersections'), findsOneWidget);
+    await capture(t, key, 'cols-couches');
+  });
+
+  testWidgets(
+    'the meeting dialog shows the saved place and a QR sized for a phone',
+    (t) async {
+      final key = await show(
+        t,
+        Scaffold(
+          appBar: AppBar(title: Text(pack.title)),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              ShareMeeting(
+                store: () async => GroupPlanStore(folder),
+                event: 42,
+                host: 'club.example',
+                current: () => true,
+              ),
+            ],
+          ),
+        ),
+      );
+      await t.tap(find.text('Rendez-vous'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Afficher le code QR'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Je suis à l’arrêt'));
+      await waitFor(t, 'Rendez-vous sur place');
+      expect(find.text(note.name), findsOneWidget);
+      await capture(t, key, 'cols-rendez-vous');
+    },
+  );
+}

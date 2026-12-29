@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/group/board_page.dart';
 import 'package:hollybike/event/group/outing_board.dart';
 import 'package:hollybike/offline/group_plan_store.dart';
@@ -14,7 +15,13 @@ import 'event/visual_helpers.dart';
 import 'outing_board_test.dart' show boardData, display, tap;
 import 'roll_call_test.dart' show NoGps;
 
-class _Api extends Fake implements OutingBoardApi {}
+class _Api extends Fake implements OutingBoardApi {
+  @override
+  SessionKey get session =>
+      (host: 'club.example', deviceId: 'phone', email: 'alex@example.org');
+  @override
+  int get event => 2;
+}
 
 GroupPlan summary(String state, [int version = 4]) => GroupPlan.fromJson({
   'step': 42,
@@ -175,6 +182,7 @@ void main() {
       );
       expect(find.text('Guider sur le plan B'), findsNothing);
       expect(find.text('Retirer la version 4'), findsNothing);
+      expect(find.text('Rendez-vous'), findsOneWidget);
       expect(find.text('En attente · Axel, Yann'), findsOneWidget);
       await capture(t, key, 'plan-confirmer');
       await tap(t, 'Confirmer la version 4');
