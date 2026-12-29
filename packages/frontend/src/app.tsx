@@ -59,6 +59,8 @@ const Guide = lazy(() => import("./guide/Guide"));
 const RideTools = lazy(() => import("./club/RideTools"));
 const Agenda = lazy(() => import("./portal/Agenda"));
 const MemberRide = lazy(() => import("./portal/MemberRide"));
+const Voyage = lazy(() => import("./voyage/Voyage"));
+const Friend = lazy(() => import("./voyage/Friend"));
 const SportsSeason = lazy(() => import("./season/SportsSeason"));
 const Workshop = lazy(() => import("./workshop/Workshop"));
 const Collections = lazy(() => import("./workshop/Collections"));
@@ -109,6 +111,7 @@ function WorkspaceGate() {
 			"/saison",
 			"/collections",
 			"/atelier/:id",
+			"/voyage/:id",
 			"/user-journey/:id",
 			"/account",
 			"/account/delete",
@@ -149,6 +152,10 @@ export function App() {
 		{
 			path: "notifications",
 			element: <Inbox/>,
+		},
+		{
+			path: "voyage/:id",
+			element: <Suspense fallback={<p>Ouverture du voyage…</p>}><Voyage/></Suspense>,
 		},
 		{
 			path: "atelier/:id",
@@ -308,6 +315,10 @@ export function App() {
 		{
 			path: "/difficulty/:token",
 			element: <PublicDifficulty/>,
+		},
+		{
+			path: "/proche",
+			element: <Suspense fallback={<p>Vérification du lien…</p>}><Friend/></Suspense>,
 		},
 		{
 			path: "/collection",

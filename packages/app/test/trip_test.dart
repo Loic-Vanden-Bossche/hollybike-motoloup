@@ -371,7 +371,12 @@ void main() {
           final result = sample().snapshot(null);
           if (data is Map) {
             changes.add(data);
-            (result['days'] as List)[0] = data['day'];
+            final days = result['days'] as List;
+            if (data['day'] == null) {
+              days.removeAt(0);
+            } else {
+              days[0] = data['day'];
+            }
           }
           return result;
         },
@@ -425,7 +430,23 @@ void main() {
       expect(changes.single['revision'], 2);
       expect(changes.single['day']['budget'], 21002);
       expect(changes.single['day']['title'], 'Nouvelle étape');
+      expect(changes.single.containsKey('confirmRemoval'), isFalse);
       expect(find.text('Nouvelle étape'), findsOneWidget);
+      await tap('Modifier la journée');
+      await tap('Supprimer la journée');
+      expect(
+        find.textContaining('documents privés et partagés'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(changes, hasLength(1));
+      await tap('Supprimer la journée');
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      expect(changes, hasLength(2));
+      expect(changes.last['confirmRemoval'], isTrue);
+      expect(changes.last['day'], isNull);
     });
   }
 }

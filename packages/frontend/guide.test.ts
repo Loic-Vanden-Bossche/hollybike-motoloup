@@ -121,3 +121,37 @@ test("sports season searches lead to the corresponding web instructions", () => 
 		expect(searchArticles(phrase, "web")[0]?.id, phrase).toBe("web-saison-" + id);
 	}
 });
+
+test("voyage searches lead to instructions for each platform", () => {
+	for (const [phrase, id] of [
+		["répartir une longue trace", "etapes"],
+		["choisir mes étapes", "choix"],
+		["proposer une place", "reservations"],
+		["matériel commun", "bagages"],
+		["ravitaillement", "autonomie"],
+		["ajouter une liaison", "liaison"],
+		["calculer à rebours", "horaires"],
+		["prévenir un proche", "proche"],
+		["répartir un repas", "prestation"],
+		["déclarer un envoi", "comptes"],
+		["réutiliser un voyage", "modele"],
+	]) {
+		expect(searchArticles(phrase, "web")[0]?.id, phrase).toBe("web-voyage-" + id);
+	}
+	for (const [phrase, id] of [
+		["répartir une longue trace", "grand-trip-split"],
+		["rejoindre le voyage", "grand-trip-participation"],
+		["proposer une place", "grand-trip-service"],
+		["matériel commun", "grand-trip-gear"],
+		["halte de repli", "grand-trip-water"],
+		["ajouter une liaison", "grand-trip-link"],
+		["calculer à rebours", "grand-trip-clock"],
+		["mes documents", "voyage-dossier"],
+		["prévenir un proche", "grand-trip-family"],
+		["répartir selon les présences", "voyage-prestation"],
+		["confirmer la réception", "voyage-reglements"],
+		["réutiliser un voyage", "grand-trip-model"],
+	]) {
+		expect(searchArticles(phrase, "android")[0]?.id, phrase).toBe(id);
+	}
+});

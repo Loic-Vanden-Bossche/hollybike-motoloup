@@ -1,3 +1,5 @@
+import '../../widgets/expenses/repayments.dart';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/app/app_router.gr.dart';
@@ -105,6 +107,11 @@ class EventGroupTab extends StatelessWidget {
               () => RideRegistration.open(context, event.id),
             ),
           ?route,
+          GroupShortcut(
+            Icons.payments_outlined,
+            'Mes remboursements',
+            () => openRepayments(context, event.id),
+          ),
           if (RideMap.supported && RideStage.current(details) != null)
             GroupShortcut(
               Icons.navigation_outlined,

@@ -94,7 +94,11 @@ class ExpenseService(
 		}
 	}
 
-	fun balance(caller: User, id: Int): ExpenseStatement? = transaction(db) {
+	fun balance(caller: User, id: Int) = statement(caller, id)
+
+	internal fun statement(caller: User, id: Int, change: PaymentChange? = null): ExpenseStatement? = transaction(db) {
+		val sql = connection.connection as java.sql.Connection
+		if (change != null) sql.lockPayments(id)
 		val event = eventService.getEvent(caller, id) ?: return@transaction null
 		val manager = authorizeBudget(caller, event)
 		val members = event.participants.map {
@@ -104,12 +108,25 @@ class ExpenseService(
 		val rows = Expense.find { Expenses.event eq id }.orderBy(Expenses.date to SortOrder.DESC).mapNotNull { e ->
 			e.split?.let { AllocatedExpense(e.id.value, e.name, e.amount, it) }
 		}
-		ExpenseSharing.statement(caller.id.value, manager, members, rows)
+		val me = caller.id.value
+		val benefits = if (manager) sql.benefits(id, me) else emptyList()
+		fun current() = ExpenseSharing.statement(me, manager, members, rows, sql.payments(id), benefits)
+		val before = current()
+		if (change == null) return@transaction before
+		sql.recordPayment(id, change, before)
+		current()
 	}
 
-	private fun Event.allocate(amount: Int, split: ExpenseSplit) = ExpenseSharing.allocate(
-		amount, split, participants.filter { it.isJoined }.mapTo(mutableSetOf()) { it.user.id.value }
-	)
+	private fun Event.allocate(amount: Int, split: ExpenseSplit, user: Int, sql: java.sql.Connection): ExpenseSplit? {
+		if (split.service != null) {
+			if (sql.benefits(id.value, user).none { it.id == split.service }) {
+				throw InvalidSplit("Cette prestation ne fait plus partie du voyage.")
+			}
+		}
+		return ExpenseSharing.allocate(
+			amount, split, participants.filter { it.isJoined }.mapTo(mutableSetOf()) { it.user.id.value }
+		)
+	}
 
 	fun createExpense(caller: User, newExpense: TNewExpense): Result<Expense> = transaction(db) {
 		val event = eventService.getEvent(caller, newExpense.event)
@@ -117,7 +134,7 @@ class ExpenseService(
 		if (!authorizeBudget(caller, event)) return@transaction Result.failure(CannotCreateExpenseException())
 		if (newExpense.amount < 1) return@transaction Result.failure(BadAmountException())
 		val allocation = try {
-			newExpense.split?.let { event.allocate(newExpense.amount, it) }
+			newExpense.split?.let { event.allocate(newExpense.amount, it, caller.id.value, connection.connection as java.sql.Connection) }
 		} catch (e: InvalidSplit) {
 			return@transaction Result.failure(e)
 		}
@@ -140,7 +157,7 @@ class ExpenseService(
 			when {
 				amount < 1 -> throw InvalidSplit("Le montant doit être positif.")
 				amount == row.amount && (update.split == null || update.split == row.split) -> row.split
-				update.split != null -> row.event.allocate(amount, update.split)
+				update.split != null -> row.event.allocate(amount, update.split, caller.id.value, connection.connection as java.sql.Connection)
 				row.split != null -> throw InvalidSplit("Vérifiez la répartition avant de modifier le montant.")
 				else -> null
 			}

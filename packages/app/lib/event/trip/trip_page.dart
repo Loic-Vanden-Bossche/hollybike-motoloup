@@ -19,6 +19,8 @@ import '../types/event_summary.dart';
 import 'agenda.dart';
 import 'day_editor.dart';
 import 'trip.dart';
+import 'grand/grand_trip.dart';
+import 'voyage_tools.dart';
 
 class TripLink extends StatelessWidget {
   final EventDetails details;
@@ -134,12 +136,23 @@ class _TripPageState extends State<TripPage> with WidgetsBindingObserver {
           plan: current,
           date: date,
           details: details,
+          previewChange: (day) async {
+            final board = await widget.library.api(
+              '/events/${details.event.id}/voyage',
+            );
+            if (widget.library.closed ||
+                board['self'] != details.callerParticipation?.userId) {
+              throw StateError('Compte modifié');
+            }
+            return shiftedBookings(board, date, day);
+          },
           save: (day) {
             open = day?.date;
             return _request({
               'revision': current.revision,
               'date': date,
               'day': day?.toJson(),
+              if (day == null) 'confirmRemoval': true,
             });
           },
         ),
@@ -194,6 +207,11 @@ class _TripPageState extends State<TripPage> with WidgetsBindingObserver {
                     FilledButton(
                       onPressed: _refresh,
                       child: const Text('Réessayer'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () =>
+                          openVoyageDocuments(context, details, expanded),
+                      child: const Text('Mes documents'),
                     ),
                     OutlinedButton(
                       onPressed: () => openOffline(context, widget.library),
@@ -432,6 +450,11 @@ class _Summary extends StatelessWidget {
             ],
           ),
         ),
+        FilledButton.icon(
+          onPressed: () => openGrandTrip(context, details),
+          icon: const Icon(Icons.route_outlined),
+          label: const Text('Le grand voyage'),
+        ),
         if (missing > 0)
           Text(
             '$missing étape${missing == 1 ? '' : 's'} à répartir dans le programme.',
@@ -589,6 +612,13 @@ class _DayCard extends StatelessWidget {
                           library: library,
                           today: today,
                         ),
+                        if (valid)
+                          FilledButton.tonalIcon(
+                            onPressed: () =>
+                                openGrandTrip(context, details, date: date),
+                            icon: const Icon(Icons.event_available_outlined),
+                            label: const Text('Ma journée et mes réservations'),
+                          ),
                         if (d.bookings.isNotEmpty)
                           TripAgenda(day: d, plan: plan),
                         if (d.budget != null)

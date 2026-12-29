@@ -257,7 +257,11 @@ export const members: Article[] = [
 		],
 		tip: "Une dépense comptée uniquement dans le budget de la sortie ne crée aucun remboursement entre les participants.",
 		keywords: "argent partage payer virement solde dettes coût",
-		related: ["depenses", "souvenirs"],
+		related: [
+			"depenses",
+			"souvenirs",
+			"voyage-reglements",
+		],
 	},
 	{
 		id: "signaler",
@@ -420,7 +424,11 @@ export const members: Article[] = [
 		],
 		tip: "Pour une addition de 75 € partagée à trois, choisissez Parts égales et sélectionnez les trois personnes concernées, y compris le payeur s’il participe au repas.",
 		keywords: "coût prix budget dépenses remboursement argent ticket facture euros parts",
-		related: ["frais", "fin"],
+		related: [
+			"frais",
+			"fin",
+			"voyage-prestation",
+		],
 	},
 	{
 		id: "fin",

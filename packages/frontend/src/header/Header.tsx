@@ -81,6 +81,11 @@ export function Header() {
 				subtitle: "Vos lieux favoris et vos liens de partage",
 			},
 			{
+				pattern: "/voyage/:id",
+				title: "Voyage",
+				subtitle: "Journées, réservations et comptes du séjour",
+			},
+			{
 				pattern: "/atelier/:id",
 				title: "Atelier de parcours",
 				subtitle: "Propositions, observations et horaires de la sortie",

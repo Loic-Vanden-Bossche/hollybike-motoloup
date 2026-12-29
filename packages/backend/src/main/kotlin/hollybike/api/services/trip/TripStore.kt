@@ -1,5 +1,7 @@
 package hollybike.api.services.trip
 
+import hollybike.api.services.group.templateDraft
+import hollybike.api.services.voyage.updateVoyageDay
 import hollybike.api.types.event.EEventStatus
 import hollybike.api.types.event.participation.EEventRole
 import hollybike.api.types.user.EUserStatus
@@ -56,7 +58,7 @@ internal class TripStore(private val db: Database) {
                 }
             }
         }
-        if (self == null) throw TripDenied()
+        if (self == null || phase == EEventStatus.Pending && !manager && sql.templateDraft(event)) throw TripDenied()
         if (change != null && (!manager || phase == EEventStatus.Finished || phase == EEventStatus.Cancelled)) {
             throw TripDenied()
         }
@@ -77,15 +79,18 @@ internal class TripStore(private val db: Database) {
                     for (day in Json.decodeFromString<List<TripDay>>(r.getString(2))) {
                         val rooms = day.rooms.map { room -> room.copy(guests = room.guests.filter { it in members }) }
                             .filter { it.guests.isNotEmpty() }
-                        days.add(day.copy(steps = routes.filter { it in day.steps }, rooms = rooms))
+                        days.add(day.identified().copy(steps = routes.filter { it in day.steps }, rooms = rooms))
                     }
                 }
             }
         }
         if (change != null) {
             if (change.revision != revision) throw TripConflict()
-            val found = days.removeIf { it.date == change.date }
-            val day = change.day
+            val previous = days.firstOrNull { it.date == change.date }
+            val found = previous != null
+            if (previous != null) days.remove(previous)
+            // Clients may omit the ID. They may never choose a new one or re-use a deleted day.
+            val day = change.day?.copy(id = previous?.id ?: (revision + 1))
             if (day == null) {
                 require(found)
             } else {
@@ -98,6 +103,7 @@ internal class TripStore(private val db: Database) {
                 days.add(day.copy(steps = routes.filter { it in day.steps }))
                 days.sortBy { it.date }
             }
+            if (previous != null) sql.updateVoyageDay(event, previous, day, to, change.confirmRemoval)
             revision++
             sql.prepareStatement("""
                 INSERT INTO event_trips(event,revision,days) VALUES(?,?,?)

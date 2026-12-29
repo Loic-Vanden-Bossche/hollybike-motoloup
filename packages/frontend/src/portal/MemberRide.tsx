@@ -157,6 +157,10 @@ function Ride({ id }: { id: number }) {
 							<small>Confirmez la lecture dans Groupe → Messages.</small> }
 					</div> }
 				{ joined && local && <Link className="ui-trigger px-4 py-3 justify-self-start" to={`/saison?vue=club&sortie=${id}`}>Séances du club</Link> }
+				{ local && event.end_date_time && event.start_date_time.toDateString() !== event.end_date_time.toDateString() &&
+					<Link className="ui-trigger px-4 py-3 justify-self-start" to={`/voyage/${id}`}>
+						{ joined ? "Ouvrir mon voyage" : "Aperçu de l’itinéraire" }
+					</Link> }
 				{ joined && <CalendarLink event={event} /> }
 				{ section?.equipment && <p>Matériel conseillé · { section.equipment }</p> }
 			</Card>

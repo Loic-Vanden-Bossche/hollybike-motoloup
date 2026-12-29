@@ -1,3 +1,5 @@
+import 'repayments.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
@@ -51,6 +53,12 @@ class _PersonalBalanceState extends State<PersonalBalance> {
   }
 
   void _open(ExpenseStatement statement) {
+    if (statement.tracking) {
+      openRepayments(context, widget.details.event.id).then((_) {
+        if (mounted) setState(() => _request = _load());
+      });
+      return;
+    }
     final session = widget.session;
     showRideSheet<void>(
       context: context,

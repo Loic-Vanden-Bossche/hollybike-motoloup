@@ -120,13 +120,17 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans les préparatifs de la sortie, dépliez **Points à vérifier** puis ouvrez le voyage indiqué avec son nombre de jours. La vue d’ensemble indique les jours préparés et les réservations en attente.",
-			"Choisissez une date pour consulter les horaires et le rendez-vous. Touchez une étape pour la retrouver sur la carte.",
+			"Choisissez une date pour consulter les horaires et le rendez-vous. Touchez une étape pour la retrouver sur la carte. Ouvrez **Ma journée et mes réservations** pour choisir vos prestations.",
 			"Vérifiez le statut des réservations et cherchez **Ma chambre** si l’organisation vous a attribué une place.",
 			"Avant de partir, touchez **Télécharger la journée**. Retrouvez-la ensuite dans **Mes téléchargements**.",
 		],
 		tip: "Si le programme a changé, utilisez **Actualiser le programme** puis mettez à jour la copie hors connexion de la journée concernée.",
 		keywords: "road trip plusieurs jours logement nuit hébergement hôtel agenda",
-		related: ["moto-hors-ligne", "moto-meteo"],
+		related: [
+			"moto-hors-ligne",
+			"moto-meteo",
+			"grand-trip-participation",
+		],
 	},
 	{
 		id: "moto-journee",
@@ -140,11 +144,15 @@ export const ride: Article[] = [
 			"Indiquez le nom, les horaires et le budget du groupe. Sélectionnez les étapes dans l’ordre prévu. Pour une journée sans moto, laissez la sélection vide.",
 			"Choisissez **Ajouter une réservation**. Renseignez l’établissement, l’heure et l’adresse. Cochez **Réservation confirmée** seulement après accord du prestataire.",
 			"Pour un hébergement, utilisez **Ajouter une chambre**. Donnez son nom ou son numéro, choisissez les occupants puis touchez **Attribuer**.",
-			"Touchez **Enregistrer la journée** et vérifiez les étapes restant à répartir dans la vue d’ensemble.",
+			"Touchez **Enregistrer la journée**. Si vous avez déplacé la journée, vérifiez l’effet sur les repas, les nuits et les horaires avant **Confirmer le décalage**. Revenez dans **Le grand voyage** pour ouvrir les réservations.",
 		],
-		tip: "Les informations saisies sont visibles par les inscrits. Effectuez les réservations directement auprès du prestataire avant de les confirmer dans HollyBike.",
+		tip: "Avant de choisir **Supprimer la journée**, prévenez le groupe. Chacun doit conserver ses billets ailleurs. La suppression efface aussi les documents privés et partagés et révoque les liens envoyés aux proches. Contactez les prestataires pour annuler les réservations.",
 		keywords: "voyage hôtel réserver repas nuit hébergement planning budget",
-		related: ["moto-voyage", "moto-roadbook"],
+		related: [
+			"moto-voyage",
+			"moto-roadbook",
+			"grand-trip-service",
+		],
 	},
 	{
 		id: "moto-meteo",

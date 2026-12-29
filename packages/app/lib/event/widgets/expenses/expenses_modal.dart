@@ -1,3 +1,5 @@
+import 'repayments.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
@@ -183,6 +185,20 @@ class _ExpensesModalState extends State<ExpensesModal> {
                                           )
                                         : ExpenseBalance(data: statement),
                                   ),
+                                  if (!loading && statement?.tracking == true)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(Icons.payments_outlined),
+                                      onPressed: () async {
+                                        await openRepayments(
+                                          context,
+                                          bloc.eventId,
+                                        );
+                                        if (mounted) _reloadStatement();
+                                      },
+                                      label: const Text(
+                                        'Suivre mes remboursements',
+                                      ),
+                                    ),
                                   if (expenses != null && details != null) ...[
                                     const SizedBox(height: 20),
                                     BudgetProgress(

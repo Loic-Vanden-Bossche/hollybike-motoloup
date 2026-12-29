@@ -1,3 +1,6 @@
+import { voyageTopics } from "./voyageTopics";
+import { grandTripTopics } from "./grandTripTopics";
+import { travelTopics } from "./travelTopics";
 import { memberClubTopics } from "./memberClubTopics";
 import {
 	Article, audiences, platforms, sections,
@@ -39,6 +42,9 @@ export const articles = [
 	...trainingTopics,
 	...seasonTopics,
 	...sportsTopics,
+	...voyageTopics,
+	...grandTripTopics,
+	...travelTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 

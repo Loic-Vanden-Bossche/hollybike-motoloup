@@ -21,16 +21,18 @@ class ExpenseSplit {
   final SplitMode mode;
   final int? payer;
   final Map<int, int> shares;
-  const ExpenseSplit(this.mode, this.payer, this.shares);
+  final int? service;
+  const ExpenseSplit(this.mode, this.payer, this.shares, {this.service});
 
   factory ExpenseSplit.fromJson(JsonMap data) =>
       ExpenseSplit(SplitMode.values.byName(data['mode']), data['payer'], {
         for (final row in data['shares'] as List)
           row['user'] as int: row['amount'] as int,
-      });
+      }, service: data['service']);
 
   JsonMap toJson() => {
     'mode': mode.name,
+    if (service != null) 'service': service,
     if (payer != null) 'payer': payer,
     'shares': [
       for (final part in shares.entries)
@@ -61,7 +63,10 @@ class ExpenseStatement {
   final List<Repayment> transfers;
   final List<PersonalExpense> entries;
 
-  int get net => paid - share;
+  final List<JsonMap> benefits;
+  final List<JsonMap> payments;
+  final bool tracking;
+  final int net;
   String get balanceLabel => switch (net) {
     < 0 => 'À rembourser',
     > 0 => 'À recevoir',
@@ -73,7 +78,11 @@ class ExpenseStatement {
   String name(int id) => members[id] ?? 'Ancien participant #$id';
 
   ExpenseStatement.fromJson(JsonMap data)
-    : me = data['me'],
+    : benefits = (data['benefits'] as List? ?? []).cast<JsonMap>(),
+      payments = (data['payments'] as List? ?? []).cast<JsonMap>(),
+      tracking = data.containsKey('payments'),
+      net = data['net'] ?? data['paid'] - data['share'],
+      me = data['me'],
       manager = data['manager'],
       paid = data['paid'],
       share = data['share'],
@@ -86,7 +95,7 @@ class ExpenseStatement {
           if (member['active']) member['id'] as int,
       },
       transfers = [
-        for (final t in data['transfers'])
+        for (final t in data['suggestions'] ?? data['transfers'])
           (
             from: t['from'] as int,
             to: t['to'] as int,

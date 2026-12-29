@@ -1,3 +1,4 @@
+import { Payments } from "../voyage/Payments";
 import { download } from "../club/shared";
 import { apiResponseRaw } from "../utils/useApi";
 import { toast } from "react-toastify";
@@ -31,6 +32,7 @@ import { ExpenseEditAddModal } from "./ExpenseEditAddModal.tsx";
 
 interface EventExpenseProps {
 	expenses?: TExpense[],
+	day?: number,
 	reload: boolean,
 	eventId: number,
 	doReload: DoReload
@@ -40,7 +42,7 @@ export function EventExpense(props: EventExpenseProps) {
 	const {
 		expenses, eventId, doReload,
 	} = props;
-	const statement = useApi<ExpenseStatement>(`/events/${eventId}/expenses/balance`, [props.reload]);
+	const statement = useApi<ExpenseStatement>(`/events/${eventId}/expenses/balance`, [props.reload], { parseDates: false });
 	const [exporting, wait] = useState(false);
 	async function exportCsv() {
 		wait(true);
@@ -53,7 +55,7 @@ export function EventExpense(props: EventExpenseProps) {
 	const [display, setDisplay] = useState(false);
 	const [type, setType] = useState<"add" | "edit">("add");
 	const [data, setData] = useState<TExpense>();
-	const summary = statement.data ? <Balance data={statement.data}/> :
+	const summary = statement.data ? <><Balance data={statement.data}/><Payments event={eventId} data={statement.data} reload={doReload}/></> :
 		statement.status === 0 ? <p>Calcul des remboursements…</p> :
 			<Button onClick={doReload}>Bilan indisponible · Réessayer</Button>;
 	if (!expenses) {
@@ -90,6 +92,7 @@ export function EventExpense(props: EventExpenseProps) {
 			</div>
 			{ statement.data?.manager && <ExpenseEditAddModal
 				statement={statement.data}
+				day={props.day}
 				type={type}
 				setData={setData}
 				visible={display}
@@ -133,6 +136,7 @@ function Expense(props: ExpenseProps) {
 				<div className={"flex flex-wrap justify-between items-center gap-2 mt-2"}>
 					<div className={"text-sm text-subtext-0 break-words min-w-0"}>
 						{ props.expense.description && <p>{ props.expense.description }</p> }
+						{ split?.service && <p>{ props.statement?.benefits?.find(b => b.id===split.service)?.name ?? "Prestation archivée" }</p> }
 						{ split?.payer && <p className={"text-teal"}>Payé par { name(split.payer) }</p> }
 						{ split?.shares?.map(s => <p key={s.user}>{ name(s.user) } · { euros(s.amount) }</p>) }
 					</div>

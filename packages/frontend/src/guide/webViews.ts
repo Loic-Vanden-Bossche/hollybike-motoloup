@@ -335,7 +335,7 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-0901",
 			title: "Les journées du voyage",
-			pins: [pin(1, 83.7, 11.6, 13.7, 6.8, "Cliquez sur « Ajouter une journée » à droite du titre « Voyage ».")],
+			pins: [pin(1, 81.5, 12, 15, 6.5, "Cliquez sur « Ajouter une journée » à droite du titre « Voyage »."), pin(6, 60.5, 12, 12, 6.5, "Choisissez « Ouvrir mon voyage » pour préparer les prestations du séjour.")],
 		},
 		{
 			image: "web-0902",
@@ -346,6 +346,11 @@ export const webViews: Record<string, GuideView[]> = {
 			image: "web-0903",
 			title: "Les réservations et les chambres",
 			pins: [pin(4, 17, 52.1, 26, 7.4, "Ajoutez une réservation ou une chambre, puis cochez les personnes concernées.")],
+		},
+		{
+			image: "web-voyage-retrait",
+			title: "Les effets du retrait définitif d’une journée",
+			pins: [pin(7, 33, 43, 34, 20, "Vérifiez les éléments supprimés. Choisissez « Retour » pour conserver la journée et ses documents.")],
 		},
 	],
 	"web-depenses": [
@@ -362,7 +367,7 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-2104c",
 			title: "Un exemple de partage à parts égales",
-			pins: [pin(3, 35.7, 34.1, 28.7, 44.4, "Choisissez la personne qui a payé puis cochez les membres qui partagent les frais.")],
+			pins: [pin(3, 34, 41, 32, 38, "Choisissez la personne qui a payé puis cochez les membres qui partagent les frais.")],
 		},
 		{
 			image: "web-2101",

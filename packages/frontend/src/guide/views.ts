@@ -1,3 +1,6 @@
+import { voyageViews } from "./voyageTopics";
+import { grandTripViews } from "./grandTripTopics";
+import { travelViews } from "./travelTopics";
 import { memberClubViews } from "./memberClubTopics";
 import type { GuideView } from "./model";
 import { memberViews } from "./memberViews";
@@ -37,6 +40,9 @@ export const views: Record<string, GuideView[]> = {
 	...trainingViews,
 	...seasonViews,
 	...sportsViews,
+	...voyageViews,
+	...grandTripViews,
+	...travelViews,
 	"moto-lieux": [
 		{
 			image: "lieux-explorer",

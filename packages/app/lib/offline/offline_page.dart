@@ -1,3 +1,5 @@
+import 'package:hollybike/event/trip/travel_documents.dart';
+
 import 'dart:convert';
 
 import 'package:hollybike/auto/auto_tracks.dart';
@@ -105,6 +107,8 @@ class DownloadsPage extends StatelessWidget {
               const SizedBox(height: 18),
               if (l.ready && !l.closed)
                 SavedGroupPlans(key: ObjectKey(l), library: l),
+              if (l.ready && !l.closed && l.session != null)
+                SavedTravelFolders(key: ObjectKey(l.root), library: l),
               for (final (id, date) in <(int, String?)>{
                 if (l.downloading != null) (l.downloading!, l.downloadingDay),
                 for (final id in l.packs.keys) (id, null),
@@ -240,6 +244,16 @@ class OfflinePage extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 36),
               children: [
+                if (l.ready && !l.closed && l.session != null && day != null)
+                  ListTile(
+                    leading: const Icon(Icons.folder_copy_outlined),
+                    title: const Text('Mes documents'),
+                    subtitle: const Text(
+                      'Billets, adresses et solutions de repli',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showTravelFolder(context, l, event, day),
+                  ),
                 if (l.ready && !l.closed && day == null)
                   SavedGroupPlans(
                     key: ValueKey((l, event)),

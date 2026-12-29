@@ -90,6 +90,8 @@ fun Application.api(storageService: StorageService, db: Database) {
 	sectionController(db)
 	clubBrandController(db, storageService)
 	tripController(db)
+	voyageController(db, storageService)
+	travelController(db, expenseService)
 	workshopController(db, storageService)
 	seasonController(db, storageService)
 	seasonClubController(db, storageService)

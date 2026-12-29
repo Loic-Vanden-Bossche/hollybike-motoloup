@@ -1381,3 +1381,61 @@ CREATE TABLE season_permissions (
     item VARCHAR(64) NOT NULL,
     UNIQUE (event, member, item)
 );
+
+--changeset hollybike:multi-day-voyages
+CREATE TABLE event_voyages (
+    event INTEGER PRIMARY KEY REFERENCES events(id_event) ON DELETE CASCADE,
+    revision INTEGER NOT NULL,
+    from_template BOOLEAN NOT NULL DEFAULT FALSE,
+    plan TEXT NOT NULL
+);
+ALTER TABLE workshop_notes ADD COLUMN copied_for_review BOOLEAN NOT NULL DEFAULT FALSE;
+
+--changeset hollybike:voyage-private-folders
+CREATE TABLE voyage_documents (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event INTEGER NOT NULL REFERENCES events(id_event) ON DELETE CASCADE,
+    day INTEGER NOT NULL,
+    owner INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    enrollment BIGINT NOT NULL,
+    shared BOOLEAN NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    kind VARCHAR(12) NOT NULL,
+    format VARCHAR(8) NOT NULL,
+    updated BIGINT NOT NULL,
+    content BYTEA NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 3145728)
+);
+CREATE INDEX voyage_folder ON voyage_documents(event,day);
+CREATE TABLE voyage_links (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event INTEGER NOT NULL REFERENCES events(id_event) ON DELETE CASCADE,
+    day INTEGER NOT NULL,
+    service INTEGER,
+    owner INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    enrollment BIGINT NOT NULL,
+    fingerprint CHAR(64) UNIQUE NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    eta BIGINT NOT NULL,
+    expires BIGINT NOT NULL,
+    updated BIGINT NOT NULL,
+    arrived BIGINT,
+    lat DOUBLE PRECISION,
+    lon DOUBLE PRECISION,
+    utc_offset INTEGER NOT NULL
+);
+CREATE INDEX voyage_links_owner ON voyage_links(event, owner);
+
+--changeset hollybike:expense-payments
+-- Sender/recipient follow the immutable user IDs of an expense split, even after departure.
+CREATE TABLE expense_payments (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event INTEGER NOT NULL REFERENCES events(id_event) ON DELETE CASCADE,
+    sender INTEGER NOT NULL,
+    recipient INTEGER NOT NULL CHECK (recipient <> sender),
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    sent BIGINT NOT NULL,
+    received BIGINT,
+    cancelled BOOLEAN NOT NULL DEFAULT FALSE CHECK (NOT cancelled OR received IS NULL),
+    request_id VARCHAR(100) NOT NULL,
+    UNIQUE (event,sender,request_id)
+);

@@ -93,7 +93,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-planning",
 			title: "Une journée de voyage",
-			pins: [pin(2, 8.6, 39.3, 82.7, 6.9, "Touchez le nom de l’étape pour la voir sur la carte."), pin(4, 8.6, 32.6, 82.7, 6.2, "Enregistrez le programme du jour avant de perdre le réseau.")],
+			pins: [pin(2, 8.6, 14.7, 82.7, 6.9, "Touchez le nom de l’étape pour la voir sur la carte."), pin(4, 8.6, 8.4, 82.7, 6.2, "Enregistrez le programme du jour avant de perdre le réseau.")],
 		},
 		{
 			image: "ride-chambre",
@@ -105,7 +105,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-planning",
 			title: "Modifier un jour du voyage",
-			pins: [pin(1, 7.1, 77.2, 85.5, 6.4, "Ouvrez la journée puis touchez « Modifier la journée ».")],
+			pins: [pin(1, 7.1, 60.2, 85.5, 6.4, "Ouvrez la journée puis touchez « Modifier la journée ».")],
 		},
 		{
 			image: "ride-hebergement",

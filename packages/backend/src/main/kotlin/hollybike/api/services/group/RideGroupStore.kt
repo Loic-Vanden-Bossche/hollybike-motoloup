@@ -67,6 +67,15 @@ internal fun Connection.ensureRideMember(id: Int) {
     }
 }
 
+// Only a draft created by reusing a voyage is restricted here. A soft membership
+// left over from an earlier publication does not grant access while it is a draft.
+internal fun Connection.templateDraft(event: Int): Boolean = prepareStatement(
+    "SELECT from_template FROM event_voyages WHERE event=?"
+).use {
+    it.setInt(1, event)
+    it.executeQuery().use { r -> r.next() && r.getBoolean(1) }
+}
+
 internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean, includeClosed: Boolean = false): RideSession {
     // Serialize edits per event, including transfers of a role between two riders.
     val lock = if (edit) " FOR UPDATE OF e" else ""
@@ -129,6 +138,7 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean, includ
     val ids = participants.entries.associate { it.value to it.key }
     val coordination = readCoordination(event)
     val organizer = members.any { it.id == user && it.organizer }
+    if (phase == EEventStatus.Pending && !organizer && templateDraft(event)) throw GroupDenied()
     val time = now.toEpochMilliseconds()
     val departures = coordination.branches.filter { organizer || user in it.members }
         .flatMap { b -> b.members.map { it to b } }.toMap()

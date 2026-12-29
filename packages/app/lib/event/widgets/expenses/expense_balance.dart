@@ -106,6 +106,14 @@ class ExpenseBalance extends StatelessWidget {
               ],
             ),
           ],
+          if (data.payments.any(
+            (p) =>
+                p['received'] == null &&
+                (p['from'] == data.me || p['to'] == data.me),
+          ))
+            const Text(
+              'Envoi en attente de confirmation. Les propositions en tiennent compte.',
+            ),
           if (personal.isNotEmpty) ...[
             for (final p in personal) ...[
               const Divider(height: 24),

@@ -47,6 +47,7 @@
         <meta-data android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="4" />
+        <service android:name=".TravelPdfService" android:exported="false" android:isolatedProcess="true" />
         <service android:name=".auto.HollyBikeCarService" android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />

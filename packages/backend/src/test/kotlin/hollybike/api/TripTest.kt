@@ -54,14 +54,14 @@ class TripTest : IntegrationSpec({
                 day.copy(bookings = day.bookings + Booking("food", "Trop tôt", at = start - hour)),
             )) save(create.copy(day = bad)).status shouldBe HttpStatusCode.BadRequest
             val stored = save(create).body<TripPlan>()
-            stored.days.single() shouldBe day
+            stored.days.single() shouldBe day.copy(id = 1)
             stored.revision shouldBe 1
             save(create).status shouldBe HttpStatusCode.Conflict
             val participant = load(rider).body<TripPlan>()
             participant.manager shouldBe false
             participant.members.values.toList() shouldBe listOf("user2")
             participant.days.single().rooms.single().name shouldBe "Chambre user2"
-            val shared = day.copy(rooms = listOf(Room("A", plan.members.keys.toList())))
+            val shared = day.copy(id = 1, rooms = listOf(Room("A", plan.members.keys.toList())))
             save(TripChange(1, day.date, shared)).status shouldBe HttpStatusCode.OK
             load(rider).body<TripPlan>().members shouldBe plan.members
             // Event 2 spans yesterday to tomorrow. Pick a second full window within it.
@@ -72,7 +72,7 @@ class TripTest : IntegrationSpec({
             val extra = day.copy(date = otherDate.toString(), start = otherStart, finish = otherStart + hour,
                 bookings = emptyList(), rooms = emptyList())
             save(TripChange(2, extra.date, extra)).status shouldBe HttpStatusCode.BadRequest
-            val rest = extra.copy(steps = emptyList(), budget = null)
+            val rest = extra.copy(id = 3, steps = emptyList(), budget = null)
             save(TripChange(2, rest.date, rest)).body<TripPlan>().days shouldBe listOf(shared, rest).sortedBy { it.date }
             save(TripChange(3, rest.date)).body<TripPlan>().days shouldBe listOf(shared)
             transaction { exec("DELETE FROM event_journey_steps WHERE id_event_journey_step=$step") }

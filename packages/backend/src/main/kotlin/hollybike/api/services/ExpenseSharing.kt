@@ -40,7 +40,8 @@ internal object ExpenseSharing {
 		me: Int,
 		manager: Boolean,
 		members: List<ExpenseMember>,
-		expenses: List<AllocatedExpense>
+		expenses: List<AllocatedExpense>,
+		payments: List<Payment> = emptyList(), benefits: List<Benefit> = emptyList()
 	): ExpenseStatement {
 		val net = mutableMapOf<Int, Long>()
 		val entries = mutableListOf<PersonalExpense>()
@@ -56,12 +57,32 @@ internal object ExpenseSharing {
 			val paid = if (payer == me) amount else 0
 			if (share > 0 || paid > 0) entries.add(PersonalExpense(id, name, paid, share))
 		}
-		// Net the whole event first, then restrict what is sent to each rider.
-		val transfers = settle(net).filter { manager || it.from == me || it.to == me }
-		val visible = transfers.flatMapTo(mutableSetOf(me)) { listOf(it.from, it.to) }
+		// Pending transfers only reduce the amount that can still be sent. A receipt
+		// changes the net balance, without changing any past expense or transfer.
+		fun apply(p: Payment) {
+			net[p.from] = net.getOrDefault(p.from, 0L) + p.amount
+			net[p.to] = net.getOrDefault(p.to, 0L) - p.amount
+		}
+		fun visibleTransfers() = settle(net).filter { manager || it.from == me || it.to == me }
+		payments.filter { it.received != null }.forEach(::apply)
+		val transfers = visibleTransfers()
+		val balance = net.getOrDefault(me, 0L)
+		// A late invoice can reduce or reverse an outstanding debt. An unconfirmed
+		// transfer cannot itself create a new debt in the opposite direction.
+		for (p in payments.filter { it.received == null }) {
+			val debt = -net.getOrDefault(p.from, 0L)
+			val credit = net.getOrDefault(p.to, 0L)
+			val reserved = minOf(p.amount.toLong(), debt, credit)
+			if (reserved > 0) apply(p.copy(amount = reserved.toInt()))
+		}
+		val suggested = visibleTransfers()
+		val history = payments.filter { manager || it.from == me || it.to == me }
+		val visible = (transfers + suggested).flatMapTo(mutableSetOf(me)) { listOf(it.from, it.to) }
+		history.forEach { visible.add(it.from); visible.add(it.to) }
 		val people = members.filter { if (manager) it.active || it.id in net else it.id in visible }
 		return ExpenseStatement(me, manager, people, entries, transfers,
-			entries.sumOf { it.paid.toLong() }, entries.sumOf { it.share.toLong() })
+			entries.sumOf { it.paid.toLong() }, entries.sumOf { it.share.toLong() },
+			balance, suggested, history, if (manager) benefits else emptyList())
 	}
 
 	// Clear exact pairs first, then match the largest outstanding balances.

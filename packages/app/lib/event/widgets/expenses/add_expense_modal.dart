@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/event/types/event_expense.dart';
@@ -9,12 +10,14 @@ import 'package:material_ui/material_ui.dart';
 class AddExpenseModal extends StatefulWidget {
   final ExpenseStatement statement;
   final EventExpense? expense;
+  final String? day;
   final Future<void> Function(ExpenseDraft) save;
 
   const AddExpenseModal({
     super.key,
     required this.statement,
     this.expense,
+    this.day,
     required this.save,
   });
 
@@ -39,7 +42,65 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
   late int? _payer =
       widget.expense?.split?.payer ??
       (_people.contains(widget.statement.me) ? widget.statement.me : null);
+  late int? _service = widget.expense?.split?.service;
+  late final _benefits = widget.statement.benefits.toList()
+    ..sort((a, b) {
+      final aHere = a['date'] == widget.day, bHere = b['date'] == widget.day;
+      if (aHere != bHere) return aHere ? -1 : 1;
+      return (a['date'] as String).compareTo(b['date']);
+    });
   bool _saving = false;
+
+  void _fromService(int? id) {
+    if (id == null) return;
+    setState(() {
+      _error = null;
+      _service = id == 0 ? null : id;
+      if (_service == null) return;
+      final item = _benefits.firstWhere((b) => b['id'] == _service);
+      if (_name.text.isEmpty) _name.text = item['name'];
+      _selected
+        ..clear()
+        ..addAll((item['users'] as List).cast<int>().where(_people.contains));
+      _mode = _selected.length == 1 ? SplitMode.individual : SplitMode.equal;
+      if (_selected.isEmpty) {
+        _error = 'Aucune place confirmée. Choisissez les bénéficiaires.';
+      }
+    });
+  }
+
+  Future<bool> _review(Map<int, int> shares) async {
+    final previous = widget.expense?.split?.shares ?? {};
+    final ids = {...shares.keys, ...previous.keys}.toList()..sort();
+    return await showGlassConfirmationDialog(
+          context: context,
+          title: 'Vérifier la répartition',
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              Text(
+                'Payé par ${_person(_payer!)} · ${formatEventMoney(_cents)}',
+              ),
+              for (final id in ids)
+                Text(
+                  '${_person(id)} · ${previous[id] != null && previous[id] != shares[id] ? "${formatEventMoney(previous[id]!)} → " : ""}${shares[id] == null ? "Retiré" : formatEventMoney(shares[id]!)}',
+                ),
+              if (!_custom && _cents % shares.length != 0)
+                const Text(
+                  'Les centimes restants vont aux premiers bénéficiaires dans cette liste.',
+                ),
+              const Text(
+                'Une modification ultérieure des présences ne changera pas ces parts.',
+              ),
+            ],
+          ),
+          confirmLabel: 'Enregistrer',
+        ) ??
+        false;
+  }
+
   String? _error;
 
   TextEditingController _money(int? value) =>
@@ -63,14 +124,23 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
   void _switch(SplitMode mode) {
     setState(() {
       _error = null;
+      if (mode == SplitMode.custom && !_custom) {
+        for (final e in _shares.entries) {
+          if (_parts[e.key]?.text.isEmpty == true) {
+            _parts[e.key]!.text = editableEuros(e.value);
+          }
+        }
+      }
       if (mode == SplitMode.individual) {
         _selected.clear();
         if (_payer != null) _selected.add(_payer!);
-      } else if (_individual || _mode == SplitMode.budget) {
+      } else if ((_individual && _service == null) ||
+          _mode == SplitMode.budget) {
         _selected
           ..clear()
           ..addAll(_people);
       }
+      if (mode == SplitMode.budget) _service = null;
       _mode = mode;
     });
   }
@@ -101,6 +171,15 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
       _saving = error == null;
     });
     if (error != null) return;
+    if (_mode != SplitMode.budget &&
+        (_service != null || widget.expense?.split?.service != null)) {
+      final ok = await _review(shares);
+      if (!mounted) return;
+      if (!ok) {
+        setState(() => _saving = false);
+        return;
+      }
+    }
     try {
       await widget.save((
         name: _name.text.trim(),
@@ -108,7 +187,7 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
         amount: amount,
         split: _mode == SplitMode.budget
             ? const ExpenseSplit(SplitMode.budget, null, {})
-            : ExpenseSplit(_mode, _payer, shares),
+            : ExpenseSplit(_mode, _payer, shares, service: _service),
       ));
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
@@ -200,6 +279,47 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                           style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(color: scheme.secondary),
                         ),
+                      if (_benefits.isNotEmpty || _service != null) ...[
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<int>(
+                          key: ValueKey('service-$_service'),
+                          initialValue: _service ?? 0,
+                          isExpanded: true,
+                          decoration: buildGlassInputDecoration(
+                            context,
+                            labelText: 'Prestation',
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 0,
+                              child: Text('Sans prestation'),
+                            ),
+                            if (_service != null &&
+                                !_benefits.any((b) => b['id'] == _service))
+                              DropdownMenuItem(
+                                value: _service,
+                                enabled: false,
+                                child: const Text('Ancienne prestation'),
+                              ),
+                            for (final b in _benefits)
+                              DropdownMenuItem(
+                                value: b['id'],
+                                child: Text(
+                                  "${(b['date'] as String).split('-').reversed.join('/')} · ${b['name']} · ${(b['users'] as List).length}",
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: _fromService,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _service == null
+                              ? 'Choisissez une prestation pour proposer les inscrits confirmés.'
+                              : 'Vérifiez les personnes présentes et corrigez leurs parts si nécessaire.',
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       Text(
                         'Répartition',
                         style: Theme.of(context).textTheme.titleMedium,
@@ -250,6 +370,7 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                           ],
                           onChanged: (id) => setState(() {
                             if (_individual &&
+                                _service == null &&
                                 _selected.length == 1 &&
                                 _selected.contains(_payer) &&
                                 id != null) {
@@ -401,7 +522,13 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                     const SizedBox(height: 6),
                     FilledButton(
                       onPressed: _saving ? null : _submit,
-                      child: Text(_saving ? 'Enregistrement…' : 'Enregistrer'),
+                      child: Text(
+                        _saving
+                            ? 'Enregistrement…'
+                            : _service != null && _mode != SplitMode.budget
+                            ? 'Vérifier la répartition'
+                            : 'Enregistrer',
+                      ),
                     ),
                   ],
                 ),

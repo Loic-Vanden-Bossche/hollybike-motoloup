@@ -1,4 +1,5 @@
 import 'package:hollybike/event/types/euros.dart';
+import 'package:hollybike/event/member/club_page.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,12 +8,28 @@ import '../widgets/expenses/currency_input.dart';
 import 'agenda.dart';
 import 'trip.dart';
 
+List<String> shiftedBookings(JsonMap board, String date, TripDay day) {
+  final original = rows(board, 'days').firstWhere((d) => d['date'] == date);
+  final delta = day.start.millisecondsSinceEpoch - (original['start'] as int);
+  return [
+    for (final s in rows(
+      board,
+      'services',
+    ).where((s) => s['day'] == original['id']))
+      "${s['name']} · ${clubDate(s['start'] + delta)} · ${s['confirmed']} confirmé(s)",
+    for (final item in day.bookings)
+      "${item.name} · ${item.at == null ? tripLabel(day.date) : clubDate(item.at!.millisecondsSinceEpoch)}",
+  ];
+}
+
 class DayEditor extends StatefulWidget {
   final EventDetails details;
   final TripPlan plan;
   final String date;
   final Future<TripPlan> Function(TripDay?) save;
+  final Future<List<String>> Function(TripDay day)? previewChange;
   const DayEditor({
+    this.previewChange,
     super.key,
     required this.details,
     required this.plan,
@@ -79,8 +96,10 @@ class _DayEditorState extends State<DayEditor> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Supprimer la journée ?'),
+          scrollable: true,
           content: const Text(
-            'Le programme, les chambres et le budget de cette journée seront retirés. Les itinéraires et les dépenses de la sortie seront conservés.',
+            'Vous supprimerez définitivement les documents privés et partagés de cette journée. Les liens envoyés aux proches seront révoqués.\n\n'
+            'Le programme, les chambres, les réservations, le matériel et le budget de la journée seront retirés. Les itinéraires et les dépenses de la sortie seront conservés.',
           ),
           actions: [
             TextButton(
@@ -109,6 +128,27 @@ class _DayEditorState extends State<DayEditor> {
       error = null;
     });
     try {
+      if (!delete &&
+          original != null &&
+          widget.previewChange != null &&
+          (day.start != original!.start || day.finish != original!.finish)) {
+        final changes = await widget.previewChange!(day);
+        if (!mounted) return;
+        if (!await confirmClub(
+          context,
+          'Décaler cette journée ?',
+          [
+            '${tripLabel(original!.date)} → ${tripLabel(day.date)} · ${day.hours}',
+            ...changes,
+            'Heures du téléphone. Les réservations suivent cette journée. Vérifiez les repas et les nuits auprès des prestataires.',
+          ].join('\n'),
+          'Confirmer le décalage',
+        )) {
+          if (mounted) setState(() => saving = false);
+          return;
+        }
+        if (!mounted) return;
+      }
       final saved = await widget.save(delete ? null : day);
       if (mounted) Navigator.pop(context, saved);
     } catch (e) {

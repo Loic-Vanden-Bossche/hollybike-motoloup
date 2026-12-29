@@ -10,7 +10,7 @@ private const val MONTH = 30L * 24 * 3600000
 private val kinds = setOf("barrier", "works", "mud", "carry", "water", "other")
 
 internal fun WorkshopRoom.notes(): List<FieldNote> = sql.prepareStatement("""
-    SELECT n.id,n.step,n.kind,n.activity,u.username,n.source,n.posted,n.resolved,n.body,n.lon,n.lat,n.media,n.revision
+    SELECT n.id,n.step,n.kind,n.activity,u.username,n.source,n.posted,n.resolved,n.body,n.lon,n.lat,n.media,n.revision,n.copied_for_review
     FROM workshop_notes n LEFT JOIN users u ON COALESCE(n.checked_by,n.author)=u.id_user AND u.association=?
     WHERE n.event=? ORDER BY n.posted DESC,n.id DESC
 """).use {
@@ -21,8 +21,11 @@ internal fun WorkshopRoom.notes(): List<FieldNote> = sql.prepareStatement("""
             val step = r.getObject(2) as Int?
             if (step != null && steps.none { it.step == step }) continue
             val point = if (r.getObject(10) == null) null else listOf(r.getDouble(10), r.getDouble(11))
-            add(FieldNote(r.getInt(1), step, r.getString(3), r.getString(4), r.getString(5) ?: "Ancien membre",
-                r.getString(6), r.getLong(7), r.getLong(7) + MONTH, r.getBoolean(8), r.getString(9), point,
+            val review = r.getBoolean(14)
+            val who = if (review) "Modèle de voyage" else r.getString(5) ?: "Ancien membre"
+            val posted = r.getLong(7)
+            add(FieldNote(r.getInt(1), step, r.getString(3), r.getString(4), who,
+                r.getString(6), posted, if (review) posted else posted + MONTH, r.getBoolean(8), r.getString(9), point,
                 r.getString(12), r.getInt(13)))
         }
     } }
@@ -65,7 +68,7 @@ internal fun WorkshopRoom.note(c: WorkshopChange) {
         val note = notes().firstOrNull { it.id == c.id } ?: throw GroupDenied()
         if (note.revision != c.revision) throw GroupConflict()
         sql.prepareStatement("""
-            UPDATE workshop_notes SET posted=?,revision=revision+1,kind=?,body=?,resolved=?,checked_by=?,source='club'
+            UPDATE workshop_notes SET posted=?,revision=revision+1,kind=?,body=?,resolved=?,checked_by=?,source='club',copied_for_review=FALSE
             WHERE event=? AND id=? AND revision=?
         """).use {
             it.setLong(1, now)

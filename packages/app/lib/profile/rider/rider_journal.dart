@@ -1,3 +1,4 @@
+import 'package:hollybike/event/trip/grand/grand_trip.dart';
 import 'package:hollybike/season/season.dart';
 import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:hollybike/ui/widgets/content_motion.dart';
@@ -716,6 +717,12 @@ class RiderJournal extends StatelessWidget {
                       label: const Text('Mes ascensions'),
                       onPressed: () =>
                           openSeason(context, tab: 'Mes ascensions'),
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.route_outlined),
+                      label: const Text('Préparer les journées'),
+                      onPressed: () =>
+                          openSoloVoyage(context, book: book, atlas: atlas),
                     ),
                     TextButton.icon(
                       icon: const Icon(Icons.emoji_events_outlined),

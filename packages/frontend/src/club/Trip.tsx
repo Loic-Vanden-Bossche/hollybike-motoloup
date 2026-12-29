@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "preact/hooks";
 import {
 	Hotel, CalendarDays, Plus,
@@ -28,6 +29,7 @@ type Room = {
 	guests: string[];
 };
 type Day = {
+	id?: number;
 	date: Date | string;
 	title: string;
 	start: number;
@@ -56,7 +58,12 @@ const clock = (time: number) =>
 		hour: "2-digit",
 		minute: "2-digit",
 	});
-export function Trip({ detail }: { detail: TEventDetail }) {
+export function Trip({
+	detail, onChange,
+}: {
+	detail: TEventDetail,
+	onChange?: () => void
+}) {
 	const {
 		event, journey_steps: steps,
 	} = detail;
@@ -88,16 +95,17 @@ export function Trip({ detail }: { detail: TEventDetail }) {
 	}
 	const pendingSteps = steps.filter(s => !data.days.some(d => d.steps?.includes(s.id))).length;
 	const editable = data.manager && ![EEventStatus.Cancelled, EEventStatus.Finished].includes(event.status);
-	const change = (date: string, revision: number, day?: Day) => {
+	const change = (date: string, revision: number, update: { day: Day } | { confirmRemoval: true }) => {
 		run<TripPlan>(
 			url,
 			{
 				revision,
 				date,
-				day,
+				...update,
 			},
 			() => {
 				toast.success("Voyage mis à jour");
+				onChange?.();
 				retry();
 			},
 		);
@@ -113,6 +121,10 @@ export function Trip({ detail }: { detail: TEventDetail }) {
 					</h2>
 				</div>
 				<div className="hb-row">
+					{ !onChange &&
+						<Link className="ui-trigger px-3 py-2 text-teal font-semibold" to={`/voyage/${event.id}?origine=bureau`}>
+							{ event.status === EEventStatus.Finished ? "Bilan et modèle de voyage" : "Ouvrir mon voyage" }
+						</Link> }
 					<Button tone="secondary" disabled={busy} onClick={retry}>
 						Actualiser
 					</Button>
@@ -130,7 +142,15 @@ export function Trip({ detail }: { detail: TEventDetail }) {
 					current={edit.day}
 					busy={busy}
 					close={() => set(undefined)}
-					save={d => change(dateKey(edit.day?.date ?? d.date), edit.revision, d)}
+					save={async (d) => {
+						const previous = edit.day;
+						if (previous && previous.start !== d.start && !await ask({
+							title: "Déplacer cette journée ?",
+							description: `${dateKey(previous.date)} → ${dateKey(d.date)}. Les prestations et les dates limites se décaleront avec le départ. Vérifiez les repas et les réservations auprès des prestataires. Aucun billet ne sera modifié. ${previous.bookings?.map(b => b.name).join(", ")??""}`,
+							action: "Confirmer le déplacement",
+						})) { return; }
+						change(dateKey(previous?.date ?? d.date), edit.revision, { day: d });
+					}}
 				/> :
 				<>
 					<small>
@@ -187,12 +207,12 @@ export function Trip({ detail }: { detail: TEventDetail }) {
 												if (
 													await ask({
 														title: "Retirer cette journée ?",
-														description: `${d.title} · Ses réservations et chambres seront retirées. Les étapes resteront dans la sortie.`,
+														description: `${d.title} · Les prestations, réservations, chambres, bagages et documents privés et partagés de cette journée seront définitivement supprimés. Les liens envoyés aux proches seront révoqués. Les itinéraires et dépenses resteront intacts.`,
 														action: "Retirer",
 														danger: true,
 													})
 												) {
-													change(dateKey(d.date), data.revision);
+													change(dateKey(d.date), data.revision, { confirmRemoval: true });
 												}
 											}}
 										>
@@ -284,6 +304,7 @@ function DayForm({
 					return toast.error("Chaque chambre nécessite un hébergement, un nom distinct et des occupants.");
 				}
 				save({
+					id: d?.id,
 					date,
 					title: text("title"),
 					start: +start,

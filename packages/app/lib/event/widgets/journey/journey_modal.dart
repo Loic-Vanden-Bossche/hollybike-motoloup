@@ -3,6 +3,7 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/season/season.dart';
+import 'package:hollybike/event/trip/grand/grand_trip.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/widgets/journey/journey_modal_header.dart';
@@ -71,6 +72,16 @@ class JourneyModal extends StatelessWidget {
                 onPressed: () => exportSeasonCourse(context, journey.id),
                 icon: const Icon(Icons.watch_outlined),
                 label: const Text('Exporter le parcours FIT'),
+              ),
+            if (journey.file case final url?)
+              TextButton.icon(
+                onPressed: () => openSoloVoyage(
+                  context,
+                  file: url,
+                  activity: details?.activity ?? 'road',
+                ),
+                icon: const Icon(Icons.route_outlined),
+                label: const Text('Préparer les journées'),
               ),
             if (journey.file case final url?)
               PublishedRoadbook(

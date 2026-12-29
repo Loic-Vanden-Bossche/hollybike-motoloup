@@ -40,7 +40,10 @@ export default function Agenda() {
 		<div className="hb-stack hb-enter w-full max-w-5xl mx-auto">
 			<div className="hb-between">
 				<Tabs items={tabs} current={tab} onSelect={set} />
-				<Link className="ui-trigger px-4 py-3" to="/saison?vue=club">Séances du club</Link>
+				<div className="hb-row">
+					<Link className="ui-trigger px-4 py-3" to="/voyage/solo">Préparer un voyage</Link>
+					<Link className="ui-trigger px-4 py-3" to="/saison?vue=club">Séances du club</Link>
+				</div>
 			</div>
 			{ tab === "search" ?
 				<Selection /> :
