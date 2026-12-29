@@ -9,7 +9,6 @@ import hollybike.api.types.user.EUserStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.select
@@ -131,7 +130,9 @@ internal class ClubBranding(private val db: Database, private val storage: Stora
                 val files = (old.images - changed) + fresh
                 val next = old.copy(revision = old.revision + 1, images = files - "logo")
                 club.picture = files["logo"]
-                club.branding = Json.encodeToString(next)
+                club.branding = next.storedBranding()
+                club.brandEffect = next.effect
+                club.brandEffectIntensity = next.effectIntensity
                 next.revision to club
             }
         } catch (e: Exception) {

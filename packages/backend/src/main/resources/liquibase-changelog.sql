@@ -1441,12 +1441,18 @@ CREATE TABLE expense_payments (
 );
 
 --changeset hollybike:moto-loup-chrome
+-- A 2.9.1 instance can still serve traffic during a rolling update or rollback.
+-- Keep its strictly decoded branding JSON free of new top-level fields.
+ALTER TABLE associations
+    ADD COLUMN brand_effect VARCHAR(16),
+    ADD COLUMN brand_effect_intensity INTEGER CHECK (brand_effect_intensity BETWEEN 0 AND 100);
+
 -- Keep the existing club artwork and text. Skip ambiguous matches (including
 -- the alternate spelling in the development seed) and explicit effect choices.
 UPDATE associations
-SET branding = ((branding::jsonb - 'style') || jsonb_build_object(
+SET brand_effect = 'chrome', brand_effect_intensity = 100,
+    branding = ((branding::jsonb - 'style') || jsonb_build_object(
     'revision', COALESCE((branding::jsonb ->> 'revision')::integer, 0) + 1,
-    'effect', 'chrome', 'effectIntensity', 100,
     'accent', '#445467', 'action', '#535f70',
     'day', jsonb_build_object('accent', '#445467', 'action', '#535f70'),
     'night', jsonb_build_object('accent', '#939ca7', 'action', '#939aa5')

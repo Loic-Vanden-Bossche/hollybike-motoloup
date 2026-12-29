@@ -43,23 +43,28 @@ internal fun ClubBrand.withEffectSettings(current: ClubBrand): ClubBrand {
 @Serializable
 data class ClubStudio(val id: Int, val name: String, val editable: Boolean, val brand: ClubBrand)
 
+// Keep the stored JSON readable by 2.9.1 during rollout. The API still sends both settings.
+internal fun ClubBrand.storedBranding(): String =
+    Json.encodeToString(copy(effect = null, effectIntensity = null))
+
 // 2.9.1 stored the old layout and precomputed button colors together.
 // Normalize those rows on read without rewriting the club or bumping its revision.
-internal fun decodeClubBrand(branding: String): ClubBrand {
-    val brand = Json.decodeFromString<ClubBrand>(branding)
+internal fun decodeClubBrand(branding: String, effect: String? = null, intensity: Int? = null): ClubBrand {
+    val stored = Json.decodeFromString<ClubBrand>(branding)
+    val brand = stored.copy(effect = effect ?: stored.effect, effectIntensity = intensity ?: stored.effectIntensity)
     return if (brand.style != null || "onAction" in brand.day || "onAction" in brand.night) {
         brand.withPalette()
     } else brand
 }
 
 internal fun Association.brandFiles(): ClubBrand {
-    val data = decodeClubBrand(branding)
+    val data = decodeClubBrand(branding, brandEffect, brandEffectIntensity)
     return data.copy(images = data.images + listOfNotNull(picture?.let { "logo" to it }))
 }
 
 internal fun Association.signedBrand(): ClubBrand? {
-    if (branding == "{}") return null
-    val data = decodeClubBrand(branding)
+    if (branding == "{}" && brandEffect == null && brandEffectIntensity == null) return null
+    val data = decodeClubBrand(branding, brandEffect, brandEffectIntensity)
     return data.copy(images = data.images.mapValues { signatureService.sign(it.value) })
 }
 

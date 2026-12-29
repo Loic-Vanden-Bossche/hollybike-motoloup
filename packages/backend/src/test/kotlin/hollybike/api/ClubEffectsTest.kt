@@ -2,6 +2,7 @@ package hollybike.api
 
 import hollybike.api.types.association.ClubBrand
 import hollybike.api.types.association.decodeClubBrand
+import hollybike.api.types.association.storedBranding
 import hollybike.api.types.association.withEffectSettings
 import hollybike.api.types.association.withPalette
 import io.kotest.assertions.throwables.shouldThrow
@@ -10,6 +11,16 @@ import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
 
 class ClubEffectsTest : FunSpec({
+    test("club branding stays readable by 2.9.1 while effects round-trip in their own columns") {
+        val original = ClubBrand(revision = 8, tagline = "Les cols", images = mapOf("cover" to "col.jpg"))
+        for ((effect, intensity) in listOf("chrome" to 100, "none" to 0, "foret" to 32)) {
+            val edited = original.copy(effect = effect, effectIntensity = intensity)
+            edited.storedBranding() shouldBe Json.encodeToString(original)
+            decodeClubBrand(edited.storedBranding(), effect, intensity) shouldBe edited
+        }
+        decodeClubBrand("{}", "chrome", 100) shouldBe ClubBrand(effect = "chrome", effectIntensity = 100)
+    }
+
     test("club effects are opt-in and independent of palette settings") {
         val original = ClubBrand()
         Json.encodeToString(original.withEffectSettings(original)) shouldBe "{}"
