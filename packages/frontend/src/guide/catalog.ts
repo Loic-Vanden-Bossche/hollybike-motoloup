@@ -13,6 +13,9 @@ import { portalTopics } from "./portalTopics";
 import { journalTopics } from "./journalTopics";
 import { rescueTopics } from "./rescueTopics";
 import { colsTopics } from "./colsTopics";
+import { loopTopics } from "./loopTopics";
+import { workshopTopics } from "./workshopTopics";
+import { atelierTopics } from "./atelierTopics";
 
 export const articles = [
 	...members,
@@ -27,6 +30,9 @@ export const articles = [
 	...dayTopics,
 	...coordinationTopics,
 	...portalTopics,
+	...loopTopics,
+	...workshopTopics,
+	...atelierTopics,
 ];
 export const byId = new Map(articles.map(item => [item.id, item]));
 

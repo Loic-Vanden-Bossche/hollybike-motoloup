@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -32,6 +33,20 @@ class ClubApi {
         (await client.authPersistence?.currentSession)?.key != session) {
       throw const _SessionChanged();
     }
+  }
+
+  Future<Uint8List> bytes(String path) async {
+    await _check();
+    final response = await client.dio.get<List<int>>(
+      path,
+      options: Options(
+        responseType: ResponseType.bytes,
+        extra: {AuthInterceptor.sessionKey: session},
+      ),
+      cancelToken: _cancel,
+    );
+    await _check();
+    return Uint8List.fromList(response.data!);
   }
 
   ClubRequest at(String path) => ([change]) async {

@@ -14,14 +14,24 @@ class ClubCopy {
   final List<List<Point>> lines;
   final double meters;
   final bool reentered;
+  final List<String> noteIds;
+  ClubCopy withNotes(Iterable<String> ids) => ClubCopy._(
+    startRadius,
+    endRadius,
+    lines,
+    meters,
+    reentered,
+    List.unmodifiable(ids.toSet()),
+  );
 
   ClubCopy._(
     this.startRadius,
     this.endRadius,
     this.lines,
     this.meters,
-    this.reentered,
-  );
+    this.reentered, [
+    this.noteIds = const [],
+  ]);
 
   factory ClubCopy(
     List<Point> trace,
@@ -102,6 +112,7 @@ class ClubCopy {
     'start': startRadius,
     'end': endRadius,
     'fingerprint': fingerprint,
+    if (noteIds.isNotEmpty) 'notes': noteIds,
   };
 
   factory ClubCopy.restore(
@@ -115,7 +126,10 @@ class ClubCopy {
       'fingerprint': String expected,
     }) {
       final copy = ClubCopy(trace, breaks, startRadius: start, endRadius: end);
-      if (copy.fingerprint == expected) return copy;
+      if (copy.fingerprint == expected) {
+        final saved = (protection as Map)['notes'];
+        return saved is List ? copy.withNotes(saved.cast<String>()) : copy;
+      }
     }
     throw const FormatException(
       'Le tracé ne correspond plus à la copie vérifiée. Envoi interrompu.',

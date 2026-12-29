@@ -74,6 +74,14 @@ GuideRoute _readLink(Map<String, dynamic> response) {
   final link = jsonDecode(prepareReplay(raw)) as Map;
   link['activity'] = response['activity'];
   link['kph'] = response['kph'];
+  // Preserve the calculated travel time for the ETA while this connection
+  // is active. The original route keeps its own stops and timetable.
+  final seconds = response['seconds'];
+  if (seconds is int && seconds > 0) {
+    link['schedule'] = [
+      {'meters': link['points'].last[2], 'arrival': seconds, 'kind': 'via'},
+    ];
+  }
   return GuideRoute.read(link, connector: true);
 }
 
@@ -345,6 +353,9 @@ Future<bool> openGuidance(
             'event': ?eventId,
             'step': ?stepId,
             'solo': ?ride?.id,
+            'returnDeadline': ?ride?.plan?.analysis?['deadline'],
+            'returnPause': ?ride?.plan?.analysis?['pause'],
+            'returnMargin': ?ride?.plan?.analysis?['margin'],
             'regrouping': regrouping,
             'variant': variant,
             'network': !offline,
@@ -466,7 +477,11 @@ class _GuidancePageState extends State<GuidancePage>
   static const _voice = MethodChannel('com.hollybike/guidance');
   static const _display = MethodChannel('com.hollybike/ride_display');
   late final GuideSession _session =
-      widget.restored?.session ?? GuideSession(widget.route);
+      widget.restored?.session ??
+      (GuideSession(widget.route)
+        ..returnDeadline = widget.identity?['returnDeadline'] as int?
+        ..returnMargin = widget.identity?['returnMargin'] as int? ?? 0
+        ..pauseMillis = (widget.identity?['returnPause'] as int? ?? 0) * 60000);
   bool _autoReturn = false, _mapUnavailable = false;
   RoadbookService? _router;
   var _announcements = GuideAnnouncements();
@@ -1690,6 +1705,30 @@ class _GuidancePageState extends State<GuidancePage>
       details = GuideDetails(
         focus: _focus,
         saved: widget.saved,
+        onlineReturn: widget.router == null
+            ? null
+            : (request) async {
+                if (!_active || _locked || _session.blocked.isNotEmpty) {
+                  return null;
+                }
+                final service = widget.router!();
+                try {
+                  final result = await service.route(request.body);
+                  if (!_active ||
+                      _locked ||
+                      result['shape'] is! List ||
+                      request.original.cycling && result['cycle'] is! Map) {
+                    return null;
+                  }
+                  return await compute(_readLink, {
+                    ...result,
+                    'activity': request.original.activity,
+                    'kph': request.original.kph,
+                  });
+                } finally {
+                  service.close();
+                }
+              },
         onLocalChange: () {
           if (_active && !_locked) _refresh();
         },

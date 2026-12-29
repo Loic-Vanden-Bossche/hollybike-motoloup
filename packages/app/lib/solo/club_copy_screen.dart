@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/user_journey/debrief/ride_summary.dart'
@@ -5,18 +7,24 @@ import 'package:hollybike/user_journey/debrief/ride_summary.dart'
 import 'package:material_ui/material_ui.dart';
 
 import 'club_copy.dart';
+import 'field_journal.dart';
+import 'field_note.dart';
 import 'solo_plan.dart';
 
 class ClubCopyScreen extends StatefulWidget {
   final List<Point> trace;
   final List<int> breaks;
   final ClubCopy? pending;
+  final Directory? dir;
+  final List<FieldNote> notes;
 
   const ClubCopyScreen({
     super.key,
     required this.trace,
     required this.breaks,
     this.pending,
+    this.dir,
+    this.notes = const [],
   });
 
   @override
@@ -29,6 +37,12 @@ class _ClubCopyScreenState extends State<ClubCopyScreen> {
   ClubCopy _select(int start, int end) =>
       ClubCopy(widget.trace, widget.breaks, startRadius: start, endRadius: end);
 
+  List<FieldNote> get _visible => FieldNote.visible(widget.notes, _copy);
+  List<Point> get _markers => [
+    for (final note in _visible)
+      if (_copy.noteIds.contains(note.id)) note.point,
+  ];
+
   void _zoom() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -37,7 +51,11 @@ class _ClubCopyScreenState extends State<ClubCopyScreen> {
           body: SafeArea(
             child: InteractiveViewer(
               maxScale: 12,
-              child: RoutePreview(lines: _copy.lines, cacheOnly: true),
+              child: RoutePreview(
+                lines: _copy.lines,
+                markers: _markers,
+                cacheOnly: true,
+              ),
             ),
           ),
         ),
@@ -116,9 +134,57 @@ class _ClubCopyScreenState extends State<ClubCopyScreen> {
                           ),
                         ),
                       const SizedBox(height: RideSpacing.inset),
+                      if (widget.notes.isNotEmpty && widget.dir != null) ...[
+                        Text(
+                          'Notes à transmettre · ${_copy.noteIds.length}',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        Text(
+                          pending
+                              ? 'Sélection verrouillée pour la reprise du transfert.'
+                              : 'Seules les notes cochées, leur date, leur point et leur média éventuel seront transmis. Changer les zones efface la sélection.',
+                        ),
+                        if (_visible.length < widget.notes.length)
+                          const Text(
+                            'Les notes hors du tracé visible sont exclues.',
+                          ),
+                        for (final n in _visible)
+                          FieldCard(
+                            dir: widget.dir!,
+                            note: n,
+                            number: _copy.noteIds.contains(n.id)
+                                ? _visible
+                                          .where(
+                                            (item) =>
+                                                _copy.noteIds.contains(item.id),
+                                          )
+                                          .toList()
+                                          .indexOf(n) +
+                                      1
+                                : null,
+                            trailing: Checkbox(
+                              value: _copy.noteIds.contains(n.id),
+                              onChanged: pending
+                                  ? null
+                                  : (v) {
+                                      final ids = {..._copy.noteIds};
+                                      if (v == true) {
+                                        ids.add(n.id);
+                                      } else {
+                                        ids.remove(n.id);
+                                      }
+                                      setState(
+                                        () => _copy = _copy.withNotes(ids),
+                                      );
+                                    },
+                            ),
+                          ),
+                      ],
                       Text(
                         pending
-                            ? 'Seules les étapes manquantes seront envoyées au club.'
+                            ? 'Seules les étapes et notes manquantes seront envoyées au club.'
+                            : _copy.noteIds.isNotEmpty
+                            ? 'Le club recevra ce tracé et les seules notes cochées. Vérifiez le contenu des photos et mémos avant de continuer.'
                             : 'À la création du brouillon, seul ce tracé sera copié au club. La balade originale, ses photos, ses horaires GPS et la moto restent privés.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: c.onSurfaceVariant,
@@ -197,7 +263,11 @@ class _ClubCopyScreenState extends State<ClubCopyScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      RoutePreview(lines: _copy.lines, cacheOnly: true),
+                      RoutePreview(
+                        lines: _copy.lines,
+                        markers: _markers,
+                        cacheOnly: true,
+                      ),
                       Positioned(
                         top: 8,
                         right: 8,

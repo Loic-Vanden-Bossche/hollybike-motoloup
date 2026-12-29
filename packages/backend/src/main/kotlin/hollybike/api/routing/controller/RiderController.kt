@@ -19,6 +19,19 @@ import org.jetbrains.exposed.v1.jdbc.Database
 internal fun Application.riderController(db: Database, fetch: suspend (String) -> ByteArray?) {
     val store = RiderStore(db)
     routing {
+        post("/api/collections/shared") {
+            call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+            val bytes = call.receiveChannel().readBuffer(257L).readByteArray()
+            if (bytes.size > 256) return@post call.respond(HttpStatusCode.PayloadTooLarge)
+            val key = try {
+                Json.decodeFromString<SharedKey>(bytes.decodeToString()).token
+            } catch (_: IllegalArgumentException) {
+                return@post call.respond(HttpStatusCode.BadRequest)
+            }
+            val snapshot = withContext(Dispatchers.IO) { db.sharedWishes(key) }
+                ?: return@post call.respond(HttpStatusCode.Gone)
+            call.respond(snapshot)
+        }
         authenticate {
             route("/api/rider") {
                 get { call.privateBook { store.read(it, legacy = call.request.queryParameters["garage"] != "2") } }
@@ -28,6 +41,14 @@ internal fun Application.riderController(db: Database, fetch: suspend (String) -
                     call.privateBook {
                         store.read(it, Json.decodeFromString<GarageEdit>(bytes.decodeToString()),
                             legacy = call.request.queryParameters["garage"] != "2")
+                    }
+                }
+                get("collections") { call.privateBook { store.collections(it) } }
+                post("collections") {
+                    val bytes = call.receiveChannel().readBuffer(65537L).readByteArray()
+                    if (bytes.size > 65536) return@post call.respond(HttpStatusCode.PayloadTooLarge)
+                    call.privateBook {
+                        store.collections(it, Json.decodeFromString<CollectionChange>(bytes.decodeToString()))
                     }
                 }
                 route("personal") {

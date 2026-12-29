@@ -67,7 +67,7 @@ internal fun Connection.ensureRideMember(id: Int) {
     }
 }
 
-internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideSession {
+internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean, includeClosed: Boolean = false): RideSession {
     // Serialize edits per event, including transfers of a role between two riders.
     val lock = if (edit) " FOR UPDATE OF e" else ""
     val (phase, timing, now) = prepareStatement("""
@@ -89,7 +89,7 @@ internal fun Connection.rideSession(event: Int, user: Int, edit: Boolean): RideS
             Triple(phase, timing, now)
         }
     }
-    if (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled) throw GroupDenied()
+    if (!includeClosed && (phase == EEventStatus.Finished || phase == EEventStatus.Cancelled)) throw GroupDenied()
     // Read the caller's consent after acquiring the event lock. A transaction
     // we just waited for may have revoked or renewed it.
     var currentTiming = timing

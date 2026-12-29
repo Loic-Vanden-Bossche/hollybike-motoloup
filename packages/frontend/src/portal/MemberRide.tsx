@@ -188,6 +188,7 @@ function Ride({ id }: { id: number }) {
 								{ i + 1 }. { s.name || s.journey.name }
 							</strong>
 							<Facts activity={activityOf(s.activity ?? event.activity)} difficulty={s.difficulty} />
+							{ joined && local && <Link to={`/atelier/${id}?step=${s.id}`}>Contributions et observations</Link> }
 						</div>) }
 				</Card> }
 		</div>

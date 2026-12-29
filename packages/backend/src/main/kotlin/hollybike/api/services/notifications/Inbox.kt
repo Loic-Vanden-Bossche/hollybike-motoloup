@@ -54,6 +54,7 @@ internal fun NotificationBody.describe(): Notice = when (this) {
         "incident" -> "Une personne de votre groupe demande de l’aide. Consultez l’assistance à l’arrêt."
         "assistance" -> "La prise en charge d’un incident a changé. Consultez l’assistance à l’arrêt."
         "extension" -> "La sortie a été prolongée. Vérifiez la nouvelle heure de fin et votre partage GPS dans Groupe."
+        "workshop" -> "Une nouvelle version du parcours est publiée. Téléchargez de nouveau la copie de cette étape."
         "plan" -> "Le plan B a changé. Vérifiez la version et le lieu de regroupement avant de repartir."
         else -> "Nouveau message dans le groupe de la sortie."
     }, id)

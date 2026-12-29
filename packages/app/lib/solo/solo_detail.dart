@@ -35,6 +35,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'club_copy.dart';
+import 'field_journal.dart';
+import 'field_note.dart';
 import 'club_copy_screen.dart';
 import 'personal_sync_status.dart';
 import 'solo_club.dart';
@@ -274,6 +276,26 @@ class _SoloDetailState extends State<SoloDetail> {
     }
   }
 
+  Future<void> _fieldJournal() async {
+    bool canAdd() => valid && !library.starting && !moving;
+    if (!canAdd()) return;
+    final trace = await ride.trace();
+    final notes = await FieldNote.read(ride.dir);
+    if (!mounted || !canAdd()) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FieldJournal(
+          dir: ride.dir,
+          trace: List.of(trace),
+          breaks: List.of(ride.breaks),
+          notes: notes,
+          current: canAdd,
+          locked: _draft && !_linked,
+        ),
+      ),
+    );
+  }
+
   Future<void> _photo() async {
     bool canAdd() => valid && !library.starting && !moving;
     if (!canAdd()) return;
@@ -342,12 +364,16 @@ class _SoloDetailState extends State<SoloDetail> {
     if (creating) {
       final trace = _trace!;
       final pending = _transfer.pendingCopy(trace, state);
+      final notes = await FieldNote.read(ride.dir);
+      if (!mounted || !valid) return;
       final copy = await Navigator.of(context).push<ClubCopy>(
         MaterialPageRoute(
           builder: (_) => ClubCopyScreen(
             trace: trace,
             breaks: ride.breaks,
             pending: pending,
+            dir: ride.dir,
+            notes: notes,
           ),
         ),
       );
@@ -892,6 +918,21 @@ class _SoloDetailState extends State<SoloDetail> {
                     ),
                   ),
               ],
+              const Divider(height: 24),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.edit_location_alt_outlined),
+                title: const Text('Ajouter une note de terrain'),
+                subtitle: Text(
+                  moving
+                      ? 'Disponible à l’arrêt'
+                      : 'Carnet de reconnaissance · privé',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: canTap && ride.count > 0
+                    ? () => _run(_fieldJournal)
+                    : null,
+              ),
               const Divider(height: 32),
               Wrap(
                 alignment: WrapAlignment.spaceBetween,

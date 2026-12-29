@@ -568,9 +568,13 @@ export const ride: Article[] = [
 			"Touchez **Continuer**, renseignez le nom et les dates de la sortie, puis **Copier et créer le brouillon**.",
 			"Relisez le brouillon et vérifiez les étapes avant publication. Si la copie a été interrompue, choisissez **Reprendre la création** depuis la balade d’origine.",
 		],
-		tip: "Les passages dans les zones masquées sont retirés, y compris au milieu du parcours. Seul le tracé retenu est copié. La balade originale, ses photos, ses horaires GPS et votre moto restent privés.",
+		tip: "Les passages dans les zones masquées sont retirés, y compris au milieu du parcours. Le club reçoit le tracé retenu et les seules notes de terrain cochées. Vérifiez leurs photos et mémos éventuels. La balade originale reste privée.",
 		keywords: "partager copie créer événement domicile anonymiser adresse tronçons brouillon",
-		related: ["moto-roadbook", "moto-export"],
+		related: [
+			"moto-roadbook",
+			"moto-export",
+			"atelier-terrain",
+		],
 	},
 	{
 		id: "moto-garage",

@@ -24,8 +24,11 @@ typedef PreviewTileKey = ({int x, int y, int z});
 /// the few public, coarse map tiles intersecting the viewport are requested.
 class RoutePreview extends StatelessWidget {
   final PreviewLines lines;
-  final PreviewLines plan;
+  final PreviewLines plan, history;
+  final List<List<double>> markers;
+  final bool dashed;
   final bool compact;
+
   /// Never request tiles while reviewing a private track for sharing.
   final bool cacheOnly;
   final PreviewTiles? tiles;
@@ -35,6 +38,9 @@ class RoutePreview extends StatelessWidget {
     super.key,
     required this.lines,
     this.plan = const [],
+    this.history = const [],
+    this.dashed = false,
+    this.markers = const [],
     this.compact = false,
     this.cacheOnly = false,
     this.tiles,
@@ -98,6 +104,8 @@ class _ViewState extends State<_View> {
       widget.size,
       compact: preview.compact,
       plan: preview.plan,
+      history: preview.history,
+      markers: preview.markers,
     );
   }
 
@@ -119,6 +127,8 @@ class _ViewState extends State<_View> {
         next.compact != old.compact ||
         _samples != _count ||
         !listEquals(old.lines, next.lines) ||
+        !listEquals(old.markers, next.markers) ||
+        !listEquals(old.history, next.history) ||
         !listEquals(old.plan, next.plan)) {
       _project();
     }
@@ -159,7 +169,12 @@ class _ViewState extends State<_View> {
       child: CustomPaint(
         isComplex: true,
         size: widget.size,
-        painter: _PreviewPainter(_frame, _land, day),
+        painter: _PreviewPainter(
+          _frame,
+          _land,
+          day,
+          dashed: widget.preview.dashed,
+        ),
       ),
     );
   }
@@ -171,10 +186,11 @@ class _ViewState extends State<_View> {
 class PreviewFrame {
   final Size size;
   final bool compact;
-  late final List<List<Offset>> trace, planned;
+  late final List<List<Offset>> trace, planned, historyLines;
   late final double metersPerPixel;
   late final Offset origin;
   final tiles = <(PreviewTileKey, Rect)>[];
+  final numbered = <(int, Offset)>[];
   late final List<PreviewTileKey> keys = tiles
       .map((t) => t.$1)
       .toSet()
@@ -185,6 +201,8 @@ class PreviewFrame {
     this.size, {
     this.compact = false,
     PreviewLines plan = const [],
+    PreviewLines history = const [],
+    List<List<double>> markers = const [],
   }) {
     Rect? bounds;
     List<List<Offset>> project(PreviewLines input) {
@@ -221,6 +239,7 @@ class PreviewFrame {
     planned = project(plan);
     if (bounds == null) return;
     final box = bounds!;
+    historyLines = project(history);
     final inset = compact
         ? const EdgeInsets.fromLTRB(10, 21, 12, 12)
         : const EdgeInsets.fromLTRB(26, 22, 52, 35);
@@ -234,12 +253,22 @@ class PreviewFrame {
     );
     final topLeft = box.center * scale - inner.center;
     origin = trace.isEmpty ? planned.first.first : trace.first.first;
+    if (!compact) {
+      for (final (index, p) in markers.indexed) {
+        if (p.length < 2 || !(p[0].abs() <= 180 && p[1].abs() <= 90)) continue;
+        final raw = world(p[0], p[1].clamp(-85.05112878, 85.05112878));
+        final position =
+            Offset(raw.dx + (box.center.dx - raw.dx).round(), raw.dy) * scale -
+            topLeft;
+        numbered.add((index + 1, position));
+      }
+    }
     final latitude =
         math.atan(math.exp((.5 - box.center.dy) * 2 * math.pi)) * 2 -
         math.pi / 2;
     metersPerPixel = math.cos(latitude) * 40075017 / scale;
 
-    for (final line in [...trace, ...planned]) {
+    for (final line in [...trace, ...planned, ...historyLines]) {
       var used = 0;
       for (var i = 0; i < line.length; i++) {
         final xy = line[i] * scale - topLeft;

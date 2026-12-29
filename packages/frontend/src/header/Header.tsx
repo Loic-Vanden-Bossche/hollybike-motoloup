@@ -71,6 +71,16 @@ export function Header() {
 				subtitle: "Garage, carnet de route et entretien personnels",
 			},
 			{
+				pattern: "/collections",
+				title: "Collections",
+				subtitle: "Vos lieux favoris et vos liens de partage",
+			},
+			{
+				pattern: "/atelier/:id",
+				title: "Atelier de parcours",
+				subtitle: "Propositions, observations et horaires de la sortie",
+			},
+			{
 				pattern: "/roadbook",
 				title: "Roadbook",
 				subtitle: "Tracer une étape ou générer une boucle",

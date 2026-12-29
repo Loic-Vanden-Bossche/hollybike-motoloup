@@ -1,6 +1,9 @@
 import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
+import 'package:hollybike/journey/loops/collections.dart';
+import 'package:hollybike/journey/loops/models.dart' show LoopPlace;
+import 'package:hollybike/journey/loops/workshop.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/user_journey/debrief/ride_summary.dart';
 import 'package:hollybike/user_journey/type/journey_order.dart';
@@ -80,6 +83,7 @@ class RiderJournal extends StatelessWidget {
     Recording? record,
     RiderAtlas? routes,
     String? title,
+    AtlasPlace? place,
   }) async {
     final track = routes ?? atlas;
     if (track == null || track.traces.isEmpty) return;
@@ -90,6 +94,12 @@ class RiderJournal extends StatelessWidget {
           book: book,
           recording: record?.id,
           title: title ?? 'Mes routes',
+          onExplore: library?.session == null
+              ? null
+              : (record) => _explore(context, record, place: place),
+          onCollect: library?.session == null
+              ? null
+              : (record) => _collect(context, record, place: place),
         ),
       ),
     );
@@ -101,6 +111,53 @@ class RiderJournal extends StatelessWidget {
     } else {
       await _record(context, chosen);
     }
+  }
+
+  LoopPlace? _start(Recording? record, AtlasPlace? place) {
+    final point = place?.point;
+    if (place != null && point != null) {
+      return LoopPlace(place.name, [
+        point.$1,
+        point.$2,
+      ], place.kind == PlaceKind.pass ? 'pass' : 'other');
+    }
+    if (record == null) return null;
+    final line = atlas?.traces[record.id]?.firstOrNull;
+    if (line == null || line.isEmpty) return null;
+    final p = line.first;
+    return LoopPlace('Départ · ${record.label}', [p.$1, p.$2]);
+  }
+
+  Future<void> _explore(
+    BuildContext context,
+    Recording? record, {
+    AtlasPlace? place,
+    List<LoopPlace> via = const [],
+  }) => openPersonal(
+    context,
+    initialMode: SoloMode.loop,
+    workshop: LoopSeed(
+      start: _start(record, place),
+      via: via,
+      cycle: record?.cycle,
+      explore: true,
+    ),
+  );
+
+  Future<void> _collect(
+    BuildContext context,
+    Recording? record, {
+    AtlasPlace? place,
+  }) async {
+    final lib = library;
+    if (lib == null || lib.closed) return;
+    final chosen = await chooseCollection(
+      context,
+      lib,
+      add: place?.point == null ? null : _start(record, place),
+    );
+    if (chosen == null || !context.mounted || lib.closed) return;
+    await _explore(context, record, via: chosen);
   }
 
   Future<void> _personal(BuildContext context, Recording record) async {
@@ -244,6 +301,7 @@ class RiderJournal extends StatelessWidget {
         context,
         routes: track.only(track.visits[place]!),
         title: place.name,
+        place: place,
       );
     }
   }
@@ -707,6 +765,22 @@ class RiderJournal extends StatelessWidget {
                       ),
                   ],
                 ),
+              ),
+            if (!embedded && library?.session != null)
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.bookmarks_outlined),
+                    label: const Text('Collections'),
+                    onPressed: () => _collect(context, records.firstOrNull),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.explore_outlined),
+                    label: const Text('Explorer de nouvelles routes'),
+                    onPressed: () => _explore(context, records.firstOrNull),
+                  ),
+                ],
               ),
             if (focused && records.isNotEmpty) ...[
               title('Mes découvertes'),

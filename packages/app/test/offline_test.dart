@@ -474,6 +474,17 @@ void main() {
     expect(saturday.steps.single['offset'], 0);
     final current = EventDetails.fromJson(await fake.api('/events/19/details'));
     expect(saturday.stale(current), isFalse);
+    final revised = await fake.api('/events/19/details');
+    final changed = (revised['journey_steps'] as List).singleWhere(
+      (s) => s['id'] == 71,
+    );
+    changed['workshop_version'] = 2;
+    final updated = EventDetails.fromJson(revised);
+    final republished = updated.journeySteps.firstWhere((s) => s.id == 71);
+    expect(republished.toJson()['workshop_version'], 2);
+    expect(saturday.stale(updated), isTrue);
+    expect(saturday.steps.single['edition'], 1);
+    expect(saturday.stale(current), isFalse);
     expect(
       saturday.stale(
         current.copyWith(

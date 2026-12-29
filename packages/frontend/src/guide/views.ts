@@ -11,6 +11,9 @@ import { portalViews } from "./portalTopics";
 import { journalViews } from "./journalTopics";
 import { rescueViews } from "./rescueTopics";
 import { colsViews } from "./colsTopics";
+import { loopViews } from "./loopTopics";
+import { workshopViews } from "./workshopTopics";
+import { atelierViews } from "./atelierTopics";
 
 export const views: Record<string, GuideView[]> = {
 	...memberViews,
@@ -25,6 +28,9 @@ export const views: Record<string, GuideView[]> = {
 	...dayViews,
 	...coordinationViews,
 	...portalViews,
+	...loopViews,
+	...workshopViews,
+	...atelierViews,
 	"moto-lieux": [
 		{
 			image: "lieux-explorer",

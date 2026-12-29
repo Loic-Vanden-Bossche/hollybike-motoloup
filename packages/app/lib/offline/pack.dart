@@ -94,6 +94,7 @@ class Pack {
           final current = d.journeySteps[index];
           return step['id'] != current.id ||
               (step['activity'] ?? 'moto') != current.activity ||
+              (step['edition'] ?? 1) != current.workshopVersion ||
               step['route'] != current.journey.id;
         });
   }
@@ -332,6 +333,7 @@ class PackDownload {
         'activity': ordered.elementAtOrNull(i)?.activity ?? event.activity,
         'day': ?key,
         'route': j.id,
+        'edition': ordered.elementAtOrNull(i)?.workshopVersion ?? 1,
         'name': route.name?.trim().isNotEmpty == true
             ? route.name
             : 'Étape ${i + 1}',

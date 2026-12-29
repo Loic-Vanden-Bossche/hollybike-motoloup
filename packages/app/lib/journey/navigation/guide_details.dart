@@ -6,6 +6,7 @@ import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../loops/return_review.dart';
 import 'guide_audio.dart';
 import 'guide_conditions.dart';
 import 'guide_scene.dart';
@@ -17,6 +18,7 @@ enum GuideSection { group, weather, traffic, fuel, stops }
 /// fix can immediately return the rider to the next instruction.
 class GuideDetails extends StatelessWidget {
   final GuidePack? saved;
+  final ReturnResolver? onlineReturn;
   final VoidCallback? onLocalChange, onLocalRoute;
   final GuideSection? focus;
   final GuideScene scene;
@@ -38,6 +40,7 @@ class GuideDetails extends StatelessWidget {
   const GuideDetails({
     super.key,
     this.saved,
+    this.onlineReturn,
     this.onLocalChange,
     this.onLocalRoute,
     this.focus,
@@ -448,6 +451,17 @@ class GuideDetails extends StatelessWidget {
                     for (final h in scene.hazards.where((h) => !h.weather))
                       hazard(h),
                   ]),
+                if (show(GuideSection.stops) &&
+                    !session.arrived &&
+                    onLocalRoute != null &&
+                    onLocalChange != null)
+                  ReturnReview(
+                    session: session,
+                    saved: saved,
+                    online: onlineReturn,
+                    changed: onLocalChange!,
+                    applied: onLocalRoute!,
+                  ),
                 if (show(GuideSection.stops))
                   section('Feuille de route', [
                     if (scene.eta != null)

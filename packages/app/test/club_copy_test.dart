@@ -8,6 +8,7 @@ import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/solo/club_copy.dart';
 import 'package:hollybike/solo/club_copy_screen.dart';
 import 'package:hollybike/solo/solo_club.dart';
+import 'package:hollybike/solo/field_note.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/solo/solo_ride.dart';
 import 'package:hollybike/theme/holly_theme.dart';
@@ -111,12 +112,21 @@ void main() {
       mode: FileMode.append,
     );
     await ride.complete();
+    final hidden = await FieldNote.add(ride.dir, 'other', 'Privé', path.first);
+    final checked = await FieldNote.add(
+      ride.dir,
+      'mud',
+      'Près du pont',
+      path[1],
+    );
+    await FieldNote.add(ride.dir, 'water', 'Non coché', path[2]);
+    final notes = <Map>[];
     final selected = ClubCopy(
       path,
       ride.breaks,
       startRadius: 100,
       endRadius: 100,
-    );
+    ).withNotes([checked.id]);
     final uploaded = <Object>[], calls = <String>[], linked = <int>[];
     var next = 10, fail = true;
     Future<Map<String, dynamic>> send(String url, [Object? payload]) async {
@@ -136,6 +146,10 @@ void main() {
           final file = (payload as FormData).files.single.value;
           uploaded.add(jsonDecode(await utf8.decodeStream(file.finalize())));
           return {'file': 'trace'};
+        case '/events/5/workshop':
+          notes.add(payload as Map);
+          if (notes.length == 1) throw const SocketException('Ack lost');
+          return {};
         case '/events/5/journey-steps':
           if (payload == null) return {'journey_steps': []};
           linked.add((payload as Map)['journey_id']);
@@ -159,6 +173,10 @@ void main() {
       ),
       throwsFormatException,
     );
+    await expectLater(
+      draft.create(form, copy: selected.withNotes([hidden.id])),
+      throwsFormatException,
+    );
     expect(calls, isEmpty);
     await expectLater(
       draft.create(form, copy: selected),
@@ -175,8 +193,20 @@ void main() {
     expect(calls, hasLength(beforeRetry));
     final preview = resume.pendingCopy(fresh, await resume.read())!;
     expect(preview.lines, selected.lines);
+    expect(preview.noteIds, [checked.id]);
+    await expectLater(
+      resume.create(null, copy: preview.withNotes([])),
+      throwsFormatException,
+    );
+    await expectLater(
+      resume.create(null, copy: preview),
+      throwsA(isA<SocketException>()),
+    );
     expect(await resume.create(null, copy: preview), 5);
     expect(linked, [10, 11]);
+    expect(notes.map((n) => n['clientId']), [checked.id, checked.id]);
+    expect(notes.map((n) => n['text']), everyElement('Près du pont'));
+    expect(notes.last.containsKey('payload'), isFalse);
     expect(uploaded, [
       for (final line in selected.lines) jsonDecode(geometry(line)),
     ]);

@@ -9,7 +9,17 @@ import "../../../app/assets/ride_map/maplibre-gl.css";
 
 // The same pinned distribution and cartography ship inside Android's WebView.
 // Load the classic scripts only when a journey is opened, once per document.
-type MapView = {
+export type MapView = {
+	addSource(id: string, source: object): void;
+	addLayer(layer: object, before?: string): void;
+	getSource(id: string): { setData(data: GeoJSON): void };
+	easeTo(settings: object): void;
+	on(event: "click", handler: (e: {
+		lngLat: {
+			lng: number;
+			lat: number
+		}
+	}) => void): void;
 	on(event: string, handler: (e: { sourceId?: string }) => void): void,
 	addImage(name: string, image: ImageData, options?: { pixelRatio: number }): void,
 	remove(): void
@@ -47,6 +57,7 @@ export async function showTrack(
 	dark: boolean,
 	signal: AbortSignal,
 	onFailure: () => void,
+	onReady?: (map: MapView) => void,
 ) {
 	await Promise.all([loadScript(rendererUrl), loadScript(styleUrl)]);
 	if (signal.aborted) { return; }
@@ -79,7 +90,10 @@ export async function showTrack(
 		map.addImage("ripples", ripples(), { pixelRatio: 2 });
 		map.addImage("clearance", new ImageData(16, 16));
 	});
-	map.on("load", () => window.clearTimeout(timeout));
+	map.on("load", () => {
+		window.clearTimeout(timeout);
+		if (!signal.aborted) { onReady?.(map); }
+	});
 	map.on("error", ({ sourceId }) => {
 		// Optional elevation tiles must not take down the base map.
 		if (!signal.aborted && sourceId !== "shading") { onFailure(); }

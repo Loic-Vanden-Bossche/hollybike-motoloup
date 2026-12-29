@@ -428,14 +428,28 @@ export const webViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 79.3, 10.1, 10.2, 6.2, "Cliquez sur « Générer une boucle » à gauche de « Recommencer ».")],
 		},
 		{
-			image: "web-loop-form",
-			title: "Les critères de votre boucle",
-			pins: [pin(2, 30.5, 86.8, 39, 8.9, "Après avoir choisi la durée et les pauses, cliquez sur « Trouver mes boucles ».")],
+			image: "web-atelier-loop",
+			title: "Une heure limite le jour même ou le lendemain",
+			pins: [pin(2, 19.8, 62, 22.1, 21.5, "Vérifiez la date du retour et réservez le temps nécessaire aux pauses et à la marge.")],
+		},
+		{
+			image: "web-atelier-choices",
+			title: "Les différences de temps, de relief et de pistes",
+			pins: [
+				pin(3, 19.7, 71.4, 22, 5.2, "Dépliez les préférences adaptées à la pratique choisie."),
+				pin(4, 72.1, 32.6, 24.7, 25.8, "Regardez ce que vous gagnez ou perdez en passant de A à B."),
+				pin(5, 46.5, 89.2, 12.5, 5, "Une fois la variante choisie, ouvrez-la dans le roadbook."),
+			],
 		},
 		{
 			image: "web-loop-ready",
 			title: "La boucle une fois ouverte dans le roadbook",
-			pins: [pin(4, 67.5, 20.4, 31.7, 34.1, "Vérifiez l’ordre des arrêts et le retour au point de départ avant d’enregistrer.")],
+			pins: [pin(5, 67.5, 20.4, 31.7, 34.1, "Vérifiez l’ordre des arrêts et le retour au point de départ avant d’enregistrer.")],
+		},
+		{
+			image: "web-loop-form",
+			title: "L’autre recherche depuis le générateur sur la carte",
+			pins: [pin(6, 30.5, 86.8, 39, 8.9, "Après avoir choisi la durée et les pauses, cliquez sur « Trouver mes boucles ».")],
 		},
 	],
 	"web-lieux": [

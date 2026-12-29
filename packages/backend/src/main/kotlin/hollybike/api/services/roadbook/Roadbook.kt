@@ -19,6 +19,9 @@ internal data class LegRequest(
     val trailPercent: Int? = null,
     val technical: String? = null,
     val kph: Double? = null,
+    // This flag never comes from the network. Only a generated, optional
+    // target may snap farther away. The next leg starts at the routed end.
+    @kotlinx.serialization.Transient val automaticTarget: Boolean = false,
 ) {
     fun valid() = activity in hollybike.api.types.event.activities &&
         (activity != "moto" || (variant == null && trailPercent == null && technical == null && kph == null)) &&

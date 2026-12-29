@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cycle_profile.dart';
+import 'cycle_surface.dart';
 
 const cycleVariants = {
   'direct': 'Direct',
@@ -147,6 +148,7 @@ Future<SoloPlan> cycleRoute(
       'terrain': terrain,
       'ascent': ?ascent,
       'knownPercent': (known / meters).round(),
+      ...surfaceCoverage(path, terrain),
       if (lanes != null) 'cyclePercent': (lanes / meters).round(),
       'checked': DateTime.now().millisecondsSinceEpoch,
     },
@@ -328,7 +330,10 @@ class _CycleRoutesState extends State<CycleRoutes> {
               children: [
                 for (final option in widget.choices)
                   ChoiceChip(
-                    label: Text(cycleVariants[option.analysis?['variant']]!),
+                    label: Text(
+                      cycleVariants[option.analysis?['variant']] ??
+                          'Parcours vélo',
+                    ),
                     selected: plan == option,
                     onSelected: (_) {
                       setState(() => _select(option));
@@ -337,7 +342,7 @@ class _CycleRoutesState extends State<CycleRoutes> {
                   ),
               ],
             ),
-          if (!gpx && missing.isNotEmpty)
+          if (!gpx && meta?['deadline'] == null && missing.isNotEmpty)
             Text(
               'Indisponible · ${missing.map((v) => cycleVariants[v]).join(', ')}',
             ),
@@ -370,8 +375,10 @@ class _CycleRoutesState extends State<CycleRoutes> {
             const Text('Altitudes indisponibles.'),
           if (!gpx) ...[
             Text(
-              'Aménagements cyclables · ${meta?['cyclePercent'] == null ? 'inconnus' : '${meta!['cyclePercent']} %'} · Revêtement documenté à ${meta?['knownPercent'] ?? 0} %',
+              'Aménagements cyclables · ${meta?['cyclePercent'] == null ? 'inconnus' : '${meta!['cyclePercent']} %'} · Types de voie connus à ${meta?['knownPercent'] ?? 0} %',
             ),
+            if (meta?['surfacePercent'] case final int coverage)
+              Text('Revêtement documenté à $coverage %'),
             if (meta?['checked'] case final int stamp)
               Text(
                 'Calcul du ${DateFormat('dd/MM à HH:mm').format(DateTime.fromMillisecondsSinceEpoch(stamp))}',

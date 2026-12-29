@@ -90,3 +90,18 @@ test("search and filters separate tools without hiding other roles", () => {
 	expect(searchArticles("", "web").some(a => a.audience === "root")).toBe(true);
 	expect(searchArticles("", "android", "gestion")).toEqual([]);
 });
+
+test("workshop searches lead to the corresponding web instructions", () => {
+	for (const [phrase, id] of [
+		["fixer heure de retour", "web-boucle"],
+		["collections privées", "web-collections"],
+		["comparer les créneaux", "web-creneaux"],
+		["proposer une variante", "web-contributions"],
+		["signaler travaux", "web-observations"],
+		["simuler la journée", "web-repetition"],
+		["publier une version", "web-historique"],
+		["prévu et réalisé", "web-prevu"],
+	]) {
+		expect(searchArticles(phrase, "web")[0]?.id, phrase).toBe(id);
+	}
+});

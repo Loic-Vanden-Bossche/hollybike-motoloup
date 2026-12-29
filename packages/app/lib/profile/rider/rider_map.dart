@@ -20,6 +20,7 @@ class RiderMap extends StatefulWidget {
   final Logbook book;
   final int? recording;
   final String title;
+  final ValueChanged<Recording?>? onExplore, onCollect;
 
   const RiderMap({
     super.key,
@@ -27,6 +28,8 @@ class RiderMap extends StatefulWidget {
     required this.book,
     this.recording,
     this.title = 'Mes routes',
+    this.onExplore,
+    this.onCollect,
   });
 
   @override
@@ -498,6 +501,28 @@ class _RiderMapState extends State<RiderMap> {
       appBar: AppBar(
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (widget.onExplore != null)
+            PopupMenuButton<String>(
+              tooltip: 'Mon atelier',
+              icon: const Icon(Icons.add_road_rounded),
+              onSelected: (action) {
+                final record = selected == null
+                    ? _rides.firstOrNull?.record
+                    : _rides[selected].record;
+                if (action == 'explore') {
+                  widget.onExplore?.call(record);
+                } else {
+                  widget.onCollect?.call(record);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'explore',
+                  child: Text('Explorer de nouvelles routes'),
+                ),
+                PopupMenuItem(value: 'collect', child: Text('Collections')),
+              ],
+            ),
           if (!_details && !_offline)
             IconButton(
               tooltip: 'Détails des routes',

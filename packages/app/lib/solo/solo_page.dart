@@ -8,6 +8,8 @@ import 'package:hollybike/cycling/cycle_picker.dart';
 import 'package:hollybike/cycling/cycle_gpx.dart';
 import 'package:hollybike/cycling/cycle_routes.dart';
 import 'package:hollybike/journey/roadbook/cycle_places.dart';
+import 'package:hollybike/journey/loops/workshop.dart';
+import 'package:hollybike/journey/loops/slots.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_landscape.dart';
@@ -39,6 +41,7 @@ Future<void> openPersonal(
   SoloRide? ride,
   bool history = false,
   SoloMode initialMode = SoloMode.free,
+  LoopSeed? workshop,
 }) async {
   final library = context.read<OfflineLibrary?>();
   if (library == null || library.closed || library.session == null) return;
@@ -84,6 +87,7 @@ Future<void> openPersonal(
                 owner: verifiedOwner,
                 history: history,
                 initialMode: initialMode,
+                workshop: workshop,
               )
             : SoloDetail(library: library, ride: current),
       ),
@@ -139,11 +143,13 @@ class SoloPage extends StatefulWidget {
   final int owner;
   final bool history;
   final SoloMode initialMode;
+  final LoopSeed? workshop;
   const SoloPage({
     super.key,
     required this.library,
     required this.owner,
     this.history = false,
+    this.workshop,
     this.initialMode = SoloMode.free,
   });
   @override
@@ -159,7 +165,7 @@ class _SoloPageState extends State<SoloPage> {
   (String, Point)? _destination;
   var _options = const SoloRouteOptions();
   SoloPlan? _plan;
-  CycleProfile? _cycle;
+  late CycleProfile? _cycle = widget.workshop?.cycle;
   SoloPlan? _savedGpx;
   List<SoloPlan> _alternatives = const [];
   String? _progress;
@@ -191,6 +197,11 @@ class _SoloPageState extends State<SoloPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.workshop != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !library.closed) _workshop(widget.workshop);
+      });
+    }
     final session = library.session;
     if (session != null) {
       PrivateGpx(library.directory).saved().then((p) {
@@ -432,6 +443,29 @@ class _SoloPageState extends State<SoloPage> {
       _restoredLoop = true;
       _editingLoop = false;
       _error = null;
+    });
+    _showPreview();
+  }
+
+  Future<void> _workshop([LoopSeed? seed]) async {
+    if (_busy || library.closed) return;
+    final result = await Navigator.push<SoloPlan>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LoopWorkshop(
+          seed: seed ?? LoopSeed(cycle: _cycle),
+          library: library,
+          owner: widget.owner,
+        ),
+      ),
+    );
+    if (result == null || !mounted || library.closed) return;
+    _reset(SoloMode.loop);
+    setState(() {
+      _cycle = result.cycle;
+      _plan = result;
+      _editingLoop = false;
+      _alternatives = result.cycle == null ? const [] : [result];
     });
     _showPreview();
   }
@@ -780,6 +814,17 @@ class _SoloPageState extends State<SoloPage> {
                                 ),
                               ),
                           ],
+                          if (_mode == SoloMode.loop &&
+                              !compact &&
+                              library.session != null)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: OutlinedButton.icon(
+                                onPressed: _busy ? null : _workshop,
+                                icon: const Icon(Icons.more_time_rounded),
+                                label: const Text('Rentrer avant'),
+                              ),
+                            ),
                           if (_mode == SoloMode.loop && _cycle != null) ...[
                             Text('Environ $_cycleKm km'),
                             Slider(
@@ -903,6 +948,23 @@ class _SoloPageState extends State<SoloPage> {
                               absorbing: _busy,
                               child: RideActions(
                                 children: [
+                                  if (plan != null &&
+                                      plan.seconds > 0 &&
+                                      library.session != null)
+                                    RideAction(
+                                      icon: Icons.schedule_rounded,
+                                      label: 'Comparer les créneaux',
+                                      onTap: () => openSlots(
+                                        context,
+                                        library,
+                                        [SlotRoute.fromPlan(plan)],
+                                        DateTime.fromMillisecondsSinceEpoch(
+                                          plan.analysis?['departure'] ??
+                                              DateTime.now()
+                                                  .millisecondsSinceEpoch,
+                                        ),
+                                      ),
+                                    ),
                                   if (plan != null && _cycle == null)
                                     RoadCheckButton.personal(plan),
                                   if (plan != null && _cycle != null)

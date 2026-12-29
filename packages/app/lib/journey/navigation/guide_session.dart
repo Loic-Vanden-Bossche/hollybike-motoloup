@@ -55,6 +55,15 @@ class GuideSession {
   GuideSession(this._original);
 
   int? planVersion;
+
+  // A personal return target never changes the event timetable. Persist it
+  // with guidance so Android Auto handovers retain the remaining pause.
+  int? returnDeadline;
+  int pauseMillis = 0, returnMargin = 0;
+  int? _restSince;
+
+  int? spareMinutes(int eta) =>
+      returnDeadline == null ? null : ((returnDeadline! - eta) / 60000).floor();
   // Keep the GPS stream, recording and last fix when Android Auto hands
   // navigation back to the phone. No instruction from the old leg survives.
   bool followPlan(GuideRoute route, int version, int now) {
@@ -107,6 +116,9 @@ class GuideSession {
     final last = fix;
     return {
       'planVersion': ?planVersion,
+      'returnDeadline': ?returnDeadline,
+      if (pauseMillis > 0) 'pauseMillis': pauseMillis,
+      if (returnMargin > 0) 'returnMargin': returnMargin,
       if (blocked.isNotEmpty) 'blocked': blocked.toList(),
       if (automaticLocal) 'automaticLocal': true,
       if (_local) 'local': true,
@@ -142,7 +154,10 @@ class GuideSession {
 
   factory GuideSession.restore(Map plan, Map data) {
     final session = GuideSession(GuideRoute.restore(plan['original']))
-      ..planVersion = data['planVersion'] as int?;
+      ..planVersion = data['planVersion'] as int?
+      ..returnDeadline = data['returnDeadline'] as int?
+      ..returnMargin = data['returnMargin'] as int? ?? 0
+      ..pauseMillis = data['pauseMillis'] as int? ?? 0;
     session.blocked.addAll(
       (data['blocked'] as List? ?? const []).cast<String>(),
     );
@@ -503,6 +518,27 @@ class GuideSession {
             prev?.time == null || prev!.speed > .4 || prev.speed < 0
             ? p.time
             : prev.time;
+      }
+    }
+    // Spend the pause budget only on confirmed, sustained stops. A GPS
+    // outage, a short traffic light or a noisy fix is not a recorded pause.
+    if (pauseMillis > 0) {
+      if (prev == null ||
+          elapsed > 10 ||
+          _awaitingFix ||
+          _displaced ||
+          p.speed < 0 ||
+          p.speed > .4 ||
+          !p.speed.isFinite ||
+          p.accuracy <= 0 ||
+          p.accuracy > 25) {
+        _restSince = null;
+      } else {
+        _restSince ??= p.time;
+        if (p.time - _restSince! >= 30000) {
+          pauseMillis = math.max(0, pauseMillis - (p.time - _restSince!));
+          _restSince = p.time;
+        }
       }
     }
     final course = hasSpeed && p.course >= 0 && p.course < 360

@@ -327,7 +327,7 @@ class GuideScene {
                   session.at,
                   session.current.length,
                 ));
-      eta = now + seconds * 1000;
+      eta = now + seconds * 1000 + session.pauseMillis;
     }
 
     if (includePins && valid) {

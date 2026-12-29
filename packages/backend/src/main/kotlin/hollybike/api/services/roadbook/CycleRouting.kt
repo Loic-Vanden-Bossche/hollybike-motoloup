@@ -167,7 +167,7 @@ internal fun decodeCycleLeg(input: LegRequest, source: String): RoadLeg? {
     val length = calculateDistance(shape)
     if (meters !in 10..400000 || abs(length - meters) > maxOf(15.0, meters * 0.15) ||
         calculateDistance(listOf(shape.first(), input.start)) > 150 ||
-        calculateDistance(listOf(shape.last(), input.end)) > 150) return null
+        calculateDistance(listOf(shape.last(), input.end)) > (if (input.automaticTarget) 3000 else 150)) return null
     val seconds = input.kph?.let { (meters * 3.6 / it).roundToInt() } ?: properties.int("total-time") ?: return null
     if (seconds !in 1..604800) return null
     if (input.avoid.isNotEmpty()) {

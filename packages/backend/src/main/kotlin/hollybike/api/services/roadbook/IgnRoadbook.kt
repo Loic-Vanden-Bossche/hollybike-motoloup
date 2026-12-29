@@ -64,7 +64,7 @@ internal data class IgnPath(
         if (shape.size !in 2..30000 || shape.any { !it.validPoint() } ||
             distance !in 10.0..400000.0 || duration !in 1.0..86400.0 ||
             calculateDistance(listOf(shape.first(), input.start)) > 150 ||
-            calculateDistance(listOf(shape.last(), input.end)) > 150) return null
+            calculateDistance(listOf(shape.last(), input.end)) > (if (input.automaticTarget) 3000 else 150)) return null
         val steps = portions.flatMap { it.steps }
         if (steps.isEmpty() || steps.any { !it.distance.isFinite() || it.distance < 0 }) return null
         val covered = steps.sumOf { it.distance }

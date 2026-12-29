@@ -116,6 +116,7 @@ class SoloPlan {
     path,
     properties: {
       'junctions': junctions,
+      'roadbook': ?analysis?['roadbook'],
       if (cycle == null)
         ...options.toJson()
       else ...{

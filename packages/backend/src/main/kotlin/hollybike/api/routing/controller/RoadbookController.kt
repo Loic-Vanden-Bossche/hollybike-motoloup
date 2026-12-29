@@ -7,7 +7,13 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.auth.authenticate
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.receive
+import io.ktor.http.content.TextContent
+import io.ktor.utils.io.readBuffer
+import kotlinx.io.readByteArray
+import kotlinx.serialization.json.Json
+import kotlinx.coroutines.withTimeoutOrNull
 import io.ktor.server.response.respond
 import io.ktor.server.routing.*
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,6 +32,7 @@ fun Application.roadbookController() {
     routing {
         authenticate {
             roadbookRoutes(planner)
+            loopRoutes(planner)
             get("/api/roadbooks/conditions") {
                 call.response.headers.append(HttpHeaders.CacheControl, "no-store")
                 val bulletin = conditions.current() ?: return@get call.respond(HttpStatusCode.ServiceUnavailable)
@@ -55,4 +62,38 @@ internal fun Route.roadbookRoutes(planner: RoadbookPlanner) {
         if (route == null) return@post call.respond(HttpStatusCode.UnprocessableEntity)
         call.respond(route)
     }
+}
+
+internal fun Route.loopRoutes(planner: RoadbookPlanner) {
+    val loops = Semaphore(2)
+    val weather = Semaphore(3)
+    post("/api/roadbooks/loops") {
+        call.boundedRoute<LoopRequest, LoopResults>(loops, 16384) { request ->
+            findLoops(request, planner::plan)
+        }
+    }
+    post("/api/roadbooks/slots") {
+        call.boundedRoute<SlotRequest, SlotResults>(weather, 4000000) { compareSlots(it) }
+    }
+}
+
+private suspend inline fun <reified T, reified R> ApplicationCall.boundedRoute(
+    slots: Semaphore, maxBytes: Int, crossinline process: suspend (T) -> R,
+) {
+    response.headers.append(HttpHeaders.CacheControl, "no-store")
+    if (!slots.tryAcquire()) return respond(HttpStatusCode.TooManyRequests)
+    val body = try {
+        val bytes = receiveChannel().readBuffer(maxBytes + 1L).readByteArray()
+        if (bytes.size > maxBytes) return respond(HttpStatusCode.PayloadTooLarge)
+        val data = Json.decodeFromString<T>(bytes.decodeToString())
+        withTimeoutOrNull(28000) { Json.encodeToString(process(data)) }
+            ?: return respond(HttpStatusCode.GatewayTimeout)
+    } catch (_: IllegalArgumentException) {
+        return respond(HttpStatusCode.BadRequest)
+    } catch (_: CycleUnavailable) {
+        return respond(HttpStatusCode.ServiceUnavailable)
+    } finally {
+        slots.release()
+    }
+    respond(TextContent(body, ContentType.Application.Json))
 }

@@ -59,6 +59,9 @@ const Guide = lazy(() => import("./guide/Guide"));
 const RideTools = lazy(() => import("./club/RideTools"));
 const Agenda = lazy(() => import("./portal/Agenda"));
 const MemberRide = lazy(() => import("./portal/MemberRide"));
+const Workshop = lazy(() => import("./workshop/Workshop"));
+const Collections = lazy(() => import("./workshop/Collections"));
+const SharedPlaces = lazy(async() => ({ default: (await import("./workshop/Collections")).SharedPlaces }));
 const Garage = lazy(() => import("./club/Garage"));
 function InitialSetup() {
 	const {
@@ -102,6 +105,8 @@ function WorkspaceGate() {
 			"/polls/:id?",
 			"/notifications",
 			"/garage",
+			"/collections",
+			"/atelier/:id",
 			"/user-journey/:id",
 			"/account",
 			"/account/delete",
@@ -142,6 +147,14 @@ export function App() {
 		{
 			path: "notifications",
 			element: <Inbox/>,
+		},
+		{
+			path: "atelier/:id",
+			element: <Suspense fallback={<p>Ouverture de l’atelier…</p>}><Workshop/></Suspense>,
+		},
+		{
+			path: "collections",
+			element: <Suspense fallback={<p>Ouverture des collections…</p>}><Collections/></Suspense>,
 		},
 		{
 			path: "garage",
@@ -289,6 +302,10 @@ export function App() {
 		{
 			path: "/difficulty/:token",
 			element: <PublicDifficulty/>,
+		},
+		{
+			path: "/collection",
+			element: <Suspense fallback={<p>Ouverture des lieux…</p>}><SharedPlaces/></Suspense>,
 		},
 		{
 			path: "/discovery",

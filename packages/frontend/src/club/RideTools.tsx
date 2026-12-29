@@ -1,6 +1,8 @@
 import {
 	activityOf, practices,
 } from "./activities";
+import { Planner } from "../workshop/Planner";
+import { Slots } from "../workshop/Slots";
 import { supplies } from "./supplies";
 import { rideToolPath } from "./rideToolPath";
 import type { TJourney } from "../types/TJourney";
@@ -41,7 +43,7 @@ import {
 	Point, Screen, keep, stored, fuelBridge, places, publisher, themeOptions,
 } from "./mapBridge";
 import {
-	Line, Notice, forecast, nearby, readLine, copyRoute, gpx, variant,
+	Line, Notice, forecast, nearby, readLine, copyRoute, gpx, variant, checkpoints,
 } from "./routePlan";
 import {
 	localMinute, instant,
@@ -486,6 +488,18 @@ function Tool({
 		}
 		const file = line?.feature?.properties?.roadbook?.version === 1 ? line.feature : undefined;
 		const copy = params.has("copy") && editable;
+		frame.onAddToCollection = ({
+			name, point,
+		}) => navigate("/collections", {
+			state: {
+				account: key,
+				place: {
+					name: name.slice(0, 80),
+					point: point.slice(0, 2),
+					kind: "other",
+				},
+			},
+		});
 		frame.flutter_inappwebview = {
 			callHandler: async (channel, command, input) => {
 				if (channel !== "roadbook") {
@@ -557,7 +571,7 @@ function Tool({
 				supplies: placesSnapshot?.items ?? [],
 				supplyError,
 				start: event ? +event.start_date_time : Date.now(),
-				generate: params.has("generate"),
+				generate: params.has("classic"),
 				file: copy || supply ? undefined : file,
 				placesOnly: club,
 				club: !event || event.association.id === user?.association.id,
@@ -581,6 +595,38 @@ function Tool({
 		!editable && !fuel && !weather && !conditions && !step
 	) {
 		return <Link to={base}>Étape indisponible · Retour</Link>;
+	}
+	if (name === "roadbook" && params.has("generate") && editable) {
+		const departure = event?.start_date_time ?? new Date();
+		const place = step?.journey.start ?? details?.journey_steps[0]?.journey.start;
+		const classic = new URLSearchParams(params);
+		classic.delete("generate");
+		classic.set("classic", "1");
+		return (
+			<div className="hb-stack hb-enter">
+				<div className="hb-between">
+					<Link className="hb-row" to={base}><ArrowLeft size={17}/>{ event?.name ?? "Bibliothèque" }</Link>
+					<Link to={`?${classic}`}>Générateur sur la carte</Link>
+				</div>
+				<Planner
+					activity={activity}
+					start={line?.points[0] ?? (place ? [place.longitude, place.latitude] : undefined)}
+					departure={+departure}
+					onChoose={(doc) => {
+						const suffix = doc.activity === "moto" ? "" : `.${doc.activity}`;
+						const accountDraft = `${key}book.${event?.id ?? "library"}.new${suffix}`;
+						if (stored(accountDraft) && !window.confirm("Remplacer le brouillon local de cette pratique par la boucle choisie ?")) {
+							return;
+						}
+						if (!keep(accountDraft, doc)) {
+							toast.error("Impossible de conserver ce brouillon. Vérifiez le stockage du navigateur.");
+							return;
+						}
+						navigate(`/roadbook?activity=${doc.activity}${event ? `&event=${event.id}` : ""}`);
+					}}
+				/>
+			</div>
+		);
 	}
 	const invalid =
 		name === "roadbook" &&
@@ -628,6 +674,10 @@ function Tool({
 							Recommencer
 						</Button>
 					</div> }
+				{ event && step && details?.callerParticipation &&
+					<Link to={`/atelier/${event.id}?step=${step.id}${weather ? "&tab=weather" : conditions ? "&tab=notes" : ""}`}>
+						{ weather ? "Comparer les tracés" : conditions ? "Observations" : "Contributions" }
+					</Link> }
 				{ name === "roadbook" && line && editable && !params.has("copy") &&
 					<Link to={nameWithQuery(params, "copy")}>Modifier une copie</Link> }
 				{ fuel && canImport && bike &&
@@ -682,6 +732,11 @@ function Tool({
 								Simulation sans modifier la sortie. Seuls les points du parcours arrondis au millième de degré sont
 								transmis à Open-Meteo.
 							</small>
+							{ line && step &&
+								<details>
+									<summary>Comparer les créneaux</summary>
+									<StageWeather line={line} step={step} start={instant(time)?.getTime() ?? Date.now()}/>
+								</details> }
 						</Card> }
 								{ (!weather || plan) &&
 						<iframe
@@ -712,6 +767,31 @@ function Tool({
 				/> }
 		</div>
 	);
+}
+function StageWeather({
+	line, step, start,
+}: {
+	line: Line;
+	step: TEventDetail["journey_steps"][number];
+	start: number
+}) {
+	const stops = checkpoints(line, step);
+	const end = stops[stops.length - 1];
+	const pause = stops.reduce((n, s) => n + s.pause, 0);
+	return <Slots
+		start={start} routes={[
+			{
+				name: step.name || step.journey.name,
+				shape: line.points.map(p => p.slice(0, 2)),
+				seconds: Math.max(1, end.seconds - (pause - end.pause) * 60),
+				pause,
+				stops: stops.map(s => ({
+					meters: Math.round(s.meters),
+					pause: s.pause,
+				})),
+			},
+		]}
+	/>;
 }
 function nameWithQuery(params: URLSearchParams, mode: string) {
 	const query = new URLSearchParams(params);

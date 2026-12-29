@@ -42,6 +42,7 @@ private val APP_LINK = Regex(
 )
 
 class MainActivity : FlutterActivity() {
+	private var fieldAudio: FieldAudio? = null
 	private val channel = "com.hollybike/fgs_control"
 	private var guideBridge: GuideBridge? = null
 	private var releaseVoice: (() -> Unit)? = null
@@ -163,6 +164,7 @@ class MainActivity : FlutterActivity() {
 		}
 		SystemActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
 		registerOfflineDevice(flutterEngine.dartExecutor.binaryMessenger)
+		fieldAudio = FieldAudio(this, flutterEngine.dartExecutor.binaryMessenger)
 		filmEncoder.register(flutterEngine.dartExecutor.binaryMessenger)
 		uiMessenger = flutterEngine.dartExecutor.binaryMessenger
 		guideBridge = GuideBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { isUiResumed }
@@ -315,6 +317,7 @@ class MainActivity : FlutterActivity() {
 	}
 
 	override fun onPause() {
+		fieldAudio?.clear()
 		isUiResumed = false
 		super.onPause()
 	}

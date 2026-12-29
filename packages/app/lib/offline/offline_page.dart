@@ -793,6 +793,11 @@ class _SavedState extends State<_Saved> {
             key: _routeKey,
             style: theme.textTheme.titleMedium,
           ),
+          if (step != null && step['edition'] != null)
+            Text(
+              'Copie téléchargée · Version ${step['edition']}',
+              style: theme.textTheme.bodySmall,
+            ),
           if (p.steps.length > 1)
             Wrap(
               spacing: 8,

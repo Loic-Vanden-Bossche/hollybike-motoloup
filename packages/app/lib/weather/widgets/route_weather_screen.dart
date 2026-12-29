@@ -6,6 +6,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/journey/loops/slots.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
@@ -527,6 +528,7 @@ class _Passages extends StatelessWidget {
                   'Open-Meteo · Heures locales du téléphone',
                   style: TextStyle(fontSize: 13, color: c.onPrimaryContainer),
                 ),
+                if (focus == null) WeatherSlotButton(plan: plan),
                 if (retry != null)
                   OutlinedButton.icon(
                     onPressed: retry,

@@ -1265,3 +1265,68 @@ ALTER TABLE rider_personal_rides
     DROP CONSTRAINT rider_personal_rides_journal_check,
     ADD CONSTRAINT personal_journal_size CHECK (octet_length(journal) <= 6291456),
     ADD COLUMN transfer_digest VARCHAR(64);
+
+--changeset hollybike:private-route-collections
+CREATE TABLE rider_collections (
+    id SERIAL PRIMARY KEY,
+    owner INTEGER NOT NULL REFERENCES users(id_user) ON DELETE CASCADE,
+    revision INTEGER NOT NULL DEFAULT 1,
+    name VARCHAR(80) NOT NULL,
+    places TEXT NOT NULL,
+    share_id UUID UNIQUE,
+    selection TEXT,
+    CHECK ((share_id IS NULL) = (selection IS NULL))
+);
+CREATE INDEX rider_collections_owner ON rider_collections(owner);
+
+--changeset hollybike:route-workshop
+-- Each step is its own review unit. Comments and assignments never invalidate another step.
+ALTER TABLE event_journey_steps
+    ADD COLUMN workshop_version INTEGER NOT NULL DEFAULT 1 CHECK (workshop_version > 0),
+    ADD COLUMN reviewer INTEGER REFERENCES users(id_user) ON DELETE SET NULL;
+CREATE TABLE workshop_comments (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    step INTEGER NOT NULL REFERENCES event_journey_steps(id_event_journey_step) ON DELETE CASCADE,
+    author INTEGER REFERENCES users(id_user) ON DELETE SET NULL,
+    posted BIGINT NOT NULL,
+    km DOUBLE PRECISION,
+    body VARCHAR(600) NOT NULL
+);
+CREATE INDEX workshop_comments_step ON workshop_comments(step,id);
+-- Store the immutable geometry, never just a reference to a replaceable library file.
+CREATE TABLE workshop_routes (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    step INTEGER NOT NULL REFERENCES event_journey_steps(id_event_journey_step) ON DELETE CASCADE,
+    author INTEGER REFERENCES users(id_user) ON DELETE SET NULL,
+    posted BIGINT NOT NULL,
+    body VARCHAR(600) NOT NULL,
+    base VARCHAR(128) NOT NULL,
+    state VARCHAR(10) NOT NULL CHECK (state IN ('pending','approved','published','declined','history')),
+    version INTEGER,
+    summary TEXT NOT NULL,
+    geojson BYTEA NOT NULL CHECK (octet_length(geojson) BETWEEN 1 AND 6291456),
+    CHECK ((state = 'history') = (version IS NOT NULL)),
+    UNIQUE (step,version)
+);
+CREATE INDEX workshop_routes_step ON workshop_routes(step,id);
+CREATE TABLE workshop_notes (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event INTEGER NOT NULL REFERENCES events(id_event) ON DELETE CASCADE,
+    step INTEGER REFERENCES event_journey_steps(id_event_journey_step) ON DELETE CASCADE,
+    author INTEGER REFERENCES users(id_user) ON DELETE SET NULL,
+    checked_by INTEGER REFERENCES users(id_user) ON DELETE SET NULL,
+    client_id VARCHAR(96),
+    kind VARCHAR(10) NOT NULL CHECK (kind IN ('barrier','works','mud','carry','water','other')),
+    activity VARCHAR(10) NOT NULL CHECK (activity IN ('moto','road','leisure','hybrid','gravel','mtb')),
+    source VARCHAR(8) NOT NULL CHECK (source IN ('terrain','club')),
+    posted BIGINT NOT NULL,
+    resolved BOOLEAN NOT NULL DEFAULT FALSE,
+    revision INTEGER NOT NULL DEFAULT 1,
+    body VARCHAR(600) NOT NULL,
+    lon DOUBLE PRECISION, lat DOUBLE PRECISION,
+    media VARCHAR(6) CHECK (media IN ('photo','audio')),
+    payload BYTEA CHECK (octet_length(payload) BETWEEN 1 AND 2097152),
+    CHECK ((media IS NULL) = (payload IS NULL)),
+    UNIQUE(event,author,client_id)
+);
+CREATE INDEX workshop_notes_event ON workshop_notes(event,id);

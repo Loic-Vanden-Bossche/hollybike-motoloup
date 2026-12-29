@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_bloc.dart';
 import 'package:hollybike/event/bloc/event_details_bloc/event_details_event.dart';
 import 'package:hollybike/event/types/event_details.dart';
+import 'package:hollybike/event/workshop/workshop_page.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation_step_journey.dart';
 import 'package:hollybike/event/widgets/details/route_figures.dart';
@@ -259,6 +260,27 @@ class _TimelineStepCardState extends State<TimelineStepCard> {
               ),
             ],
           ),
+          if (widget.eventDetails.isParticipating)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.edit_road_rounded, color: scheme.secondary),
+              title: const Text('Contributions'),
+              subtitle: Text(
+                'Atelier de parcours · Version ${step.workshopVersion}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final bloc = context.read<EventDetailsBloc>();
+                final published = await openWorkshop(
+                  context,
+                  widget.eventDetails.event.id,
+                  step.id,
+                );
+                if (published && context.mounted && !bloc.isClosed) {
+                  bloc.add(LoadEventDetails());
+                }
+              },
+            ),
           ..._personalRecording(context, scheme),
         ],
       ),

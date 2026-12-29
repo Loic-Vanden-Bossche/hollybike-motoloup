@@ -27,7 +27,7 @@ export type Candidate = {
 	costs: Map<number, Cost>;
 };
 
-function gap(a: Point, b: Point) {
+export function gap(a: Point, b: Point) {
 	return 111195 * Math.hypot((a[0] - b[0]) * Math.cos((a[1] + b[1]) * Math.PI / 360), a[1] - b[1]);
 }
 

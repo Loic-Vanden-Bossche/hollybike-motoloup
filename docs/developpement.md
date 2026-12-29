@@ -45,6 +45,23 @@ Le calcul transmet au moteur le départ, l’arrivée, les zones à éviter et l
 
 Pour vérifier l’installation, calculez un tronçon vélo sur une voie cyclable connue dans l’éditeur. Contrôlez le profil, le tracé et les surfaces reçues. Sur `POST /api/roadbooks/leg`, une configuration absente produit une réponse 503, un moteur indisponible une réponse 502 et un tronçon impossible une réponse 422. L’import GPX reste disponible. Aucun calcul automobile ne prend le relais.
 
+### Atelier de parcours
+
+La [cinquième mise à jour](feuille-de-route.md#48--latelier-de-parcours) réutilise les moteurs de l’éditeur. Pour une boucle, l’API transmet les tronçons à IGN à moto et au service BRouter configuré à vélo. Les coordonnées suivent l’ordre longitude puis latitude. Les dates de départ et de retour sont des millisecondes depuis l’époque Unix, les durées de roulage des tronçons sont en secondes et les pauses en minutes. Conservez ces unités lors d’un import.
+
+| Route | Contrôle d’intégration |
+| --- | --- |
+| `POST /api/roadbooks/loops` | Envoyer une activité, un départ et une limite de retour à trois heures, avec `pause=30` et `margin=15`. Vérifier `available=135` et contrôler `compatible` avant tout remplacement. Un calcul peut retourner à la fois des propositions et des liaisons impossibles. |
+| `POST /api/roadbooks/slots` | Comparer un même parcours à deux horaires. Les passages sont ordonnés par distance et tiennent compte de la position des pauses. Une valeur météo absente doit rester inconnue. |
+| `GET` et `POST /api/rider/collections` | Opérations privées `save`, `delete`, `share` et `revoke`. Renvoyer la révision lue lors d’une modification. Après un conflit, recharger avant de proposer un nouvel enregistrement. |
+| `POST /api/collections/shared` | Lecture publique des seuls points partagés. Le navigateur lit la clé dans le fragment de `/collection` et la transmet dans le corps de la requête. Vérifier la réponse 410 après révocation. |
+| `GET` et `POST /api/events/{eventId}/workshop` | Les membres inscrits voient les étapes autorisées. Les propositions et publications désignent une étape et sa base. Un refus d’accès renvoie 403 et une modification concurrente 409. Ne pas rejouer automatiquement une publication. L’action `simulate` renvoie les horaires sans modifier la sortie. L’action `next` crée un brouillon distinct. |
+| `GET /api/events/{eventId}/workshop/{step}/gpx?version=1` et `GET /api/events/{eventId}/workshop/media/{note}` | Vérifier les droits pour chaque lecture, y compris après un changement de compte. Les anciennes copies Android sans numéro explicite correspondent à la version 1. |
+
+Le calcul des créneaux et l’option de vent au retour consultent Open-Meteo avec des points arrondis à deux décimales. Le secteur de la balade peut être déduit de ces points. Aucun nom de membre, tracé complet ou horaire du groupe n’est requis par ce fournisseur. En cas d’indisponibilité, garder les heures calculées et afficher les trous de couverture. Les essais automatiques injectent des réponses météo et des tronçons locaux.
+
+Les deux changements Liquibase `private-route-collections` et `route-workshop` ajoutent les collections, la version et le responsable de relecture d’une étape ainsi que les commentaires, les géométries conservées et les constats. Prévoir la croissance de PostgreSQL et de ses sauvegardes. Une géométrie conservée est limitée à 6 Mio et une pièce de constat à 2 Mio. Éviter la journalisation des corps des requêtes, des clés de partage et des contenus privés. Sur Android, le micro est facultatif. Vérifier l’autorisation refusée, l’arrêt de la capture en arrière-plan et la reprise d’une copie après perte de la réponse du serveur.
+
 ### Routes à emporter pour le guidage hors connexion
 
 Configurez `HOLLYBIKE_OVERPASS_URL` avant le démarrage de l’API. Indiquez l’adresse complète de l’interpréteur Overpass du réseau routier OpenStreetMap choisi par l’exploitant, par exemple `http://overpass:80/api/interpreter` sur un réseau privé dédié. Utilisez HTTPS pour un serveur distant. Choisissez une instance dimensionnée et autorisée pour ces téléchargements. Le service n’est pas installé par cette mise à jour. L’adresse n’accepte ni identifiants, ni paramètres, ni fragment et les redirections sont désactivées.

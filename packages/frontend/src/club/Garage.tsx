@@ -180,7 +180,7 @@ export default function Garage() {
 	const {
 		run, busy,
 	} = useAction();
-	const [mode, set] = useState<"garage" | "carnet" | "atlas">("garage");
+	const [mode, set] = useState<"garage" | "carnet" | "atlas">(() => new URLSearchParams(location.search).has("atlas") ? "atlas" : "garage");
 	const [edit, select] = useState<number>();
 	const [maintain, open] = useState<number>();
 	const [filter, choose] = useState("");
@@ -272,6 +272,7 @@ export default function Garage() {
 						select(undefined);
 					}}
 				/>
+				{ mode === "atlas" && <Link className="ui-trigger px-4 py-3" to="/collections">Collections</Link> }
 				{ mode === "garage" && atCapacity && <small>Limite de 12 motos atteinte. Archivez une moto pour libérer une place.</small> }
 				{ mode === "garage" && edit == null && maintain == null && !atCapacity &&
 					<Button

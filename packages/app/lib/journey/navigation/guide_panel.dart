@@ -521,7 +521,11 @@ class GuidePanel extends StatelessWidget {
                                 metric(
                                   approaching
                                       ? 'PRÉCISION GPS'
-                                      : 'ARRIVÉE EST.',
+                                      : scene.eta == null ||
+                                            lost ||
+                                            session.returnDeadline == null
+                                      ? 'ARRIVÉE EST.'
+                                      : 'MARGE ${session.spareMinutes(scene.eta!)} MIN',
                                   approaching
                                       ? accuracy > 0
                                             ? '± $accuracy m'

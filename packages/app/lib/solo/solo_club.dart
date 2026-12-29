@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/offline/pack.dart';
 
 import 'club_copy.dart';
+import 'field_note.dart';
 import 'solo_plan.dart';
 import 'solo_ride.dart';
 
@@ -48,9 +50,10 @@ class SoloClub {
     }
     if (pending != null &&
         copy != null &&
-        pending.fingerprint != copy.fingerprint) {
+        (pending.fingerprint != copy.fingerprint ||
+            !listEquals(pending.noteIds, copy.noteIds))) {
       throw const FormatException(
-        'Les zones masquées ont changé. Envoi interrompu.',
+        'Les zones masquées ou les notes ont changé. Envoi interrompu.',
       );
     }
     final approved = pending ?? copy!;
@@ -61,6 +64,17 @@ class SoloClub {
     if (state['parts'] != null &&
         (state['parts'] as List).length != lines.length) {
       throw const FormatException('Les tronçons du brouillon ont changé.');
+    }
+    final notes = approved.noteIds.isEmpty
+        ? <FieldNote>[]
+        : FieldNote.visible(
+            await FieldNote.read(ride.dir),
+            approved,
+          ).where((n) => approved.noteIds.contains(n.id)).toList();
+    if (notes.length != approved.noteIds.length) {
+      throw const FormatException(
+        'Note manquante ou dans une zone masquée. Vérifiez la copie.',
+      );
     }
     state['protection'] = approved.protection;
     if (state['event'] == null) {
@@ -91,6 +105,16 @@ class SoloClub {
           ? state['name'] as String
           : '${state['name']} · ${i + 1}';
       await _attach(event, name, lines[i], part, state);
+    }
+    for (final note in notes) {
+      final sent = state['sentNotes'] ??= <String>[];
+      if (sent.contains(note.id)) continue;
+      await api(
+        '/events/$event/workshop',
+        await note.share(ride.dir, ride.activity),
+      );
+      sent.add(note.id);
+      await _write(state);
     }
     state['done'] = true;
     await _write(state);

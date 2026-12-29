@@ -9,6 +9,10 @@ import {
 
 export type Point = number[];
 export type Screen = Window & {
+	onAddToCollection?: (place: {
+		name: string;
+		point: Point
+	}) => void;
 	flutter_inappwebview: { callHandler: (channel: string, command: string, input: any) => Promise<unknown> };
 	openRide: (track: object, options: object) => boolean;
 	rideMemory: (key?: string) => Promise<void>;

@@ -567,6 +567,9 @@ function createClubPlaces(standalone) {
     });
     directions.prepend(icon('directions'));
     row.append(directions);
+    if (typeof window.onAddToCollection === 'function') {
+      row.append(button('Ajouter à une collection', () => window.onAddToCollection(item)));
+    }
     if (loaded) {
       const locate = button('Voir sur la carte', () => {
         $('sheet').close();

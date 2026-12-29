@@ -9,6 +9,7 @@ import '../../shared/types/json_map.dart';
 class EventJourneyStep {
   final int id;
   final int journeyId;
+  final int workshopVersion;
   final String? name;
   final int position;
   final bool isCurrent;
@@ -20,6 +21,7 @@ class EventJourneyStep {
   const EventJourneyStep({
     required this.id,
     required this.journeyId,
+    this.workshopVersion = 1,
     required this.name,
     required this.position,
     required this.isCurrent,
@@ -33,6 +35,7 @@ class EventJourneyStep {
     return EventJourneyStep(
       id: json['id'] as int,
       journeyId: json['journey_id'] as int,
+      workshopVersion: json['workshop_version'] as int? ?? 1,
       name: json['name'] as String?,
       position: json['position'] as int,
       isCurrent: json['is_current'] as bool,
@@ -47,6 +50,7 @@ class EventJourneyStep {
     return {
       'id': id,
       'journey_id': journeyId,
+      'workshop_version': workshopVersion,
       'name': name,
       'position': position,
       'is_current': isCurrent,

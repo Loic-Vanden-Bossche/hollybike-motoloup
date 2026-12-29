@@ -192,6 +192,14 @@ export function EventJourney({
 			<h2 className={"text-xl font-bold"}>Itinéraire{ steps.length > 0 && ` · ${steps.length} étape${steps.length > 1 ? "s" : ""}` }</h2>
 			{ detail.callerParticipation && ([EEventStatus.Now, EEventStatus.Scheduled].includes(event.status) || event.status === EEventStatus.Pending && detail.callerParticipation.role === EEventRole.Organizer) &&
 				<Button tone="secondary" onClick={openDepartures}>Départs et embranchements</Button> }
+			{ steps.length > 0 && (detail.callerParticipation || editable) &&
+				<div className="hb-row text-teal font-semibold">
+					<Link className="ui-trigger p-3" to={`/atelier/${event.id}`}>L’atelier de parcours</Link>
+					{ editable && [EEventStatus.Scheduled, EEventStatus.Pending].includes(event.status) &&
+						<Link className="ui-trigger p-3" to={`/atelier/${event.id}?tab=rehearsal`}>Aperçu du programme</Link> }
+					{ event.status === EEventStatus.Finished && detail.callerParticipation?.role === EEventRole.Organizer &&
+						<Link className="ui-trigger p-3" to={`/atelier/${event.id}?tab=report`}>Prévu et réalisé</Link> }
+				</div> }
 			<DownloadStages detail={detail}/>
 			{ detail.callerParticipation?.role === EEventRole.Organizer && [EEventStatus.Now, EEventStatus.Scheduled].includes(event.status) &&
 				<DifficultyLink id={event.id}/> }

@@ -4,7 +4,8 @@ class _PreviewPainter extends CustomPainter {
   final PreviewFrame frame;
   final Map<PreviewTileKey, _Tile> land;
   final bool day;
-  _PreviewPainter(this.frame, this.land, this.day);
+  final bool dashed;
+  _PreviewPainter(this.frame, this.land, this.day, {this.dashed = false});
 
   bool get small => frame.compact;
   Color get ink => day ? const Color(0xff143d45) : const Color(0xffe6f4f4);
@@ -14,7 +15,10 @@ class _PreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PreviewPainter old) =>
-      day != old.day || land != old.land || frame != old.frame;
+      day != old.day ||
+      dashed != old.dashed ||
+      land != old.land ||
+      frame != old.frame;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -37,6 +41,19 @@ class _PreviewPainter extends CustomPainter {
     }
 
     if (frame.trace.isNotEmpty || frame.planned.isNotEmpty) {
+      if (frame.historyLines.isNotEmpty) {
+        final history = Path();
+        for (final line in frame.historyLines) {
+          history.addPolygon(line, false);
+        }
+        canvas.drawPath(
+          history,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = ink.withValues(alpha: .42),
+        );
+      }
       _line(canvas, frame.planned, muted: frame.trace.isNotEmpty);
       _line(canvas, frame.trace);
       final active = frame.trace.isEmpty ? frame.planned : frame.trace;
@@ -46,6 +63,17 @@ class _PreviewPainter extends CustomPainter {
       }
       _pin(canvas, end, true);
       _labels(canvas, labels, size);
+      for (final (number, position) in frame.numbered) {
+        final label = _text('$number', 11, bold: true);
+        final radius = math.max(10.0, label.width / 2 + 4);
+        canvas.drawCircle(position, radius + 2, Paint()..color = copper);
+        canvas.drawCircle(position, radius, Paint()..color = paper);
+        label.paint(
+          canvas,
+          position - Offset(label.width / 2, label.height / 2),
+        );
+        label.dispose();
+      }
       if (!small) _footer(canvas, size);
     }
     canvas.restore();
@@ -85,9 +113,18 @@ class _PreviewPainter extends CustomPainter {
 
   void _line(Canvas canvas, List<List<Offset>> lines, {bool muted = false}) {
     if (lines.isEmpty) return;
-    final path = Path();
+    var path = Path();
     for (final line in lines) {
       path.addPolygon(line, false);
+    }
+    if (muted && dashed) {
+      final gaps = Path();
+      for (final line in path.computeMetrics()) {
+        for (double i = 0; i < line.length; i += 11) {
+          gaps.addPath(line.extractPath(i, i + 6), Offset.zero);
+        }
+      }
+      path = gaps;
     }
     final stroke = Paint()
       ..style = PaintingStyle.stroke
@@ -107,7 +144,11 @@ class _PreviewPainter extends CustomPainter {
     canvas.drawPath(
       path,
       stroke
-        ..color = muted ? ink.withValues(alpha: .56) : trace
+        ..color = muted
+            ? dashed
+                  ? copper
+                  : ink.withValues(alpha: .56)
+            : trace
         ..strokeWidth = width,
     );
     if (small || muted) return;

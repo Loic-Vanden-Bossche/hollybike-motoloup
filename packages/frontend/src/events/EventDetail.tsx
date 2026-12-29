@@ -6,7 +6,7 @@ import {
 	Camera, Route, Users, Wallet, RefreshCw,
 } from "lucide-preact";
 import {
-	Navigate, useParams,
+	Link, Navigate, useParams,
 } from "react-router-dom";
 import {
 	api, useApi,
@@ -132,6 +132,8 @@ function EventPage({ id }: { id: string }) {
 						<h2 className={"text-2xl font-bold mt-2 break-words"}>{ data.name }</h2>
 					</div>
 					<CalendarLink event={data}/>
+					{ finished && organizer && detail.journey_steps.length > 0 &&
+						<Link className="ui-trigger px-3 py-2 text-teal font-semibold" to={`/atelier/${data.id}?tab=report`}>Prévu et réalisé</Link> }
 					{ finished && editable && detail.journey_steps.length > 0 &&
 						<Button onClick={reuse} loading={copying}>Réutiliser l’itinéraire</Button> }
 					<Button tone={"secondary"} onClick={doReload}><RefreshCw size={16}/>Actualiser</Button>
