@@ -49,9 +49,11 @@ export async function supplies(signal: AbortSignal) {
 				});
 			}
 		}
-		if (response.data.length < 200) { return {
-			items,
-			at: Date.now(),
-		} satisfies Snapshot; }
+		if (response.data.length < 200) {
+			return {
+				items,
+				at: Date.now(),
+			} satisfies Snapshot;
+		}
 	}
 }

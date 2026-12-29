@@ -69,29 +69,34 @@ export function StepEditor({
 		</Field>;
 	return (
 		<>
-			<Button tone="secondary" onClick={() => {
-				select(activityOf(step.activity));
-				show(true);
-			}}>Pratique et difficulté</Button>
+			<Button
+				tone="secondary" onClick={() => {
+					select(activityOf(step.activity));
+					show(true);
+				}}
+			>Pratique et difficulté
+			</Button>
 			{ open &&
-				<Modal visible width="max-w-3xl w-full" title="Pratique et difficulté" setVisible={v => { if (!busy) { show(v); } }}>
-					<form onSubmit={async e => {
-						e.preventDefault();
-						if (busy) { return; }
-						const difficulty = difficultyFrom(new FormData(e.currentTarget));
-						wait(true);
-						const result = await api(`/events/${event}/journey-steps/${step.id}`, {
-							method: "PATCH",
-							body: {
-								activity,
-								difficulty,
-							},
-						});
-						wait(false);
-						if (result.status !== 200) { return toast.error(problem(result.status)); }
-						show(false);
-						refresh();
-					}}>
+				<Modal visible width="max-w-3xl w-full" title="Pratique et difficulté" setVisible={(v) => { if (!busy) { show(v); } }}>
+					<form
+						onSubmit={async (e) => {
+							e.preventDefault();
+							if (busy) { return; }
+							const difficulty = difficultyFrom(new FormData(e.currentTarget));
+							wait(true);
+							const result = await api(`/events/${event}/journey-steps/${step.id}`, {
+								method: "PATCH",
+								body: {
+									activity,
+									difficulty,
+								},
+							});
+							wait(false);
+							if (result.status !== 200) { return toast.error(problem(result.status)); }
+							show(false);
+							refresh();
+						}}
+					>
 						<fieldset disabled={busy} className="hb-stack">
 							<PracticePicker value={activity} onSelect={select}/>
 							{ activity !== activityOf(step.activity) && <p role="status">Le tracé ne sera pas recalculé. Vérifiez les accès pour cette pratique avant de publier.</p> }
@@ -114,7 +119,10 @@ export function StepEditor({
 
 export function DifficultyLink({ id }: { id: number }) {
 	const [busy, wait] = useState(false);
-	const [link, set] = useState<{url: string; expires: number}>();
+	const [link, set] = useState<{
+		url: string;
+		expires: number
+	}>();
 	const {
 		ask, dialog,
 	} = useEventDecision();
@@ -127,7 +135,10 @@ export function DifficultyLink({ id }: { id: number }) {
 			danger: remove,
 		})) { return; }
 		wait(true);
-		const result = await api<{token: string; expires: number}>(`/events/${id}/difficulty-link`, { method: remove ? "DELETE" : "POST" });
+		const result = await api<{
+			token: string;
+			expires: number
+		}>(`/events/${id}/difficulty-link`, { method: remove ? "DELETE" : "POST" });
 		wait(false);
 		if (remove && result.status >= 200 && result.status < 300) {
 			set(undefined);
@@ -149,12 +160,15 @@ export function DifficultyLink({ id }: { id: number }) {
 						<Field name={`Lien valable jusqu’au ${new Date(link.expires).toLocaleString("fr-FR")}`}>
 							<input readOnly value={link.url} onFocus={e => e.currentTarget.select()}/>
 						</Field>
-						<Button onClick={async () => {
-							try {
-								await navigator.clipboard.writeText(link.url);
-								toast.success("Lien copié");
-							} catch { toast.info("Sélectionnez le lien pour le copier."); }
-						}}>Copier le lien</Button>
+						<Button
+							onClick={async () => {
+								try {
+									await navigator.clipboard.writeText(link.url);
+									toast.success("Lien copié");
+								} catch { toast.info("Sélectionnez le lien pour le copier."); }
+							}}
+						>Copier le lien
+						</Button>
 					</> : <Button disabled={busy} onClick={() => request(false)}>Créer un lien</Button> }
 				<Button tone="danger" disabled={busy} onClick={() => request(true)}>Révoquer le lien</Button>
 			</div>
@@ -169,7 +183,11 @@ export function PublicDifficulty() {
 		data, status,
 	} = useApi<{
 		activity: Activity;
-		steps: { position: number; activity: Activity; difficulty?: Difficulty }[];
+		steps: {
+			position: number;
+			activity: Activity;
+			difficulty?: Difficulty
+		}[];
 	}>(`/difficulty/${encodeURIComponent(token ?? "")}`, [tick], { retryIfUnauthorized: false });
 	return (
 		<div className="ride-canvas h-dvh overflow-y-auto p-4">

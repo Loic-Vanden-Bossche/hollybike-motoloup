@@ -189,7 +189,11 @@ export default function Garage() {
 	const [correction, changeRecord] = useState<RecordLine>();
 	useEffect(() => {
 		if (data && data.owner === user?.id) { setGarageName(data.owner, [...data.records, ...personal.records].some(r => activityOf(r.activity) !== "moto")); }
-	}, [data, user?.id, personal.records]);
+	}, [
+		data,
+		user?.id,
+		personal.records,
+	]);
 	useEffect(() => changeRecord(undefined), [user?.id]);
 	const retry = () => refresh(t => t + 1);
 	if (!data || data.owner !== user?.id) {
@@ -217,22 +221,33 @@ export default function Garage() {
 	return (
 		<div className="hb-stack hb-enter">
 			{ dialog }
-			{ correction && <RideCorrection record={correction} bikes={bikes} busy={busy} close={() => changeRecord(undefined)} save={body => {
-				if (correction.personalId) {
-					change({ ...body, owner: data.owner, revision: correction.revision }, `/rider/personal/${correction.personalId}/correct`);
-				} else {
-					change({ ...body, action: "correct", journey: correction.id });
-				}
-			}}/> }
+			{ correction && <RideCorrection
+				record={correction} bikes={bikes} busy={busy} close={() => changeRecord(undefined)} save={(body) => {
+					if (correction.personalId) {
+						change({
+							...body,
+							owner: data.owner,
+							revision: correction.revision,
+						}, `/rider/personal/${correction.personalId}/correct`);
+					} else {
+						change({
+							...body,
+							action: "correct",
+							journey: correction.id,
+						});
+					}
+				}}
+			/> }
 			{ personal.status === 0 && <p role="status">Chargement des trajets privés…</p> }
 			{ personal.status !== 0 && personal.status !== 200 && <div role="alert" className="hb-row">Les trajets privés manquent au bilan.<Button tone="secondary" onClick={retry}>Réessayer</Button></div> }
 			<div className="ride-stats">
 				<div>
 					<strong>{ total(records.filter(r => activityOf(r.activity) === "moto")) }</strong>Distance à moto
 				</div>
-				{ cycles.length > 0 && <div>
-					<strong>{ total(cycles) }</strong>Distance à vélo
-				</div> }
+				{ cycles.length > 0 &&
+					<div>
+						<strong>{ total(cycles) }</strong>Distance à vélo
+					</div> }
 				<div>
 					<strong>{ outings }</strong>{ outings > 1 ? "Balades" : "Balade" }
 				</div>
@@ -275,23 +290,24 @@ export default function Garage() {
 						<BikeEditor key={edit} bike={bike} busy={busy} close={() => select(undefined)} save={change} /> }
 					{ edit == null && maintain == null &&
 						<div className="grid gap-4 xl:grid-cols-2">
-							{ cycleGroups(cycles).map(([name, rides]) => {
-								return (
-									<Card className="hb-stack" key={name}>
-										<Motorcycle size={40} className="text-teal"/>
-										<h2>{ name }</h2>
-										<strong>{ total(rides) } enregistrés</strong>
-										<small>Équipement du dernier trajet · { rides[0].cycle?.electric ? "Assistance électrique" : "Vélo" }
-											{ rides[0].cycle?.load != null && ` · Bagages ${rides[0].cycle?.load} kg` }</small>
-										<Button tone="secondary" onClick={() => {
+							{ cycleGroups(cycles).map(([name, rides]) =>
+								<Card className="hb-stack" key={name}>
+									<Motorcycle size={40} className="text-teal"/>
+									<h2>{ name }</h2>
+									<strong>{ total(rides) } enregistrés</strong>
+									<small>Équipement du dernier trajet · { rides[0].cycle?.electric ? "Assistance électrique" : "Vélo" }
+										{ rides[0].cycle?.load != null && ` · Bagages ${rides[0].cycle?.load} kg` }
+									</small>
+									<Button
+										tone="secondary" onClick={() => {
 											selectActivity(activityOf(rides[0].activity));
 											choose("");
 											filterKind("all");
 											set("carnet");
-										}}>Carnet de route</Button>
-									</Card>
-								);
-							}) }
+										}}
+									>Carnet de route
+									</Button>
+								</Card>) }
 							{ !bikes.length && !cycles.length &&
 								<Card>Ajoutez une première moto pour suivre son kilométrage et ses entretiens.</Card> }
 							{ bikes.map(b =>
@@ -410,33 +426,38 @@ export default function Garage() {
 				</> }
 			{ mode === "carnet" &&
 				<Card className="hb-stack">
-					<Tabs items={{
-						all: "Tous",
-						club: "Club",
-						private: "Privés",
-					}} current={kind} onSelect={filterKind}/>
+					<Tabs
+						items={{
+							all: "Tous",
+							club: "Club",
+							private: "Privés",
+						}} current={kind} onSelect={filterKind}
+					/>
 					<Field name="Filtrer par pratique">
-						<select value={activity} onChange={e => {
-							selectActivity(e.currentTarget.value);
-							choose("");
-						}}>
+						<select
+							value={activity} onChange={(e) => {
+								selectActivity(e.currentTarget.value);
+								choose("");
+							}}
+						>
 							<option value="">Toutes les pratiques</option>
 							{ Object.entries(practices).map(([v, name]) => <option key={v} value={v}>{ name }</option>) }
 						</select>
 					</Field>
-					{ (!activity || activity === "moto") && <Field name="Filtrer par moto">
-						<select value={filter} onChange={e => choose(e.currentTarget.value)}>
-							<option value="">Toutes les motos</option>
-							<option value="0">Sans moto</option>
-							{ bikes.map(b =>
-								<option key={b.id} value={b.id}>
-									{ title(b) }{ b.archived && " (archivée)" }
-								</option>) }
-						</select>
-					</Field> }
+					{ (!activity || activity === "moto") &&
+						<Field name="Filtrer par moto">
+							<select value={filter} onChange={e => choose(e.currentTarget.value)}>
+								<option value="">Toutes les motos</option>
+								<option value="0">Sans moto</option>
+								{ bikes.map(b =>
+									<option key={b.id} value={b.id}>
+										{ title(b) }{ b.archived && " (archivée)" }
+									</option>) }
+							</select>
+						</Field> }
 					{ !filtered.length && <p>Aucun trajet pour cette sélection.</p> }
 					{ filtered.map(r =>
-						<div key={r.personalId ? "private-"+r.personalId : r.id} className="hb-item">
+						<div key={r.personalId ? `private-${r.personalId}` : r.id} className="hb-item">
 							<div className="hb-between">
 								<div className="hb-list">
 									{ r.id > 0 ? <Link to={`/user-journey/${ r.id}`}>{ r.title || "Trajet personnel" }</Link> : <strong>{ r.title || "Trajet privé" }</strong> }
@@ -446,24 +467,25 @@ export default function Garage() {
 									</small>
 									{ r.event && <Link to={`/events/${ r.event}`}>Ouvrir la sortie →</Link> }
 								</div>
-								{ activityOf(r.activity) === "moto" && r.id > 0 && <Field name="Moto du trajet">
-									<select
-										disabled={busy}
-										value={r.bike ?? ""}
-										onChange={e =>
-											change({
-												action: "assign",
-												journey: r.id,
-												bike: +e.currentTarget.value || null,
-											})}
-									>
-										<option value="">Sans moto</option>
-										{ bikes.map(b =>
-											<option key={b.id} value={b.id}>
-												{ title(b) }{ b.archived && " (archivée)" }
-											</option>) }
-									</select>
-								</Field> }
+								{ activityOf(r.activity) === "moto" && r.id > 0 &&
+									<Field name="Moto du trajet">
+										<select
+											disabled={busy}
+											value={r.bike ?? ""}
+											onChange={e =>
+												change({
+													action: "assign",
+													journey: r.id,
+													bike: +e.currentTarget.value || null,
+												})}
+										>
+											<option value="">Sans moto</option>
+											{ bikes.map(b =>
+												<option key={b.id} value={b.id}>
+													{ title(b) }{ b.archived && " (archivée)" }
+												</option>) }
+										</select>
+									</Field> }
 								<Button tone="secondary" disabled={busy} onClick={() => changeRecord(r)}>Corriger l’activité</Button>
 							</div>
 						</div>) }

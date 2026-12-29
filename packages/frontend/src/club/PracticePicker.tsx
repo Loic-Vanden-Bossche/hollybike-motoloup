@@ -30,14 +30,20 @@ export function PracticePicker({
 				<strong>Pratique</strong>
 				<div className="hb-tabs" role="group" aria-label="Pratique">
 					{ choices.includes("moto") &&
-						<button type="button" aria-pressed={value === "moto"} onClick={() => {
-							if (value !== "moto") { remember(value); }
-							onSelect("moto");
-						}}>Moto</button> }
+						<button
+							type="button" aria-pressed={value === "moto"} onClick={() => {
+								if (value !== "moto") { remember(value); }
+								onSelect("moto");
+							}}
+						>Moto
+						</button> }
 					{ cycling.length > 0 &&
-						<button type="button" aria-pressed={value !== "moto"} onClick={() => {
-							if (value === "moto") { onSelect(cycling.find(a => a === last) ?? cycling[0]); }
-						}}>Vélo</button> }
+						<button
+							type="button" aria-pressed={value !== "moto"} onClick={() => {
+								if (value === "moto") { onSelect(cycling.find(a => a === last) ?? cycling[0]); }
+							}}
+						>Vélo
+						</button> }
 				</div>
 			</div>
 			{ value !== "moto" &&
@@ -56,7 +62,10 @@ export function EventPractice({
 	club?: number;
 	activity: Activity;
 	sectionId: number;
-	onChange: (selection: {activity: Activity; sectionId: number}) => void;
+	onChange: (selection: {
+		activity: Activity;
+		sectionId: number
+	}) => void;
 }) {
 	const { user } = useUser();
 	const own = !club || club === user?.association.id;
@@ -72,10 +81,12 @@ export function EventPractice({
 						{ sections.map(s => <option key={s.id} value={s.id}>{ s.name }</option>) }
 					</select>
 				</Field> }
-			<PracticePicker value={activity} choices={selected?.activities} onSelect={value => onChange({
-				activity: value,
-				sectionId,
-			})}/>
+			<PracticePicker
+				value={activity} choices={selected?.activities} onSelect={value => onChange({
+					activity: value,
+					sectionId,
+				})}
+			/>
 			<small>Pratique par défaut des nouvelles étapes. Chacun choisit sa monture.</small>
 			{ selected?.equipment && <p>Matériel conseillé · { selected.equipment }</p> }
 			{ selected?.vocabulary && <p>Vocabulaire · { selected.vocabulary }</p> }

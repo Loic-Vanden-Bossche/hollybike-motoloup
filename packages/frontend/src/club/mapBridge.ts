@@ -114,7 +114,12 @@ export function publisher(association: number, event?: number) {
 			uploaded: boolean;
 		} |
 		undefined;
-	return async (feature: { properties: { name: string; activity?: string }}) => {
+	return async (feature: {
+		properties: {
+			name: string;
+			activity?: string
+		}
+	}) => {
 		const file = JSON.stringify(feature);
 		const { name } = feature.properties;
 		if (!pending || pending.file !== file) {

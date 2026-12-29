@@ -102,7 +102,10 @@ function Alternative({
 		const { signal } = ctl.current;
 		try {
 			const shape = await variant(line, notice, all, from, to, async (body) => {
-				const result = await api<{ shape: Point[]; cycle?: {variant: string} }>("/roadbooks/leg", {
+				const result = await api<{
+					shape: Point[];
+					cycle?: { variant: string }
+				}>("/roadbooks/leg", {
 					method: "POST",
 					body,
 					signal,
@@ -341,7 +344,7 @@ function Tool({
 	useEffect(() => {
 		if (!supply || !step || event && event.association.id !== user?.association.id) { return; }
 		const controller = new AbortController();
-		supplies(controller.signal).then(result => {
+		supplies(controller.signal).then((result) => {
 			if (!controller.signal.aborted) { setPlaces(result); warn(""); }
 		}).catch((e) => {
 			if (!controller.signal.aborted) { warn(e.message); }

@@ -213,8 +213,8 @@ export function EventInfo({
 					{ conflicts.map(key =>
 						<p key={key}>Valeur enregistrée · {{
 							name: "Nom",
-						activity: "Pratique",
-						sectionId: "Section",
+							activity: "Pratique",
+							sectionId: "Section",
 							description: "Description",
 							budget: "Budget",
 							start: "Départ",
@@ -242,14 +242,16 @@ export function EventInfo({
 					</div>
 				</div> }
 			<fieldset disabled={busy || !editable} className={"grid gap-4 sm:grid-cols-2 min-w-0"}>
-				<EventPractice club={event.association.id} activity={form.activity} sectionId={Number(form.sectionId)} onChange={choice => setDraft({
-					original: draft?.original ?? latest,
-					values: {
-						...form,
-						activity: choice.activity,
-						sectionId: String(choice.sectionId),
-					},
-				})}/>
+				<EventPractice
+					club={event.association.id} activity={form.activity} sectionId={Number(form.sectionId)} onChange={choice => setDraft({
+						original: draft?.original ?? latest,
+						values: {
+							...form,
+							activity: choice.activity,
+							sectionId: String(choice.sectionId),
+						},
+					})}
+				/>
 				<label>Nom<input className={input} value={form.name} maxLength={100} onInput={e => update("name", e.currentTarget.value)}/></label>
 				<label>Budget (€)<input className={input} inputMode={"decimal"} value={form.budget} onInput={e => update("budget", e.currentTarget.value)}/></label>
 				<label>Départ<input className={input} disabled={event.status === Now} type={"datetime-local"} value={form.start} onInput={e => update("start", e.currentTarget.value)}/></label>
@@ -262,21 +264,21 @@ export function EventInfo({
 					<p className="sm:col-span-2 text-sm text-subtext-0">Pour prolonger la sortie, ouvrez Groupe puis Horaires dans Participants.</p> }
 				<label className={"sm:col-span-2"}>Description<textarea className={input} maxLength={1000} value={form.description} onInput={e => update("description", e.currentTarget.value)}/></label>
 				{ steps.length > 0 &&
-<div className={"sm:col-span-2 grid gap-2 min-w-0"}>
-	<h3 className={"font-semibold"}>Programme de la sortie</h3>
-	{ shift && <p role={"status"} className={"text-sm text-teal"}>Départ { shift } · pauses conservées</p> }
-	{ !stages && <p role={"status"}>Lecture du parcours…</p> }
-	{ !validPauses && <p role={"alert"}>Indiquez une durée de 0 à 360 minutes.</p> }
-	<EventSchedule
-		rows={rows} change={editable && event.status !== Now && event.status !== EEventStatus.Finished ?
-			(id, values) => {
-				setPauseRevision(old => old ?? event.update_date_time.getTime()); setPauses(old => ({
-					...old,
-					[id]: values,
-				}));
-			} : undefined}
-	/>
-</div> }
+					<div className={"sm:col-span-2 grid gap-2 min-w-0"}>
+						<h3 className={"font-semibold"}>Programme de la sortie</h3>
+						{ shift && <p role={"status"} className={"text-sm text-teal"}>Départ { shift } · pauses conservées</p> }
+						{ !stages && <p role={"status"}>Lecture du parcours…</p> }
+						{ !validPauses && <p role={"alert"}>Indiquez une durée de 0 à 360 minutes.</p> }
+						<EventSchedule
+							rows={rows} change={editable && event.status !== Now && event.status !== EEventStatus.Finished ?
+								(id, values) => {
+									setPauseRevision(old => old ?? event.update_date_time.getTime()); setPauses(old => ({
+										...old,
+										[id]: values,
+									}));
+								} : undefined}
+						/>
+					</div> }
 				{ editable &&
 					<div className={"sm:col-span-2 flex flex-wrap gap-3"}>
 						<Button

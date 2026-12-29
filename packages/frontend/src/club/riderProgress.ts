@@ -1,4 +1,6 @@
-import { Activity, activityOf, practices } from "./activities";
+import {
+	Activity, activityOf, practices,
+} from "./activities";
 import catalogue from "../../../app/assets/ride_map/rider_badges.json";
 
 export type RecordLine = {
@@ -34,7 +36,7 @@ export function filterRecords(records: RecordLine[], activity: string, bike: str
 	return records.filter(r =>
 		(!activity || activityOf(r.activity) === activity) &&
 		(!bike || activityOf(r.activity) === "moto" && (r.bike ?? 0) === +bike) &&
-		(kind === "all" || (kind === "club") === (r.id > 0)));
+		(kind === "all" || kind === "club" === r.id > 0));
 }
 
 type Book = {

@@ -20,7 +20,7 @@ import {
 } from "./shared";
 import { useSections } from "./PracticePicker";
 
-type Form = Omit<Section, "id" | "subscribed"> & {id?: number};
+type Form = Omit<Section, "id" | "subscribed"> & { id?: number };
 const empty: Form = {
 	name: "",
 	activities: [],
@@ -86,26 +86,33 @@ export function SectionsPanel({
 									<small className="hb-row"><UsersRound size={16}/>{ s.leaders.length } responsable{ s.leaders.length > 1 && "s" }</small>
 									<div className="hb-row">
 										<Button tone="secondary" disabled={busy} onClick={() => edit(s)}>Modifier</Button>
-										<Button tone="danger" disabled={busy} onClick={async () => {
-											if (await ask({
-												title: "Supprimer cette section ?",
-												description: s.name,
-												danger: true,
-												action: "Supprimer",
-											})) { void save({
-												action: "delete",
-												id: s.id,
-											}); }
-										}}>Supprimer</Button>
+										<Button
+											tone="danger" disabled={busy} onClick={async () => {
+												if (await ask({
+													title: "Supprimer cette section ?",
+													description: s.name,
+													danger: true,
+													action: "Supprimer",
+												})) {
+													void save({
+														action: "delete",
+														id: s.id,
+													});
+												}
+											}}
+										>Supprimer
+										</Button>
 									</div>
 								</> }
 							{ preferences &&
 								<label className="min-h-11 flex items-center">
-									<input type="checkbox" checked={s.subscribed} disabled={busy} onChange={e => save({
-										action: "subscribe",
-										id: s.id,
-										value: e.currentTarget.checked,
-									})}/>Recevoir les annonces de { s.name }
+									<input
+										type="checkbox" checked={s.subscribed} disabled={busy} onChange={e => save({
+											action: "subscribe",
+											id: s.id,
+											value: e.currentTarget.checked,
+										})}
+									/>Recevoir les annonces de { s.name }
 								</label> }
 						</section>) }
 				</div> }
@@ -140,27 +147,31 @@ function SectionForm({
 		data, status,
 	} = useApi<TList<TUser>>(`/users?id_association=eq:${club}&query=${encodeURIComponent(filter)}&page=${page}&per_page=10`, [tick]);
 	useEffect(() => {
-		if (data) { store(previous => ({
-			...previous,
-			...Object.fromEntries(data.data.map(u => [u.id, u.username])),
-		})); }
+		if (data) {
+			store(previous => ({
+				...previous,
+				...Object.fromEntries(data.data.map(u => [u.id, u.username])),
+			}));
+		}
 	}, [data]);
 	return (
-		<form onSubmit={e => {
-			e.preventDefault();
-			const values = new FormData(e.currentTarget);
-			const read = (key: string) => String(values.get(key) ?? "").trim();
-			if (!read("name")) { return toast.warn("Indiquez le nom de la section."); }
-			save({
-				action: "save",
-				id: draft.id,
-				name: read("name"),
-				activities: selected,
-				leaders,
-				vocabulary: read("vocabulary"),
-				equipment: read("equipment"),
-			});
-		}}>
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				const values = new FormData(e.currentTarget);
+				const read = (key: string) => String(values.get(key) ?? "").trim();
+				if (!read("name")) { return toast.warn("Indiquez le nom de la section."); }
+				save({
+					action: "save",
+					id: draft.id,
+					name: read("name"),
+					activities: selected,
+					leaders,
+					vocabulary: read("vocabulary"),
+					equipment: read("equipment"),
+				});
+			}}
+		>
 			<fieldset disabled={busy} className="hb-stack">
 				<div className="hb-split">
 					<div className="hb-stack">
@@ -169,8 +180,10 @@ function SectionForm({
 							<legend className="font-semibold">Pratiques de la section</legend>
 							{ activities.map(a =>
 								<label key={a} className="flex items-center min-h-11">
-									<input type="checkbox" checked={selected.includes(a)} onChange={e =>
-										select(e.currentTarget.checked ? [...selected, a] : selected.filter(v => v !== a))}/>
+									<input
+										type="checkbox" checked={selected.includes(a)} onChange={e =>
+											select(e.currentTarget.checked ? [...selected, a] : selected.filter(v => v !== a))}
+									/>
 									{ practices[a] }
 								</label>) }
 						</fieldset>

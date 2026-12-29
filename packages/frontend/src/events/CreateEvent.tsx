@@ -70,10 +70,12 @@ export function CreateEvent() {
 							</p> }
 						{ invalid && <p className={"sm:col-span-2 text-red text-sm"} role={"alert"}>{ departure ? "La fin doit être après le départ." : "Indiquez le départ." }</p> }
 						{ target.field }
-						<EventPractice club={target.association} activity={practice.activity} sectionId={practice.sectionId} onChange={value => select({
-							...value,
-							club: target.association,
-						})}/>
+						<EventPractice
+							club={target.association} activity={practice.activity} sectionId={practice.sectionId} onChange={value => select({
+								...value,
+								club: target.association,
+							})}
+						/>
 						<Button
 							type={"submit"}
 							loading={busy} disabled={invalid || !name.trim() || !target.ready}

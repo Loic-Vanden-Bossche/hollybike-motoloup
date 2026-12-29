@@ -34,7 +34,10 @@ export function readStage(step: Step, source?: unknown): Stage {
 		properties?: {
 			roadbook?: {
 				version: number,
-				doc: { stops: Stop[]; activity?: string },
+				doc: {
+					stops: Stop[];
+					activity?: string
+				},
 				sections: Leg[]
 			}
 		},

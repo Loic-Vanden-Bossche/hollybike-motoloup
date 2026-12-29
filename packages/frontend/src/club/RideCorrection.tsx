@@ -22,7 +22,7 @@ export function RideCorrection({
 	const previous = activityOf(record.activity);
 	const [activity, select] = useState<Activity>(previous);
 	const [bike, setBike] = useState(record.bike ?? 0);
-	const cycle = record.cycle;
+	const { cycle } = record;
 	const [name, rename] = useState(typeof cycle?.name === "string" ? cycle.name : "");
 	const [electric, assist] = useState(cycle?.electric === true);
 	const [load, weigh] = useState(String(cycle?.load ?? 0));
@@ -31,23 +31,29 @@ export function RideCorrection({
 	const title = motor ? machine ? `${machine.spec.brand} ${machine.spec.model}` : "Sans moto" : name.trim() || "Sans vélo attribué";
 	return (
 		<Modal visible title="Corriger l’activité" setVisible={() => { if (!busy) { close(); } }}>
-			<form onSubmit={e => {
-				e.preventDefault();
-				if (busy) { return; }
-				save({
-					activity,
-					bike: motor ? bike : 0,
-					cycle: motor ? undefined : {
-						...cycle,
-						...(!electric && { assistance: undefined, charge: undefined, batteryWh: undefined }),
-						name: name.trim() || undefined,
+			<form
+				onSubmit={(e) => {
+					e.preventDefault();
+					if (busy) { return; }
+					save({
 						activity,
-						load: Number(load),
-						electric,
-						kph: previous === activity && cycle?.kph ? cycle.kph : speeds[activity],
-					},
-				});
-			}}>
+						bike: motor ? bike : 0,
+						cycle: motor ? undefined : {
+							...cycle,
+							...!electric && {
+								assistance: undefined,
+								charge: undefined,
+								batteryWh: undefined,
+							},
+							name: name.trim() || undefined,
+							activity,
+							load: Number(load),
+							electric,
+							kph: previous === activity && cycle?.kph ? cycle.kph : speeds[activity],
+						},
+					});
+				}}
+			>
 				<fieldset disabled={busy} className="hb-stack">
 					<p className="font-semibold">{ record.title || "Trajet personnel" }</p>
 					<PracticePicker value={activity} onSelect={select}/>

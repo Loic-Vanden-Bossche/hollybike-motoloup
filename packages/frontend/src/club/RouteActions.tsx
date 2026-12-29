@@ -13,7 +13,10 @@ import {
 
 export function RouteActions({
 	query, activity,
-}: { query: string; activity?: Activity }) {
+}: {
+	query: string;
+	activity?: Activity
+}) {
 	return (
 		<div className="hb-row text-sm">
 			{ Object.entries({

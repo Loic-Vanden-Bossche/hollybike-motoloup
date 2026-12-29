@@ -131,9 +131,11 @@ export function ListEvent() {
 								<strong>{ new Date(e.start_date_time).getDate() }</strong>
 								{ month.format(new Date(e.start_date_time)).replace(".", "") }
 							</span>
-							<span>{ e.name }<small className="block font-medium text-subtext-0">
-								{ practices[activityOf(e.activity)] }{ sections.find(s => s.id === e.sectionId)?.name && ` · ${sections.find(s => s.id === e.sectionId)?.name}` }
-							</small></span>
+							<span>{ e.name }
+								<small className="block font-medium text-subtext-0">
+									{ practices[activityOf(e.activity)] }{ sections.find(s => s.id === e.sectionId)?.name && ` · ${sections.find(s => s.id === e.sectionId)?.name}` }
+								</small>
+							</span>
 						</Link>
 					</Cell>,
 					<Cell>
