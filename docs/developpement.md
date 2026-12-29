@@ -14,7 +14,7 @@ Les commandes partent de la racine du dépôt sauf indication contraire. Pour tr
 | Images et compilation native | Docker Buildx et GraalVM pour la cible native de l’API |
 | Infrastructure | Terraform 1.17.3 |
 
-Les [versions de Node et Bun](../.moon/toolchains.yml) et les [quatre projets](../.moon/workspace.yml) sont déclarés dans `.moon/`. Chaque projet décrit ses tâches dans son fichier `moon.yml`.
+Installez les [versions de Node et Bun indiquées dans `engines`](../package.json) avant de lancer Moon. Les workflows GitHub les installent déjà. Moon utilise les exécutables du `PATH` pour éviter un téléchargement supplémentaire de plugins sur GHCR. Les [quatre projets](../.moon/workspace.yml) conservent leurs tâches et leurs dépendances dans leurs fichiers `moon.yml`.
 
 ```sh
 bun install --frozen-lockfile

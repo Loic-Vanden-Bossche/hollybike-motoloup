@@ -1,6 +1,0 @@
-node:
-  version: "26.15.1"
-  syncProjectWorkspaceDependencies: true
-
-bun:
-  version: "1.5.0"

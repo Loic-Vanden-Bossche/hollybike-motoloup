@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {readdirSync, readFileSync} from 'node:fs'
+import {existsSync, readdirSync, readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 
 const root = resolve(import.meta.dir, '../..')
@@ -7,6 +7,30 @@ const read = path => readFileSync(resolve(root, path), 'utf8')
 const config = name => Bun.YAML.parse(read('.github/workflows/' + name + '.yml'))
 const workflow = name => config(name).jobs
 const release = workflow('release')
+
+test('Moon jobs use the pinned Node and Bun from PATH without registry toolchains', () => {
+  const {engines, devDependencies} = JSON.parse(read('package.json'))
+  for (const file of ['.moon/toolchains.yml', '.moon/toolchains.yaml']) {
+    if (existsSync(resolve(root, file))) {
+      const tools = Bun.YAML.parse(read(file)) ?? {}
+      expect(tools.node).toBeUndefined()
+      expect(tools.bun).toBeUndefined()
+    }
+  }
+  for (const name of ['build-frontend', 'build-backend', 'build-backend-on-premises', 'app-build', 'infrastructure']) {
+    const {jobs, env} = config(name)
+    expect(env.MOON_VERSION).toBe(devDependencies['@moonrepo/cli'])
+    for (const {steps = []} of Object.values(jobs)) {
+      const firstMoon = steps.findIndex(step => step.run?.includes('@moonrepo/cli'))
+      if (firstMoon < 0) continue
+      const setup = steps.slice(0, firstMoon)
+      const node = setup.find(step => step.uses?.startsWith('actions/setup-node@'))
+      const bun = setup.find(step => step.uses?.startsWith('oven-sh/setup-bun@'))
+      expect(node?.with['node-version']).toBe(engines.node)
+      expect(bun?.with['bun-version']).toBe(engines.bun)
+    }
+  }
+})
 
 // A skipped or failed dependency must block every subsequent release stage.
 // No job here should override GitHub's default success() condition.
