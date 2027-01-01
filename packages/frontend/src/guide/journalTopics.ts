@@ -70,7 +70,7 @@ export const journalViews: Record<string, GuideView[]> = {
 				pin(1, 7, 9.5, 65, 7.5, "Retrouver le trajet en attente"),
 				pin(2, 8, 48, 84, 5, "Contrôler le nombre de parties reçues"),
 				pin(3, 8, 53.6, 84, 5.8, "Relancer le transfert de cette sortie"),
-				pin(4, 8, 61, 31, 5, "Conserver une copie du journal"),
+				pin(4, 8, 60.6, 37, 5.7, "Conserver une copie du journal"),
 			],
 		},
 	],

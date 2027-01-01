@@ -89,7 +89,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-02-i00",
 			title: "Votre profil",
-			pins: [pin(1, 28.8, 40, 42.3, 5.2, "Touchez « Modifier le profil » sous votre adresse e-mail.")],
+			pins: [pin(1, 27.4, 33.1, 45.1, 5.7, "Touchez « Modifier le profil » sous le nom de votre club.")],
 		},
 		{
 			image: "club-02-h01",
@@ -99,7 +99,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-02-i01",
 			title: "Régler l’apparence et les alertes",
-			pins: [pin(4, 3.8, 57.2, 92.3, 7.1, "Après avoir touché la roue dentée de votre profil, choisissez « Clair », « Sombre » ou « Système » dans cette barre.")],
+			pins: [pin(4, 6.4, 43.8, 87.2, 6.6, "Après avoir touché la roue dentée de votre profil, choisissez « Clair », « Sombre » ou « Système » dans cette barre.")],
 		},
 		{
 			image: "profil-tri",
@@ -111,17 +111,22 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-02-i00",
 			title: "Ouvrir les réglages",
-			pins: [pin(2, 83.1, 5.5, 13.5, 6, "Dans « Profil », touchez la roue dentée en haut à droite.")],
+			pins: [pin(2, 83.6, 8.6, 12.3, 5.7, "Dans « Profil », touchez la roue dentée en haut à droite.")],
+		},
+		{
+			image: "profil-indisponible",
+			title: "Accéder aux comptes si le profil ne se charge pas",
+			pins: [pin(2, 4.1, 61.5, 91.8, 5.7, "Touchez « Réglages et comptes » pour accéder à vos comptes enregistrés.")],
 		},
 		{
 			image: "club-02-i05",
 			title: "Changer de compte",
-			pins: [pin(2, 5, 29, 89.2, 11.4, "La carte du haut indique le compte en cours. Ici, c’est celui de Camille."), pin(3, 4.6, 74.4, 90.4, 7.6, "Pour utiliser un autre compte enregistré, touchez son nom. Ici, celui de Noémie.")],
+			pins: [pin(2, 6.4, 16.1, 87.2, 10.3, "La carte du haut indique le compte en cours. Ici, c’est celui de Camille."), pin(3, 6.4, 75.4, 87.2, 8.2, "Pour utiliser un autre compte enregistré, touchez son nom. Ici, celui de Noémie.")],
 		},
 		{
 			image: "club-02-i01",
 			title: "Ajouter ou quitter un compte",
-			pins: [pin(3, 4.6, 83.8, 90.4, 6.6, "Si le compte voulu ne figure pas dans la liste, touchez « Ajouter un compte »."), pin(4, 28.1, 91.1, 43.8, 5, "Pour quitter le compte actif, touchez « Se déconnecter ».")],
+			pins: [pin(3, 6.4, 83.6, 87.2, 5.9, "Si le compte voulu ne figure pas dans la liste, touchez « Ajouter un compte »."), pin(4, 28.1, 90.3, 43.8, 5.7, "Pour quitter le compte actif, touchez « Se déconnecter ».")],
 		},
 	],
 	alertes: [
@@ -143,7 +148,12 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-15-a02",
 			title: "Choisir les alertes du club",
-			pins: [pin(4, 74.2, 37.7, 16.9, 39.1, "Activez les alertes souhaitées, puis touchez « Enregistrer » tout en bas.")],
+			pins: [pin(4, 75.9, 39.1, 16.4, 41.2, "Les interrupteurs de « Mes sorties » permettent de choisir chaque type d’alerte.")],
+		},
+		{
+			image: "alertes-silence",
+			title: "Couper les alertes pendant la nuit",
+			pins: [pin(5, 8.2, 63.3, 83.6, 5.7, "Réglez les heures de début et de fin, ici de 22 h à 8 h le lendemain. Touchez « Enregistrer » en bas de l’écran.")],
 		},
 	],
 	agenda: [

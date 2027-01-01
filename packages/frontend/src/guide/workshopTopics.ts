@@ -30,7 +30,7 @@ export const workshopTopics: Article[] = [
 		title: "Proposer, comparer et publier une variante",
 		intro: "Une variante reste en relecture tant que le responsable de la sortie ne l’a pas approuvée puis publiée.",
 		steps: [
-			"Dans une sortie à laquelle vous participez, ouvrez une étape du parcours puis **Contributions**. Vérifiez le nom et la version du tracé dans **Étape** en haut de l’atelier.",
+			"Dans une sortie à laquelle vous participez, ouvrez une étape du parcours puis **Contributions**. Vérifiez le nom et la version du tracé dans **Étape** en haut de l’atelier. Si un onglet est hors champ, touchez la liste **Toutes les rubriques** à droite de la barre.",
 			"Dans **Relecture**, le responsable peut toucher **Confier cette étape** pour choisir un membre. Pour suggérer un changement, touchez **Proposer une variante**. Choisissez un tracé dans **Bibliothèque du club**, expliquez le changement puis touchez **Proposer**.",
 			"Comparez **Actuel** et **Proposition** sur la carte. Le trait plein indique le parcours sélectionné. Utilisez **Commenter un passage** pour préciser un point kilométrique.",
 			"Touchez **Proposition à comparer**, sélectionnez l’auteur et vérifiez les écarts de distance, de durée et de pauses ainsi que les groupes concernés. Si la version de départ a changé, déposez une nouvelle proposition.",
@@ -70,7 +70,7 @@ export const workshopTopics: Article[] = [
 		title: "Simuler la journée avec plusieurs groupes",
 		intro: "Testez un décalage ou une pause plus longue avant de modifier le programme de la sortie.",
 		steps: [
-			"Sur une étape du parcours, touchez **Contributions**. Faites défiler les onglets jusqu’à **Aperçu**, puis touchez **Simuler la journée**.",
+			"Sur une étape du parcours, touchez **Contributions**. Faites défiler les onglets ou touchez **Toutes les rubriques**. Choisissez **Aperçu** puis **Simuler la journée**.",
 			"Vérifiez les groupes et leurs heures de départ. Touchez **Ajouter un groupe** pour tester un autre rythme.",
 			"Parcourez les étapes par ordre de départ. Lisez les heures de passage, les pauses et les alertes sur les rendez-vous et l’autonomie.",
 			"Touchez **Adapter les horaires** sur l’étape concernée pour modifier la simulation de ce groupe.",
@@ -89,7 +89,7 @@ export const workshopTopics: Article[] = [
 		title: "Comparer le prévu au réalisé et préparer une nouvelle édition",
 		intro: "Après la sortie, le bilan du responsable distingue les étapes mesurées de celles où il manque des données.",
 		steps: [
-			"Sur une étape de la sortie terminée, touchez **Contributions**. Faites défiler les onglets jusqu’à **Prévu et réalisé**.",
+			"Sur une étape de la sortie terminée, touchez **Contributions**. Faites défiler les onglets ou touchez **Toutes les rubriques** pour ouvrir **Prévu et réalisé**.",
 			"Vérifiez combien d’étapes ont été mesurées. Comparez les dépenses au budget de la sortie.",
 			"Choisissez l’étape en haut. Comparez la distance, le roulage, les pauses et les horaires. Si votre propre tracé est disponible, il apparaît en pointillés.",
 			"Touchez **Préparer la prochaine édition**, choisissez une date et une heure futures puis cochez les ajustements à appliquer au budget, aux pauses ou à la durée.",
@@ -231,10 +231,10 @@ export const workshopViews:Record<string, GuideView[]>={
 				],
 				[
 					6,
-					72,
-					17,
-					23,
-					6,
+					56,
+					17.1,
+					25.3,
+					5.7,
 					"Retrouver les versions du parcours",
 				],
 			],
@@ -247,9 +247,9 @@ export const workshopViews:Record<string, GuideView[]>={
 			pins: [
 				[
 					1,
-					33,
-					14.7,
-					34,
+					30.7,
+					14.9,
+					25.3,
 					5,
 					"Consulter les observations",
 				],
@@ -287,10 +287,10 @@ export const workshopViews:Record<string, GuideView[]>={
 			pins: [
 				[
 					1,
-					74,
-					17,
-					21,
-					6,
+					56,
+					17.1,
+					25.3,
+					5.7,
 					"Ouvrir la simulation",
 				],
 				[
@@ -349,10 +349,10 @@ export const workshopViews:Record<string, GuideView[]>={
 			pins: [
 				[
 					1,
-					59,
-					17,
-					36,
-					6,
+					56,
+					17.1,
+					25.3,
+					5.7,
 					"Ouvrir le bilan de la sortie",
 				],
 				[

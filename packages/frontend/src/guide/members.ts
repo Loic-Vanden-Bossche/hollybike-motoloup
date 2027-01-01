@@ -124,8 +124,8 @@ export const members: Article[] = [
 		audience: "membre",
 		steps: [
 			"À l’arrêt, terminez ou mettez en pause la balade en cours. Vérifiez le dernier état de synchronisation dans le carnet.",
-			"Dans **Profil**, ouvrez la roue dentée. Comparez le nom, l’adresse et le serveur des comptes déjà enregistrés.",
-			"Touchez le compte à utiliser ou **Ajouter un compte** pour saisir d’autres identifiants. Vérifiez le profil affiché après le changement.",
+			"Dans **Profil**, touchez la roue dentée. Si le profil ne se charge pas, ouvrez **Réglages et comptes** sous **Réessayer**. La carte en haut indique le compte actif et son club.",
+			"Sous **Changer de compte**, touchez le nom voulu. Vous pouvez aussi toucher **Ajouter un compte** pour saisir d’autres identifiants. Vérifiez le profil affiché après le changement.",
 			"Pour quitter l’application sur un appareil partagé, choisissez **Se déconnecter**. S’il y a plusieurs comptes, vérifiez quelle session sera ouverte ou choisissez de tous les déconnecter.",
 		],
 		tip: "Une déconnexion conserve votre compte. La suppression du compte est une opération distincte, accessible depuis les réglages du profil.",
@@ -142,13 +142,18 @@ export const members: Article[] = [
 		steps: [
 			"Depuis **Sorties**, touchez la cloche. Consultez **À lire** pour les nouveautés ou **Toutes** pour retrouver un message déjà ouvert.",
 			"En bas de la liste, touchez **Voir les précédentes**. Si le chargement échoue, utilisez **Réessayer** sous le dernier message. Votre filtre et les notifications déjà affichées sont conservés.",
-			"Ouvrez les réglages de **Mes alertes**, également accessibles dans **Profil** via la roue dentée puis **Notifications**.",
-			"Autorisez les notifications Android quand le téléphone le propose. Choisissez les alertes du club utiles pour vos sorties, selon les options du serveur.",
+			"Ouvrez les réglages de **Mes alertes**, également accessibles dans **Profil** via la roue dentée puis **Notifications**. Si vous voyez **Mes alertes par section**, ces choix sont enregistrés dès que vous les modifiez.",
+			"Activez **Alertes sur le téléphone**. Si **Autoriser sur cet appareil** apparaît, touchez ce bouton et acceptez la demande Android. Sous **Mes sorties**, choisissez les alertes à recevoir sur vos appareils.",
+			"Pour cacher les détails sur le téléphone, activez **Masquer le contenu**. Pour couper les alertes la nuit, activez **Horaires silencieux**, choisissez deux heures différentes et vérifiez le fuseau horaire. Touchez **Enregistrer** en bas de l’écran. Ce bouton apparaît après une modification.",
 			"Si rien n’arrive, vérifiez les autorisations de HollyBike dans les paramètres Android, puis revenez dans l’application et contrôlez l’état des alertes du club. Consultez aussi la boîte directement.",
 		],
 		tip: "Une proposition de place peut demander une réponse même après lecture. Ouvrez la sortie et vérifiez le délai de confirmation.",
-		keywords: "reçois recevoir push rappel cloche messages recevoir absent son écran verrouillé paramètres dépanner",
-		related: ["attente", "moto-gps"],
+		keywords: "reçois recevoir push rappel cloche messages recevoir absent son écran verrouillé paramètres dépanner nuit horaires silencieux",
+		related: [
+			"attente",
+			"moto-notification",
+			"moto-gps",
+		],
 	},
 	{
 		id: "agenda",

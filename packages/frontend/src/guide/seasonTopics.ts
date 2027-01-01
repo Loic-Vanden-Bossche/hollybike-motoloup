@@ -11,7 +11,7 @@ export const seasonTopics:Article[]=[
 		title: "Planifier sa semaine autour des sorties du club",
 		intro: "Fixez un objectif de saison, choisissez vos jours disponibles et préparez vos séances à vélo.",
 		steps: [
-			"Depuis le carnet, ouvrez **Ma saison** puis **Calendrier**. Touchez **Définir mon objectif** ou **Modifier mon objectif**. Indiquez un nom, une date et vos jours disponibles.",
+			"Depuis le carnet, ouvrez **Ma saison** puis **Calendrier**. Si un onglet est hors champ, faites défiler la barre ou touchez la liste **Toutes les rubriques** à droite. Touchez **Définir mon objectif** ou **Modifier mon objectif**. Indiquez un nom, une date et vos jours disponibles.",
 			"Touchez **Enregistrer l’objectif**. Dans **Semaine**, les flèches changent la période affichée. Touchez **Liste** pour retrouver aussi les séances passées.",
 			"Touchez **Planifier ma semaine**. Relisez les créneaux proposés et décochez ceux que vous ne voulez pas garder. Les journées déjà planifiées sont réservées. Confirmez avec **Ajouter au calendrier**.",
 			"Pour une séance sur mesure, touchez **Nouvelle séance**. Choisissez **En solo** ou une **Sortie associée**. La date d’une sortie du club est reprise automatiquement.",
@@ -34,7 +34,7 @@ export const seasonTopics:Article[]=[
 		title: "Importer une activité FIT et choisir la source à compter",
 		intro: "Retrouvez une activité enregistrée avec votre compteur ou votre montre et évitez de la compter deux fois.",
 		steps: [
-			"Dans le carnet, touchez **Importer une activité** ou ouvrez **Ma saison** puis **Activités**.",
+			"Dans le carnet, touchez **Importer une activité** ou ouvrez **Ma saison** puis **Activités**. Si besoin, touchez **Toutes les rubriques** à droite des onglets.",
 			"Touchez **Importer une activité** et sélectionnez un fichier FIT de 4 Mo maximum. Vérifiez la date, la durée, la pratique et les mesures disponibles.",
 			"Dans **Comparer les enregistrements**, comparez les sources proposées. **Garder la source actuelle** laisse le carnet inchangé. **Retenir le fichier FIT** remplace l’autre source dans les totaux sportifs. Choisissez **Deux activités distinctes** uniquement pour deux efforts différents. Touchez **Valider mon choix** et, dans ce dernier cas, confirmez avec **Compter les deux**.",
 			"Pour récupérer l’activité, touchez **Mesures et export FIT** puis **Exporter l’activité FIT**. Pour préparer votre compteur avant une sortie, ouvrez **Détails** sur l’étape puis **Exporter le parcours FIT**. Enregistrez le fichier et ouvrez-le avec l’application du compteur.",
@@ -72,7 +72,7 @@ export const seasonTopics:Article[]=[
 		title: "Suivre et transférer une pièce entre deux montures",
 		intro: "Les kilomètres et les heures d’utilisation suivent la pièce. Son historique reste consultable après son retrait.",
 		steps: [
-			"Dans **Garage**, touchez **Composants** ou ouvrez **Ma saison** puis **Composants**. Si votre vélo manque, passez par **Matériel** et **Utiliser pour la saison** ou **Ajouter un vélo**.",
+			"Dans **Garage**, touchez **Composants** ou ouvrez **Ma saison** puis **Composants**. Pour retrouver cet onglet, touchez **Toutes les rubriques** à droite de la barre. Si votre vélo manque, passez par **Matériel** et **Utiliser pour la saison** ou **Ajouter un vélo**.",
 			"Sélectionnez la monture puis **Ajouter une pièce**. Indiquez le type, la date de pose et vos échéances en kilomètres ou en heures. Touchez **Enregistrer**.",
 			"Consultez les cumuls. Touchez **Ajouter une intervention** pour conserver le travail effectué, son coût et la référence de votre facture dans **Historique et factures**.",
 			"Si deux montures sont disponibles, touchez **Transférer cette pièce**. Vérifiez l’origine et la destination, précisez la date réelle puis touchez **Confirmer le transfert**.",
@@ -226,10 +226,10 @@ export const seasonViews:Record<string, GuideView[]>={
 			pins: [
 				[
 					1,
-					33,
-					8,
-					27,
-					6,
+					30.7,
+					8.2,
+					25.3,
+					5.7,
 					"Retrouver les activités enregistrées",
 				],
 				[
@@ -290,10 +290,10 @@ export const seasonViews:Record<string, GuideView[]>={
 			pins: [
 				[
 					1,
-					34,
-					8,
-					32,
-					6,
+					30.7,
+					8.2,
+					25.3,
+					5.7,
 					"Ouvrir les composants",
 				],
 				[

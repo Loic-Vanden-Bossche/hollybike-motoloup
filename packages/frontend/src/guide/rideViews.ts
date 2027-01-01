@@ -171,9 +171,19 @@ export const rideViews: Record<string, GuideView[]> = {
 			pins: [pin(2, 4.3, 63, 91.4, 6.2, "Ouvrez « Sorties hors connexion » pour retrouver vos copies.")],
 		},
 		{
+			image: "sorties-hors-ligne",
+			title: "Vérifier la date du téléchargement",
+			pins: [pin(2, 4.1, 11, 91.8, 12.4, "Lisez la date de la copie sous « Disponible », puis touchez la sortie.")],
+		},
+		{
+			image: "copie-hors-ligne",
+			title: "Préparer le bon tronçon",
+			pins: [pin(2, 8.2, 37.4, 83.6, 5.7, "Si la sortie a changé, touchez « Actualiser la copie » avant de perdre le réseau."), pin(3, 4.1, 54.8, 91.8, 7, "Ouvrez « Étape » pour afficher le trajet à suivre.")],
+		},
+		{
 			image: "ride-hors-ligne",
 			title: "Choisir une étape sans réseau",
-			pins: [pin(3, 7.8, 78.1, 59.2, 5.7, "Une fois l’étape choisie, touchez « Guidage hors connexion »."), pin(4, 3.5, 92.9, 92.5, 6.6, "Pour conserver votre trace, touchez aussi « Enregistrer mon trajet ».")],
+			pins: [pin(3, 8.2, 52.5, 83.6, 5.7, "Une fois l’étape choisie, touchez « Guidage hors connexion »."), pin(4, 4.1, 68.3, 91.8, 5.7, "Pour conserver votre trace, touchez aussi « Enregistrer mon trajet ».")],
 		},
 	],
 	"moto-essence": [
@@ -282,12 +292,22 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-presentation",
 			title: "Présentation du suivi en direct",
-			pins: [pin(2, 4.7, 8.3, 91, 8.3, "Ouvrez « Présentation » pour choisir l’apparence de la notification."), pin(3, 7.1, 61.3, 87.1, 25.7, "Cochez les mesures qui vous intéressent et vérifiez le résultat dans l’aperçu au-dessus.")],
+			pins: [pin(2, 7.2, 11.6, 85.6, 6.5, "Ouvrez « Présentation » pour choisir l’apparence de la notification."), pin(4, 76.7, 20.6, 12.3, 5.7, "Touchez le cadenas pour voir ce que le guidage peut afficher sur l’écran verrouillé.")],
+		},
+		{
+			image: "presentation-choix",
+			title: "Choisir le format de la notification",
+			pins: [pin(2, 6.4, 79.8, 87.2, 9.5, "Choisissez « Cockpit personnalisé » pour régler le contenu du panneau déplié.")],
+		},
+		{
+			image: "metriques-ordre",
+			title: "Mettre la durée en premier",
+			pins: [pin(3, 8.2, 41.1, 83.6, 13.8, "La flèche fait monter une mesure d’une place. Ici, la durée passe avant la distance. Touchez ensuite « Revoir l’aperçu GPS ».")],
 		},
 		{
 			image: "ride-verrouillage",
 			title: "Ce qui apparaît sur l’écran verrouillé",
-			pins: [pin(4, 4.3, 48.4, 91.8, 10.8, "Réglez « Indications sur écran verrouillé » sur ce téléphone."), pin(5, 4.7, 60.5, 91.4, 8.9, "Si aucune indication n’apparaît, ouvrez les réglages Android depuis cette ligne.")],
+			pins: [pin(4, 7.2, 47.6, 85.6, 11.7, "Réglez « Indications sur écran verrouillé » sur ce téléphone."), pin(5, 7.2, 59.5, 85.6, 9.2, "Si aucune indication n’apparaît, ouvrez les réglages Android depuis cette ligne.")],
 		},
 	],
 	"moto-detour": [

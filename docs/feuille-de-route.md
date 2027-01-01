@@ -214,6 +214,24 @@ Le même scénario est affiché avant et après correction à 540 × 368 avec le
 
 Les [tests du tableau de bord](../packages/app/test/guide_dashboard_test.dart) vérifient également les formats 320 × 480, 480 × 320 et 740 × 330 avec les marges système. Les commandes à l’arrêt conservent une zone tactile d’au moins 48 pixels logiques dans ces cas. Quand la hauteur manque, les raccourcis du groupe, de la météo et du trafic passent sous la carte. Vérifier que le tracé reste dégagé et que le bouton **Annuler** répond après l’ajout d’une pause essence.
 
+### Profil, alertes et outils du club sur Android · 31 décembre 2026
+
+![Réglages et comptes, horaires silencieux et pointage en attente d’envoi](medias/profil-alertes-et-appel.webp)
+
+Les trois captures montrent les écrans Flutter à 390 × 844 avec des données fictives. Les interrupteurs, menus et actions reprennent la palette active. Le thème Virage reste inchangé.
+
+| Parcours | Vérifications à effectuer |
+|---|---|
+| [Profil](../packages/app/lib/profile/widgets/profile_banner/profile_banner.dart) | Vérifier le club actif puis toucher **Modifier le profil**. Passer en paysage et agrandir le texte. Le nom, le club et le bouton doivent rester accessibles. Si le profil ne se charge pas, **Réessayer** et **Réglages et comptes** restent disponibles. |
+| [Réglages et comptes](../packages/app/lib/profile/widgets/profile_modal/profile_modal.dart) | Ouvrir la roue dentée. Reconnaître le compte actif à sa coche. Passer de **Clair** à **Sombre**, puis revenir à **Système**. Avec plusieurs comptes, retrouver **Changer de compte** au-dessus de **Ajouter un compte**. |
+| [Mes alertes](../packages/app/lib/notification/alert_settings.dart) | Modifier une alerte dans **Mes sorties**. **Enregistrer** apparaît en bas et disparaît si on revient au choix initial. Les préférences par section sont appliquées immédiatement. Vérifier le passage à minuit dans **Horaires silencieux** et le retour aux heures à corriger si elles sont identiques. Désactiver les alertes doit rester possible. |
+| [Suivi en direct](../packages/app/lib/notification/ride_settings_screen.dart) | Choisir **Cockpit personnalisé**, cocher trois mesures, en remplacer une puis remonter **Durée**. Toucher **Revoir l’aperçu GPS** pour vérifier l’ordre. Le cadenas et **Guidage** simulent un affichage. C’est le réglage **Indications sur écran verrouillé** qui change la visibilité sur le téléphone. |
+| [Ma saison et Atelier de parcours](../packages/app/lib/ui/widgets/bar/ride_tabs.dart) | Lorsque la barre déborde, ouvrir **Toutes les rubriques**. Choisir un onglet éloigné, tourner le téléphone et vérifier que l’onglet actif reste visible. Contrôler aussi les intitulés entiers dans la liste avec le texte agrandi. |
+| [Hors connexion](../packages/app/lib/offline/offline_page.dart) | Comparer la date de copie avec le dernier changement de programme, puis **Actualiser la copie**. Vérifier l’avancement et l’annulation du téléchargement. Choisir une **Étape**, contrôler le lieu d’arrivée et distinguer **Guidage hors connexion** de **Enregistrer mon trajet**. Sous **Sur place**, retrouver les stations et le groupe. |
+| [Appel au regroupement](../packages/app/lib/event/group/roll_call.dart) | Pointer une personne sans réseau. Sa ligne indique **Sur ce téléphone** et les compteurs restent ceux du club. Si la réponse a changé entre-temps, ouvrir la ligne **À revoir**, comparer les deux réponses et confirmer son choix ou toucher **Effacer la réponse locale**. Contrôler les **Présences reçues** après envoi. |
+
+Les tests de widgets couvrent notamment les écrans de 320 pixels de large et le texte agrandi jusqu’à 200 %. Pour la vérification sur téléphone, contrôler également les marges système en paysage, le rendu des notifications par Android et le retour dans HollyBike depuis les réglages système.
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |
