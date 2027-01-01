@@ -46,6 +46,8 @@ void main() {
       ('Séances du club', SearchDestination.sessions),
       ('Récit de saison', SearchDestination.seasonBook),
       ('Mon espace moto', SearchDestination.garage),
+      ('Photos conservées sur ce téléphone', SearchDestination.history),
+      ('Photo privée', SearchDestination.history),
     ]) {
       expect(SearchDestination.values.where((tool) => tool.matches(query)), [
         expected,

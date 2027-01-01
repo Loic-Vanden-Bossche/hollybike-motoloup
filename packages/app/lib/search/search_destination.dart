@@ -131,7 +131,7 @@ enum SearchDestination {
   history(
     'Mes balades privées',
     Icons.lock_outline_rounded,
-    'historique trajets solo personnels sur ce telephone vélo portage marche',
+    'historique trajets solo personnels photos conservées locales sur ce téléphone vélo portage marche',
   ),
   badges(
     'Badges',

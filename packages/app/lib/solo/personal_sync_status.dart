@@ -33,7 +33,7 @@ class PersonalSyncStatus extends StatelessWidget {
           ? sync.legacy.toList()
           : [if (item.revision == null) item];
       final canImport = legacy.isNotEmpty;
-      final retained = item == null ? sync.retainedPhotos.length : 0;
+      final retained = item == null ? sync.retainedPhotoCount : 0;
       if (importOnly && !canImport && retained == 0 && sync.error == null) {
         return const SizedBox.shrink();
       }

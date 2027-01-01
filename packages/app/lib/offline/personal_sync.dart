@@ -52,6 +52,7 @@ class PersonalSync {
 
   // Local-only album for a ride deleted on a different device. Never uploaded.
   final _retained = <String, File>{};
+  int get retainedPhotoCount => _retained.length;
   List<File> get retainedPhotos => _retained.values.toList(growable: false);
   Future<void> deleteRetained(File file) async {
     if (_closed || _retained[file.path] != file) return;

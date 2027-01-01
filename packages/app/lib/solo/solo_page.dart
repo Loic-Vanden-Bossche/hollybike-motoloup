@@ -126,9 +126,7 @@ class SoloEntry extends StatelessWidget {
       detail: Text(subtitle),
       icon: active ? Icons.gps_fixed_rounded : Icons.two_wheeler_rounded,
       onTap: () => openPersonal(context),
-      trailing:
-          library.soloRides.any((r) => r.saved) ||
-              library.privateSync?.retainedPhotos.isNotEmpty == true
+      trailing: library.hasPersonalHistory
           ? IconButton(
               tooltip: 'Mes balades privées',
               icon: Icon(Icons.history_rounded, color: c.secondary),

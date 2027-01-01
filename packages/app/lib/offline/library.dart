@@ -247,6 +247,12 @@ class OfflineLibrary extends ChangeNotifier {
   }
 
   SoloRide? get personal => soloRides.where((r) => !r.saved).firstOrNull;
+  // A ride deleted on another device can leave local photos without a track.
+  bool get hasPersonalHistory =>
+      !closed &&
+      (soloRides.any((ride) => ride.saved) ||
+          (privateSync?.retainedPhotoCount ?? 0) > 0);
+
   final packs = <int, Pack>{};
   final dayPacks = <(int, String), Pack>{};
   final _tripRevisions = <int, int>{};

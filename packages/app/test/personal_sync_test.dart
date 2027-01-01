@@ -234,17 +234,21 @@ void main() {
       await b.sync();
       await a.sync();
       expect(a.soloRides, isEmpty);
+      expect(a.hasPersonalHistory, isTrue);
       expect(await ride.dir.exists(), isFalse);
       final file = a.privateSync!.retainedPhotos.single;
       expect(await file.readAsBytes(), [1, 2, 3]);
       expect(await file.parent.list().length, 1);
       a.dispose();
+      expect(a.hasPersonalHistory, isFalse);
       final reopened = await phone('A');
+      expect(reopened.hasPersonalHistory, isTrue);
       final recovered = reopened.privateSync!.retainedPhotos.single;
       expect(await recovered.readAsBytes(), [1, 2, 3]);
       await reopened.privateSync!.deleteRetained(recovered);
       expect(await recovered.exists(), isFalse);
       expect(reopened.privateSync!.retainedPhotos, isEmpty);
+      expect(reopened.hasPersonalHistory, isFalse);
     },
   );
 
