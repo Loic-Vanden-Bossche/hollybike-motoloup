@@ -8,7 +8,9 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/types/json_map.dart';
+import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -233,9 +235,20 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
   }
 
   Widget _body(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final message = _error;
     final value = _data;
     final offline = _forbidden ? null : widget.offline;
+    if (_loading && value == null && offline == null) {
+      return Center(
+        child: CircularProgressIndicator(
+          color: colors.secondary,
+          strokeWidth: 3,
+          semanticsLabel: 'Chargement en cours',
+        ),
+      );
+    }
     if (message != null && value == null && offline == null) {
       return ListView(
         padding: const EdgeInsets.all(16),
@@ -263,11 +276,34 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Semantics(
                 liveRegion: true,
-                child: Text(
-                  _lastSync == null
-                      ? message
-                      : '$message\nDernière actualisation · ${clubDate(_lastSync!.millisecondsSinceEpoch)}',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                child: Container(
+                  padding: const EdgeInsets.all(RideSpacing.gap),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: colors.error.withValues(alpha: .1),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: RideSpacing.small,
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        color: colors.error,
+                        size: 20,
+                      ),
+                      Expanded(
+                        child: Text(
+                          _lastSync == null
+                              ? message
+                              : '$message\nDernière actualisation · ${clubDate(_lastSync!.millisecondsSinceEpoch)}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onPrimary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -287,6 +323,7 @@ class _ClubPageState extends State<ClubPage> with WidgetsBindingObserver {
                 Align(
                   alignment: Alignment.topCenter,
                   child: LinearProgressIndicator(
+                    color: colors.secondary,
                     semanticsLabel: _sending
                         ? 'Envoi en cours'
                         : 'Actualisation en cours',
@@ -319,10 +356,15 @@ class ClubList extends StatelessWidget {
   const ClubList({super.key, required this.children});
   @override
   Widget build(BuildContext context) => ListView.separated(
-    padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+    padding: const EdgeInsets.fromLTRB(
+      RideSpacing.inset,
+      RideSpacing.gap,
+      RideSpacing.inset,
+      2 * RideSpacing.inset,
+    ),
     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     itemCount: children.length,
-    separatorBuilder: (_, _) => const SizedBox(height: 12),
+    separatorBuilder: (_, _) => const SizedBox(height: RideSpacing.gap),
     itemBuilder: (_, index) => children[index],
   );
 }
@@ -351,14 +393,29 @@ class ClubCard extends StatelessWidget {
           if (icon == null)
             EventSectionTitle(title)
           else
-            Row(
-              spacing: 10,
-              children: [
-                Icon(icon, color: theme.colorScheme.secondary),
-                Expanded(
-                  child: Text(title, style: theme.textTheme.titleMedium),
+            Semantics(
+              header: true,
+              child: LayoutBuilder(
+                builder: (_, box) => Row(
+                  spacing: RideSpacing.gap,
+                  children: [
+                    if (box.maxWidth >=
+                        MediaQuery.textScalerOf(context).scale(240))
+                      RideIconTile(icon!),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          height: 1.22,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ...children,
         ],

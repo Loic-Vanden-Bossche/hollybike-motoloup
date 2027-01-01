@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -163,23 +164,17 @@ class _PostEditorState extends State<_PostEditor> {
             if (widget.branch != null)
               Text('Destinataires · ${widget.branchTitle}')
             else
-              DropdownButtonFormField<String>(
-                initialValue: _pace ?? 'all',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Destinataires'),
-                items: [
-                  const DropdownMenuItem(
-                    value: 'all',
-                    child: Text('Tous les inscrits'),
-                  ),
+              RideChoiceField<String?>(
+                label: 'Destinataires',
+                icon: Icons.groups_outlined,
+                value: _pace,
+                options: {
+                  null: 'Tous les inscrits',
                   for (final entry in ridePaces.entries)
                     if (widget.group.members.any((m) => m.pace == entry.key))
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
-                      ),
-                ],
-                onChanged: (v) => setState(() => _pace = v == 'all' ? null : v),
+                      entry.key: entry.value,
+                },
+                onChanged: (v) => setState(() => _pace = v),
               ),
             if (widget.branch == null)
               _toggle('Annonce', _announcement, (v) => _announcement = v),

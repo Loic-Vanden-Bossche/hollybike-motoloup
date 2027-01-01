@@ -101,7 +101,7 @@ void main() {
         return OutingBoard.fromJson(live());
       }, tool: BoardTool.assistance);
       await tap(t, 'Signaler un incident');
-      await t.tap(find.byType(DropdownButton<String>));
+      await t.tap(find.text('Motif'));
       await t.pumpAndSettle();
       await tap(t, 'Crevaison');
       await tap(t, 'Partager ma position une fois');

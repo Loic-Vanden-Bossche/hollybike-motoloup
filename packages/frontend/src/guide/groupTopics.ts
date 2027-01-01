@@ -13,7 +13,7 @@ export const groupTopics: Article[] = [
 		steps: [
 			"À l’arrêt, ouvrez **Groupe** dans la sortie puis **Messages de la sortie**. Le réglage **Alertes du groupe** concerne cette sortie uniquement.",
 			"Touchez **Écrire un message**. Pour faire voter le groupe, activez **Ajouter un sondage** et saisissez deux à cinq choix. Terminez par **Envoyer**.",
-			"Si vous organisez la sortie, choisissez **Changement de rendez-vous** pour indiquer l’ancien et le nouveau lieu. Vérifiez les **Destinataires**, activez **Demander une confirmation de lecture** et envoyez l’annonce.",
+			"Si vous organisez la sortie, choisissez **Changement de rendez-vous** pour indiquer l’ancien et le nouveau lieu. Dans **Destinataires**, choisissez une allure ou **Tous les inscrits**. Activez **Demander une confirmation de lecture**, puis touchez **Envoyer**.",
 			"Après lecture, touchez **J’ai lu la version 2** si la consigne est à sa deuxième version. Chaque modification du texte demande une nouvelle confirmation.",
 			"L’organisateur peut voir qui manque et toucher **Relancer les personnes en attente**. Attendez quinze minutes entre deux rappels.",
 		],
@@ -44,7 +44,7 @@ export const groupTopics: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Dans une sortie en cours, ouvrez **Groupe** puis **Appel au regroupement** à l’arrêt. L’organisateur touche **Ouvrir un appel**, indique le nom de la pause et, si nécessaire, son étape. Touchez **Continuer** et confirmez.",
+			"Dans une sortie en cours, ouvrez **Groupe** puis **Appel au regroupement** à l’arrêt. Si vous organisez la sortie, touchez **Ouvrir un appel** et indiquez le **Nom de la pause**. Dans **Étape**, choisissez le trajet concerné ou laissez **Sans étape**. Touchez **Continuer** et confirmez.",
 			"Touchez votre nom puis **Présent**, **Attendu**, **Parti de son côté** ou **Au prochain arrêt**. L’ouvreur et le serre-file peuvent pointer leur allure, l’organisateur tout le groupe.",
 			"Le choix reste sur le téléphone. Avec du réseau, touchez **Envoyer le pointage**. Si une réponse a changé entre-temps, vérifiez-la avant de recommencer.",
 			"Vérifiez les **Présences reçues**. Les deux derniers choix retirent la personne du décompte attendu pour cette pause. L’organisateur peut ensuite clôturer l’appel.",
@@ -79,7 +79,7 @@ export const groupTopics: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"À l’arrêt, ouvrez **Groupe**, puis **Incidents et assistance** et touchez **Signaler un incident**. Choisissez le **Motif** et indiquez un repère si vous le souhaitez.",
+			"À l’arrêt, ouvrez **Groupe**, puis **Incidents et assistance** et touchez **Signaler un incident**. Vérifiez le **Motif** proposé ou touchez ce champ pour en choisir un. Vous pouvez ajouter un repère dans **Précisions facultatives**.",
 			"Laissez **Partager ma position une fois** désactivé pour envoyer la demande sans coordonnées. Sinon, activez cette option, touchez **Continuer**, vérifiez le point puis touchez **Envoyer avec ce point**.",
 			"Pour aider un membre, consultez sa demande et touchez **Je m’en occupe**. Si un point a été joint, **Voir le point partagé** permet de le situer.",
 			"Après l’intervention, choisissez **Signaler la résolution**. Si vous devez laisser la place à quelqu’un d’autre, utilisez **Passer le relais**.",
@@ -233,10 +233,10 @@ export const groupViews: Record<string, GuideView[]> = {
 				[
 					3,
 					5,
-					16,
+					23,
 					90,
-					22,
-					"Remplissez les deux rendez-vous, puis choisissez les destinataires.",
+					37,
+					"Indiquez les deux rendez-vous et choisissez qui reçoit l’annonce.",
 				],
 			],
 		},
@@ -303,10 +303,10 @@ export const groupViews: Record<string, GuideView[]> = {
 				[
 					1,
 					5,
-					74,
+					73.5,
 					90,
-					18,
-					"Donnez un nom au regroupement et choisissez son étape.",
+					18.5,
+					"Nommez la pause et choisissez son étape si nécessaire.",
 				],
 			],
 		},
@@ -387,7 +387,7 @@ export const groupViews: Record<string, GuideView[]> = {
 				[
 					1,
 					5,
-					58,
+					57.5,
 					90,
 					19,
 					"Précisez le problème et un repère pour vous retrouver.",

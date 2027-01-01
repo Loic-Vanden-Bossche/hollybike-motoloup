@@ -35,7 +35,7 @@ export const dayTopics: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Dans **Itinéraire**, ouvrez **Départs et embranchements**. Depuis **Regroupements**, vous pouvez aussi toucher **Départs**. Si vous organisez la sortie, **Ajouter un départ** associe un tracé, des équipages, un ouvreur, une heure et une première jonction.",
+			"Dans **Itinéraire**, ouvrez **Départs et embranchements**. Depuis **Regroupements**, vous pouvez aussi toucher **Départs**. Si vous organisez la sortie, touchez **Ajouter un départ**. Choisissez le **Type de parcours**, l’**Étape à suivre** et l’**Allure**. Complétez les horaires, la première jonction et les équipages, puis touchez **Enregistrer le départ**.",
 			"Repérez la lettre de votre groupe. Comparez la distance, le dénivelé, l’effort et l’heure de jonction. Utilisez **Voir sur la carte** pour situer une autre branche.",
 			"À l’arrêt, choisissez **Rejoindre ce départ**, **Choisir la boucle courte** ou **Choisir la boucle longue** selon les options proposées. Confirmez le groupe et le lieu. Si une boucle est fermée, lisez le motif et vérifiez le trajet que vous conservez.",
 			"Ouvrez **Mon groupe**, puis **Voir mon départ**. Lancez **Guider sur mon départ**. En cas de retard, le responsable peut utiliser **Déclarer une arrivée** dans **Rendez-vous**.",

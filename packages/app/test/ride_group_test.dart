@@ -430,7 +430,7 @@ void main() {
       expect(find.text('Signaler ma présence'), findsNothing);
       await tester.tap(find.text('Léna'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.tap(find.text('Choisir son pilote'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Olivier').last);
       await tester.pumpAndSettle();

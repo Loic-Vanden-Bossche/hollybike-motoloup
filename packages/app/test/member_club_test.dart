@@ -301,6 +301,49 @@ void main() {
     },
   );
 
+  testWidgets(
+    'les filtres à 320 px ramènent au champ à corriger et gardent les choix',
+    (t) async {
+      final actions = <JsonMap>[];
+      final key = await _show(
+        t,
+        SelectionPage(
+          openRide: (_) async {},
+          request: ([change]) async {
+            if (change != null) actions.add(change);
+            return {
+              'filter': change?['filter'] ?? <String, dynamic>{},
+              'rides': [],
+              'subscribed': false,
+            };
+          },
+        ),
+        large: true,
+      );
+      await _tap(t, 'Choisir mes critères');
+      final fields = find.byType(TextFormField);
+      await t.enterText(fields.first, '0');
+      await t.pumpAndSettle();
+      await _tap(t, 'Indifférent');
+      await _tap(t, 'Modéré');
+      await t.ensureVisible(fields.last);
+      await t.pumpAndSettle();
+      await capture(t, key, 'audit-criteres');
+      await _tap(t, 'Voir les sorties');
+      expect(actions, isEmpty);
+      expect(
+        find.text('Saisissez une limite positive.').hitTestable(),
+        findsOneWidget,
+      );
+      await t.enterText(fields.first, '120');
+      await _tap(t, 'Voir les sorties');
+      expect(actions.single['filter'], {
+        'technical': 'moderate',
+        'minutes': 120,
+      });
+    },
+  );
+
   testWidgets('agenda privé, aperçu de trois rendez-vous et révocation', (
     t,
   ) async {
@@ -419,6 +462,45 @@ void main() {
     expect(find.text('Binôme confirmé'), findsOneWidget);
   });
 
+  testWidgets(
+    'une annonce reste modifiable et publiable à 320 px avec le clavier',
+    (t) async {
+      final actions = <JsonMap>[];
+      final key = await _show(
+        t,
+        SaddlesPage(
+          request: ([change]) async {
+            if (change != null) actions.add(change);
+            return {'canOffer': true};
+          },
+        ),
+        large: true,
+      );
+      await _tap(t, 'Proposer une selle');
+      t.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await t.enterText(find.byType(TextFormField), '32 rue du Lac');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Utilisez des lettres'), findsOneWidget);
+      expect(actions, isEmpty);
+      await t.enterText(find.byType(TextFormField), 'Annecy');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Utilisez des lettres'), findsNothing);
+      expect(
+        t.getBottomLeft(find.text('Publier mon annonce')).dy,
+        lessThan(844 - 320),
+      );
+      await capture(t, key, 'audit-annonce-clavier');
+      await _tap(t, 'Retour ensemble');
+      expect(find.text('18:00'), findsNothing);
+      await _tap(t, 'Publier mon annonce');
+      expect(actions.single, {
+        'action': 'offer',
+        'sector': 'Annecy',
+        'outbound': 480,
+      });
+    },
+  );
+
   testWidgets('le binôme peut poursuivre seul', (t) async {
     final key = await _show(
       t,
@@ -440,6 +522,48 @@ void main() {
     await capture(t, key, 'club-accueil');
     expect(find.text('Sarah'), findsOneWidget);
     expect(find.text('Continuer seul'), findsOneWidget);
+  });
+
+  testWidgets('un responsable choisit la permanence sans perdre sa saisie', (
+    t,
+  ) async {
+    final actions = <JsonMap>[];
+    final key = await _show(
+      t,
+      RallyPage(
+        start: _day,
+        storageKey: 'rally.test',
+        request: ([change]) async {
+          if (change != null) actions.add(change);
+          return {
+            ..._rally(),
+            'steps': [],
+            'manager': true,
+            'members': [
+              {'member': 12, 'name': 'Sarah'},
+            ],
+          };
+        },
+      ),
+    );
+    await _tap(t, 'Ajouter une étape');
+    final fields = find.byType(TextFormField);
+    await t.enterText(fields.first, 'La fontaine');
+    await t.enterText(fields.last, 'Près du vieux moulin.');
+    await _tap(t, 'Sans bénévole');
+    await _tap(t, 'Sarah');
+    expect(find.text('La fontaine'), findsOneWidget);
+    expect(find.text('Près du vieux moulin.'), findsOneWidget);
+    await capture(t, key, 'audit-rallye-etape');
+    await _tap(t, 'Ajouter l’étape');
+    expect(actions.single, {
+      'action': 'add',
+      'name': 'La fontaine',
+      'clue': 'Près du vieux moulin.',
+      'volunteer': 12,
+      'from': _date(),
+      'until': _day.add(const Duration(hours: 2)).millisecondsSinceEpoch,
+    });
   });
 
   testWidgets('le rallye ne confirme pas une saisie hors réseau', (t) async {

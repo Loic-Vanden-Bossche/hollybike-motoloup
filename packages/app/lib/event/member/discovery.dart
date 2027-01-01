@@ -149,35 +149,30 @@ class DiscoveryRequests extends StatelessWidget {
     var text = initial;
     return showRideSheet<String>(
       context: context,
-      builder: (sheet) => SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            const RideSheetHeader(
-              title: 'Invitation ponctuelle',
-              icon: Icons.link_rounded,
-            ),
-            Text(
-              renew ? 'Le nouveau lien remplacera immédiatement le précédent.' : 'Le club valide chaque demande. Les règles seront visibles avant la demande.',
-            ),
-            TextFormField(
-              initialValue: initial,
-              maxLength: 500,
-              minLines: 3,
-              maxLines: 6,
-              onChanged: (value) => text = value,
-              decoration: buildGlassInputDecoration(
-                sheet,
-                labelText: 'Règles de la sortie',
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(sheet, text.trim()),
-              child: Text(renew ? 'Renouveler le lien' : 'Créer le lien'),
-            ),
-          ],
+      builder: (sheet) => RideSheetForm(
+        title: 'Invitation ponctuelle',
+        icon: Icons.link_rounded,
+        subtitle: renew
+            ? 'Le nouveau lien remplacera immédiatement le précédent.'
+            : 'Le club valide chaque demande. Les règles seront visibles avant la demande.',
+        footer: FilledButton(
+          onPressed: () => Navigator.pop(sheet, text.trim()),
+          child: Text(renew ? 'Renouveler le lien' : 'Créer le lien'),
         ),
+        children: [
+          TextFormField(
+            initialValue: initial,
+            textCapitalization: TextCapitalization.sentences,
+            maxLength: 500,
+            minLines: 3,
+            maxLines: 6,
+            onChanged: (value) => text = value,
+            decoration: buildGlassInputDecoration(
+              sheet,
+              labelText: 'Règles de la sortie',
+            ),
+          ),
+        ],
       ),
     );
   }

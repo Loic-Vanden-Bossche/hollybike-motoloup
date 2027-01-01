@@ -4,6 +4,8 @@ import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../practice/sections.dart';
@@ -290,7 +292,16 @@ class _FiltersState extends State<_Filters> {
   bool busy = false;
 
   Future<void> _apply() async {
-    if (busy || !form.currentState!.validate()) return;
+    if (busy) return;
+    final errors = form.currentState!.validateGranularly();
+    if (errors.isNotEmpty) {
+      await Scrollable.ensureVisible(
+        errors.first.context,
+        alignment: .25,
+        duration: const Duration(milliseconds: 220),
+      );
+      return;
+    }
     setState(() => busy = true);
     final success = await widget.preview({...values});
     if (!mounted) return;
@@ -324,18 +335,18 @@ class _FiltersState extends State<_Filters> {
     return Row(
       children: [
         Expanded(
-          child: OutlinedButton(
-            onPressed: () async {
+          child: GlassPickerField(
+            icon: Icons.schedule_rounded,
+            labelText: _criteria[field]!,
+            text: value == null ? 'Libre' : minuteText(value),
+            onTap: () async {
+              FocusScope.of(context).unfocus();
               final time = await pickMinute(
                 context,
                 value == 1440 ? 1439 : (value ?? defaultTime),
               );
               if (time != null && mounted) setState(() => values[field] = time);
             },
-            child: Text(
-              '${_criteria[field]} · ${value == null ? 'Libre' : minuteText(value)}',
-              textAlign: TextAlign.center,
-            ),
           ),
         ),
         if (value != null)
@@ -368,8 +379,19 @@ class _FiltersState extends State<_Filters> {
           : value % factor == 0
           ? '${value ~/ factor}'
           : '${value / factor}',
+      textInputAction: field == 'climb'
+          ? TextInputAction.next
+          : TextInputAction.done,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       keyboardType: TextInputType.numberWithOptions(decimal: factor != 1),
-      decoration: buildGlassInputDecoration(context, labelText: label),
+      decoration: buildGlassInputDecoration(context, labelText: label).copyWith(
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        hintText: 'Libre',
+        helperText: field == 'water'
+            ? 'Distance maximale entre deux points d’eau.'
+            : null,
+        helperMaxLines: 4,
+      ),
       validator: (text) {
         if (text == null || text.trim().isEmpty) return null;
         final value = parsed(text);
@@ -431,32 +453,16 @@ class _FiltersState extends State<_Filters> {
                   'Difficulté maximale',
                   children: [
                     for (final field in ['effort', 'technical'])
-                      DropdownButtonFormField<String>(
-                        initialValue: values[field] ?? '',
-                        decoration: buildGlassInputDecoration(
-                          context,
-                          labelText: _criteria[field],
-                        ),
-                        isExpanded: true,
-                        items: [
-                          const DropdownMenuItem(
-                            value: '',
-                            child: Text('Indifférent'),
-                          ),
-                          for (final e in technicalLabels.entries)
-                            DropdownMenuItem(
-                              value: e.key,
-                              child: Text(e.value),
-                            ),
-                        ],
-                        onChanged: (s) => values[field] = s == '' ? null : s,
+                      RideChoiceField<String>(
+                        value: values[field] ?? '',
+                        label: _criteria[field]!,
+                        options: const {'': 'Indifférent', ...technicalLabels},
+                        onChanged: (value) => setState(() {
+                          values[field] = value.isEmpty ? null : value;
+                        }),
                       ),
                     _limit('climb', 'Dénivelé positif (m)'),
-                    _limit(
-                      'water',
-                      'Distance entre points d’eau (km)',
-                      factor: 1000,
-                    ),
+                    _limit('water', 'Eau (km)', factor: 1000),
                   ],
                 ),
               ],

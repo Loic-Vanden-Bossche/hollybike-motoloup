@@ -206,6 +206,11 @@ void main() {
     await tap(t, 'Ouvrir un appel');
     await t.enterText(find.byType(TextField), 'Belvédère du mont');
     await t.pumpAndSettle();
+    await tap(t, 'Sans étape');
+    await tap(t, 'Tour du lac');
+    await tap(t, 'Tour du lac');
+    await tap(t, 'Sans étape');
+    expect(find.text('Belvédère du mont'), findsOneWidget);
     await capture(t, key, 'appel-ouvrir');
     await tap(t, 'Continuer');
     await tap(t, 'Je suis à l’arrêt');

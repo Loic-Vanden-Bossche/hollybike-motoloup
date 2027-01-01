@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +31,7 @@ class _ScannerState extends State<RallyScanner> {
   Future<void> _scan() async {
     setState(() => scanning = true);
     try {
+      FocusScope.of(context).unfocus();
       final raw = await const MethodChannel('com.hollybike/qr')
           .invokeMethod<String>('scan');
       if (raw != null && mounted && ModalRoute.isCurrentOf(context) == true) {
@@ -46,47 +49,38 @@ class _ScannerState extends State<RallyScanner> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        const RideSheetHeader(
-          title: 'Code de passage',
-          icon: Icons.flag_outlined,
-        ),
-        OutlinedButton.icon(
-          onPressed: scanning ? null : _scan,
-          icon: const Icon(Icons.qr_code_scanner),
-          label: const Text('Scanner le code QR', textAlign: TextAlign.center),
-        ),
-        TextField(
-          maxLength: 10,
-          autocorrect: false,
-          enableSuggestions: false,
-          textCapitalization: TextCapitalization.characters,
-          decoration: buildGlassInputDecoration(
-            context,
-            labelText: 'Ou saisir le code',
-          ),
-          onChanged: (value) => setState(() {
-            input = value;
-            error = null;
-          }),
-        ),
-        if (error != null)
-          Text(
-            error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        FilledButton(
-          onPressed: scanning || input.trim().isEmpty
-              ? null
-              : () => _accept(input),
-          child: const Text('Valider le code'),
-        ),
-      ],
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Code de passage',
+    icon: Icons.flag_outlined,
+    footer: FilledButton(
+      onPressed: scanning || input.trim().isEmpty ? null : () => _accept(input),
+      child: const Text('Valider le code'),
     ),
+    children: [
+      OutlinedButton.icon(
+        onPressed: scanning ? null : _scan,
+        icon: const Icon(Icons.qr_code_scanner),
+        label: const Text('Scanner le code QR', textAlign: TextAlign.center),
+      ),
+      TextField(
+        maxLength: 10,
+        autocorrect: false,
+        enableSuggestions: false,
+        textCapitalization: TextCapitalization.characters,
+        textInputAction: TextInputAction.done,
+        onSubmitted: scanning ? null : _accept,
+        style: Theme.of(context).textTheme.bodyLarge
+            ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 1.4),
+        decoration: buildGlassInputDecoration(
+          context,
+          labelText: 'Ou saisir le code',
+        ).copyWith(errorText: error),
+        onChanged: (value) => setState(() {
+          input = value;
+          error = null;
+        }),
+      ),
+    ],
   );
 }
 
@@ -100,36 +94,39 @@ class RallyTeam extends StatefulWidget {
 class _TeamState extends State<RallyTeam> {
   String name = '';
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        const RideSheetHeader(title: 'Mon équipe', icon: Icons.groups_outlined),
-        const Text(
-          'Rejoignez une équipe avant son premier passage ou créez la vôtre.',
-        ),
-        TextFormField(
-          onChanged: (value) => setState(() => name = value.trim()),
-          maxLength: 40,
-          decoration: buildGlassInputDecoration(
-            context,
-            labelText: 'Nom de l’équipe',
-          ),
-        ),
-        FilledButton(
-          onPressed: name.length < 2
-              ? null
-              : () => Navigator.pop(context, name),
-          child: const Text('Choisir ce nom'),
-        ),
-        for (final team in widget.teams)
-          OutlinedButton(
-            onPressed: () => Navigator.pop(context, team),
-            child: Text('Rejoindre $team', textAlign: TextAlign.center),
-          ),
-      ],
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Mon équipe',
+    icon: Icons.groups_outlined,
+    subtitle:
+        'Rejoignez une équipe avant son premier passage ou créez la vôtre.',
+    footer: FilledButton(
+      onPressed: name.length < 2 ? null : () => Navigator.pop(context, name),
+      child: const Text('Choisir ce nom'),
     ),
+    children: [
+      TextFormField(
+        onChanged: (value) => setState(() => name = value.trim()),
+        maxLength: 40,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        decoration: buildGlassInputDecoration(
+          context,
+          labelText: 'Nom de l’équipe',
+        ),
+      ),
+      if (widget.teams.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final team in widget.teams)
+              RideSheetOption(
+                title: 'Rejoindre $team',
+                icon: Icons.group_add_outlined,
+                onTap: () => Navigator.pop(context, team),
+              ),
+          ],
+        ),
+    ],
   );
 }
 
@@ -151,12 +148,12 @@ class _EditorState extends State<RallyEditor> {
     String label,
     DateTime value,
     ValueChanged<DateTime> change,
-  ) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label),
-    subtitle: Text(clubDate(value.millisecondsSinceEpoch)),
-    trailing: const Icon(Icons.schedule),
+  ) => GlassPickerField(
+    labelText: label,
+    text: clubDate(value.millisecondsSinceEpoch),
+    icon: Icons.event_outlined,
     onTap: () async {
+      FocusScope.of(context).unfocus();
       final day = await showDatePicker(
         context: context,
         initialDate: value,
@@ -182,75 +179,66 @@ class _EditorState extends State<RallyEditor> {
         until.isAfter(from) &&
         until.difference(from) <= const Duration(days: 7) &&
         !from.isBefore(widget.start.subtract(const Duration(days: 1)));
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          const RideSheetHeader(
-            title: 'Nouvelle étape',
-            icon: Icons.explore_outlined,
-          ),
-          TextFormField(
-            maxLength: 80,
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: 'Nom du poste',
-            ),
-            onChanged: (v) => setState(() => name = v.trim()),
-          ),
-          TextFormField(
-            minLines: 2,
-            maxLines: 5,
-            maxLength: 500,
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: 'Énigme ou indice',
-            ),
-            onChanged: (v) => setState(() => clue = v.trim()),
-          ),
-          DropdownButtonFormField<int>(
-            initialValue: 0,
-            isExpanded: true,
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: 'Permanence',
-            ),
-            items: [
-              const DropdownMenuItem(value: 0, child: Text('Sans bénévole')),
-              for (final e in widget.people.entries)
-                DropdownMenuItem(
-                  value: e.key,
-                  child: Text(e.value, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (id) => setState(() => volunteer = id == 0 ? null : id),
-          ),
-          if (shift) ...[
-            _time('Début', from, (value) => from = value),
-            _time('Fin', until, (value) => until = value),
-            if (!valid)
-              const Text(
-                'Vérifiez les horaires. La permanence peut durer sept jours au maximum.',
-              ),
-          ],
-          FilledButton(
-            onPressed: name.isEmpty || clue.isEmpty || shift && !valid
-                ? null
-                : () => Navigator.pop(context, {
-                    'action': 'add',
-                    'name': name,
-                    'clue': clue,
-                    if (shift) ...{
-                      'volunteer': volunteer,
-                      'from': from.millisecondsSinceEpoch,
-                      'until': until.millisecondsSinceEpoch,
-                    },
-                  }),
-            child: const Text('Ajouter l’étape'),
-          ),
-        ],
+    return RideSheetForm(
+      title: 'Nouvelle étape',
+      icon: Icons.explore_outlined,
+      footer: FilledButton(
+        onPressed: name.isEmpty || clue.isEmpty || shift && !valid
+            ? null
+            : () => Navigator.pop(context, {
+                'action': 'add',
+                'name': name,
+                'clue': clue,
+                if (shift) ...{
+                  'volunteer': volunteer,
+                  'from': from.millisecondsSinceEpoch,
+                  'until': until.millisecondsSinceEpoch,
+                },
+              }),
+        child: const Text('Ajouter l’étape'),
       ),
+      children: [
+        TextFormField(
+          maxLength: 80,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.next,
+          decoration: buildGlassInputDecoration(
+            context,
+            labelText: 'Nom du poste',
+          ),
+          onChanged: (v) => setState(() => name = v.trim()),
+        ),
+        TextFormField(
+          minLines: 2,
+          textCapitalization: TextCapitalization.sentences,
+          maxLines: 5,
+          maxLength: 500,
+          decoration: buildGlassInputDecoration(
+            context,
+            labelText: 'Énigme ou indice',
+          ),
+          onChanged: (v) => setState(() => clue = v.trim()),
+        ),
+        RideChoiceField<int>(
+          value: volunteer ?? 0,
+          label: 'Permanence',
+          icon: Icons.volunteer_activism_outlined,
+          options: {0: 'Sans bénévole', ...widget.people},
+          onChanged: (id) => setState(() => volunteer = id == 0 ? null : id),
+        ),
+        if (shift) ...[
+          _time('Début', from, (value) => from = value),
+          _time('Fin', until, (value) => until = value),
+          if (!valid)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Vérifiez les horaires. La permanence peut durer sept jours au maximum.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

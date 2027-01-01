@@ -12,7 +12,7 @@ export const memberClubTopics: Article[] = [
 		audience: "organisateur",
 		steps: [
 			"Dans la sortie, ouvrez **Groupe**, puis **Inscrits** et **Demandes**. Vérifiez le nom de la balade et les places restantes.",
-			"Dans **Invitation ponctuelle**, choisissez **Créer un lien**. Indiquez les règles à respecter et validez. Utilisez **Partager le lien** pour inviter la personne.",
+			"Dans **Invitation ponctuelle**, choisissez **Créer un lien**. Indiquez les **Règles de la sortie** et touchez **Créer le lien**. Utilisez **Partager le lien** pour inviter la personne.",
 			"Quand sa demande arrive, choisissez **Accepter** ou **Refuser**. Une acceptation prend une place. La personne peut consulter la décision avec son lien privé.",
 			"Pour retirer un accès donné, utilisez **Révoquer**, puis **Révoquer le pass**. Le titulaire perd son accès et la place est libérée.",
 		],
@@ -28,8 +28,8 @@ export const memberClubTopics: Article[] = [
 		platform: "android",
 		audience: "membre",
 		steps: [
-			"Ouvrez **Filtres de sorties**, puis **Choisir mes critères** ou **Modifier les filtres**. Sélectionnez vos pratiques et vos jours disponibles. Les horaires sont ceux de Paris.",
-			"Indiquez si besoin une durée maximale, un niveau ou un dénivelé. Touchez **Voir les sorties**. Si la liste est vide, retirez un critère ou touchez **Effacer les filtres**. Votre alerte reste active.",
+			"Ouvrez **Filtres de sorties**, puis **Choisir mes critères** ou **Modifier les filtres**. Sélectionnez vos pratiques et vos jours disponibles. Réglez **Début** et **Fin** en heure de Paris ou laissez ces champs sur **Libre**.",
+			"Si besoin, indiquez une durée ou un dénivelé maximum. Dans **Eau (km)**, limitez la distance entre deux points d’eau. Touchez **Effort** ou **Technicité** pour choisir un niveau. Touchez **Voir les sorties**. Si la liste est vide, retirez un critère ou touchez **Effacer les filtres**. Votre alerte reste active.",
 			"Sous chaque titre, lisez les critères vérifiés. Si une information manque, ouvrez la sortie et vérifiez ce point auprès du club.",
 			"Touchez **Créer une alerte**. Relisez les critères et choisissez **Activer l’alerte**. Vous serez prévenu une fois par sortie quand une place est disponible et que tous vos critères sont vérifiés.",
 		],
@@ -46,7 +46,7 @@ export const memberClubTopics: Article[] = [
 		audience: "membre",
 		steps: [
 			"Pour une sortie moto, ouvrez **Groupe**, **Places**, puis **Bourse aux selles**. Avant de vous inscrire, utilisez **Chercher une selle**. Si vous êtes pilote inscrit, fermez d’abord les inscriptions directes sur votre selle puis touchez **Proposer une selle**.",
-			"Indiquez une commune et les horaires souhaités, sans adresse précise. Pour une annonce compatible, choisissez **Échanger en privé**. Convenez du lieu dans les messages du binôme.",
+			"Dans **Secteur de départ**, indiquez une commune sans adresse précise. Réglez **Aller** et, si nécessaire, **Retour**. Pour un aller simple, désactivez **Retour ensemble**. Touchez **Publier mon annonce**. Pour une annonce compatible, choisissez **Échanger en privé**. Convenez du lieu dans les messages du binôme.",
 			"Le pilote choisit **Donner mon accord**. Le passager touche ensuite **Confirmer le binôme**. Attendez la mention **Binôme confirmé** avant de compter sur cette place.",
 			"Pour votre première sortie confirmée, ouvrez **Avant le départ** et choisissez **Demander un accueil**. Quand un bénévole répond, lisez le lieu et l’heure convenus sous **Mon référent**.",
 			"Utilisez **Changer de référent** ou **Continuer seul** si nécessaire. Un bénévole indisponible peut **Proposer un relais**. Vous restez inscrit à la sortie.",
@@ -61,8 +61,8 @@ export const memberClubTopics: Article[] = [
 		platform: "android",
 		audience: "membre",
 		steps: [
-			"Ouvrez **Programme**, puis **Rallye**. Rejoignez votre équipe en vérifiant son nom avant le premier pointage.",
-			"Lisez l’indice de la prochaine étape. À l’arrêt, touchez **Valider le passage**. Scannez le code du poste ou saisissez-le à la main.",
+			"Ouvrez **Programme**, puis **Rallye**. Touchez **Choisir mon équipe** avant le premier pointage. Rejoignez une équipe de la liste ou saisissez un nom et touchez **Choisir ce nom**.",
+			"Lisez l’indice de la prochaine étape. À l’arrêt, touchez **Valider le passage**. Touchez **Scanner le code QR** ou saisissez les dix caractères du poste et touchez **Valider le code**.",
 			"Sans réseau, vérifiez la mention **Sur ce téléphone**. Au retour du réseau, actualisez la fiche et touchez **Envoyer le passage**.",
 			"Attendez **Passage reçu** pour lire le nouvel indice. Si deux membres envoient le même code, le passage ne compte qu’une fois pour leur équipe.",
 		],
@@ -92,7 +92,7 @@ export const memberClubViews: Record<string, GuideView[]> = {
 		{
 			image: "club-demandes",
 			title: "Deux demandes pour la dernière place",
-			pins: [pin(1, 4, 8, 92, 24, "Lisez le nombre de places au-dessus de la liste."), pin(3, 7, 46, 48, 7, "Vérifiez le prénom avant de répondre.")],
+			pins: [pin(1, 4, 8, 92, 25, "Lisez le nombre de places au-dessus de la liste."), pin(3, 7, 40, 47, 15, "Vérifiez le prénom avant de répondre.")],
 		},
 	],
 	"selection-mobile": [
@@ -104,38 +104,38 @@ export const memberClubViews: Record<string, GuideView[]> = {
 		{
 			image: "club-selection",
 			title: "Une précision reste à demander au club",
-			pins: [pin(3, 6, 51, 87, 6, "Lisez la mention à côté du nombre de critères vérifiés."), pin(4, 25, 30, 50, 7, "Lisez le résumé avant d’activer l’alerte.")],
+			pins: [pin(3, 6, 54, 87, 6, "Lisez la mention à côté du nombre de critères vérifiés."), pin(4, 25, 32, 50, 7, "Lisez le résumé avant d’activer l’alerte.")],
 		},
 	],
 	"binomes-mobile": [
 		{
 			image: "club-selle",
 			title: "Le pilote a donné son accord",
-			pins: [pin(2, 5, 39, 90, 18, "Cet échange est privé."), pin(3, 7, 28, 86, 7, "Confirmez si les horaires vous conviennent.")],
+			pins: [pin(2, 4, 39, 92, 20, "Cet échange est privé."), pin(3, 7, 30, 86, 7, "Confirmez si les horaires vous conviennent.")],
 		},
 		{
 			image: "club-accueil",
 			title: "Le lieu et l’heure proposés par Sarah",
-			pins: [pin(4, 4, 8, 92, 19, "Retrouvez ici le rendez-vous."), pin(5, 4, 50, 92, 13, "Choisissez une autre personne ou continuez seul.")],
+			pins: [pin(4, 4, 8, 92, 21, "Retrouvez ici le rendez-vous."), pin(5, 4, 51, 92, 13, "Choisissez une autre personne ou continuez seul.")],
 		},
 	],
 	"rallye-mobile": [
 		{
 			image: "club-rallye",
 			title: "Le passage au pont reste à envoyer",
-			pins: [pin(1, 5, 9, 90, 16, "Vérifiez votre équipe et sa progression."), pin(3, 7, 56, 86, 7, "Envoyez le code conservé sur ce téléphone.")],
+			pins: [pin(1, 4, 8, 92, 19, "Vérifiez votre équipe et sa progression."), pin(3, 7, 59, 86, 7, "Envoyez le code conservé sur ce téléphone.")],
 		},
 	],
 	"agenda-mobile": [
 		{
 			image: "club-agenda",
 			title: "Les trois prochains rendez-vous",
-			pins: [pin(1, 6, 46, 88, 22, "Vérifiez les dates proposées."), pin(2, 7, 69, 86, 7, "Créez un lien personnel à copier immédiatement.")],
+			pins: [pin(1, 6, 47, 88, 22, "Vérifiez les dates proposées."), pin(2, 7, 70, 86, 7, "Créez un lien personnel à copier immédiatement.")],
 		},
 		{
 			image: "club-adhesion",
 			title: "Sections et relances pour la saison choisie",
-			pins: [pin(4, 4, 39, 92, 23, "Ce réglage vous permet d’accepter ou de refuser les relances.")],
+			pins: [pin(4, 4, 45, 92, 17, "Ce réglage vous permet d’accepter ou de refuser les relances.")],
 		},
 	],
 };

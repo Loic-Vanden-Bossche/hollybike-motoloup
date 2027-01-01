@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -203,23 +204,11 @@ class _AssignmentSheetState extends State<AssignmentSheet> {
             style: TextStyle(color: c.onPrimaryContainer),
           ),
         if (passenger) ...[
-          Text('Choisir son pilote', style: theme.textTheme.titleSmall),
-          DropdownButton<int>(
-            isExpanded: true,
+          RideChoiceField<int?>(
+            label: 'Choisir son pilote',
+            icon: Icons.sports_motorsports_outlined,
             value: pilot,
-            dropdownColor: c.primaryContainer,
-            hint: const Text('Pilotes disponibles'),
-            items: [
-              for (final p in available)
-                DropdownMenuItem(
-                  value: p.id,
-                  child: Text(
-                    p.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
+            options: {for (final p in available) p.id: p.name},
             onChanged: (id) => setState(() => pilot = id),
           ),
           if (driver != null)

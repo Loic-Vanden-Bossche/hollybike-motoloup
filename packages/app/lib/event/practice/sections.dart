@@ -5,6 +5,7 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/event/event_repository.dart';
@@ -162,53 +163,51 @@ class ActivityField extends StatelessWidget {
   Widget build(BuildContext context) => SectionDirectory(
     builder: (sections, _) {
       final current = sections.where((s) => s.id == section).firstOrNull;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (sections.isNotEmpty) ...[
-            DropdownButtonFormField<int>(
-              key: ValueKey(('section', section, current?.id)),
-              initialValue: current?.id ?? 0,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Section du club'),
-              items: [
-                const DropdownMenuItem(value: 0, child: Text('Sans section')),
-                for (final item in sections)
-                  DropdownMenuItem(value: item.id, child: Text(item.name)),
-              ],
-              onChanged: (id) {
-                final selected = sections.where((s) => s.id == id).firstOrNull;
-                onChange(
-                  selected != null && !selected.disciplines.contains(activity)
-                      ? selected.disciplines.firstOrNull ?? activity
-                      : activity,
-                  id == 0 ? null : id,
-                );
-              },
-            ),
-            if (current != null && current.equipment.isNotEmpty)
-              Text(current.equipment),
-          ],
-          DropdownButtonFormField<String>(
-            key: ValueKey(('activity', activity, section)),
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Pratique',
-              prefixIcon: Icon(Icons.route_outlined),
-            ),
-            initialValue: activity,
-            items: [
-              for (final e in activities.entries)
-                if (current == null ||
-                    current.disciplines.contains(e.key) ||
-                    activity == e.key)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            if (sections.isNotEmpty) ...[
+              RideChoiceField<int?>(
+                label: 'Section du club',
+                icon: Icons.groups_outlined,
+                value: current?.id,
+                options: {
+                  null: 'Sans section',
+                  for (final item in sections) item.id: item.name,
+                },
+                onChanged: (id) {
+                  final selected = sections
+                      .where((s) => s.id == id)
+                      .firstOrNull;
+                  onChange(
+                    selected != null && !selected.disciplines.contains(activity)
+                        ? selected.disciplines.firstOrNull ?? activity
+                        : activity,
+                    id,
+                  );
+                },
+              ),
+              if (current != null && current.equipment.isNotEmpty)
+                Text(current.equipment),
             ],
-            onChanged: (value) {
-              if (value != null) onChange(value, section);
-            },
-          ),
-        ],
+            RideChoiceField<String>(
+              label: 'Pratique',
+              icon: Icons.route_outlined,
+              value: activity,
+              options: {
+                for (final e in activities.entries)
+                  if (current == null ||
+                      current.disciplines.contains(e.key) ||
+                      activity == e.key)
+                    e.key: e.value,
+              },
+              onChanged: (value) => onChange(value, section),
+            ),
+          ],
+        ),
       );
     },
   );
@@ -246,22 +245,15 @@ class _SectionAgendaState extends State<_SectionAgenda> {
             return const SizedBox.shrink();
           }
           return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-            child: DropdownButton<int>(
-              value: sections.any((s) => s.id == selected?.id)
-                  ? selected!.id
-                  : 0,
-              isExpanded: true,
-              underline: const SizedBox(),
-              icon: const Icon(Icons.tune),
-              items: [
-                const DropdownMenuItem(
-                  value: 0,
-                  child: Text('Toutes les sections'),
-                ),
-                for (final s in sections)
-                  DropdownMenuItem(value: s.id, child: Text(s.name)),
-              ],
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: RideChoiceField<int?>(
+              label: 'Section du club',
+              icon: Icons.tune_rounded,
+              value: selected?.id,
+              options: {
+                null: 'Toutes les sections',
+                for (final s in sections) s.id: s.name,
+              },
               onChanged: (id) => setState(
                 () => selected = sections.where((s) => s.id == id).firstOrNull,
               ),

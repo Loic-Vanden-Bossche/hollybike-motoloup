@@ -8,6 +8,7 @@ import 'package:hollybike/cycling/cycle_picker.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/journey/roadbook/cycle_places.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
@@ -205,84 +206,81 @@ class _EditPracticeState extends State<_EditPractice> {
         absorbing: busy,
         child: Form(
           key: form,
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                widget.step.name ?? 'Étape',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              DropdownButtonFormField<String>(
-                initialValue: activity,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Pratique'),
-                items: [
-                  for (final p in activities.entries)
-                    DropdownMenuItem(value: p.key, child: Text(p.value)),
-                ],
-                onChanged: (v) {
-                  if (v != null) {
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
+              spacing: 14,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.step.name ?? 'Étape',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                RideChoiceField<String>(
+                  label: 'Pratique',
+                  icon: Icons.route_outlined,
+                  value: activity,
+                  options: activities,
+                  onChanged: (v) => setState(() {
                     changed = true;
                     activity = v;
-                  }
-                },
-              ),
-              for (final e in const {
-                'effort': 'Effort physique',
-                'technical': 'Difficulté technique',
-              }.entries)
-                DropdownButtonFormField<String>(
-                  initialValue: data[e.key] ?? '',
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: e.value),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('Non renseigné'),
-                    ),
-                    for (final l in technicalLabels.entries)
-                      DropdownMenuItem(value: l.key, child: Text(l.value)),
-                  ],
-                  onChanged: (v) {
+                  }),
+                ),
+                for (final (key, label, icon) in const [
+                  ('effort', 'Effort physique', Icons.monitor_heart_outlined),
+                  (
+                    'technical',
+                    'Difficulté technique',
+                    Icons.landscape_outlined,
+                  ),
+                ])
+                  RideChoiceField<String?>(
+                    label: label,
+                    icon: icon,
+                    value: data[key],
+                    options: const {null: 'Non renseigné', ...technicalLabels},
+                    onChanged: (v) => setState(() {
+                      changed = true;
+                      if (v == null) {
+                        data.remove(key);
+                      } else {
+                        data[key] = v;
+                      }
+                    }),
+                  ),
+                _number(
+                  'climbMeters',
+                  'Longueur de la montée la plus longue (m)',
+                ),
+                _number('waterGapMeters', 'Distance maximale sans eau (m)'),
+                _number('seconds', 'Temps de roulage (min)', scale: 60),
+                TextFormField(
+                  initialValue: data['note'],
+                  maxLength: 300,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Sol, passages techniques, matériel…',
+                  ),
+                  onChanged: (text) {
                     changed = true;
-                    if (v == '' || v == null) {
-                      data.remove(e.key);
+                    if (text.trim().isEmpty) {
+                      data.remove('note');
                     } else {
-                      data[e.key] = v;
+                      data['note'] = text.trim();
                     }
                   },
                 ),
-              _number(
-                'climbMeters',
-                'Longueur de la montée la plus longue (m)',
-              ),
-              _number('waterGapMeters', 'Distance maximale sans eau (m)'),
-              _number('seconds', 'Temps de roulage (min)', scale: 60),
-              TextFormField(
-                initialValue: data['note'],
-                maxLength: 300,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Sol, passages techniques, matériel…',
+                if (error)
+                  const Text(
+                    'Enregistrement impossible. Vérifiez la section et la pratique, puis réessayez.',
+                  ),
+                FilledButton(
+                  onPressed: _save,
+                  child: Text(busy ? 'Enregistrement…' : 'Enregistrer'),
                 ),
-                onChanged: (text) {
-                  changed = true;
-                  if (text.trim().isEmpty) {
-                    data.remove('note');
-                  } else {
-                    data['note'] = text.trim();
-                  }
-                },
-              ),
-              if (error)
-                const Text(
-                  'Enregistrement impossible. Vérifiez la section et la pratique, puis réessayez.',
-                ),
-              FilledButton(
-                onPressed: _save,
-                child: Text(busy ? 'Enregistrement…' : 'Enregistrer'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

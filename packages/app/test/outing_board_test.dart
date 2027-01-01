@@ -139,6 +139,10 @@ void main() {
         find.byType(TextField).at(2),
         'Le parking de la gare est fermé.',
       );
+      await tap(t, 'Tous les inscrits');
+      await tap(t, 'Groupe principal');
+      await tap(t, 'Groupe principal');
+      await tap(t, 'Tous les inscrits');
       await tap(t, 'Épingler');
       await capture(t, key, 'messages-annonce');
       await tap(t, 'Envoyer');

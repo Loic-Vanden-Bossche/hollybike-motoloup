@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/journey/navigation/directions.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -298,14 +299,11 @@ class _NewIncidentState extends State<_NewIncident> {
         const Text(
           'Visible par votre groupe de rythme, les organisateurs et la personne qui vous aide.',
         ),
-        DropdownButtonFormField<String>(
-          initialValue: _kind,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Motif'),
-          items: [
-            for (final e in _kinds.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
-          ],
+        RideChoiceField<String?>(
+          label: 'Motif',
+          icon: Icons.report_problem_outlined,
+          value: _kind,
+          options: _kinds,
           onChanged: (v) => setState(() => _kind = v),
         ),
         TextField(

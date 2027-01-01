@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -421,16 +422,12 @@ class _NewStopState extends State<_NewStop> {
         onChanged: (v) => setState(() => _name = v.trim()),
       ),
       if (widget.steps.isNotEmpty)
-        DropdownButtonFormField<int>(
-          initialValue: 0,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Étape'),
-          items: [
-            const DropdownMenuItem(value: 0, child: Text('Sans étape')),
-            for (final e in widget.steps.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
-          ],
-          onChanged: (v) => _step = v == 0 ? null : v,
+        RideChoiceField<int?>(
+          label: 'Étape',
+          icon: Icons.route_outlined,
+          value: _step,
+          options: {null: 'Sans étape', ...widget.steps},
+          onChanged: (v) => setState(() => _step = v),
         ),
       FilledButton(
         onPressed: _name.isEmpty || _name.length > 100

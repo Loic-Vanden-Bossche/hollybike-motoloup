@@ -1,3 +1,5 @@
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,22 +20,16 @@ Future<void> editDay(
 }
 
 Widget _pick<T>(
+  IconData icon,
   String label,
   T? value,
   Map<T, String> values,
   ValueChanged<T> change,
-) => DropdownButtonFormField<T>(
-  key: ValueKey((label, value)),
-  initialValue: values.containsKey(value) ? value : null,
-  isExpanded: true,
-  decoration: InputDecoration(labelText: label),
-  items: [
-    for (final entry in values.entries)
-      DropdownMenuItem(
-        value: entry.key,
-        child: Text(entry.value, overflow: TextOverflow.ellipsis),
-      ),
-  ],
+) => RideChoiceField<T?>(
+  label: label,
+  icon: icon,
+  value: value,
+  options: values,
   onChanged: (v) {
     if (v != null) change(v);
   },
@@ -87,11 +83,10 @@ class _Clock extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(label),
-    subtitle: Text(finishTime(value)),
-    trailing: const Icon(Icons.schedule_rounded),
+  Widget build(BuildContext context) => GlassPickerField(
+    labelText: label,
+    text: finishTime(value),
+    icon: Icons.schedule_rounded,
     onTap: () => _select(context),
   );
 }
@@ -155,12 +150,13 @@ class _DepartureEditorState extends State<DepartureEditor> {
         ),
         _text('Ville ou nom du départ', name, (v) => setState(() => name = v)),
         _pick(
+          Icons.alt_route_rounded,
           'Type de parcours',
           kind,
           branchKinds,
           (v) => setState(() => kind = v),
         ),
-        _pick('Étape à suivre', step, {
+        _pick(Icons.route_outlined, 'Étape à suivre', step, {
           for (final entry in widget.board.steps.entries)
             entry.key:
                 '${entry.value} · ${activityName(widget.board.stepActivities[entry.key] ?? 'moto')}',
@@ -170,15 +166,27 @@ class _DepartureEditorState extends State<DepartureEditor> {
         if (cycling)
           const Text('Les binômes moto restent sur les parcours moto.'),
         if (widget.day.branches.isNotEmpty)
-          _pick('Ordre sur la frise', order, {
-            for (
-              int i = 0;
-              i < widget.day.branches.length + (old == null ? 1 : 0);
-              i++
-            )
-              i: 'Position ${i + 1}',
-          }, (v) => setState(() => order = v)),
-        _pick('Allure', pace, ridePaces, (v) => setState(() => pace = v)),
+          _pick(
+            Icons.format_list_numbered_rounded,
+            'Ordre sur la frise',
+            order,
+            {
+              for (
+                int i = 0;
+                i < widget.day.branches.length + (old == null ? 1 : 0);
+                i++
+              )
+                i: 'Position ${i + 1}',
+            },
+            (v) => setState(() => order = v),
+          ),
+        _pick(
+          Icons.speed_rounded,
+          'Allure',
+          pace,
+          ridePaces,
+          (v) => setState(() => pace = v),
+        ),
         _Clock(
           'Départ',
           depart,
@@ -204,6 +212,7 @@ class _DepartureEditorState extends State<DepartureEditor> {
             'Aucun pilote ou cycliste disponible. Vérifiez les départs existants.',
           ),
         _pick(
+          Icons.flag_outlined,
           'Ouvreur',
           lead,
           pilots,
@@ -214,6 +223,7 @@ class _DepartureEditorState extends State<DepartureEditor> {
           }),
         ),
         _pick(
+          Icons.person_pin_outlined,
           'Serre-file',
           sweep ?? 0,
           {
@@ -306,11 +316,11 @@ class _MeetingEditorState extends State<MeetingEditor> {
         widget.board.group.start,
         (v) => setState(() => at = v),
       ),
-      _pick('Étape après la jonction', step ?? 0, {
+      _pick(Icons.route_outlined, 'Étape après la jonction', step ?? 0, {
         0: 'Aucune',
         ...widget.board.steps,
       }, (v) => setState(() => step = v == 0 ? null : v)),
-      _pick('Responsable du repas', volunteer ?? 0, {
+      _pick(Icons.restaurant_outlined, 'Responsable du repas', volunteer ?? 0, {
         0: 'Aucun',
         for (final m in widget.board.group.members) m.id: m.name,
       }, (v) => setState(() => volunteer = v == 0 ? null : v)),
@@ -405,6 +415,7 @@ class _BranchActionEditorState extends State<BranchActionEditor> {
               'Aucun équipage éligible. Vérifiez les rôles du départ.',
             ),
           _pick(
+            Icons.groups_outlined,
             action == 'relay' ? 'Remplaçant' : 'Équipage',
             target,
             candidates,
@@ -417,7 +428,7 @@ class _BranchActionEditorState extends State<BranchActionEditor> {
         if (action == 'transfer') ...[
           if (others.isEmpty)
             const Text('Aucun autre départ compatible ouvert.'),
-          _pick('Nouveau départ', to, {
+          _pick(Icons.fork_right_rounded, 'Nouveau départ', to, {
             for (final m in others) m.id: widget.day.title(m),
           }, (v) => setState(() => to = v)),
           if (dest != null)
@@ -440,7 +451,7 @@ class _BranchActionEditorState extends State<BranchActionEditor> {
           ),
         ],
         if (action == 'detach') ...[
-          _pick('Accompagnant', companion, {
+          _pick(Icons.person_outline_rounded, 'Accompagnant', companion, {
             for (final c in candidates.entries)
               if (c.key != target) c.key: c.value,
           }, (v) => setState(() => companion = v)),

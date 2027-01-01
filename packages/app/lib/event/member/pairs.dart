@@ -1,4 +1,5 @@
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -215,66 +216,65 @@ class _ListingState extends State<_ListingForm> {
         sector.length >= 2 &&
         RegExp(r"\p{L}", unicode: true).hasMatch(sector) &&
         RegExp(r"^[\p{L} '\u2019-]+$", unicode: true).hasMatch(sector);
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          RideSheetHeader(
-            title: widget.offer ? 'Proposer une selle' : 'Chercher une selle',
-            icon: Icons.two_wheeler,
-          ),
-          const Text(
-            'Indiquez seulement une commune ou un quartier, sans adresse précise.',
-          ),
-          TextFormField(
-            maxLength: 48,
-            textCapitalization: TextCapitalization.words,
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: 'Secteur de départ',
-            ),
-            onChanged: (s) => setState(() => sector = s.trim()),
-          ),
-          if (sector.length >= 2 && !valid)
-            const Text('Utilisez des lettres, espaces, apostrophes ou tirets.'),
-          OutlinedButton(
-            onPressed: () async {
-              final value = await pickMinute(context, outbound);
-              if (value != null && mounted) setState(() => outbound = value);
-            },
-            child: Text('Aller · ${minuteText(outbound)}'),
-          ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Retour ensemble'),
-            value: roundTrip,
-            onChanged: (value) => setState(() => roundTrip = value),
-          ),
-          if (roundTrip)
-            OutlinedButton(
-              onPressed: () async {
-                final value = await pickMinute(context, back);
-                if (value != null && mounted) setState(() => back = value);
-              },
-              child: Text('Retour · ${minuteText(back)}'),
-            ),
-          FilledButton(
-            onPressed: valid
-                ? () => Navigator.pop(context, {
-                    'action': widget.offer ? 'offer' : 'search',
-                    'sector': sector,
-                    'outbound': outbound,
-                    if (roundTrip) 'back': back,
-                  })
-                : null,
-            child: const Text(
-              'Publier mon annonce',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
+    return RideSheetForm(
+      title: widget.offer ? 'Proposer une selle' : 'Chercher une selle',
+      icon: Icons.two_wheeler,
+      subtitle: 'Indiquez seulement une commune ou un quartier, sans adresse précise.',
+      footer: FilledButton(
+        onPressed: valid
+            ? () => Navigator.pop(context, {
+                'action': widget.offer ? 'offer' : 'search',
+                'sector': sector,
+                'outbound': outbound,
+                if (roundTrip) 'back': back,
+              })
+            : null,
+        child: const Text('Publier mon annonce', textAlign: TextAlign.center),
       ),
+      children: [
+        TextFormField(
+          maxLength: 48,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.words,
+          decoration:
+              buildGlassInputDecoration(
+                context,
+                labelText: 'Secteur de départ',
+              ).copyWith(
+                errorText: sector.length >= 2 && !valid
+                    ? 'Utilisez des lettres, espaces, apostrophes ou tirets.'
+                    : null,
+              ),
+          onChanged: (s) => setState(() => sector = s.trim()),
+        ),
+        GlassPickerField(
+          labelText: 'Aller',
+          text: minuteText(outbound),
+          icon: Icons.schedule_rounded,
+          onTap: () async {
+            FocusScope.of(context).unfocus();
+            final value = await pickMinute(context, outbound);
+            if (value != null && mounted) setState(() => outbound = value);
+          },
+        ),
+        SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Retour ensemble'),
+          value: roundTrip,
+          onChanged: (value) => setState(() => roundTrip = value),
+        ),
+        if (roundTrip)
+          GlassPickerField(
+            labelText: 'Retour',
+            text: minuteText(back),
+            icon: Icons.schedule_rounded,
+            onTap: () async {
+              FocusScope.of(context).unfocus();
+              final value = await pickMinute(context, back);
+              if (value != null && mounted) setState(() => back = value);
+            },
+          ),
+      ],
     );
   }
 }
@@ -449,61 +449,52 @@ class _WelcomeFormState extends State<_WelcomeForm> {
     const Duration(minutes: 15),
   );
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        const RideSheetHeader(
-          title: 'Mon rendez-vous',
-          icon: Icons.waving_hand_outlined,
-        ),
-        TextFormField(
-          maxLength: 80,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: buildGlassInputDecoration(
-            context,
-            labelText: 'Lieu de rencontre',
-          ),
-          onChanged: (s) => setState(() => place = s.trim()),
-        ),
-        OutlinedButton(
-          onPressed: () async {
-            final minute = await pickMinute(
-              context,
-              time.hour * 60 + time.minute,
-            );
-            if (minute == null || !mounted) return;
-            final start = widget.start.toLocal();
-            final candidate = DateTime(
-              start.year,
-              start.month,
-              start.day,
-              minute ~/ 60,
-              minute % 60,
-            );
-            setState(() => time = candidate);
-          },
-          child: Text(
-            clubDate(time.millisecondsSinceEpoch),
-            textAlign: TextAlign.center,
-          ),
-        ),
-        FilledButton(
-          onPressed: place.length >= 2
-              ? () => Navigator.pop(context, {
-                  'action': 'volunteer',
-                  'place': place,
-                  'time': time.millisecondsSinceEpoch,
-                })
-              : null,
-          child: const Text(
-            'Proposer cet accueil',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ],
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Mon rendez-vous',
+    icon: Icons.waving_hand_outlined,
+    footer: FilledButton(
+      onPressed: place.length >= 2
+          ? () => Navigator.pop(context, {
+              'action': 'volunteer',
+              'place': place,
+              'time': time.millisecondsSinceEpoch,
+            })
+          : null,
+      child: const Text('Proposer cet accueil', textAlign: TextAlign.center),
     ),
+    children: [
+      TextFormField(
+        maxLength: 80,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: buildGlassInputDecoration(
+          context,
+          labelText: 'Lieu de rencontre',
+        ),
+        onChanged: (s) => setState(() => place = s.trim()),
+      ),
+      GlassPickerField(
+        labelText: 'Rendez-vous',
+        text: clubDate(time.millisecondsSinceEpoch),
+        icon: Icons.schedule_rounded,
+        onTap: () async {
+          FocusScope.of(context).unfocus();
+          final minute = await pickMinute(
+            context,
+            time.hour * 60 + time.minute,
+          );
+          if (minute == null || !mounted) return;
+          final start = widget.start.toLocal();
+          final candidate = DateTime(
+            start.year,
+            start.month,
+            start.day,
+            minute ~/ 60,
+            minute % 60,
+          );
+          setState(() => time = candidate);
+        },
+      ),
+    ],
   );
 }
 
@@ -548,16 +539,27 @@ class _ChatState extends State<_PrivateChat> {
     children: [
       const Text('Seul votre binôme voit ces messages.'),
       for (final msg in widget.messages)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 4,
-          children: [
-            Text(
-              '${msg['name']} · ${clubDate(msg['at'])}',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-            Text(msg['text']),
-          ],
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.secondary
+                .withValues(alpha: .07),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(
+                '${msg['name']} · ${clubDate(msg['at'])}',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(msg['text']),
+            ],
+          ),
         ),
       TextField(
         controller: text,
@@ -568,10 +570,16 @@ class _ChatState extends State<_PrivateChat> {
         decoration: buildGlassInputDecoration(
           context,
           labelText: 'Mon message',
-          suffixIcon: IconButton(
-            tooltip: 'Envoyer',
-            onPressed: _send,
-            icon: const Icon(Icons.send_rounded),
+          suffixIcon: ValueListenableBuilder(
+            valueListenable: text,
+            builder: (_, value, _) => IconButton(
+              tooltip: 'Envoyer',
+              color: Theme.of(context).colorScheme.secondary,
+              disabledColor: Theme.of(context).colorScheme.onPrimary
+                  .withValues(alpha: .4),
+              onPressed: value.text.trim().isEmpty ? null : _send,
+              icon: const Icon(Icons.send_rounded),
+            ),
           ),
         ),
       ),
