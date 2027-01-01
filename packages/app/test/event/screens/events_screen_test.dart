@@ -364,7 +364,7 @@ void main() {
       expect(find.text('Rejoindre'), findsOneWidget);
       expect(
         Theme.of(tester.element(join)).colorScheme.copper,
-        const Color(0xffc38e7c),
+        HollyTheme.forClub(Brightness.dark, brandedClub).colorScheme.copper,
       );
       await show(
         const Association(id: 1, name: 'HollyBike', status: 'Enabled'),

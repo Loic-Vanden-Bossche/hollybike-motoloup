@@ -57,8 +57,8 @@ test("club palettes also tint panels, navigation and charts", () => {
 		});
 		expect(palette.variables["--color-base"]).not.toBe(original.variables["--color-base"]);
 		expect(palette.variables["--color-mantle"]).not.toBe(original.variables["--color-mantle"]);
-		expect(palette.charts.teal).toBe(dark ? "#bb8f9b" : "#8d4558");
-		expect(palette.charts.copper).toBe(dark ? "#c38e7c" : "#99563f");
+		expect(palette.charts.teal).toBe(dark ? "#e57997" : "#bd214a");
+		expect(palette.charts.copper).toBe(dark ? "#d0a697" : "#7c4633");
 
 		for (const style of ["roadbook", "modern"]) {
 			const preset = { accent: "#101112", action: "#ffda1a" };
@@ -75,7 +75,7 @@ test("club palettes also tint panels, navigation and charts", () => {
 test("the browser and Android studio share Chrome tones and one-color fallback", () => {
     const palette = clubTheme(true, { night: { accent: "#939ca7", action: "#939aa5" } });
     expect(palette.charts.teal).toBe("#66a9fa");
-    expect(palette.charts.copper).toBe("#97baf2");
+    expect(palette.charts.copper).toBe("#abc7f4");
     expect(palette.charts.base).toBe("#0d1620");
     expect(clubTheme(false, { day: { action: "#431493" } }).charts.teal).toBe("#431493");
     expect(clubTheme(true, { night: { accent: "#f076ce" } }).charts.copper).toBe("#f076ce");

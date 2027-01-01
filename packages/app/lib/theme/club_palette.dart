@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// The API already adapts each seed to the time of day. Derive every surface
@@ -33,7 +35,8 @@ ColorScheme clubPalette(Brightness brightness, Color first, Color second) {
   final panel = night ? toneAt(.34, .016) : tone(.48, .993);
   final deep = night ? toneAt(.48, .0038) : toneAt(.38, .84);
   final text = night ? tone(.64, .96) : tone(.44, .15);
-  final muted = night ? toneAt(.31, .51) : toneAt(.27, .09);
+  // Keep the club hue in captions, reserving stronger color for selections.
+  final muted = night ? toneAt(.11, .51) : toneAt(.10, .09);
   final onFill = night ? tone(.70, .075) : tone(.65, .997);
 
   // Keep saturated choices. Lift the steel undertone of very muted seeds
@@ -62,8 +65,66 @@ ColorScheme clubPalette(Brightness brightness, Color first, Color second) {
     return text;
   }
 
-  final accent = readable(vivid(first, a, false));
-  final action = readable(vivid(second, b, true));
+  final pair = first != second;
+  Color selectionColor(Color seed) {
+    if (!pair) return seed;
+    final saturation = HSLColor.fromColor(seed).saturation;
+    final floor = night ? .67 : .70;
+    final lift = saturation > 0 && saturation < floor;
+    // Keep near-white and near-black selections away from the body text.
+    final light = seed.computeLuminance();
+    final boost = lift ? math.min(.124, light * 1.5) : 0.0;
+    final target = night
+        ? math.min(.48, light)
+        : math.max(.078, math.max(light, boost));
+    if (!lift && target == light) return seed;
+    return toneAt(lift ? floor : saturation, target);
+  }
+
+  final accent = readable(selectionColor(vivid(first, a, false)));
+  Color buttonColor(Color fill) {
+    if (!pair) return fill;
+    // Fade out the treatment when either RGB distance or luminance
+    // separates the roles. Distances use the same 8-bit scale as the picker.
+    double distance(Color color) {
+      final dr = accent.r - color.r,
+          dg = accent.g - color.g,
+          db = accent.b - color.b;
+      return 255 * math.sqrt(dr * dr + dg * dg + db * db);
+    }
+
+    final ratio =
+        (accent.computeLuminance() + .05) / (fill.computeLuminance() + .05);
+    const gap = 46;
+    final proximity = math
+        .min(
+          2 - distance(fill) / gap,
+          (1.36 - math.max(ratio, 1 / ratio)) / .15,
+        )
+        .clamp(0.0, 1.0);
+    if (proximity <= 0) return fill;
+    // Some custom pairs converge before separating again. Also check the
+    // weighted channel differences in approximate linear light. In dark
+    // greens, a large difference in the red channel can be barely visible.
+    double delta(double x, double y) {
+      final d = x * x - y * y;
+      return d * d;
+    }
+
+    final end = night ? Colors.white : Colors.black;
+    for (var t = proximity * (night ? .22 : .32); t < 1; t += .04) {
+      final color = Color(Color.lerp(fill, end, t)!.toARGB32());
+      if (distance(color) < gap) continue;
+      final separation =
+          .2126 * delta(color.r, accent.r) +
+          .7152 * delta(color.g, accent.g) +
+          .0722 * delta(color.b, accent.b);
+      if (separation >= .065 * .065) return color;
+    }
+    return end;
+  }
+
+  final action = buttonColor(readable(vivid(second, b, true)));
   final selection = Color.lerp(panel, accent, night ? .18 : .12)!;
   final onSelection = Color.lerp(accent, text, .52)!;
   return ColorScheme(

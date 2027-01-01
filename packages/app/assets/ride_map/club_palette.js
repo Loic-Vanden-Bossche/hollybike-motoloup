@@ -79,8 +79,44 @@ export function clubPalette(colors, day) {
     const target = tone(button ? .78 : .94, day ? (button ? .41 : .35) : (button ? .77 : .69));
     return blend(color, target, Math.min(1, s / .06, (.24 - s) / .08));
   }
-  const muted = day ? toneAt(.27, .09) : toneAt(.31, .51);
-  const accent = readable(vivid(a, false)), action = readable(vivid(b, true));
+  // Keep the club hue in captions, reserving stronger color for selections.
+  const muted = day ? toneAt(.10, .09) : toneAt(.11, .51);
+  const pair = a.color.toLowerCase() !== b.color.toLowerCase();
+  function selectionColor(seed) {
+    if (!pair) return seed;
+    const { saturation } = pigment(seed);
+    const floor = day ? .70 : .67;
+    const lift = saturation > 0 && saturation < floor;
+    // Keep near-white and near-black selections away from the body text.
+    const light = luminance(seed);
+    const boost = lift ? Math.min(.124, light * 1.5) : 0;
+    const target = day ? Math.max(.078, light, boost) : Math.min(.48, light);
+    if (!lift && target === light) return seed;
+    return toneAt(lift ? floor : saturation, target);
+  }
+  const accent = readable(selectionColor(vivid(a, false)));
+  function buttonColor(fill) {
+    if (!pair) return fill;
+    // Fade out the treatment when either RGB distance or luminance
+    // separates the roles. Distances use the same 8-bit scale as the picker.
+    const channels = rgb(accent);
+    const distance = color => Math.hypot(...rgb(color).map((v, i) => v - channels[i]));
+    const ratio = (luminance(accent) + .05) / (luminance(fill) + .05);
+    const gap = 46;
+    const proximity = Math.min(1, 2 - distance(fill) / gap, (1.36 - Math.max(ratio, 1 / ratio)) / .15);
+    if (proximity <= 0) return fill;
+    // Some custom pairs converge before separating again. A large change
+    // to the red channel alone can be barely visible on dark greens.
+    const end = day ? '#000000' : '#ffffff';
+    for (let t = proximity * (day ? .32 : .22); t < 1; t += .04) {
+      const color = blend(fill, end, t);
+      if (distance(color) < gap) continue;
+      const [r, g, b] = rgb(color).map((v, i) => (v ** 2 - channels[i] ** 2) / 255 ** 2);
+      if (.2126 * r * r + .7152 * g * g + .0722 * b * b >= .065 ** 2) return color;
+    }
+    return end;
+  }
+  const action = buttonColor(readable(vivid(b, true)));
   return { base, panel, deep, ink, muted, accent, action, on };
 }
 

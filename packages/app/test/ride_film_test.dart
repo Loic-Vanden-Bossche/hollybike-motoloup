@@ -148,10 +148,12 @@ void main() {
         expect(film.brand?.logo, isNotNull);
         expect(film.brand?.name, club.name);
         expect(film.brand?.tagline, club.tagline);
-        expect(film.palette?.night.copper, const Color(0xffc38e7c));
-        expect(film.palette?.night.secondary, const Color(0xffbb8f9b));
-        expect(film.palette?.day.secondary, const Color(0xff8d4558));
-        expect(film.palette?.day.copper, const Color(0xff99563f));
+        final night = HollyTheme.forClub(Brightness.dark, club).colorScheme;
+        final day = HollyTheme.forClub(Brightness.light, club).colorScheme;
+        expect(film.palette?.night.copper, night.copper);
+        expect(film.palette?.night.secondary, night.secondary);
+        expect(film.palette?.day.secondary, day.secondary);
+        expect(film.palette?.day.copper, day.copper);
         final frame = await FilmPainter(film, 1).frame();
         expect((frame.width, frame.height), (720, 1280));
         // The club logo and supplied portrait keep their original pixels.
@@ -203,7 +205,10 @@ void main() {
       expect(film.brand, isNull);
       expect(film.path.legs, hasLength(1));
       expect(film.palette?.night.isClub, isTrue);
-      expect(film.palette?.day.secondary, const Color(0xff8d2457));
+      expect(
+        film.palette?.day.secondary,
+        HollyTheme.forClub(Brightness.light, _berryClub).colorScheme.secondary,
+      );
       await tester.runAsync(() async {
         await expectBerryFrame(film, 2);
         await expectBerryFrame(film, 12);

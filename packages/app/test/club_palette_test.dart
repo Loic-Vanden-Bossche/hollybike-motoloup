@@ -79,6 +79,18 @@ void main() {
             reason: name,
           );
           expect(contrast(c.onPrimaryContainer, panel), inInclusiveRange(7, 9));
+          final accent = HSLColor.fromColor(c.secondary);
+          final caption = HSLColor.fromColor(c.onPrimaryContainer);
+          expect(
+            accent.saturation - caption.saturation,
+            greaterThan(.35),
+            reason: '$name · accent et texte secondaire',
+          );
+          expect(
+            contrast(c.secondary, c.onPrimary),
+            greaterThan(1.8),
+            reason: '$name · accent et texte principal',
+          );
           final outline = theme.outlinedButtonTheme.style!;
           for (final (ink, background) in [
             for (final fill in [c.secondary, c.copper]) ...[
@@ -121,6 +133,37 @@ void main() {
       }
     });
 
+    test('Deux couleurs proches restent distinctes en mode ${mode.name}', () {
+      for (final (first, second) in [
+        ('#556677', '#566778'),
+        if (night) ...[
+          ('#eeffff', '#f0ffff'),
+          ('#aaaaaa', '#9b9b9b'),
+        ] else ...[
+          ('#000011', '#00000f'),
+          ('#5f6974', '#5e6872'),
+          ('#116644', '#566d46'),
+        ],
+      ]) {
+        final c = HollyTheme.club(mode, {
+          'accent': first,
+          'action': second,
+        }).colorScheme;
+        expect(
+          contrast(c.secondary, c.copper),
+          greaterThan(1.20),
+          reason: first,
+        );
+        for (final color in [c.secondary, c.copper]) {
+          expect(
+            contrast(color, c.primaryContainer),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(contrast(color, c.onSecondary), greaterThanOrEqualTo(4.5));
+        }
+      }
+    });
+
     test(
       'Chrome décline le bleu acier comme le studio en mode ${mode.name}',
       () {
@@ -131,8 +174,8 @@ void main() {
               : {'accent': '#445467', 'action': '#535f70'},
         ).colorScheme;
         expect(scheme.primary.toARGB32(), night ? 0xff0d1620 : 0xffedf2f8);
-        expect(scheme.secondary.toARGB32(), night ? 0xff66a9fa : 0xff285386);
-        expect(scheme.copper.toARGB32(), night ? 0xff97baf2 : 0xff175aba);
+        expect(scheme.secondary.toARGB32(), night ? 0xff66a9fa : 0xff1f62b2);
+        expect(scheme.copper.toARGB32(), night ? 0xffabc7f4 : 0xff103d7e);
       },
     );
 

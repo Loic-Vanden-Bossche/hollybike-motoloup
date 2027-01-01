@@ -75,15 +75,58 @@ test('zero, clear and reset are distinct from an absent intensity', () => {
   }
 });
 
-const luminance = (hex) =>
-  hex
-    .slice(1)
-    .match(/../g)
-    .reduce((sum, pair, i) => {
-      const n = parseInt(pair, 16) / 255;
-      const linear = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-      return sum + linear * [0.2126, 0.7152, 0.0722][i];
-    }, 0.05);
+const linearRGB = (hex) => hex.slice(1).match(/../g).map((pair) => {
+  const v = parseInt(pair, 16) / 255;
+  return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+});
+
+const luminance = (hex) => linearRGB(hex)
+  .reduce((sum, channel, i) => sum + channel * [.2126, .7152, .0722][i], .05);
+
+// Measure separation independently from the RGB adjustments in the studio.
+// Similar luminance alone cannot tell a violet accent from a pink button.
+function oklab(hex) {
+  const [r, g, b] = linearRGB(hex);
+  const l = Math.cbrt(.41222147 * r + .53633254 * g + .05144599 * b);
+  const m = Math.cbrt(.21190350 * r + .68069955 * g + .10739696 * b);
+  const s = Math.cbrt(.08830246 * r + .28171884 * g + .62997870 * b);
+  return [
+    .21045426 * l + .79361779 * m - .00407205 * s,
+    1.97799850 * l - 2.42859220 * m + .45059370 * s,
+    .02590404 * l + .78277177 * m - .80867577 * s,
+  ];
+}
+
+test('all seven presets distinguish selection, button and caption in both modes', () => {
+  for (const [name, style] of Object.entries(styles)) {
+    if (name === 'virage') continue;
+    for (const day of [true, false]) {
+      const { accent, action, muted, ink } = clubPalette({
+        accent: tint(style.accent, day),
+        action: tint(style.action, day),
+      }, day);
+      const selected = oklab(accent);
+      for (const color of [action, muted, ink]) {
+        const distance = Math.hypot(...oklab(color).map((v, i) => v - selected[i]));
+        assert.ok(distance >= .09, name + ' ' + accent + ' / ' + color + ': ' + distance);
+      }
+    }
+  }
+});
+
+test('custom shades still separate when both are almost black, white or similar greens', () => {
+  for (const [day, accent, action] of [
+    [true, '#000011', '#00000f'],
+    [true, '#116644', '#566d46'],
+    [false, '#eeffff', '#f0ffff'],
+    [false, '#aaaaaa', '#9b9b9b'],
+  ]) {
+    const palette = clubPalette({ accent, action }, day);
+    const selected = oklab(palette.accent);
+    const distance = Math.hypot(...oklab(palette.action).map((v, i) => v - selected[i]));
+    assert.ok(distance >= .05, accent + ' / ' + action);
+  }
+});
 
 test('all studio palettes keep labels readable on cards, washes and both ends of a finish', () => {
   for (const day of [true, false]) {
@@ -145,8 +188,8 @@ test('old styles use HollyBike colors or adapt custom colors for both modes', ()
       assert.deepEqual(colorsFor({ style }, day), colorsFor({}, day));
     }
     const grenat = normalize({ style, accent: '#8d4558', action: '#aa6046' });
-    assert.deepEqual(colorsFor(grenat, true), { accent: '#8d4558', action: '#99563f' });
-    assert.deepEqual(colorsFor(grenat, false), { accent: '#bb8f9b', action: '#c38e7c' });
+    assert.deepEqual(colorsFor(grenat, true), { accent: '#bd214a', action: '#7c4633' });
+    assert.deepEqual(colorsFor(grenat, false), { accent: '#e57997', action: '#d0a697' });
   }
 });
 
@@ -173,8 +216,8 @@ test('the compact badge and labels survive editing and can be reset independentl
 });
 
 test('Chrome lifts the chosen blue in both modes and never supplies a fallback orange', () => {
-  assert.deepEqual(colorsFor(styles.chrome, true), { accent: '#285386', action: '#175aba' });
-  assert.deepEqual(colorsFor(styles.chrome, false), { accent: '#66a9fa', action: '#97baf2' });
+  assert.deepEqual(colorsFor(styles.chrome, true), { accent: '#1f62b2', action: '#103d7e' });
+  assert.deepEqual(colorsFor(styles.chrome, false), { accent: '#66a9fa', action: '#abc7f4' });
   for (const day of [true, false]) {
     const single = colorsFor({ accent: '#7c35a1' }, day);
     assert.deepEqual(colorsFor({ action: '#7c35a1' }, day), single);

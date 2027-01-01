@@ -179,7 +179,7 @@ void main() {
     await capture(tester, key, 'guide-joined');
     expect(canvas().clubColors, isNull);
     await render(tester, key, session, 12000, theme: theme);
-    expect(canvas().clubColors?.secondary, const Color(0xff8d4558));
+    expect(canvas().clubColors?.secondary, colors.secondary);
     expect(canvas().clubColors?.isClub, isTrue);
     expect(
       tester.widget<Text>(find.text('km/h')).style?.color,

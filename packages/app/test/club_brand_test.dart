@@ -96,8 +96,8 @@ void main() {
         final base = dark ? HollyTheme.dark : HollyTheme.light;
         final theme = HollyTheme.forClub(mode, personalized);
         final scheme = theme.colorScheme;
-        expect(scheme.copper, Color(dark ? 0xffc38e7c : 0xff99563f));
-        expect(scheme.secondary, Color(dark ? 0xffbb8f9b : 0xff8d4558));
+        expect(scheme.copper, Color(dark ? 0xffd0a697 : 0xff7c4633));
+        expect(scheme.secondary, Color(dark ? 0xffe57997 : 0xffbd214a));
         expect(scheme.onCopper, scheme.onSecondary);
         expect(scheme.primary, isNot(base.colorScheme.primary));
         expect(
@@ -232,7 +232,7 @@ void main() {
     );
     expect(
       HollyTheme.club(Brightness.light, club.day).colorScheme.secondary,
-      const Color(0xff4a3971),
+      const Color(0xff5b25d4),
     );
     expect(
       HollyTheme.club(Brightness.light, {'accent': 'bad'}),
