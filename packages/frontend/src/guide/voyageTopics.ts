@@ -14,8 +14,8 @@ export const voyageTopics: Article[] = [
 		intro: "Préparez vos documents avec une connexion avant chaque journée. Les billets personnels et les renseignements du groupe restent séparés.",
 		steps: [
 			"Dans **Le grand voyage**, ouvrez **Ma journée** puis **Mes documents**. Choisissez la date dans **Journée**. Vous pouvez aussi passer par **Télécharger la journée** puis **Mes documents**.",
-			"Touchez **Ajouter un document**. Renseignez le **Titre** et ouvrez **Type de document** pour choisir par exemple **Billet** ou **Adresse**. Saisissez une note ou touchez **Choisir un fichier à la place**. Sélectionnez un PDF, un JPEG ou un PNG de 3 Mo maximum.",
-			"Par défaut, le document est **Pour moi**. Si vous organisez le voyage, activez **Pour le groupe** uniquement pour une information destinée à tous les inscrits. Touchez **Enregistrer**.",
+			"Touchez **Ajouter un document**. Renseignez le **Titre** et ouvrez **Type de document** pour choisir par exemple **Billet** ou **Adresse**. Remplissez **Adresse ou note** ou touchez **Choisir un fichier à la place**. Sélectionnez un PDF, un JPEG ou un PNG de 3 Mo maximum.",
+			"Par défaut, le document indique **Pour moi uniquement**. Si vous organisez le voyage, activez **Pour le groupe** uniquement pour une information destinée à tous les inscrits. Touchez **Enregistrer**.",
 			"Touchez **Préparer mon dossier**. Vérifiez le nombre de pièces à actualiser et leur taille, puis choisissez **Télécharger**. Le programme, les solutions de repli et les cartes sont aussi demandés. Contrôlez séparément la disponibilité des cartes.",
 			"Dans **Mes téléchargements**, ouvrez **Mes documents** pour le voyage concerné. Repérez la mention **Disponible hors connexion**, puis touchez **Ouvrir**. Faites cet essai avant le départ. Si une nouvelle version manque, **Ouvrir la copie** donne accès à la dernière version enregistrée.",
 			"Une fois le réseau revenu, touchez **Vérifier mes droits** et **Actualiser** sur les pièces concernées. Pour libérer de la place, choisissez **Effacer les copies du voyage**. Les documents du serveur et les cartes sont conservés.",
@@ -60,8 +60,8 @@ export const voyageTopics: Article[] = [
 		steps: [
 			"Dans **Groupe** ou **Ma journée**, ouvrez **Mes remboursements**. Depuis le bilan des dépenses, vous pouvez aussi toucher **Suivre mes remboursements**.",
 			"Comparez le solde en haut et **À envoyer**. Ici, sur 60 € dus, 25 € ont déjà été envoyés. Il reste 35 € à envoyer. Le solde attend la confirmation du destinataire.",
-			"Après avoir payé en dehors de HollyBike, touchez **Déclarer un envoi**. Vérifiez le destinataire, indiquez le montant réellement envoyé et la date. Un paiement partiel est possible.",
-			"Lisez le montant restant puis touchez **Confirmer l’envoi**. Si vous vous êtes trompé, **Annuler la déclaration** reste disponible jusqu’à la confirmation du destinataire. Ce bouton n’annule aucun virement bancaire.",
+			"Après avoir payé en dehors de HollyBike, touchez **Déclarer un envoi**. Vérifiez le destinataire. Renseignez **Montant envoyé** et **Date du paiement**.",
+			"Vérifiez **Reste à envoyer**. Ici, un envoi de 15,45 € sur 35 € laisse 19,55 € à régler. Touchez **Confirmer l’envoi**. En cas d’erreur, **Annuler la déclaration** reste disponible jusqu’à la confirmation du destinataire. Ce bouton n’annule aucun virement bancaire.",
 			"Si vous recevez le paiement, vérifiez d’abord sa réception. Touchez **Confirmer la réception** puis **J’ai reçu le règlement**. Le solde est mis à jour et l’opération reste visible dans **Règlements confirmés**.",
 		],
 		tip: "Attendez la confirmation avant de renvoyer de l’argent. Après une coupure, actualisez la page et vérifiez l’historique avant de refaire une déclaration.",
@@ -117,7 +117,7 @@ export const voyageViews: Record<string, GuideView[]> = {
 		{
 			image: "voyage-envoi",
 			title: "Déclarer une partie du montant restant",
-			pins: [pin(3, 5, 65, 90, 7, "Indiquez le montant réellement envoyé."), pin(4, 5, 91, 90, 7, "Confirmez la déclaration après avoir vérifié le reste.")],
+			pins: [pin(4, 7, 77.5, 86, 6.5, "Le reste se met à jour quand vous modifiez le montant. Vérifiez-le avant de confirmer l’envoi.")],
 		},
 		{
 			image: "voyage-reception",

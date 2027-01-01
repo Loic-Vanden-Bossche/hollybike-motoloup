@@ -142,8 +142,8 @@ export const ride: Article[] = [
 		steps: [
 			"Dans les préparatifs de la sortie, ouvrez le voyage. Choisissez une date, puis **Préparer la journée** ou **Modifier la journée**.",
 			"Indiquez le nom, les horaires et le budget du groupe. Sélectionnez les étapes dans l’ordre prévu. Pour une journée sans moto, laissez la sélection vide.",
-			"Choisissez **Ajouter une réservation**. Renseignez l’établissement, l’heure et l’adresse. Cochez **Réservation confirmée** seulement après accord du prestataire.",
-			"Pour un hébergement, utilisez **Ajouter une chambre**. Donnez son nom ou son numéro, choisissez les occupants puis touchez **Attribuer**.",
+			"Touchez **Ajouter une réservation** et choisissez **Restaurant**, **Hébergement** ou **Autre réservation**. Donnez un nom, ajoutez si besoin l’heure et l’adresse, puis touchez **Valider**. Activez **Réservation confirmée** uniquement après accord du prestataire.",
+			"Pour un hébergement, touchez **Ajouter une chambre**. Indiquez son nom ou son numéro, sélectionnez les occupants et vérifiez le nombre de personnes avant de toucher **Attribuer**. Une personne déjà logée dans une autre chambre apparaît avec un cadenas.",
 			"Touchez **Enregistrer la journée**. Si vous avez déplacé la journée, vérifiez l’effet sur les repas, les nuits et les horaires avant **Confirmer le décalage**. Revenez dans **Le grand voyage** pour ouvrir les réservations.",
 		],
 		tip: "Avant de choisir **Supprimer la journée**, prévenez le groupe. Chacun doit conserver ses billets ailleurs. La suppression efface aussi les documents privés et partagés et révoque les liens envoyés aux proches. Contactez les prestataires pour annuler les réservations.",
@@ -614,7 +614,8 @@ export const ride: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Dans **Garage**, ouvrez le **Carnet d’entretien** de la moto. Touchez **Renseigner le compteur** et saisissez le kilométrage total affiché aujourd’hui.",
+			"Dans **Garage**, ouvrez le **Carnet d’entretien** de la moto. Touchez **Renseigner le compteur** ou **Corriger le compteur** si une estimation existe déjà.",
+			"Dans **Compteur réel**, recopiez le kilométrage total affiché aujourd’hui sur la moto, puis touchez **Confirmer**. Seuls les nouveaux trajets avec cette moto s’ajouteront au relevé.",
 			"Dans **Échéances**, choisissez **Planifier** et le poste concerné. Pour une révision à 20 000 km, saisissez 20 000 comme compteur cible, même si vous n’avez plus que 800 km à faire.",
 			"Ajoutez une date si utile et enregistrez. Lorsque vous fixez les deux seuils, le premier atteint déclenche l’échéance.",
 			"Après la révision, utilisez **Valider** sur le rappel ou **Ajouter** dans **Historique**. Indiquez la date réelle, le compteur et le montant payé. Vous pouvez **Joindre une facture** en PDF ou en photo, jusqu’à 4 Mo après conversion.",

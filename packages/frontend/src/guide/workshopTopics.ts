@@ -13,7 +13,7 @@ export const workshopTopics: Article[] = [
 		steps: [
 			"À l’arrêt, ouvrez la fiche dans **Mes balades privées** puis **Ajouter une note de terrain**. Faites glisser le curseur pour placer le repère sur un point déjà enregistré.",
 			"Choisissez le type dans **Observation**. Décrivez le passage dans **Note de terrain**. Vous pouvez joindre une **Photo** ou un **Mémo vocal**. Pour le mémo, autorisez le micro, parlez puis touchez **Arrêter**.",
-			"Touchez **Ajouter une note de terrain** et confirmez que vous êtes à l’arrêt. La note reste sur ce téléphone.",
+			"Touchez **Ajouter une note de terrain** et confirmez que vous êtes à l’arrêt. La note reste sur ce téléphone. Avec **Voir la photo**, écartez deux doigts pour zoomer. Après **Écouter le mémo**, touchez **Arrêter la lecture** ou la croix pour couper le son.",
 			"À la fin de la balade, si vous avez le droit de créer une sortie, touchez **Créer une sortie du club**. Réglez **Masquer mon domicile**. Les notes des portions retirées sont exclues.",
 			"Dans **Notes à transmettre**, cochez seulement les notes à joindre. Contrôlez les repères numérotés sur la carte. Changer les rayons efface la sélection.",
 			"Touchez **Continuer** et terminez la création du brouillon. Les membres inscrits retrouveront vos notes dans **Contributions** puis **Observations**.",

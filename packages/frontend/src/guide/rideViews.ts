@@ -110,12 +110,12 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-hebergement",
 			title: "Ajouter un hébergement",
-			pins: [pin(3, 15.7, 71.6, 67.5, 7.6, "Pour un hébergement, activez « Réservation confirmée » uniquement après la réponse de l’hôtel.")],
+			pins: [pin(3, 7.5, 81.7, 85, 8.5, "Pour un hébergement, activez « Réservation confirmée » uniquement après la réponse de l’hôtel.")],
 		},
 		{
 			image: "ride-attribution",
 			title: "Attribuer les places",
-			pins: [pin(4, 15.7, 45.8, 67.1, 15.4, "Cochez chaque personne qui dormira dans la chambre, puis touchez « Attribuer ».")],
+			pins: [pin(4, 7.5, 72.8, 85, 16, "Sélectionnez chaque personne qui dormira dans cette chambre, puis touchez « Attribuer ».")],
 		},
 	],
 	"moto-meteo": [
@@ -456,7 +456,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-motos",
 			title: "Les motos de votre garage",
-			pins: [pin(1, 3.1, 22.2, 93.7, 6.4, "Touchez « Ajouter une moto » pour saisir la marque et le modèle."), pin(5, 78.8, 48.9, 13.7, 6.2, "Les trois points à droite du modèle permettent notamment d’archiver la moto.")],
+			pins: [pin(1, 3.1, 22.2, 93.7, 6.4, "Touchez « Ajouter une moto » pour saisir la marque et le modèle."), pin(5, 78.8, 50.5, 13.7, 6.4, "Les trois points à droite du modèle permettent notamment d’archiver la moto.")],
 		},
 		{
 			image: "ride-monture",
@@ -473,17 +473,22 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-motos",
 			title: "L’entretien de votre moto",
-			pins: [pin(1, 8.2, 66.9, 83.5, 6, "Sur la fiche de la moto, ouvrez « Carnet d’entretien ».")],
+			pins: [pin(1, 8.2, 68, 83.5, 6, "Sur la fiche de la moto, ouvrez « Carnet d’entretien ».")],
+		},
+		{
+			image: "ride-compteur",
+			title: "Relever le kilométrage de la moto",
+			pins: [pin(2, 7, 75.5, 86, 6.7, "Remplacez l’estimation par le chiffre affiché sur votre compteur.")],
 		},
 		{
 			image: "ride-entretien",
 			title: "Programmer la prochaine intervention",
-			pins: [pin(2, 69, 36.7, 26.7, 5, "À droite du titre « Échéances », touchez « Planifier »."), pin(4, 68.6, 66.2, 23.9, 5.5, "Quand l’intervention est faite, touchez « Valider » sur le rappel correspondant.")],
+			pins: [pin(3, 69, 42.8, 26.7, 5.8, "À droite du titre « Échéances », touchez « Planifier »."), pin(5, 68, 72.6, 25.5, 6, "Quand l’intervention est faite, touchez « Valider » sur le rappel correspondant.")],
 		},
 		{
 			image: "ride-facture",
 			title: "Garder la facture avec l’entretien",
-			pins: [pin(4, 4.3, 57.1, 76.9, 5.9, "Touchez « Joindre une facture » ou l’appareil photo pour photographier le reçu."), pin(5, 3.5, 75.3, 92.9, 6.6, "Touchez « Enregistrer » pour ajouter l’intervention à l’historique.")],
+			pins: [pin(5, 4.3, 57.1, 76.9, 5.9, "Touchez « Joindre une facture » ou l’appareil photo pour photographier le reçu."), pin(6, 3.5, 75.3, 92.9, 6.6, "Touchez « Enregistrer » pour ajouter l’intervention à l’historique.")],
 		},
 	],
 	"moto-badges": [

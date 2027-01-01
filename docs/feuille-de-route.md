@@ -158,6 +158,24 @@ De gauche à droite, les trois captures montrent un club sans défi, la saisie d
 
 Les mêmes composants servent dans le carnet, les entraînements, l’atelier de parcours, les outils de groupe, les voyages, le garage et les dépenses. Les captures du [guide de la saison](../packages/frontend/src/guide/seasonTopics.ts) sont produites avec les [tests de parcours Flutter](../packages/app/test/season_test.dart).
 
+### Actions secondaires, carnet et voyages · 31 décembre 2026
+
+![Les trois points d’une étape, le relevé du compteur et la déclaration d’un paiement partiel dans l’application](medias/controles-mobiles.webp)
+
+Les captures proviennent de l’application avec des données fictives. Elles montrent le menu d’une étape inactive, la comparaison entre le compteur estimé et le relevé de la moto, puis un second envoi partiel. Les couleurs viennent du thème actif.
+
+| Parcours | Comportement à vérifier |
+|---|---|
+| Menus et confirmations | Le [menu commun](../packages/app/lib/ui/widgets/menu/glass_popup_menu.dart) tient compte de la hauteur réelle des libellés, du clavier et des bords de l’écran. Vérifier la dernière option avec le texte agrandi. En paysage, les actions d’une [confirmation](../packages/app/lib/ui/widgets/modal/glass_dialog.dart) restent accessibles en faisant défiler la fenêtre. |
+| Étapes de la sortie | L’aperçu et la frise proposent le même menu. **Définir comme actuelle** apparaît seulement quand l’étape peut être activée. Refuser un nom vide. Avant le retrait, relire le nom puis vérifier que **Annuler** laisse l’étape en place. |
+| Budget et dépenses | Dans le brouillon et les dépenses, **Retirer le budget** demande confirmation. Les dépenses restent enregistrées. Leur suppression se fait séparément, depuis les trois points de la dépense. Le justificatif s’agrandit avec deux doigts. |
+| Remboursements | Comparez le destinataire, le montant et la date. Pour 35 € à envoyer, saisir 15,45 € doit afficher 19,55 € restants. Un montant supérieur au reste dû bloque la déclaration. Le destinataire confirme la réception du paiement effectué hors de HollyBike. |
+| Entretien et trajets | Un carnet vide propose **Planifier** et **Ajouter**. La saisie du compteur conserve la valeur en cas d’échec. Sur un profil, une coche indique l’ordre des trajets. La recherche reste renseignée pendant le changement de tri. |
+| Hébergement et documents | Les personnes déjà logées restent identifiables pendant l’attribution des chambres. Vérifier le choix de la journée et le document associé. Une suppression de journée rappelle les conséquences avant validation. |
+| Boucles et météo | Relire le nombre de lieux avant le partage. **Annuler** garde la sélection. Pour choisir un créneau, comparer le jour, l’heure, le lieu et la distance des étapes disponibles. Le point de rendez-vous du plan B se choisit dans la même présentation. |
+| Carte et hors connexion | Les repères enregistrés restent consultables sans carte ni position GPS. Le choix des couches, les notes et le rendez-vous utilisent les panneaux du club. Les sources cartographiques restent accessibles par le bouton d’information ou les crédits de la carte. |
+| Photos, mémos et liens | Tester le zoom, le retour et le cas d’une image indisponible. Fermer le mémo par la croix ou par **Arrêter la lecture** doit arrêter le son. Si le navigateur est indisponible, seul **Copier le lien** demande la copie de l’adresse. |
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |

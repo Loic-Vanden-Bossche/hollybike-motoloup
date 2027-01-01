@@ -81,6 +81,11 @@ export const memberViews: Record<string, GuideView[]> = {
 			title: "Régler l’apparence et les alertes",
 			pins: [pin(4, 3.8, 57.2, 92.3, 7.1, "Après avoir touché la roue dentée de votre profil, choisissez « Clair », « Sombre » ou « Système » dans cette barre.")],
 		},
+		{
+			image: "profil-tri",
+			title: "Changer l’ordre des trajets",
+			pins: [pin(5, 6.5, 75.4, 87, 7, "Touchez « Distance décroissante » pour commencer par les plus longs trajets.")],
+		},
 	],
 	comptes: [
 		{
@@ -259,7 +264,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-21-a04",
 			title: "Qui doit vous rembourser ?",
-			pins: [pin(2, 6.9, 30.3, 85.8, 7, "Ici, vous avez avancé 10,01 € et votre part est de 3,34 €."), pin(3, 7.3, 37.6, 85, 8.7, "Dans cet exemple, Thomas vous doit 3,34 €. « Copier le montant » ne déclenche aucun virement.")],
+			pins: [pin(2, 8, 31.7, 42, 6.4, "Ici, vous avez avancé 10,01 € et votre part est de 3,34 €."), pin(3, 7.3, 46, 85, 11.6, "Dans cet exemple, Thomas vous doit 3,34 €. « Copier le montant » ne déclenche aucun virement.")],
 		},
 	],
 	signaler: [
@@ -327,7 +332,17 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-08-g02",
 			title: "Changer l’étape à suivre",
-			pins: [pin(4, 30.4, 66.8, 67.7, 5.5, "Dans le menu des trois points de l’étape, touchez « Définir comme actuelle ».")],
+			pins: [pin(4, 26.5, 65.5, 71, 5.9, "Dans le menu des trois points de l’étape, touchez « Définir comme actuelle ».")],
+		},
+		{
+			image: "etapes-nom",
+			title: "Renommer le tronçon",
+			pins: [pin(5, 7, 83.5, 86, 7, "Indiquez le nouveau nom, puis touchez « Valider ».")],
+		},
+		{
+			image: "etapes-retrait",
+			title: "Vérifier le nom avant le retrait",
+			pins: [pin(6, 9.5, 45.5, 81, 8, "Relisez le nom de l’étape. En cas de doute, touchez « Annuler ».")],
 		},
 	],
 	capacite: [
@@ -385,12 +400,12 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-21-b03",
 			title: "Si les parts sont différentes",
-			pins: [pin(3, 3.8, 29.3, 92.3, 20.2, "En mode « Sur mesure », saisissez la part de chaque personne sous son nom."), pin(4, 2.7, 92, 94.6, 7.5, "Quand le montant est entièrement réparti, touchez « Enregistrer ».")],
+			pins: [pin(3, 3.8, 38, 92.3, 42, "En mode « Sur mesure », saisissez la part de chaque personne sous son nom."), pin(4, 2.7, 92, 94.6, 7.5, "Quand le montant est entièrement réparti, touchez « Enregistrer ».")],
 		},
 		{
 			image: "club-21-a06",
 			title: "Conserver le reçu",
-			pins: [pin(4, 15.8, 85.9, 81.2, 6.8, "Dans le menu des trois points de la dépense, choisissez « Ajouter un justificatif ».")],
+			pins: [pin(5, 15.8, 85.5, 81.2, 6.8, "Dans le menu des trois points de la dépense, choisissez « Ajouter un justificatif ».")],
 		},
 	],
 	fin: [

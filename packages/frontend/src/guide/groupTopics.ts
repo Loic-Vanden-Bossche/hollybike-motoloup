@@ -117,7 +117,7 @@ export const groupTopics: Article[] = [
 		platform: "android",
 		steps: [
 			"Si vous organisez la sortie, ouvrez **Vérifier le parcours** puis **Chercher une variante** sur l’étape concernée. Examinez le détour et touchez **Préparer le plan B du groupe**.",
-			"Indiquez le **Lieu de regroupement**, puis touchez **Préparer**. Remplacer une version efface ses confirmations.",
+			"Dans **Préparer le plan B**, vérifiez le nom de l’étape. Indiquez le **Lieu de regroupement**, puis touchez **Préparer**. Remplacer une version efface ses confirmations.",
 			"Dans **Groupe**, ouvrez **Plan B collectif**. Vérifiez la distance et la durée supplémentaires, les pauses et le lieu. À l’arrêt, touchez **Publier la version 4** si c’est la quatrième variante.",
 			"Chaque pilote peut **Télécharger le plan B**. Après publication, vérifiez le numéro de version puis touchez **Confirmer la version 4** dans cet exemple. La liste **En attente** permet de vérifier qui doit encore répondre.",
 			"Touchez **Guider sur le plan B** pour utiliser la variante. Avant de perdre le réseau, téléchargez la version publiée.",
@@ -484,9 +484,9 @@ export const groupViews: Record<string, GuideView[]> = {
 			pins: [
 				[
 					2,
-					15,
-					48,
-					70,
+					7,
+					80,
+					86,
 					9,
 					"Indiquez où rejoindre le reste du groupe.",
 				],
