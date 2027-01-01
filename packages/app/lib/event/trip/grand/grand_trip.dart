@@ -15,6 +15,7 @@ import 'package:hollybike/journey/utils/get_journey_file_and_upload_to_event.dar
 import 'package:hollybike/offline/tiles.dart' show PublicFiles;
 import 'package:hollybike/profile/rider/logbook.dart' show Logbook;
 import 'package:hollybike/profile/rider/rider_atlas.dart' show RiderAtlas;
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';

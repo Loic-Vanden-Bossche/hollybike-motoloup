@@ -8,6 +8,7 @@ import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/event/types/expense_sharing.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AddExpenseModal extends StatefulWidget {
@@ -74,11 +75,16 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
     _initialValues = _values();
   }
 
+  String _serviceLabel(Map<String, dynamic> item) {
+    final date = (item['date'] as String).split('-').reversed.join('/');
+    final count = (item['users'] as List).length;
+    return "${item['name']}\n$date · $count ${count > 1 ? 'inscrits' : 'inscrit'}";
+  }
+
   void _fromService(int? id) {
-    if (id == null) return;
     setState(() {
       _error = null;
-      _service = id == 0 ? null : id;
+      _service = id;
       if (_service == null) return;
       final item = _benefits.firstWhere((b) => b['id'] == _service);
       if (_name.text.isEmpty) _name.text = item['name'];
@@ -306,35 +312,18 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                         ),
                       if (_benefits.isNotEmpty || _service != null) ...[
                         const SizedBox(height: 14),
-                        DropdownButtonFormField<int>(
-                          key: ValueKey('service-$_service'),
-                          initialValue: _service ?? 0,
-                          isExpanded: true,
-                          decoration: buildGlassInputDecoration(
-                            context,
-                            labelText: 'Prestation',
-                          ),
-                          items: [
-                            const DropdownMenuItem(
-                              value: 0,
-                              child: Text('Sans prestation'),
-                            ),
+                        RideChoiceField<int?>(
+                          label: 'Prestation',
+                          icon: Icons.room_service_outlined,
+                          value: _service,
+                          options: {
+                            null: 'Sans prestation',
                             if (_service != null &&
                                 !_benefits.any((b) => b['id'] == _service))
-                              DropdownMenuItem(
-                                value: _service,
-                                enabled: false,
-                                child: const Text('Ancienne prestation'),
-                              ),
+                              _service!: 'Ancienne prestation',
                             for (final b in _benefits)
-                              DropdownMenuItem(
-                                value: b['id'],
-                                child: Text(
-                                  "${(b['date'] as String).split('-').reversed.join('/')} · ${b['name']} · ${(b['users'] as List).length}",
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
+                              b['id'] as int: _serviceLabel(b),
+                          },
                           onChanged: _fromService,
                         ),
                         const SizedBox(height: 8),
@@ -373,26 +362,11 @@ class _AddExpenseModalState extends State<AddExpenseModal> {
                           'Il faut des inscrits pour répartir cette dépense.',
                         )
                       else ...[
-                        DropdownButtonFormField<int>(
-                          key: ValueKey(_payer),
-                          initialValue: _people.contains(_payer)
-                              ? _payer
-                              : null,
-                          isExpanded: true,
-                          decoration: buildGlassInputDecoration(
-                            context,
-                            labelText: 'Payé par',
-                          ),
-                          items: [
-                            for (final id in _people)
-                              DropdownMenuItem(
-                                value: id,
-                                child: Text(
-                                  _person(id),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
+                        RideChoiceField<int?>(
+                          label: 'Payé par',
+                          icon: Icons.person_outline_rounded,
+                          value: _payer,
+                          options: {for (final id in _people) id: _person(id)},
                           onChanged: (id) => setState(() {
                             if (_individual &&
                                 _service == null &&

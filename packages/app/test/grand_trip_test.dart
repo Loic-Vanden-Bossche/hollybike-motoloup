@@ -485,6 +485,12 @@ void main() {
     await capture(tester, key, 'grand-trip-link');
     expect(find.text('Fuseau du départ'), findsOneWidget);
     expect(find.text('Fuseau de l’arrivée'), findsOneWidget);
+    await tap(tester, 'UTC+02:00');
+    await tester.enterText(find.byType(TextField).last, '+05:30');
+    await tester.pumpAndSettle();
+    await tap(tester, 'UTC+05:30');
+    expect(find.textContaining('08:00 · UTC+05:30'), findsOneWidget);
+    expect(find.textContaining('09:00 · UTC+02:00'), findsOneWidget);
     expect(sent, isEmpty);
   });
   testWidgets('a volunteer reviews their new load first', (tester) async {

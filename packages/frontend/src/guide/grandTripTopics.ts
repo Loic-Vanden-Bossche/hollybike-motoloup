@@ -79,7 +79,7 @@ export const grandTripTopics: Article[] = [
 		intro: "Le train, le bac, la marche et le transfert des bagages apparaissent séparément de la distance roulée.",
 		steps: [
 			"Dans **Le grand voyage → Réservations**, choisissez la date et touchez **Ajouter une liaison**.",
-			"Sélectionnez le type et nommez la liaison. Indiquez les dates et heures locales de début et de fin. Vérifiez séparément le **Fuseau du départ** et le **Fuseau de l’arrivée**.",
+			"Choisissez le **Type** et nommez la liaison. Indiquez les dates et heures locales de début et de fin. Vérifiez séparément le **Fuseau du départ** et le **Fuseau de l’arrivée**. Pour trouver un décalage, saisissez par exemple **05:30** dans **Rechercher**.",
 			"Renseignez la distance et le **Point de reprise**. Ajoutez les places et la réservation collective si nécessaire. Touchez **Enregistrer la prestation**.",
 			"En bas de **Réservations**, touchez **Ajouter un hébergement**. Renseignez les services connus puis **Enregistrer l’hébergement**. Gardez **À confirmer** pour les informations manquantes.",
 			"Dans **Ma journée**, vérifiez les distances par moyen de transport. Pour réserver des lits, ajoutez également une prestation de type **Nuitée**.",
@@ -208,7 +208,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					7.4,
-					45.6,
+					47,
 					85.3,
 					6.7,
 					"Relancer le calcul avec les contraintes de temps et d’autonomie.",
@@ -216,7 +216,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					4,
 					23.1,
-					75.6,
+					76.8,
 					53.8,
 					5.2,
 					"Ajuster le kilomètre de la halte puis relire les deux journées.",
@@ -232,7 +232,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					2,
 					7.4,
-					47.5,
+					48.7,
 					85.2,
 					6.7,
 					"Régler les bornes et les prestations du séjour.",
@@ -240,7 +240,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					5,
 					7.5,
-					57.8,
+					59,
 					84,
 					12.6,
 					"Consulter la confirmation de cette prestation.",
@@ -278,7 +278,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					1,
 					7.4,
-					28.5,
+					29.8,
 					85.2,
 					6.7,
 					"Créer un trajet, un repas, une nuitée ou une activité.",
@@ -286,7 +286,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					7.5,
-					70,
+					71,
 					85,
 					14.4,
 					"Contrôler la disponibilité et ouvrir la liste des places.",
@@ -294,7 +294,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					4,
 					7.4,
-					86.2,
+					88.6,
 					85.2,
 					6.6,
 					"Vérifier qui peut profiter de la place.",
@@ -324,7 +324,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					1,
 					6,
-					20.8,
+					21,
 					88,
 					8.2,
 					"Choisir le train, le bac, la marche ou le transfert des bagages.",
@@ -340,7 +340,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					6,
-					69.5,
+					69,
 					88,
 					14.3,
 					"Ajouter la distance et le point de reprise.",
@@ -354,7 +354,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					5,
 					7.3,
-					63,
+					64.5,
 					85.2,
 					7,
 					"Vérifier les distances de la journée par moyen de transport.",
@@ -369,16 +369,16 @@ export const grandTripViews: Record<string, GuideView[]> = {
 			pins: [
 				[
 					1,
-					33,
+					30.8,
 					7.2,
-					35.6,
+					36.8,
 					4.6,
 					"Consulter la charge du jour et les poids inconnus.",
 				],
 				[
 					2,
 					7.4,
-					44,
+					45.2,
 					85.2,
 					6.8,
 					"Proposer un lot d’objets au groupe.",
@@ -386,7 +386,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					7.3,
-					74,
+					75,
 					32.4,
 					6.7,
 					"Vérifier l’effet du lot sur votre charge.",
@@ -418,7 +418,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					8.2,
-					93.8,
+					94.2,
 					83.5,
 					5.6,
 					"Déclarer volontairement son besoin en kilomètres.",
@@ -442,7 +442,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					2,
 					7.4,
-					34.4,
+					35.6,
 					85.2,
 					6.5,
 					"Comparer un nouvel horaire.",
@@ -450,7 +450,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					7.5,
-					49,
+					50.4,
 					84,
 					16.2,
 					"Vérifier l’heure de départ au plus tard et le retard.",
@@ -458,7 +458,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					4,
 					7.5,
-					83.9,
+					85,
 					84,
 					4.2,
 					"Identifier les réservations à revoir.",
@@ -474,7 +474,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					1,
 					7.4,
-					22,
+					23,
 					85.2,
 					6.4,
 					"Choisir les informations à partager.",
@@ -482,7 +482,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					5,
 					7.3,
-					55.7,
+					57,
 					85.4,
 					19.8,
 					"Confirmer l’arrivée, actualiser la prévision ou retirer l’accès.",
@@ -520,7 +520,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					2,
 					7.3,
-					36.4,
+					37,
 					85.4,
 					17.4,
 					"Vérifier les étapes, les notes et les prestataires.",
@@ -528,7 +528,7 @@ export const grandTripViews: Record<string, GuideView[]> = {
 				[
 					3,
 					3.8,
-					70,
+					71,
 					92.2,
 					6.5,
 					"Définir la nouvelle date du premier jour.",

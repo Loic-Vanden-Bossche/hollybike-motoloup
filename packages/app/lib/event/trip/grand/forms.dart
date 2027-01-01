@@ -195,33 +195,12 @@ Widget _select<T>(
   T selected,
   Map<T, String> values,
   ValueChanged<T> onChanged,
-) => DropdownButtonFormField<T>(
+) => RideChoiceField<T>(
   key: ValueKey((label, selected)),
-  initialValue: selected,
-  isExpanded: true,
-  itemHeight: null,
-  isDense: false,
-  selectedItemBuilder: (ctx) => [
-    for (final value in values.values)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
-      ),
-  ],
-  decoration: InputDecoration(labelText: label),
-  items: [
-    for (final e in values.entries)
-      DropdownMenuItem(
-        value: e.key,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Text(e.value, maxLines: 3, overflow: TextOverflow.ellipsis),
-        ),
-      ),
-  ],
-  onChanged: (v) {
-    if (v != null) onChanged(v);
-  },
+  label: label,
+  value: selected,
+  options: values,
+  onChanged: onChanged,
 );
 
 // Interpret the user's civil time in the selected destination, independent of

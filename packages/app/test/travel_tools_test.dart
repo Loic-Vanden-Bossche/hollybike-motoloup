@@ -240,6 +240,12 @@ void main() {
       await tap(t, 'Ajouter un document');
       expect(find.text('Pour moi uniquement'), findsOneWidget);
       await capture(t, key, 'voyage-piece');
+      await t.enterText(find.byType(TextField).first, 'Refuge du lac');
+      await tap(t, 'Billet');
+      await tap(t, 'Adresse');
+      expect(find.text('Refuge du lac'), findsOneWidget);
+      expect(find.text('Adresse'), findsOneWidget);
+      expect(find.text('Pour moi uniquement'), findsOneWidget);
       await t.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -281,6 +287,25 @@ void main() {
   );
 
   testWidgets(
+    'dismissing the service picker leaves the service selected until explicitly cleared',
+    (t) async {
+      await show(t, AddExpenseModal(statement: _bill(), save: (_) async {}));
+      await tap(t, 'Sans prestation');
+      await t.tap(find.textContaining('Dîner au refuge').last);
+      await t.pumpAndSettle();
+      await tap(t, 'Prestation');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.text('Sans prestation'), findsNothing);
+      expect(find.textContaining('3 inscrits'), findsOneWidget);
+      await tap(t, 'Prestation');
+      await tap(t, 'Sans prestation');
+      expect(find.text('Sans prestation'), findsOneWidget);
+      expect(find.text('Bénéficiaires · 3'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'changing the payer preserves the only guest confirmed for a meal',
     (t) async {
       ExpenseDraft? saved;
@@ -297,7 +322,7 @@ void main() {
       await tap(t, 'Sans prestation');
       await t.tap(find.textContaining('Dîner au refuge').last);
       await t.pumpAndSettle();
-      final payer = find.byType(DropdownButtonFormField<int>).last;
+      final payer = find.text('Payé par');
       await t.ensureVisible(payer);
       await t.pumpAndSettle();
       await t.tap(payer);

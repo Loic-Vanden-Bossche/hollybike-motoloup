@@ -10,6 +10,7 @@ import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/travel_folder.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -393,24 +394,15 @@ class _TravelDocumentsState extends State<TravelDocuments>
                       icon: Icons.folder_open_rounded,
                       highlighted: true,
                       children: [
-                        DropdownButtonFormField<int>(
+                        RideChoiceField<int>(
                           key: ValueKey(day),
-                          initialValue: day,
-                          isExpanded: true,
-                          decoration: buildGlassInputDecoration(
-                            context,
-                            labelText: 'Journée',
-                          ),
-                          items: [
+                          value: day!,
+                          label: 'Journée',
+                          options: {
                             for (final d in folder.days)
-                              DropdownMenuItem(
-                                value: d['id'],
-                                child: Text(
+                              d['id']:
                                   "${(d['date'] as String).split('-').reversed.join('/')} · ${d['title']}",
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
+                          },
                           onChanged: (v) => setState(() => day = v),
                         ),
                         Text(

@@ -14,7 +14,7 @@ export const voyageTopics: Article[] = [
 		intro: "Préparez vos documents avec une connexion avant chaque journée. Les billets personnels et les renseignements du groupe restent séparés.",
 		steps: [
 			"Dans **Le grand voyage**, ouvrez **Ma journée** puis **Mes documents**. Choisissez la date dans **Journée**. Vous pouvez aussi passer par **Télécharger la journée** puis **Mes documents**.",
-			"Touchez **Ajouter un document**. Indiquez le titre et le type, puis saisissez une note ou touchez **Choisir un fichier à la place**. Sélectionnez un PDF, un JPEG ou un PNG de 3 Mo maximum.",
+			"Touchez **Ajouter un document**. Renseignez le **Titre** et ouvrez **Type de document** pour choisir par exemple **Billet** ou **Adresse**. Saisissez une note ou touchez **Choisir un fichier à la place**. Sélectionnez un PDF, un JPEG ou un PNG de 3 Mo maximum.",
 			"Par défaut, le document est **Pour moi**. Si vous organisez le voyage, activez **Pour le groupe** uniquement pour une information destinée à tous les inscrits. Touchez **Enregistrer**.",
 			"Touchez **Préparer mon dossier**. Vérifiez le nombre de pièces à actualiser et leur taille, puis choisissez **Télécharger**. Le programme, les solutions de repli et les cartes sont aussi demandés. Contrôlez séparément la disponibilité des cartes.",
 			"Dans **Mes téléchargements**, ouvrez **Mes documents** pour le voyage concerné. Repérez la mention **Disponible hors connexion**, puis touchez **Ouvrir**. Faites cet essai avant le départ. Si une nouvelle version manque, **Ouvrir la copie** donne accès à la dernière version enregistrée.",
@@ -37,8 +37,8 @@ export const voyageTopics: Article[] = [
 		intro: "Partez des places confirmées pour un repas, une chambre ou une activité. Corrigez la liste avant de figer les parts.",
 		steps: [
 			"Depuis **Ma journée**, ouvrez **Mes remboursements** puis **Ajouter une dépense**. Vous pouvez aussi partir de la gestion des dépenses du groupe.",
-			"Indiquez le montant total. Dans **Prestation**, choisissez la date et le repas ou l’activité. Les personnes confirmées sont proposées. Le nombre de bénéficiaires peut différer du nombre total d’inscrits au voyage.",
-			"Vérifiez **Payé par**. Cochez les personnes réellement présentes et retirez les absentes. Utilisez **Parts égales**, **Individuelle** ou **Sur mesure**. Dans ce dernier cas, indiquez chaque montant au centime près.",
+			"Indiquez le montant total. Touchez **Prestation**, puis choisissez le repas ou l’activité à la bonne date. Vérifiez le nombre d’inscrits indiqué sous son nom. Seules les personnes confirmées sont proposées.",
+			"Touchez **Payé par** pour choisir la personne qui a avancé le montant. Cochez les personnes réellement présentes et retirez les absentes. Utilisez **Parts égales**, **Individuelle** ou **Sur mesure**. Dans ce dernier cas, indiquez chaque montant au centime près.",
 			"Touchez **Vérifier la répartition**. Relisez le payeur et la part de chacun. Pour 10,01 € à trois, deux personnes ont une part de 3,34 € et la troisième une part de 3,33 €.",
 			"Touchez **Enregistrer**. Si les présences changent ensuite, la dépense conserve ses parts. Pour corriger une erreur, ouvrez la dépense et vérifiez à nouveau les bénéficiaires avant de valider.",
 		],
@@ -76,10 +76,10 @@ export const voyageViews: Record<string, GuideView[]> = {
 			image: "voyage-documents",
 			title: "Un billet personnel enregistré et une adresse du groupe à télécharger",
 			pins: [
-				pin(1, 8, 14, 84, 7, "Vérifiez la journée à emporter."),
-				pin(2, 20, 33, 60, 5, "Ajoutez une note ou un fichier."),
-				pin(4, 7, 25, 86, 7, "Préparez le dossier complet de cette journée."),
-				pin(5, 7, 62, 25, 9, "Ouvrez le billet déjà disponible sur le téléphone."),
+				pin(1, 8, 15, 84, 8, "Vérifiez la journée à emporter."),
+				pin(2, 20, 34, 60, 6, "Ajoutez une note ou un fichier."),
+				pin(4, 7, 26, 86, 8, "Préparez le dossier complet de cette journée."),
+				pin(5, 7, 66, 25, 7, "Ouvrez le billet déjà disponible sur le téléphone."),
 			],
 		},
 		{
@@ -93,15 +93,15 @@ export const voyageViews: Record<string, GuideView[]> = {
 			image: "voyage-prestation",
 			title: "Les trois convives du dîner sont proposés",
 			pins: [
-				pin(2, 4, 37, 92, 8, "Choisissez la prestation concernée."),
-				pin(3, 4, 69, 92, 8, "Contrôlez la personne qui a avancé le montant."),
+				pin(2, 4, 37, 92, 10.5, "Vérifiez le nom de la prestation, la date et le nombre d’inscrits."),
+				pin(3, 4, 71.5, 92, 8, "Choisissez le payeur dans « Payé par »."),
 				pin(4, 4, 92, 92, 7, "Vérifiez chaque part avant de valider."),
 			],
 		},
 		{
 			image: "voyage-verifier",
 			title: "Le contrôle des parts, centimes compris",
-			pins: [pin(4, 14, 39, 72, 12, "Le total des trois parts correspond à l’addition."), pin(5, 52, 64, 34, 8, "Enregistrez les bénéficiaires de ce repas.")],
+			pins: [pin(4, 14, 39.5, 72, 11, "Le total des trois parts correspond à l’addition."), pin(5, 54, 64, 33, 8, "Enregistrez les bénéficiaires de ce repas.")],
 		},
 	],
 	"voyage-reglements": [
@@ -109,9 +109,9 @@ export const voyageViews: Record<string, GuideView[]> = {
 			image: "voyage-reglements",
 			title: "Un premier envoi de 25 € attend sa confirmation",
 			pins: [
-				pin(1, 7, 14, 86, 8, "Retrouvez votre solde dans Mes remboursements."),
-				pin(2, 7, 62, 86, 6, "Le prochain envoi proposé tient déjà compte des 25 €."),
-				pin(3, 7, 72, 86, 7, "Déclarez seulement un paiement déjà effectué."),
+				pin(1, 7, 15, 86, 8, "Retrouvez votre solde dans Mes remboursements."),
+				pin(2, 7, 65, 86, 6, "Le prochain envoi proposé tient déjà compte des 25 €."),
+				pin(3, 7, 75, 86, 7, "Déclarez seulement un paiement déjà effectué."),
 			],
 		},
 		{
@@ -122,7 +122,7 @@ export const voyageViews: Record<string, GuideView[]> = {
 		{
 			image: "voyage-reception",
 			title: "Le destinataire confirme la réception des 25 €",
-			pins: [pin(5, 7, 43, 86, 7, "Vérifiez la réception avant de confirmer.")],
+			pins: [pin(5, 7, 45, 86, 7, "Vérifiez la réception avant de confirmer.")],
 		},
 	],
 };

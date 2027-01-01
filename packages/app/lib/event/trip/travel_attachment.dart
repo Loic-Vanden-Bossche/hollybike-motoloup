@@ -108,17 +108,12 @@ class _AttachmentFormState extends State<_AttachmentForm> {
             maxLength: 100,
             decoration: buildGlassInputDecoration(context, labelText: 'Titre'),
           ),
-          DropdownButtonFormField<String>(
-            initialValue: kind,
-            decoration: buildGlassInputDecoration(
-              context,
-              labelText: 'Type de document',
-            ),
-            items: [
-              for (final k in _kinds.entries)
-                DropdownMenuItem(value: k.key, child: Text(k.value)),
-            ],
-            onChanged: (v) => setState(() => kind = v!),
+          RideChoiceField<String>(
+            value: kind,
+            label: 'Type de document',
+            options: _kinds,
+            icon: Icons.description_outlined,
+            onChanged: (v) => setState(() => kind = v),
           ),
           if (bytes == null) ...[
             TextField(
