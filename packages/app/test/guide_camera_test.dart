@@ -25,14 +25,15 @@ void main() {
     'Guidance sends only resolved club colors once, not on each GPS fix',
     () {
       final session = journey();
+      final colors = HollyTheme.club(Brightness.light, {
+        'accent': '#42146c',
+        'action': '#96215a',
+        'label': 'Private name',
+      }).colorScheme;
       final view = GuideMap(
         session: session,
         day: true,
-        clubColors: HollyTheme.club(Brightness.light, {
-          'accent': '#42146c',
-          'action': '#96215a',
-          'label': 'Private name',
-        }).colorScheme,
+        clubColors: colors,
         valid: true,
         pins: const [],
         insets: EdgeInsets.zero,
@@ -40,7 +41,10 @@ void main() {
       );
       final frames = GuideMapFrames();
       final first = frames.script(view, reduced: false)!;
-      expect(first, contains('"accent":"#42146c"'));
+      // The display accent has been adjusted for contrast with the caption.
+      final accent = colors.secondary.toARGB32().toRadixString(16).substring(2);
+      expect(accent, isNot('42146c'));
+      expect(first, contains('"accent":"#$accent"'));
       expect(first, contains('"action":"#96215a"'));
       expect(first, isNot(contains('Private name')));
       expect(frames.script(view, reduced: false), isNull);
