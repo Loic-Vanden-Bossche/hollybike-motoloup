@@ -12,6 +12,7 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';

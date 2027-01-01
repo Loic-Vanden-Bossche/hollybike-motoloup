@@ -1,5 +1,6 @@
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -257,7 +258,7 @@ class _ListingState extends State<_ListingForm> {
             if (value != null && mounted) setState(() => outbound = value);
           },
         ),
-        SwitchListTile.adaptive(
+        RideSwitch(
           contentPadding: EdgeInsets.zero,
           title: const Text('Retour ensemble'),
           value: roundTrip,

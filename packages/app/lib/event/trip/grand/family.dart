@@ -116,7 +116,7 @@ class _FamilyState extends State<FamilyView> {
               Text(
                 "Expiration · ${_time(old['expires'], offset(), full: true)}",
               ),
-            SwitchListTile(
+            RideSwitch(
               contentPadding: EdgeInsets.zero,
               title: const Text('Partager une position'),
               subtitle: const Text(

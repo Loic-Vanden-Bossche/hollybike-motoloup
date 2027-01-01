@@ -35,13 +35,12 @@ class EventFormDescriptionField extends StatelessWidget {
       style: TextStyle(color: scheme.onPrimary),
       decoration: buildGlassInputDecoration(
         context,
-        labelText: 'Description et rendez-vous',
         suffixIcon: Icon(
           Icons.description_outlined,
           color: scheme.onPrimary.withValues(alpha: 0.62),
           size: 18,
         ),
-      ),
+      ).copyWith(label: const Text('Description et rendez-vous', maxLines: 3)),
     );
   }
 }

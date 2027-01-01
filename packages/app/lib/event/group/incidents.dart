@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/journey/navigation/directions.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -315,7 +316,7 @@ class _NewIncidentState extends State<_NewIncident> {
           ),
           onChanged: (v) => _text = v.trim(),
         ),
-        SwitchListTile(
+        RideSwitch(
           contentPadding: EdgeInsets.zero,
           title: const Text('Partager ma position une fois'),
           subtitle: const Text(

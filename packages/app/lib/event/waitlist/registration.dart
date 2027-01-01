@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -597,7 +598,7 @@ class _RegistrationPanelState extends State<RegistrationPanel>
                       d.canOfferSeat &&
                       !d.closed &&
                       d.enabled)
-                    SwitchListTile.adaptive(
+                    RideSwitch(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Proposer ma selle'),
                       subtitle: const Text(

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
@@ -29,10 +30,79 @@ void main() {
           expect(theme.sliderTheme.thumbColor, c.secondary);
           expect(theme.sliderTheme.activeTrackColor, c.secondary);
           expect(theme.textSelectionTheme.cursorColor, c.secondary);
+          final sections = theme.expansionTileTheme;
+          expect(sections.collapsedTextColor, c.onPrimary);
+          expect(sections.collapsedIconColor, c.onPrimaryContainer);
+          expect(sections.textColor, c.secondary);
+          expect(sections.iconColor, c.secondary);
         }
       }
     },
   );
+
+  testWidgets('section headers and switches remain usable at double text size', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final theme = HollyTheme.forClub(Brightness.light, presetClub('glacier'));
+    var changes = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Aides de navigation'),
+                children: [
+                  StatefulBuilder(
+                    builder: (_, rebuild) => RideSwitch(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Recalcul local automatique'),
+                      subtitle: const Text(
+                        'Chercher sur ce téléphone une liaison vers le tracé.',
+                      ),
+                      value: changes.isOdd,
+                      onChanged: changes >= 2
+                          ? null
+                          : (value) => rebuild(() => changes++),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    const header = 'Aides de navigation';
+    await t.tap(find.text(header));
+    await t.pumpAndSettle();
+    expect(
+      DefaultTextStyle.of(t.element(find.text(header))).style.color,
+      theme.colorScheme.secondary,
+    );
+    final info = find.textContaining('Chercher sur ce téléphone');
+    expect(t.getSize(info).width, greaterThan(270));
+    await t.tap(info);
+    await t.pumpAndSettle();
+    expect(t.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    await t.tap(info);
+    await t.pumpAndSettle();
+    expect(changes, 2);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('long lists retain search when the keyboard opens', (t) async {
     t.view.physicalSize = const Size(320, 570);

@@ -9,7 +9,8 @@ import 'package:hollybike/offline/library.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
-import 'package:hollybike/shared/widgets/switch_with_text.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 
@@ -113,37 +114,28 @@ class EventPositionSwitch extends StatelessWidget {
       caption,
       style: TextStyle(
         color: failed || waiting ? tone : scheme.onPrimaryContainer,
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
       ),
     );
-    if (elsewhere || (!eligible && !running)) {
-      return ListTile(
-        leading: leading,
-        title: Text(
-          title,
-          style: TextStyle(
-            color: scheme.onPrimary,
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
+    return RideActions(
+      children: [
+        if (elsewhere || (!eligible && !running))
+          ListTile(
+            leading: leading,
+            title: Text(title, style: Theme.of(context).textTheme.titleSmall),
+            subtitle: subtitle,
+          )
+        else
+          RideSwitch(
+            leading: leading,
+            title: Text(title),
+            subtitle: subtitle,
+            value: running,
+            onChanged: state is MyPositionLoading
+                ? null
+                : (_) =>
+                      running ? _cancelPositions(context) : _onStart(context),
           ),
-        ),
-        subtitle: subtitle,
-        tileColor: scheme.primaryContainer,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      );
-    }
-    return MergeSemantics(
-      child: SwitchWithText(
-        alignment: SwitchAlignment.right,
-        leading: leading,
-        text: title,
-        subtitle: subtitle,
-        value: running,
-        onChange: state is MyPositionLoading
-            ? null
-            : () => running ? _cancelPositions(context) : _onStart(context),
-      ),
+      ],
     );
   }
 

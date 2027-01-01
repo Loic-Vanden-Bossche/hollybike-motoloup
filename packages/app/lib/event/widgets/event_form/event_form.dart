@@ -12,7 +12,8 @@ import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/polls/ride_poll.dart';
 import 'package:hollybike/event/widgets/event_form/event_date_input.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_description_field.dart';
-import 'package:hollybike/shared/widgets/switch_with_text.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 
 import '../../../shared/utils/dates.dart';
 import 'event_date_range_input.dart';
@@ -212,12 +213,15 @@ class _EventFormState extends State<EventForm> {
 
     return [
       const SizedBox(height: RideSpacing.gap),
-      SwitchWithText(
-        value: _selectEndDate,
-        text: "Définir une durée",
-        onChange: () {
-          _onSelectEndDateSwitchChanged(!_selectEndDate);
-        },
+      RideActions(
+        children: [
+          RideSwitch(
+            value: _selectEndDate,
+            leading: const RideIconTile(Icons.schedule_rounded),
+            title: const Text('Définir une durée'),
+            onChanged: _onSelectEndDateSwitchChanged,
+          ),
+        ],
       ),
       const SizedBox(height: RideSpacing.inset),
       if (MediaQuery.disableAnimationsOf(context))

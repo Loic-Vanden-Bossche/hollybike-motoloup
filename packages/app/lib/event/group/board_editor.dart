@@ -1,4 +1,5 @@
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -110,7 +111,7 @@ class _PostEditorState extends State<_PostEditor> {
   }
 
   Widget _toggle(String label, bool value, ValueChanged<bool> update) =>
-      SwitchListTile(
+      RideSwitch(
         contentPadding: EdgeInsets.zero,
         title: Text(label),
         value: value,

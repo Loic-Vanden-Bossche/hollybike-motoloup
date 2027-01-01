@@ -14,6 +14,7 @@ import 'package:hollybike/solo/field_note.dart';
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';

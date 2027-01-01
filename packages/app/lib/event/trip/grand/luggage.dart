@@ -383,13 +383,13 @@ extension _Luggage on _GrandTripState {
               max: gap['total'] / 1000,
               decimal: true,
             ),
-            SwitchListTile(
+            RideSwitch(
               contentPadding: EdgeInsets.zero,
               title: const Text('Halte de repli'),
               value: values['backup'],
               onChanged: (v) => refresh(() => values['backup'] = v),
             ),
-            SwitchListTile(
+            RideSwitch(
               contentPadding: EdgeInsets.zero,
               title: const Text('Vérification sur place'),
               value: values['checked'] != null,

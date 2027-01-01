@@ -1,3 +1,4 @@
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:intl/intl.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
@@ -21,7 +22,7 @@ class BoardMessages extends StatelessWidget {
     separatorBuilder: (_, _) => const SizedBox(height: 12),
     itemBuilder: (_, index) {
       if (index == 0) {
-        return SwitchListTile(
+        return RideSwitch(
           contentPadding: EdgeInsets.zero,
           title: const Text('Alertes du groupe'),
           subtitle: Text(

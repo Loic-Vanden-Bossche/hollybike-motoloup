@@ -44,7 +44,7 @@ extension _Observations on _WorkshopState {
             onChanged: (v) => refresh(() => activity = v),
           ),
         if (note == null && path.isNotEmpty) ...[
-          SwitchListTile(
+          RideSwitch(
             contentPadding: EdgeInsets.zero,
             title: const Text('Situer sur le parcours'),
             value: pin != null,
@@ -73,7 +73,7 @@ extension _Observations on _WorkshopState {
           onChanged: (v) => text = v,
         ),
         if (note != null)
-          SwitchListTile(
+          RideSwitch(
             contentPadding: EdgeInsets.zero,
             title: const Text('Problème résolu'),
             value: resolved,

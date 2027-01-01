@@ -134,7 +134,7 @@ extension _TrainingView on _TrainingPageState {
                 '${_electric ? "Avec assistance" : "Sans assistance"} · ${_load.toStringAsFixed(1)} kg',
               ),
               children: [
-                SwitchListTile(
+                RideSwitch(
                   contentPadding: EdgeInsets.zero,
                   value: _electric,
                   onChanged: (v) => update(() => _electric = v),

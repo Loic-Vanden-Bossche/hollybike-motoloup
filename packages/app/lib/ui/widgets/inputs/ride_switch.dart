@@ -8,11 +8,15 @@ class RideSwitch extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
+    this.contentPadding = const EdgeInsets.symmetric(horizontal: 16),
     required this.onChanged,
     required this.value,
   });
   final Widget title;
   final Widget? subtitle, leading;
+
+  /// Use zero inside a panel that already supplies the page insets.
+  final EdgeInsetsGeometry contentPadding;
   final ValueChanged<bool>? onChanged;
   final bool value;
   @override
@@ -24,7 +28,9 @@ class RideSwitch extends StatelessWidget {
       child: InkWell(
         onTap: change == null ? null : () => change(!value),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 5, 16, subtitle == null ? 5 : 14),
+          padding: contentPadding.add(
+            EdgeInsets.only(top: 5, bottom: subtitle == null ? 5 : 14),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

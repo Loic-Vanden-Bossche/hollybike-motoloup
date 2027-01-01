@@ -2,6 +2,7 @@ import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:intl/intl.dart';
@@ -440,7 +441,7 @@ class _CycleEditorState extends State<_CycleEditor> {
                   icon: Icons.landscape_outlined,
                 ),
               ],
-              SwitchListTile(
+              RideSwitch(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Assistance électrique'),
                 value: electric,
@@ -484,7 +485,7 @@ class _CycleEditorState extends State<_CycleEditor> {
                 ),
               ],
               if (!widget.manage)
-                SwitchListTile(
+                RideSwitch(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Garder une fiche dans mon garage'),
                   value: save,

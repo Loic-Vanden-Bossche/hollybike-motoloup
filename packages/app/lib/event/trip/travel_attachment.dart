@@ -164,7 +164,7 @@ class _AttachmentFormState extends State<_AttachmentForm> {
             ),
           ),
         if (widget.manager && widget.item == null)
-          SwitchListTile.adaptive(
+          RideSwitch(
             contentPadding: EdgeInsets.zero,
             title: const Text('Pour le groupe'),
             value: shared,

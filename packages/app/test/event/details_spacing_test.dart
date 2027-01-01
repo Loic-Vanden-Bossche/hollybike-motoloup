@@ -15,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hollybike/event/widgets/images/event_image_picker_modal.dart';
 import 'package:hollybike/event/types/event_status_state.dart';
 import 'package:hollybike/event/types/event_summary.dart';
-import 'package:hollybike/shared/widgets/switch_with_text.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
 import 'package:hollybike/journey/service/journey_repository.dart';
@@ -581,7 +581,7 @@ void main() {
       expect(waiting, recorded || failed ? findsNothing : findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(SwitchWithText),
+          of: find.byType(RideSwitch),
           matching: failed
               ? find.text('Suivi GPS indisponible')
               : recorded
@@ -594,6 +594,21 @@ void main() {
       expect(find.text(formatEventMoney(0)), findsOneWidget);
       expect(find.text('Budget'), findsNothing);
       await capture(tester, key, 'suivi-${mode.name}-${width.round()}');
+      if (failed) {
+        final retry = find.text('Suivi GPS indisponible');
+        await tester.tap(retry);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('Partager votre position ?'), findsOneWidget);
+        await tester.tap(find.text('Annuler'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('Partager votre position ?'), findsNothing);
+        expect(
+          tester.widget<RideSwitch>(find.byType(RideSwitch)).value,
+          isFalse,
+        );
+      }
     });
   }
 

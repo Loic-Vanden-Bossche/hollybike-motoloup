@@ -241,6 +241,16 @@ abstract final class HollyTheme {
           ? scheme.outlineVariant.withValues(alpha: .55)
           : null,
       disabledColor: custom ? muted : null,
+      // The Material fallback uses primary for an open section. In Virage
+      // primary is the page background, which can hide the active chevron.
+      expansionTileTheme: ExpansionTileThemeData(
+        collapsedTextColor: ink,
+        collapsedIconColor: muted,
+        textColor: action,
+        iconColor: action,
+        shape: const Border(),
+        collapsedShape: const Border(),
+      ),
       listTileTheme: custom
           ? ListTileThemeData(
               iconColor: action,

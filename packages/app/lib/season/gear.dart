@@ -44,7 +44,7 @@ extension _Gear on _SeasonState {
           ),
         ] else
           Text("${b['name']} · ${_activity(b['activity'])}"),
-        SwitchListTile(
+        RideSwitch(
           contentPadding: EdgeInsets.zero,
           title: const Text('Assistance électrique'),
           value: b['electric'],
@@ -327,7 +327,7 @@ extension _Gear on _SeasonState {
               onPressed: () => component('part', current),
               label: const Text('Ajouter une pièce'),
             ),
-            SwitchListTile(
+            RideSwitch(
               contentPadding: EdgeInsets.zero,
               value: archived,
               title: const Text('Voir les pièces retirées'),
@@ -536,7 +536,7 @@ extension _Gear on _SeasonState {
         ),
         _number(model, 'euros', 'Dépense (€)', decimal: true, max: 1000000),
         if (moto)
-          SwitchListTile(
+          RideSwitch(
             contentPadding: EdgeInsets.zero,
             title: const Text('Plein complet'),
             value: model['full'],

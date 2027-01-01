@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'club_page.dart';
@@ -267,7 +268,7 @@ class _MembershipState extends State<MembershipPage> {
             ClubCard(
               'Rappels du club',
               children: [
-                SwitchListTile.adaptive(
+                RideSwitch(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Recevoir les relances'),
                   subtitle: Text('Pour le renouvellement de la saison $year'),

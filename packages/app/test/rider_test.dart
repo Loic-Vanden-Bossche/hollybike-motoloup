@@ -1302,8 +1302,16 @@ void main() {
     await t.tap(find.byTooltip('Filtrer par statut'));
     await t.pumpAndSettle();
     expect(find.text('À gagner'), findsOneWidget);
-    await t.tap(find.text('Obtenus'));
+    final earned = find.ancestor(
+      of: find.text('Obtenus'),
+      matching: find.bySubtype<CheckedPopupMenuItem<Object?>>(),
+    );
+    await t.tap(earned);
     await t.pumpAndSettle();
+    expect(
+      find.text('Aucun badge obtenu dans cette sélection.'),
+      findsOneWidget,
+    );
     await capture(t, key, 'badges-vide');
     await t.ensureVisible(find.text('Voir tous les badges'));
     await t.pumpAndSettle();

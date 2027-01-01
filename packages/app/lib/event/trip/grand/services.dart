@@ -338,7 +338,7 @@ extension _Slots on _GrandTripState {
               max: 10000,
               optional: true,
             ),
-            SwitchListTile(
+            RideSwitch(
               contentPadding: EdgeInsets.zero,
               title: const Text('Date limite de réservation'),
               value: fields['deadline'] != null,
