@@ -145,6 +145,7 @@ class _Source implements MaintenanceSource {
 
   @override
   Future<MaintenanceBook> maintenance([int? bike, RiderJson? change]) async {
+    if (offline && change == null) throw StateError('offline');
     if (change != null) {
       last = change;
       if (bike != 7 || change['revision'] != data['revision']) {
@@ -323,6 +324,31 @@ void main() {
   });
 
   testWidgets(
+    'an unavailable logbook can be retried and an empty log offers both actions',
+    (t) async {
+      final source = _Source()..offline = true;
+      source.data['rows'] = [];
+      final key = await _mount(t, MaintenancePage(source: source, bike: 7));
+      expect(find.text('Carnet indisponible'), findsOneWidget);
+      source.offline = false;
+      await t.tap(find.text('Réessayer'));
+      await t.pumpAndSettle();
+      expect(find.text('Carnet indisponible'), findsNothing);
+      expect(find.text('Aucune échéance prévue'), findsOneWidget);
+      expect(find.text('Planifier'), findsOneWidget);
+      await capture(t, key, 'maintenance-vide');
+      await t.scrollUntilVisible(
+        find.text('Ajouter'),
+        185,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.tap(find.text('Ajouter'));
+      await t.pumpAndSettle();
+      expect(find.text('Joindre une facture'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'Departure groups what is due before leaving and during a multi-day ride',
     (tester) async {
       final data = _data(DateTime(2027, 6, 13));
@@ -428,7 +454,8 @@ void main() {
 
       await tap('Corriger le compteur');
       await t.enterText(find.byType(TextField), '19670');
-      await tap('Annuler');
+      await t.tap(find.byTooltip('Fermer'));
+      await t.pumpAndSettle();
       source.offline = true;
       await tap('Enregistrer');
       expect(find.text('19670'), findsOneWidget);
@@ -503,6 +530,7 @@ void main() {
       await tap(find.text('Corriger le compteur'));
       await tester.enterText(find.byType(TextField), '18860');
       await tester.pumpAndSettle();
+      await capture(tester, key, 'maintenance-counter-$mode');
       await tap(find.text('Confirmer'));
       expect(source.last?['reading'], 18860);
       await tap(find.text('Planifier'));

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -508,7 +509,7 @@ class _RiderMapState extends State<RiderMap> {
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (widget.onExplore != null)
-            PopupMenuButton<String>(
+            GlassPopupMenuButton<String>(
               tooltip: 'Mon atelier',
               icon: const Icon(Icons.add_road_rounded),
               onSelected: (action) {
@@ -521,12 +522,17 @@ class _RiderMapState extends State<RiderMap> {
                   widget.onCollect?.call(record);
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
+              itemBuilder: (_) => [
+                glassPopupMenuItem(
                   value: 'explore',
-                  child: Text('Explorer de nouvelles routes'),
+                  label: 'Explorer de nouvelles routes',
+                  icon: Icons.explore_outlined,
                 ),
-                PopupMenuItem(value: 'collect', child: Text('Collections')),
+                glassPopupMenuItem(
+                  value: 'collect',
+                  label: 'Collections',
+                  icon: Icons.bookmarks_outlined,
+                ),
               ],
             ),
           if (!_details && !_offline)

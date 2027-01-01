@@ -15,6 +15,7 @@ import 'package:hollybike/notification/inbox_bell.dart' show showInbox;
 import 'package:hollybike/theme/widgets/theme_button.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/offline/ride_pause.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_router.gr.dart';
@@ -485,26 +486,15 @@ class _PreferredFuelState extends State<_PreferredFuel> {
           _selected ??
           (fuelTypes.contains(stored) ? stored as String : fuelTypes.first);
       return LayoutBuilder(
-        builder: (context, constraints) => PopupMenuButton<String>(
+        builder: (context, constraints) => GlassPopupMenuButton<String>(
           offset: Offset(constraints.maxWidth - 168, 0),
           tooltip: 'Choisir le carburant',
           enabled:
               widget.enabled &&
               !_saving &&
               snapshot.connectionState == ConnectionState.done,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
-          ),
-          constraints: const BoxConstraints(minWidth: 168),
-          elevation: 3,
-          shadowColor: Colors.black26,
-          initialValue: selected,
+          constraints: const BoxConstraints(minWidth: 168, maxWidth: 200),
           onSelected: _save,
-          color: Theme.of(context).colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(14),
           itemBuilder: (_) => [
             for (final fuel in fuelTypes)
               CheckedPopupMenuItem(

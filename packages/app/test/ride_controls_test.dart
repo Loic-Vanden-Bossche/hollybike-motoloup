@@ -1,7 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'club_presets.dart';
@@ -75,6 +78,145 @@ void main() {
     await t.tap(find.text('Aucun vélo associé'));
     await t.pumpAndSettle();
     expect(calls, [null]);
+  });
+
+  testWidgets('the popup keeps wrapped options above the keyboard', (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(320, 570);
+    t.view.viewInsets = const FakeViewPadding(bottom: 270);
+    addTearDown(t.view.reset);
+    final calls = <int>[];
+    final key = GlobalKey();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.dark,
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.7)),
+          child: RepaintBoundary(key: key, child: child),
+        ),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomRight,
+            child: GlassPopupMenuButton<int>(
+              tooltip: 'Plus d’actions',
+              onSelected: calls.add,
+              itemBuilder: (_) => [
+                glassPopupMenuItem(
+                  value: 1,
+                  label: 'Renommer',
+                  icon: Icons.edit_outlined,
+                ),
+                glassPopupMenuItem(
+                  value: 2,
+                  label: 'Définir comme actuelle',
+                  icon: Icons.flag_outlined,
+                ),
+                glassPopupMenuItem(
+                  value: 3,
+                  label: 'Retirer',
+                  icon: Icons.delete_outline,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.byTooltip('Plus d’actions'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'actions-clavier');
+    final last = find.text('Retirer');
+    await t.ensureVisible(last);
+    await t.pumpAndSettle();
+    expect(t.getBottomLeft(last).dy, lessThan(300));
+    await t.tap(last);
+    await t.pumpAndSettle();
+    expect(calls, [3]);
+  });
+
+  testWidgets(
+    'keyboard opens and dismisses a menu without choosing an action',
+    (t) async {
+      final calls = <int>[];
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          home: Scaffold(
+            body: GlassPopupMenuButton<int>(
+              tooltip: 'Actions',
+              icon: const Icon(Icons.more_vert),
+              onSelected: calls.add,
+              itemBuilder: (_) => [
+                glassPopupMenuItem(value: 1, label: 'Supprimer'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(
+        t.getSize(find.byTooltip('Actions')).shortestSide,
+        greaterThanOrEqualTo(48),
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(find.text('Supprimer'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('Supprimer'), findsNothing);
+      expect(calls, isEmpty);
+    },
+  );
+
+  testWidgets('a short landscape confirmation scrolls to the actions', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(480, 220);
+    addTearDown(t.view.reset);
+    final key = GlobalKey();
+    bool? choice;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.forClub(Brightness.light, presetClub('grenat')),
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.7)),
+          child: RepaintBoundary(key: key, child: child),
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                choice = await showGlassConfirmationDialog(
+                  context: context,
+                  title: 'Annuler la déclaration',
+                  message:
+                      'Cette action ne peut pas annuler un virement bancaire.',
+                  confirmLabel: 'Annuler cet envoi',
+                  destructiveConfirm: true,
+                );
+              },
+              child: const Text('Détails'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Détails'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'confirmation-paysage');
+    expect(t.takeException(), isNull);
+    final confirm = find.text('Annuler cet envoi');
+    await t.ensureVisible(confirm);
+    await t.pumpAndSettle();
+    await t.tap(confirm);
+    await t.pumpAndSettle();
+    expect(choice, isTrue);
   });
 
   testWidgets('a disabled selector cannot be opened', (t) async {

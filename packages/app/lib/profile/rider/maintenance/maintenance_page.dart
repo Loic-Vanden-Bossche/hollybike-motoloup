@@ -4,7 +4,11 @@ import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/types/event_summary.dart' show formatEventMoney;
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../logbook.dart';
@@ -62,7 +66,7 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
       if (mounted) {
         setState(
           () => error = change == null
-              ? 'Carnet indisponible. Vérifiez votre connexion.'
+              ? 'Vérifiez votre connexion et réessayez.'
               : maintenanceError(e),
         );
       }
@@ -72,9 +76,10 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
   }
 
   Future<void> _counter() async {
-    final updated = await showDialog<MaintenanceBook>(
+    final updated = await showRideSheet<MaintenanceBook>(
       context: context,
-      builder: (_) => _ReadingDialog(book: book!, source: widget.source),
+      enableDrag: false,
+      builder: (_) => _ReadingSheet(book: book!, source: widget.source),
     );
     if (mounted && updated != null) {
       setState(() {
@@ -105,29 +110,14 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
   }
 
   Future<void> _delete(ServiceEntry item) async {
-    final remove = await showDialog<bool>(
+    final remove = await showGlassConfirmationDialog(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text('Supprimer « ${item.kind.label} » ?'),
-        content: Text(
-          item.invoice == null
-              ? item.limits
-              : 'La facture sera également supprimée.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Annuler'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(
-              'Supprimer',
-              style: TextStyle(color: Theme.of(dialog).colorScheme.error),
-            ),
-          ),
-        ],
-      ),
+      title: 'Supprimer « ${item.kind.label} » ?',
+      message: item.invoice == null
+          ? item.limits
+          : 'La facture sera également supprimée.',
+      confirmLabel: 'Supprimer',
+      destructiveConfirm: true,
     );
     if (mounted && remove == true) {
       await _load({'action': 'delete', 'id': item.id});
@@ -170,16 +160,25 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final data = book;
     final pending = data?.reminders(now) ?? [];
     final history = data?.history ?? [];
     final items = <Widget>[
-      if (error != null) ...[
-        Text(error!, style: TextStyle(color: c.error)),
-        TextButton(onPressed: _load, child: const Text('Réessayer')),
-      ],
+      if (error != null)
+        Semantics(
+          liveRegion: true,
+          child: EmptyStatePlaceholder(
+            icon: Icons.cloud_off_rounded,
+            title: data == null
+                ? 'Carnet indisponible'
+                : 'Actualisation impossible',
+            subtitle: error!,
+            actionLabel: 'Réessayer',
+            actionIcon: Icons.refresh_rounded,
+            onAction: _load,
+          ),
+        ),
       if (data != null) ...[
         if (estimateNotice case final text?) Text(text),
         _Mileage(book: data, correct: _counter),
@@ -206,24 +205,36 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
             ),
           ],
         ),
-        _Section(
-          title: 'Échéances',
-          action: 'Planifier',
-          onTap: () => _edit(false),
-        ),
         if (pending.isEmpty)
-          const Text(
-            'Planifiez un rappel par date ou kilométrage pour être averti avant le départ.',
+          EmptyStatePlaceholder(
+            icon: Icons.event_available_outlined,
+            title: 'Aucune échéance prévue',
+            subtitle: 'Fixez une date ou un kilométrage pour être averti avant le départ.',
+            actionLabel: 'Planifier',
+            actionIcon: Icons.add_rounded,
+            onAction: () => _edit(false),
+          )
+        else
+          _Section(
+            title: 'Échéances',
+            action: 'Planifier',
+            onTap: () => _edit(false),
           ),
         for (final item in pending) _row(item, now, data.meters),
-        _Section(
-          title: 'Historique',
-          action: 'Ajouter',
-          onTap: () => _edit(true),
-        ),
         if (history.isEmpty)
-          const Text(
-            'Ajoutez un entretien réalisé et sa facture pour les retrouver ici.',
+          EmptyStatePlaceholder(
+            icon: Icons.receipt_long_outlined,
+            title: 'Aucun entretien enregistré',
+            subtitle: 'Ajoutez une intervention et sa facture pour les retrouver dans votre historique.',
+            actionLabel: 'Ajouter',
+            actionIcon: Icons.add_rounded,
+            onAction: () => _edit(true),
+          )
+        else
+          _Section(
+            title: 'Historique',
+            action: 'Ajouter',
+            onTap: () => _edit(true),
           ),
         for (final item in history) _row(item, now, data.meters),
       ],
@@ -329,14 +340,23 @@ class _MaintenancePageState extends State<MaintenancePage> with LiveMileage {
                       ],
                     ),
                   ),
-                  PopupMenuButton<String>(
+                  GlassPopupMenuButton<String>(
                     tooltip: 'Gérer · ${item.kind.label}',
                     onSelected: (choice) => choice == 'edit'
                         ? _edit(item.done, item)
                         : _delete(item),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Modifier')),
-                      PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+                    itemBuilder: (_) => [
+                      glassPopupMenuItem(
+                        value: 'edit',
+                        label: 'Modifier',
+                        icon: Icons.edit_rounded,
+                      ),
+                      glassPopupMenuItem(
+                        value: 'delete',
+                        label: 'Supprimer',
+                        icon: Icons.delete_rounded,
+                        color: c.error,
+                      ),
                     ],
                   ),
                 ],
@@ -500,15 +520,15 @@ class _Mileage extends StatelessWidget {
   }
 }
 
-class _ReadingDialog extends StatefulWidget {
+class _ReadingSheet extends StatefulWidget {
   final MaintenanceBook book;
   final MaintenanceSource source;
-  const _ReadingDialog({required this.book, required this.source});
+  const _ReadingSheet({required this.book, required this.source});
   @override
-  State<_ReadingDialog> createState() => _ReadingDialogState();
+  State<_ReadingSheet> createState() => _ReadingSheetState();
 }
 
-class _ReadingDialogState extends State<_ReadingDialog> {
+class _ReadingSheetState extends State<_ReadingSheet> {
   final controller = TextEditingController();
   bool busy = false;
   String? error;
@@ -516,6 +536,7 @@ class _ReadingDialogState extends State<_ReadingDialog> {
   Future<void> _save() async {
     final reading = int.tryParse(controller.text);
     if (reading == null || busy) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
       error = null;
@@ -549,25 +570,38 @@ class _ReadingDialogState extends State<_ReadingDialog> {
     isDirty: () => controller.text.isNotEmpty,
     busy: busy,
     onSave: _save,
-    child: AlertDialog(
-      scrollable: true,
-      title: const Text('Relevé du compteur'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
+    child: AbsorbPointer(
+      absorbing: busy,
+      child: RideSheetForm(
+        title: 'Relevé du compteur',
+        subtitle: widget.book.name,
+        icon: Icons.speed_rounded,
+        footer: ValueListenableBuilder(
+          valueListenable: controller,
+          builder: (_, value, _) => FilledButton.icon(
+            onPressed: busy || value.text.isEmpty ? null : _save,
+            icon: const Icon(Icons.check_rounded),
+            label: Text(busy ? 'Enregistrement…' : 'Confirmer'),
+          ),
+        ),
         children: [
-          Text(widget.book.name, style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 12),
-          const Text(
-            'Saisissez le kilométrage affiché aujourd’hui. Seuls les nouveaux trajets de cette moto s’y ajouteront, balades privées comprises.',
-          ),
-          const SizedBox(height: 18),
-          AbsorbPointer(
-            absorbing: busy,
-            child: KilometerInput(
-              controller: controller,
-              label: 'Compteur réel',
+          if (widget.book.reading != null)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 6,
+              children: [
+                const Text('Compteur estimé'),
+                Text(
+                  kilometers(widget.book.meters),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.secondary,
+                  ),
+                ),
+              ],
             ),
-          ),
+          KilometerInput(controller: controller, label: 'Compteur réel'),
           if (error != null)
             Semantics(
               liveRegion: true,
@@ -576,21 +610,14 @@ class _ReadingDialogState extends State<_ReadingDialog> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
+          Text(
+            'Recopiez le kilométrage affiché aujourd’hui. Seuls les nouveaux trajets de cette moto s’y ajouteront, balades privées comprises.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onPrimaryContainer,
+            ),
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.maybePop(context),
-          child: const Text('Annuler'),
-        ),
-        ValueListenableBuilder(
-          valueListenable: controller,
-          builder: (_, value, _) => TextButton(
-            onPressed: busy || value.text.isEmpty ? null : _save,
-            child: Text(busy ? 'Enregistrement…' : 'Confirmer'),
-          ),
-        ),
-      ],
     ),
   );
 }

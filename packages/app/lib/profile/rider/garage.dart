@@ -13,6 +13,7 @@ import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/cycling/cycle_picker.dart';
 
@@ -247,9 +248,9 @@ class Garage extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            PopupMenuButton<String>(
+                            GlassPopupMenuButton<String>(
                               tooltip: 'Gérer ${bike.title}',
-                              icon: const Icon(Icons.more_vert),
+
                               onSelected: (choice) {
                                 if (choice == 'edit') _edit(context, bike);
                                 if (choice == 'archive' || choice == 'delete') {
@@ -264,26 +265,28 @@ class Garage extends StatelessWidget {
                                 }
                               },
                               itemBuilder: (_) => [
-                                const PopupMenuItem(
+                                glassPopupMenuItem(
                                   value: 'edit',
-                                  child: Text('Modifier la fiche'),
+                                  label: 'Modifier la fiche',
+                                  icon: Icons.edit_rounded,
                                 ),
                                 if (bike.active)
-                                  const PopupMenuItem(
+                                  glassPopupMenuItem(
                                     value: 'clear',
-                                    child: Text('Désactiver la moto'),
+                                    label: 'Désactiver la moto',
+                                    icon: Icons.remove_circle_outline_rounded,
                                   ),
-                                const PopupMenuItem(
+                                glassPopupMenuItem(
                                   value: 'archive',
-                                  child: Text('Archiver la moto'),
+                                  label: 'Archiver la moto',
+                                  icon: Icons.archive_outlined,
                                 ),
                                 const PopupMenuDivider(),
-                                PopupMenuItem(
+                                glassPopupMenuItem(
                                   value: 'delete',
-                                  child: Text(
-                                    'Supprimer définitivement',
-                                    style: TextStyle(color: c.error),
-                                  ),
+                                  label: 'Supprimer définitivement',
+                                  icon: Icons.delete_rounded,
+                                  color: c.error,
                                 ),
                               ],
                             ),

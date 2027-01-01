@@ -8,7 +8,7 @@ import 'package:hollybike/profile/widgets/journey_outlines.dart';
 import 'package:hollybike/shared/utils/strings.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
-import 'package:hollybike/ui/widgets/modal/glass_bottom_modal.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/user/types/minimal_user.dart';
 import 'package:intl/intl.dart';
@@ -76,46 +76,23 @@ class _UserJourneyListState extends State<UserJourneyList> {
 
   Future<void> _sort() async {
     _focus.unfocus();
-    final value = await showModalBottomSheet<JourneyOrder>(
+    final value = await showRideSheet<JourneyOrder>(
       context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => GlassBottomModal(
-        maxContentHeight: MediaQuery.sizeOf(context).height * .8,
-        child: Material(
-          type: MaterialType.transparency,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Text(
-                  'Trier les trajets',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              for (final order in JourneyOrder.values)
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                  leading: Icon(order.icon),
-                  selected: order == widget.state.order,
-                  selectedColor: Theme.of(context).colorScheme.secondary,
-                  selectedTileColor: Theme.of(context)
-                      .colorScheme
-                      .secondaryContainer,
-                  trailing: order == widget.state.order
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  title: Text(order.description),
-                  onTap: () => Navigator.pop(context, order),
-                ),
-            ],
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        children: [
+          const RideSheetHeader(
+            title: 'Trier les trajets',
+            icon: Icons.swap_vert_rounded,
           ),
-        ),
+          for (final order in JourneyOrder.values)
+            RideSheetOption(
+              title: order.description,
+              icon: order.icon,
+              selected: order == widget.state.order,
+              onTap: () => Navigator.pop(context, order),
+            ),
+        ],
       ),
     );
     if (mounted && value != null) _apply(value);

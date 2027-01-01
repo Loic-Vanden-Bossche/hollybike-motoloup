@@ -32,6 +32,8 @@ class GlassDialog extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      constraints: const BoxConstraints(maxWidth: 520),
       backgroundColor: Colors.transparent,
       elevation: 0,
       child: ClipRRect(
@@ -54,7 +56,7 @@ class GlassDialog extends StatelessWidget {
               ),
             ),
 
-            // Top-left teal blob
+            // Accent glow
             Positioned(
               top: -55,
               left: -45,
@@ -73,7 +75,7 @@ class GlassDialog extends StatelessWidget {
               ),
             ),
 
-            // Bottom-right tertiary blob
+            // Secondary glow
             Positioned(
               bottom: -45,
               right: -35,
@@ -105,37 +107,52 @@ class GlassDialog extends StatelessWidget {
                   ),
                   color: scheme.primaryContainer.withValues(alpha: .5),
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (title != null || onClose != null) ...[
-                      _Header(title: title, onClose: onClose),
-                      Divider(
-                        color: scheme.onPrimary.withValues(alpha: 0.10),
-                        height: 1,
-                        thickness: 1,
-                      ),
-                    ],
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        // Paint interactive controls above the tinted panel.
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: body,
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final divider = Divider(
+                      color: scheme.onPrimary.withValues(alpha: .1),
+                      height: 1,
+                      thickness: 1,
+                    );
+                    final footer = [
+                      if (actions?.isNotEmpty ?? false) ...[
+                        divider,
+                        _ActionsBar(actions: actions!),
+                      ],
+                    ];
+                    final pin =
+                        box.maxHeight >=
+                        MediaQuery.textScalerOf(context).scale(220);
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (title != null || onClose != null) ...[
+                                  _Header(title: title, onClose: onClose),
+                                  divider,
+                                ],
+                                Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    child: body,
+                                  ),
+                                ),
+                                if (!pin) ...footer,
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    if (actions != null && actions!.isNotEmpty) ...[
-                      Divider(
-                        color: scheme.onPrimary.withValues(alpha: 0.10),
-                        height: 1,
-                        thickness: 1,
-                      ),
-                      _ActionsBar(actions: actions!),
-                    ],
-                  ],
+                        if (pin) ...footer,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -157,7 +174,7 @@ class _Header extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 10, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -174,24 +191,14 @@ class _Header extends StatelessWidget {
             ),
           if (title != null && onClose != null) const SizedBox(width: 12),
           if (onClose != null)
-            GestureDetector(
-              onTap: onClose,
-              child: Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.55),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: scheme.onPrimary.withValues(alpha: 0.12),
-                    width: 1,
-                  ),
-                ),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: scheme.onPrimary.withValues(alpha: 0.65),
-                ),
+            IconButton(
+              tooltip: 'Fermer',
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.onPrimary.withValues(alpha: .07),
+                foregroundColor: scheme.onPrimary,
               ),
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded, size: 21),
             ),
         ],
       ),

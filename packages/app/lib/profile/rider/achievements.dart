@@ -2,6 +2,7 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'badge_emblem.dart';
@@ -268,13 +269,17 @@ class _AchievementsState extends State<Achievements>
                   builder: (_, box) {
                     if (box.maxWidth <
                         MediaQuery.textScalerOf(context).scale(255)) {
-                      return PopupMenuButton<_Filter>(
+                      return GlassPopupMenuButton<_Filter>(
                         tooltip: 'Filtrer par statut',
-                        initialValue: _filter,
+
                         onSelected: select,
                         itemBuilder: (_) => [
                           for (final f in _Filter.values)
-                            PopupMenuItem(value: f, child: Text(f.label)),
+                            CheckedPopupMenuItem(
+                              value: f,
+                              checked: f == _filter,
+                              child: Text(f.label),
+                            ),
                         ],
                         child: Container(
                           padding: const EdgeInsets.symmetric(

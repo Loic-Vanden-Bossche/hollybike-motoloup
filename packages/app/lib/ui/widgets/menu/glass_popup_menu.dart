@@ -2,7 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
-import 'dart:ui';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +11,7 @@ class GlassPopupMenuButton<T> extends StatelessWidget {
   final PopupMenuItemSelected<T>? onSelected;
   final String? tooltip;
   final Widget? icon;
+  final Widget? child;
   final Offset offset;
   final PopupMenuPosition position;
   final bool enabled;
@@ -23,41 +24,60 @@ class GlassPopupMenuButton<T> extends StatelessWidget {
     this.onSelected,
     this.tooltip,
     this.icon,
+    this.child,
     this.offset = Offset.zero,
     this.position = PopupMenuPosition.under,
     this.enabled = true,
     this.padding = const EdgeInsets.all(8),
     this.constraints,
-  });
+  }) : assert(child == null || icon == null);
 
   @override
   Widget build(BuildContext context) {
-    final trigger = Padding(
-      padding: padding,
-      child: icon ?? const GlassPopupMenuTriggerIcon(),
+    final trigger =
+        child ??
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Padding(
+            padding: padding,
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: icon ?? const GlassPopupMenuTriggerIcon(),
+            ),
+          ),
+        );
+
+    final wrappedTrigger = Tooltip(
+      message: tooltip ?? MaterialLocalizations.of(context).showMenuTooltip,
+      child: Semantics(button: true, enabled: enabled, child: trigger),
     );
 
-    final wrappedTrigger =
-        tooltip == null || tooltip!.isEmpty
-            ? trigger
-            : Tooltip(message: tooltip!, child: trigger);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: !enabled ? null : () async {
-        final box = context.findRenderObject() as RenderBox;
-        final anchor = box.localToGlobal(
-          Offset(0, position == PopupMenuPosition.under ? box.size.height : 0),
-        ) + offset;
-        final selected = await showGlassPopupMenu<T>(
-          context: context,
-          position: RelativeRect.fromLTRB(anchor.dx, anchor.dy, 0, 0),
-          items: itemBuilder(context),
-          constraints: constraints,
-          positionMode: position,
-        );
-        if (context.mounted && selected != null) onSelected?.call(selected);
-      },
+    return InkWell(
+      borderRadius: BorderRadius.circular(child == null ? 24 : 14),
+      onTap: !enabled
+          ? null
+          : () async {
+              final box = context.findRenderObject() as RenderBox;
+              final anchor =
+                  box.localToGlobal(
+                    Offset(
+                      0,
+                      position == PopupMenuPosition.under ? box.size.height : 0,
+                    ),
+                  ) +
+                  offset;
+              final selected = await showGlassPopupMenu<T>(
+                context: context,
+                position: RelativeRect.fromLTRB(anchor.dx, anchor.dy, 0, 0),
+                items: itemBuilder(context),
+                constraints: constraints,
+                positionMode: position,
+              );
+              if (context.mounted && selected != null) {
+                onSelected?.call(selected);
+              }
+            },
       child: wrappedTrigger,
     );
   }
@@ -74,9 +94,10 @@ Future<T?> showGlassPopupMenu<T>({
     context: context,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierDismissible: true,
-    barrierColor: Colors.transparent,
+    barrierColor: Theme.of(context).colorScheme.shadow.withValues(alpha: .18),
     transitionDuration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero : const Duration(milliseconds: 180),
+        ? Duration.zero
+        : const Duration(milliseconds: 180),
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       return _GlassPopupOverlay<T>(
         anchor: position,
@@ -86,29 +107,9 @@ Future<T?> showGlassPopupMenu<T>({
       );
     },
     transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final fade = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      );
-      final scale = Tween<double>(
-        begin: 0.94,
-        end: 1.0,
-      ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutBack));
-      final slide = Tween<Offset>(
-        begin: const Offset(0, -0.02),
-        end: Offset.zero,
-      ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
-
       return FadeTransition(
-        opacity: fade,
-        child: SlideTransition(
-          position: slide,
-          child: ScaleTransition(
-            scale: scale,
-            alignment: Alignment.topLeft,
-            child: child,
-          ),
-        ),
+        opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+        child: child,
       );
     },
   );
@@ -215,7 +216,7 @@ class _GlassPopupMenuItemBody extends StatelessWidget {
   }
 }
 
-class _GlassPopupOverlay<T> extends StatefulWidget {
+class _GlassPopupOverlay<T> extends StatelessWidget {
   final RelativeRect anchor;
   final List<PopupMenuEntry<T>> items;
   final BoxConstraints? constraints;
@@ -229,208 +230,67 @@ class _GlassPopupOverlay<T> extends StatefulWidget {
   });
 
   @override
-  State<_GlassPopupOverlay<T>> createState() => _GlassPopupOverlayState<T>();
-}
-
-class _GlassPopupOverlayState<T> extends State<_GlassPopupOverlay<T>>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _itemsController;
-  static const _kItemStaggerDuration = Duration(milliseconds: 420);
-  static const _kItemStaggerStartDelay = Duration(milliseconds: 90);
-
-  @override
-  void initState() {
-    super.initState();
-    _itemsController = AnimationController(
-      vsync: this,
-      duration: _kItemStaggerDuration,
-    );
-    Future<void>.delayed(_kItemStaggerStartDelay, () {
-      if (mounted && !_itemsController.isCompleted) _itemsController.forward();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) _itemsController.value = 1;
-  }
-
-  @override
-  void dispose() {
-    _itemsController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final safeTop = media.padding.top + 8;
-    final safeBottom = media.size.height - media.padding.bottom - 8;
-    final safeLeft = media.padding.left + 8;
-    final safeRight = media.size.width - media.padding.right - 8;
-    final bounds = (widget.constraints ??
-        const BoxConstraints(minWidth: 180, maxWidth: 280)).enforce(
-      BoxConstraints(
-        maxWidth: safeRight - safeLeft,
-        maxHeight: safeBottom - safeTop,
-      ),
-    );
-    final popupHeight = _estimatedHeight().clamp(0.0, bounds.maxHeight);
-    final gap = widget.positionMode == PopupMenuPosition.over ? 0.0 : 8.0;
-    final top = (widget.anchor.top + gap).clamp(safeTop, safeBottom - popupHeight);
-    final left = widget.anchor.left.clamp(safeLeft, safeRight - bounds.maxWidth);
-
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => Navigator.of(context).pop(),
-            child: const SizedBox.expand(),
-          ),
+    final inset = media.padding + media.viewInsets + const EdgeInsets.all(8);
+    final gap = positionMode == PopupMenuPosition.under ? 8.0 : 0.0;
+    return Padding(
+      padding: inset,
+      child: CustomSingleChildLayout(
+        delegate: _MenuPosition(
+          Offset(anchor.left - inset.left, anchor.top + gap - inset.top),
+          constraints ?? const BoxConstraints(minWidth: 180, maxWidth: 280),
         ),
-        Positioned(
-          left: left,
-          top: top,
-          child: Material(
-            color: Colors.transparent,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                child: Container(
-                  constraints: bounds.enforce(BoxConstraints(maxHeight: safeBottom - top)),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: scheme.onPrimary.withValues(alpha: 0.14),
-                      width: 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 24,
-                        offset: const Offset(0, 12),
-                      ),
-                    ],
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _buildEntries(context),
-                    ),
-                  ),
-                ),
+        child: Material(
+          color: scheme.primaryContainer,
+          surfaceTintColor: Colors.transparent,
+          elevation: 6,
+          shadowColor: scheme.shadow.withValues(alpha: .16),
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: scheme.onPrimary.withValues(alpha: .14)),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Semantics(
+              role: SemanticsRole.menu,
+              container: true,
+              explicitChildNodes: true,
+              label: MaterialLocalizations.of(context).popupMenuLabel,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: items,
               ),
             ),
           ),
         ),
-      ],
-    );
-  }
-
-  List<Widget> _buildEntries(BuildContext context) {
-    final widgets = <Widget>[];
-    final total = widget.items.length;
-    var index = 0;
-
-    for (final entry in widget.items) {
-      if (entry is PopupMenuDivider) {
-        widgets.add(
-          Divider(
-            height: entry.height,
-            thickness: 1,
-            color: Theme.of(
-              context,
-            ).colorScheme.onPrimary.withValues(alpha: 0.10),
-          ),
-        );
-        continue;
-      }
-
-      if (entry is PopupMenuItem<T>) {
-        final scheme = Theme.of(context).colorScheme;
-
-        widgets.add(
-          _buildAnimatedEntry(
-            index: index++,
-            total: total,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Ink(
-                decoration: const BoxDecoration(),
-                child: InkWell(
-                  onTap:
-                      entry.enabled
-                          ? () => Navigator.of(context).pop(entry.value)
-                          : null,
-                  splashColor: scheme.onPrimary.withValues(alpha: 0.14),
-                  highlightColor: scheme.onPrimary.withValues(alpha: 0.08),
-                  hoverColor: scheme.onPrimary.withValues(alpha: 0.06),
-                  child: Padding(
-                    padding:
-                        entry.padding ??
-                        const EdgeInsets.symmetric(horizontal: 14),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: entry.height),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: entry.child,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }
-    }
-
-    return widgets;
-  }
-
-  Widget _buildAnimatedEntry({
-    required int index,
-    required int total,
-    required Widget child,
-  }) {
-    final start =
-        total <= 1 ? 0.0 : (index * (0.55 / (total - 1))).clamp(0.0, 0.75);
-    final end = (start + 0.38).clamp(0.0, 1.0);
-    final curve = CurvedAnimation(
-      parent: _itemsController,
-      curve: Interval(start, end, curve: Curves.easeOutCubic),
-    );
-
-    return FadeTransition(
-      opacity: curve,
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.18),
-          end: Offset.zero,
-        ).animate(curve),
-        child: child,
       ),
     );
   }
+}
 
-  double _estimatedHeight() {
-    var value = 2.0; // Outer border.
-    for (final entry in widget.items) {
-      if (entry is PopupMenuItem<T>) {
-        value += entry.height;
-      } else if (entry is PopupMenuDivider) {
-        value += entry.height;
-      }
-    }
-    return value;
-  }
+/// Let Flutter measure wrapped menu items before placing the pop-up. The parent
+/// has already removed display cutouts, system bars and the keyboard.
+class _MenuPosition extends SingleChildLayoutDelegate {
+  final Offset anchor;
+  final BoxConstraints bounds;
+
+  const _MenuPosition(this.anchor, this.bounds);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      bounds.enforce(constraints.loosen());
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    anchor.dx.clamp(0, size.width - childSize.width),
+    anchor.dy.clamp(0, size.height - childSize.height),
+  );
+
+  @override
+  bool shouldRelayout(_MenuPosition old) =>
+      anchor != old.anchor || bounds != old.bounds;
 }

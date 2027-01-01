@@ -1,5 +1,6 @@
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:intl/intl.dart';
+import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/event_workspace.dart';
@@ -145,23 +146,29 @@ class _PostCard extends StatelessWidget {
                 ),
               ),
               if (manager || mine)
-                PopupMenuButton<String>(
+                GlassPopupMenuButton<String>(
                   tooltip: 'Options du message',
                   onSelected: (a) => _act(context, a),
                   itemBuilder: (_) => [
                     if (mine)
-                      const PopupMenuItem(
+                      glassPopupMenuItem(
                         value: 'edit',
-                        child: Text('Modifier'),
+                        label: 'Modifier',
+                        icon: Icons.edit_rounded,
                       ),
                     if (manager)
-                      PopupMenuItem(
+                      glassPopupMenuItem(
                         value: 'pin',
-                        child: Text(post.pinned ? 'Désépingler' : 'Épingler'),
+                        label: post.pinned ? 'Désépingler' : 'Épingler',
+                        icon: post.pinned
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
                       ),
-                    const PopupMenuItem(
+                    glassPopupMenuItem(
                       value: 'delete',
-                      child: Text('Supprimer'),
+                      label: 'Supprimer',
+                      icon: Icons.delete_rounded,
+                      color: theme.colorScheme.error,
                     ),
                   ],
                 ),
