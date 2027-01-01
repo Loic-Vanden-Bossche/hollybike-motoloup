@@ -21,7 +21,7 @@ class RefreshEvents extends EventsEvent {
   RefreshEvents();
 }
 
-class RefreshUserEvents extends EventsEvent {
+class RefreshUserEvents extends RefreshEvents {
   RefreshUserEvents();
 }
 

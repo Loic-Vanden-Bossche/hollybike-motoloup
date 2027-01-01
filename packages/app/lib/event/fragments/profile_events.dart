@@ -63,6 +63,10 @@ class _ProfileEventsState extends State<ProfileEvents> {
               isNested: true,
               events: state.events,
               hasMore: state.hasMore,
+              loading: state.status == EventStatus.loading,
+              failure: state.failure,
+              onNextPageRequested: _loadNextPage,
+              onRefreshRequested: _refreshEvents,
               physics: const ClampingScrollPhysics(),
             ),
           );
@@ -107,7 +111,9 @@ class _ProfileEventsState extends State<ProfileEvents> {
   }
 
   void _listenToScroll() {
-    var nextPageTrigger =
+    final state = context.read<UserEventsBloc>().state;
+    if (!state.hasMore || state.status != EventStatus.success) return;
+    final nextPageTrigger =
         0.8 * widget.scrollController.position.maxScrollExtent;
 
     if (widget.scrollController.position.pixels > nextPageTrigger) {

@@ -31,6 +31,8 @@ class _Fixture {
   NoticeTarget? destination;
   List<InboxJson>? entries;
   bool offline = false;
+  int? next;
+  final reads = <(int?, bool)>[];
   Completer<void>? holdRead;
   bool weatherAlerts = false;
   bool successfulOpen = true;
@@ -65,6 +67,12 @@ class _Fixture {
           // A receipt can trigger this interceptor during a tester pump.
           expectSync(req.extra[AuthInterceptor.sessionKey], owner);
           expectSync(req.path, '/notifications/inbox');
+          if (req.method == 'GET') {
+            reads.add((
+              req.queryParameters['before'] as int?,
+              req.queryParameters['unread'] == true,
+            ));
+          }
           if (offline) return handler.reject(DioException(requestOptions: req));
           if (req.method == 'POST') {
             final body = req.data as InboxJson;
@@ -129,6 +137,7 @@ class _Fixture {
                     .where((item) => !seen.contains(item['id']))
                     .length,
                 'through': 4,
+                'next': ?next,
                 'settings': <String, dynamic>{},
                 'offers': ?offers,
                 'push': true,
@@ -586,6 +595,116 @@ void main() {
     expect(cancelled.where((item) => item.featured), isEmpty);
     expect(cancelled.skip(1).every((item) => item.superseded), isTrue);
   });
+
+  for (final compact in [false, true]) {
+    testWidgets(
+      'Un échec de page garde le filtre et reprend au même endroit · compact $compact',
+      (t) async {
+        final demo = _Fixture()..next = 7;
+        const rides = [
+          'Les balcons de Chartreuse',
+          'Le tour du lac',
+          'Les virages du Bugey',
+          'La route des cols',
+          'Le plateau des Glières',
+          'Boucle des étangs',
+          'Sur les rives du Rhône',
+          'La boucle des Bauges',
+          'Au fil du canal',
+          'Le col des Prés',
+        ];
+        demo.entries = [
+          for (var id = 16; id >= 7; id--)
+            {
+              ...demo.notice(
+                id,
+                'club',
+                rides[16 - id],
+                id.isOdd
+                    ? 'Camille propose une sortie.'
+                    : 'Alex propose une sortie.',
+              ),
+              'created': demo.now
+                  .subtract(Duration(minutes: 16 - id))
+                  .millisecondsSinceEpoch,
+            },
+        ];
+        final key = GlobalKey();
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = compact
+            ? const Size(320, 640)
+            : const Size(390, 844);
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          RepaintBoundary(
+            key: key,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: compact ? HollyTheme.light : HollyTheme.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(compact ? 1.7 : 1)),
+                child: child!,
+              ),
+              home: demo.screen(),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.text('À lire · 10'));
+        await t.pumpAndSettle();
+        final list = find.byType(Scrollable).first;
+        final previous = find.text('Voir les précédentes');
+        await t.scrollUntilVisible(
+          previous.hitTestable(),
+          230,
+          scrollable: list,
+          maxScrolls: 50,
+        );
+        await t.pumpAndSettle();
+        double offset() => t.state<ScrollableState>(list).position.pixels;
+        final before = offset();
+        demo.offline = true;
+        await t.tap(previous);
+        await t.pumpAndSettle();
+        expect(demo.reads.last, (7, true));
+        expect(offset(), closeTo(before, 1));
+        expect(find.text('Actualisation impossible · Réessayer'), findsNothing);
+        final retry = find.text('Réessayer');
+        await t.ensureVisible(retry);
+        await t.pumpAndSettle();
+        await capture(
+          t,
+          key,
+          compact ? 'notifications-suite-etroit' : 'notifications-suite',
+        );
+        expect(
+          find.text('Notifications précédentes indisponibles'),
+          findsOneWidget,
+        );
+        demo.offline = false;
+        demo.entries = [
+          demo.notice(6, 'club', 'Crêtes du Vercors', 'Nouvelle sortie'),
+        ];
+        demo.next = null;
+        await t.tap(retry);
+        await t.pumpAndSettle();
+        expect(
+          demo.reads.where((request) => request == (7, true)),
+          hasLength(2),
+        );
+        expect(offset(), greaterThanOrEqualTo(before - 1));
+        expect(find.text(rides.last), findsOneWidget);
+        expect(find.text('Crêtes du Vercors'), findsOneWidget);
+        expect(retry, findsNothing);
+        await t.tap(find.text('Toutes'));
+        await t.pumpAndSettle();
+        expect(demo.reads.last, (null, false));
+        expect(find.text(rides.last), findsNothing);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets(
     'Ouvrir avant la réponse et revenir au même endroit dans À lire',

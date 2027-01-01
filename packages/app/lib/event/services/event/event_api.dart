@@ -73,6 +73,17 @@ class EventApi {
             ..addAll(query == null ? {} : {"query": query}),
     );
 
+    // Lists are shared across screens. Do not publish a late response to
+    // a new subscriber after an account switch.
+    final owner = response.requestOptions.extra[AuthInterceptor.sessionKey];
+    if (owner != null &&
+        (await client.authPersistence?.currentSession)?.key != owner) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        type: DioExceptionType.cancel,
+      );
+    }
+
     return PaginatedList.fromJson(response.data, (json) {
       final event = MinimalEvent.fromJson(json);
       // Older servers omit the new fields. Only the authenticated member's

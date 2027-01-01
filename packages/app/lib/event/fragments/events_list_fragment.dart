@@ -56,6 +56,9 @@ class _EventsListFragmentState<T extends EventsBloc>
     return MultiBlocListener(
       listeners: [
         BlocListener<AuthBloc, AuthState>(
+          // Switching accounts remounts this tab with a clean bloc.
+          listenWhen: (previous, current) =>
+              previous.authSession?.key == current.authSession?.key,
           listener: (context, state) {
             if (state is AuthConnected) {
               widget.onRefreshRequested();
@@ -65,10 +68,9 @@ class _EventsListFragmentState<T extends EventsBloc>
         BlocListener<FutureEventsBloc, EventsState>(
           listener: (context, state) {
             if (state is EventCreationSuccess) {
-              Future.delayed(
-                const Duration(milliseconds: 200),
-                widget.onRefreshRequested,
-              );
+              Future.delayed(const Duration(milliseconds: 200), () {
+                if (mounted) widget.onRefreshRequested();
+              });
             }
           },
         ),
@@ -89,6 +91,8 @@ class _EventsListFragmentState<T extends EventsBloc>
             final view = isListVisible
                 ? EventsList(
                     hasMore: state.hasMore,
+                    loading: state.status == EventStatus.loading,
+                    failure: state.failure,
                     events: state.events,
                     onNextPageRequested: widget.onNextPageRequested,
                     onRefreshRequested: widget.onRefreshRequested,

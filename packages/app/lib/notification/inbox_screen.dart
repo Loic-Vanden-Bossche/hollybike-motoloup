@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:hollybike/event/widgets/events_list/list_retry_tile.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,7 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   bool get _saving => _writes.isNotEmpty;
   bool _readFailed = false;
   bool _failed = false;
+  bool _moreFailed = false;
   bool _settings = false;
   bool _pending = false;
   bool _permissionMissing = false;
@@ -138,11 +140,12 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _load({bool more = false}) async {
-    if (_saving) return;
+    if (_saving || (more && (_loading || _page?.next == null))) return;
     final request = ++_request;
     setState(() {
       _loading = true;
       _failed = false;
+      _moreFailed = false;
     });
     try {
       final result = await widget.api.page(
@@ -166,7 +169,12 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
         _unread = result.unread;
       });
     } catch (_) {
-      if (mounted && request == _request) setState(() => _failed = true);
+      if (mounted && request == _request) {
+        setState(() {
+          _moreFailed = more;
+          _failed = !more;
+        });
+      }
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
@@ -178,6 +186,10 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
     setState(() {
       _onlyUnread = unread;
       _items.clear();
+      // A cursor and its watermark only apply to the page that produced them.
+      _page = null;
+      _through = 0;
+      _pending = false;
     });
     _load();
   }
@@ -338,7 +350,9 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                                     button: true,
                                     child: InkWell(
                                       borderRadius: BorderRadius.circular(22),
-                                      onTap: () => _filter(unread),
+                                      onTap: _saving
+                                          ? null
+                                          : () => _filter(unread),
                                       child: AnimatedContainer(
                                         duration:
                                             MediaQuery.disableAnimationsOf(
@@ -476,11 +490,21 @@ class _InboxScreenState extends State<InboxScreen> with WidgetsBindingObserver {
                           );
                         }
                         if (index == ordered.length) {
+                          if (_moreFailed) {
+                            return ListRetryTile(
+                              message:
+                                  'Notifications précédentes indisponibles',
+                              onRetry: _saving ? null : () => _load(more: true),
+                            );
+                          }
                           if (_loading) {
                             return const Center(
                               child: Padding(
                                 padding: EdgeInsets.all(32),
-                                child: CircularProgressIndicator(),
+                                child: CircularProgressIndicator(
+                                  semanticsLabel:
+                                      'Chargement des notifications',
+                                ),
                               ),
                             );
                           }

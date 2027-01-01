@@ -35,7 +35,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/home/home_card.dart';
+import 'package:hollybike/event/bloc/events_bloc/events_event.dart';
+import 'package:hollybike/event/bloc/events_bloc/user_events_bloc.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/participation/event_caller_participation.dart';
 import 'package:hollybike/event/types/participation/event_role.dart';
@@ -74,6 +77,8 @@ class _EventsApi extends Fake implements EventApi {
   List<MinimalEvent> future = [];
   List<MinimalEvent> archived = [];
   var participations = Completer<List<MinimalEvent>>();
+  final pages = <int>[];
+  Completer<List<MinimalEvent>>? next;
 
   @override
   Future<PaginatedList<MinimalEvent>> getEvents(
@@ -84,8 +89,9 @@ class _EventsApi extends Fake implements EventApi {
     int? sectionId,
     String? query,
   }) async {
+    if (requestType == 'participating') pages.add(page);
     final items = switch (requestType) {
-      'participating' => await participations.future,
+      'participating' => await (page == 0 ? participations : next!).future,
       'future' => future,
       'archived' => archived,
       _ => <MinimalEvent>[],
@@ -93,7 +99,9 @@ class _EventsApi extends Fake implements EventApi {
     return PaginatedList(
       page: page,
       perPage: eventsPerPage,
-      totalPages: items.isEmpty ? 0 : 1,
+      totalPages: requestType == 'participating' && next != null
+          ? 2
+          : (items.isEmpty ? 0 : 1),
       totalItems: items.length,
       items: items,
     );
@@ -129,11 +137,11 @@ class _Alerts extends Fake implements NotificationBloc {
 }
 
 class _Auth extends Fake implements AuthBloc {
-  _Auth(this.state);
+  _Auth(this.state, [this.stream = const Stream.empty()]);
   @override
-  final AuthState state;
+  AuthState state;
   @override
-  Stream<AuthState> get stream => const Stream.empty();
+  final Stream<AuthState> stream;
 }
 
 class _Search extends Fake implements SearchBloc {
@@ -144,12 +152,22 @@ class _Search extends Fake implements SearchBloc {
 }
 
 class _Unavailable extends Fake implements ProfileRepository {
+  int attempts = 0;
   @override
   Future<PaginatedList<MinimalUser>> searchProfiles(
     int? page,
     int size,
     String query,
-  ) async => throw StateError('offline');
+  ) async {
+    if (++attempts == 1) throw StateError('offline');
+    return PaginatedList(
+      page: 0,
+      perPage: size,
+      totalItems: 0,
+      totalPages: 0,
+      items: [],
+    );
+  }
 }
 
 class _Me extends Fake implements Profile {
@@ -186,6 +204,7 @@ Future<TabController> _open(
   ProfileState? profile,
   OfflineLibrary? library,
   AuthState session = const AuthInitial(),
+  AuthBloc? auth,
 }) async {
   final router = RootStackRouter.build(
     routes: [
@@ -225,7 +244,7 @@ Future<TabController> _open(
           if (alerts) BlocProvider<NotificationBloc>.value(value: _Alerts()),
           if (client != null)
             RepositoryProvider<DioClient>.value(value: client),
-          BlocProvider<AuthBloc>.value(value: _Auth(session)),
+          BlocProvider<AuthBloc>.value(value: auth ?? _Auth(session)),
           BlocProvider<ProfileBloc>.value(value: _Profile(profile)),
           if (library != null)
             ListenableProvider<OfflineLibrary?>.value(value: library),
@@ -479,6 +498,195 @@ void main() {
         expect(find.text('Place à confirmer'), findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    test(
+      'Une réponse de la session précédente ne met pas à jour l’agenda',
+      () async {
+        final owner = PollAccount();
+        final client = DioClient(authPersistence: owner);
+        addTearDown(client.dio.close);
+        final api = EventApi(
+          client: client,
+          downloader: Downloader(authPersistence: owner),
+        );
+        client.dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) {
+              owner.user = null;
+              handler.resolve(
+                Response(
+                  requestOptions: request,
+                  statusCode: 200,
+                  data: {
+                    'page': 0,
+                    'per_page': 10,
+                    'total_data': 0,
+                    'total_page': 0,
+                    'data': [],
+                  },
+                ),
+              );
+            },
+          ),
+        );
+        await expectLater(
+          api.getEvents('participating', 0, 10),
+          throwsA(
+            isA<DioException>().having(
+              (e) => e.type,
+              'type',
+              DioExceptionType.cancel,
+            ),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'Une actualisation manquée conserve les sorties et propose une reprise',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.reset);
+        final key = GlobalKey();
+        final api = _EventsApi();
+        final date = DateTime.now().add(const Duration(days: 3));
+        final row = MinimalEvent.empty().copyWith(
+          id: 83,
+          name: 'La boucle du lac',
+          startDate: DateTime(date.year, date.month, date.day, 9),
+        );
+        await _open(
+          tester,
+          api,
+          boundary: key,
+          theme: HollyTheme.forClub(Brightness.light, brandedClub),
+        );
+        api.participations.complete([row]);
+        await _finishTransition(tester);
+        final bloc = tester
+            .element(find.byType(EventsSectionsList))
+            .read<UserEventsBloc>();
+        api.participations = Completer();
+        bloc.add(RefreshUserEvents());
+        await tester.pump();
+        api.participations.completeError(Exception('offline'));
+        await _finishTransition(tester);
+        expect(find.text('La boucle du lac'), findsOneWidget);
+        expect(find.text('Sorties non actualisées'), findsOneWidget);
+        await capture(tester, key, 'agenda-actualiser');
+        api.participations = Completer();
+        await tester.tap(find.text('Réessayer'));
+        await tester.pump();
+        api.participations.complete([row.copyWith(name: 'Le tour du lac')]);
+        await _finishTransition(tester);
+        expect(api.pages, [0, 0, 0]);
+        expect(find.text('Le tour du lac'), findsOneWidget);
+        expect(find.text('Sorties non actualisées'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'La suite de l’agenda réessaie sa page uniquement sur demande',
+      (t) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(390, 844);
+        addTearDown(t.view.reset);
+        final key = GlobalKey();
+        final api = _EventsApi()..next = Completer();
+        final date = DateTime.now().add(const Duration(days: 3));
+        final rows = [
+          for (final (index, name) in [
+            'Le lac des Fées',
+            'La boucle des pins',
+            'Bords du Rhône',
+            'Cols et lacs',
+            'La route des crêtes',
+            'Pause au refuge',
+          ].indexed)
+            MinimalEvent.empty().copyWith(
+              id: 100 + index,
+              name: name,
+              startDate: DateTime(date.year, date.month, date.day + index, 9),
+            ),
+        ];
+        await _open(t, api, boundary: key, theme: HollyTheme.dark);
+        api.participations.complete(rows);
+        await _finishTransition(t);
+        final context = t.element(find.byType(EventsSectionsList));
+        await t.runAsync(() => precacheImage(rows.last.imageProvider, context));
+        final list = t
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(EventsSectionsList),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        list.jumpTo(list.maxScrollExtent);
+        await _finishTransition(t);
+        expect(api.pages, [0, 1]);
+        api.next!.completeError(Exception('offline'));
+        await _finishTransition(t);
+        list.jumpTo(list.maxScrollExtent);
+        await _finishTransition(t);
+        expect(api.pages, [0, 1]);
+        expect(find.text('Pause au refuge'), findsOneWidget);
+        expect(find.text('Impossible de charger la suite'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await capture(t, key, 'agenda-suite');
+        final position = list.pixels;
+        api.next = Completer();
+        await t.tap(find.text('Réessayer'));
+        await t.pump();
+        api.next!.complete([
+          rows.last.copyWith(id: 106, name: 'Retour par la vallée'),
+        ]);
+        await _finishTransition(t);
+        expect(api.pages, [0, 1, 1]);
+        expect(list.pixels, greaterThan(position - 100));
+        expect(find.text('Pause au refuge'), findsOneWidget);
+        expect(find.text('Retour par la vallée'), findsOneWidget);
+        expect(find.text('Réessayer'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Un changement de compte ne réaffiche pas la liste du compte précédent',
+      (t) async {
+        final api = _EventsApi();
+        final changes = StreamController<AuthState>.broadcast();
+        addTearDown(changes.close);
+        final user = PollAccount().user!;
+        final auth = _Auth(AuthConnected(authSession: user), changes.stream);
+        await _open(t, api, auth: auth, theme: HollyTheme.dark);
+        api.participations.complete([
+          MinimalEvent.empty().copyWith(name: 'Sortie du premier compte'),
+        ]);
+        await _finishTransition(t);
+        expect(find.text('Sortie du premier compte'), findsOneWidget);
+        api.participations = Completer();
+        auth.state = AuthConnected(
+          authSession: AuthSession(
+            host: user.host,
+            deviceId: user.deviceId,
+            email: 'autre@example.invalid',
+            token: '',
+            refreshToken: '',
+          ),
+        );
+        changes.add(auth.state);
+        await _finishTransition(t);
+        expect(find.text('Sortie du premier compte'), findsNothing);
+        api.participations.completeError(Exception('offline'));
+        await _finishTransition(t);
+        expect(find.text('Sortie du premier compte'), findsNothing);
+        expect(find.text('Sorties indisponibles'), findsOneWidget);
+        expect(api.pages, [0, 0]);
       },
     );
 
@@ -841,11 +1049,17 @@ void main() {
       final input = find.byType(TextFormField);
       await tester.enterText(input, 'RÉVISION moto');
       await _finishTransition(tester);
-      expect(find.text('Club indisponible · Réessayer'), findsOneWidget);
+      expect(find.text('Profils indisponibles'), findsOneWidget);
+      expect(find.text('Réessayer'), findsOneWidget);
       expect(find.text('Garage et entretien'), findsOneWidget);
       expect(find.text('Carnet de route'), findsNothing);
       expect(find.text('Aucun résultat'), findsNothing);
       await capture(tester, key, 'recherche-locale');
+      await tester.tap(find.text('Réessayer'));
+      await _finishTransition(tester);
+      expect(find.text('Profils indisponibles'), findsNothing);
+      expect(find.text('Garage et entretien'), findsOneWidget);
+      expect(find.text('RÉVISION moto'), findsOneWidget);
       await tester.tap(find.text('Garage et entretien'));
       await _finishTransition(tester);
       await _finishTransition(tester);

@@ -10,8 +10,10 @@ import 'package:hollybike/ui/widgets/slivers/glass_sliver_headers.dart';
 
 import '../../../app/app_router.gr.dart';
 import '../../../shared/utils/dates.dart';
+import '../../bloc/events_bloc/events_state.dart';
 import '../../types/minimal_event.dart';
 import '../event_preview_card/event_preview_card.dart';
+import 'list_retry_tile.dart';
 
 const _topBarGap = 5.0;
 const _kMonthHeaderHeight = 52.0;
@@ -32,6 +34,9 @@ class EventSection {
 class EventsSectionsList extends StatefulWidget {
   final List<MinimalEvent> events;
   final bool hasMore;
+  final bool loading;
+  final EventListFailure? failure;
+  final VoidCallback? onNextPageRequested, onRefreshRequested;
   final Widget? header;
   final bool isNested;
   final ScrollController? controller;
@@ -42,6 +47,10 @@ class EventsSectionsList extends StatefulWidget {
     super.key,
     required this.events,
     required this.hasMore,
+    this.loading = false,
+    this.failure,
+    this.onNextPageRequested,
+    this.onRefreshRequested,
     this.header,
     this.isNested = false,
     this.controller,
@@ -122,6 +131,13 @@ class _EventsSectionsListState extends State<EventsSectionsList>
             delegate: PinnedSpacerHeaderDelegate(height: topInset),
           ),
 
+        if (widget.failure == EventListFailure.refresh)
+          SliverToBoxAdapter(
+            child: ListRetryTile(
+              message: 'Sorties non actualisées',
+              onRetry: widget.onRefreshRequested,
+            ),
+          ),
         if (widget.header != null)
           SliverToBoxAdapter(
             child: Padding(
@@ -171,16 +187,37 @@ class _EventsSectionsListState extends State<EventsSectionsList>
               );
             }, childCount: section.events.length),
           ),
-          if (widget.hasMore && section == sections.last)
-            const SliverToBoxAdapter(
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16.0),
-                  child: CircularProgressIndicator(),
+        ],
+        if (widget.failure == EventListFailure.more)
+          SliverToBoxAdapter(
+            child: ListRetryTile(
+              message: 'Impossible de charger la suite',
+              onRetry: widget.onNextPageRequested,
+            ),
+          )
+        else if (widget.loading && (widget.hasMore || widget.events.isEmpty))
+          const SliverToBoxAdapter(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: CircularProgressIndicator(
+                  semanticsLabel: 'Chargement des sorties',
                 ),
               ),
             ),
-        ],
+          )
+        else if (widget.hasMore &&
+            widget.failure == null &&
+            widget.onNextPageRequested != null)
+          SliverToBoxAdapter(
+            child: Center(
+              child: TextButton.icon(
+                onPressed: widget.onNextPageRequested,
+                icon: const Icon(Icons.expand_more_rounded),
+                label: const Text('Voir la suite'),
+              ),
+            ),
+          ),
 
         SliverToBoxAdapter(
           child: SizedBox(height: insets.bottom + RideSpacing.gap),

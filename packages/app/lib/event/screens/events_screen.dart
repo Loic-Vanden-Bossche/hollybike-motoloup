@@ -5,6 +5,8 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/offline/entry.dart';
 import 'package:hollybike/notification/bloc/notification_bloc.dart'
@@ -42,20 +44,24 @@ class EventsScreen extends StatefulWidget implements AutoRouteWrapper {
 
   @override
   Widget wrappedRoute(context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(
-          create: (context) =>
-              UserEventsBloc(eventRepository: context.read<EventRepository>())
-                ..add(SubscribeToEvents()),
-        ),
-        BlocProvider(
-          create: (context) =>
-              FutureEventsBloc(eventRepository: context.read<EventRepository>())
-                ..add(SubscribeToEvents()),
-        ),
-      ],
-      child: this,
+    return BlocSelector<AuthBloc, AuthState, SessionKey?>(
+      selector: (state) => state.authSession?.key,
+      builder: (context, session) => MultiBlocProvider(
+        key: ValueKey(session),
+        providers: [
+          BlocProvider(
+            create: (context) =>
+                UserEventsBloc(eventRepository: context.read<EventRepository>())
+                  ..add(SubscribeToEvents()),
+          ),
+          BlocProvider(
+            create: (context) => FutureEventsBloc(
+              eventRepository: context.read<EventRepository>(),
+            )..add(SubscribeToEvents()),
+          ),
+        ],
+        child: this,
+      ),
     );
   }
 }

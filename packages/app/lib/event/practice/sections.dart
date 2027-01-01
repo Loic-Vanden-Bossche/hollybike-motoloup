@@ -8,6 +8,7 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../bloc/events_bloc/events_state.dart';
 import '../services/event/event_repository.dart';
 import '../types/minimal_event.dart';
 import '../widgets/events_list/events_sections_list.dart';
@@ -290,12 +291,13 @@ class _FilteredClubState extends State<_FilteredClub> {
   final _scroll = ScrollController();
   final _events = <MinimalEvent>[];
   int page = 0;
-  bool more = true, busy = false, error = false;
+  bool more = true, busy = false;
+  EventListFailure? failure;
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      if (_scroll.position.extentAfter < 250 && !error) _load();
+      if (_scroll.position.extentAfter < 250 && failure == null) _load();
     });
     _load();
   }
@@ -308,19 +310,15 @@ class _FilteredClubState extends State<_FilteredClub> {
 
   Future<void> _load({bool reset = false}) async {
     if (busy || (!more && !reset)) return;
-    if (reset) {
-      page = 0;
-      _events.clear();
-      more = true;
-    }
+    final requested = reset ? 0 : page;
     setState(() {
       busy = true;
-      error = false;
+      failure = null;
     });
     try {
       final response = await context.read<EventRepository>().eventApi.getEvents(
         'future',
-        page,
+        requested,
         20,
         sectionId: widget.section.id,
       );
@@ -328,11 +326,21 @@ class _FilteredClubState extends State<_FilteredClub> {
       final added = response.items
           .where((e) => e.sectionId == widget.section.id)
           .toList();
+      if (reset) _events.clear();
       _events.addAll(added);
-      more = added.length == 20;
-      page++;
-    } catch (_) {
-      error = true;
+      more = requested + 1 < response.totalPages && added.isNotEmpty;
+      page = requested + 1;
+    } catch (e) {
+      if (!mounted) return;
+      if (e is DioException &&
+          (e.type == DioExceptionType.cancel ||
+              const {401, 403, 404}.contains(e.response?.statusCode))) {
+        _events.clear();
+        page = 0;
+      }
+      failure = page == 0 || reset
+          ? EventListFailure.refresh
+          : EventListFailure.more;
     }
     if (mounted) setState(() => busy = false);
   }
@@ -347,16 +355,18 @@ class _FilteredClubState extends State<_FilteredClub> {
         child: EventsSectionsList(
           controller: _scroll,
           events: List.of(_events),
-          hasMore: busy,
+          hasMore: more,
+          loading: busy,
+          failure: failure,
+          onRefreshRequested: () => _load(reset: true),
+          onNextPageRequested: _load,
           header: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (s.vocabulary.isNotEmpty) Text(s.vocabulary),
               if (s.equipment.isNotEmpty)
                 Text('Matériel conseillé · ${s.equipment}'),
-              if (error)
-                TextButton(onPressed: _load, child: const Text('Réessayer')),
-              if (!error && !busy && _events.isEmpty) ...[
+              if (failure == null && !busy && _events.isEmpty) ...[
                 const Text('Aucune sortie pour cette section.'),
                 TextButton(
                   onPressed: widget.clear,

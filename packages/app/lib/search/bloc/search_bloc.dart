@@ -18,8 +18,6 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
   final EventRepository eventRepository;
   final ProfileRepository profileRepository;
   int _revision = 0;
-  bool _loadingEvents = false;
-  bool _loadingProfiles = false;
 
   SearchBloc({required this.eventRepository, required this.profileRepository})
     : super(SearchInitial()) {
@@ -38,7 +36,8 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       eventRepository.searchEventsStream,
       onData: (data) {
         if (state.lastSearchQuery == null ||
-            state.status == SearchStatus.fullLoading) {
+            state.eventsNextPage == 0 ||
+            state.eventsProgress == SearchProgress.loading) {
           return state;
         }
         final events = data.value;
@@ -63,40 +62,34 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     LoadEventsSearchNextPage event,
     Emitter<SearchState> emit,
   ) async {
-    if (state.hasMoreEvents == false ||
-        _loadingEvents ||
-        state.status == SearchStatus.fullLoading ||
-        state.lastSearchQuery == null) {
+    final query = state.lastSearchQuery;
+    if (query == null ||
+        state.refreshing ||
+        !_canLoad(state.eventsProgress, state.hasMoreEvents, event.retry)) {
       return;
     }
 
     final revision = _revision;
-    _loadingEvents = true;
-    emit(SearchLoadInProgress(state, SearchStatus.loadingEvents));
-
+    final next = state.eventsNextPage;
+    emit(state.copyWith(eventsProgress: SearchProgress.loading));
     try {
-      final page = await eventRepository.fetchEvents(
-        null,
-        state.eventsNextPage,
-        query: state.lastSearchQuery as String,
-      );
+      final page = next == 0
+          ? await eventRepository.refreshEvents(null, query: query)
+          : await eventRepository.fetchEvents(null, next, query: query);
       if (revision != _revision) return;
-
       emit(
-        SearchLoadSuccess(
-          state.copyWith(
-            hasMoreEvents:
-                page.refreshedType == RefreshedType.refreshedAndHasMore,
-            eventsNextPage: state.eventsNextPage + 1,
-          ),
+        state.copyWith(
+          events: [...state.events, ...page.items],
+          eventsProgress: SearchProgress.ready,
+          hasMoreEvents:
+              page.refreshedType == RefreshedType.refreshedAndHasMore,
+          eventsNextPage: next + 1,
         ),
       );
     } catch (e) {
-      if (revision == _revision) {
-        emit(handleError(e, 'Error while loading next page of events'));
-      }
-    } finally {
-      if (revision == _revision) _loadingEvents = false;
+      if (revision != _revision) return;
+      log('Error while loading event matches', error: e);
+      emit(state.copyWith(eventsProgress: SearchProgress.failed));
     }
   }
 
@@ -104,56 +97,50 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     LoadProfilesSearchNextPage event,
     Emitter<SearchState> emit,
   ) async {
-    if (state.hasMoreProfiles == false ||
-        _loadingProfiles ||
-        state.status == SearchStatus.fullLoading ||
-        state.lastSearchQuery == null) {
+    final query = state.lastSearchQuery;
+    if (query == null ||
+        state.refreshing ||
+        !_canLoad(state.profilesProgress, state.hasMoreProfiles, event.retry)) {
       return;
     }
 
     final revision = _revision;
-    _loadingProfiles = true;
-    emit(SearchLoadInProgress(state, SearchStatus.loadingProfiles));
-
+    final next = state.profilesNextPage;
+    emit(state.copyWith(profilesProgress: SearchProgress.loading));
     try {
       final page = await profileRepository.searchProfiles(
-        state.profilesNextPage,
+        next == 0 ? null : next,
         eventRepository.numberOfEventsPerRequest,
-        state.lastSearchQuery as String,
+        query,
       );
       if (revision != _revision) return;
-
       emit(
-        SearchLoadSuccess(
-          state.copyWith(
-            profiles: state.profiles + page.items,
-            hasMoreProfiles:
-                page.refreshedType == RefreshedType.refreshedAndHasMore,
-            profilesNextPage: state.profilesNextPage + 1,
-          ),
+        state.copyWith(
+          profiles: [...state.profiles, ...page.items],
+          profilesProgress: SearchProgress.ready,
+          hasMoreProfiles:
+              page.refreshedType == RefreshedType.refreshedAndHasMore,
+          profilesNextPage: next + 1,
         ),
       );
     } catch (e) {
-      if (revision == _revision) {
-        emit(handleError(e, 'Error while loading next page of profiles'));
-      }
-    } finally {
-      if (revision == _revision) _loadingProfiles = false;
+      if (revision != _revision) return;
+      log('Error while loading profile matches', error: e);
+      emit(state.copyWith(profilesProgress: SearchProgress.failed));
     }
   }
+
+  // Scrolling can only fetch a new page. A failed page waits for a deliberate retry.
+  bool _canLoad(SearchProgress progress, bool hasMore, bool retry) => retry
+      ? progress == SearchProgress.failed
+      : hasMore && progress == SearchProgress.ready;
 
   Future<void> _onRefreshSearch(
     RefreshSearch event,
     Emitter<SearchState> emit,
   ) async {
     final revision = ++_revision;
-    _loadingEvents = _loadingProfiles = false;
-    emit(
-      SearchLoadInProgress(
-        SearchState(lastSearchQuery: event.query),
-        SearchStatus.fullLoading,
-      ),
-    );
+    emit(SearchState(lastSearchQuery: event.query, refreshing: true));
 
     // A failing club endpoint must not hide matches from the other one.
     final (events, profiles) = await (
@@ -172,17 +159,19 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
       lastSearchQuery: event.query,
       events: events?.items ?? const [],
       hasMoreEvents: events?.refreshedType == RefreshedType.refreshedAndHasMore,
-      eventsNextPage: 1,
+      eventsNextPage: events == null ? 0 : 1,
+      eventsProgress: events == null
+          ? SearchProgress.failed
+          : SearchProgress.ready,
       profiles: profiles?.items ?? const [],
       hasMoreProfiles:
           profiles?.refreshedType == RefreshedType.refreshedAndHasMore,
-      profilesNextPage: 1,
+      profilesNextPage: profiles == null ? 0 : 1,
+      profilesProgress: profiles == null
+          ? SearchProgress.failed
+          : SearchProgress.ready,
     );
-    emit(
-      events == null || profiles == null
-          ? SearchLoadFailure(results, errorMessage: 'Recherche incomplète.')
-          : SearchLoadSuccess(results),
-    );
+    emit(results);
   }
 
   Future<PaginatedList<T>?> _firstPage<T>(
@@ -198,12 +187,6 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
 
   void _onResetSearch(ResetSearch event, Emitter<SearchState> emit) {
     _revision++;
-    _loadingEvents = _loadingProfiles = false;
     emit(SearchInitial());
-  }
-
-  SearchState handleError(Object e, String logMessage) {
-    log(logMessage, error: e);
-    return SearchLoadFailure(state, errorMessage: 'Une erreur est survenue.');
   }
 }

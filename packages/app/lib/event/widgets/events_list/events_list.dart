@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/widgets/events_list/events_sections_list.dart';
 
 import '../../home/home_agenda.dart';
+import '../../bloc/events_bloc/events_state.dart';
 import '../../types/minimal_event.dart';
 
 class EventsList extends StatefulWidget {
@@ -13,6 +14,8 @@ class EventsList extends StatefulWidget {
   final void Function() onNextPageRequested;
   final void Function() onRefreshRequested;
   final bool hasMore;
+  final bool loading;
+  final EventListFailure? failure;
   final bool prioritizeUpcomingFirst;
   final bool discovery;
   final VoidCallback? explore;
@@ -23,6 +26,8 @@ class EventsList extends StatefulWidget {
     required this.onNextPageRequested,
     required this.onRefreshRequested,
     required this.hasMore,
+    this.loading = false,
+    this.failure,
     this.prioritizeUpcomingFirst = false,
     this.discovery = false,
     this.explore,
@@ -42,6 +47,10 @@ class _EventsListState extends State<EventsList> {
           events: events,
           header: header,
           hasMore: widget.hasMore,
+          loading: widget.loading,
+          failure: widget.failure,
+          onNextPageRequested: widget.onNextPageRequested,
+          onRefreshRequested: widget.onRefreshRequested,
           controller: _scrollController,
           prioritizeUpcomingFirst: widget.prioritizeUpcomingFirst,
         );
@@ -71,7 +80,8 @@ class _EventsListState extends State<EventsList> {
 
     _scrollController = ScrollController();
     _scrollController.addListener(() {
-      var nextPageTrigger = 0.8 * _scrollController.position.maxScrollExtent;
+      if (!widget.hasMore || widget.loading || widget.failure != null) return;
+      final nextPageTrigger = 0.8 * _scrollController.position.maxScrollExtent;
 
       if (_scrollController.position.pixels > nextPageTrigger) {
         widget.onNextPageRequested();

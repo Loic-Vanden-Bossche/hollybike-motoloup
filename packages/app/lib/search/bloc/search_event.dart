@@ -12,11 +12,13 @@ class SubscribeToEventsSearch extends SearchEvent {
 }
 
 class LoadEventsSearchNextPage extends SearchEvent {
-  LoadEventsSearchNextPage();
+  final bool retry;
+  LoadEventsSearchNextPage({this.retry = false});
 }
 
 class LoadProfilesSearchNextPage extends SearchEvent {
-  LoadProfilesSearchNextPage();
+  final bool retry;
+  LoadProfilesSearchNextPage({this.retry = false});
 }
 
 class RefreshSearch extends SearchEvent {

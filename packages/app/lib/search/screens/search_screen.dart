@@ -4,6 +4,7 @@
 */
 import 'package:hollybike/association/club_studio.dart';
 import 'package:hollybike/event/member/calendar.dart';
+import 'package:hollybike/event/widgets/events_list/list_retry_tile.dart';
 import 'package:hollybike/event/member/selection.dart';
 import 'package:hollybike/event/trip/grand/grand_trip.dart';
 import 'package:hollybike/journey/loops/workshop.dart' show LoopSeed;
@@ -89,8 +90,6 @@ class _ExplorerState extends State<_Explorer> {
   late final ScrollController _verticalScrollController;
   late final ScrollController _horizontalScrollController;
   late final FocusNode focusNode;
-  bool _isRequestingMoreEvents = false;
-  bool _isRequestingMoreProfiles = false;
   bool get _isSearchReset => (_lastSearch ?? '').trim().isEmpty;
 
   @override
@@ -104,18 +103,16 @@ class _ExplorerState extends State<_Explorer> {
           .firstOrNull
           ?.profile,
     );
-    final (offline, resume, saved) = context.select((OfflineLibrary? library) {
+    final (offline, resume, hasHistory) = context.select((
+      OfflineLibrary? library,
+    ) {
       if (library == null ||
           library.closed ||
           library.session != session ||
           session == null) {
         return (false, false, false);
       }
-      return (
-        true,
-        library.personal != null,
-        library.soloRides.any((r) => r.saved),
-      );
+      return (true, library.personal != null, library.hasPersonalHistory);
     });
     final actions = [
       for (final item in SearchDestination.values)
@@ -125,7 +122,7 @@ class _ExplorerState extends State<_Explorer> {
           SearchDestination.loop ||
           SearchDestination.workshop => offline && !resume,
           SearchDestination.solo || SearchDestination.downloads => offline,
-          SearchDestination.history => saved,
+          SearchDestination.history => hasHistory,
           SearchDestination.gpx ||
           SearchDestination.journal ||
           SearchDestination.garage ||
@@ -158,152 +155,168 @@ class _ExplorerState extends State<_Explorer> {
         useTitleContainer: false,
         noPadding: true,
       ),
-      body: BlocListener<SearchBloc, SearchState>(
-        listener: (context, state) {
-          if (state.status != SearchStatus.loadingEvents) {
-            _isRequestingMoreEvents = false;
-          }
-          if (state.status != SearchStatus.loadingProfiles) {
-            _isRequestingMoreProfiles = false;
-          }
-        },
-        child: ThemedRefreshIndicator(
-          onRefresh: _refreshCurrentSearch,
-          edgeOffset: refreshTopInset,
-          displacement: 28,
-          child: BlocBuilder<SearchBloc, SearchState>(
-            builder: (context, state) {
-              final loading =
-                  !_isSearchReset &&
-                  (state.lastSearchQuery != _lastSearch ||
-                      state.status == SearchStatus.fullLoading);
-              final ready = !_isSearchReset && !loading;
-              final empty = state.events.isEmpty && state.profiles.isEmpty;
-              return CustomScrollView(
-                key: ValueKey(_lastSearch),
-                controller: _verticalScrollController,
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
+      body: ThemedRefreshIndicator(
+        onRefresh: _refreshCurrentSearch,
+        edgeOffset: refreshTopInset,
+        displacement: 28,
+        child: BlocBuilder<SearchBloc, SearchState>(
+          builder: (context, state) {
+            final loading =
+                !_isSearchReset &&
+                (state.lastSearchQuery != _lastSearch ||
+                    state.status == SearchStatus.fullLoading);
+            final ready = !_isSearchReset && !loading;
+            final empty = state.events.isEmpty && state.profiles.isEmpty;
+            final unavailable =
+                empty &&
+                state.eventsProgress == SearchProgress.failed &&
+                state.profilesProgress == SearchProgress.failed;
+            return CustomScrollView(
+              key: ValueKey(_lastSearch),
+              controller: _verticalScrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: PinnedSpacerHeaderDelegate(
+                    height: refreshTopInset + RideSpacing.small,
+                  ),
                 ),
-                slivers: [
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: PinnedSpacerHeaderDelegate(
-                      height: refreshTopInset + RideSpacing.small,
-                    ),
-                  ),
-                  if (actions.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: SearchDirectory(
-                        items: actions,
-                        recent: recent,
-                        filtered: !_isSearchReset,
-                        resume: resume,
-                        onSelected: (item) => _open(item, owner),
-                      ),
-                    ),
-                  if (loading)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.all(RideSpacing.inset),
-                        child: LinearProgressIndicator(
-                          semanticsLabel: 'Recherche en cours',
-                        ),
-                      ),
-                    ),
-                  if (ready && state.status == SearchStatus.error)
-                    SliverToBoxAdapter(
-                      child: empty && actions.isEmpty
-                          ? Padding(
-                              padding: const EdgeInsets.all(RideSpacing.inset),
-                              child: EmptyStatePlaceholder(
-                                icon: Icons.cloud_off_rounded,
-                                title: 'Recherche indisponible',
-                                subtitle: 'Vérifiez votre connexion et relancez la recherche.',
-                                onAction: _refreshCurrentSearch,
-                                actionLabel: 'Réessayer',
-                                actionIcon: Icons.refresh_rounded,
-                              ),
-                            )
-                          : TextButton.icon(
-                              onPressed: _refreshCurrentSearch,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: Text(
-                                empty
-                                    ? 'Club indisponible · Réessayer'
-                                    : 'Résultats incomplets · Réessayer',
-                              ),
-                            ),
-                    )
-                  else if (ready && empty && actions.isEmpty)
-                    SliverToBoxAdapter(
-                      child: EmptySearchPlaceholder(lastSearch: _lastSearch),
-                    ),
-                  if (ready) ..._renderProfilesList(state.profiles, state),
-                  if (ready && state.profiles.isNotEmpty)
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: RideSpacing.gap),
-                    ),
-                  if (ready && state.events.isNotEmpty)
-                    ContentReveal.sliver(
-                      key: const ValueKey('events'),
-                      child: SliverMainAxisGroup(
-                        slivers: [
-                          SliverPersistentHeader(
-                            pinned: true,
-                            delegate: GlassSectionHeaderDelegate(
-                              title: 'Sorties du club',
-                              badgeText: '${state.events.length}',
-                              colorScheme: Theme.of(context).colorScheme,
-                              height: _kSectionHeaderHeight,
-                              baseHorizontalMargin: 16,
-                            ),
-                          ),
-                          SliverPadding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: _horizontalInset,
-                            ),
-                            sliver: SliverList.list(
-                              children:
-                                  state.events
-                                      .map<Widget>(
-                                        (event) => EventPreviewCard(
-                                          event: event,
-                                          onTap: (uniqueKey) {
-                                            _navigateToEventDetails(
-                                              context,
-                                              event,
-                                              uniqueKey,
-                                            );
-                                          },
-                                        ),
-                                      )
-                                      .toList() +
-                                  (state.status == SearchStatus.loadingEvents
-                                      ? [
-                                          const PlaceholderEventPreviewCard(),
-                                          const PlaceholderEventPreviewCard(),
-                                          const PlaceholderEventPreviewCard(),
-                                        ]
-                                      : []),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                if (actions.isNotEmpty)
                   SliverToBoxAdapter(
-                    child: SizedBox(
-                      height:
-                          MediaQuery.paddingOf(context).bottom +
-                          RideSpacing.inset,
+                    child: SearchDirectory(
+                      items: actions,
+                      recent: recent,
+                      filtered: !_isSearchReset,
+                      resume: resume,
+                      onSelected: (item) => _open(item, owner),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
+                if (loading)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(RideSpacing.inset),
+                      child: LinearProgressIndicator(
+                        semanticsLabel: 'Recherche en cours',
+                      ),
+                    ),
+                  ),
+                if (ready && unavailable)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(RideSpacing.inset),
+                      child: EmptyStatePlaceholder(
+                        icon: Icons.cloud_off_rounded,
+                        title: 'Recherche indisponible',
+                        subtitle: actions.isEmpty
+                            ? 'Vérifiez votre connexion et relancez la recherche.'
+                            : 'Les outils restent accessibles. Les profils et les sorties n’ont pas pu être chargés.',
+                        onAction: _refreshCurrentSearch,
+                        actionLabel: 'Réessayer',
+                        actionIcon: Icons.refresh_rounded,
+                      ),
+                    ),
+                  )
+                else if (ready &&
+                    empty &&
+                    actions.isEmpty &&
+                    state.status == SearchStatus.success)
+                  SliverToBoxAdapter(
+                    child: EmptySearchPlaceholder(lastSearch: _lastSearch),
+                  ),
+                if (ready) ..._renderProfilesList(state.profiles, state),
+                if (ready &&
+                    !unavailable &&
+                    (state.profilesProgress == SearchProgress.failed ||
+                        (state.profiles.isEmpty &&
+                            state.profilesProgress == SearchProgress.loading)))
+                  _sectionFeedback(
+                    progress: state.profilesProgress,
+                    title: state.profiles.isEmpty
+                        ? 'Profils indisponibles'
+                        : 'Autres profils indisponibles',
+                    onRetry: () => context.read<SearchBloc>().add(
+                      LoadProfilesSearchNextPage(retry: true),
+                    ),
+                  ),
+                if (ready && state.profiles.isNotEmpty)
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: RideSpacing.gap),
+                  ),
+                if (ready && state.events.isNotEmpty)
+                  ContentReveal.sliver(
+                    key: const ValueKey('events'),
+                    child: SliverMainAxisGroup(
+                      slivers: [
+                        SliverPersistentHeader(
+                          pinned: true,
+                          delegate: GlassSectionHeaderDelegate(
+                            title: 'Sorties du club',
+                            badgeText: '${state.events.length}',
+                            colorScheme: Theme.of(context).colorScheme,
+                            height: _kSectionHeaderHeight,
+                            baseHorizontalMargin: 16,
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _horizontalInset,
+                          ),
+                          sliver: SliverList.list(
+                            children:
+                                state.events
+                                    .map<Widget>(
+                                      (event) => EventPreviewCard(
+                                        event: event,
+                                        onTap: (uniqueKey) {
+                                          _navigateToEventDetails(
+                                            context,
+                                            event,
+                                            uniqueKey,
+                                          );
+                                        },
+                                      ),
+                                    )
+                                    .toList() +
+                                (state.eventsProgress == SearchProgress.loading
+                                    ? [
+                                        const PlaceholderEventPreviewCard(),
+                                        const PlaceholderEventPreviewCard(),
+                                        const PlaceholderEventPreviewCard(),
+                                      ]
+                                    : []),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (ready &&
+                    !unavailable &&
+                    (state.eventsProgress == SearchProgress.failed ||
+                        (state.events.isEmpty &&
+                            state.eventsProgress == SearchProgress.loading)))
+                  _sectionFeedback(
+                    progress: state.eventsProgress,
+                    title: state.events.isEmpty
+                        ? 'Sorties indisponibles'
+                        : 'Autres sorties indisponibles',
+                    onRetry: () => context.read<SearchBloc>().add(
+                      LoadEventsSearchNextPage(retry: true),
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height:
+                        MediaQuery.paddingOf(context).bottom +
+                        RideSpacing.inset,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
       displayNavBar: true,
@@ -321,7 +334,7 @@ class _ExplorerState extends State<_Explorer> {
 
     _verticalScrollController = ScrollController(keepScrollOffset: false);
     _verticalScrollController.addListener(() {
-      if (!_verticalScrollController.hasClients || _isRequestingMoreEvents) {
+      if (!_verticalScrollController.hasClients) {
         return;
       }
 
@@ -329,8 +342,8 @@ class _ExplorerState extends State<_Explorer> {
         final state = BlocProvider.of<SearchBloc>(context).state;
         if (state.events.isNotEmpty &&
             state.hasMoreEvents &&
+            state.eventsProgress == SearchProgress.ready &&
             state.lastSearchQuery == _lastSearch) {
-          _isRequestingMoreEvents = true;
           BlocProvider.of<SearchBloc>(context).add(LoadEventsSearchNextPage());
         }
       }
@@ -338,17 +351,16 @@ class _ExplorerState extends State<_Explorer> {
 
     _horizontalScrollController = ScrollController(keepScrollOffset: false);
     _horizontalScrollController.addListener(() {
-      if (!_horizontalScrollController.hasClients ||
-          _isRequestingMoreProfiles) {
+      if (!_horizontalScrollController.hasClients) {
         return;
       }
 
       if (_isNearEnd(_horizontalScrollController)) {
         final state = BlocProvider.of<SearchBloc>(context).state;
         if (state.hasMoreProfiles &&
+            state.profilesProgress == SearchProgress.ready &&
             state.lastSearchQuery == _lastSearch &&
             !_isSearchReset) {
-          _isRequestingMoreProfiles = true;
           BlocProvider.of<SearchBloc>(context)
               .add(LoadProfilesSearchNextPage());
         }
@@ -363,6 +375,19 @@ class _ExplorerState extends State<_Explorer> {
     _horizontalScrollController.dispose();
     super.dispose();
   }
+
+  Widget _sectionFeedback({
+    required SearchProgress progress,
+    required String title,
+    required VoidCallback onRetry,
+  }) => SliverToBoxAdapter(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _horizontalInset),
+      child: progress == SearchProgress.loading
+          ? const LinearProgressIndicator(semanticsLabel: 'Recherche en cours')
+          : ListRetryTile(message: title, onRetry: onRetry),
+    ),
+  );
 
   List<Widget> _renderProfilesList(
     List<MinimalUser> profiles,
@@ -408,7 +433,7 @@ class _ExplorerState extends State<_Explorer> {
                                       SearchProfileCard(profile: profile),
                                 )
                                 .toList() +
-                            (state.status == SearchStatus.loadingProfiles
+                            (state.profilesProgress == SearchProgress.loading
                                 ? [
                                     const PlaceholderSearchProfileCard(),
                                     const PlaceholderSearchProfileCard(),
