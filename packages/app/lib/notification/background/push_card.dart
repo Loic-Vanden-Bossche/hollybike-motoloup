@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../user_journey/debrief/ride_summary.dart'
     show rideDistance, rideNumber, rideTime;
+import 'notice_badge.dart';
 import 'notice_ledger.dart';
 import 'notification_nav_intent.dart';
 
@@ -176,6 +177,7 @@ class SummaryCard {
     required bool discreet,
     String? metrics,
     PushCard? remote,
+    NoticeBadge? artwork,
   }) {
     if (remote != null && slot.notice == remote.tap.id) return null;
     final previous = active
@@ -190,6 +192,7 @@ class SummaryCard {
       if (remote.android.subText == null) slot.discreet = true;
     }
     final hidden = slot.discreet = slot.discreet || discreet;
+    final art = !hidden && artwork?.kind == 'recap' ? artwork : null;
     final linked = slot.notice != null && slot.receipt != null;
     final saved = metrics != null || slot.saved;
     final title = hidden
@@ -230,10 +233,12 @@ class SummaryCard {
         channel.name,
         channelDescription: channel.description,
         icon: 'ic_stat_hollybike',
-        largeIcon: DrawableResourceAndroidBitmap(
-          hidden ? 'hb_notice_private' : 'hb_notice_recap',
-        ),
-        color: const Color(0xff006857),
+        largeIcon:
+            art?.icon ??
+            DrawableResourceAndroidBitmap(
+              hidden ? 'hb_notice_private' : 'hb_notice_recap',
+            ),
+        color: art?.color ?? const Color(0xff006857),
         category: AndroidNotificationCategory.event,
         tag: slot.tag,
         importance: channel.importance,
@@ -255,10 +260,29 @@ class PushCard {
   final AndroidNotificationDetails android;
   const PushCard._(this.tap, this.title, this.body, this.android);
 
+  static String badgeFor(Map<String, dynamic> data, bool discreet) {
+    if (discreet ||
+        data['discreet'] == 'true' ||
+        data['discreet'] == true ||
+        (data['title'] == 'HollyBike' &&
+            data['body'] == 'Vous avez une nouvelle notification.')) {
+      return 'private';
+    }
+    if (data['category'] == 'registration' &&
+        data['type'] == 'WaitlistNotification') {
+      return 'offer';
+    }
+    final category = data['category'];
+    return category is String && alertCategories.containsKey(category)
+        ? category
+        : 'private';
+  }
+
   static PushCard? from(
     Map<String, dynamic> data, {
     required DateTime now,
     bool discreet = false,
+    NoticeBadge? artwork,
   }) {
     final tap = PushTap.parse(data);
     final category = data['category'];
@@ -268,16 +292,10 @@ class PushCard {
       return null;
     }
     final channel = pushChannel(category);
-    final hidden =
-        discreet ||
-        data['discreet'] == 'true' ||
-        data['discreet'] == true ||
-        (data['title'] == 'HollyBike' &&
-            data['body'] == 'Vous avez une nouvelle notification.');
-    final offer =
-        !hidden &&
-        category == 'registration' &&
-        data['type'] == 'WaitlistNotification';
+    final badge = badgeFor(data, discreet);
+    final hidden = badge == 'private';
+    final offer = badge == 'offer';
+    final art = !hidden && artwork?.kind == badge ? artwork : null;
     final weather = category == 'weather';
     final reminder = category == 'hour' || category == 'day';
     final due = offer ? _date(data['due']) : null;
@@ -338,11 +356,6 @@ class PushCard {
         },
     ];
     final urgent = offer || category == 'hour' || weather;
-    final badge = hidden
-        ? 'private'
-        : offer
-        ? 'offer'
-        : category;
     return PushCard._(
       hidden ? PushTap(tap.id, tap.receipt, NoticeTarget.info) : tap,
       title,
@@ -352,10 +365,13 @@ class PushCard {
         channel.name,
         channelDescription: channel.description,
         icon: 'ic_stat_hollybike',
-        largeIcon: DrawableResourceAndroidBitmap('hb_notice_$badge'),
-        color: !hidden && urgent
-            ? const Color(0xffb44610)
-            : const Color(0xff006857),
+        largeIcon:
+            art?.icon ?? DrawableResourceAndroidBitmap('hb_notice_$badge'),
+        color:
+            art?.color ??
+            (!hidden && urgent
+                ? const Color(0xffb44610)
+                : const Color(0xff006857)),
         subText: label,
         category: reminder
             ? AndroidNotificationCategory.reminder

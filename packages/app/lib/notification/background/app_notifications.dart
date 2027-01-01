@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../auth/types/auth_session.dart';
 import '../../auth/services/auth_persistence.dart';
 import '../ride_settings.dart';
+import 'notice_badge.dart';
 import 'notice_ledger.dart';
 import 'notification_nav_intent.dart';
 import 'push_card.dart';
@@ -137,6 +138,13 @@ class AppNotifications {
     });
   }
 
+  // Start alongside the ledger read. Never block delivery on a slow decoder.
+  static Future<NoticeBadge?> _badge(String scope, String kind) =>
+      NoticeBadge.load(
+        scope,
+        kind,
+      ).timeout(const Duration(milliseconds: 60), onTimeout: () => null);
+
   static Future<void> show(
     Map<String, dynamic> data, {
     SessionKey? verified,
@@ -153,7 +161,12 @@ class AppNotifications {
     } else if (!profile.accepts(data)) {
       return;
     }
+    final pending = _badge(
+      profile.scope,
+      PushCard.badgeFor(data, profile.discreet),
+    );
     await NoticeLedger.access(profile.scope, (ledger) async {
+      final artwork = await pending;
       final current = await PushProfile.read();
       if (current == null ||
           current.id != profile.id ||
@@ -165,6 +178,7 @@ class AppNotifications {
         data,
         now: DateTime.now(),
         discreet: current.discreet,
+        artwork: artwork,
       );
       if (card == null || ledger.delivered(card.tap.id)) return;
       if (data['category'] == 'recap') {
@@ -177,7 +191,12 @@ class AppNotifications {
           ledger.defer(card.tap.id, card.tap.receipt);
           return;
         }
-        await _summary(ledger.slot(event: event), current, remote: card);
+        await _summary(
+          ledger.slot(event: event),
+          current,
+          remote: card,
+          artwork: artwork,
+        );
       } else {
         await plugin.show(
           id: card.tap.id,
@@ -285,9 +304,10 @@ class AppNotifications {
             AndroidFlutterLocalNotificationsPlugin
           >();
       if (await android?.areNotificationsEnabled() != true) return;
-      await NoticeLedger.access(PushProfile.localScope(session), (
-        ledger,
-      ) async {
+      final scope = PushProfile.localScope(session);
+      final pending = event == null ? null : _badge(scope, 'recap');
+      await NoticeLedger.access(scope, (ledger) async {
+        final artwork = await pending;
         final current = await _localProfile();
         if (current != null && !current.belongsTo(session)) return;
         if (event != null && current != null) {
@@ -308,6 +328,7 @@ class AppNotifications {
           slot,
           current,
           session: session,
+          artwork: artwork,
           metrics: SummaryCard.metrics(
             meters: meters,
             seconds: seconds,
@@ -336,6 +357,7 @@ class AppNotifications {
     SessionKey? session,
     PushCard? remote,
     String? metrics,
+    NoticeBadge? artwork,
   }) async {
     final existing = slot.published
         ? await plugin.getActiveNotifications()
@@ -346,6 +368,7 @@ class AppNotifications {
       metrics: metrics,
       remote: remote,
       discreet: profile?.discreet ?? true,
+      artwork: artwork,
     );
     if (card == null) return;
     await plugin.show(
