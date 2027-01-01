@@ -5,6 +5,7 @@ import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/menu/glass_popup_menu.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'club_presets.dart';
@@ -281,6 +282,169 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('B'), findsNothing);
   });
+
+  const menu = 'Toutes les rubriques';
+  const sections = [
+    'Calendrier',
+    'Activités',
+    'Mes ascensions',
+    'Matériel',
+    'Composants',
+    'Consommation',
+    'Club',
+  ];
+
+  testWidgets(
+    'a hidden season section is accessible with the keyboard or by scrolling',
+    (t) async {
+      t.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final key = GlobalKey();
+      var current = sections.first;
+      var labels = sections;
+      late StateSetter update;
+      final changes = <String>[];
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.dark,
+          builder: (_, child) => RepaintBoundary(key: key, child: child),
+          home: Scaffold(
+            appBar: AppBar(title: const Text('Ma saison')),
+            body: StatefulBuilder(
+              builder: (_, refresh) {
+                update = refresh;
+                return RideTabs(
+                  labels: labels,
+                  current: current,
+                  onChanged: (value) => refresh(() {
+                    changes.add(value);
+                    current = value;
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final list = find.byTooltip(menu);
+      expect(list.hitTestable(), findsOneWidget);
+      expect(
+        t
+            .getRect(
+              find.widgetWithIcon(
+                IconButton,
+                Icons.format_list_bulleted_rounded,
+              ),
+            )
+            .shortestSide,
+        greaterThanOrEqualTo(48),
+      );
+      await t.drag(find.byType(TabBar), const Offset(-250, 0));
+      await t.pumpAndSettle();
+      expect(find.text('Composants').hitTestable(), findsOneWidget);
+      expect(list.hitTestable(), findsOneWidget);
+      await t.tap(list);
+      await t.pumpAndSettle();
+      expect(find.byType(RideSheetOption), findsNWidgets(7));
+      expect(
+        t.widget<RideSheetOption>(find.byType(RideSheetOption).first).selected,
+        isTrue,
+      );
+      await capture(t, key, 'rubriques');
+      // A selected row closes the sheet without reloading the active page.
+      await t.tap(find.widgetWithText(RideSheetOption, 'Calendrier'));
+      await t.pumpAndSettle();
+      expect(changes, isEmpty);
+      expect(find.text('Calendrier').hitTestable(), findsOneWidget);
+
+      final listButton = t.element(
+        find.byIcon(Icons.format_list_bulleted_rounded),
+      );
+      Focus.of(listButton).requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(RideSheetOption, 'Club'));
+      await t.pumpAndSettle();
+      expect(changes, ['Club']);
+      expect(find.text('Club').hitTestable(), findsOneWidget);
+
+      await t.tap(list);
+      await t.pumpAndSettle();
+      update(() => labels = const ['Club', 'Calendrier']);
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(RideSheetOption, 'Matériel'));
+      await t.pumpAndSettle();
+      expect(changes, ['Club']);
+      expect(list, findsNothing);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'three club tabs use the section list only when labels no longer fit',
+    (t) async {
+      t.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var current = 'Séances du club';
+      final key = GlobalKey();
+      Future<void> render(double scale) async {
+        await t.pumpWidget(
+          MaterialApp(
+            theme: HollyTheme.forClub(Brightness.light, presetClub('grenat')),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: RepaintBoundary(key: key, child: child),
+            ),
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (_, update) => RideTabs(
+                  labels: const ['Séances du club', 'Défis', 'Récit de saison'],
+                  icons: const [
+                    Icons.groups_rounded,
+                    Icons.emoji_events_outlined,
+                    Icons.auto_stories_outlined,
+                  ],
+                  current: current,
+                  onChanged: (value) => update(() => current = value),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+      }
+
+      await render(1);
+      expect(find.byTooltip(menu), findsNothing);
+      await t.tap(find.text('Défis'));
+      await t.pumpAndSettle();
+      expect(current, 'Défis');
+      t.view.physicalSize = const Size(320, 568);
+      await render(2);
+      await t.tap(find.byTooltip(menu));
+      await t.pumpAndSettle();
+      await capture(t, key, 'rubriques-compact');
+      final last = find.widgetWithText(RideSheetOption, 'Récit de saison');
+      await t.ensureVisible(last);
+      await t.pumpAndSettle();
+      await t.tap(last);
+      await t.pumpAndSettle();
+      expect(current, 'Récit de saison');
+      final active = t.getRect(find.text(current));
+      expect(t.getRect(find.byType(TabBar)).intersect(active), active);
+      await capture(t, key, 'onglets-compact');
+      await render(1);
+      expect(find.text(current).hitTestable(), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('the active page survives a change of available tabs', (t) async {
     var current = 'Récit';
