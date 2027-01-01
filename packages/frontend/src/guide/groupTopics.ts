@@ -160,7 +160,7 @@ export const groupTopics: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"À la création, vérifiez la **Fin prévue**. Par défaut, elle se situe quatre heures après le départ. Activez **Définir une durée** pour préciser une autre heure.",
+			"À la création, vérifiez la **Fin prévue**. Par défaut, elle se situe quatre heures après le départ. Activez **Définir une durée** puis touchez **Heure de fin** pour choisir un autre horaire.",
 			"Pendant la sortie, à l’arrêt, ouvrez **Groupe**, puis **Fin de la sortie**. L’organisateur peut toucher **Ajouter 30 min** ou **Ajouter 60 min**, vérifier la nouvelle heure et confirmer avant l’échéance. Le cumul est limité à trois heures.",
 			"Dans **Mon partage GPS**, vérifiez votre propre limite. Pour l’étendre à la nouvelle fin, touchez **Prolonger mon autorisation GPS** puis **Autoriser**. Cette action ne démarre aucun partage.",
 			"Si la sortie est à nouveau prolongée, votre autorisation conserve sa limite précédente. Pour revenir à la fin initiale, touchez **Retirer mon accord** et confirmez. Si cette heure est passée, la diffusion cesse.",
@@ -203,17 +203,17 @@ export const groupViews: Record<string, GuideView[]> = {
 				[
 					1,
 					3,
-					8.5,
+					9,
 					94,
 					8,
 					"Réglez les alertes pour cette seule sortie.",
 				],
 				[
 					4,
-					6,
-					36.5,
-					88,
-					7.5,
+					7.7,
+					39,
+					84.6,
+					5.7,
 					"Vérifiez le nouveau lieu avant de confirmer.",
 				],
 				[
@@ -246,10 +246,10 @@ export const groupViews: Record<string, GuideView[]> = {
 			pins: [
 				[
 					5,
-					7,
-					38.5,
-					86,
-					13,
+					7.7,
+					40.4,
+					84.6,
+					12.6,
 					"Seules les personnes qui doivent encore confirmer recevront la relance.",
 				],
 			],
@@ -394,11 +394,11 @@ export const groupViews: Record<string, GuideView[]> = {
 				],
 				[
 					2,
-					5,
+					5.5,
 					80,
-					90,
-					11,
-					"Ce réglage est désactivé au départ.",
+					89,
+					10.5,
+					"Le partage de position est désactivé au départ. Activez-le pour envoyer un seul point.",
 				],
 			],
 		},
@@ -590,6 +590,20 @@ export const groupViews: Record<string, GuideView[]> = {
 		},
 	],
 	"fin-sortie": [
+		{
+			image: "fin-duree",
+			title: "Choisir une fin différente de la durée par défaut",
+			pins: [
+				[
+					1,
+					8,
+					41.9,
+					84,
+					7.2,
+					"Activez « Définir une durée » pour afficher « Heure de fin » sous « Heure de début ».",
+				],
+			],
+		},
 		{
 			image: "fin-prolonger",
 			title: "Ajouter du temps à la sortie",

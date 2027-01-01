@@ -108,14 +108,28 @@ export const rideViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 7.1, 60.2, 85.5, 6.4, "Ouvrez la journée puis touchez « Modifier la journée ».")],
 		},
 		{
+			image: "trip-editor-night",
+			title: "Choisir les étapes du jour",
+			pins: [pin(2, 4.1, 57, 91.8, 8.4, "Cochez les étapes du jour. Ici, seul le col du Galibier est disponible.")],
+		},
+		{
+			image: "journee-reservations",
+			title: "Organiser les repas et les nuits",
+			pins: [
+				pin(3, 4.1, 50.4, 91.8, 5.6, "Touchez « Ajouter une réservation » pour prévoir un repas ou une nuit."),
+				pin(4, 4.1, 75.4, 91.8, 5.6, "Touchez « Ajouter une chambre » pour répartir les places."),
+				pin(5, 4.1, 92.6, 91.8, 5.6, "Une fois les chambres attribuées, touchez « Enregistrer la journée »."),
+			],
+		},
+		{
 			image: "ride-hebergement",
 			title: "Ajouter un hébergement",
-			pins: [pin(3, 7.5, 81.7, 85, 8.5, "Pour un hébergement, activez « Réservation confirmée » uniquement après la réponse de l’hôtel.")],
+			pins: [pin(3, 7.5, 82.1, 85, 7.4, "Activez « Réservation confirmée » uniquement après avoir reçu l’accord de l’hôtel.")],
 		},
 		{
 			image: "ride-attribution",
 			title: "Attribuer les places",
-			pins: [pin(4, 7.5, 72.8, 85, 16, "Sélectionnez chaque personne qui dormira dans cette chambre, puis touchez « Attribuer ».")],
+			pins: [pin(4, 7.5, 73.6, 85, 14.9, "Sélectionnez chaque personne qui dormira dans cette chambre, puis touchez « Attribuer ».")],
 		},
 	],
 	"moto-meteo": [
@@ -256,9 +270,14 @@ export const rideViews: Record<string, GuideView[]> = {
 	],
 	"moto-partage": [
 		{
+			image: "ride-attente-position",
+			title: "Le partage est activé et le téléphone cherche sa position",
+			pins: [pin(2, 4.5, 41.9, 91, 8.9, "Attendez le premier point GPS lorsque « En attente de position… » apparaît.")],
+		},
+		{
 			image: "ride-suivi",
 			title: "Vérifier qui peut voir votre position",
-			pins: [pin(2, 3.9, 48.2, 92.5, 7.8, "Le suivi GPS est activé. Consultez la limite de partage dans « Groupe » puis « Fin de la sortie »."), pin(3, 51.4, 28.5, 20, 4.6, "Ouvrez « Groupe » pour retrouver les autres pilotes.")],
+			pins: [pin(2, 3.9, 48.2, 92.2, 9.1, "Le suivi GPS est activé. Consultez la limite de partage dans « Groupe » puis « Fin de la sortie »."), pin(3, 50.5, 29, 21, 4.7, "Ouvrez « Groupe » pour retrouver les autres pilotes.")],
 		},
 		{
 			image: "ride-groupe",

@@ -250,6 +250,27 @@ Les captures proviennent des écrans Flutter avec des lieux, des participants et
 
 Les [tests des boucles](../packages/app/test/loop_workshop_test.dart) couvrent notamment une collection de 80 lieux à 320 × 640 puis 640 × 320 avec le texte doublé. Les [tests du vote](../packages/app/test/ride_poll_test.dart) vérifient également le retour du clavier et les changements de disponibilité. Les [tests d’entretien](../packages/app/test/season_test.dart) utilisent aussi les palettes Glacier et Grenat sur écran étroit.
 
+### Commandes communes, voyages et outils hors connexion sur Android · 1er janvier 2027
+
+![De gauche à droite, les étapes de la journée avec leurs dates d’affectation, la recherche d’une station hors connexion et la sélection des chapitres du récit.](medias/voyage-guidage-et-saison.webp)
+
+Ces écrans Flutter utilisent des données fictives. Les couleurs de Virage sont conservées. Pour vérifier le contraste, refaire les parcours avec les couleurs du club en mode clair et en mode sombre.
+
+| Écran | Parcours à essayer et résultat attendu |
+| --- | --- |
+| [Commandes partagées](../packages/app/lib/ui/widgets/inputs/ride_switch.dart) | Dans **Messages de la sortie**, toucher le libellé puis le bouton de **Alertes du groupe**. Une pression change le réglage une seule fois. Agrandir le texte et vérifier que l’explication reste entière sous la ligne. Dans une section dépliante, le chevron et le titre restent visibles à l’ouverture. |
+| [Durée de sortie](../packages/app/lib/event/widgets/event_form/event_form.dart) et [suivi GPS](../packages/app/lib/event/widgets/details/position/event_position_switch.dart) | À la création, activer **Définir une durée** pour afficher **Heure de fin**. Pendant la sortie, toucher **Partager ma position** et annuler la confirmation. Le partage reste coupé. Après activation, vérifier la différence entre **En attente de position…** et la limite de partage indiquée dans **Groupe**. |
+| [Modifier la journée](../packages/app/lib/event/trip/day_editor.dart) | Cocher une étape. Le compteur se met à jour. Un cadenas et une date indiquent les étapes déjà affectées. Vérifier les heures sur un petit écran, puis revenir à la première erreur en cas de saisie incorrecte. Pour une journée de repos, laisser la sélection vide. |
+| Réservations et chambres | Ajouter une nuitée et y attribuer deux chambres. Supprimer la première et en créer une troisième. Le numéro proposé est disponible. Saisir un nom déjà pris pour vérifier que **Attribuer** reste bloqué. Retirer les chambres avant de supprimer l’hébergement. |
+| [Couverture hors connexion](../packages/app/lib/offline/rescue/coverage_card.dart) | Comparer les dates de **Tracé**, **Fond de carte** et **Recalcul**. Choisir la largeur de la **Zone de secours**. Le volume estimé et l’espace libre restent visibles si le téléchargement est bloqué. Après **Tester la couverture**, sélectionner une ligne dans **Voir les zones**. L’aperçu revient à l’écran. Replier et rouvrir le panneau avec la même copie conserve le diagnostic. |
+| [Guidage hors connexion](../packages/app/lib/offline/rescue/rescue_tools.dart) | À l’arrêt, ouvrir **Pauses** et choisir **Station** puis un carburant. Passer à **Fontaine** pour masquer les carburants. **Chercher sur ce téléphone** amène aux résultats, avec la date, le détour et le temps prévu. À vélo, vérifier aussi **Pompe**, **Recharge** et **Retour sur la trace**. Les commandes restent dans le guidage et se ferment à la reprise du mouvement. |
+| [Choisir les couches](../packages/app/lib/offline/field_layers.dart) | Vérifier le volume et le zoom des couches. Modifier **Intersections**, puis toucher **Retour à la carte**. Les réglages sont propres à la pratique. Si l’aperçu échoue après l’enregistrement, un message explique comment le retrouver. |
+| [Autonomie du téléphone](../packages/app/lib/offline/device_trial.dart) | Démarrer l’essai sur le téléphone débranché et suivre la progression. Durant les cinq premières minutes, **Terminer la mesure** reste indisponible et **Annuler** reste accessible. Vérifier la réaction à une coupure du GPS et le bilan de stockage. |
+| [Rendez-vous](../packages/app/lib/offline/meeting_code.dart) | Vérifier le lieu et la version sous le code QR. Laisser la fenêtre ouverte dix minutes. Le code expiré disparaît et un message indique comment en afficher un nouveau. |
+| [Récit de saison](../packages/app/lib/season/book.dart) | Choisir les chapitres dans l’ordre de lecture. **Gérer mes accords** règle les autorisations. Sélectionner séparément les éléments autorisés dans **Contenu**, puis toucher **Prévisualiser le montage**. Une modification invalide l’aperçu, même en cours de chargement. **Exporter le livre** est proposé sous l’aperçu à jour. |
+
+Les [tests des commandes](../packages/app/test/ride_controls_test.dart) parcourent les palettes du club et le thème par défaut. Les [tests du guidage](../packages/app/test/rescue_guidance_test.dart) vérifient notamment le retour à l’aperçu et les choix à 320 × 640 avec le texte doublé. Les mesures de batterie, la voix et le GPS restent à contrôler sur téléphone en conditions réelles.
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |

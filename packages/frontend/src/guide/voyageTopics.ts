@@ -85,7 +85,7 @@ export const voyageViews: Record<string, GuideView[]> = {
 		{
 			image: "voyage-piece",
 			title: "Choisir un fichier et conserver la visibilité personnelle",
-			pins: [pin(2, 5, 71, 90, 6, "Sélectionnez un fichier à la place d’une note."), pin(3, 5, 82, 90, 8, "Laissez ce bouton désactivé pour un billet personnel.")],
+			pins: [pin(2, 7, 69.3, 86, 5.7, "Sélectionnez un fichier à la place d’une note."), pin(3, 7, 81, 86, 8, "Laissez « Pour le groupe » désactivé pour un billet personnel.")],
 		},
 	],
 	"voyage-prestation": [

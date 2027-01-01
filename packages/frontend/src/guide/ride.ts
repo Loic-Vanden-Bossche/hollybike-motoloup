@@ -141,12 +141,12 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans les préparatifs de la sortie, ouvrez le voyage. Choisissez une date, puis **Préparer la journée** ou **Modifier la journée**.",
-			"Indiquez le nom, les horaires et le budget du groupe. Sélectionnez les étapes dans l’ordre prévu. Pour une journée sans moto, laissez la sélection vide.",
-			"Touchez **Ajouter une réservation** et choisissez **Restaurant**, **Hébergement** ou **Autre réservation**. Donnez un nom, ajoutez si besoin l’heure et l’adresse, puis touchez **Valider**. Activez **Réservation confirmée** uniquement après accord du prestataire.",
-			"Pour un hébergement, touchez **Ajouter une chambre**. Indiquez son nom ou son numéro, sélectionnez les occupants et vérifiez le nombre de personnes avant de toucher **Attribuer**. Une personne déjà logée dans une autre chambre apparaît avec un cadenas.",
+			"Renseignez le nom de la journée, les horaires et le budget du groupe. Dans **Itinéraire**, cochez les étapes du jour. Un cadenas indique une étape déjà associée à une autre date. Pour une journée de repos, laissez la sélection vide.",
+			"Touchez **Ajouter une réservation** et choisissez **Restaurant**, **Hébergement** ou **Autre réservation**. Donnez un nom, puis ajoutez si besoin l’heure et l’adresse. Activez **Réservation confirmée** uniquement après accord du prestataire, puis touchez **Valider**.",
+			"Pour un hébergement, touchez **Ajouter une chambre**. Gardez le numéro proposé ou saisissez un autre nom dans **Nom ou numéro**. Chaque chambre doit avoir un nom différent. Sélectionnez les occupants, vérifiez leur nombre et touchez **Attribuer**. Un cadenas signale les personnes déjà logées.",
 			"Touchez **Enregistrer la journée**. Si vous avez déplacé la journée, vérifiez l’effet sur les repas, les nuits et les horaires avant **Confirmer le décalage**. Revenez dans **Le grand voyage** pour ouvrir les réservations.",
 		],
-		tip: "Avant de choisir **Supprimer la journée**, prévenez le groupe. Chacun doit conserver ses billets ailleurs. La suppression efface aussi les documents privés et partagés et révoque les liens envoyés aux proches. Contactez les prestataires pour annuler les réservations.",
+		tip: "Pour retirer un hébergement, retirez d’abord les chambres qui lui sont liées. Avant de choisir **Supprimer la journée**, prévenez le groupe. Chacun doit conserver ses billets ailleurs. La suppression efface aussi les documents privés et partagés et révoque les liens envoyés aux proches. Contactez les prestataires pour annuler les réservations.",
 		keywords: "voyage hôtel réserver repas nuit hébergement planning budget",
 		related: [
 			"moto-voyage",
@@ -315,7 +315,7 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Ouvrez la sortie en cours à laquelle vous êtes inscrit. Activez **Partager ma position** et lisez les données transmises avant de confirmer avec **Partager**.",
-			"Attendez **Suivi GPS activé**. Vérifiez dans **Groupe** puis **Fin de la sortie** jusqu’à quand vous autorisez le partage. Pendant ce délai, votre position précise peut être transmise au serveur du club, y compris en arrière-plan et écran éteint.",
+			"Si **En attente de position…** apparaît sous **Suivi GPS activé**, le téléphone cherche encore le premier point. Vérifiez dans **Groupe** puis **Fin de la sortie** jusqu’à quand vous autorisez le partage. Pendant ce délai, votre position précise peut être transmise au serveur du club, y compris en arrière-plan et écran éteint.",
 			"Dans **Groupe**, ouvrez le suivi du groupe. Seuls les pilotes qui partagent leur position apparaissent en direct. Vérifiez l’ancienneté du dernier point.",
 			"À l’arrêt, choisissez **Envoyer un statut** pour signaler par exemple un besoin d’essence. Une fois le problème réglé, utilisez **Modifier mon statut** puis **Effacer mon statut**.",
 			"Pour couper le partage, revenez à la sortie et désactivez l’interrupteur. En cas d’arrêt non confirmé, réessayez et vérifiez son état.",
