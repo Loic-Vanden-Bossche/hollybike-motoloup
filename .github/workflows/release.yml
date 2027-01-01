@@ -22,10 +22,10 @@ on:
         type: boolean
         default: false
       play_changes_not_sent_for_review:
-        description: "Set true when Play Console requires changesNotSentForReview"
+        description: "Google Play · conserver les modifications pour un envoi manuel pour examen depuis Play Console"
         required: false
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: hollybike-release

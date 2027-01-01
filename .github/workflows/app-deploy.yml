@@ -8,10 +8,10 @@ on:
         required: true
         type: string
       play_changes_not_sent_for_review:
-        description: "Set true when Play Console requires changesNotSentForReview"
+        description: "Conserver les modifications pour un envoi manuel pour examen depuis Play Console"
         required: false
         type: boolean
-        default: false
+        default: true
       release-notes:
         description: "Generated release notes content"
         required: false
@@ -122,6 +122,17 @@ jobs:
           status: completed
           changesNotSentForReview: ${{ inputs.play_changes_not_sent_for_review }}
 
+      - name: Indicate the pending review in Play Console
+        if: inputs.play_changes_not_sent_for_review
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          {
+            echo "### Android $VERSION · test interne"
+            echo "Le bundle a été déposé sans envoi automatique pour examen."
+            echo "Dans [Play Console](https://play.google.com/console/), ouvrez **Vue d’ensemble de la publication**."
+            echo "Vérifiez les modifications en attente avant de les envoyer pour examen."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary Play credentials
         if: always()

@@ -242,6 +242,34 @@ test('only the full release may publish to the Play internal track', () => {
   expect(release['create-release'].env.VERSION).toBe('${{ inputs.version }}')
 })
 
+test('Play defers review by default and passes through an explicit choice', () => {
+  const dispatch = config('release').on.workflow_dispatch.inputs
+  const call = config('app-deploy').on.workflow_call.inputs
+  for (const inputs of [dispatch, call]) {
+    expect(inputs.play_changes_not_sent_for_review).toMatchObject({
+      type: 'boolean', default: true,
+    })
+  }
+  const choice = '${{ inputs.play_changes_not_sent_for_review }}'
+  expect(release['deploy-app'].with.play_changes_not_sent_for_review).toBe(choice)
+  const steps = workflow('app-deploy').deploy.steps
+  const upload = steps.findIndex(step => step.uses?.startsWith('r0adkll/upload-google-play@'))
+  expect(upload).toBeGreaterThan(0)
+  expect(steps[upload].with.changesNotSentForReview).toBe(choice)
+  const notice = steps.findIndex(step => step.run?.includes('GITHUB_STEP_SUMMARY'))
+  expect(notice).toBeGreaterThan(upload)
+  expect(steps[notice].if).toBe('inputs.play_changes_not_sent_for_review')
+  const summary = shell(`
+    GITHUB_STEP_SUMMARY=$(mktemp)
+    trap 'unlink "$GITHUB_STEP_SUMMARY"' EXIT
+    ${steps[notice].run}
+    cat "$GITHUB_STEP_SUMMARY"
+  `, {VERSION: '2.11.0'})
+  expect(summary.code).toBe(0)
+  expect(summary.output).toContain('Android 2.11.0 · test interne')
+  expect(summary.output).toContain('Vue d’ensemble de la publication')
+})
+
 test('release versions must exceed both the Play history and the latest stable tag', () => {
   const script = release['generate-image-changelog'].steps.find(step => step.name === 'Check release version').run
   const verify = (version, latest = '2.1.2', branch = 'main') => shell(

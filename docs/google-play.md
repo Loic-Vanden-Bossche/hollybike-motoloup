@@ -14,6 +14,19 @@ Le script vérifie la signature JAR, la structure du bundle, l’identifiant, la
 
 Les tâches Moon de livraison acceptent les versions stables `1.5.0` ou `v1.5.0`. La formule est `major × 1 000 000 + minor × 1 000 + patch`. Les deux derniers champs sont limités à 999. Avant le premier envoi, comparer le résultat de `dart tool/version_code.dart 1.5.0` au plus grand code déjà utilisé sur toutes les pistes. Chaque nouvel envoi nécessite un code inédit. Ne pas publier un bundle de test local.
 
+## Envoi pour examen
+
+Dans **Release Pipeline**, laisser cochée l’option relative à l’envoi manuel pour examen. La livraison dépose le bundle sur la piste de test interne avec [`changesNotSentForReview`](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit) activé. Après le dépôt, ouvrir **Vue d’ensemble de la publication** dans [Play Console](https://play.google.com/console/). Vérifier ce qui est en attente, y compris les autres changements éventuels du compte pour cette application, avant d’envoyer les modifications pour examen.
+
+Si Google demande explicitement de retirer cette option, le lancement manuel permet de la décocher pour une prochaine livraison. Ne pas basculer automatiquement dans l’autre mode après une erreur. L’envoi pour examen engage aussi les autres changements sélectionnés dans la console.
+
+### Reprendre un dépôt refusé après la publication GitHub
+
+1. Vérifier la version déployée du web et de l’API, le tag GitHub et la dernière tâche en échec. Si seule l’étape Play a échoué, conserver le tag et les images de cette version. [Relancer la même exécution GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) réutilise la révision initiale.
+2. Dans Play Console, rechercher le code de version sur la piste de test interne et dans la bibliothèque. Si la bonne version attend déjà un examen, vérifier directement **Vue d’ensemble de la publication**. Si seul le bundle existe, utiliser **Ajouter à partir de la bibliothèque** pour la [version de test interne](https://support.google.com/googleplay/android-developer/answer/9859348?hl=fr).
+3. Si le bundle est absent, télécharger l’artefact **Android-AAB** de l’exécution initiale et extraire le fichier `.aab`. Vérifier sa signature et son code de version avant l’import. Utiliser les notes de la même version dans [les textes Google Play](../.github/play/).
+4. Contrôler la piste, la version, les éventuels motifs de refus et les [modifications à envoyer pour examen](https://support.google.com/googleplay/android-developer/answer/9859654?hl=fr). La disponibilité auprès des testeurs se vérifie dans Play Console. Une reprise dans la console laisse l’exécution GitHub d’origine en échec et ne lance pas l’étape de promotion des images `latest`.
+
 ## Écart entre la production et le dépôt au 16 décembre 2026
 
 La Play Console indique une version de production 1.3.6 (136) et une version de test interne 1.4.0 (140). La page Conformité aux règles ne signale pas de problème pour la version publiée. La rubrique Contenu de l’application n’affiche aucune demande en attente. Ces observations ne préjugent pas de l’examen d’un nouveau bundle.

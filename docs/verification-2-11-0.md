@@ -4,6 +4,12 @@ La version commune à Android, au web et à l’API est **2.11.0**. Le code de v
 
 La [feuille de route](feuille-de-route.md) présente les parcours et les captures de référence. Les notes destinées à Google Play sont disponibles en [français](../.github/play/2.11.0/fr-FR.txt) et en [anglais](../.github/play/2.11.0/en-US.txt).
 
+## État après le lancement du 1er janvier 2027
+
+La [livraison 2.11.0](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104) a publié le tag et déployé le web et l’API. Google Play a refusé [l’envoi automatique pour examen](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104/job/164518785922) sur la piste interne. L’étape de promotion des images `latest` a été ignorée. La disponibilité Android reste à vérifier dans Play Console.
+
+Pour la [reprise du dépôt Play](google-play.md#reprendre-un-dépôt-refusé-après-la-publication-github), le code à rechercher est **2011000**. L’[archive Android-AAB](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104/artifacts/18396429968) de cette exécution expire le 8 janvier 2027 à 10 h 45 UTC. Le fichier extrait `hollybike-Android-2.11.0.aab` a été vérifié avec le script du dépôt. Son empreinte SHA-256 est `62bf013019727999d930001a6950c7780fba988c1c2c909a4dc016e98fbc9939`.
+
 ## Vérifier le candidat
 
 1. Comparer les sources de `main` sur GitHub à celles du candidat testé, y compris les ressources de carte et les captures du guide. Vérifier que le dossier `packages` diffère de celui de la 2.10.0.
