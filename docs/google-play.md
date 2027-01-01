@@ -16,7 +16,13 @@ Les tâches Moon de livraison acceptent les versions stables `1.5.0` ou `v1.5.0`
 
 ## Envoi pour examen
 
-Dans **Release Pipeline**, laisser cochée l’option relative à l’envoi manuel pour examen. La livraison dépose le bundle sur la piste de test interne avec [`changesNotSentForReview`](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit) activé. Après le dépôt, ouvrir **Vue d’ensemble de la publication** dans [Play Console](https://play.google.com/console/). Vérifier ce qui est en attente, y compris les autres changements éventuels du compte pour cette application, avant d’envoyer les modifications pour examen.
+Dans **Release Pipeline**, laisser cochée l’option relative à l’envoi manuel pour examen. La livraison dépose le bundle sur la piste de test interne avec [`changesNotSentForReview`](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit) activé. Google Play peut publier directement une [mise à jour de test interne](https://support.google.com/googleplay/android-developer/answer/9859654?hl=fr).
+
+Après le dépôt, consulter le résumé de l’exécution GitHub. Il affiche le code Android et [l’état de cette version sur la piste interne](https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases) fourni par Google Play.
+
+- **`RELEASE_LIFECYCLE_STATE_PUBLISHED`** confirme la publication pour les testeurs internes.
+- **`RELEASE_LIFECYCLE_STATE_NOT_SENT_FOR_REVIEW`** demande une intervention dans **Vue d’ensemble de la publication** sur [Play Console](https://play.google.com/console/). Vérifier aussi les autres changements en attente avant l’envoi.
+- Si le statut reste non confirmé, vérifier la piste avant toute nouvelle tentative. Un échec de lecture après le dépôt ne déclenche aucun nouvel envoi.
 
 Si Google demande explicitement de retirer cette option, le lancement manuel permet de la décocher pour une prochaine livraison. Ne pas basculer automatiquement dans l’autre mode après une erreur. L’envoi pour examen engage aussi les autres changements sélectionnés dans la console.
 

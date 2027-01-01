@@ -6,9 +6,11 @@ La [feuille de route](feuille-de-route.md) présente les parcours et les capture
 
 ## État après le lancement du 1er janvier 2027
 
-La [livraison 2.11.0](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104) a publié le tag et déployé le web et l’API. Google Play a refusé [l’envoi automatique pour examen](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104/job/164518785922) sur la piste interne. L’étape de promotion des images `latest` a été ignorée. La disponibilité Android reste à vérifier dans Play Console.
+La [livraison 2.11.0](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104) a publié le tag et déployé le web et l’API. Google Play a refusé [l’envoi automatique pour examen](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104/job/164518785922) sur la piste interne. L’étape de promotion des images `latest` a été ignorée.
 
-Pour la [reprise du dépôt Play](google-play.md#reprendre-un-dépôt-refusé-après-la-publication-github), le code à rechercher est **2011000**. L’[archive Android-AAB](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104/artifacts/18396429968) de cette exécution expire le 8 janvier 2027 à 10 h 45 UTC. Le fichier extrait `hollybike-Android-2.11.0.aab` a été vérifié avec le script du dépôt. Son empreinte SHA-256 est `62bf013019727999d930001a6950c7780fba988c1c2c909a4dc016e98fbc9939`.
+Le 1er janvier à 12 h 44 UTC, la [reprise Android](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53140134616/job/164555792368) a abouti. Google Play a confirmé le statut **`RELEASE_LIFECYCLE_STATE_PUBLISHED`** pour **2011000** sur la piste de test interne, en remplacement de **2010000**. La piste publique et les services web et API sont restés inchangés pendant la reprise.
+
+La reprise a utilisé le fichier signé `hollybike-Android-2.11.0.aab` de l’[archive Android-AAB d’origine](https://github.com/Loic-Vanden-Bossche/hollybike-motoloup/actions/runs/53126092104/artifacts/18396429968), sans recompilation. Son empreinte SHA-256 vérifiée est `62bf013019727999d930001a6950c7780fba988c1c2c909a4dc016e98fbc9939`.
 
 ## Vérifier le candidat
 

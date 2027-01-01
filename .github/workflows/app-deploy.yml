@@ -122,17 +122,10 @@ jobs:
           status: completed
           changesNotSentForReview: ${{ inputs.play_changes_not_sent_for_review }}
 
-      - name: Indicate the pending review in Play Console
-        if: inputs.play_changes_not_sent_for_review
+      - name: Verify the internal release status on Google Play
         env:
           VERSION: ${{ inputs.version }}
-        run: |
-          {
-            echo "### Android $VERSION · test interne"
-            echo "Le bundle a été déposé sans envoi automatique pour examen."
-            echo "Dans [Play Console](https://play.google.com/console/), ouvrez **Vue d’ensemble de la publication**."
-            echo "Vérifiez les modifications en attente avant de les envoyer pour examen."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: node ../../.github/scripts/play-status.mjs
 
       - name: Remove temporary Play credentials
         if: always()
