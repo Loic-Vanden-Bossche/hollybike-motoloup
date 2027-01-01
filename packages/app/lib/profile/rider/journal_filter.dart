@@ -1,5 +1,6 @@
 import 'package:hollybike/shared/utils/strings.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/user_journey/type/journey_order.dart';
 import 'package:hollybike/user_journey/widgets/journey_sort.dart';
@@ -114,100 +115,95 @@ class JournalControls extends StatelessWidget {
 
   Future<void> _options(BuildContext context) async {
     FocusScope.of(context).unfocus();
-    final months = book.records
-        .map((r) => DateTime(r.date.year, r.date.month))
-        .toSet();
+    final months = <DateTime>{
+      for (final record in book.records)
+        DateTime(record.date.year, record.date.month),
+      ?filter.month,
+    };
     var order = filter.order;
     var bike = filter.bike;
     var activity = filter.activity;
     var month = filter.month;
+    final hasCycles = book.records.any((r) => r.cycle != null);
     final confirm = await showRideSheet<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, update) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        builder: (context, update) => RideSheetForm(
+          title: 'Trier et filtrer',
+          icon: Icons.tune_rounded,
+          subtitle: switch (filter.scope) {
+            JournalScope.club => 'Trajets du club',
+            JournalScope.solo => 'Balades privées',
+            _ => 'Tous les trajets',
+          },
+          footer: FilledButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Appliquer'),
+          ),
           children: [
-            const RideSheetHeader(
-              title: 'Trier et filtrer',
-              icon: Icons.tune_rounded,
+            RideChoiceField<JourneyOrder>(
+              label: 'Ordre des trajets',
+              icon: order.icon,
+              options: {for (final o in JourneyOrder.values) o: o.description},
+              value: order,
+              onChanged: (value) => update(() => order = value),
             ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                children: [
-                  if (activity != null ||
-                      book.records.any((r) => r.cycle != null))
-                    ExpansionTile(
-                      title: Text(
-                        _activities[activity] ?? 'Toutes les pratiques',
-                      ),
-                      leading: const Icon(Icons.directions_bike_outlined),
-                      children: [
-                        for (final a in [null, ..._activities.keys])
-                          RideSheetOption(
-                            title: _activities[a] ?? 'Toutes les pratiques',
-                            selected: activity == a,
-                            onTap: () => update(() {
-                              activity = a;
-                              if (a != null && a != 'moto') bike = null;
-                            }),
-                          ),
-                      ],
-                    ),
-                  for (final o in JourneyOrder.values)
-                    RideSheetOption(
-                      title: o.description,
-                      selected: order == o,
-                      icon: o.icon,
-                      onTap: () => update(() => order = o),
-                    ),
-                  if (book.bikes.isNotEmpty || bike != null)
-                    ExpansionTile(
-                      tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-                      leading: const Icon(Icons.two_wheeler_rounded),
-                      title: Text(book.bike(bike)?.title ?? 'Toutes les motos'),
-                      children: [
-                        for (final choice in [null, ...book.bikes])
-                          RideSheetOption(
-                            title: choice?.title ?? 'Toutes les motos',
-                            subtitle: choice?.archived == true
-                                ? 'Archivée'
-                                : null,
-                            selected: bike == choice?.id,
-                            onTap: () => update(() {
-                              bike = choice?.id;
-                              if (bike != null) activity = 'moto';
-                            }),
-                          ),
-                      ],
-                    ),
-                  ExpansionTile(
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-                    leading: const Icon(Icons.calendar_month_rounded),
-                    title: Text(
-                      month == null ? 'Tous les mois' : journalMonth(month!),
-                    ),
-                    children: [
-                      for (final date in [null, ...months])
-                        RideSheetOption(
-                          title: date == null
-                              ? 'Tous les mois'
-                              : journalMonth(date),
-                          selected: month == date,
-                          onTap: () => update(() => month = date),
-                        ),
-                    ],
-                  ),
-                ],
+            RideChoiceField<DateTime?>(
+              label: 'Mois',
+              icon: Icons.calendar_month_rounded,
+              value: month,
+              options: {
+                null: 'Tous les mois',
+                for (final m in months) m: journalMonth(m),
+              },
+              onChanged: (value) => update(() => month = value),
+            ),
+            if (hasCycles || activity != null)
+              RideChoiceField<String?>(
+                label: 'Pratique',
+                icon: Icons.route_rounded,
+                value: activity,
+                options: const {null: 'Toutes les pratiques', ..._activities},
+                onChanged: (value) => update(() {
+                  activity = value;
+                  if (activity != 'moto') bike = null;
+                }),
               ),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Appliquer'),
-            ),
+            if ((activity == null || activity == 'moto') &&
+                (book.bikes.isNotEmpty || bike != null))
+              RideChoiceField<int?>(
+                label: 'Moto',
+                icon: Icons.two_wheeler_rounded,
+                value: bike,
+                options: {
+                  null: 'Toutes les motos',
+                  for (final choice in book.bikes)
+                    choice.id: choice.archived
+                        ? '${choice.title} · Archivée'
+                        : choice.title,
+                  if (bike != null && book.bike(bike) == null)
+                    bike: 'Moto indisponible',
+                },
+                onChanged: (value) => update(() {
+                  bike = value;
+                  if (value != null && hasCycles) activity = 'moto';
+                }),
+              ),
+            if (order != JourneyOrder.newest ||
+                activity != null ||
+                bike != null ||
+                month != null)
+              TextButton.icon(
+                onPressed: () => update(() {
+                  order = JourneyOrder.newest;
+                  activity = null;
+                  bike = null;
+                  month = null;
+                }),
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: const Text('Réinitialiser'),
+              ),
           ],
         ),
       ),
@@ -251,7 +247,9 @@ class JournalControls extends StatelessWidget {
                   },
                 ),
               IconButton(
-                tooltip: 'Rechercher un trajet',
+                tooltip: filter.searching
+                    ? 'Fermer la recherche'
+                    : 'Rechercher un trajet',
                 icon: Icon(
                   filter.searching
                       ? Icons.search_off_rounded
@@ -275,6 +273,7 @@ class JournalControls extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: RideSheetSearch(
                 controller: filter.input,
+                autofocus: true,
                 label: 'Rechercher un trajet',
                 hint: 'Destination, moto, période…',
                 onChanged: (_) => changed(),
@@ -292,6 +291,7 @@ class JournalControls extends StatelessWidget {
                     label: Text(_activities[filter.activity]!),
                     onDeleted: () {
                       filter.activity = null;
+                      filter.bike = null;
                       changed();
                     },
                   ),

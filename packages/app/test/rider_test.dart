@@ -912,11 +912,34 @@ void main() {
   });
 
   testWidgets(
+    'Le filtre du carnet reste utilisable en paysage avec le texte à 200 %',
+    (t) async {
+      await render(t, _Fake(_data()), width: 320, scale: 2);
+      final open = find.byTooltip('Trier et filtrer');
+      await t.ensureVisible(open);
+      await t.pumpAndSettle();
+      await t.tap(open);
+      await t.pumpAndSettle();
+      t.view.physicalSize = const Size(480, 200);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final apply = find.text('Appliquer');
+      await t.ensureVisible(apply);
+      await t.pumpAndSettle();
+      expect(apply.hitTestable(), findsOneWidget);
+      await t.tap(apply);
+      await t.pumpAndSettle();
+      expect(find.text('Appliquer'), findsNothing);
+    },
+    variant: nativeSketch,
+  );
+
+  testWidgets(
     'La recherche, le tri, la moto et le mois restent après la carte',
     (t) async {
       final data = _data();
       data['records'][0]['destination'] = 'Chambéry';
-      await render(t, _Fake(data));
+      final key = await render(t, _Fake(data));
       Future<void> tap(Finder item) async {
         if (item.hitTestable().evaluate().isEmpty) {
           await t.ensureVisible(item);
@@ -931,11 +954,13 @@ void main() {
       await t.enterText(find.byType(TextField), 'chambery');
       await t.pumpAndSettle();
       await tap(find.byTooltip('Trier et filtrer'));
+      await tap(find.text('Plus récents'));
       await tap(find.text('Distance décroissante'));
       await tap(find.text('Toutes les motos'));
       await tap(find.text('Honda CB500F').last);
       await tap(find.text('Tous les mois'));
       await tap(find.text('Septembre 2025').last);
+      await capture(t, key, 'carnet-filtres');
       await tap(find.text('Appliquer'));
       await tap(find.text('Explorer'));
       expect(t.widget<RiderMap>(find.byType(RiderMap)).atlas.traces.keys, [1]);
@@ -955,6 +980,26 @@ void main() {
       expect(find.widgetWithText(InputChip, 'Distance'), findsOneWidget);
       expect(find.text('1 trajet'), findsOneWidget);
       expect(find.text('14 compagnons'), findsNothing);
+      await tap(find.byTooltip('Trier et filtrer'));
+      await tap(find.text('Réinitialiser'));
+      await tap(find.byTooltip('Fermer'));
+      expect(filter.bike, 7);
+      expect(filter.order, JourneyOrder.distance);
+      await tap(find.byTooltip('Trier et filtrer'));
+      await tap(find.text('Réinitialiser'));
+      await tap(find.text('Appliquer'));
+      expect(filter.bike, isNull);
+      expect(filter.month, isNull);
+      expect(filter.order, JourneyOrder.newest);
+      expect(filter.scope, JournalScope.club);
+      expect(filter.input.text, 'chambery');
+      await t.enterText(find.byType(TextField), 'Biarritz');
+      await t.pumpAndSettle();
+      await capture(t, key, 'carnet-recherche-vide');
+      await tap(find.text('Effacer les filtres'));
+      expect(filter.scope, JournalScope.club);
+      expect(filter.input.text, isEmpty);
+      expect(filter.searching, isFalse);
     },
     variant: nativeSketch,
   );

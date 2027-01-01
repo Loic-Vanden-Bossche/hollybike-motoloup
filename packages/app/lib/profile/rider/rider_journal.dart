@@ -5,6 +5,7 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/widgets/club_header_painter.dart';
 import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:hollybike/ui/widgets/content_motion.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/journey/loops/collections.dart';
 import 'package:hollybike/journey/loops/models.dart' show LoopPlace;
@@ -769,17 +770,18 @@ class RiderJournal extends StatelessWidget {
             if (records.isNotEmpty)
               _overview(context, records, track)
             else if (filter.filtered)
-              Column(
-                children: [
-                  const Text('Aucun trajet pour cette sélection.'),
-                  TextButton(
-                    onPressed: () {
-                      filter.reset();
-                      changed();
-                    },
-                    child: const Text('Effacer les filtres'),
-                  ),
-                ],
+              EmptyStatePlaceholder(
+                icon: Icons.search_off_rounded,
+                title: 'Aucun trajet pour cette sélection.',
+                subtitle: filter.input.text.trim().isNotEmpty
+                    ? 'Essayez un autre lieu, une moto ou une période.'
+                    : 'Essayez un autre mois ou changez de filtre.',
+                actionLabel: 'Effacer les filtres',
+                actionIcon: Icons.filter_alt_off_rounded,
+                onAction: () {
+                  filter.reset();
+                  changed();
+                },
               )
             else if (scope == JournalScope.solo &&
                 current == null &&

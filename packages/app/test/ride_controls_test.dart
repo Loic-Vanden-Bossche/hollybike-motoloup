@@ -65,6 +65,9 @@ void main() {
     expect(find.text('equipage 16'), findsOneWidget);
     expect(find.text('Équipage 16'), findsOneWidget);
     expect(find.text('Équipage 15'), findsNothing);
+    await t.enterText(search, '16 équip');
+    await t.pumpAndSettle();
+    expect(find.text('Équipage 16'), findsOneWidget);
     await t.enterText(search, 'introuvable');
     await t.pumpAndSettle();
     expect(find.text('Aucun résultat'), findsOneWidget);
@@ -78,6 +81,47 @@ void main() {
     await t.tap(find.text('Aucun vélo associé'));
     await t.pumpAndSettle();
     expect(calls, [null]);
+  });
+
+  testWidgets('a short landscape list scrolls past a wrapping title', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(480, 176);
+    addTearDown(t.view.reset);
+    final calls = <int>[];
+    await t.pumpWidget(
+      MaterialApp(
+        theme: HollyTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Center(
+            child: RideChoiceField<int>(
+              label: 'Personne qui a avancé les dépenses',
+              value: 0,
+              options: const {0: 'Camille', 1: 'Lou'},
+              onChanged: calls.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Camille'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await t.scrollUntilVisible(
+      find.text('Lou'),
+      65,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Lou'));
+    await t.pumpAndSettle();
+    expect(calls, [1]);
   });
 
   testWidgets('the popup keeps wrapped options above the keyboard', (t) async {

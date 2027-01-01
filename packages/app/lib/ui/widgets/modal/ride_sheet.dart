@@ -335,8 +335,10 @@ class RideSheetSearch extends StatefulWidget {
     this.label,
     this.trailing,
     this.controller,
+    this.autofocus = false,
   });
   final String hint;
+  final bool autofocus;
   final String? label;
   final ValueChanged<String> onChanged;
   final Widget? trailing;
@@ -371,6 +373,7 @@ class _RideSheetSearchState extends State<RideSheetSearch> {
             valueListenable: controller,
             builder: (_, value, _) => TextField(
               controller: controller,
+              autofocus: widget.autofocus,
               onChanged: widget.onChanged,
               textInputAction: TextInputAction.search,
               style: TextStyle(color: c.onPrimary, fontSize: 15),
@@ -393,7 +396,7 @@ class _RideSheetSearchState extends State<RideSheetSearch> {
                     ? null
                     : IconButton(
                         tooltip: 'Effacer',
-                        icon: const Icon(Icons.close_rounded, size: 20),
+                        icon: const Icon(Icons.backspace_outlined, size: 20),
                         onPressed: () {
                           controller.clear();
                           widget.onChanged('');

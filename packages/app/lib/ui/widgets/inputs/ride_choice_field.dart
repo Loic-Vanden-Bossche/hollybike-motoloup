@@ -107,55 +107,69 @@ class _ChoiceListState<T> extends State<_ChoiceList<T>> {
   @override
   Widget build(BuildContext context) {
     final search = widget.options.length > 10;
-    final options = widget.options.entries
-        .where((e) => _query.isEmpty || foldSearch(e.value).contains(_query))
-        .toList();
+    final words = _query.split(' ');
+    final options = widget.options.entries.where((e) {
+      if (_query.isEmpty) return true;
+      final name = foldSearch(e.value);
+      return words.every(name.contains);
+    }).toList();
     return LayoutBuilder(
       builder: (context, box) {
         final compact =
             box.maxHeight < MediaQuery.textScalerOf(context).scale(240);
-        final header = RideSheetHeader(title: widget.label, icon: widget.icon);
-        final filter = RideSheetSearch(
-          hint: 'Rechercher',
-          onChanged: (text) => setState(() => _query = foldSearch(text)),
-          trailing: compact
-              ? IconButton(
-                  tooltip: 'Fermer',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.maybePop(context),
-                )
-              : null,
-        );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!compact || !search) header else const SizedBox.shrink(),
+        // Keep a single viewport even when a wrapped title is taller than
+        // the space remaining above the keyboard. The search field stays
+        // in the same slot while the keyboard opens.
+        return CustomScrollView(
+          shrinkWrap: true,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverToBoxAdapter(
+              child: !compact || !search
+                  ? RideSheetHeader(title: widget.label, icon: widget.icon)
+                  : const SizedBox.shrink(),
+            ),
             if (search)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: filter,
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: RideSheetSearch(
+                    hint: 'Rechercher',
+                    onChanged: (text) =>
+                        setState(() => _query = foldSearch(text)),
+                    trailing: compact
+                        ? IconButton(
+                            tooltip: 'Fermer',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () => Navigator.maybePop(context),
+                          )
+                        : null,
+                  ),
+                ),
               ),
-            Flexible(
-              child: options.isEmpty
-                  ? const SingleChildScrollView(
-                      child: Padding(
-                        padding: EdgeInsets.all(14),
-                        child: Text('Aucun résultat'),
-                      ),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: options.length,
-                      itemBuilder: (_, i) {
-                        final option = options[i];
-                        return RideSheetOption(
-                          title: option.value,
-                          selected: option.key == widget.value,
-                          onTap: () => Navigator.pop(context, option),
-                        );
-                      },
+            if (options.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: const Text(
+                      'Aucun résultat',
+                      textAlign: TextAlign.center,
                     ),
+                  ),
+                ),
+              ),
+            SliverList.builder(
+              itemCount: options.length,
+              itemBuilder: (_, i) {
+                final option = options[i];
+                return RideSheetOption(
+                  title: option.value,
+                  selected: option.key == widget.value,
+                  onTap: () => Navigator.pop(context, option),
+                );
+              },
             ),
           ],
         );
