@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart' show DioException, RequestOptions, Response;
@@ -330,7 +331,10 @@ void main() {
         if (body['action'] == 'preview') {
           return {
             'revision': 'accepted',
-            'assets': board['assets'],
+            'assets': [
+              for (final asset in board['assets'])
+                if (body['keys'].contains(asset['key'])) asset,
+            ],
             'missing': [],
           };
         }
@@ -821,6 +825,133 @@ void main() {
     await tap(t, 'Confirmer la contribution');
     expect(sent.single.containsKey('speed'), isFalse);
   });
+  testWidgets(
+    'A season book only includes explicitly selected, authorized elements',
+    (t) async {
+      await team(t, 'Récit de saison');
+      await tap(t, 'Gérer mes accords');
+      await t.ensureVisible(find.text('Contenu · 0/32'));
+      await t.pumpAndSettle();
+      await capture(t, key, 'season-consent');
+      expect(find.text('Accord donné'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Prévisualiser le montage'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tap(t, 'Prévisualiser le montage');
+      expect(sent.single['keys'], isEmpty);
+      expect(find.text('Avec Camille'), findsNothing);
+      expect(find.text('Prévisualiser le montage'), findsNothing);
+      expect(find.text('Exporter le livre').hitTestable(), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Gérer mes accords'),
+        -220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tap(t, 'Accord donné');
+      expect(sent.last, {
+        'action': 'consent',
+        'key': 'credit:1:2',
+        'allowed': false,
+      });
+      expect(find.text('Exporter le livre'), findsNothing);
+    },
+  );
+  testWidgets('A refresh while rendering invalidates the season preview', (
+    t,
+  ) async {
+    final data = ValueNotifier<JsonMap>(board);
+    final answer = Completer<JsonMap>();
+    addTearDown(data.dispose);
+    await render(
+      t,
+      ValueListenableBuilder<JsonMap>(
+        valueListenable: data,
+        builder: (_, latest, _) => CollectiveView(
+          initial: 'Récit de saison',
+          event: 1,
+          data: latest,
+          submit: submit,
+          request: ([body]) => answer.future,
+        ),
+      ),
+      club: true,
+    );
+    await t.scrollUntilVisible(
+      find.text('Prévisualiser le montage'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(ClubList),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Prévisualiser le montage'));
+    await t.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    data.value = {...board, 'assets': []};
+    await t.pump();
+    answer.complete({
+      'revision': 'stale',
+      'assets': board['assets'],
+      'missing': [],
+    });
+    await t.pumpAndSettle();
+    expect(find.text('Exporter le livre'), findsNothing);
+    expect(find.text('Avec Camille'), findsNothing);
+    expect(find.textContaining('Aucun élément autorisé'), findsOneWidget);
+    expect(find.text('Prévisualiser le montage'), findsOneWidget);
+  });
+  testWidgets(
+    'Consent and preview stay reachable at 190 percent with a club theme',
+    (t) async {
+      await team(
+        t,
+        'Récit de saison',
+        size: const Size(320, 640),
+        scale: 1.9,
+        theme: HollyTheme.forClub(Brightness.light, presetClub('glacier')),
+      );
+      final scroll = find
+          .descendant(
+            of: find.byType(ClubList),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await t.scrollUntilVisible(
+        find.text('Gérer mes accords'),
+        250,
+        scrollable: scroll,
+      );
+      await tap(t, 'Gérer mes accords');
+      await Scrollable.ensureVisible(
+        t.element(find.text('Accord donné')),
+        alignment: .65,
+      );
+      await t.pumpAndSettle();
+      await capture(t, key, 'season-consent-compact');
+      await t.scrollUntilVisible(
+        find.text('Prévisualiser le montage'),
+        250,
+        scrollable: scroll,
+      );
+      await tap(t, 'Prévisualiser le montage');
+      await t.scrollUntilVisible(
+        find.text('Exporter le livre'),
+        250,
+        scrollable: scroll,
+      );
+      await tap(t, 'Exporter le livre');
+      expect(
+        find.textContaining('accords ou les contenus').hitTestable(),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
   testWidgets('withdrawal after preview blocks export and clears approval', (
     t,
   ) async {
@@ -839,6 +970,9 @@ void main() {
     await t.tap(credits);
     await t.pumpAndSettle();
     await tap(t, 'Camille');
+    await t.ensureVisible(find.text('Prévisualiser le montage'));
+    await t.pumpAndSettle();
+    await capture(t, key, 'season-montage');
     await tap(t, 'Prévisualiser le montage');
     await t.drag(find.byType(ListView).first, const Offset(0, -410));
     await t.pumpAndSettle();

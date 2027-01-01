@@ -26,6 +26,8 @@ class _BookState extends State<_Book> {
   final title = TextEditingController();
   int? year;
   bool busy = false;
+  int _revision = 0;
+  final _result = GlobalKey();
   String? issue;
   JsonMap? proof;
   @override
@@ -50,20 +52,39 @@ class _BookState extends State<_Book> {
   void didUpdateWidget(_Book old) {
     super.didUpdateWidget(old);
     if (old.data != widget.data) {
+      _revision++;
       proof = null;
-      keys.removeWhere(
-        (key) => !assets.any((a) => a['key'] == key && a['allowed'] == true),
+      issue = null;
+      if (!finished.any((e) => edition(e) == year)) {
+        year = finished.isEmpty ? null : edition(finished.first);
+        title.text = 'Notre saison ${year ?? ''}';
+        goals.clear();
+      }
+      chapters.removeWhere(
+        (id) => !finished.any((e) => e['id'] == id && edition(e) == year),
       );
-      chapters.removeWhere((id) => !finished.any((e) => e['id'] == id));
+      keys.removeWhere(
+        (key) => !assets.any(
+          (a) =>
+              a['key'] == key &&
+              a['allowed'] == true &&
+              chapters.contains(a['event']),
+        ),
+      );
+      goals.removeWhere(
+        (id) => !_list(widget.data['challenges']).any((g) => g['id'] == id),
+      );
     }
   }
 
   void change(VoidCallback action) => setState(() {
+    _revision++;
     proof = null;
     issue = null;
     action();
   });
   Future<void> consent(JsonMap asset, bool grant) async {
+    final initial = _revision;
     if (grant &&
         !await _confirm(
           context,
@@ -73,7 +94,7 @@ class _BookState extends State<_Book> {
         )) {
       return;
     }
-    if (!mounted) return;
+    if (!mounted || initial != _revision) return;
     change(() {
       keys.remove(asset['key']);
     });
@@ -86,7 +107,10 @@ class _BookState extends State<_Book> {
 
   Future<void> generate(bool export) async {
     if (busy || chapters.isEmpty || title.text.trim().isEmpty) return;
+    FocusScope.of(context).unfocus();
+    final initial = _revision;
     final revision = proof?['revision'];
+    if (export && revision == null) return;
     final request = <String, dynamic>{
       'action': export ? 'export' : 'preview',
       'title': title.text.trim(),
@@ -101,7 +125,7 @@ class _BookState extends State<_Book> {
     });
     try {
       final result = await widget.request(request);
-      if (!mounted) return;
+      if (!mounted || initial != _revision) return;
       if (export) {
         // A refresh while the server is rendering also invalidates the local preview.
         if (proof?['revision'] != revision) return;
@@ -120,15 +144,27 @@ class _BookState extends State<_Book> {
         proof = result;
       }
     } on DioException catch (e) {
+      if (!mounted || initial != _revision) return;
       proof = null;
       issue = e.response?.statusCode == 409
           ? 'Les accords ou les contenus ont changé. Actualisez puis refaites l’aperçu.'
           : 'Montage indisponible. Réduisez la sélection ou vérifiez votre connexion.';
     } catch (_) {
+      if (!mounted || initial != _revision) return;
       proof = null;
       issue = 'Export interrompu. Vérifiez la sélection avant de réessayer.';
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (!export || issue != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final target = _result.currentContext;
+            if (mounted && target != null) {
+              Scrollable.ensureVisible(target, alignment: .1);
+            }
+          });
+        }
+      }
     }
   }
 
@@ -139,39 +175,104 @@ class _BookState extends State<_Book> {
       cacheWidth: 560,
       height: 142,
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => const Text('Photo indisponible'),
+      errorBuilder: (_, _, _) =>
+          const _SeasonFact(Icons.broken_image_outlined, 'Photo indisponible'),
     ),
   );
+  Widget _choice({
+    required String label,
+    required bool selected,
+    required bool atLimit,
+    required ValueChanged<bool> select,
+    String? detail,
+  }) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    return Material(
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      color: selected ? c.secondary.withValues(alpha: .12) : c.primary,
+      child: CheckboxListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        controlAffinity: ListTileControlAffinity.leading,
+        activeColor: c.secondary,
+        checkColor: c.onSecondary,
+        title: Text(
+          label,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: selected ? c.secondary : c.onPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        subtitle: detail == null ? null : Text(detail),
+        value: selected,
+        onChanged: atLimit && !selected ? null : (v) => select(v!),
+      ),
+    );
+  }
+
   Widget assetTile(JsonMap a, bool own) {
     final allowed = a['allowed'] == true, key = a['key'] as String;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (a['url'] != null) picture(a),
-        if (own)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(a['label']),
-            value: allowed,
-            subtitle: Text(allowed ? 'Accord donné' : 'Non autorisé'),
-            onChanged: (v) => consent(a, v),
-          )
-        else
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(a['label']),
-            value: keys.contains(key),
-            onChanged: keys.length >= 32 && !keys.contains(key)
-                ? null
-                : (v) => change(() {
-                    if (v!) {
-                      keys.add(key);
-                    } else {
-                      keys.remove(key);
-                    }
-                  }),
-          ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (a['url'] != null) picture(a),
+          if (own)
+            Material(
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              color: Theme.of(context).colorScheme.primary,
+              child: RideSwitch(
+                title: Text(a['label']),
+                value: allowed,
+                subtitle: Text(allowed ? 'Accord donné' : 'Non autorisé'),
+                onChanged: (v) => consent(a, v),
+              ),
+            )
+          else
+            _choice(
+              label: a['label'],
+              selected: keys.contains(key),
+              atLimit: keys.length >= 32,
+              select: (v) => change(() {
+                if (v) {
+                  keys.add(key);
+                } else {
+                  keys.remove(key);
+                }
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chapter(JsonMap e) {
+    final id = e['id'] as int;
+    final index = chapters.toList().indexOf(id);
+    return _choice(
+      label: e['name'],
+      detail: [
+        if (index >= 0) 'Chapitre ${index + 1}',
+        _date(e['start'], day: true),
+      ].join(' · '),
+      selected: index >= 0,
+      atLimit: chapters.length >= 12,
+      select: (selected) => change(() {
+        if (selected) {
+          chapters.add(id);
+        } else {
+          chapters.remove(id);
+          keys.removeAll(
+            assets
+                .where((a) => a['event'] == id)
+                .map((a) => a['key'] as String),
+          );
+        }
+      }),
     );
   }
 
@@ -201,7 +302,11 @@ class _BookState extends State<_Book> {
         .toList()
         .reversed
         .toList();
-    final included = assets.where((a) => chapters.contains(a['event']));
+    final included = assets
+        .where((a) => chapters.contains(a['event']) && a['allowed'] == true)
+        .toList();
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
     return AbsorbPointer(
       absorbing: busy,
       child: ClubList(
@@ -213,7 +318,7 @@ class _BookState extends State<_Book> {
             children: [
               _options<int>(
                 'Édition',
-                years.containsKey(year) ? year! : years.keys.first,
+                year!,
                 years,
                 (value) => change(() {
                   year = value;
@@ -238,57 +343,41 @@ class _BookState extends State<_Book> {
                 ),
                 onChanged: (_) => change(() {}),
               ),
+              if (title.text.trim().isEmpty)
+                Text(
+                  'Indiquez un titre pour prévisualiser le livre.',
+                  style: TextStyle(color: c.error),
+                ),
               const _SeasonFact(
                 Icons.lock_outline_rounded,
-                'Le livre HTML imprimable est réservé aux inscrits communs aux sorties choisies. Vos mesures sportives en sont exclues. Un retrait ne supprime pas les fichiers déjà diffusés.',
+                'Livre HTML imprimable réservé aux inscrits communs aux sorties choisies. Vos mesures sportives sont exclues.',
               ),
+            ],
+          ),
+          ClubCard(
+            'Chapitres · ${chapters.length}/12',
+            icon: Icons.format_list_numbered_rounded,
+            children: [
               Text(
-                'Chapitres · ${chapters.length}/12',
-                style: Theme.of(context).textTheme.titleMedium,
+                chapters.length == 12
+                    ? 'Décochez une sortie pour en choisir une autre.'
+                    : 'Cochez les sorties dans l’ordre de lecture.',
               ),
-              const Text(
-                'Cochez les sorties dans l’ordre de lecture souhaité.',
-              ),
-              for (final e in list)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(e['name']),
-                  subtitle: Text(
-                    [
-                      if (chapters.contains(e['id']))
-                        "Chapitre ${chapters.toList().indexOf(e['id']) + 1}",
-                      _date(e['start'], day: true),
-                    ].join(' · '),
-                  ),
-                  value: chapters.contains(e['id']),
-                  onChanged:
-                      chapters.length >= 12 && !chapters.contains(e['id'])
-                      ? null
-                      : (v) => change(() {
-                          if (v!) {
-                            chapters.add(e['id']);
-                          } else {
-                            chapters.remove(e['id']);
-                            keys.removeAll(
-                              assets
-                                  .where((a) => a['event'] == e['id'])
-                                  .map((a) => a['key'] as String),
-                            );
-                          }
-                        }),
-                ),
+              for (final e in list) _chapter(e),
             ],
           ),
           for (final e in list)
             if (assets.any((a) => a['mine'] == true && a['event'] == e['id']))
               ClubCard(
                 'Mes accords · ${e['name']}',
+                key: ValueKey(('consent', e['id'])),
                 icon: Icons.verified_user_outlined,
                 children: [
                   const Text(
-                    'Autorisez ou retirez chaque élément indépendamment. Autoriser ne sélectionne rien pour le montage.',
+                    'Un accord ne sélectionne rien pour le montage. Son retrait ne supprime pas les fichiers déjà diffusés.',
                   ),
                   ExpansionTile(
+                    key: PageStorageKey(('agreements', e['id'])),
                     tilePadding: EdgeInsets.zero,
                     title: const Text('Gérer mes accords'),
                     children: [
@@ -300,121 +389,146 @@ class _BookState extends State<_Book> {
                 ],
               ),
           if (chapters.isNotEmpty) ...[
-            for (final (kind, label) in const [
-              ('photo', 'Photos'),
-              ('track', 'Traces'),
-              ('credit', 'Crédits'),
-            ])
-              ClubCard(
-                label,
-                icon: switch (kind) {
-                  'photo' => Icons.photo_library_outlined,
-                  'track' => Icons.route_outlined,
-                  _ => Icons.people_outline_rounded,
-                },
-                children: [
-                  if (!included.any(
-                    (a) => a['kind'] == kind && a['allowed'] == true,
-                  ))
-                    const Text('Aucun élément autorisé.'),
-                  for (final e in list)
-                    if (chapters.contains(e['id']) &&
-                        included.any(
-                          (a) =>
-                              a['event'] == e['id'] &&
-                              a['kind'] == kind &&
-                              a['allowed'] == true,
-                        ))
-                      ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: Text(e['name']),
-                        children: [
-                          for (final a in included)
-                            if (a['kind'] == kind &&
-                                a['event'] == e['id'] &&
-                                a['allowed'] == true)
-                              assetTile(a, false),
-                        ],
+            ClubCard(
+              'Contenu · ${keys.length}/32',
+              icon: Icons.collections_outlined,
+              children: [
+                if (included.isEmpty)
+                  const Text(
+                    'Aucun élément autorisé. Vous pouvez prévisualiser les chapitres seuls.',
+                  )
+                else ...[
+                  Text(
+                    keys.length == 32
+                        ? 'Décochez un élément pour en choisir un autre.'
+                        : 'Choisissez les photos, traces et crédits autorisés.',
+                  ),
+                  for (final (kind, label) in const [
+                    ('photo', 'Photos'),
+                    ('track', 'Traces'),
+                    ('credit', 'Crédits'),
+                  ])
+                    if (included.any((a) => a['kind'] == kind)) ...[
+                      Text(
+                        label,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: c.secondary,
+                        ),
                       ),
+                      for (final e in list)
+                        if (included.any(
+                          (a) => a['kind'] == kind && a['event'] == e['id'],
+                        ))
+                          ExpansionTile(
+                            key: PageStorageKey((kind, e['id'])),
+                            tilePadding: EdgeInsets.zero,
+                            title: Text(e['name']),
+                            children: [
+                              for (final a in included)
+                                if (a['kind'] == kind && a['event'] == e['id'])
+                                  assetTile(a, false),
+                            ],
+                          ),
+                    ],
                 ],
-              ),
+              ],
+            ),
             if (_list(widget.data['challenges']).isNotEmpty)
               ClubCard(
                 'Accomplissements du club',
                 children: [
                   for (final g in _list(widget.data['challenges']))
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: goals.contains(g['id']),
-                      title: Text(
-                        "${g['title']} · ${g['progress']} sur ${g['target']}",
-                      ),
-                      onChanged: goals.length >= 12 && !goals.contains(g['id'])
-                          ? null
-                          : (v) => change(() {
-                              if (v!) {
-                                goals.add(g['id']);
-                              } else {
-                                goals.remove(g['id']);
-                              }
-                            }),
+                    _choice(
+                      selected: goals.contains(g['id']),
+                      label: g['title'],
+                      detail: "${g['progress']} sur ${g['target']}",
+                      atLimit: goals.length >= 12,
+                      select: (v) => change(() {
+                        if (v) {
+                          goals.add(g['id']);
+                        } else {
+                          goals.remove(g['id']);
+                        }
+                      }),
                     ),
                 ],
               ),
-            if (busy) const LinearProgressIndicator(),
-            if (issue != null)
-              Text(
-                issue!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            FilledButton(
-              onPressed: title.text.trim().isEmpty
-                  ? null
-                  : () => generate(false),
-              child: const Text('Prévisualiser le montage'),
+            KeyedSubtree(
+              key: _result,
+              child: proof == null
+                  ? Column(
+                      spacing: 10,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (issue != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              issue!,
+                              style: TextStyle(color: c.error),
+                            ),
+                          ),
+                        if (busy) const LinearProgressIndicator(),
+                        FilledButton.icon(
+                          onPressed: busy || title.text.trim().isEmpty
+                              ? null
+                              : () => generate(false),
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text(
+                            'Prévisualiser le montage',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    )
+                  : ClubCard(
+                      title.text.trim(),
+                      icon: Icons.menu_book,
+                      highlighted: true,
+                      children: [
+                        for (final id in chapters) ...[
+                          Text(
+                            list.firstWhere((e) => e['id'] == id)['name'],
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          for (final a in _list(proof!['assets']))
+                            if (a['event'] == id)
+                              if (a['kind'] == 'photo')
+                                picture(a)
+                              else if (a['kind'] == 'track')
+                                _track([
+                                  for (final line in a['lines'])
+                                    [
+                                      for (final p in line)
+                                        [
+                                          (p[0] as num).toDouble(),
+                                          (p[1] as num).toDouble(),
+                                        ],
+                                    ],
+                                ])
+                              else
+                                Text("Avec ${a['label']}"),
+                        ],
+                        for (final g in _list(widget.data['challenges']))
+                          if (goals.contains(g['id']))
+                            Text(
+                              "${g['title']} · ${g['progress']} sur ${g['target']}",
+                            ),
+                        const Text(
+                          'Livre HTML · pour les inscrits communs. Les accords seront de nouveau vérifiés avant l’enregistrement.',
+                        ),
+                        if (busy) const LinearProgressIndicator(),
+                        FilledButton.icon(
+                          onPressed: busy ? null : () => generate(true),
+                          icon: const Icon(Icons.file_download_outlined),
+                          label: const Text(
+                            'Exporter le livre',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
-            if (proof != null)
-              ClubCard(
-                title.text,
-                icon: Icons.menu_book,
-                children: [
-                  for (final id in chapters) ...[
-                    Text(
-                      list.firstWhere((e) => e['id'] == id)['name'],
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    for (final a in _list(proof!['assets']))
-                      if (a['event'] == id)
-                        if (a['kind'] == 'photo')
-                          picture(a)
-                        else if (a['kind'] == 'track')
-                          _track([
-                            for (final line in a['lines'])
-                              [
-                                for (final p in line)
-                                  [
-                                    (p[0] as num).toDouble(),
-                                    (p[1] as num).toDouble(),
-                                  ],
-                              ],
-                          ])
-                        else
-                          Text("Avec ${a['label']}"),
-                  ],
-                  for (final g in _list(widget.data['challenges']))
-                    if (goals.contains(g['id']))
-                      Text(
-                        "${g['title']} · ${g['progress']} sur ${g['target']}",
-                      ),
-                  const Text(
-                    'Livre HTML · pour les inscrits communs. Les accords seront de nouveau vérifiés avant l’enregistrement.',
-                  ),
-                  FilledButton(
-                    onPressed: () => generate(true),
-                    child: const Text('Exporter le livre'),
-                  ),
-                ],
-              ),
           ],
         ],
       ),
