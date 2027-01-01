@@ -21,6 +21,7 @@ class GlassTabItem {
 
 class GlassTabBar extends StatelessWidget {
   final TabController? controller;
+  final ValueChanged<int>? onTap;
   final List<GlassTabItem> items;
   final int? compactIndex;
   final bool showCompactLabels;
@@ -32,6 +33,7 @@ class GlassTabBar extends StatelessWidget {
   const GlassTabBar({
     super.key,
     this.controller,
+    this.onTap,
     this.compactIndex,
     this.showCompactLabels = false,
     this.keepLabelsVisible = false,
@@ -152,6 +154,7 @@ class GlassTabBar extends StatelessWidget {
                                   (items.length - 1))
                               .clamp(0.0, width);
                     return TabBar(
+                      onTap: onTap,
                       controller: tabs,
                       labelPadding: EdgeInsets.zero,
                       isScrollable: true,

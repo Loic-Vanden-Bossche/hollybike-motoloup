@@ -1,54 +1,40 @@
 import 'package:hollybike/theme/spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// One field treatment for native inputs, pickers and embedded editors.
+InputDecorationThemeData glassInputTheme(ColorScheme c) {
+  OutlineInputBorder edge(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  final idle = edge(c.onPrimary.withValues(alpha: .22));
+  return InputDecorationThemeData(
+    filled: true,
+    fillColor: c.primary.withValues(alpha: .66),
+    focusColor: c.secondary,
+    border: idle,
+    enabledBorder: idle,
+    disabledBorder: edge(c.onPrimary.withValues(alpha: .12)),
+    focusedBorder: edge(c.secondary, 1.6),
+    errorBorder: edge(c.error, 1.2),
+    focusedErrorBorder: edge(c.error, 1.6),
+    errorMaxLines: 4,
+    labelStyle: TextStyle(color: c.onPrimary.withValues(alpha: .75)),
+    floatingLabelStyle: TextStyle(
+      color: c.onPrimary,
+      fontWeight: FontWeight.w600,
+    ),
+    hintStyle: TextStyle(color: c.onPrimaryContainer),
+    contentPadding: const EdgeInsets.all(RideSpacing.inset),
+  );
+}
+
 InputDecoration buildGlassInputDecoration(
   BuildContext context, {
   String? labelText,
   Widget? suffixIcon,
-}) {
-  final scheme = Theme.of(context).colorScheme;
-
-  return InputDecoration(
-    labelText: labelText,
-    suffixIcon: suffixIcon,
-    labelStyle: TextStyle(color: scheme.onPrimary.withValues(alpha: 0.75)),
-    filled: true,
-    floatingLabelStyle: TextStyle(
-      color: scheme.onPrimary,
-      fontWeight: FontWeight.w600,
-    ),
-    fillColor: scheme.primary.withValues(alpha: 0.66),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(
-        color: scheme.onPrimary.withValues(alpha: 0.22),
-        width: 1,
-      ),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(
-        color: scheme.secondary.withValues(alpha: 0.85),
-        width: 1.4,
-      ),
-    ),
-    errorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(
-        color: scheme.error.withValues(alpha: 0.85),
-        width: 1.2,
-      ),
-    ),
-    focusedErrorBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(
-        color: scheme.error.withValues(alpha: 0.75),
-        width: 1.4,
-      ),
-    ),
-    contentPadding: const EdgeInsets.symmetric(
-      horizontal: RideSpacing.inset,
-      vertical: RideSpacing.inset,
-    ),
-  );
-}
+}) => InputDecoration(
+  labelText: labelText,
+  suffixIcon: suffixIcon,
+).applyDefaults(glassInputTheme(Theme.of(context).colorScheme));

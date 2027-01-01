@@ -91,6 +91,8 @@ class _TopBarSearchInputState extends State<TopBarSearchInput> {
                     borderRadius: BorderRadius.circular(50),
                     borderSide: BorderSide(color: scheme.secondary, width: 1.5),
                   ),
+                  filled: false,
+                  enabledBorder: InputBorder.none,
                   border: InputBorder.none,
                 ),
                 controller: _controller,

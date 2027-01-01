@@ -1,6 +1,7 @@
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/theme/club_finish.dart';
 import 'package:hollybike/theme/club_palette.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'club_palette.dart' show ClubColors, ClubIllustration;
@@ -269,28 +270,34 @@ abstract final class HollyTheme {
           fontFamily: 'Inter',
         ),
       ),
-      sliderTheme: custom
-          ? SliderThemeData(
-              activeTrackColor: action,
-              inactiveTrackColor: scheme.outlineVariant,
-              thumbColor: action,
-              overlayColor: action.withValues(alpha: .15),
-              valueIndicatorColor: action,
-              valueIndicatorTextStyle: TextStyle(
-                color: onAction,
-                fontFamily: 'Inter',
-              ),
-            )
-          : null,
+      sliderTheme: SliderThemeData(
+        activeTrackColor: action,
+        inactiveTrackColor: scheme.outlineVariant,
+        thumbColor: action,
+        overlayColor: action.withValues(alpha: .15),
+        valueIndicatorColor: action,
+        valueIndicatorTextStyle: TextStyle(
+          color: onAction,
+          fontFamily: 'Inter',
+        ),
+      ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: action),
-      inputDecorationTheme: InputDecorationTheme(
-        focusColor: action,
-        focusedBorder: custom
-            ? UnderlineInputBorder(
-                borderSide: BorderSide(color: action, width: 2),
-              )
-            : null,
-        floatingLabelStyle: TextStyle(color: ink),
+      inputDecorationTheme: glassInputTheme(scheme),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: card,
+        surfaceTintColor: Colors.transparent,
+        dragHandleColor: muted.withValues(alpha: .6),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: ink.withValues(alpha: .12)),
+        ),
       ),
       chipTheme: ChipThemeData(
         color: custom

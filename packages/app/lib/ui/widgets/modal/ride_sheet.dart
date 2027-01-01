@@ -7,6 +7,7 @@ import 'glass_bottom_modal.dart';
 Future<T?> showRideSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  bool enableDrag = true,
   EdgeInsets contentPadding = const EdgeInsets.fromLTRB(14, 0, 14, 12),
 }) {
   final reduced = MediaQuery.disableAnimationsOf(context);
@@ -15,6 +16,7 @@ Future<T?> showRideSheet<T>({
     useSafeArea: true,
     isScrollControlled: true,
     showDragHandle: false,
+    enableDrag: enableDrag,
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0x99061118),
     elevation: 0,
@@ -34,6 +36,7 @@ Future<T?> showRideSheet<T>({
           removeBottom: true,
           child: GlassBottomModal(
             blur: false,
+            showGrabber: enableDrag,
             margin: const EdgeInsets.symmetric(horizontal: 10),
             contentPadding: contentPadding.copyWith(
               top: contentPadding.top + 10,
@@ -45,6 +48,65 @@ Future<T?> showRideSheet<T>({
             ),
           ),
         ),
+      );
+    },
+  );
+}
+
+/// Keep the action reachable while the fields scroll above the keyboard.
+/// In a very short viewport, let the action scroll with the fields too.
+/// The scroll view never moves in the tree, preserving focus and input.
+class RideSheetForm extends StatelessWidget {
+  const RideSheetForm({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.subtitle,
+    required this.children,
+    required this.footer,
+  });
+
+  final String title;
+  final IconData icon;
+  final String? subtitle;
+  final List<Widget> children;
+  final Widget footer;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context);
+      final pin = box.maxHeight >= 130 + scale.scale(90);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  RideSheetHeader(title: title, icon: icon, subtitle: subtitle),
+                  const SizedBox(height: 4),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 14,
+                    children: [...children, if (!pin) footer],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (pin)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 12, 2, 4),
+              child: footer,
+            ),
+        ],
       );
     },
   );
@@ -109,22 +171,23 @@ class RideSheetHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 4,
               children: [
-                heading,
                 Row(
                   spacing: 8,
                   children: [
-                    Expanded(child: caption),
+                    Expanded(child: heading),
                     ?trailing,
                     close,
                   ],
                 ),
+                caption,
               ],
             );
           }
           return Row(
             spacing: 8,
             children: [
-              if (icon != null && !compact) _IconTile(icon!, highlighted: true),
+              if (icon != null && !compact)
+                RideIconTile(icon!, highlighted: true),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,7 +231,7 @@ class RideSheetOption extends StatelessWidget {
     final c = theme.colorScheme;
     final muted = c.onPrimaryContainer;
     final disabled = onTap == null && !selected;
-    final graphic = leading ?? (icon == null ? null : _IconTile(icon!));
+    final graphic = leading ?? (icon == null ? null : RideIconTile(icon!));
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
@@ -244,8 +307,8 @@ class RideSheetOption extends StatelessWidget {
   }
 }
 
-class _IconTile extends StatelessWidget {
-  const _IconTile(this.icon, {this.highlighted = false});
+class RideIconTile extends StatelessWidget {
+  const RideIconTile(this.icon, {super.key, this.highlighted = false});
   final IconData icon;
   final bool highlighted;
 
