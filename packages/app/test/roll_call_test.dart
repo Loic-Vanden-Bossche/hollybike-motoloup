@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/event/group/board_page.dart';
 import 'package:hollybike/event/group/outing_board.dart';
 import 'package:hollybike/event/group/signal_sheet.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -145,11 +146,13 @@ void main() {
       expect(find.text('2/4 personnes · 1/3 motos'), findsOneWidget);
       expect(find.text('2/3 personnes · 1/2 motos'), findsOneWidget);
       await tap(t, 'Axel · Vous');
+      expect(find.byType(RideSheetOption), findsNWidgets(4));
       await capture(t, key, 'appel-choix');
       await tap(t, 'Présent');
       expect(actions, isEmpty);
       expect(find.text('Sur ce téléphone · Présent'), findsOneWidget);
       expect(find.text('2/4 personnes · 1/3 motos'), findsOneWidget);
+      expect(find.text('Serre-file · Sans réponse'), findsNothing);
       await capture(t, key, 'appel-local');
       await tap(t, 'Envoyer le pointage');
       await tap(t, 'Je suis à l’arrêt');
@@ -192,6 +195,18 @@ void main() {
     expect(find.text('2/2 personnes · 1/1 motos'), findsNWidgets(2));
     expect(find.text('À revoir · Présent'), findsOneWidget);
     await tap(t, 'Axel · Vous');
+    expect(
+      find.textContaining('Réponse reçue par le club · Parti de son côté'),
+      findsOneWidget,
+    );
+    expect(
+      t
+          .widget<RideSheetOption>(
+            find.widgetWithText(RideSheetOption, 'Présent'),
+          )
+          .selected,
+      isTrue,
+    );
     await tap(t, 'Effacer la réponse locale');
     expect(find.text('Envoyer le pointage'), findsNothing);
     await t.pumpWidget(const SizedBox());

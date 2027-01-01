@@ -151,37 +151,59 @@ class _RollCallViewState extends State<RollCallView> {
   }
 
   Future<void> _choose(RollCall stop, RideMember rider) async {
+    final draft = _draft[rider.id];
+    final received = stop.marks[rider.id];
+    final selected = (draft ?? received)?.state;
     final choice = await showGroupSheet<String>(
       context,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RideSheetHeader(title: rider.name, subtitle: stop.name),
+          RideSheetHeader(
+            title: rider.name,
+            subtitle: stop.name,
+            icon: Icons.how_to_reg_rounded,
+          ),
+          if (draft != null && _changed(rider.id, draft))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Réponse reçue par le club · ${_states[received?.state] ?? 'Sans réponse'}',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
           for (final entry in _states.entries)
-            ListTile(
-              title: Text(entry.value),
-              trailing:
-                  (_draft[rider.id] ?? stop.marks[rider.id])?.state == entry.key
-                  ? const Icon(Icons.check_rounded)
-                  : null,
+            RideSheetOption(
+              title: entry.value,
+              icon: switch (entry.key) {
+                'here' => Icons.check_circle_outline_rounded,
+                'pending' => Icons.schedule_rounded,
+                'left' => Icons.call_split_rounded,
+                _ => Icons.flag_outlined,
+              },
+              selected: selected == entry.key,
               onTap: () => Navigator.pop(context, entry.key),
             ),
-          if (_draft.containsKey(rider.id))
-            TextButton(
+          if (draft != null)
+            TextButton.icon(
               onPressed: () => Navigator.pop(context, 'discard'),
-              child: const Text('Effacer la réponse locale'),
+              icon: const Icon(Icons.undo_rounded),
+              label: const Text('Effacer la réponse locale'),
             ),
         ],
       ),
     );
     if (!mounted || choice == null || current?.id != stop.id) return;
+    final member = group.byId(rider.id);
+    if (member == null || !current!.canMark(group, member)) return;
     setState(() {
-      if (choice == 'discard' || stop.marks[rider.id]?.state == choice) {
+      if (choice == 'discard' || current!.marks[rider.id]?.state == choice) {
         _draft.remove(rider.id);
       } else {
         _draft[rider.id] = (
           state: choice,
-          version: stop.marks[rider.id]?.version ?? 0,
+          // Keep the revision the rider saw, even if a refresh arrived over the sheet.
+          version: received?.version ?? 0,
         );
       }
     });
@@ -235,42 +257,93 @@ class _RollCallViewState extends State<RollCallView> {
   }
 
   Widget _row(RollCall stop, RideMember member) {
-    final draft = _draft[member.id];
+    final draft = stop.closed ? null : _draft[member.id];
     final mark = stop.marks[member.id];
     final state = mark?.state;
     final conflict = draft != null && _changed(member.id, draft);
     final edit = stop.canMark(group, member);
     final cycling = (widget.data.stepActivities[stop.step] ?? 'moto') != 'moto';
-    final colors = Theme.of(context).colorScheme;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        member.pilot == null
-            ? cycling
-                  ? Icons.directions_bike
-                  : Icons.two_wheeler_rounded
-            : Icons.person_outline_rounded,
-      ),
-      title: Text(
-        member.id == group.self ? '${member.name} · Vous' : member.name,
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '${cycling && member.duty == 'rider' ? 'Cycliste' : member.role} · ${_states[state] ?? 'Sans réponse'}',
-          ),
-          if (draft != null)
-            Text(
-              '${conflict ? 'À revoir' : 'Sur ce téléphone'} · ${_states[draft.state]}',
-              style: TextStyle(
-                color: conflict ? colors.error : colors.tertiary,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final role = cycling && member.duty == 'rider' ? 'Cycliste' : member.role;
+    final local = draft != null;
+    final accent = conflict
+        ? colors.error
+        : local
+        ? colors.tertiary
+        : colors.secondary;
+    final status = _states[state] ?? 'Sans réponse';
+    return Material(
+      color: local ? accent.withValues(alpha: .09) : Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: edit ? () => _choose(stop, member) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: Row(
+            spacing: 10,
+            children: [
+              if (MediaQuery.textScalerOf(context).scale(14) <= 19)
+                Icon(
+                  member.pilot == null
+                      ? cycling
+                            ? Icons.directions_bike_rounded
+                            : Icons.two_wheeler_rounded
+                      : Icons.person_outline_rounded,
+                  size: 22,
+                  color: state == null && !local
+                      ? colors.onPrimaryContainer
+                      : accent,
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      member.id == group.self
+                          ? '${member.name} · Vous'
+                          : member.name,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    Text(
+                      !local
+                          ? '$role · $status'
+                          : conflict
+                          ? '$role · Club · $status'
+                          : role,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
+                    if (draft != null)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          '${conflict ? 'À revoir' : 'Sur ce téléphone'} · ${_states[draft.state]}',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-        ],
+              if (edit)
+                Icon(
+                  conflict
+                      ? Icons.warning_amber_rounded
+                      : local
+                      ? Icons.cloud_upload_outlined
+                      : Icons.edit_outlined,
+                  color: accent,
+                  size: 19,
+                ),
+            ],
+          ),
+        ),
       ),
-      trailing: edit ? const Icon(Icons.edit_outlined, size: 19) : null,
-      onTap: edit ? () => _choose(stop, member) : null,
     );
   }
 
@@ -363,6 +436,7 @@ class _RollCallViewState extends State<RollCallView> {
                           widget.data.stepActivities[stop.step],
                         ),
                       ),
+                      const SizedBox(height: 8),
                       for (final m in members) _row(stop, m),
                     ],
                   ),
@@ -380,18 +454,24 @@ class _RollCallViewState extends State<RollCallView> {
             const SizedBox(height: 20),
             const EventSectionTitle('Appels clôturés'),
             for (final old in widget.data.stops.where((s) => s.closed))
-              ExpansionTile(
-                title: Text(old.name),
-                subtitle: Text(_caption(old)),
-                children: [
-                  for (final m in group.members)
-                    ListTile(
-                      title: Text(m.name),
-                      subtitle: Text(
-                        _states[old.marks[m.id]?.state] ?? 'Sans réponse',
-                      ),
-                    ),
-                ],
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: EventPanel(
+                  padding: EdgeInsets.zero,
+                  child: ExpansionTile(
+                    iconColor: theme.colorScheme.secondary,
+                    shape: const Border(),
+                    title: Text(old.name, style: theme.textTheme.titleSmall),
+                    subtitle: Text(_caption(old)),
+                    children: [
+                      for (final m in group.members)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: _row(old, m),
+                        ),
+                    ],
+                  ),
+                ),
               ),
           ],
         ],
