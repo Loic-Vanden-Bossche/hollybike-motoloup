@@ -312,6 +312,8 @@ abstract final class HollyTheme {
           (states) => BorderSide(
             color: states.contains(WidgetState.selected)
                 ? action.withValues(alpha: .56)
+                : custom
+                ? scheme.outlineVariant
                 : scheme.outlineVariant.withValues(alpha: .55),
           ),
         ),

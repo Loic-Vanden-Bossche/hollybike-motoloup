@@ -102,7 +102,7 @@ class _ClubButtonSurfaceState extends State<ClubButtonSurface>
           effect: widget.finish.effect,
           intensity: widget.finish.intensity,
           action: scheme.secondaryFixed,
-          custom: scheme.isClub,
+          clubForeground: scheme.isClub ? scheme.onSecondaryFixed : null,
           dark: scheme.brightness == Brightness.dark,
           pressed: widget.pressed,
           progress: _motion,

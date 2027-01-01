@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { normalize, tint, colorsFor, changedImages, changes, material } = require('../assets/ride_map/club_brand.js');
+const { blend, clubPalette, finishMatrix } = require('../assets/ride_map/club_palette.js');
 const { styles } = require('../assets/ride_map/club_effects.js');
 
 test('only changed image slots cross the bridge, including explicit removals', () => {
@@ -74,18 +75,53 @@ test('zero, clear and reset are distinct from an absent intensity', () => {
   }
 });
 
+const luminance = (hex) =>
+  hex
+    .slice(1)
+    .match(/../g)
+    .reduce((sum, pair, i) => {
+      const n = parseInt(pair, 16) / 255;
+      const linear = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+      return sum + linear * [0.2126, 0.7152, 0.0722][i];
+    }, 0.05);
+
+test('all studio palettes keep labels readable on cards, washes and both ends of a finish', () => {
+  for (const day of [true, false]) {
+    for (const [name, style] of Object.entries(styles)) {
+      const colors = clubPalette({ accent: tint(style.accent, day), action: tint(style.action, day) }, day);
+      if (name === 'virage') {
+        assert.equal(colors, undefined);
+        continue;
+      }
+      const { base, panel, accent, action, on, muted } = colors;
+      const check = (a, b) => {
+        const ratio = luminance(a) / luminance(b);
+        assert.ok(Math.max(ratio, 1 / ratio) >= 4.5, name + ' ' + a + ' / ' + b);
+      };
+      check(muted, panel);
+      for (const fill of [accent, action]) {
+        check(fill, base);
+        check(fill, blend(panel, fill, .12));
+        check(on, fill);
+      }
+      for (const chrome of [true, false]) {
+        const matrix = finishMatrix(action, day, chrome, on).split(' ').map(Number);
+        // Apply the SVG matrix to black and white, the endpoints of the texture.
+        for (const pixel of [0, 1]) {
+          const fill = [0, 5, 10].map((i) => {
+            const range = matrix[i] + matrix[i + 1] + matrix[i + 2];
+            return Math.round(255 * (matrix[i + 4] + pixel * range)).toString(16).padStart(2, '0');
+          });
+          check(on, '#' + fill.join(''));
+        }
+      }
+    }
+  }
+});
+
 test('theme previews preserve compatible colors and adapt extremes', () => {
   assert.equal(tint('#00695f', true), '#00695f');
   assert.equal(tint('#ff9456', false), '#ff9456');
-  const luminance = (hex) =>
-    hex
-      .slice(1)
-      .match(/../g)
-      .reduce((sum, pair, i) => {
-        const n = parseInt(pair, 16) / 255;
-        const linear = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
-        return sum + linear * [0.2126, 0.7152, 0.0722][i];
-      }, 0.05);
   for (const seed of ['#000000', '#ffffff', '#00ff00', '#ee1c1c', '#00a1ff', '#bb6622']) {
     assert.ok(luminance('#eff5f4') / luminance(tint(seed, true)) >= 4.5);
     assert.ok(luminance(tint(seed, false)) / luminance('#13252e') >= 4.5);

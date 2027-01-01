@@ -84,6 +84,10 @@ class GuidePanel extends StatelessWidget {
         (day ? const Color(0xff005c4c) : const Color(0xff61f4d0));
     final selectedFill = colors?.copper ?? accent;
     final selectedInk = colors?.onCopper ?? bg;
+    // The club background and the dock can be nearly identical in daylight.
+    final controlBorder = colors == null
+        ? null
+        : BorderSide(color: Color.lerp(panel, accent, .77)!);
     final copper =
         colors?.copper ??
         (day ? const Color(0xff9f3200) : const Color(0xffffa361));
@@ -456,6 +460,7 @@ class GuidePanel extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               backgroundColor: selected ? selectedFill : bg,
               foregroundColor: selected ? selectedInk : ink,
+              side: selected ? null : controlBorder,
               disabledForegroundColor: ink.withValues(alpha: .65),
               disabledBackgroundColor: bg,
               shape: RoundedRectangleBorder(
@@ -606,7 +611,11 @@ class GuidePanel extends StatelessWidget {
                                     1,
                                   ),
                             color: focus,
-                            backgroundColor: ink.withValues(alpha: .14),
+                            backgroundColor: ink.withValues(
+                              alpha: colors?.brightness == Brightness.dark
+                                  ? .10
+                                  : .14,
+                            ),
                             minHeight: 4,
                             borderRadius: BorderRadius.circular(4),
                           ),
@@ -622,6 +631,7 @@ class GuidePanel extends StatelessWidget {
                         minimumSize: const Size.square(48),
                         backgroundColor: voice ? selectedFill : bg,
                         foregroundColor: voice ? selectedInk : ink,
+                        side: voice ? null : controlBorder,
                       ),
                       onPressed: preparing ? null : onVoice,
                       icon: Icon(voiceIcon),
@@ -862,6 +872,8 @@ class GuidePanel extends StatelessWidget {
                                           : LinearGradient(
                                               begin: Alignment.topCenter,
                                               end: Alignment.bottomCenter,
+                                              // Keep the unit on solid panel color.
+                                              stops: const [0, .65],
                                               colors: [
                                                 colors.secondaryContainer,
                                                 panel,

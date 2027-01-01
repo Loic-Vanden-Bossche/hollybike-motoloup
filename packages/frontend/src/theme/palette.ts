@@ -121,11 +121,11 @@ export function clubTheme(dark: boolean, brand?: ClubBrand) {
 	const night = resolve(brand, true);
 	if (!light || !night) { return dark ? themes.night : themes.day; }
 	const {
-		base, panel, deep, ink, muted, accent, action,
+		base, panel, deep, ink, muted, accent, action, on,
 	} = dark ? night : light;
 	const mutedAction = blend(action, ink, 0.28);
 	const mutedAccent = blend(accent, ink, 0.28);
-	return makeTheme({
+	const theme = makeTheme({
 		base,
 		mantle: panel,
 		crust: deep,
@@ -155,6 +155,11 @@ export function clubTheme(dark: boolean, brand?: ClubBrand) {
 		light: mapColors(light),
 		dark: mapColors(night),
 	});
+	// A solid club colour and a translucent wash need different foregrounds.
+	theme.variables["--on-action"] = on;
+	theme.variables["--on-accent-tint"] = mutedAccent;
+	theme.variables["--on-action-tint"] = mutedAction;
+	return theme;
 }
 
 export const themes = {

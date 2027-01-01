@@ -381,7 +381,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-bilan-club",
 			title: "Ouvrir les statistiques de sa balade",
-			pins: [pin(1, 7.8, 64.5, 84.4, 6.6, "Sur la fiche de la balade, touchez « Bilan moto ».")],
+			pins: [pin(1, 7.8, 58.5, 84.4, 6.6, "Sur la fiche de la balade, touchez « Bilan moto ».")],
 		},
 		{
 			image: "ride-bilan",
@@ -432,7 +432,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-export-club",
 			title: "Autre accès depuis une balade privée",
-			pins: [pin(2, 3.8, 74.4, 92.4, 6.6, "Touchez « Exporter en GPX » sous le bilan.")],
+			pins: [pin(2, 3.8, 68.4, 92.4, 6.6, "Touchez « Exporter en GPX » sous le bilan.")],
 		},
 		{
 			image: "ride-export",

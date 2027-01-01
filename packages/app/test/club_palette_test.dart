@@ -3,10 +3,7 @@ import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
-double contrast(Color ink, Color surface) {
-  final a = ink.computeLuminance() + .05, b = surface.computeLuminance() + .05;
-  return a > b ? a / b : b / a;
-}
+import 'club_presets.dart';
 
 void main() {
   test('Un ancien cache avec une seule variante conserve le club', () {
@@ -50,6 +47,80 @@ void main() {
 
   for (final mode in Brightness.values) {
     final night = mode == Brightness.dark;
+    test('Virage reste le thème standard en mode ${mode.name}', () {
+      final original = night ? HollyTheme.dark : HollyTheme.light;
+      expect(HollyTheme.forClub(mode, null), same(original));
+      expect(HollyTheme.club(mode, const {}), same(original));
+      final c = original.colorScheme;
+      expect(c.isClub, isFalse);
+      expect(c.primary, Color(night ? 0xff0a151c : 0xffeff5f4));
+      expect(c.primaryContainer, Color(night ? 0xff13252e : 0xffffffff));
+      expect(c.onPrimary, Color(night ? 0xffecf7f6 : 0xff132e36));
+      expect(c.onPrimaryContainer, Color(night ? 0xffa7bfc3 : 0xff48616a));
+      expect(c.secondary, Color(night ? 0xff55e1c3 : 0xff00695f));
+      expect(c.copper, Color(night ? 0xffff9456 : 0xffb04416));
+    });
+
+    test(
+      'Les sept palettes gardent la même hiérarchie en mode ${mode.name}',
+      () {
+        for (final name in clubPresets.keys) {
+          final theme = HollyTheme.forClub(mode, presetClub(name));
+          final c = theme.colorScheme;
+          final panel = c.primaryContainer;
+          expect(
+            c.primary.computeLuminance(),
+            night ? inInclusiveRange(.007, .008) : inInclusiveRange(.88, .90),
+            reason: name,
+          );
+          expect(
+            contrast(panel, c.primary),
+            night ? inInclusiveRange(1.14, 1.19) : inInclusiveRange(1.08, 1.12),
+            reason: name,
+          );
+          expect(contrast(c.onPrimaryContainer, panel), inInclusiveRange(7, 9));
+          final outline = theme.outlinedButtonTheme.style!;
+          for (final (ink, background) in [
+            for (final fill in [c.secondary, c.copper]) ...[
+              (fill, Color.lerp(panel, fill, .12)!),
+              (fill, c.surface),
+              (c.onSecondary, fill),
+            ],
+            (c.onSecondaryContainer, c.secondaryContainer),
+            (c.onTertiaryContainer, c.tertiaryContainer),
+            (
+              outline.foregroundColor!.resolve({})!,
+              Color.alphaBlend(outline.backgroundColor!.resolve({})!, panel),
+            ),
+          ]) {
+            expect(
+              contrast(ink, background),
+              greaterThanOrEqualTo(4.5),
+              reason: '$name ${mode.name} · $ink / $background',
+            );
+          }
+        }
+      },
+    );
+
+    test('Un gris quasi neutre reste discret en mode ${mode.name}', () {
+      final theme = HollyTheme.forClub(
+        mode,
+        Association.fromJsonObject({
+          'id': 42,
+          'name': 'Argent',
+          'status': 'Enabled',
+          'brand': {'style': 'roadbook', 'accent': '#a8a7a7'},
+        }),
+      );
+      for (final color in [
+        theme.colorScheme.primary,
+        theme.colorScheme.secondary,
+      ]) {
+        expect(HSLColor.fromColor(color).saturation, lessThan(.15));
+      }
+    });
+
     test(
       'Chrome décline le bleu acier comme le studio en mode ${mode.name}',
       () {
@@ -59,7 +130,7 @@ void main() {
               ? {'accent': '#939ca7', 'action': '#939aa5'}
               : {'accent': '#445467', 'action': '#535f70'},
         ).colorScheme;
-        expect(scheme.primary.toARGB32(), night ? 0xff0d1b2d : 0xffecf3fb);
+        expect(scheme.primary.toARGB32(), night ? 0xff0d1620 : 0xffedf2f8);
         expect(scheme.secondary.toARGB32(), night ? 0xff66a9fa : 0xff285386);
         expect(scheme.copper.toARGB32(), night ? 0xff97baf2 : 0xff175aba);
       },

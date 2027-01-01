@@ -20,6 +20,7 @@ import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/user_journey/widgets/ride_history_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'club_presets.dart';
 import 'event/visual_helpers.dart';
 import 'preview_test_store.dart';
 
@@ -192,6 +193,36 @@ void main() {
     effect: ClubEffect.chrome,
   );
   for (final mode in Brightness.values) {
+    for (final name in ['virage', ...clubPresets.keys]) {
+      testWidgets('Palette · $name · ${mode.name}', (t) async {
+        final club = name == 'virage' ? null : presetClub(name);
+        final theme = HollyTheme.forClub(mode, club);
+        final planner = OfflineLibrary(
+          session: _Account().active!.key,
+          api: (_, [data]) => fail('Unexpected synchronization'),
+          live: () async => false,
+          directory: () async => root,
+        );
+        addTearDown(planner.dispose);
+        final key = await render(
+          t,
+          theme: theme,
+          page: SoloPage(library: planner, owner: 7),
+        );
+        expect(theme.colorScheme.isClub, name != 'virage');
+        expect(find.text('Rouler en mode Ride'), findsOneWidget);
+        await capture(t, key, '$name-${mode.name}');
+        await t.tap(find.text('Destination'));
+        await t.pumpAndSettle();
+        if (club != null) {
+          expect(
+            t.widget<Text>(find.text('Destination')).style?.color,
+            theme.colorScheme.onSecondary,
+          );
+        }
+        expect(t.takeException(), isNull);
+      });
+    }
     testWidgets('Club · choix du mode de balade · ${mode.name}', (t) async {
       final planner = OfflineLibrary(
         session: _Account().active!.key,

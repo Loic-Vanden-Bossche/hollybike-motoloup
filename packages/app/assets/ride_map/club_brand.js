@@ -128,7 +128,8 @@ export const { colorsFor, normalize, changedImages, changes, material } = (() =>
     const tinted = design && (design.custom || chrome);
     button.classList.toggle('tinted', !!tinted);
     if (tinted) {
-      $('#club-tint feColorMatrix').setAttribute('values', finishMatrix(design.action, day, chrome));
+      const on = design.custom ? tones(draft, day)?.on : undefined;
+      $('#club-tint feColorMatrix').setAttribute('values', finishMatrix(design.action, day, chrome, on));
       canvas.style.opacity = design.intensity / 100;
     } else {
       canvas.style.opacity = '';

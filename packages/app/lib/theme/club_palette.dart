@@ -9,17 +9,31 @@ ColorScheme clubPalette(Brightness brightness, Color first, Color second) {
   // For charcoal + a colored action, let the action tint the surfaces.
   // Two deliberately achromatic seeds remain achromatic.
   final hue = a.saturation == 0 ? b : a;
-  Color tone(double saturation, double lightness) => HSLColor.fromAHSL(
-    1,
-    hue.hue,
-    hue.saturation == 0 ? 0 : saturation,
-    lightness,
-  ).toColor();
-  final base = night ? tone(.56, .112) : tone(.62, .955);
-  final panel = night ? tone(.46, .18) : tone(.64, .993);
-  final deep = night ? tone(.62, .078) : tone(.52, .94);
-  final text = night ? tone(.85, .96) : tone(.61, .15);
+  // Equal HSL lightness makes greens glow and violets recede. Keep each
+  // hue, but place each surface at a consistent perceived brightness.
+  // Very small RGB differences in near-grey seeds must stay subtle.
+  final strength = (hue.saturation / .06).clamp(0.0, 1.0);
+  Color tone(double saturation, double lightness) =>
+      HSLColor.fromAHSL(1, hue.hue, saturation * strength, lightness).toColor();
 
+  Color toneAt(double saturation, double target) {
+    var low = 0.0, high = 1.0;
+    for (var i = 0; i < 10; i++) {
+      final mid = (low + high) / 2;
+      if (tone(saturation, mid).computeLuminance() < target) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return tone(saturation, (low + high) / 2);
+  }
+
+  final base = night ? toneAt(.42, .0075) : toneAt(.46, .89);
+  final panel = night ? toneAt(.34, .016) : tone(.48, .993);
+  final deep = night ? toneAt(.48, .0038) : toneAt(.38, .84);
+  final text = night ? tone(.64, .96) : tone(.44, .15);
+  final muted = night ? toneAt(.31, .51) : toneAt(.27, .09);
   final onFill = night ? tone(.70, .075) : tone(.65, .997);
 
   // Keep saturated choices. Lift the steel undertone of very muted seeds
@@ -27,11 +41,11 @@ ColorScheme clubPalette(Brightness brightness, Color first, Color second) {
   Color vivid(Color seed, HSLColor hsl, bool button) {
     final s = hsl.saturation;
     if (s == 0 || s >= .24) return seed;
-    final strength = ((.24 - s) / .08).clamp(0.0, 1.0);
+    final lift = ((.24 - s) / .08).clamp(0.0, (s / .06).clamp(0.0, 1.0));
     final target = hsl
         .withSaturation(button ? .78 : .94)
         .withLightness(night ? (button ? .77 : .69) : (button ? .41 : .35));
-    return Color.lerp(seed, target.toColor(), strength)!;
+    return Color.lerp(seed, target.toColor(), lift)!;
   }
 
   // Use the least favourable surface, also for incomplete or stale caches.
@@ -40,14 +54,14 @@ ColorScheme clubPalette(Brightness brightness, Color first, Color second) {
     for (var i = 0; i < 100; i++) {
       final color = i == 0 ? seed : Color.lerp(seed, text, i / 100)!;
       final light = color.computeLuminance() + .05;
-      if ((night ? light / background : background / light) >= 4.55) {
-        return color;
-      }
+      if ((night ? light / background : background / light) < 4.55) continue;
+      // Badges and controls can tint a card below the label.
+      final wash = Color.lerp(panel, color, .12)!.computeLuminance() + .05;
+      if ((night ? light / wash : wash / light) >= 4.55) return color;
     }
     return text;
   }
 
-  final muted = readable(night ? tone(.40, .78) : tone(.34, .35));
   final accent = readable(vivid(first, a, false));
   final action = readable(vivid(second, b, true));
   final selection = Color.lerp(panel, accent, night ? .18 : .12)!;

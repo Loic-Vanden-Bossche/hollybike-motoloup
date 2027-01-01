@@ -470,9 +470,31 @@ input[type='color'] {
   z-index: -1;
 }
 html.custom {
-  --line: color-mix(in srgb, var(--accent) 25%, transparent);
+  --line: color-mix(in srgb, var(--accent) 36%, transparent);
   --wash: color-mix(in srgb, var(--accent) 7%, transparent);
   --issue: var(--action);
+}
+/* Swap the foreground and its surface in the same frame. */
+.custom body { transition: none }
+.custom button { transition-property: transform }
+.custom #presets [aria-pressed='true'] i:first-child::before {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 10px;
+  margin: 3px auto;
+  transform: rotate(45deg);
+  border: solid var(--on);
+  border-width: 0 2px 2px 0;
+}
+.custom .primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ink) 13%, transparent), transparent), var(--action);
+}
+.custom #save:disabled {
+  opacity: 1;
+  background: var(--panel);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .custom :is(input, textarea)::placeholder { color: var(--muted); opacity: 1 }
 .custom :is(input, textarea) { caret-color: var(--accent) }

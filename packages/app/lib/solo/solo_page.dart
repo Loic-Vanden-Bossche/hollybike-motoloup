@@ -1082,6 +1082,8 @@ class _Modes extends StatelessWidget {
                 side: BorderSide(
                   color: selected
                       ? c.secondary.withValues(alpha: .65)
+                      : c.isClub
+                      ? c.outlineVariant
                       : c.outlineVariant.withValues(alpha: .38),
                 ),
               ),

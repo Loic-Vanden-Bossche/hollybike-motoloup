@@ -12,6 +12,7 @@ import 'package:hollybike/theme/widgets/club_button_painter.dart';
 import 'package:hollybike/ui/widgets/buttons/glass_fab.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'club_presets.dart';
 import 'event/visual_helpers.dart';
 
 Association _club(ClubEffect effect, int intensity) => Association(
@@ -26,6 +27,70 @@ void main() {
   loadVisualFonts();
 
   for (final mode in Brightness.values) {
+    test(
+      'Le texte reste lisible sur les reflets jusqu’aux bords en mode ${mode.name}',
+      () async {
+        final dark = mode == Brightness.dark;
+        // The studio lets clubs mix any finish with any preset palette.
+        var worst = double.infinity;
+        var description = '';
+        for (final name in clubPresets.keys) {
+          final scheme = HollyTheme.forClub(mode, presetClub(name)).colorScheme;
+          expect(scheme.isClub, isTrue);
+          final ink = scheme.onSecondaryFixed.computeLuminance() + .05;
+          for (final (progress, intensity, pressed) in const [
+            (0.0, 1.0, false),
+            (.25, 1.0, false),
+            (.5, 1.0, true),
+            (.75, .35, false),
+          ]) {
+            final recorder = ui.PictureRecorder();
+            final canvas = Canvas(recorder);
+            const size = Size(336, 56);
+            final effects = ClubEffect.values.skip(1);
+            for (final effect in effects) {
+              ClubButtonPainter(
+                shape: const RoundedRectangleBorder(),
+                effect: effect,
+                intensity: intensity,
+                action: scheme.secondaryFixed,
+                clubForeground: scheme.onSecondaryFixed,
+                dark: dark,
+                pressed: pressed,
+                progress: AlwaysStoppedAnimation(progress),
+                origin: () => .18,
+              ).paint(canvas, size);
+              canvas.translate(0, size.height);
+            }
+            final picture = recorder.endRecording();
+            final image = await picture.toImage(336, 56 * effects.length);
+            final pixels = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            image.dispose();
+            picture.dispose();
+            // A long or scaled label can reach the sides of the gradient.
+            for (final effect in effects) {
+              final top = 56 * (effect.index - 1);
+              for (var y = 12; y <= 44; y += 4) {
+                for (var x = 12; x <= 324; x += 3) {
+                  final rgba = pixels.getUint32(4 * ((top + y) * 336 + x));
+                  final fill = Color(0xff000000 | (rgba >> 8));
+                  final light = fill.computeLuminance() + .05;
+                  final ratio = dark ? light / ink : ink / light;
+                  if (ratio < worst) {
+                    worst = ratio;
+                    description = '$name ${effect.name} t=$progress ($x, $y)';
+                  }
+                }
+              }
+            }
+          }
+        }
+        expect(worst, greaterThanOrEqualTo(4.5), reason: description);
+      },
+    );
+
     testWidgets(
       'Les huit effets réagissent une fois à chaque appui en mode ${mode.name}',
       (tester) async {
@@ -90,6 +155,7 @@ void main() {
           final initial = (await pixels())!;
           signatures.add(Object.hashAll(initial));
           expect(painter().effect, effect);
+          expect(painter().clubForeground, isNull);
           final clock = painter().progress;
           expect(clock.isAnimating, isFalse);
           await tester.tap(find.text('Voir la sortie'));

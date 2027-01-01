@@ -13,7 +13,7 @@ class ClubButtonPainter extends CustomPainter {
     required this.effect,
     required this.intensity,
     required this.action,
-    required this.custom,
+    required this.clubForeground,
     required this.dark,
     required this.pressed,
     required this.progress,
@@ -24,13 +24,60 @@ class ClubButtonPainter extends CustomPainter {
   final ClubEffect effect;
   final double intensity;
   final Color action;
-  final bool custom;
+  final Color? clubForeground;
   final bool dark;
   final bool pressed;
   final Animation<double> progress;
   final double Function() origin;
 
   static const _frame = Rect.fromLTWH(0, 0, 336, 56);
+
+  // Compute once per painter, never once per animation frame.
+  late final ColorFilter? _tint = _finishFilter();
+
+  ColorFilter? _finishFilter() {
+    final chrome = effect == ClubEffect.chrome;
+    final foreground = clubForeground;
+    if (foreground == null && !chrome) return null;
+    final shadow = Color.lerp(
+      action,
+      Colors.black,
+      chrome ? .76 : (dark ? .48 : .60),
+    )!;
+    final light = Color.lerp(
+      action,
+      Colors.white,
+      chrome ? .36 : (dark ? .40 : .32),
+    )!;
+    if (foreground == null) return clubDuotone(shadow, light);
+    return dark
+        ? clubDuotone(_readableEdge(shadow, foreground), light)
+        : clubDuotone(shadow, _readableEdge(light, foreground));
+  }
+
+  // Long labels can extend beyond the central veil. Limit only the
+  // unfavourable endpoint, keeping highlights at night and shadows by day.
+  // Match finishMatrix in assets/ride_map/club_palette.js.
+  Color _readableEdge(Color edge, Color foreground) {
+    final ink = foreground.computeLuminance() + .05;
+    bool readable(Color color) {
+      final fill = color.computeLuminance() + .05;
+      return (dark ? fill / ink : ink / fill) >= 4.65;
+    }
+
+    if (readable(edge)) return edge;
+    var low = 0.0, high = 1.0;
+    for (var i = 0; i < 8; i++) {
+      final t = (low + high) / 2;
+      if (readable(Color.lerp(edge, action, t)!)) {
+        high = t;
+      } else {
+        low = t;
+      }
+    }
+    return Color.lerp(edge, action, high)!;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || intensity <= 0 || effect == ClubEffect.none) return;
@@ -39,24 +86,8 @@ class ClubButtonPainter extends CustomPainter {
     canvas.scale(size.width / _frame.width, size.height / _frame.height);
     final t = progress.value == 1 ? 0.0 : progress.value;
     // The effect supplies a texture, never an independent club palette.
-    final chrome = effect == ClubEffect.chrome;
-    final tint = custom || chrome;
-    if (tint) {
-      final shadow = Color.lerp(
-        action,
-        Colors.black,
-        chrome ? .76 : (dark ? .48 : .26),
-      )!;
-      final light = Color.lerp(
-        action,
-        Colors.white,
-        chrome ? .36 : (dark ? .40 : .32),
-      )!;
-      canvas.saveLayer(
-        _frame,
-        Paint()..colorFilter = clubDuotone(shadow, light),
-      );
-    }
+    final tint = _tint;
+    if (tint != null) canvas.saveLayer(_frame, Paint()..colorFilter = tint);
     final surface = _Surface(canvas, dark, t);
     switch (effect) {
       case ClubEffect.chrome:
@@ -81,7 +112,7 @@ class ClubButtonPainter extends CustomPainter {
 
     // Keep details at the edges. On compact buttons and large lettering
     // protect the whole surface, not just a fixed central text rectangle.
-    if (tint) canvas.restore();
+    if (tint != null) canvas.restore();
     final base = action;
     final strength = intensity;
     if (strength < 1) {
@@ -94,7 +125,7 @@ class ClubButtonPainter extends CustomPainter {
       final margin = ((size.width - 174) / (2 * size.width)).clamp(0.0, .24);
       final edge = base.withValues(alpha: 0);
       final veil = base.withValues(
-        alpha: tint ? (dark ? .52 : .78) : (dark ? .74 : .92),
+        alpha: tint != null ? (dark ? .52 : .78) : (dark ? .74 : .92),
       );
       canvas.drawRect(
         _frame,
@@ -123,7 +154,7 @@ class ClubButtonPainter extends CustomPainter {
       intensity != old.intensity ||
       dark != old.dark ||
       action != old.action ||
-      custom != old.custom ||
+      clubForeground != old.clubForeground ||
       shape != old.shape ||
       pressed != old.pressed ||
       progress != old.progress;

@@ -70,6 +70,29 @@ main.club-theme :is(.ride-dialog,.club-dialog)::backdrop {
 main.club-theme.dark :is(.ride-dialog,.club-dialog)::backdrop {
 	background: rgba(var(--color-crust),.78);
 }
+main.club-theme :is(.hb-tabs button[aria-pressed=true],.bg-blue.text-crust,.bg-teal.text-mantle) {
+	background: var(--action);
+	color: var(--on-action);
+}
+main.club-theme .hb-tabs button[aria-pressed=true]:focus-visible {
+	outline-color: var(--on-action);
+	outline-offset: -4px;
+}
+main.club-theme .hb-tabs button:not([aria-pressed=true]),
+main.club-theme .hb-item[data-active=true] small {
+	color: rgb(var(--color-subtext-1));
+}
+main.club-theme :is(.nav-entry[aria-current],.hb-chip,.ride-date,.bg-blue\/10.text-blue),
+main.club-theme .ui-button[data-tone=secondary]:enabled,
+main.club-theme .sport-week button[aria-pressed=true],
+main.club-theme .aria-pressed\:text-teal[aria-pressed=true] {
+	color: var(--on-accent-tint);
+}
+main.club-theme .ui-button[data-tone=danger]:enabled,
+main.club-theme .bg-red\/10 .text-red,
+main.club-theme .hb-item[data-active=true] .text-copper {
+	color: var(--on-action-tint);
+}
 .login-view .brand { font-size: 1.95rem; }
 .theme-picker {
 	display: inline-flex;

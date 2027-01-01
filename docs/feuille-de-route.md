@@ -60,6 +60,20 @@ Ces captures utilisent des données fictives. Les vignettes du carnet privé et 
 - **Limites visuelles.** Les photos et logos ajoutés par les membres et l’échelle de précipitations gardent leurs propres couleurs. L’icône du lanceur, le démarrage natif avant l’ouverture d’un compte et l’affichage du véhicule sont distincts du thème de l’application.
 - **Recette.** Essayer un seul accent, deux couleurs proches puis deux couleurs très différentes. Vérifier la lisibilité de **Moto**, **Vélo**, **Libre**, **Destination**, **Boucle** et **Rapide**, puis ouvrir **Trajet** et **Privés**. Passer du jour à la nuit pendant le guidage. Changer de club et contrôler la vignette du même parcours, puis rétablir **Virage**. Vérifier aussi les effets avec les animations réduites.
 
+### Les huit palettes en clair et en sombre
+
+**Virage** reste le thème par défaut. Les captures de **Partir rouler** montrent le même écran, avec la même activité et le même mode de balade. Pour les sept autres palettes, chaque exemple associe la couleur du club à l’effet de bouton du même nom. L’administrateur peut les choisir séparément.
+
+| [Voir les huit palettes en clair](medias/palettes-claires.webp) | [Voir les huit palettes en sombre](medias/palettes-sombres.webp) |
+|---|---|
+| ![De gauche à droite, Virage, Grenat, Glacier et Dune, puis Lilas, Forêt, Rallye et Chrome en clair](medias/palettes-claires.webp) | ![Les mêmes écrans en sombre, de Virage à Chrome](medias/palettes-sombres.webp) |
+
+- **Fonds et textes.** Les fonds des sept palettes ont une luminosité comparable. En mode sombre, les panneaux verts de **Forêt** et bleus de **Glacier** laissent ressortir les libellés. En clair, les textes secondaires de **Dune** et de **Forêt** gardent un contraste proche de ceux de **Lilas**. Les couleurs saisies et enregistrées restent les mêmes.
+- **Choix actifs.** Dans **Identité du club → Couleurs**, la coche dans la première pastille confirme la palette du club. Sur **Partir rouler**, les choix disponibles gardent un contour visible. Un fond plein signale l’activité ou le mode choisi. Sur le portail web, les onglets, filtres et boutons secondaires utilisent des textes adaptés au fond.
+- **Boutons.** Les reflets restent visibles sur les côtés des boutons. La lumière des effets en mode clair et leurs ombres en mode sombre sont limitées pour garder les libellés longs lisibles. Essayer par exemple **Forêt** avec l’effet **Chrome · Reflet mobile**, puis **Dune** avec l’effet **Rallye · Départ lancé**.
+- **Guidage.** Vérifier les contours de **Voix**, **Recalcul** et **Trajet**, la séparation entre la barre de progression et sa piste ainsi que l’unité **km/h**. Tester le changement de mode pendant une sortie.
+- **Contrôles de rendu.** Les tests couvrent les sept palettes personnalisées, les huit effets, deux modes et quatre états du bouton, soit 448 rendus. Ils vérifient un contraste minimal de 4,5 pour 1 sous les libellés et de 3 pour 1 sur les contours et la progression du guidage. Les captures de référence de **Virage** sur **Partir rouler** sont identiques avant et après cette passe.
+
 ### Illustrations et images de remplacement
 
 **31 décembre 2026.** Les images fournies avec HollyBike prennent les couleurs du club à l’affichage. Les fichiers d’origine restent intacts. Le changement de club, le passage du clair au sombre et le retour à **Virage** fonctionnent sans remplacer les fichiers en mémoire.
