@@ -12,6 +12,7 @@ import 'package:hollybike/app/app_router.gr.dart';
 import 'package:hollybike/event/services/event/event_repository.dart';
 import 'package:hollybike/event/types/event_form_data.dart';
 import 'package:hollybike/event/widgets/event_form/event_form_modal.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_selection.dart';
 import 'package:hollybike/offline/recording.dart' show Recording;
@@ -24,15 +25,19 @@ import 'package:hollybike/offline/journal_timeline.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/profile/rider/rider_screen.dart';
-import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/shared/widgets/app_toast.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_photo_dialog.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/user_journey/debrief/ride_debrief.dart';
 import 'package:hollybike/weather/widgets/radar_screen.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'club_copy.dart';
@@ -186,17 +191,26 @@ class _SoloDetailState extends State<SoloDetail> {
     }
     showRideSheet<void>(
       context: context,
-      builder: (_) => Column(
-        children: [
-          const RideSheetHeader(
-            title: 'Bilan moto',
-            subtitle: 'Balade privée · Trajet complet',
-            icon: Icons.insights_rounded,
-          ),
-          Expanded(
-            child: RideReport(ride: report.summary, journey: report.journey),
-          ),
-        ],
+      builder: (_) => LayoutBuilder(
+        builder: (context, box) {
+          final short =
+              box.maxHeight < 120 + MediaQuery.textScalerOf(context).scale(52);
+          return Column(
+            children: [
+              RideSheetHeader(
+                title: 'Bilan moto',
+                subtitle: short ? null : 'Balade privée · Trajet complet',
+                icon: Icons.insights_rounded,
+              ),
+              Expanded(
+                child: RideReport(
+                  ride: report.summary,
+                  journey: report.journey,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -280,7 +294,7 @@ class _SoloDetailState extends State<SoloDetail> {
   Future<void> _fieldJournal() async {
     bool canAdd() => valid && !library.starting && !moving;
     if (!canAdd()) return;
-    final trace = await ride.trace();
+    final trace = _trace ?? await ride.trace();
     final notes = await FieldNote.read(ride.dir);
     if (!mounted || !canAdd()) return;
     await Navigator.of(context).push(
@@ -312,47 +326,68 @@ class _SoloDetailState extends State<SoloDetail> {
   }
 
   void _view(File file) {
+    bool available() => valid && ride.photos.contains(file) && !moving;
+    if (!available()) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (photoContext) => Scaffold(
-          appBar: AppBar(
-            title: const Text('Photo privée'),
-            actions: [
-              IconButton(
-                tooltip: 'Supprimer cette photo',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () async {
-                  final ok = await showGlassConfirmationDialog(
-                    context: context,
-                    title: 'Supprimer cette photo ?',
-                    message: 'La copie du carnet sera supprimée.',
-                    confirmLabel: 'Supprimer',
-                    destructiveConfirm: true,
-                  );
-                  if (!mounted || !valid || ok != true) return;
-                  try {
-                    await file.delete();
-                    if (valid) setState(() => ride.photos.remove(file));
-                  } on IOException {
-                    if (valid) {
-                      setState(() => _error = 'Suppression impossible.');
-                    }
-                  }
-                  if (photoContext.mounted &&
-                      ModalRoute.isCurrentOf(photoContext) == true) {
-                    Navigator.of(photoContext).pop();
-                  }
-                },
-              ),
-            ],
-          ),
-          body: Center(
-            child: InteractiveViewer(
-              minScale: 1,
-              maxScale: 5,
-              child: Image.file(file, frameBuilder: fadeImageFrame),
-            ),
-          ),
+        builder: (_) => ListenableBuilder(
+          listenable: library,
+          builder: (page, _) => !available()
+              ? _unavailable(page)
+              : RidePhotoDialog(
+                  title: 'Photo privée',
+                  image: FileImage(file),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Exporter la photo',
+                      icon: const Icon(Icons.ios_share_rounded),
+                      onPressed: () async {
+                        if (!available()) return;
+                        try {
+                          await SharePlus.instance.share(
+                            ShareParams(files: [XFile(file.path)]),
+                          );
+                        } catch (_) {
+                          if (available() && page.mounted) {
+                            Toast.showErrorToast(page, 'Export impossible.');
+                          }
+                        }
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Supprimer cette photo',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: () async {
+                        final ok = await showGlassConfirmationDialog(
+                          context: page,
+                          title: 'Supprimer cette photo ?',
+                          message: 'La copie du carnet sera supprimée.',
+                          confirmLabel: 'Supprimer',
+                          destructiveConfirm: true,
+                        );
+                        if (!available() || !page.mounted || ok != true) return;
+                        try {
+                          final exists = await file.exists();
+                          if (!available()) return;
+                          if (exists) await file.delete();
+                          if (valid) setState(() => ride.photos.remove(file));
+                        } on IOException {
+                          if (available() && page.mounted) {
+                            Toast.showErrorToast(
+                              page,
+                              'Suppression impossible.',
+                            );
+                          }
+                          return;
+                        }
+                        if (page.mounted &&
+                            ModalRoute.isCurrentOf(page) == true) {
+                          Navigator.of(page).pop();
+                        }
+                      },
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -529,36 +564,33 @@ class _SoloDetailState extends State<SoloDetail> {
     }
   }
 
+  Widget _unavailable(BuildContext context) => EventWorkspace(
+    title: 'Ma balade',
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(RideSpacing.inset),
+        child: EmptyStatePlaceholder(
+          icon: Icons.lock_outline_rounded,
+          title: 'Cette balade n’est plus disponible.',
+          actionIcon: Icons.arrow_back_rounded,
+          actionLabel: 'Retour',
+          onAction: () => Navigator.maybePop(context),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: library,
     builder: (context, _) {
-      if (!valid) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('Ma balade')),
-          body: SafeArea(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: RideSpacing.gap,
-                children: [
-                  const Text('Cette balade n’est plus disponible.'),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    label: const Text('Retour'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
+      if (!valid) return _unavailable(context);
       if (_openingMap) {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
       const actionGap = SizedBox(height: RideSpacing.gap);
-      final c = Theme.of(context).colorScheme;
+      final theme = Theme.of(context);
+      final c = theme.colorScheme;
       final plan = ride.plan;
       final isRunning = running;
       final recordedTimes = _report?.times;
@@ -588,33 +620,67 @@ class _SoloDetailState extends State<SoloDetail> {
           : stale
           ? 'Recherche du signal GPS'
           : 'GPS actif';
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(ride.saved ? 'Ma balade' : 'Balade personnelle'),
-          actions: [
-            IconButton(
-              tooltip: 'Supprimer la balade',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: canTap ? () => _run(_remove) : null,
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-            children: [
-              Text(
-                DateFormat('EEE d MMM yyyy · HH:mm', 'fr_FR').format(ride.date),
-                style: TextStyle(
+      final hasTrack = (_trace?.length ?? 0) >= 2;
+      final hasBadges =
+          library.session != null && library.personalOwner == ride.owner;
+      // Closed journals are loaded on demand, so ride.count only describes
+      // the live buffer and stays zero after reopening a saved ride.
+      final canAnnotate = ride.saved
+          ? _trace?.isNotEmpty == true
+          : ride.count > 0;
+      return EventWorkspace(
+        title: ride.saved ? 'Ma balade' : 'Balade personnelle',
+        actions: [
+          IconButton(
+            tooltip: 'Supprimer la balade',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: canTap ? () => _run(_remove) : null,
+          ),
+        ],
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 15,
                   color: c.secondary,
-                  fontWeight: c.isClub ? FontWeight.w700 : null,
+                ),
+                Expanded(
+                  child: Text(
+                    DateFormat(
+                      'EEE d MMM yyyy · HH:mm',
+                      'fr_FR',
+                    ).format(ride.date),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: c.secondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Semantics(
+              header: true,
+              child: Text(
+                ride.name,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -.5,
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(ride.name, style: Theme.of(context).textTheme.headlineSmall),
-              if (ride.cycle != null) Text(ride.cycle!.summary),
-              const SizedBox(height: 14),
-              AbsorbPointer(
+            ),
+            if (ride.cycle != null) Text(ride.cycle!.summary),
+            const SizedBox(height: 14),
+            DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: c.secondary.withValues(alpha: .2)),
+              ),
+              child: AbsorbPointer(
                 absorbing: !canTap,
                 child: SoloTrace(
                   path: plan?.path ?? const [],
@@ -626,397 +692,451 @@ class _SoloDetailState extends State<SoloDetail> {
                   title: ride.name,
                 ),
               ),
-              const SizedBox(height: 14),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      c.isClub
-                          ? c.secondaryContainer
-                          : c.secondary.withValues(alpha: .14),
-                      c.primaryContainer,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: c.secondary.withValues(alpha: .25)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+            ),
+            const SizedBox(height: 14),
+            EventPanel(
+              highlighted: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 8,
                     children: [
-                      Row(
-                        spacing: 8,
-                        children: [
-                          Icon(
-                            ride.saved ? Icons.lock_outline : Icons.gps_fixed,
-                            size: 18,
+                      Icon(
+                        ride.saved ? Icons.lock_outline : Icons.gps_fixed,
+                        size: 18,
+                        color: c.onSecondaryContainer,
+                      ),
+                      Expanded(
+                        child: Text(
+                          status,
+                          style: TextStyle(
                             color: c.onSecondaryContainer,
+                            fontWeight: FontWeight.w700,
                           ),
-                          Expanded(
-                            child: Text(
-                              status,
-                              style: TextStyle(
-                                color: c.onSecondaryContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Wrap(
-                        spacing: c.isClub ? 16 : 24,
-                        alignment: c.isClub
-                            ? WrapAlignment.spaceBetween
-                            : WrapAlignment.start,
-                        runSpacing: 12,
-                        children: [
-                          _metric(
-                            'Distance',
-                            ride.meters < 1000
-                                ? '${ride.meters} m'
-                                : kilometers(ride.meters),
-                            accent: c.isClub ? c.secondary : null,
-                          ),
-                          _metric('Durée', soloDuration(ride.seconds)),
-                          if (isRunning)
-                            _metric(
-                              'Vitesse',
-                              stale || ride.speed == null
-                                  ? '—'
-                                  : '${ride.speed!.round()} km/h',
-                            ),
-                          _metric('Dénivelé +', '${ride.ascent} m'),
-                        ],
-                      ),
-                      if (recordedTimes != null && ride.breaks.isNotEmpty)
-                        JournalTimeline(
-                          compact: true,
-                          gaps: [
-                            for (final i in ride.breaks)
-                              if (i > 0 && i < recordedTimes.length)
-                                (recordedTimes[i - 1], recordedTimes[i]),
-                          ],
                         ),
-                      if (hasPlan) ...[
-                        const Divider(height: 26),
-                        Text('Itinéraire prévu · ${kilometers(plan.meters)}'),
-                      ],
-                      if (ride.saved) ...[
-                        const SizedBox(height: 14),
-                        if (_report != null)
-                          FilledButton.icon(
-                            icon: const Icon(Icons.insights_rounded),
-                            label: Text(
-                              ride.cycle == null ? 'Bilan moto' : 'Bilan vélo',
-                            ),
-                            onPressed: canTap ? _showReport : null,
-                          )
-                        else if (_loadingReport)
-                          FilledButton.icon(
-                            icon: const Icon(Icons.insights_rounded),
-                            label: const Text('Calcul du bilan…'),
-                            onPressed: null,
-                          )
-                        else ...[
-                          Text(
-                            _trace == null
-                                ? 'Tracé GPS indisponible. Le résumé reste accessible.'
-                                : 'Les mesures GPS sont insuffisantes pour le bilan détaillé.',
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Réessayer'),
-                            onPressed: canTap ? () => _run(_load) : null,
-                          ),
-                        ],
-                      ],
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 14),
+                  _metrics(context, isRunning, stale),
+                  if (recordedTimes != null && ride.breaks.isNotEmpty)
+                    JournalTimeline(
+                      compact: true,
+                      gaps: [
+                        for (final i in ride.breaks)
+                          if (i > 0 && i < recordedTimes.length)
+                            (recordedTimes[i - 1], recordedTimes[i]),
+                      ],
+                    ),
+                  if (hasPlan) ...[
+                    const Divider(height: 26),
+                    Text('Itinéraire prévu · ${kilometers(plan.meters)}'),
+                  ],
+                  if (ride.saved) ...[
+                    const SizedBox(height: 14),
+                    if (_report != null)
+                      FilledButton.icon(
+                        icon: const Icon(Icons.insights_rounded),
+                        label: Text(
+                          ride.cycle == null ? 'Bilan moto' : 'Bilan vélo',
+                        ),
+                        onPressed: canTap ? _showReport : null,
+                      )
+                    else if (_loadingReport)
+                      FilledButton.icon(
+                        icon: const Icon(Icons.insights_rounded),
+                        label: const Text('Calcul du bilan…'),
+                        onPressed: null,
+                      )
+                    else ...[
+                      Text(
+                        _trace == null
+                            ? 'Tracé GPS indisponible. Le résumé reste accessible.'
+                            : 'Les mesures GPS sont insuffisantes pour le bilan détaillé.',
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Réessayer'),
+                        onPressed: canTap ? () => _run(_load) : null,
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+            if (ride.saved) PersonalSyncStatus(library: library, ride: ride),
+            if (_busy && ModalRoute.isCurrentOf(context) == true)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: LinearProgressIndicator(),
+              ),
+            if (ride.full || ride.nearlyFull)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  ride.full
+                      ? Recording.fullMessage
+                      : 'Journal presque plein · ${Recording.maxPoints - ride.count} points restants. Enregistrez cette partie au prochain arrêt.',
                 ),
               ),
-              if (ride.saved) PersonalSyncStatus(library: library, ride: ride),
-              if (_busy && ModalRoute.isCurrentOf(context) == true)
-                const Padding(
-                  padding: EdgeInsets.only(top: 10),
-                  child: LinearProgressIndicator(),
+            if (_error != null ||
+                (!isRunning &&
+                    !ride.saved &&
+                    library.message != null &&
+                    !ride.full))
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  _error ?? library.message!,
+                  style: TextStyle(color: c.error),
                 ),
-              if (ride.full || ride.nearlyFull)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    ride.full
-                        ? Recording.fullMessage
-                        : 'Journal presque plein · ${Recording.maxPoints - ride.count} points restants. Enregistrez cette partie au prochain arrêt.',
-                  ),
+              ),
+            const SizedBox(height: 16),
+            if (moving && !waiting) ...[
+              Text(
+                _unknown
+                    ? 'Arrêt non confirmé · commandes verrouillées.'
+                    : 'Commandes disponibles à l’arrêt.',
+                textAlign: TextAlign.center,
+              ),
+              if (_unknown)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.pause_rounded),
+                  label: const Text('Je suis stationné · Mettre en pause'),
+                  onPressed: _busy || library.starting
+                      ? null
+                      : _pauseWhenStopped,
                 ),
-              if (_error != null ||
-                  (!isRunning &&
-                      !ride.saved &&
-                      library.message != null &&
-                      !ride.full))
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    _error ?? library.message!,
-                    style: TextStyle(color: c.error),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              if (moving && !waiting) ...[
-                Text(
-                  _unknown
-                      ? 'Arrêt non confirmé · commandes verrouillées.'
-                      : 'Commandes disponibles à l’arrêt.',
-                  textAlign: TextAlign.center,
-                ),
-                if (_unknown)
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.pause_rounded),
-                    label: const Text('Je suis stationné · Mettre en pause'),
-                    onPressed: _busy || library.starting
-                        ? null
-                        : _pauseWhenStopped,
-                  ),
-              ] else if (!ride.saved) ...[
-                if (hasPlan && isRunning) ...[
-                  FilledButton.icon(
-                    icon: const Icon(Icons.navigation_rounded),
-                    label: const Text('Guidage GPS'),
-                    onPressed: canMap
-                        ? () => _run(_openGuidance, launchMap: true)
-                        : null,
-                  ),
-                  actionGap,
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.explore_rounded),
-                    label: const Text('Suivre en mode Ride'),
-                    onPressed: canMap ? _openRide : null,
-                  ),
-                  actionGap,
-                ] else if (isRunning && ride.mode == SoloMode.free) ...[
-                  FilledButton.icon(
-                    icon: const Icon(Icons.navigation_rounded),
-                    label: const Text('GPS en mode Ride'),
-                    onPressed: canMap ? _openRide : null,
-                  ),
-                  actionGap,
-                ],
-                if (hasPlan &&
-                    plan.mode == SoloMode.destination &&
-                    ride.cycle == null) ...[
-                  TextButton.icon(
-                    icon: const Icon(Icons.navigation_outlined),
-                    label: const Text('Ouvrir Google Maps'),
-                    onPressed: canTap ? () => _run(_guide) : null,
-                  ),
-                  actionGap,
-                ],
-                if (!ride.full)
-                  OutlinedButton.icon(
-                    onPressed: isRunning
-                        ? (canMap ? _pauseWhenStopped : null)
-                        : canTap && library.active == null
-                        ? () => _run(() => library.resumePersonal(ride))
-                        : null,
-                    icon: Icon(
-                      isRunning
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                    label: Text(
-                      isRunning ? 'Mettre en pause' : 'Reprendre le GPS',
-                    ),
-                  ),
-                actionGap,
+            ] else if (!ride.saved) ...[
+              if (hasPlan && isRunning) ...[
                 FilledButton.icon(
-                  onPressed: canTap && ride.meters >= 10
-                      ? () => _run(_finish)
+                  icon: const Icon(Icons.navigation_rounded),
+                  label: const Text('Guidage GPS'),
+                  onPressed: canMap
+                      ? () => _run(_openGuidance, launchMap: true)
                       : null,
-                  icon: const Icon(Icons.flag_rounded),
-                  label: const Text('Terminer la balade'),
                 ),
-                if (ride.meters < 10)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Text(
-                      'Le carnet est disponible après 10 m enregistrés.',
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                else
-                  actionGap,
-                Wrap(
-                  alignment: WrapAlignment.spaceEvenly,
-                  spacing: 8,
-                  children: [
+                actionGap,
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.explore_rounded),
+                  label: const Text('Suivre en mode Ride'),
+                  onPressed: canMap ? _openRide : null,
+                ),
+                actionGap,
+              ] else if (isRunning && ride.mode == SoloMode.free) ...[
+                FilledButton.icon(
+                  icon: const Icon(Icons.navigation_rounded),
+                  label: const Text('GPS en mode Ride'),
+                  onPressed: canMap ? _openRide : null,
+                ),
+                actionGap,
+              ],
+              if (hasPlan &&
+                  plan.mode == SoloMode.destination &&
+                  ride.cycle == null) ...[
+                TextButton.icon(
+                  icon: const Icon(Icons.navigation_outlined),
+                  label: const Text('Ouvrir Google Maps'),
+                  onPressed: canTap ? () => _run(_guide) : null,
+                ),
+                actionGap,
+              ],
+              if (!ride.full)
+                OutlinedButton.icon(
+                  onPressed: isRunning
+                      ? (canMap ? _pauseWhenStopped : null)
+                      : canTap && library.active == null
+                      ? () => _run(() => library.resumePersonal(ride))
+                      : null,
+                  icon: Icon(
+                    isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  ),
+                  label: Text(
+                    isRunning ? 'Mettre en pause' : 'Reprendre le GPS',
+                  ),
+                ),
+              actionGap,
+              FilledButton.icon(
+                onPressed: canTap && ride.meters >= 10
+                    ? () => _run(_finish)
+                    : null,
+                icon: const Icon(Icons.flag_rounded),
+                label: const Text('Terminer la balade'),
+              ),
+              if (ride.meters < 10)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    'Le carnet est disponible après 10 m enregistrés.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                actionGap,
+              Wrap(
+                alignment: WrapAlignment.spaceEvenly,
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: canTap ? () => _run(_radar) : null,
+                    icon: const Icon(Icons.radar_rounded),
+                    label: const Text('Radar météo'),
+                  ),
+                  if (ride.cycle != null)
                     TextButton.icon(
-                      onPressed: canTap ? () => _run(_radar) : null,
-                      icon: const Icon(Icons.radar_rounded),
-                      label: const Text('Radar météo'),
+                      onPressed: canTap
+                          ? () => openCyclePlaces(
+                              context,
+                              plan?.path ?? ride.path,
+                              activity: ride.activity,
+                              kph: ride.cycle!.kph,
+                            )
+                          : null,
+                      icon: const Icon(Icons.water_drop_outlined),
+                      label: const Text('Ravitaillement vélo'),
+                    )
+                  else
+                    TextButton.icon(
+                      onPressed: canTap ? () => _run(_fuel) : null,
+                      icon: const Icon(Icons.local_gas_station_rounded),
+                      label: const Text('Trouver une station'),
                     ),
-                    if (ride.cycle != null)
-                      TextButton.icon(
-                        onPressed: canTap
-                            ? () => openCyclePlaces(
-                                context,
-                                plan?.path ?? ride.path,
-                                activity: ride.activity,
-                                kph: ride.cycle!.kph,
-                              )
-                            : null,
-                        icon: const Icon(Icons.water_drop_outlined),
-                        label: const Text('Ravitaillement vélo'),
-                      )
-                    else
-                      TextButton.icon(
-                        onPressed: canTap ? () => _run(_fuel) : null,
-                        icon: const Icon(Icons.local_gas_station_rounded),
-                        label: const Text('Trouver une station'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              RideSheetOption(
+                title: 'Ajouter une note de terrain',
+                subtitle: !canAnnotate
+                    ? 'En attente du premier point GPS'
+                    : moving
+                    ? 'Disponible à l’arrêt'
+                    : 'Carnet de reconnaissance · privé',
+                icon: Icons.edit_location_alt_outlined,
+                onTap: canTap && canAnnotate ? () => _run(_fieldJournal) : null,
+              ),
+            ] else if (hasTrack || hasBadges || _linked || canAnnotate) ...[
+              AbsorbPointer(
+                absorbing: !canTap,
+                child: RideActions(
+                  children: [
+                    if (hasTrack)
+                      RideAction(
+                        onTap: () => _run(
+                          () => exportPersonalGpx(context, library, ride),
+                        ),
+                        icon: Icons.file_download_outlined,
+                        label: 'Exporter en GPX',
+                      ),
+                    if (hasBadges)
+                      RideAction(
+                        onTap: () => _run(
+                          () => RiderEntry.open(
+                            context,
+                            owner: ride.owner,
+                            journeyId: -ride.id,
+                          ),
+                        ),
+                        icon: Icons.explore_outlined,
+                        label: 'Découvertes et badges',
+                      ),
+                    if (canAnnotate)
+                      RideAction(
+                        label: 'Ajouter une note de terrain',
+                        detail: const Text('Carnet de reconnaissance · privé'),
+                        icon: Icons.edit_location_alt_outlined,
+                        onTap: () => _run(_fieldJournal),
+                      ),
+                    if (hasTrack || _linked)
+                      RideAction(
+                        onTap: () => _run(_convert),
+                        icon: Icons.groups_rounded,
+                        label: _linked
+                            ? 'Ouvrir la sortie du club'
+                            : _draft
+                            ? 'Reprendre la création'
+                            : 'Créer une sortie du club',
+                        detail: _linked
+                            ? null
+                            : const Text(
+                                'Vous pourrez vérifier le brouillon avant publication.',
+                              ),
                       ),
                   ],
                 ),
-              ] else ...[
-                OutlinedButton.icon(
-                  onPressed: canTap && _trace != null
-                      ? () => _run(
-                          () => exportPersonalGpx(context, library, ride),
-                        )
-                      : null,
-                  icon: const Icon(Icons.file_download_outlined),
-                  label: const Text('Exporter en GPX'),
-                ),
-                actionGap,
-                if (library.session != null &&
-                    library.personalOwner == ride.owner) ...[
-                  OutlinedButton.icon(
-                    onPressed: canTap
-                        ? () => _run(
-                            () => RiderEntry.open(
-                              context,
-                              owner: ride.owner,
-                              journeyId: -ride.id,
-                            ),
-                          )
-                        : null,
-                    icon: const Icon(Icons.explore_outlined),
-                    label: const Text('Découvertes et badges'),
-                  ),
-                  actionGap,
-                ],
-                OutlinedButton.icon(
-                  onPressed: canTap && _trace != null
-                      ? () => _run(_convert)
-                      : null,
-                  icon: const Icon(Icons.groups_rounded),
-                  label: Text(
-                    _linked
-                        ? 'Ouvrir la sortie du club'
-                        : _draft
-                        ? 'Reprendre la création'
-                        : 'Créer une sortie du club',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                if (!_linked)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text(
-                      'Vous pourrez vérifier le brouillon avant publication.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-              ],
-              const Divider(height: 24),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.edit_location_alt_outlined),
-                title: const Text('Ajouter une note de terrain'),
-                subtitle: Text(
-                  moving
-                      ? 'Disponible à l’arrêt'
-                      : 'Carnet de reconnaissance · privé',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: canTap && ride.count > 0
-                    ? () => _run(_fieldJournal)
-                    : null,
               ),
-              const Divider(height: 32),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
+            ],
+            const SizedBox(height: 16),
+            EventPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
                     children: [
-                      Text(
-                        'Photos',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Photos', style: theme.textTheme.titleMedium),
+                          Text(
+                            'Sur ce téléphone',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                       ),
-                      Text(
-                        'Sur ce téléphone',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      TextButton.icon(
+                        onPressed: canTap ? () => _run(_photo) : null,
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                        label: const Text('Ajouter'),
                       ),
                     ],
                   ),
-                  TextButton.icon(
-                    onPressed: canTap ? () => _run(_photo) : null,
-                    icon: const Icon(Icons.add_a_photo_outlined),
-                    label: const Text('Ajouter'),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final file in ride.photos)
-                    GestureDetector(
-                      onTap: canTap ? () => _view(file) : null,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.file(
-                          file,
-                          frameBuilder: fadeImageFrame,
-                          width: 88,
-                          height: 88,
-                          cacheWidth: 240,
-                          fit: BoxFit.cover,
-                          semanticLabel: 'Ouvrir la photo',
-                          errorBuilder: (_, _, _) =>
-                              const Icon(Icons.broken_image_outlined),
-                        ),
-                      ),
+                  if (ride.photos.isNotEmpty)
+                    GridView.builder(
+                      shrinkWrap: true,
+                      primary: false,
+                      padding: EdgeInsets.zero,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 158,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                          ),
+                      itemCount: ride.photos.length,
+                      itemBuilder: (_, index) {
+                        final file = ride.photos[index];
+                        return Semantics(
+                          label:
+                              'Ouvrir la photo ${index + 1} sur ${ride.photos.length}',
+                          button: true,
+                          enabled: canTap,
+                          child: Material(
+                            color: c.secondaryContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            clipBehavior: Clip.antiAlias,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Image.file(
+                                  file,
+                                  frameBuilder: fadeImageFrame,
+                                  cacheWidth: 340,
+                                  fit: BoxFit.cover,
+                                  excludeFromSemantics: true,
+                                  errorBuilder: (_, _, _) => Icon(
+                                    Icons.broken_image_outlined,
+                                    color: c.onSecondaryContainer,
+                                    semanticLabel: 'Image indisponible',
+                                  ),
+                                ),
+                                Material(
+                                  type: MaterialType.transparency,
+                                  child: InkWell(
+                                    onTap: canTap ? () => _view(file) : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     },
   );
 
-  Widget _metric(String label, String value, {Color? accent}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-      AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 160),
-        child: Text(
-          value,
-          key: ValueKey(value),
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-            color: accent,
-            fontSize: 21,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+  Widget _metrics(BuildContext context, bool running, bool stale) {
+    final theme = Theme.of(context);
+    final metrics = [
+      (
+        'Distance',
+        ride.meters < 1000 ? '${ride.meters} m' : kilometers(ride.meters),
+      ),
+      (
+        'Durée',
+        ride.seconds < 60 ? '${ride.seconds} s' : soloDuration(ride.seconds),
+      ),
+      if (running)
+        (
+          'Vitesse',
+          stale || ride.speed == null ? '—' : '${ride.speed!.round()} km/h',
+        ),
+      ('Dénivelé +', '${ride.ascent} m'),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final inline =
+            constraints.maxWidth <
+            MediaQuery.textScalerOf(context).scale(running ? 400 : 303);
+        final values = [
+          for (final (index, (label, value)) in metrics.indexed)
+            _metric(
+              label,
+              value,
+              inline: inline,
+              accent: index == 0 ? theme.colorScheme.secondary : null,
+            ),
+        ];
+        return inline
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: values,
+              )
+            : Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                children: values,
+              );
+      },
+    );
+  }
+
+  Widget _metric(
+    String label,
+    String value, {
+    required bool inline,
+    Color? accent,
+  }) {
+    final theme = Theme.of(context);
+    final caption = Text(label, style: theme.textTheme.bodySmall);
+    final figure = AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      child: Text(
+        value,
+        key: ValueKey(value),
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: accent,
+          fontSize: inline ? 18 : 21,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
-    ],
-  );
+    );
+    return Semantics(
+      container: true,
+      child: inline
+          ? Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [caption, figure],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [caption, figure],
+            ),
+    );
+  }
 }
