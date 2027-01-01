@@ -57,8 +57,30 @@ Ces captures utilisent des données fictives. Les vignettes du carnet privé et 
 - **Choix et lecture.** Les sélections dans **Partir rouler**, les filtres et les onglets ont un fond plein. La coche distingue l’activité et le mode de balade. Les textes, les bordures, les commandes secondaires et les surfaces utilisent des nuances de la palette. Le bleu du gris acier de Chrome est renforcé à l’affichage. Les valeurs enregistrées restent inchangées.
 - **Navigation et cartes.** Le départ est rond et l’arrivée porte un damier. La comparaison d’une variante utilise un trait continu et des pointillés. À vélo, les points signalent les pistes et les passages à pied, les hachures les portions inconnues. Le guidage garde les teintes du club quand on roule seul, en groupe, avec ou sans réseau. Les alertes associent un pictogramme à un message.
 - **Changement de compte et de mode.** Les vignettes du carnet sont distinctes pour chaque palette. La bascule clair ou sombre du guidage s’applique aussi aux détails et au dialogue de sortie. L’application choisit immédiatement la variante voulue pour éviter de produire des cartes intermédiaires.
-- **Limites visuelles.** Les photos, les logos, les marques des stations et l’échelle de précipitations gardent leurs propres couleurs. Les réglages du téléphone, les notifications système et l’affichage du véhicule sont distincts du thème de l’application.
+- **Limites visuelles.** Les photos et logos ajoutés par les membres et l’échelle de précipitations gardent leurs propres couleurs. L’icône du lanceur, le démarrage natif avant l’ouverture d’un compte et l’affichage du véhicule sont distincts du thème de l’application.
 - **Recette.** Essayer un seul accent, deux couleurs proches puis deux couleurs très différentes. Vérifier la lisibilité de **Moto**, **Vélo**, **Libre**, **Destination**, **Boucle** et **Rapide**, puis ouvrir **Trajet** et **Privés**. Passer du jour à la nuit pendant le guidage. Changer de club et contrôler la vignette du même parcours, puis rétablir **Virage**. Vérifier aussi les effets avec les animations réduites.
+
+### Illustrations et images de remplacement
+
+**31 décembre 2026.** Les images fournies avec HollyBike prennent les couleurs du club à l’affichage. Les fichiers d’origine restent intacts. Le changement de club, le passage du clair au sombre et le retour à **Virage** fonctionnent sans remplacer les fichiers en mémoire.
+
+| Profil Android | Inscrits | Agenda web sur téléphone |
+|---|---|---|
+| ![Casque bleu acier et bouton Changer la photo](../packages/frontend/public/assets/guide/club-02-h01.webp) | ![Portraits de remplacement dans un club violet](../packages/frontend/public/assets/guide/club-07-d01.webp) | ![Montagnes vertes et tracé bleu en l’absence de photo](medias/club-agenda.webp) |
+
+Le [profil web](../packages/frontend/public/assets/guide/web-0206.webp) montre le casque et le logo HollyBike du menu. Les [quatre couvertures saisonnières](medias/club-saisons.webp) et la [planche des composants Android](medias/club-illustrations.webp) regroupent les rendus de test. Les personnes, sorties et comptes présentés sont fictifs.
+
+| Situation | Résultat attendu |
+|---|---|
+| Un membre n’a pas de portrait ou le téléchargement échoue | Le casque apparaît aux couleurs du club. Une photo ajoutée ensuite garde ses couleurs. En cas d’homonymie, vérifier l’identité du membre avant de modifier ses droits. |
+| Une sortie n’a pas de photo | La couverture de sortie fournie par le club est prioritaire. À défaut, Android affiche une scène de saison et l’agenda web un paysage. Les titres, dates et contrôles restent lisibles. |
+| Les données sont en cours de chargement, absentes ou indisponibles | Les zones d’attente, pictogrammes et messages utilisent la palette. Si les animations sont réduites, les cartes de parcours et de budget, l’avertissement de calendrier et la confirmation gardent un symbole fixe. |
+| Une carte du serveur n’existe que dans une version | La même image peut servir pour le jour et la nuit. Le fond, le tracé et l’arrivée sont recolorés séparément. Si aucun aperçu n’est lisible, la vue indique son indisponibilité. |
+| Le membre cherche un outil GPX ou une station | Les pictogrammes des outils et les 22 images des réseaux de stations gardent leur forme. Le nom reste lisible. Les hachures identifient la réserve de carburant. |
+| La sortie donne lieu à un film souvenir | Sur [l’affiche du film](medias/club-affiche.webp), le titre, les initiales de remplacement et le décor de secours reprennent les couleurs du club. Les photos gardent leurs couleurs. Le choix d’une palette seule conserve la signature HollyBike. |
+| Android reçoit une notification de club | Seules les couleurs du compte associé servent au badge. Les notifications discrètes restent génériques. Si la palette manque ou que le dessin prend trop de temps, Android utilise l’icône intégrée pour livrer l’alerte. |
+
+**Vérification.** Tester une image absente, une adresse devenue invalide puis une photo valide. Changer de club et de mode avec les mêmes images en mémoire. Contrôler le casque, le logo du menu, la couverture, les vignettes et la confirmation. Rétablir **Virage** et vérifier la disparition des teintes du club précédent.
 
 ### Couleurs et hiérarchie
 

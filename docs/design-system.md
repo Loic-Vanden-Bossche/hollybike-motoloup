@@ -32,7 +32,9 @@ The table above describes the Virage defaults. With a custom palette, use the re
 
 - Use the accent and its foreground for the active tab or chip. Keep a checkmark or a label identifying the selected item. Use the paired action foreground on filled buttons, including Chrome. Motifs inherit the action color at every intensity.
 - Use `scheme.scheduled` and `scheme.gallery` for club-aware metadata. Warnings require an icon and a descriptive label. Use patterns for overlapping paths, route alternatives and cycling surfaces.
-- Only pass resolved color values to map documents. Include the palette in thumbnail cache keys, clear all variants together and skip interpolated map styles on club changes. Preserve photos, logos, station marks and the precipitation scale.
+- Only pass resolved color values to map documents. Include the palette in thumbnail cache keys, clear all variants together and skip interpolated map styles on club changes. Preserve user uploads and the precipitation scale.
+- Apply `ClubIllustration` or `ColorScheme.illustrationFilter` to built-in art, including the default helmet and the seasonal fallback for a missing event photo. Apply the filter to the drawing alone so it cannot recolor text or an uploaded photo. Use `ClubAnimation` for motion, with a matching symbol when animations are disabled. Keep the cached file unchanged across accounts.
+- Use `Picture` for uploaded web images, `Illustration` for bundled art and map thumbnails, and the same club palette for the replacement when a URL fails. The dark and light versions of server thumbnails use different source colors. Keep the trail and finish distinct when either version is missing. Station icons keep their shapes and a visible name.
 - See the [day and night examples](feuille-de-route.md#les-couleurs-du-club-du-départ-au-bilan) and the [studio guide](../packages/frontend/src/guide/web.ts).
 
 ## Visual checks
