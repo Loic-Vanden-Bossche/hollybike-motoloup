@@ -9,6 +9,7 @@ extension _Debrief on _WorkshopState {
               .where((r) => r['step'] == step['id'])
               .firstOrNull;
     final int? budget = report['budget'];
+    final covered = report['covered'];
     int? start = data['start'];
     for (final s in steps) {
       if (s == step) break;
@@ -42,7 +43,7 @@ extension _Debrief on _WorkshopState {
           highlighted: true,
           children: [
             Text(
-              "${report['covered']} étape(s) mesurée(s) sur ${report['total']}. Les mesures du groupe sont anonymisées.",
+              "$covered ${covered == 1 ? 'étape mesurée' : 'étapes mesurées'} sur ${report['total']}. Les mesures du groupe sont anonymisées.",
             ),
             Text("Dépenses · ${formatEventMoney(report['spent'])}"),
             if (budget != null)
@@ -76,7 +77,9 @@ extension _Debrief on _WorkshopState {
                   'Aucun relevé pour cette étape. Les écarts restent inconnus.',
                 )
               else ...[
-                Text("Prévu → réalisé · ${actual['count']} relevé(s)"),
+                Text(
+                  "Prévu → réalisé · ${actual['count']} ${actual['count'] == 1 ? 'relevé' : 'relevés'}",
+                ),
                 gap(
                   'Distance',
                   _km(current['meters']),
@@ -181,53 +184,37 @@ extension _Debrief on _WorkshopState {
       'usePauses': false,
       'useDuration': false,
     };
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) => AlertDialog(
-          title: const Text('Prochaine édition'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Départ le ${_date(when.millisecondsSinceEpoch)}. Les étapes sont copiées sans les participants ni leurs relevés.',
-                ),
-                for (final (key, label) in const [
-                  ('useBudget', 'Prendre les dépenses comme budget'),
-                  ('usePauses', 'Ajuster les pauses'),
-                  ('useDuration', 'Reprendre la durée mesurée'),
-                ])
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(label),
-                    value: options[key],
-                    subtitle: key == 'useDuration' && !hasDuration
-                        ? const Text(
-                            'Il manque une durée mesurée sur au moins une étape.',
-                          )
-                        : null,
-                    onChanged:
-                        (key == 'useDuration' && !hasDuration) ||
-                            (key == 'usePauses' && !hasPauses)
-                        ? null
-                        : (v) => refresh(() => options[key] = v!),
-                  ),
-              ],
-            ),
+    final ok = await _workshopForm(
+      context,
+      title: 'Prochaine édition',
+      subtitle:
+          'Départ le ${_date(when.millisecondsSinceEpoch)}. Les étapes sont copiées sans les participants ni leurs relevés.',
+      icon: Icons.event_repeat_rounded,
+      action: 'Créer le brouillon',
+      fields: (refresh) => [
+        for (final (key, label) in const [
+          ('useBudget', 'Prendre les dépenses comme budget'),
+          ('usePauses', 'Ajuster les pauses'),
+          ('useDuration', 'Reprendre la durée mesurée'),
+        ])
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(label),
+            value: options[key],
+            subtitle: key == 'useDuration' && !hasDuration
+                ? const Text(
+                    'Il manque une durée mesurée sur au moins une étape.',
+                  )
+                : key == 'usePauses' && !hasPauses
+                ? const Text('Aucune pause prévue ne dispose d’un relevé.')
+                : null,
+            onChanged:
+                (key == 'useDuration' && !hasDuration) ||
+                    (key == 'usePauses' && !hasPauses)
+                ? null
+                : (v) => refresh(() => options[key] = v!),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Créer le brouillon'),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
     if (mounted && ok == true) {
       await widget.submit({

@@ -12,7 +12,10 @@ import 'package:hollybike/journey/preview/route_preview.dart';
 import 'package:hollybike/solo/field_journal.dart';
 import 'package:hollybike/solo/field_note.dart';
 import 'package:hollybike/solo/solo_plan.dart';
+import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -87,6 +90,50 @@ PreviewLines _lines(JsonMap? route) => [
   for (final line in route?['lines'] ?? [])
     if (line.length >= 2) [for (final p in line) _point(p)],
 ];
+
+Future<bool?> _workshopForm(
+  BuildContext context, {
+  required String title,
+  required IconData icon,
+  required String action,
+  required String subtitle,
+  required List<Widget> Function(StateSetter refresh) fields,
+}) {
+  final form = GlobalKey<FormState>();
+  return showRideSheet<bool>(
+    context: context,
+    enableDrag: false,
+    builder: (sheet) => StatefulBuilder(
+      builder: (ctx, refresh) => Form(
+        key: form,
+        child: RideSheetForm(
+          title: title,
+          icon: icon,
+          subtitle: subtitle,
+          footer: FilledButton(
+            onPressed: () {
+              final state = form.currentState!;
+              final invalid = state.validateGranularly();
+              if (invalid.isNotEmpty) {
+                final first = invalid.first;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (first.mounted) {
+                    Scrollable.ensureVisible(first.context, alignment: .35);
+                  }
+                });
+                return;
+              }
+              state.save();
+              Navigator.pop(sheet, true);
+            },
+            child: Text(action),
+          ),
+          children: fields(refresh),
+        ),
+      ),
+    ),
+  );
+}
 
 class WorkshopView extends StatefulWidget {
   final JsonMap data;
@@ -179,49 +226,30 @@ class _WorkshopState extends State<WorkshopView> {
       children: [
         if (steps.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 5),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<int>(
-                value: step['id'],
-                isExpanded: true,
-                items: [
-                  for (final s in steps)
-                    DropdownMenuItem(
-                      value: s['id'] as int,
-                      child: Text(
-                        '${s['name']} · V${s['version']}',
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                ],
-                onChanged: (v) => setState(() {
-                  selected = v!;
-                  compare = null;
-                  alternate = false;
-                  focus = null;
-                }),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 5),
+            child: RideChoiceField<int>(
+              label: 'Étape',
+              icon: Icons.route_outlined,
+              value: step['id'],
+              options: {
+                for (final s in steps)
+                  s['id'] as int: '${s['name']} · V${s['version']}',
+              },
+              onChanged: (v) => setState(() {
+                selected = v;
+                compare = null;
+                alternate = false;
+                focus = null;
+              }),
             ),
           ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            spacing: 8,
-            children: [
-              for (final key in tabs)
-                ChoiceChip(
-                  label: Text(key),
-                  showCheckmark: false,
-                  selected: active == key,
-                  onSelected: (_) => setState(() {
-                    tab = key;
-                    focus = null;
-                  }),
-                ),
-            ],
-          ),
+        RideTabs(
+          labels: tabs,
+          current: active,
+          onChanged: (key) => setState(() {
+            tab = key;
+            focus = null;
+          }),
         ),
         if (reading) const LinearProgressIndicator(),
         Expanded(

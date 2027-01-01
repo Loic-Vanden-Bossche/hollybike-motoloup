@@ -6,6 +6,8 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/solo/solo_report.dart';
 import 'package:hollybike/solo/solo_ride.dart';
 import 'package:hollybike/solo/solo_trace.dart' show soloDuration;
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -163,63 +165,70 @@ class _IntervalState extends State<_Interval> {
     final form = GlobalKey<FormState>();
     final values = widget.report.times;
     int? index;
-    final result = await showDialog<int>(
+    final from = begin ? 0 : first + 1;
+    final to = begin ? last - 1 : values.length - 1;
+    final result = await showRideSheet<int>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(begin ? 'Début de portion' : 'Fin de portion'),
-        content: Form(
+      enableDrag: false,
+      builder: (sheet) {
+        void apply() {
+          if (form.currentState!.validate()) Navigator.pop(sheet, index);
+        }
+
+        return Form(
           key: form,
-          child: TextFormField(
-            autofocus: true,
-            initialValue: stamp(begin ? first : last),
-            decoration: const InputDecoration(
-              labelText: 'Jour/mois heure:minute:seconde',
-              helperText: 'Point GPS le plus proche',
+          child: RideSheetForm(
+            title: begin ? 'Début de portion' : 'Fin de portion',
+            icon: Icons.schedule_rounded,
+            subtitle: '${stamp(from)} → ${stamp(to)}',
+            footer: FilledButton(
+              onPressed: apply,
+              child: const Text('Appliquer'),
             ),
-            validator: (input) {
-              final firstTime = values[begin ? 0 : first + 1];
-              final lastTime = values[begin ? last - 1 : values.length - 1];
-              final firstYear = DateTime.fromMillisecondsSinceEpoch(firstTime)
-                  .year;
-              for (final year in {
-                firstYear,
-                DateTime.fromMillisecondsSinceEpoch(lastTime).year,
-              }) {
-                final at = DateFormat('yyyy dd/MM HH:mm:ss')
-                    .tryParseStrict('$year ${input?.trim()}')
-                    ?.millisecondsSinceEpoch;
-                if (at == null || at + 999 < firstTime || at > lastTime) {
-                  continue;
-                }
-                index = begin ? 0 : first + 1;
-                for (
-                  int i = index! + 1;
-                  i <= (begin ? last - 1 : values.length - 1);
-                  i++
-                ) {
-                  if ((values[i] - at).abs() < (values[index!] - at).abs()) {
-                    index = i;
+            children: [
+              TextFormField(
+                autofocus: true,
+                initialValue: stamp(begin ? first : last),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => apply(),
+                decoration: const InputDecoration(
+                  labelText: 'Date et heure',
+                  prefixIcon: Icon(Icons.event_outlined),
+                  helperText: 'JJ/MM HH:mm:ss · Point GPS le plus proche',
+                  helperMaxLines: 3,
+                ),
+                validator: (input) {
+                  final firstTime = values[from];
+                  final lastTime = values[to];
+                  final firstYear = DateTime.fromMillisecondsSinceEpoch(
+                    firstTime,
+                  ).year;
+                  for (final year in {
+                    firstYear,
+                    DateTime.fromMillisecondsSinceEpoch(lastTime).year,
+                  }) {
+                    final at = DateFormat('yyyy dd/MM HH:mm:ss')
+                        .tryParseStrict('$year ${input?.trim()}')
+                        ?.millisecondsSinceEpoch;
+                    if (at == null || at + 999 < firstTime || at > lastTime) {
+                      continue;
+                    }
+                    index = from;
+                    for (int i = from + 1; i <= to; i++) {
+                      if ((values[i] - at).abs() <
+                          (values[index!] - at).abs()) {
+                        index = i;
+                      }
+                    }
+                    return null;
                   }
-                }
-                return null;
-              }
-              return 'Indiquez un horaire dans la portion.';
-            },
+                  return 'Indiquez un horaire dans la portion.';
+                },
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(dialog, index);
-            },
-            child: const Text('Appliquer'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     if (mounted && result != null) _move(begin, result);
   }
@@ -246,20 +255,22 @@ class _IntervalState extends State<_Interval> {
         padding: const EdgeInsets.all(16),
         children: [
           if (lines.isNotEmpty)
-            SizedBox(
-              height: 186,
-              child: RoutePreview(lines: lines, cacheOnly: true),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                height: 186,
+                child: RoutePreview(lines: lines, cacheOnly: true),
+              ),
             )
           else
             const Text('Aucun déplacement mesuré dans cette portion.'),
           const SizedBox(height: 16),
           for (final begin in [true, false]) ...[
-            TextButton.icon(
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _time(begin),
-              label: Text(
-                '${begin ? 'Début' : 'Fin'} · ${stamp(begin ? first : last)}',
-              ),
+            GlassPickerField(
+              icon: Icons.schedule_rounded,
+              labelText: begin ? 'Début' : 'Fin',
+              text: stamp(begin ? first : last),
+              onTap: () => _time(begin),
             ),
             Slider(
               value: (begin ? first : last).toDouble(),
@@ -284,6 +295,7 @@ class _IntervalState extends State<_Interval> {
           Text(
             'Portion · ${soloDuration(duration ~/ 1000)} hors coupures. Les points GPS sont conservés. Une correction plus récente prévaut en cas de chevauchement.',
           ),
+          const SizedBox(height: 16),
           FilledButton(
             onPressed: duration == 0
                 ? null

@@ -52,95 +52,71 @@ extension _Review on _WorkshopState {
   Future<void> _write({JsonMap? journey}) async {
     final origin = step;
     final edit = journey != null;
-    final form = GlobalKey<FormState>();
     String text = '', km = '', pauses = '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(edit ? 'Proposer une variante' : 'Commenter un passage'),
-        content: SingleChildScrollView(
-          child: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 12,
-              children: [
-                if (edit) Text(journey['name']),
-                TextFormField(
-                  autofocus: true,
-                  maxLength: 600,
-                  minLines: 2,
-                  maxLines: 5,
-                  decoration: InputDecoration(
-                    labelText: edit
-                        ? 'Pourquoi ce changement ?'
-                        : 'Commentaire',
-                  ),
-                  validator: (s) => s == null || s.trim().isEmpty
-                      ? 'Ajoutez une explication.'
-                      : null,
-                  onChanged: (v) => text = v,
-                ),
-                if (edit)
-                  TextFormField(
-                    decoration: const InputDecoration(
-                      labelText: 'Pauses en minutes',
-                      hintText: '0, 15, 0',
-                      helperText: 'Facultatif. Une valeur par point du roadbook, départ et arrivée compris.',
-                      helperMaxLines: 4,
-                    ),
-                    onChanged: (v) => pauses = v.trim(),
-                    validator: (_) {
-                      if (pauses.isEmpty) return null;
-                      final values = pauses
-                          .split(',')
-                          .map((v) => int.tryParse(v.trim()))
-                          .toList();
-                      return values.length < 2 ||
-                              values.length > 24 ||
-                              values.any((p) => p == null || p < 0 || p > 180)
-                          ? 'De 0 à 180 min par point.'
-                          : null;
-                    },
-                  )
-                else
-                  TextFormField(
-                    decoration: const InputDecoration(
-                      labelText: 'Au kilomètre (facultatif)',
-                    ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    onChanged: (v) => km = v.trim().replaceAll(',', '.'),
-                    validator: (_) {
-                      final value = double.tryParse(km);
-                      if (km.isEmpty) return null;
-                      return value == null ||
-                              !value.isFinite ||
-                              value < 0 ||
-                              value * 1000 >
-                                  (origin['current']['meters'] ?? 5000000)
-                          ? 'Point en dehors du parcours.'
-                          : null;
-                    },
-                  ),
-              ],
-            ),
+    final confirmed = await _workshopForm(
+      context,
+      title: edit ? 'Proposer une variante' : 'Commenter un passage',
+      subtitle: edit ? journey['name'] ?? 'Parcours' : origin['name'],
+      icon: edit ? Icons.alt_route_rounded : Icons.add_comment_outlined,
+      action: edit ? 'Proposer' : 'Commenter',
+      fields: (_) => [
+        TextFormField(
+          textCapitalization: TextCapitalization.sentences,
+          autofocus: true,
+          maxLength: 600,
+          minLines: 2,
+          maxLines: 5,
+          decoration: InputDecoration(
+            labelText: edit ? 'Pourquoi ce changement ?' : 'Commentaire',
           ),
+          validator: (s) =>
+              s == null || s.trim().isEmpty ? 'Ajoutez une explication.' : null,
+          onChanged: (v) => text = v,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(ctx, true);
+        if (edit)
+          TextFormField(
+            decoration: const InputDecoration(
+              labelText: 'Pauses en minutes',
+              prefixIcon: Icon(Icons.free_breakfast_outlined),
+              hintText: '0, 15, 0',
+              helperText: 'Facultatif. Une valeur par point du roadbook, départ et arrivée compris.',
+              helperMaxLines: 4,
+            ),
+            onChanged: (v) => pauses = v.trim(),
+            validator: (_) {
+              if (pauses.isEmpty) return null;
+              final values = pauses
+                  .split(',')
+                  .map((v) => int.tryParse(v.trim()))
+                  .toList();
+              return values.length < 2 ||
+                      values.length > 24 ||
+                      values.any((p) => p == null || p < 0 || p > 180)
+                  ? 'De 0 à 180 min par point.'
+                  : null;
             },
-            child: Text(edit ? 'Proposer' : 'Commenter'),
+          )
+        else
+          TextFormField(
+            decoration: const InputDecoration(
+              labelText: 'Au kilomètre (facultatif)',
+              prefixIcon: Icon(Icons.route_outlined),
+              suffixText: 'km',
+            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (v) => km = v.trim().replaceAll(',', '.'),
+            validator: (_) {
+              final value = double.tryParse(km);
+              if (km.isEmpty) return null;
+              return value == null ||
+                      !value.isFinite ||
+                      value < 0 ||
+                      value * 1000 > (origin['current']['meters'] ?? 5000000)
+                  ? 'Point en dehors du parcours.'
+                  : null;
+            },
           ),
-        ],
-      ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     final ok = await widget.submit({
@@ -171,14 +147,9 @@ extension _Review on _WorkshopState {
   }
 
   Future<void> _chooseJourney() async {
-    final selected = await showModalBottomSheet<JsonMap>(
+    final selected = await showRideSheet<JsonMap>(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => FractionallySizedBox(
-        heightFactor: .82,
-        child: _Library(load: widget.library),
-      ),
+      builder: (_) => _Library(load: widget.library),
     );
     if (mounted && selected != null) await _write(journey: selected);
   }
@@ -235,11 +206,12 @@ extension _Review on _WorkshopState {
   }
 
   Widget review(bool history) {
-    final title = step['name'];
     final base = step['base'];
     final people = _rows(data['members'])
         .where((m) => (step['reviewers'] as List? ?? []).contains(m['id']))
         .toList();
+    final canAssign = manager && editable;
+    final assigned = people.any((m) => m['id'] == step['assignee']);
     final pending = variants
         .where(
           (v) =>
@@ -253,6 +225,8 @@ extension _Review on _WorkshopState {
     final live = chosen?['base'] == base;
     final status = chosen?['state'];
     final isPast = status == 'history';
+    final showVariant = alternate && route != null;
+    final displayed = showVariant ? route : current;
     final names = (step['groups'] as List? ?? []).join(', ');
     String label(JsonMap v) => v['state'] == 'history'
         ? 'Version ${v['version']}'
@@ -260,11 +234,15 @@ extension _Review on _WorkshopState {
     return ClubList(
       children: [
         ClubCard(
-          '$title · V${step['version']}',
-          icon: Icons.route_outlined,
+          showVariant
+              ? isPast
+                    ? 'Tracé archivé'
+                    : 'Tracé proposé'
+              : 'Tracé actuel',
+          icon: Icons.map_outlined,
           highlighted: true,
           children: [
-            Text('${_practice(step['activity'])} · ${_routeLabel(current)}'),
+            Text('${_practice(step['activity'])} · ${_routeLabel(displayed)}'),
             _Preview(current, other: route, alternate: alternate),
             if (route != null) ...[
               Wrap(
@@ -286,7 +264,7 @@ extension _Review on _WorkshopState {
                 ],
               ),
               const Text(
-                'Sélection en trait plein · autre tracé en pointillés',
+                'Trait plein · tracé sélectionné\nPointillés · autre tracé',
               ),
             ],
             if (history)
@@ -302,32 +280,21 @@ extension _Review on _WorkshopState {
             'Relecture',
             icon: Icons.fact_check_outlined,
             children: [
-              Text(
-                step['reviewerName'] != null
-                    ? 'Responsable · ${step['reviewerName']}'
-                    : 'Aucun responsable désigné.',
-              ),
-              if (manager && editable)
-                DropdownButtonFormField<int>(
-                  key: ValueKey((step['id'], step['assignee'])),
-                  initialValue: people.any((m) => m['id'] == step['assignee'])
-                      ? step['assignee']
-                      : 0,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Confier cette étape',
-                  ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: 0,
-                      child: Text('Sans attribution'),
-                    ),
-                    for (final m in people)
-                      DropdownMenuItem(
-                        value: m['id'] as int,
-                        child: Text(m['name'], overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
+              if (!canAssign || (!assigned && step['reviewerName'] != null))
+                Text(
+                  step['reviewerName'] != null
+                      ? 'Responsable · ${step['reviewerName']}'
+                      : 'Aucun responsable désigné.',
+                ),
+              if (canAssign)
+                RideChoiceField<int>(
+                  label: 'Confier cette étape',
+                  icon: Icons.person_outline_rounded,
+                  value: assigned ? step['assignee'] : 0,
+                  options: {
+                    0: 'Sans attribution',
+                    for (final m in people) m['id'] as int: m['name'] as String,
+                  },
                   onChanged: (v) => widget.submit({
                     'action': 'assign',
                     'step': step['id'],
@@ -355,16 +322,12 @@ extension _Review on _WorkshopState {
             history ? 'Comparer les versions' : 'Comparer les propositions',
             icon: Icons.compare_arrows,
             children: [
-              DropdownButton<String>(
+              RideChoiceField<String>(
+                label: history ? 'Version' : 'Proposition à comparer',
                 value: chosen['key'],
-                isExpanded: true,
-                items: [
-                  for (final v in variants)
-                    DropdownMenuItem(
-                      value: v['key'] as String,
-                      child: Text(label(v), overflow: TextOverflow.ellipsis),
-                    ),
-                ],
+                options: {
+                  for (final v in variants) v['key'] as String: label(v),
+                },
                 onChanged: (v) => update(() {
                   compare = v;
                   alternate = true;
@@ -456,41 +419,38 @@ class _LibraryState extends State<_Library> {
     request = widget.load(n);
   });
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: FutureBuilder<JsonMap>(
-      future: request,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final data = snapshot.data;
-        if (data == null) {
-          return Center(
-            child: TextButton(
+  Widget build(BuildContext context) => FutureBuilder<JsonMap>(
+    future: request,
+    builder: (context, snapshot) {
+      final data = snapshot.data;
+      final rows = _rows(data?['data']);
+      return ListView(
+        key: ValueKey(page),
+        shrinkWrap: true,
+        children: [
+          const RideSheetHeader(
+            title: 'Bibliothèque du club',
+            icon: Icons.route_outlined,
+            subtitle: 'Choisissez un parcours de même pratique. Le responsable le comparera avant publication.',
+          ),
+          if (snapshot.connectionState != ConnectionState.done)
+            const Center(child: CircularProgressIndicator())
+          else if (data == null) ...[
+            const Text('Impossible de charger les parcours.'),
+            TextButton(
               onPressed: () => go(page),
               child: const Text('Réessayer'),
             ),
-          );
-        }
-        final rows = _rows(data['data']);
-        return ClubList(
-          children: [
-            Text(
-              'Bibliothèque du club',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const Text(
-              'Choisissez un parcours de même pratique. Le responsable le comparera avant publication.',
-            ),
+          ] else ...[
             if (rows.isEmpty) const Text('Aucun parcours disponible.'),
             for (final j in rows)
-              ListTile(
-                title: Text(j['name'] ?? 'Parcours'),
-                subtitle: j['file'] == null ? const Text('Sans tracé') : null,
+              RideSheetOption(
+                icon: Icons.route_outlined,
+                title: j['name'] ?? 'Parcours',
+                subtitle: j['file'] == null ? 'Sans tracé' : null,
                 onTap: j['file'] == null
                     ? null
                     : () => Navigator.pop(context, j),
-                trailing: const Icon(Icons.chevron_right),
               ),
             Wrap(
               children: [
@@ -507,8 +467,8 @@ class _LibraryState extends State<_Library> {
               ],
             ),
           ],
-        );
-      },
-    ),
+        ],
+      );
+    },
   );
 }

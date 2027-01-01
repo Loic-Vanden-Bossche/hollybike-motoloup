@@ -6,6 +6,7 @@ import 'package:hollybike/event/group/signal_sheet.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -330,19 +331,17 @@ class _FieldJournalState extends State<FieldJournal>
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                initialValue: _kind,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Observation'),
-                items: [
-                  for (final k in terrainKinds.entries)
-                    DropdownMenuItem(value: k.key, child: Text(k.value)),
-                ],
-                onChanged: locked ? null : (v) => setState(() => _kind = v!),
+              RideChoiceField<String>(
+                label: 'Observation',
+                icon: Icons.flag_outlined,
+                value: _kind,
+                options: terrainKinds,
+                onChanged: locked ? null : (v) => setState(() => _kind = v),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _text,
+                textCapitalization: TextCapitalization.sentences,
                 maxLength: 600,
                 minLines: 2,
                 maxLines: 5,

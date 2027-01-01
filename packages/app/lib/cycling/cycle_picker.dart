@@ -1,6 +1,7 @@
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:intl/intl.dart';
@@ -298,7 +299,9 @@ class _CycleEditorState extends State<_CycleEditor> {
     num min,
     num max,
     ValueChanged<double?> set, {
+    required IconData icon,
     bool optional = false,
+    bool next = false,
     Key? key,
   }) {
     double? parse(String? s) =>
@@ -306,8 +309,15 @@ class _CycleEditorState extends State<_CycleEditor> {
     return TextFormField(
       key: key ?? ValueKey(label),
       initialValue: value == null ? '' : cycleNumber(value),
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: buildGlassInputDecoration(context, labelText: label),
+      keyboardType: TextInputType.numberWithOptions(decimal: !optional),
+      textInputAction: next ? TextInputAction.next : TextInputAction.done,
+      decoration: buildGlassInputDecoration(context, labelText: label).copyWith(
+        prefixIcon: Icon(
+          icon,
+          size: 21,
+          color: Theme.of(context).colorScheme.secondary,
+        ),
+      ),
       validator: (s) {
         if (optional && (s ?? '').trim().isEmpty) return null;
         final n = parse(s);
@@ -327,20 +337,22 @@ class _CycleEditorState extends State<_CycleEditor> {
     String label,
     String current,
     Map<String, String> labels,
-    ValueChanged<String> set,
-  ) => DropdownButtonFormField<String>(
+    ValueChanged<String> set, {
+    required IconData icon,
+  }) => RideChoiceField<String>(
     key: ValueKey(label),
-    initialValue: current,
-    isExpanded: true,
-    decoration: buildGlassInputDecoration(context, labelText: label),
-    items: [
-      for (final e in labels.entries)
-        DropdownMenuItem(value: e.key, child: Text(e.value)),
-    ],
-    onChanged: (v) {
-      if (v != null) setState(() => set(v));
-    },
+    label: label,
+    icon: icon,
+    value: current,
+    options: labels,
+    onChanged: busy
+        ? null
+        : (v) => setState(() {
+            _dirty = true;
+            set(v);
+          }),
   );
+
   @override
   Widget build(BuildContext context) {
     final workspace = _workspace();
@@ -371,11 +383,13 @@ class _CycleEditorState extends State<_CycleEditor> {
                     kph = CycleProfile(activity: v).kph;
                   }
                   activity = v;
-                })
+                }, icon: Icons.directions_bike_outlined)
               else
                 Text(cycleLabels[activity]!),
               TextFormField(
                 initialValue: name,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
                 maxLength: 60,
                 decoration: buildGlassInputDecoration(
                   context,
@@ -393,8 +407,17 @@ class _CycleEditorState extends State<_CycleEditor> {
                 60,
                 (n) => kph = n ?? CycleProfile(activity: activity).kph,
                 key: ValueKey(activity),
+                icon: Icons.speed_rounded,
+                next: true,
               ),
-              _number('Bagages (kg)', load, 0, 150, (n) => load = n ?? 0),
+              _number(
+                'Bagages (kg)',
+                load,
+                0,
+                150,
+                (n) => load = n ?? 0,
+                icon: Icons.luggage_outlined,
+              ),
               if (activity == 'gravel' || activity == 'mtb') ...[
                 const EventSectionTitle('Terrain'),
                 Text('Pistes souhaitées · $trail %'),
@@ -414,6 +437,7 @@ class _CycleEditorState extends State<_CycleEditor> {
                   technical,
                   technicalLabels,
                   (v) => technical = v,
+                  icon: Icons.landscape_outlined,
                 ),
               ],
               SwitchListTile(
@@ -431,6 +455,7 @@ class _CycleEditorState extends State<_CycleEditor> {
                   assistance,
                   assistLabels,
                   (v) => assistance = v,
+                  icon: Icons.electric_bike_outlined,
                 ),
                 _number(
                   'Capacité (Wh)',
@@ -439,11 +464,21 @@ class _CycleEditorState extends State<_CycleEditor> {
                   5000,
                   (n) => battery = n?.isFinite == true ? n?.round() : null,
                   optional: true,
+                  icon: Icons.battery_full_outlined,
+                  next: true,
                 ),
-                _number('Charge actuelle (%)', charge, 0, 100, (n) {
-                  _chargeEntered = true;
-                  charge = n?.isFinite == true ? n?.round() : null;
-                }, optional: true),
+                _number(
+                  'Charge actuelle (%)',
+                  charge,
+                  0,
+                  100,
+                  (n) {
+                    _chargeEntered = true;
+                    charge = n?.isFinite == true ? n?.round() : null;
+                  },
+                  optional: true,
+                  icon: Icons.battery_charging_full_rounded,
+                ),
                 const Text(
                   'Laissez vide si la capacité ou la charge est inconnue. Vérifiez la charge à chaque départ.',
                 ),

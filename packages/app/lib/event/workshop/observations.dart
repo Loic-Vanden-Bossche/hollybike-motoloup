@@ -4,118 +4,82 @@ extension _Observations on _WorkshopState {
   Future<void> _observe([JsonMap? note]) async {
     if (!await confirmGroupStop(context, 'Observations') || !mounted) return;
     final origin = steps.isEmpty ? null : step;
-    final form = GlobalKey<FormState>();
     String text = note?['text'] ?? '', kind = note?['kind'] ?? 'other';
     String activity = origin?['activity'] ?? 'moto';
     bool resolved = note?['resolved'] == true;
     final path = _lines(origin?['current']).expand((line) => line).toList();
     int? pin;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) => AlertDialog(
-          title: Text(
-            note == null
-                ? 'Ajouter une observation'
-                : 'Actualiser l’observation',
+    final confirmed = await _workshopForm(
+      context,
+      title: note == null
+          ? 'Ajouter une observation'
+          : 'Actualiser l’observation',
+      icon: Icons.add_location_alt_outlined,
+      subtitle: origin?['name'] ?? 'État des chemins',
+      action: 'Confirmer le constat',
+      fields: (refresh) => [
+        RideChoiceField<String>(
+          label: 'Type de constat',
+          icon: Icons.flag_outlined,
+          value: kind,
+          options: terrainKinds,
+          onChanged: (v) => refresh(() => kind = v),
+        ),
+        if (note == null)
+          RideChoiceField<String>(
+            label: 'Activité concernée',
+            icon: Icons.explore_outlined,
+            value: activity,
+            options: {
+              for (final id in const [
+                'moto',
+                'road',
+                'leisure',
+                'hybrid',
+                'gravel',
+                'mtb',
+              ])
+                id: _practice(id),
+            },
+            onChanged: (v) => refresh(() => activity = v),
           ),
-          content: SingleChildScrollView(
-            child: Form(
-              key: form,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 10,
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: kind,
-                    isExpanded: true,
-                    items: [
-                      for (final k in terrainKinds.entries)
-                        DropdownMenuItem(value: k.key, child: Text(k.value)),
-                    ],
-                    onChanged: (v) => refresh(() => kind = v!),
-                  ),
-                  if (note == null)
-                    DropdownButtonFormField<String>(
-                      decoration: const InputDecoration(
-                        labelText: 'Activité concernée',
-                      ),
-                      initialValue: activity,
-                      isExpanded: true,
-                      items: [
-                        for (final id in [
-                          'moto',
-                          'road',
-                          'leisure',
-                          'hybrid',
-                          'gravel',
-                          'mtb',
-                        ])
-                          DropdownMenuItem(
-                            value: id,
-                            child: Text(_practice(id)),
-                          ),
-                      ],
-                      onChanged: (v) => refresh(() => activity = v!),
-                    ),
-                  if (note == null && path.isNotEmpty) ...[
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Situer sur le parcours'),
-                      value: pin != null,
-                      onChanged: (v) => refresh(() => pin = v ? 0 : null),
-                    ),
-                    if (pin != null) ...[
-                      SizedBox(
-                        width: 280,
-                        child: _Preview(origin!['current'], marker: path[pin!]),
-                      ),
-                      Slider(
-                        value: pin!.toDouble(),
-                        max: (path.length - 1).toDouble(),
-                        onChanged: (v) => refresh(() => pin = v.round()),
-                      ),
-                    ],
-                  ],
-                  TextFormField(
-                    initialValue: text,
-                    maxLength: 600,
-                    minLines: 2,
-                    maxLines: 5,
-                    decoration: const InputDecoration(
-                      labelText: 'État du passage',
-                    ),
-                    validator: (s) =>
-                        s!.trim().isEmpty && note?['media'] == null
-                        ? 'Précisez le constat.'
-                        : null,
-                    onChanged: (v) => text = v,
-                  ),
-                  if (note != null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Problème résolu'),
-                      value: resolved,
-                      onChanged: (v) => refresh(() => resolved = v),
-                    ),
-                ],
-              ),
-            ),
+        if (note == null && path.isNotEmpty) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Situer sur le parcours'),
+            value: pin != null,
+            onChanged: (v) => refresh(() => pin = v ? 0 : null),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (form.currentState!.validate()) Navigator.pop(ctx, true);
-              },
-              child: const Text('Confirmer le constat'),
+          if (pin != null) ...[
+            _Preview(origin!['current'], marker: path[pin!]),
+            Slider(
+              value: pin!.toDouble(),
+              max: (path.length - 1).toDouble(),
+              onChanged: (v) => refresh(() => pin = v.round()),
             ),
           ],
+        ],
+        TextFormField(
+          key: const ValueKey('observation'),
+          initialValue: text,
+          textCapitalization: TextCapitalization.sentences,
+          maxLength: 600,
+          minLines: 2,
+          maxLines: 5,
+          decoration: const InputDecoration(labelText: 'État du passage'),
+          validator: (s) => s!.trim().isEmpty && note?['media'] == null
+              ? 'Précisez le constat.'
+              : null,
+          onChanged: (v) => text = v,
         ),
-      ),
+        if (note != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Problème résolu'),
+            value: resolved,
+            onChanged: (v) => refresh(() => resolved = v),
+          ),
+      ],
     );
     if (confirmed != true || !mounted) return;
     await widget.submit({
@@ -136,23 +100,21 @@ extension _Observations on _WorkshopState {
 
   void showLocation(Point point, String label) {
     update(() => focus = point);
-    showModalBottomSheet<void>(
+    showRideSheet<void>(
       context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 10,
-            children: [
-              Text(label, style: Theme.of(ctx).textTheme.titleLarge),
-              _Preview(current, marker: point),
-              SelectableText(
-                '${point[1].toStringAsFixed(5)}, ${point[0].toStringAsFixed(5)}',
-              ),
-            ],
-          ),
+      builder: (_) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RideSheetHeader(title: label, icon: Icons.place_outlined),
+            _Preview(current, marker: point),
+            const SizedBox(height: 12),
+            SelectableText(
+              '${point[1].toStringAsFixed(5)}, ${point[0].toStringAsFixed(5)}',
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );

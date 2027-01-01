@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/cycling/cycle_gpx.dart';
+import 'package:hollybike/cycling/cycle_motion.dart';
 import 'package:hollybike/cycling/cycle_picker.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/cycling/cycle_routes.dart';
@@ -88,6 +89,12 @@ void main() {
       expect(find.text('Vélo de location ou de prêt'), findsNothing);
       await capture(t, key, 'velo-garage');
       await tap('Modifier');
+      await tap('Assistance');
+      await tap('Normal');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await tap('Continuer la saisie');
+      expect(find.text('Normal'), findsOneWidget);
       await t.enterText(find.byType(TextFormField).first, 'Le lac');
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
@@ -234,15 +241,10 @@ void main() {
     );
   });
 
-  test('Slow pedaling, pushing and carrying exclude gaps. Corrections preserve original fixes and resist late acknowledgements', () async {
-    final start = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
-    final fixes = [
-      for (final s in [0, 10, 20, 30, 80, 90])
-        [start + s * 1000, s, 0, 1000 + s, 40, 110],
-    ];
+  Future<SoloRide> recordedRide(List<List<int>> fixes) async {
     await File('${dir.path}/ride.json').writeAsString(
       jsonEncode({
-        'id': start * 1000,
+        'id': fixes.first.first * 1000,
         'name': 'Le col',
         'owner': 7,
         'saved': true,
@@ -261,6 +263,76 @@ void main() {
     final ride = await SoloRide.read(dir);
     await ride.approveImport();
     await ride.correct(_cycle);
+    return ride;
+  }
+
+  testWidgets(
+    'a portion is limited to the track, rounds to a GPS fix and spans the new year',
+    (t) async {
+      final start = DateTime(2026, 12, 31, 23, 59, 40).millisecondsSinceEpoch;
+      final ride = (await t.runAsync(
+        () => recordedRide([
+          for (int i = 0; i <= 36; i++)
+            [
+              start + i * 10000,
+              601200 + i * 38,
+              4503400 + (i * 15 + math.sin(i / 2) * 45).round(),
+              1000 + i,
+              40,
+              110,
+            ],
+        ]),
+      ))!;
+      final report = (await t.runAsync(() => SoloReport.load(ride)))!;
+      final library = OfflineLibrary(
+        api: (path, [data]) async =>
+            throw StateError('Unexpected network request'),
+        live: () async => false,
+        directory: () async => dir,
+        session: _session,
+      );
+      addTearDown(library.dispose);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      final key = GlobalKey();
+      await t.pumpWidget(
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: HollyTheme.dark,
+          builder: (_, child) => RepaintBoundary(key: key, child: child),
+          home: CycleMotion(ride: ride, report: report, library: library),
+        ),
+      );
+      await t.pumpAndSettle();
+      Future<void> tap(String label) async {
+        final item = find.text(label).first;
+        await t.ensureVisible(item);
+        await t.pumpAndSettle();
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      await tap('Corriger une portion');
+      await tap('31/12 23:59:40');
+      await t.enterText(find.byType(TextFormField), '01/01 00:05:40');
+      await tap('Appliquer');
+      expect(find.text('Indiquez un horaire dans la portion.'), findsOneWidget);
+      await t.enterText(find.byType(TextFormField), '01/01 00:00:11');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(find.text('01/01 00:00:10'), findsOneWidget);
+      await capture(t, key, 'velo-portion');
+    },
+  );
+
+  test('Slow pedaling, pushing and carrying exclude gaps. Corrections preserve original fixes and resist late acknowledgements', () async {
+    final start = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+    final fixes = [
+      for (final s in [0, 10, 20, 30, 80, 90])
+        [start + s * 1000, s, 0, 1000 + s, 40, 110],
+    ];
+    final ride = await recordedRide(fixes);
     expect(ride.bike, isNull);
     final before = await SoloReport.load(ride);
     expect(before.movement['moving'], 40);

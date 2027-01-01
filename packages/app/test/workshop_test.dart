@@ -222,7 +222,12 @@ void main() {
           actions.add(body);
           return true;
         },
-        library: (_) async => {},
+        library: (_) async => {
+          'data': [
+            {'id': 30, 'name': 'Sentier de la Crête', 'file': null},
+            {'id': 31, 'name': 'Autour du lac', 'file': 'lake.gpx'},
+          ],
+        },
         bytes: (_) async => Uint8List(0),
       ),
     ),
@@ -285,6 +290,8 @@ void main() {
       await page(t);
       await capture(t, key, 'atelier-contributions');
       await tap(t, 'Proposition');
+      expect(find.text('Tracé proposé'), findsOneWidget);
+      expect(find.textContaining('Gravel · 24,3 km'), findsOneWidget);
       expect(
         t.widget<RoutePreview>(find.byType(RoutePreview)).lines.single,
         alternate,
@@ -293,6 +300,8 @@ void main() {
       await t.pumpAndSettle();
       expect(find.textContaining('2 propositions'), findsOneWidget);
       expect(find.text('Publier cette version'), findsNothing);
+      await t.ensureVisible(find.textContaining('2 propositions'));
+      await t.pumpAndSettle();
       await capture(t, key, 'atelier-relecture');
       await tap(t, 'Approuver la variante');
       expect(actions.single, containsPair('base', 'abc'));
@@ -305,6 +314,8 @@ void main() {
     await page(t);
     await tap(t, 'Observations');
     expect(find.text('À vérifier de nouveau'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 968);
+    await t.pumpAndSettle();
     await capture(t, key, 'atelier-constat');
     await tap(t, 'Situer sur la carte');
     expect(find.text('45.04200, 6.02500'), findsOneWidget);
@@ -317,12 +328,66 @@ void main() {
     expect(find.text('Arrivée après le rendez-vous.'), findsOneWidget);
     await capture(t, key, 'atelier-simulation');
     await tap(t, 'Adapter les horaires');
+    await capture(t, key, 'atelier-horaires');
     await t.enterText(find.byType(TextFormField).at(1), '25');
     await tap(t, 'Recalculer');
     expect(actions.last['groups'].single['offset'], 25);
     expect(actions.last['groups'].single.containsKey('legs'), isFalse);
     expect(actions.map((a) => a['action']), ['simulate', 'simulate']);
   });
+  testWidgets(
+    'rehearsal keeps invalid edits visible above the keyboard and respects dismissal',
+    (t) async {
+      await page(t);
+      await tap(t, 'Aperçu');
+      await tap(t, 'Simuler la journée');
+      await tap(t, 'Adapter les horaires');
+      t.view.physicalSize = const Size(320, 640);
+      t.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      t.view.viewInsets = const FakeViewPadding(bottom: 230);
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextFormField).at(1), '-1450');
+      await tap(t, 'Recalculer');
+      final message = find.text('De -1440 à 1440');
+      expect(message, findsOneWidget);
+      expect(
+        t.getBottomLeft(message).dy,
+        lessThan(t.getTopLeft(find.text('Recalculer')).dy),
+      );
+      await t.ensureVisible(find.byTooltip('Fermer'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Fermer'));
+      await t.pumpAndSettle();
+      expect(actions, hasLength(1));
+    },
+  );
+  testWidgets(
+    'a proposal requires a track and an explanation, and keeps the selected pauses',
+    (t) async {
+      await page(t);
+      await tap(t, 'Proposer une variante');
+      await tap(t, 'Sentier de la Crête');
+      expect(find.text('Sans tracé'), findsOneWidget);
+      await tap(t, 'Autour du lac');
+      await tap(t, 'Proposer');
+      expect(find.text('Ajoutez une explication.'), findsOneWidget);
+      await t.enterText(
+        find.byType(TextFormField).first,
+        'Contourner les travaux.',
+      );
+      await t.enterText(find.byType(TextFormField).last, '0, 15, 0');
+      await tap(t, 'Proposer');
+      expect(actions.single, {
+        'action': 'propose',
+        'step': 9,
+        'text': 'Contourner les travaux.',
+        'base': 'abc',
+        'journey': 31,
+        'pauses': [0, 15, 0],
+      });
+    },
+  );
   testWidgets('debrief compares anonymized readings against the itinerary', (
     t,
   ) async {
@@ -344,6 +409,9 @@ void main() {
         current: () => true,
       ),
     );
+    await tap(t, 'Observation');
+    await tap(t, 'Travaux');
+    expect(find.text('Travaux'), findsOneWidget);
     await t.enterText(
       find.byType(TextField),
       'Passerelle fermée près de la fontaine.',

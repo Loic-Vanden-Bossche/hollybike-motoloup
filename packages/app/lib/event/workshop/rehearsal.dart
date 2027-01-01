@@ -51,76 +51,67 @@ class _RehearsalState extends State<_Rehearsal> {
       'extraPause': 0,
       ...?group,
     };
-    final form = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          group == null ? 'Ajouter un groupe' : 'Adapter les horaires',
+    final ok = await _workshopForm(
+      context,
+      title: group == null ? 'Ajouter un groupe' : 'Adapter les horaires',
+      subtitle: 'Cette simulation ne modifie pas le programme de la sortie.',
+      icon: Icons.schedule_rounded,
+      action: 'Recalculer',
+      fields: (_) => [
+        TextFormField(
+          decoration: const InputDecoration(
+            labelText: 'Groupe',
+            prefixIcon: Icon(Icons.groups_outlined),
+            counterText: '',
+          ),
+          textInputAction: TextInputAction.next,
+          textCapitalization: TextCapitalization.sentences,
+          initialValue: values['name'],
+          maxLength: 100,
+          validator: (s) =>
+              s == null ||
+                  s.trim().isEmpty ||
+                  groups.any(
+                    (g) =>
+                        g != group &&
+                        g['name'].toString().toLowerCase() ==
+                            s.trim().toLowerCase(),
+                  )
+              ? 'Choisissez un nom distinct'
+              : null,
+          onSaved: (s) => values['name'] = s!.trim(),
         ),
-        content: SingleChildScrollView(
-          child: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  decoration: const InputDecoration(labelText: 'Groupe'),
-                  initialValue: values['name'],
-                  maxLength: 100,
-                  validator: (s) =>
-                      s == null ||
-                          s.trim().isEmpty ||
-                          groups.any(
-                            (g) =>
-                                g != group &&
-                                g['name'].toString().toLowerCase() ==
-                                    s.trim().toLowerCase(),
-                          )
-                      ? 'Choisissez un nom distinct'
-                      : null,
-                  onSaved: (s) => values['name'] = s!.trim(),
-                ),
-                for (final (key, label, min, max) in const [
-                  ('offset', 'Décalage (min)', -1440, 1440),
-                  ('speed', 'Allure (km/h)', 4, 140),
-                  ('autonomy', 'Autonomie (km)', 1, 1500),
-                  ('extraPause', 'Pause en plus (min)', 0, 240),
-                ])
-                  TextFormField(
-                    decoration: InputDecoration(labelText: label),
-                    initialValue: values[key].toString(),
-                    keyboardType: TextInputType.numberWithOptions(
-                      signed: min < 0,
-                    ),
-                    validator: (s) {
-                      final n = int.tryParse(s ?? '');
-                      return n == null || n < min || n > max
-                          ? 'De $min à $max'
-                          : null;
-                    },
-                    onSaved: (s) => values[key] = int.parse(s!),
-                  ),
-              ],
+        for (final (key, label, unit, icon, min, max) in const [
+          ('offset', 'Décalage', 'min', Icons.more_time_rounded, -1440, 1440),
+          ('speed', 'Allure', 'km/h', Icons.speed_rounded, 4, 140),
+          ('autonomy', 'Autonomie', 'km', Icons.route_outlined, 1, 1500),
+          (
+            'extraPause',
+            'Pause en plus',
+            'min',
+            Icons.free_breakfast_outlined,
+            0,
+            240,
+          ),
+        ])
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: label,
+              prefixIcon: Icon(icon),
+              suffixText: unit,
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                form.currentState!.save();
-                Navigator.pop(ctx, true);
-              }
+            textInputAction: key == 'extraPause'
+                ? TextInputAction.done
+                : TextInputAction.next,
+            initialValue: values[key].toString(),
+            keyboardType: TextInputType.numberWithOptions(signed: min < 0),
+            validator: (s) {
+              final n = int.tryParse(s ?? '');
+              return n == null || n < min || n > max ? 'De $min à $max' : null;
             },
-            child: const Text('Recalculer'),
+            onSaved: (s) => values[key] = int.parse(s!),
           ),
-        ],
-      ),
+      ],
     );
     if (ok == true && mounted) {
       await run([

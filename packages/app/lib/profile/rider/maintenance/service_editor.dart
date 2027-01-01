@@ -8,6 +8,7 @@ import 'package:hollybike/event/trip/trip.dart' show tripDate;
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -287,22 +288,12 @@ class _ServiceEditorState extends State<ServiceEditor> {
                   ),
                 )
               else
-                DropdownButtonFormField<ServiceKind>(
-                  initialValue: kind,
-                  isExpanded: true,
-                  dropdownColor: c.primaryContainer,
-                  decoration: const InputDecoration(
-                    labelText: 'Poste',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final k in ServiceKind.values)
-                      DropdownMenuItem(
-                        value: k,
-                        child: Text(k.label, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (k) => setState(() => kind = k!),
+                RideChoiceField<ServiceKind>(
+                  label: 'Poste',
+                  icon: Icons.build_outlined,
+                  value: kind,
+                  options: {for (final k in ServiceKind.values) k: k.label},
+                  onChanged: (k) => setState(() => kind = k),
                 ),
               const SizedBox(height: 18),
               Text(

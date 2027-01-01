@@ -9,6 +9,7 @@ import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
@@ -697,19 +698,17 @@ class _BikeEditorState extends State<BikeEditor> {
                           min: 5,
                           max: 400,
                         ),
-                        DropdownButtonFormField<String>(
-                          initialValue: _fuel,
-                          decoration: _decoration('Carburant'),
-                          hint: const Text('Non précisé'),
-                          items: [
-                            const DropdownMenuItem<String>(
-                              value: null,
-                              child: Text('Non précisé'),
-                            ),
-                            for (final f in fuelTypes)
-                              DropdownMenuItem(value: f, child: Text(f)),
-                          ],
-                          onChanged: (f) => setState(() => _fuel = f),
+                        RideChoiceField<String?>(
+                          label: 'Carburant',
+                          icon: Icons.local_gas_station_outlined,
+                          value: _fuel,
+                          options: {
+                            null: 'Non précisé',
+                            for (final fuel in fuelTypes) fuel: fuel,
+                          },
+                          onChanged: _busy
+                              ? null
+                              : (fuel) => setState(() => _fuel = fuel),
                         ),
                         Text(
                           'Fiche technique · facultative',
