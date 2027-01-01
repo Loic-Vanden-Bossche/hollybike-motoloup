@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/solo/solo_plan.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -89,6 +91,22 @@ class WeatherSlotButton extends StatelessWidget {
   final Json plan;
   const WeatherSlotButton({super.key, required this.plan});
 
+  String? _summary(int stage) {
+    final stops = (plan['stops'] as List).where((p) => p['stage'] == stage);
+    if (stops.isEmpty) return null;
+    final start = (plan['start'] as int) * 1000;
+    final first = stops.first, last = stops.last;
+    final meters = last['at'] as num?;
+    return [
+      timeLabel(start + (first['seconds'] as int) * 1000, reference: start),
+      if (meters != null && meters > 0) kilometers(meters.round()),
+      if (first['name'] != null &&
+          last['name'] != null &&
+          first['name'] != last['name'])
+        '${first['name']} → ${last['name']}',
+    ].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final library = context.read<OfflineLibrary?>();
@@ -100,20 +118,24 @@ class WeatherSlotButton extends StatelessWidget {
       onPressed: () async {
         final stage = lines.length == 1
             ? 0
-            : await showModalBottomSheet<int>(
+            : await showRideSheet<int>(
                 context: context,
-                showDragHandle: true,
-                builder: (ctx) => SafeArea(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (var i = 0; i < lines.length; i++)
-                        ListTile(
-                          title: Text('Étape ${i + 1}'),
-                          onTap: () => Navigator.pop(ctx, i),
-                        ),
-                    ],
-                  ),
+                builder: (sheet) => ListView(
+                  shrinkWrap: true,
+                  children: [
+                    const RideSheetHeader(
+                      title: 'Choisir une étape',
+                      icon: Icons.schedule_rounded,
+                      subtitle: 'Comparez les créneaux météo pour une seule étape du parcours.',
+                    ),
+                    for (var i = 0; i < lines.length; i++)
+                      RideSheetOption(
+                        title: 'Étape ${i + 1}',
+                        subtitle: _summary(i),
+                        icon: Icons.route_outlined,
+                        onTap: () => Navigator.pop(sheet, i),
+                      ),
+                  ],
                 ),
               );
         if (stage == null || !context.mounted || library.closed) return;
@@ -222,9 +244,9 @@ class _SlotComparisonState extends State<SlotComparison> {
         .where((s) => s['route'] == index && s['departure'] == _departure)
         .firstOrNull;
     final samples = slot?['samples'] as List? ?? const [];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: EventPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 9,
@@ -308,86 +330,84 @@ class _SlotComparisonState extends State<SlotComparison> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Créneaux météo')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text('Quel départ choisir ?', style: theme.textTheme.titleLarge),
-            const Text(
-              'Simulation privée, sans changement du programme ni des images du radar. Horaires locaux du téléphone.',
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final d in _departures)
-                  ChoiceChip(
-                    label: Text(timeLabel(d, reference: _departures.first)),
-                    selected: d == _departure,
-                    onSelected: (_) {
-                      setState(() {
-                        _departure = d;
-                        _revision++;
-                        _data = null;
-                        _error = null;
-                        _busy = false;
-                      });
-                    },
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.edit_calendar_rounded),
-                  label: const Text('Autre heure'),
-                  onPressed: () async {
-                    final at = await pickMoment(
-                      context,
-                      DateTime.fromMillisecondsSinceEpoch(_departure),
-                    );
-                    if (!mounted || at == null) return;
+    return EventWorkspace(
+      title: 'Créneaux météo',
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Quel départ choisir ?', style: theme.textTheme.titleLarge),
+          const Text(
+            'Simulation privée, sans changement du programme ni des images du radar. Horaires locaux du téléphone.',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final d in _departures)
+                ChoiceChip(
+                  label: Text(timeLabel(d, reference: _departures.first)),
+                  selected: d == _departure,
+                  onSelected: (_) {
                     setState(() {
-                      _departure = at.millisecondsSinceEpoch;
-                      if (_departures.length == 4) _departures.removeLast();
-                      if (!_departures.contains(_departure)) {
-                        _departures.add(_departure);
-                      }
+                      _departure = d;
                       _revision++;
-                      _busy = false;
                       _data = null;
                       _error = null;
+                      _busy = false;
                     });
                   },
                 ),
-              ],
-            ),
-            Text(
-              DateFormat(
-                'EEE d MMM · HH:mm',
-                'fr_FR',
-              ).format(DateTime.fromMillisecondsSinceEpoch(_departure)),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              icon: const Icon(Icons.cloud_outlined),
-              label: const Text('Simuler cet horaire'),
-              onPressed: _busy ? null : () => _run(_departure),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Le serveur reçoit les tracés et interroge Open-Meteo avec quelques points arrondis.',
-            ),
-            if (_busy) const LinearProgressIndicator(),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-            if (_data case final result?) ...[
-              Text(
-                'Consulté le ${DateFormat("dd/MM à HH:mm", "fr_FR").format(DateTime.fromMillisecondsSinceEpoch(result['checked']))}',
+              ActionChip(
+                avatar: const Icon(Icons.edit_calendar_rounded),
+                label: const Text('Autre heure'),
+                onPressed: () async {
+                  final at = await pickMoment(
+                    context,
+                    DateTime.fromMillisecondsSinceEpoch(_departure),
+                  );
+                  if (!mounted || at == null) return;
+                  setState(() {
+                    _departure = at.millisecondsSinceEpoch;
+                    if (_departures.length == 4) _departures.removeLast();
+                    if (!_departures.contains(_departure)) {
+                      _departures.add(_departure);
+                    }
+                    _revision++;
+                    _busy = false;
+                    _data = null;
+                    _error = null;
+                  });
+                },
               ),
-              for (final (i, route) in widget.routes.indexed)
-                _route(i, route, result),
             ],
+          ),
+          Text(
+            DateFormat(
+              'EEE d MMM · HH:mm',
+              'fr_FR',
+            ).format(DateTime.fromMillisecondsSinceEpoch(_departure)),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            icon: const Icon(Icons.cloud_outlined),
+            label: const Text('Simuler cet horaire'),
+            onPressed: _busy ? null : () => _run(_departure),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Le serveur reçoit les tracés et interroge Open-Meteo avec quelques points arrondis.',
+          ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          if (_data case final result?) ...[
+            Text(
+              'Consulté le ${DateFormat("dd/MM à HH:mm", "fr_FR").format(DateTime.fromMillisecondsSinceEpoch(result['checked']))}',
+            ),
+            for (final (i, route) in widget.routes.indexed)
+              _route(i, route, result),
           ],
-        ),
+        ],
       ),
     );
   }

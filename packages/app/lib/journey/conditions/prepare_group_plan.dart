@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:hollybike/event/group/outing_board.dart';
 import 'package:hollybike/event/group/signal_sheet.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'detour.dart';
@@ -57,7 +58,7 @@ class PrepareGroupPlan extends StatefulWidget {
 }
 
 class _PrepareGroupPlanState extends State<PrepareGroupPlan> {
-  bool _sending = false;
+  bool _sending = false, _editing = false;
   String? _notice;
   String _meeting = '';
 
@@ -90,15 +91,18 @@ class _PrepareGroupPlanState extends State<PrepareGroupPlan> {
       final previous = board.plans
           .where((p) => p.step == widget.step)
           .firstOrNull;
-      final meeting = await showDialog<String>(
+      setState(() => _editing = true);
+      final meeting = await showRideSheet<String>(
         context: context,
-        builder: (_) => _MeetingDialog(
+        enableDrag: false,
+        builder: (_) => _MeetingSheet(
           step: step,
           replacing: previous != null && previous.state != 'withdrawn',
           initial: _meeting,
         ),
       );
       if (!mounted || meeting == null) return;
+      setState(() => _editing = false);
       _meeting = meeting;
       if (board.group.live &&
           !await confirmGroupStop(context, 'Préparer le plan B')) {
@@ -134,7 +138,12 @@ class _PrepareGroupPlanState extends State<PrepareGroupPlan> {
     } catch (_) {
       _notice = 'Impossible de vérifier le plan B. Rouvrez la sortie.';
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        setState(() {
+          _sending = false;
+          _editing = false;
+        });
+      }
     }
   }
 
@@ -147,58 +156,54 @@ class _PrepareGroupPlanState extends State<PrepareGroupPlan> {
         icon: const Icon(Icons.alt_route_rounded),
         label: const Text('Préparer le plan B du groupe'),
       ),
-      if (_sending) const LinearProgressIndicator(),
+      if (_sending && !_editing) const LinearProgressIndicator(),
       if (_notice case final notice?) Text(notice),
     ],
   );
 }
 
-class _MeetingDialog extends StatefulWidget {
+class _MeetingSheet extends StatefulWidget {
   final String step, initial;
   final bool replacing;
-  const _MeetingDialog({
+  const _MeetingSheet({
     required this.step,
     required this.initial,
     required this.replacing,
   });
   @override
-  State<_MeetingDialog> createState() => _MeetingDialogState();
+  State<_MeetingSheet> createState() => _MeetingSheetState();
 }
 
-class _MeetingDialogState extends State<_MeetingDialog> {
+class _MeetingSheetState extends State<_MeetingSheet> {
   late String _value = widget.initial;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.step),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          widget.replacing
-              ? 'La nouvelle version remplacera le plan B et annulera ses confirmations. Chaque pilote choisira son guidage.'
-              : 'Les inscrits pourront télécharger la variante avant son activation. Le tracé initial reste disponible.',
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          initialValue: _value,
-          maxLength: 140,
-          decoration: const InputDecoration(labelText: 'Lieu de regroupement'),
-          onChanged: (value) => setState(() => _value = value),
-        ),
-      ],
+  Widget build(BuildContext context) => RideSheetForm(
+    title: 'Préparer le plan B',
+    icon: Icons.alt_route_rounded,
+    subtitle: widget.step,
+    footer: FilledButton(
+      onPressed: _value.trim().isEmpty
+          ? null
+          : () => Navigator.pop(context, _value.trim()),
+      child: const Text('Préparer'),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annuler'),
+    children: [
+      Text(
+        widget.replacing
+            ? 'La nouvelle version remplacera le plan B et annulera ses confirmations. Chaque pilote choisira son guidage.'
+            : 'Les inscrits pourront télécharger la variante avant son activation. Le tracé initial reste disponible.',
       ),
-      FilledButton(
-        onPressed: _value.trim().isEmpty
-            ? null
-            : () => Navigator.pop(context, _value.trim()),
-        child: const Text('Préparer'),
+      TextFormField(
+        initialValue: _value,
+        maxLength: 140,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        decoration: const InputDecoration(
+          labelText: 'Lieu de regroupement',
+          prefixIcon: Icon(Icons.place_outlined),
+        ),
+        onChanged: (value) => setState(() => _value = value),
       ),
     ],
   );

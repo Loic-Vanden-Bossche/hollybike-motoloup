@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hollybike/cycling/cycle_profile.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
 import 'package:hollybike/journey/navigation/departure_access.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show Logbook, kilometers;
@@ -407,52 +408,50 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
         ),
       ),
     );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            Row(
-              children: [
-                Expanded(child: moment('Départ', _departure, false)),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: Icon(Icons.arrow_forward_rounded),
-                ),
-                Expanded(child: moment('Rentrer avant', _deadline, true)),
-              ],
-            ),
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(child: _number(_pause, 'Pauses', unit: 'min')),
-                Expanded(child: _number(_margin, 'Marge', unit: 'min')),
-              ],
-            ),
-            if (invalid)
-              Text(
-                _total <= 0
-                    ? 'Choisissez un retour après le départ, le lendemain si besoin.'
-                    : _total > 2880
-                    ? 'Le retour est limité à 48 h.'
-                    : 'Vérifiez la durée des pauses et la marge.',
-                style: TextStyle(color: t.colorScheme.error),
-              )
-            else ...[
-              Text(
-                '${durationLabel(_total)} disponibles − ${durationLabel(pause)} de pause − ${durationLabel(margin)} de marge',
+    return EventPanel(
+      highlighted: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Row(
+            children: [
+              Expanded(child: moment('Départ', _departure, false)),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(Icons.arrow_forward_rounded),
               ),
-              Text(
-                '= ${durationLabel(available)} de route',
-                style: t.textTheme.titleLarge?.copyWith(
-                  color: t.colorScheme.secondary,
-                ),
-              ),
+              Expanded(child: moment('Rentrer avant', _deadline, true)),
             ],
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(child: _number(_pause, 'Pauses', unit: 'min')),
+              Expanded(child: _number(_margin, 'Marge', unit: 'min')),
+            ],
+          ),
+          if (invalid)
+            Text(
+              _total <= 0
+                  ? 'Choisissez un retour après le départ, le lendemain si besoin.'
+                  : _total > 2880
+                  ? 'Le retour est limité à 48 h.'
+                  : 'Vérifiez la durée des pauses et la marge.',
+              style: TextStyle(color: t.colorScheme.error),
+            )
+          else ...[
+            Text(
+              '${durationLabel(_total)} disponibles − ${durationLabel(pause)} de pause − ${durationLabel(margin)} de marge',
+            ),
+            Text(
+              '= ${durationLabel(available)} de route',
+              style: t.textTheme.titleLarge?.copyWith(
+                color: t.colorScheme.secondary,
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -467,37 +466,35 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
         children: [
           _timing(t),
           Text('Mon parcours', style: t.textTheme.titleLarge),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Column(
-                children: [
-                  _point(false),
-                  _point(true),
+          EventPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                _point(false),
+                _point(true),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.bookmarks_outlined),
+                  title: const Text('Collections'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _collection,
+                  subtitle: Text(
+                    _via.isEmpty
+                        ? 'Relier des lieux choisis'
+                        : '${_via.length} lieux à relier dans cet ordre',
+                  ),
+                ),
+                for (final (i, p) in _via.indexed)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.bookmarks_outlined),
-                    title: const Text('Collections'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: _collection,
-                    subtitle: Text(
-                      _via.isEmpty
-                          ? 'Relier des lieux choisis'
-                          : '${_via.length} lieux à relier dans cet ordre',
+                    title: Text('${i + 1}. ${p.name}'),
+                    trailing: IconButton(
+                      tooltip: 'Retirer de la boucle',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _via.removeAt(i)),
                     ),
                   ),
-                  for (final (i, p) in _via.indexed)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('${i + 1}. ${p.name}'),
-                      trailing: IconButton(
-                        tooltip: 'Retirer de la boucle',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => setState(() => _via.removeAt(i)),
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
           Text('Préférences de parcours', style: t.textTheme.titleLarge),
@@ -632,7 +629,8 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
     return Semantics(
       selected: focused,
       button: true,
-      child: Card(
+      child: Material(
+        color: focused ? c.secondaryContainer : c.primaryContainer,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
@@ -835,17 +833,13 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
       onPopInvokedWithResult: (popped, _) {
         if (!popped && !_editing) _editConstraints();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(_editing ? 'Rentrer avant' : 'Comparer les boucles'),
-        ),
-        body: SafeArea(
-          child: ListView(
-            controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 30),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [_editing ? _form(theme) : _compareView(theme)],
-          ),
+      child: EventWorkspace(
+        title: _editing ? 'Rentrer avant' : 'Comparer les boucles',
+        body: ListView(
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [_editing ? _form(theme) : _compareView(theme)],
         ),
       ),
     );

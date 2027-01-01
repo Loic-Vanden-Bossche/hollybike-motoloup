@@ -6,12 +6,23 @@ import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_map.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'field_layers.dart';
 import 'pack.dart';
+
+Future<void> showOfflineLayers(
+  BuildContext context,
+  FieldLayers layers,
+  Future<void> Function() preview,
+) => showRideSheet<void>(
+  context: context,
+  contentPadding: EdgeInsets.zero,
+  builder: (_) => LayerPanel(layers: layers, preview: preview),
+);
 
 class OfflineMap extends StatefulWidget {
   final OfflineLibrary library;
@@ -149,12 +160,7 @@ class _OfflineMapState extends State<OfflineMap> {
             IconButton(
               tooltip: 'Choisir les couches',
               icon: const Icon(Icons.layers_outlined),
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                showDragHandle: true,
-                isScrollControlled: true,
-                builder: (_) => LayerPanel(layers: _layers, preview: _preview),
-              ),
+              onPressed: () => showOfflineLayers(context, _layers, _preview),
             ),
           if (_ready && !_fallback && _fix != null)
             IconButton(

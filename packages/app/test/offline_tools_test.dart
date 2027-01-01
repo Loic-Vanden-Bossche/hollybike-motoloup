@@ -11,9 +11,12 @@ import 'package:hollybike/offline/group_plan_store.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/offline/meeting_code.dart';
 import 'package:hollybike/offline/mountain_exit.dart';
+import 'package:hollybike/offline/offline_map.dart';
 import 'package:hollybike/offline/pack.dart';
 import 'package:hollybike/offline/rescue/shortcuts.dart';
 import 'package:hollybike/offline/rescue_space.dart';
+import 'package:hollybike/profile/rider/atlas_sketch.dart';
+import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -221,9 +224,14 @@ void main() {
   }
 
   testWidgets('personal notes remain readable without GPS', (t) async {
+    List? focused;
     final key = await show(
       t,
-      MountainExit(library: library, pack: pack, focus: (_) {}),
+      MountainExit(
+        library: library,
+        pack: pack,
+        focus: (point) => focused = point,
+      ),
     );
     await waitFor(t, note.name);
     expect(find.text('Position indisponible'), findsOneWidget);
@@ -232,8 +240,34 @@ void main() {
     await t.tap(find.byTooltip('Modifier ce repère'));
     await t.pumpAndSettle();
     expect(find.text('Enregistrer'), findsOneWidget);
+    await t.enterText(find.byType(TextFormField).at(1), '91');
+    await t.tap(find.text('Enregistrer'));
+    await t.pumpAndSettle();
+    expect(find.text('Entre -90 et 90'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Retirer ce repère'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Annuler'));
+    await t.pumpAndSettle();
+    expect(find.text(note.name), findsOneWidget);
+    await t.tap(find.text('Voir sur la carte'));
+    await t.pumpAndSettle();
+    expect(focused, [note.lon, note.lat]);
     await t.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'without a map a saved note still shows its coordinates and actions',
+    (t) async {
+      await show(t, MountainExit(library: library, pack: pack, focus: null));
+      await waitFor(t, note.name);
+      expect(find.text('Voir sur la carte'), findsNothing);
+      expect(find.text(note.label), findsOneWidget);
+      expect(find.byTooltip('Modifier ce repère'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('no fabricated battery range at first launch', (t) async {
     final messenger =
@@ -257,13 +291,45 @@ void main() {
       ..enabled.addAll(['contours', 'junctions']);
     final key = await show(
       t,
-      Scaffold(
-        appBar: AppBar(title: Text(pack.title)),
-        body: LayerPanel(layers: layers, preview: () async {}),
+      Builder(
+        builder: (context) => Scaffold(
+          body: const AtlasSketch(
+            atlas: RiderAtlas(
+              traces: {
+                0: [
+                  [
+                    (6.012, 45.043),
+                    (6.013, 45.048),
+                    (6.011, 45.053),
+                    (6.015, 45.056),
+                    (6.017, 45.045),
+                    (6.012, 45.043),
+                  ],
+                ],
+              },
+            ),
+          ),
+          appBar: AppBar(
+            title: Text(pack.title),
+            actions: [
+              IconButton(
+                tooltip: 'Choisir les couches',
+                icon: const Icon(Icons.layers_outlined),
+                onPressed: () =>
+                    showOfflineLayers(context, layers, () async {}),
+              ),
+            ],
+          ),
+        ),
       ),
     );
+    await t.tap(find.byTooltip('Choisir les couches'));
+    await t.pumpAndSettle();
     expect(find.text('Intersections'), findsOneWidget);
     await capture(t, key, 'cols-couches');
+    await t.tap(find.text('Retour à la carte'));
+    await t.pumpAndSettle();
+    expect(find.text('Intersections'), findsNothing);
   });
 
   testWidgets(

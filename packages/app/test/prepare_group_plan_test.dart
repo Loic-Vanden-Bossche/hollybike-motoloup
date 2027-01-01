@@ -93,17 +93,33 @@ void main() {
         ),
       );
       await tester.tap(find.text('Préparer le plan B du groupe'));
-      // The request indicator keeps animating behind the open dialog.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('annulera ses confirmations'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField), '    ');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Préparer'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byTooltip('Fermer'));
+      await tester.pumpAndSettle();
       expect(sent, isNull);
+      await tester.tap(find.text('Préparer le plan B du groupe'));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextFormField),
         'Parking du belvédère',
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
       await capture(tester, key, 'plan-preparer');
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(find.text('Préparer')).dy, lessThan(410));
       await tester.tap(find.text('Préparer'));
       await tester.pumpAndSettle();
       expect(sent!['action'], 'preparePlan');

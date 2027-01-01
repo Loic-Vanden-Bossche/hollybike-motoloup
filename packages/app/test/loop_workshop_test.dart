@@ -19,6 +19,7 @@ import 'package:hollybike/offline/pack.dart' show Endpoint;
 import 'package:hollybike/solo/solo_plan.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart' show ListenableProvider;
 
 import 'event/visual_helpers.dart';
 
@@ -363,6 +364,63 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Le nom privé est validé, le retrait et la suppression sont confirmés',
+    (t) async {
+      final actions = <Json>[];
+      final library = _library((path, [body]) async {
+        if (body != null) actions.add(body as Json);
+        return {
+          'collections': [
+            if (actions.isNotEmpty && actions.last['action'] != 'delete')
+              {
+                'id': 5,
+                'revision': actions.length,
+                'name': actions.last['name'],
+                'places': actions.last['places'],
+                'shared': false,
+              },
+          ],
+        };
+      });
+      final key = await _open(t, LoopCollections(library: library, add: pass));
+      await _tap(t, 'Nouvelle collection');
+      await t.enterText(find.byType(TextFormField), '   ');
+      await _tap(t, 'Enregistrer');
+      expect(find.text('Donnez un nom à votre collection.'), findsOneWidget);
+      expect(actions, isEmpty);
+      await t.enterText(find.byType(TextFormField), 'Cols et belvédères');
+      await t.pumpAndSettle();
+      await capture(t, key, 'atelier-mobile-nom');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(actions.single, {
+        'action': 'save',
+        'name': 'Cols et belvédères',
+        'places': [pass.json()],
+      });
+      await t.tap(find.byTooltip('Renommer'));
+      await t.pumpAndSettle();
+      t.view.physicalSize = const Size(320, 640);
+      t.view.viewInsets = const FakeViewPadding(bottom: 230);
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextFormField), '  Routes des Alpes  ');
+      await _tap(t, 'Enregistrer');
+      expect(actions.last['name'], 'Routes des Alpes');
+      expect(actions.last['revision'], 1);
+      t.view.resetViewInsets();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Retirer le lieu'));
+      await t.pumpAndSettle();
+      await _tap(t, 'Annuler');
+      expect(actions, hasLength(2));
+      await t.tap(find.byTooltip('Supprimer la collection'));
+      await t.pumpAndSettle();
+      await _tap(t, 'Supprimer');
+      expect(actions.last, {'action': 'delete', 'id': 5, 'revision': 2});
+    },
+  );
+
   testWidgets('Le lien ne contient que les lieux conservés dans l’aperçu', (
     t,
   ) async {
@@ -392,6 +450,16 @@ void main() {
     await capture(t, key, 'atelier-mobile-partage');
     await t.tap(find.byTooltip('Retirer de l’aperçu').first);
     await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Retirer de l’aperçu'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Aucun lieu à partager'), findsOneWidget);
+    await t.tap(find.byTooltip('Fermer'));
+    await t.pumpAndSettle();
+    expect(sent, isNull);
+    await _tap(t, 'Aperçu du partage');
+    expect(find.byTooltip('Retirer de l’aperçu'), findsNWidgets(2));
+    await t.tap(find.byTooltip('Retirer de l’aperçu').first);
+    await t.pumpAndSettle();
     await _tap(t, 'Créer le lien');
     expect(sent, {
       'action': 'share',
@@ -405,6 +473,56 @@ void main() {
     );
     expect(collectionLink('https://club.example', '###/path'), isNull);
   });
+
+  testWidgets(
+    'Les créneaux conservent le départ et les pauses de la seule étape choisie',
+    (t) async {
+      final library = _library(
+        (_, [body]) async => throw StateError('Aucune simulation demandée'),
+      );
+      await _open(
+        t,
+        ListenableProvider<OfflineLibrary?>.value(
+          value: library,
+          child: Scaffold(
+            body: WeatherSlotButton(
+              plan: {
+                'start': stamp ~/ 1000,
+                'lines': [loop(.2), loop(.1)],
+                'stops': [
+                  {'stage': 0, 'name': 'Bourg', 'seconds': 0, 'at': 0},
+                  {'stage': 0, 'name': 'Lac', 'seconds': 3600, 'at': 12400},
+                  {'stage': 1, 'name': 'Lac', 'seconds': 3600, 'at': 0},
+                  {
+                    'stage': 1,
+                    'name': 'Belvédère',
+                    'seconds': 4800,
+                    'at': 5000,
+                    'pause': 5,
+                  },
+                  {'stage': 1, 'name': 'Col', 'seconds': 7500, 'at': 11200},
+                ],
+              },
+            ),
+          ),
+        ),
+      );
+      await _tap(t, 'Comparer les créneaux');
+      expect(find.textContaining('Lac → Col'), findsOneWidget);
+      await t.tap(find.byTooltip('Fermer'));
+      await t.pumpAndSettle();
+      expect(find.byType(SlotComparison), findsNothing);
+      await _tap(t, 'Comparer les créneaux');
+      await _tap(t, 'Étape 2');
+      final slots = t.widget<SlotComparison>(find.byType(SlotComparison));
+      expect(slots.departure, day.add(const Duration(hours: 1)));
+      final route = slots.routes.single;
+      expect(route.name, 'Étape 2');
+      expect(route.pause, 5);
+      expect(route.seconds, 3600);
+      expect(route.stops.single, {'meters': 5000, 'pause': 5});
+    },
+  );
 
   testWidgets('Créneaux hors ordre et mesures manquantes', (t) async {
     final delayed = Completer<Json>();

@@ -10,6 +10,7 @@ import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_map.dart';
 import 'package:hollybike/shared/utils/strings.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,27 +48,17 @@ Future<bool> _confirm(
   BuildContext context,
   String title,
   String body,
-  String action,
-) async =>
-    await showDialog<bool>(
+  String action, {
+  bool destructive = false,
+}) async =>
+    await showGlassConfirmationDialog(
       context: context,
-      builder: (c) => AlertDialog(
-        scrollable: true,
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+      title: title,
+      message: body,
+      confirmLabel: action,
+      destructiveConfirm: destructive,
+    ) ==
+    true;
 
 Widget _card(BuildContext context, Widget child) {
   final c = Theme.of(context).colorScheme;
@@ -121,13 +112,13 @@ class DownloadsPage extends StatelessWidget {
                       horizontal: 16,
                       vertical: 10,
                     ),
-                    leading: Icon(
+                    leading: RideIconTile(
                       l.active?.event == id
                           ? Icons.gps_fixed
                           : l.copyOf(id, date)?.complete == true
                           ? Icons.offline_pin_outlined
                           : Icons.downloading,
-                      color: Theme.of(context).colorScheme.secondary,
+                      highlighted: l.active?.event == id,
                     ),
                     title: Text(
                       l.copyOf(id, date)?.title ?? 'Téléchargement en cours',
@@ -230,6 +221,7 @@ class OfflinePage extends StatelessWidget {
                           ? 'Seule la copie sur ce téléphone sera supprimée.'
                           : 'Les cartes et le programme seront retirés. Vos journaux GPS resteront dans Hors connexion.',
                       'Retirer',
+                      destructive: true,
                     )) {
                       await l.remove(pack);
                       if (context.mounted && l.copyOf(event, day) == null) {
@@ -773,20 +765,24 @@ class _SavedState extends State<_Saved> {
           Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.landscape_outlined),
+                leading: const RideIconTile(Icons.landscape_outlined),
                 title: const Text("Points de sortie du massif"),
                 subtitle: const Text("Accès, notes et dernière mesure GPS"),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) =>
-                        MountainExit(library: l, pack: p, focus: _map),
+                    builder: (_) => MountainExit(
+                      library: l,
+                      pack: p,
+                      focus: available ? _map : null,
+                    ),
                   ),
                 ),
               ),
+              const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.battery_saver_outlined),
+                leading: const RideIconTile(Icons.battery_saver_outlined),
                 title: const Text("Autonomie du téléphone"),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
@@ -973,7 +969,7 @@ class _SavedState extends State<_Saved> {
             children: [
               if (!p.rest && activity != 'moto')
                 ListTile(
-                  leading: Icon(Icons.water_drop_outlined, color: c.secondary),
+                  leading: const RideIconTile(Icons.water_drop_outlined),
                   title: const Text('Ravitaillement vélo'),
                   subtitle: Text(
                     p.data['cyclePlaces'] == null
@@ -986,10 +982,7 @@ class _SavedState extends State<_Saved> {
                 )
               else if (!p.rest)
                 ListTile(
-                  leading: Icon(
-                    Icons.local_gas_station_outlined,
-                    color: c.secondary,
-                  ),
+                  leading: const RideIconTile(Icons.local_gas_station_outlined),
                   title: const Text('Stations et prix'),
                   subtitle: Text(
                     '${p.stations.length} station${p.stations.length > 1 ? 's' : ''}',
@@ -999,7 +992,7 @@ class _SavedState extends State<_Saved> {
                 ),
               const Divider(height: 1),
               ListTile(
-                leading: Icon(Icons.groups_outlined, color: c.secondary),
+                leading: const RideIconTile(Icons.groups_outlined),
                 title: const Text('Mon groupe'),
                 subtitle: Text(
                   '${p.people.length} participant${p.people.length > 1 ? 's' : ''}',
@@ -1251,6 +1244,7 @@ class _Journal extends StatelessWidget {
                                   'Supprimer le tracé local ?',
                                   'Les points de cet enregistrement seront définitivement perdus sur ce téléphone.',
                                   'Supprimer',
+                                  destructive: true,
                                 ) &&
                                 context.mounted) {
                               await l.discard(r);

@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:hollybike/event/group/signal_sheet.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/qr_painter.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'group_plan_store.dart';
@@ -153,19 +155,26 @@ class _ShareMeetingState extends State<ShareMeeting> {
         }
         final plan = choices.length == 1
             ? choices.first
-            : await showModalBottomSheet<SavedGroupPlan>(
+            : await showRideSheet<SavedGroupPlan>(
                 context: context,
-                builder: (ctx) => SafeArea(
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final p in choices)
-                        ListTile(
-                          title: Text('Étape ${p.step} · Version ${p.version}'),
-                          onTap: () => Navigator.pop(ctx, p),
-                        ),
-                    ],
-                  ),
+                builder: (ctx) => ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: choices.length + 1,
+                  itemBuilder: (_, index) {
+                    if (index == 0) {
+                      return const RideSheetHeader(
+                        title: 'Choisir une étape',
+                        icon: Icons.route_outlined,
+                        subtitle: 'Comparez la version du plan B avec l’autre participant.',
+                      );
+                    }
+                    final plan = choices[index - 1];
+                    return RideSheetOption(
+                      title: 'Étape ${plan.step} · Version ${plan.version}',
+                      icon: Icons.place_outlined,
+                      onTap: () => Navigator.pop(ctx, plan),
+                    );
+                  },
                 ),
               );
         if (plan == null || !_active) return;
@@ -196,60 +205,89 @@ class _ShareMeetingState extends State<ShareMeeting> {
     }
   }
 
-  Future<void> _show(MeetingCode code, bool share) => showDialog<void>(
+  Future<void> _show(MeetingCode code, bool share) => showRideSheet<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(
-        share ? 'Rendez-vous sur place' : 'Même copie sur les deux appareils',
-      ),
-      content: SingleChildScrollView(
+    builder: (ctx) {
+      final theme = Theme.of(ctx);
+      final expiry = DateFormat('HH:mm')
+          .format(DateTime.fromMillisecondsSinceEpoch(code.expires));
+      return SingleChildScrollView(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
-          spacing: 12,
           children: [
+            RideSheetHeader(
+              title: share
+                  ? 'Rendez-vous sur place'
+                  : 'Même copie sur les deux appareils',
+              icon: share
+                  ? Icons.qr_code_rounded
+                  : Icons.check_circle_outline_rounded,
+            ),
             if (share)
-              SizedBox(
-                width: 240,
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: CustomPaint(painter: QrPainter(code.text)),
+              Center(
+                child: Semantics(
+                  image: true,
+                  label: 'Code QR du rendez-vous',
+                  child: SizedBox(
+                    width: 264,
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: CustomPaint(painter: QrPainter(code.text)),
+                    ),
+                  ),
                 ),
               ),
-            Text(code.place, style: Theme.of(ctx).textTheme.titleMedium),
-            SelectableText(code.label),
+            const SizedBox(height: 16),
             Text(
-              'Code valable jusqu’à ${TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(code.expires)).format(ctx)}.',
+              code.place,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
-            const Text(
+            const SizedBox(height: 6),
+            SelectableText(code.label, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            Text(
+              'Code valable jusqu’à $expiry.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.secondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
               'Aucun partage de position. Seul le serveur confirme la publication au groupe.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
             ),
           ],
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Fermer'),
-        ),
-      ],
-    ),
+      );
+    },
   );
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
     tilePadding: EdgeInsets.zero,
-    leading: const Icon(Icons.qr_code_rounded),
+    leading: const RideIconTile(Icons.qr_code_rounded),
     title: const Text('Rendez-vous'),
     subtitle: const Text('Partager sur place'),
+    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const Text(
         'Comparez vos copies du plan B, même sans réseau. Le code expire après 10 minutes.',
       ),
+      const SizedBox(height: 12),
       FilledButton.tonalIcon(
         onPressed: _busy ? null : () => _open(false),
         icon: const Icon(Icons.qr_code),
         label: const Text('Afficher le code QR'),
       ),
+      const SizedBox(height: 8),
       OutlinedButton.icon(
         onPressed: _busy ? null : () => _open(true),
         icon: const Icon(Icons.qr_code_scanner),

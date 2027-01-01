@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/event/member/club_page.dart';
+import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,7 +61,7 @@ class ExitNote {
 class MountainExit extends StatefulWidget {
   final OfflineLibrary library;
   final Pack pack;
-  final void Function(List<double>) focus;
+  final void Function(List<double>)? focus;
   const MountainExit({
     super.key,
     required this.library,
@@ -175,6 +178,7 @@ class _MountainExitState extends State<MountainExit> {
         decimal: true,
         signed: true,
       ),
+      textInputAction: TextInputAction.next,
       decoration: InputDecoration(labelText: title),
       validator: (s) {
         final n = number(s ?? '');
@@ -183,62 +187,71 @@ class _MountainExitState extends State<MountainExit> {
             : null;
       },
     );
-    final note = await showDialog<ExitNote>(
+    final note = await showRideSheet<ExitNote>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Préparer une sortie du massif'),
-        content: SingleChildScrollView(
-          child: Form(
-            key: form,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 10,
-              children: [
-                TextFormField(
-                  initialValue: name,
-                  onChanged: (v) => name = v,
-                  maxLength: 80,
-                  decoration: const InputDecoration(labelText: 'Nom du lieu'),
-                  validator: (s) =>
-                      s == null || s.trim().isEmpty ? 'Indiquez un lieu' : null,
-                ),
-                coordinate('Latitude', latitude, 90, (v) => latitude = v),
-                coordinate('Longitude', longitude, 180, (v) => longitude = v),
-                TextFormField(
-                  initialValue: access,
-                  onChanged: (v) => access = v,
-                  maxLines: 3,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'Accès et notes',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
+      builder: (ctx) => Form(
+        key: form,
+        child: RideSheetForm(
+          title: initial == null
+              ? 'Préparer une sortie du massif'
+              : 'Modifier ce repère',
+          icon: Icons.add_location_alt_outlined,
+          subtitle: 'Coordonnées en degrés décimaux. Ce repère reste sur ce téléphone.',
+          footer: FilledButton.icon(
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Enregistrer'),
             onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(
-                  ctx,
-                  ExitNote(
-                    name.trim(),
-                    access.trim(),
-                    number(latitude)!,
-                    number(longitude)!,
-                  ),
-                );
+              final invalid = form.currentState!.validateGranularly();
+              if (invalid.isNotEmpty) {
+                final field = invalid.first;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (field.mounted) {
+                    Scrollable.ensureVisible(field.context, alignment: .3);
+                  }
+                });
+                return;
               }
+              Navigator.pop(
+                ctx,
+                ExitNote(
+                  name.trim(),
+                  access.trim(),
+                  number(latitude)!,
+                  number(longitude)!,
+                ),
+              );
             },
-            child: const Text('Enregistrer'),
           ),
-        ],
+          children: [
+            TextFormField(
+              initialValue: name,
+              onChanged: (v) => name = v,
+              maxLength: 80,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Nom du lieu',
+                counterText: '',
+                prefixIcon: Icon(Icons.place_outlined),
+              ),
+              validator: (s) =>
+                  s == null || s.trim().isEmpty ? 'Indiquez un lieu' : null,
+            ),
+            coordinate('Latitude', latitude, 90, (v) => latitude = v),
+            coordinate('Longitude', longitude, 180, (v) => longitude = v),
+            TextFormField(
+              initialValue: access,
+              onChanged: (v) => access = v,
+              textCapitalization: TextCapitalization.sentences,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Accès et notes',
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+        ),
       ),
     );
     final notes = _notes;
@@ -248,6 +261,83 @@ class _MountainExitState extends State<MountainExit> {
     } else {
       await _save([...notes, note]);
     }
+  }
+
+  Future<void> _remove(ExitNote note) async {
+    final ok = await showGlassConfirmationDialog(
+      context: context,
+      title: 'Retirer ${note.name} ?',
+      message: 'Ses coordonnées et ses notes d’accès seront supprimées de ce téléphone.',
+      confirmLabel: 'Retirer',
+      destructiveConfirm: true,
+    );
+    final notes = _notes;
+    if (ok == true && _active && notes != null && notes.contains(note)) {
+      await _save([...notes]..remove(note));
+    }
+  }
+
+  Widget _landmark(ExitNote note) {
+    final theme = Theme.of(context);
+    final focus = widget.focus;
+    void showOnMap() {
+      if (!_active || focus == null) return;
+      Navigator.pop(context);
+      focus([note.lon, note.lat]);
+    }
+
+    return EventPanel(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: focus == null ? null : showOnMap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Text(note.name, style: theme.textTheme.titleMedium),
+              Text(
+                note.label,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.secondary,
+                ),
+              ),
+              if (note.access.isNotEmpty) Text(note.access),
+              Wrap(
+                alignment: focus == null
+                    ? WrapAlignment.end
+                    : WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (focus != null)
+                    TextButton.icon(
+                      onPressed: showOnMap,
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('Voir sur la carte'),
+                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Modifier ce repère',
+                        onPressed: _saving ? null : () => _add(note),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'Retirer ce repère',
+                        onPressed: _saving ? null : () => _remove(note),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -269,139 +359,97 @@ class _MountainExitState extends State<MountainExit> {
         ? '${DateFormat("dd/MM à HH:mm:ss").format(p.timestamp.toLocal())} · précision ± ${p.accuracy.ceil()} m'
         : '';
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Points de sortie du massif')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            Text(widget.pack.title, style: theme.textTheme.titleLarge),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 10,
+    return EventWorkspace(
+      title: 'Points de sortie du massif',
+      body: ClubList(
+        children: [
+          Text(widget.pack.title, style: theme.textTheme.titleLarge),
+          EventPanel(
+            highlighted: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                Row(
+                  spacing: 12,
                   children: [
-                    Text(
+                    RideIconTile(
                       !valid
-                          ? 'Position indisponible'
+                          ? Icons.location_off_outlined
                           : old
-                          ? 'Ancienne mesure GPS'
-                          : 'Dernière mesure GPS',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: old
-                            ? theme.colorScheme.tertiary
-                            : theme.colorScheme.secondary,
-                      ),
+                          ? Icons.history_rounded
+                          : Icons.my_location_rounded,
+                      highlighted: true,
                     ),
-                    if (coords != null) ...[
-                      SelectableText(coords, style: theme.textTheme.titleLarge),
-                      Text(stamp),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.copy),
-                        label: const Text('Copier mes coordonnées'),
-                        onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(
-                              text:
-                                  '${old ? "Ancienne mesure GPS" : "GPS"} · $coords · $stamp',
-                            ),
-                          );
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Coordonnées copiées. Aucun message envoyé.',
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                    ],
-                    FilledButton(
-                      onPressed: _searching ? null : () => _locate(true),
+                    Expanded(
                       child: Text(
-                        _searching ? 'Recherche…' : 'Actualiser ma position',
+                        !valid
+                            ? 'Position indisponible'
+                            : old
+                            ? 'Ancienne mesure GPS'
+                            : 'Dernière mesure GPS',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: old
+                              ? theme.colorScheme.tertiary
+                              : theme.colorScheme.secondary,
+                        ),
                       ),
-                    ),
-                    const Text(
-                      'Aucun appel ni message automatique. Sans réseau, transmettre ces informations peut être impossible.',
                     ),
                   ],
                 ),
-              ),
-            ),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-            const SizedBox(height: 12),
-            Text(
-              'Mes repères hors connexion',
-              style: theme.textTheme.titleMedium,
-            ),
-            const Text(
-              'Ces notes restent sur ce téléphone. Vérifiez les accès avant le départ.',
-            ),
-            if (_notes case final notes?) ...[
-              for (final note in notes)
-                Card(
-                  child: ListTile(
-                    title: Text(note.name),
-                    subtitle: Text('${note.label}\n${note.access}'),
-                    onTap: () {
-                      if (!_active) return;
-                      Navigator.pop(context);
-                      widget.focus([note.lon, note.lat]);
+                if (coords != null) ...[
+                  SelectableText(coords, style: theme.textTheme.titleLarge),
+                  Text(stamp),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copier mes coordonnées'),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(
+                          text:
+                              '${old ? "Ancienne mesure GPS" : "GPS"} · $coords · $stamp',
+                        ),
+                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Coordonnées copiées. Aucun message envoyé.',
+                            ),
+                          ),
+                        );
+                      }
                     },
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Modifier ce repère',
-                          onPressed: _saving ? null : () => _add(note),
-                          icon: const Icon(Icons.edit_outlined),
-                        ),
-                        IconButton(
-                          tooltip: 'Retirer ce repère',
-                          onPressed: _saving
-                              ? null
-                              : () async {
-                                  final ok = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: Text('Retirer ${note.name} ?'),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () => Navigator.pop(ctx),
-                                          child: const Text('Annuler'),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, true),
-                                          child: const Text('Retirer'),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                  if (ok == true) {
-                                    await _save([...notes]..remove(note));
-                                  }
-                                },
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ],
-                    ),
+                  ),
+                ],
+                FilledButton.icon(
+                  icon: const Icon(Icons.my_location_rounded),
+                  onPressed: _searching ? null : () => _locate(true),
+                  label: Text(
+                    _searching ? 'Recherche…' : 'Actualiser ma position',
                   ),
                 ),
-              OutlinedButton.icon(
-                onPressed: _saving ? null : () => _add(),
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: const Text('Ajouter un point de sortie'),
-              ),
-            ],
+                const Text(
+                  'Aucun appel ni message automatique. Sans réseau, transmettre ces informations peut être impossible.',
+                ),
+              ],
+            ),
+          ),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          const EventSectionTitle('Mes repères hors connexion'),
+          const Text(
+            'Ces notes restent sur ce téléphone. Vérifiez les accès avant le départ.',
+          ),
+          if (_notes case final notes?) ...[
+            for (final note in notes) _landmark(note),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : () => _add(),
+              icon: const Icon(Icons.add_location_alt_outlined),
+              label: const Text('Ajouter un point de sortie'),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
