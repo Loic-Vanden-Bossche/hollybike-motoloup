@@ -232,6 +232,24 @@ Les trois captures montrent les écrans Flutter à 390 × 844 avec des données 
 
 Les tests de widgets couvrent notamment les écrans de 320 pixels de large et le texte agrandi jusqu’à 200 %. Pour la vérification sur téléphone, contrôler également les marges système en paysage, le rendu des notifications par Android et le retour dans HollyBike depuis les réglages système.
 
+### Collections, préparation des boucles, sondages et entretien sur Android · 31 décembre 2026
+
+![De gauche à droite, deux lieux sélectionnés dans Collections, une date retenue dans Mon vote et les prochaines échéances des roues du vélo Opale.](medias/collections-sondages-entretien.webp)
+
+Les captures proviennent des écrans Flutter avec des lieux, des participants et des montures fictifs. Les commandes reprennent les couleurs du thème actif. Les cinq articles du guide présentent également les choix intermédiaires, les validations et la reprise après une coupure.
+
+| Parcours | Comportement attendu et points à contrôler |
+|---|---|
+| [Collections](../packages/app/lib/journey/loops/collections.dart) | Cocher des lieux, puis les déplacer. Chaque coche suit le lieu après confirmation de l’enregistrement. Retirer un autre lieu et renommer la liste conservent les choix. Un changement de collection ou une version plus récente reçue lors de l’actualisation efface la sélection pour éviter d’associer les coches aux mauvais lieux. |
+| Ajout depuis le carnet | Ouvrir une collection avec un lieu **À ajouter**. Renommer la liste, puis ajouter ce lieu. En cas d’échec, **Reprendre la saisie** rouvre le nom ou la fiche avec les valeurs saisies. Dans **Choisir un lieu**, vérifier les erreurs de latitude et de longitude, la virgule décimale et la confirmation avant d’abandonner la saisie. |
+| Sélection et partage | Dans une longue liste, les commandes restent accessibles en bas dès la première sélection. Le maximum est de dix lieux. Dans **Aperçu du partage**, retirer un lieu puis fermer pour annuler. Seuls les lieux confirmés figurent dans le lien. Modifier les coches après création masque le raccourci de partage de l’ancien lien. **Révoquer le lien** reste accessible tant que le lien est actif. |
+| [Rentrer avant](../packages/app/lib/journey/loops/workshop.dart) | Choisir le départ, les horaires et la **Pratique**. Importer une sélection sur une boucle déjà préparée. **Ajouter à la suite** conserve les étapes existantes et ignore les coordonnées déjà présentes. Au-delà de dix lieux, cette action est désactivée. **Remplacer les lieux** reprend la sélection complète. Fermer sans choisir conserve le parcours. La flèche de la boucle permet de changer l’ordre pour cette balade seule. |
+| [Sondages du club](../packages/app/lib/event/polls/poll_page.dart) | Après une coupure, utiliser **Réessayer** directement sur le sondage. Dans [Mon vote](../packages/app/lib/event/polls/poll_ballot.dart), choisir plusieurs dates puis abaisser **Mon plafond (€)**. Vérifier les choix retenus et écartés. **Effacer mon plafond** rétablit les dates encore disponibles avant enregistrement. Le vote et l’inscription à la sortie restent deux actions distinctes. |
+| [Composants](../packages/app/lib/season/gear.dart) | Comparer les kilomètres et les heures avant chaque échéance. Ouvrir **Historique et factures** et vérifier la dernière intervention. Tester une intervention antérieure à la première pose et un retrait antérieur à la dernière intervention. En cas de refus, corriger la saisie dans le formulaire resté ouvert. |
+| Consommation | Pour une moto puis un vélo électrique, contrôler le **Dernier relevé**. Refuser une date antérieure ou identique, un compteur qui recule ou une charge qui ne progresse pas. Comparer **Dépenses totales** et **Dernière moyenne**. Une nouvelle tentative après un échec ne doit pas convertir une seconde fois les montants en centimes. |
+
+Les [tests des boucles](../packages/app/test/loop_workshop_test.dart) couvrent notamment une collection de 80 lieux à 320 × 640 puis 640 × 320 avec le texte doublé. Les [tests du vote](../packages/app/test/ride_poll_test.dart) vérifient également le retour du clavier et les changements de disponibilité. Les [tests d’entretien](../packages/app/test/season_test.dart) utilisent aussi les palettes Glacier et Grenat sur écran étroit.
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |

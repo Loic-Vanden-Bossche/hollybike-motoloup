@@ -236,12 +236,17 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-05-b03",
 			title: "Vos dates et votre budget",
-			pins: [pin(1, 8.5, 51.5, 10, 11.3, "Cochez chaque date possible sous le nom du lieu. Faites de même pour les autres destinations."), pin(2, 3.5, 19.7, 93.1, 7.3, "Indiquez ici votre budget maximal par personne ou laissez cette case vide.")],
+			pins: [pin(2, 4.1, 64.1, 91.8, 12.9, "Cochez chaque date possible sous le nom du lieu. Faites de même pour les autres destinations."), pin(3, 8.2, 26.5, 83.6, 6.5, "Indiquez ici votre budget maximal par personne ou laissez cette case vide.")],
 		},
 		{
 			image: "club-vote",
 			title: "Confirmer vos choix",
-			pins: [pin(3, 4, 76, 92, 22, "Choisissez si vous souhaitez recevoir le rappel, puis touchez « Enregistrer mon vote ».")],
+			pins: [pin(4, 4.1, 72.7, 91.8, 25.5, "Choisissez si vous souhaitez une alerte, vérifiez le compteur puis touchez « Enregistrer mon vote ».")],
+		},
+		{
+			image: "sondage-reessayer",
+			title: "Rouvrir un sondage après une coupure",
+			pins: [pin(6, 8.2, 51.9, 83.6, 5.6, "Si le sondage ne s’ouvre pas, touchez « Réessayer » sous son titre.")],
 		},
 	],
 	groupe: [
