@@ -34,7 +34,7 @@ export const ride: Article[] = [
 			"Dans **Explorer**, ouvrez **Créer une boucle**. Réglez le curseur entre 30 et 180 km puis touchez **Proposer une boucle**.",
 			"Comparez la distance réelle et le temps estimé à votre objectif. Pour voir une autre proposition, choisissez **Modifier** puis **Autre boucle**. Rouvrez **Modifier** pour comparer les boucles et choisir votre tracé.",
 			"Pour un trajet aller simple, ouvrez plutôt **Partir rouler** puis **Destination**. Choisissez **Sinueux** ou **Rapide** et vérifiez les options de péage et d’autoroute.",
-			"Saisissez au moins trois caractères et sélectionnez une adresse en France. Si vous modifiez les options après le calcul, touchez **Calculer le trajet**.",
+			"Dans **Lieu en France**, saisissez au moins trois caractères. Touchez la loupe et sélectionnez une adresse dans les résultats. Si vous modifiez les options après le calcul, touchez **Calculer le trajet**.",
 			"Agrandissez la carte pour vérifier le tracé avant de choisir **Démarrer avec guidage**.",
 		],
 		tip: "Les trois dernières propositions de boucle restent disponibles pendant la préparation. Vous pouvez revenir à l’une d’elles sans refaire le calcul.",
@@ -276,9 +276,9 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Sur une balade personnelle calculée, choisissez **Démarrer avec guidage**. Pour une étape du club, ouvrez **Mode Ride** puis **Guider** quand le tracé est disponible.",
-			"Attendez une position précise. Si **Rejoindre le départ** apparaît, la distance indiquée est à vol d’oiseau. Vérifiez le sens du départ et la première consigne. Si vous souhaitez un bilan, vérifiez également que l’enregistrement est actif.",
+			"Attendez une position précise. Si **Rejoindre le départ** apparaît, la distance indiquée est à vol d’oiseau. Vérifiez le sens du départ et la première consigne. En paysage, la consigne est en haut à gauche. Les alertes apparaissent à côté du compteur. Si vous souhaitez un bilan, vérifiez également que l’enregistrement est actif.",
 			"À l’arrêt, ouvrez **Trajet** pour voir la feuille de route, les pauses prévues et les options de carte. Faites glisser la carte pour explorer un carrefour. **Recentrer** reprend le suivi sans attendre le retour automatique.",
-			"Pour obtenir une liaison si vous quittez le parcours, activez **Retour au tracé** quand cette option est disponible. Le calcul en ligne utilise votre position et un point de retour. Dans une zone de secours téléchargée, vous pouvez aussi activer **Recalcul local automatique** sous **Guidage hors connexion**.",
+			"À l’arrêt, si le bouton **Recalcul** est disponible, touchez-le puis choisissez **Activer** pour autoriser le retour au tracé. Le calcul en ligne utilise votre position et un point de retour. Dans une zone de secours téléchargée, vous pouvez aussi activer **Recalcul local automatique** sous **Guidage hors connexion**.",
 			"À l’arrivée, ouvrez **Quitter le guidage**. Lisez ce qui restera actif avant de choisir **Arrêter le guidage** ou, si proposé, **Terminer la balade**.",
 		],
 		tip: "La mention **D’après le tracé GPS** indique une consigne estimée à partir de la forme du parcours. En cas de perte du signal ou de doute, arrêtez-vous avant de vérifier la carte.",
@@ -339,7 +339,7 @@ export const ride: Article[] = [
 		steps: [
 			"Connectez l’intercom au téléphone par Bluetooth. Dans **Explorer**, ouvrez **Voix et intercom** puis **Tester la voix**.",
 			"Choisissez **Configurer le guidage écran éteint** si nécessaire. Activez le GPS et accordez les autorisations de localisation et de notification demandées.",
-			"Pendant le guidage, touchez **Activer la voix**. Le test seul ne l’active pas. Ouvrez **Trajet** puis **Voix et intercom**. Désactivez **Alertes uniquement** pour entendre aussi les virages.",
+			"À l’arrêt, pendant le guidage, touchez **Voix** si le haut-parleur est barré. Le test seul n’active pas la voix. Ouvrez **Trajet** puis **Voix et intercom**. Désactivez **Alertes uniquement** pour entendre aussi les virages.",
 			"Touchez **Répéter la consigne** pour vérifier le son. Dans **Écran et notification**, activez **Guidage écran éteint**. Désactivez **Garder l’écran allumé** pour autoriser la mise en veille.",
 		],
 		tip: "Si le test reste muet, vérifiez le volume et la sortie Bluetooth. Si la voix française manque, installez une voix française hors connexion dans les réglages de synthèse vocale d’Android.",
@@ -540,7 +540,7 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans **Mes balades privées**, ouvrez une balade et descendez jusqu’à **Photos**. Touchez **Ajouter** pour y joindre un cliché local.",
-			"Avant de supprimer cette balade sur ce téléphone, vérifiez que les clichés à garder existent également ailleurs. La suppression efface les copies de la balade sur cet appareil.",
+			"Avant de supprimer la balade sur ce téléphone, ouvrez chaque cliché à garder et touchez **Exporter la photo**. Vérifiez la copie. La suppression de la balade efface aussi ses photos sur cet appareil.",
 			"Si vous supprimez un tracé synchronisé depuis un autre appareil, revenez sur le téléphone contenant les photos. Dans **Explorer**, ouvrez **Mes balades privées** puis **Photos conservées sur ce téléphone**. Ce raccourci reste disponible même après la suppression du dernier tracé.",
 			"Ouvrez une photo. Écartez deux doigts pour l’agrandir. Touchez **Exporter la photo** en haut à droite et choisissez où conserver la copie.",
 			"Vérifiez que vous retrouvez bien la copie exportée. Pour effacer l’original local, touchez la corbeille **Supprimer cette photo** puis **Supprimer**. Cette action est définitive.",

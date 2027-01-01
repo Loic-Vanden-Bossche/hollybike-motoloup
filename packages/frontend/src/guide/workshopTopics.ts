@@ -11,7 +11,7 @@ export const workshopTopics: Article[] = [
 		title: "Prendre une note de terrain et choisir ce que le club reçoit",
 		intro: "Pendant une reconnaissance à moto ou à vélo, gardez un repère privé. Vous pourrez le transmettre en créant une sortie du club.",
 		steps: [
-			"À l’arrêt, ouvrez la fiche dans **Mes balades privées** puis **Ajouter une note de terrain**. Faites glisser le curseur pour placer le repère sur un point déjà enregistré.",
+			"À l’arrêt, ouvrez une balade dans **Mes balades privées**. Vous pouvez aussi rouvrir une balade terminée. Une fois son tracé affiché, touchez **Ajouter une note de terrain**. Faites glisser le curseur pour placer le repère sur un point déjà enregistré.",
 			"Choisissez le type dans **Observation**. Décrivez le passage dans **Note de terrain**. Vous pouvez joindre une **Photo** ou un **Mémo vocal**. Pour le mémo, autorisez le micro, parlez puis touchez **Arrêter**.",
 			"Touchez **Ajouter une note de terrain** et confirmez que vous êtes à l’arrêt. La note reste sur ce téléphone. Avec **Voir la photo**, écartez deux doigts pour zoomer. Après **Écouter le mémo**, touchez **Arrêter la lecture** ou la croix pour couper le son.",
 			"À la fin de la balade, si vous avez le droit de créer une sortie, touchez **Créer une sortie du club**. Réglez **Masquer mon domicile**. Les notes des portions retirées sont exclues.",
@@ -103,6 +103,20 @@ export const workshopTopics: Article[] = [
 
 export const workshopViews:Record<string, GuideView[]>={
 	"atelier-terrain": [
+		{
+			image: "ride-balade",
+			title: "Annoter une balade terminée",
+			pins: [
+				[
+					1,
+					4.1,
+					41.8,
+					91.8,
+					7.3,
+					"Touchez « Ajouter une note de terrain » pour repérer un passage dans votre carnet privé.",
+				],
+			],
+		},
 		{
 			image: "atelier-terrain",
 			title: "Point du tracé et contenu de la note privée",

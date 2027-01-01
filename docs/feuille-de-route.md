@@ -191,6 +191,29 @@ Les trois captures utilisent des données fictives. Pour vérifier ces parcours,
 | [Carnet de route](../packages/app/lib/profile/rider/journal_filter.dart) | Choisir le tri, le mois, la pratique ou la moto depuis **Trier et filtrer**. Fermer sans appliquer préserve les choix précédents. **Réinitialiser** puis **Appliquer** garde les mots recherchés. Quand le résultat est vide, **Effacer les filtres** retire aussi ces mots. Les deux actions conservent l’onglet. Les longues listes acceptent plusieurs mots dans le désordre, avec ou sans accents. |
 | [Photos conservées](../packages/app/lib/solo/retained_photos.dart) | Supprimer le dernier tracé synchronisé depuis un autre appareil. Dans **Explorer**, vérifier que **Mes balades privées** reste proposé sur le téléphone contenant des photos. Les vignettes restent accessibles en paysage. Agrandir une photo, l’exporter, puis tester l’annulation de la suppression. Changer de compte pendant la confirmation et vérifier que la photo disparaît de l’écran et que la suppression est bloquée. |
 
+### Préparer, suivre et retrouver une balade sur Android · 31 décembre 2026
+
+![Les écrans Partir rouler, Rejoindre le départ et Ma balade dans trois palettes de club](medias/balade-depart-guidage-bilan.webp)
+
+Les captures proviennent de l’application avec des données fictives. Les écrans reprennent les couleurs du club. Le thème Virage reste inchangé.
+
+| Parcours | Vérifications à effectuer |
+|---|---|
+| [Partir rouler](../packages/app/lib/solo/solo_page.dart) | Choisir **Moto** puis **Vélo**. Vérifier la coche, le pictogramme de **Libre** et l’accès à **Choisir mon vélo**. Sur un petit écran ou en paysage, l’illustration d’accueil laisse la place aux commandes. Sur un écran de 320 × 600, vérifier que les deux actions **Rouler en mode Ride** et **Enregistrer uniquement** sont visibles en mode libre à moto. À 320 × 568 avec le texte à 200 %, les trois modes apparaissent avant l’explication de la confidentialité. Toute l’explication reste accessible avant le démarrage. Le test de l’intercom et le radar se trouvent sous les actions de départ. |
+| [Destination](../packages/app/lib/solo/solo_destination.dart) | Saisir une adresse dans **Lieu en France**, tourner le téléphone et vérifier que les mots sont conservés. Une recherche trop courte doit montrer l’erreur sous le champ. Après une recherche réussie, le premier lieu proposé doit être visible et sélectionnable. Vérifier aussi la recherche depuis le mode Ride. |
+| Boucle | Vérifier les kilomètres annoncés par le curseur. L’action de calcul dépend de la pratique, **Proposer une boucle** à moto et **Calculer à vélo** à vélo. Après calcul, **Autre boucle** reste disponible dans la préparation des variantes. |
+| [Mon trajet](../packages/app/lib/journey/navigation/guide_details.dart) | À l’arrêt, toucher **Trajet**. Les lignes **Mon groupe** et **Stations** se présentent selon les services disponibles. Les explications de la carte, de la météo et du radar utilisent toute la largeur sous chaque interrupteur. Déplier **Voix et intercom**, répéter la consigne puis revenir au guidage. Reprendre le mouvement doit fermer les réglages. |
+| [Ma balade](../packages/app/lib/solo/solo_detail.dart) | Rouvrir une balade terminée depuis l’historique. Lire la distance, la durée et le dénivelé avec le texte agrandi. Ouvrir **Bilan moto** en paysage. Sur une trace disponible, contrôler l’export GPX et **Ajouter une note de terrain**, y compris après redémarrage. Vérifier les actions de création, de reprise du brouillon ou d’ouverture de la sortie selon le lien existant avec le club. |
+| Photos privées | Ouvrir une vignette, zoomer et tester **Exporter la photo**. Vérifier que l’annulation de **Supprimer cette photo** garde le cliché. La synchronisation du tracé laisse les photos sur le téléphone. Le partage vers une autre application reste à vérifier sur un appareil Android. |
+
+#### Guidage en paysage et texte agrandi
+
+![À gauche, la distance est écrasée par la mention Tracé local. À droite, la consigne à 240 m et les gravillons à 150 m sont lisibles séparément.](medias/guidage-paysage-comparaison.webp)
+
+Le même scénario est affiché avant et après correction à 540 × 368 avec le texte à 200 %. La distance du prochain virage garde une place réservée, même avec **PUIS** et **TRACÉ LOCAL**. Une rue très longue est abrégée dans l’alerte, sans réduire le titre du danger. Le libellé complet reste disponible aux lecteurs d’écran.
+
+Les [tests du tableau de bord](../packages/app/test/guide_dashboard_test.dart) vérifient également les formats 320 × 480, 480 × 320 et 740 × 330 avec les marges système. Les commandes à l’arrêt conservent une zone tactile d’au moins 48 pixels logiques dans ces cas. Quand la hauteur manque, les raccourcis du groupe, de la météo et du trafic passent sous la carte. Vérifier que le tracé reste dégagé et que le bouton **Annuler** répond après l’ajout d’une pause essence.
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |

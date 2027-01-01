@@ -13,7 +13,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-libre",
 			title: "Choisir son mode de balade",
-			pins: [pin(2, 3.8, 58.8, 27, 9.4, "Choisissez « Libre » si vous voulez décider de la route en chemin."), pin(3, 3.8, 85.2, 92.4, 6.6, "Touchez « Rouler en mode Ride » pour suivre votre position sur la carte.")],
+			pins: [pin(2, 4.1, 47.2, 26.3, 8.4, "Choisissez « Libre » si vous voulez décider de la route en chemin."), pin(3, 4.1, 61.5, 91.8, 5.7, "Touchez « Rouler en mode Ride » pour suivre votre position sur la carte.")],
 		},
 		{
 			image: "ride-nom",
@@ -25,17 +25,17 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-boucle",
 			title: "Régler la longueur de la boucle",
-			pins: [pin(1, 6.7, 51.3, 86.7, 4.8, "Glissez le rond pour régler la distance, puis touchez « Proposer une boucle » plus bas.")],
+			pins: [pin(1, 6.7, 68.1, 86.6, 4.9, "Glissez le rond pour régler la distance, puis touchez « Proposer une boucle » plus bas.")],
 		},
 		{
 			image: "ride-variantes",
 			title: "Comparer les propositions",
-			pins: [pin(2, 3.9, 71.4, 91.8, 5.8, "Touchez « Autre boucle » pour obtenir une nouvelle proposition.")],
+			pins: [pin(2, 4.1, 53.8, 91.8, 5.7, "Touchez « Autre boucle » pour obtenir une nouvelle proposition.")],
 		},
 		{
 			image: "ride-destination",
 			title: "Pour rejoindre une adresse",
-			pins: [pin(3, 3.8, 73.1, 63.7, 10.9, "Choisissez le type de route et les voies à éviter."), pin(4, 3.8, 87.1, 92.4, 6.3, "Touchez la ligne avec la loupe pour saisir votre destination.")],
+			pins: [pin(3, 4.1, 60.9, 63.4, 9.7, "Choisissez le type de route et les voies à éviter."), pin(4, 4.1, 72.9, 91.8, 6.6, "Saisissez le nom de la ville ou une adresse dans « Lieu en France », puis touchez la loupe.")],
 		},
 	],
 	"moto-depart": [
@@ -209,12 +209,17 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-club-approche",
 			title: "Rejoindre le départ avec les couleurs du club",
-			pins: [pin(2, 3.4, 1.5, 93.2, 12.6, "Les 23 m indiquent la distance en ligne droite jusqu’au départ. Tenez compte des voies accessibles.")],
+			pins: [pin(2, 3.4, 1.5, 93.2, 12.6, "Les 23 m indiquent la distance en ligne droite jusqu’au départ. Tenez compte des voies accessibles."), pin(4, 33.7, 92.8, 32.5, 4.8, "À l’arrêt, touchez « Recalcul » pour activer le retour au tracé. Ici, il est désactivé.")],
 		},
 		{
 			image: "ride-guidage",
 			title: "Lire la carte pendant le guidage",
 			pins: [pin(2, 3.4, 1.8, 93.1, 12.9, "La prochaine consigne est en haut. Ici, le rond-point est à 70 m."), pin(3, 74.9, 23.9, 22.9, 5.9, "Après avoir déplacé la carte, touchez « Recentrer » pour revenir sur votre position.")],
+		},
+		{
+			image: "ride-gps-paysage",
+			title: "Distinguer une alerte de la prochaine consigne en paysage",
+			pins: [pin(2, 9.5, 62.5, 37, 17.5, "L’alerte concerne les gravillons à 150 m. Le prochain virage reste indiqué à gauche, en haut de l’écran, à 240 m.")],
 		},
 		{
 			image: "ride-retour",
@@ -231,7 +236,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-libre",
 			title: "Partir sans choisir une destination",
-			pins: [pin(1, 3.8, 85.2, 92.4, 6.6, "Avec « Libre » sélectionné, touchez « Rouler en mode Ride » pour ouvrir la carte.")],
+			pins: [pin(1, 4.1, 61.5, 91.8, 5.7, "Avec « Libre » sélectionné, touchez « Rouler en mode Ride » pour ouvrir la carte.")],
 		},
 		{
 			image: "ride-ride",
@@ -270,7 +275,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-voix",
 			title: "Entendre les virages pendant le guidage",
-			pins: [pin(3, 74.5, 41.3, 14.9, 4.7, "Laissez « Alertes uniquement » désactivé comme ici pour entendre les virages."), pin(4, 7.1, 33.3, 85.9, 6.3, "À l’arrêt, touchez « Répéter la consigne » pour vérifier le son.")],
+			pins: [pin(3, 76.9, 27.4, 14.4, 4.9, "Laissez « Alertes uniquement » désactivé comme ici pour entendre les virages."), pin(4, 8.2, 20.7, 83.6, 5.7, "À l’arrêt, touchez « Répéter la consigne » pour vérifier le son.")],
 		},
 	],
 	"moto-notification": [
@@ -289,7 +294,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-trajet",
 			title: "Depuis le menu Trajet à l’arrêt",
-			pins: [pin(1, 42.4, 7.3, 32.9, 6, "Touchez « Stations » en haut de la page pour chercher une pompe.")],
+			pins: [pin(1, 4.1, 14.3, 91.8, 6.6, "Touchez « Stations » en haut de la page pour chercher une pompe.")],
 		},
 		{
 			image: "ride-prix",
@@ -391,7 +396,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-bilan-club",
 			title: "Ouvrir les statistiques de sa balade",
-			pins: [pin(1, 7.8, 58.5, 84.4, 6.6, "Sur la fiche de la balade, touchez « Bilan moto ».")],
+			pins: [pin(1, 8.2, 55.7, 83.6, 5.7, "Sur la fiche de la balade, touchez « Bilan moto ».")],
 		},
 		{
 			image: "ride-bilan",
@@ -408,29 +413,29 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-local",
 			title: "Reconnaître une balade qui reste sur le téléphone",
-			pins: [pin(1, 6.7, 55.5, 83.5, 3.6, "La mention « sur ce téléphone uniquement » signale qu’il reste à faire la sauvegarde."), pin(2, 8.2, 59.1, 66.7, 4, "Touchez « Sauvegarder sur mon compte » pour garder le tracé.")],
+			pins: [pin(1, 7.7, 65.2, 84.6, 3.3, "La mention « sur ce téléphone uniquement » signale qu’il reste à faire la sauvegarde."), pin(2, 8.2, 68.6, 64.7, 4.7, "Touchez « Sauvegarder sur mon compte » pour garder le tracé.")],
 		},
 		{
 			image: "ride-confirmer",
 			title: "Confirmer la sauvegarde du tracé",
-			pins: [pin(2, 51.8, 57.9, 34.1, 5.8, "Touchez « Synchroniser ». Les photos resteront sur le téléphone d’origine.")],
+			pins: [pin(2, 57.7, 58.8, 33.1, 5.8, "Touchez « Synchroniser ». Les photos resteront sur le téléphone d’origine.")],
 		},
 		{
 			image: "ride-balade",
 			title: "Vérifier que la sauvegarde est terminée",
-			pins: [pin(3, 3.9, 55.4, 91.8, 6.4, "Attendez la mention « Sauvegardée sur votre compte privé » avant de changer de téléphone.")],
+			pins: [pin(3, 4.1, 17.7, 91.8, 7.6, "Attendez la mention « Sauvegardée sur votre compte privé » avant de changer de téléphone.")],
 		},
 	],
 	"moto-photos": [
 		{
 			image: "ride-balade",
 			title: "Les photos de cette balade",
-			pins: [pin(1, 69.8, 88, 26.3, 4.7, "En bas de la fiche, touchez « Ajouter » pour choisir une photo sur ce téléphone.")],
+			pins: [pin(1, 65, 62.3, 25.6, 5.7, "En bas de la fiche, touchez « Ajouter » pour choisir une photo sur ce téléphone.")],
 		},
 		{
 			image: "ride-photo",
 			title: "Une photo dans la galerie privée du téléphone",
-			pins: [pin(2, 3.5, 67.5, 23.5, 10.7, "Vérifiez que vous avez une autre copie de cette photo avant de supprimer la balade.")],
+			pins: [pin(2, 8.2, 56.2, 40.8, 18.8, "Ouvrez la photo puis touchez « Exporter la photo » pour en garder une copie avant de supprimer la balade.")],
 		},
 		{
 			image: "photos-conservees",
@@ -452,7 +457,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-export-club",
 			title: "Autre accès depuis une balade privée",
-			pins: [pin(2, 3.8, 68.4, 92.4, 6.6, "Touchez « Exporter en GPX » sous le bilan.")],
+			pins: [pin(2, 4.1, 27.3, 91.8, 6.6, "Touchez « Exporter en GPX » sous le bilan.")],
 		},
 		{
 			image: "ride-export",
@@ -464,7 +469,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-balade",
 			title: "Proposer une balade personnelle au club",
-			pins: [pin(1, 3.9, 76.7, 91.8, 5, "Touchez « Créer une sortie du club » pour préparer une copie.")],
+			pins: [pin(1, 4.1, 49.2, 91.8, 9.3, "Touchez « Créer une sortie du club » pour préparer une copie.")],
 		},
 		{
 			image: "ride-copie",
