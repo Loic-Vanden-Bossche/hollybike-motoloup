@@ -4,6 +4,7 @@ import 'package:hollybike/offline/rescue/rescue_tools.dart';
 import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/event/group/ride_group.dart';
 import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -173,7 +174,7 @@ class GuideDetails extends StatelessWidget {
                   focus == null &&
                   onOptions != null)
                 section('Configurer le compteur', [
-                  _GuideOption(
+                  RideSwitch(
                     value: options.cycleSport,
                     title: const Text('Vue sportive'),
                     subtitle: Text(
@@ -184,7 +185,7 @@ class GuideDetails extends StatelessWidget {
                     onChanged: (v) =>
                         onOptions!(options.copyWith(cycleSport: v)),
                   ),
-                  _GuideOption(
+                  RideSwitch(
                     value: options.vibrate,
                     title: const Text('Vibrer avant un virage'),
                     subtitle: const Text(
@@ -291,7 +292,7 @@ class GuideDetails extends StatelessWidget {
                 ),
               if (online && show(GuideSection.weather))
                 section('Carte et météo', [
-                  _GuideOption(
+                  RideSwitch(
                     value: onlineMap,
                     onChanged: onMap,
                     title: const Text('Carte en relief'),
@@ -305,7 +306,7 @@ class GuideDetails extends StatelessWidget {
                     ),
                   ),
                   if (!session.arrived)
-                    _GuideOption(
+                    RideSwitch(
                       value: scene.weatherEnabled,
                       onChanged: onWeather,
                       title: const Text('Météo sur le trajet'),
@@ -326,7 +327,7 @@ class GuideDetails extends StatelessWidget {
                   for (final h in scene.hazards.where((h) => h.weather))
                     hazard(h),
                   if (onRadar != null && !session.arrived)
-                    _GuideOption(
+                    RideSwitch(
                       value: radar,
                       onChanged: onlineMap && (!mapUnavailable || radar)
                           ? onRadar
@@ -546,7 +547,7 @@ class _GuideSettings extends StatelessWidget {
                 label: const Text('Répéter la consigne'),
               ),
             ),
-            _GuideOption(
+            RideSwitch(
               title: const Text('Alertes uniquement'),
               subtitle: Text(
                 'Les virages restent sur la carte. La voix signale les écarts et l’arrivée.',
@@ -613,7 +614,7 @@ class _GuideSettings extends StatelessWidget {
           ),
           children: [
             if (backgroundSupported) ...[
-              _GuideOption(
+              RideSwitch(
                 title: const Text('Guidage écran éteint'),
                 subtitle: Text(
                   'Le GPS reste actif et la notification permet de retrouver la carte.',
@@ -622,7 +623,7 @@ class _GuideSettings extends StatelessWidget {
                 value: options.background,
                 onChanged: (v) => onOptions(options.copyWith(background: v)),
               ),
-              _GuideOption(
+              RideSwitch(
                 title: const Text('Carte sur Android Auto'),
                 subtitle: Text(
                   options.background
@@ -635,7 +636,7 @@ class _GuideSettings extends StatelessWidget {
                     ? (v) => onOptions(options.copyWith(autoMap: v))
                     : null,
               ),
-              _GuideOption(
+              RideSwitch(
                 title: const Text('Notification discrète'),
                 subtitle: Text(
                   'Masquer les noms de voie et le nombre de pilotes, même téléphone déverrouillé.',
@@ -645,7 +646,7 @@ class _GuideSettings extends StatelessWidget {
                 onChanged: (v) => onOptions(options.copyWith(discreet: v)),
               ),
             ],
-            _GuideOption(
+            RideSwitch(
               title: const Text('Garder l’écran allumé'),
               subtitle: Text(
                 'Désactivez cette option pour laisser l’écran se mettre en veille et économiser la batterie.',
@@ -657,64 +658,6 @@ class _GuideSettings extends StatelessWidget {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// Keep the entire explanation available even when a large text size leaves
-/// little space alongside the switch. The whole row toggles the setting.
-class _GuideOption extends StatelessWidget {
-  const _GuideOption({
-    required this.title,
-    required this.subtitle,
-    required this.onChanged,
-    required this.value,
-  });
-  final Widget title, subtitle;
-  final ValueChanged<bool>? onChanged;
-  final bool value;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final c = theme.colorScheme;
-    final change = onChanged;
-    return MergeSemantics(
-      child: InkWell(
-        onTap: change == null ? null : () => change(!value),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 5, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: DefaultTextStyle(
-                      style: theme.textTheme.titleSmall!.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: change == null
-                            ? c.onPrimaryContainer
-                            : c.onPrimary,
-                      ),
-                      child: title,
-                    ),
-                  ),
-                  Switch(value: value, onChanged: change),
-                ],
-              ),
-              DefaultTextStyle(
-                style: theme.textTheme.bodySmall!.copyWith(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: c.onPrimaryContainer,
-                ),
-                child: subtitle,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

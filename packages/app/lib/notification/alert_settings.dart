@@ -1,4 +1,8 @@
 import 'package:hollybike/event/practice/sections.dart';
+import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -56,6 +60,7 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
   bool? _granted;
   String? _zone;
   String? _error;
+  final _hoursKey = GlobalKey();
 
   @override
   void initState() {
@@ -127,7 +132,10 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
       ),
     );
     if (mounted && picked != null) {
-      setState(() => _values[name] = picked.hour * 60 + picked.minute);
+      setState(() {
+        _values[name] = picked.hour * 60 + picked.minute;
+        _error = null;
+      });
     }
   }
 
@@ -136,8 +144,14 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
 
   Future<void> _save() async {
     if (_saving) return;
-    if (_values['quiet'] && _values['from'] == _values['until']) {
+    final invalidHours =
+        _values['quiet'] && _values['from'] == _values['until'];
+    if (_values['enabled'] && invalidHours) {
       setState(() => _error = 'Choisissez deux horaires différents.');
+      final target = _hoursKey.currentContext;
+      if (target != null) {
+        await Scrollable.ensureVisible(target, alignment: .5);
+      }
       return;
     }
     setState(() {
@@ -147,7 +161,13 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
     try {
       await widget.api.change(
         'settings',
-        settings: {..._values, 'muted': _muted.toList()},
+        settings: {
+          ..._values,
+          // A hidden, unfinished time range must not block turning alerts off.
+          if (invalidHours)
+            for (final key in ['quiet', 'from', 'until']) key: _original[key],
+          'muted': _muted.toList(),
+        },
       );
       if (mounted) widget.onClose();
     } catch (_) {
@@ -171,261 +191,287 @@ class _AlertSettingsScreenState extends State<AlertSettingsScreen>
 
   Widget _settings(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    final compact =
-        MediaQuery.sizeOf(context).width <
-        MediaQuery.textScalerOf(context).scale(290);
+    final theme = Theme.of(context);
     final enabled = _values['enabled'] as bool;
     final push = widget.initial?.push == true;
-    Widget toggle(IconData icon, String title, String key, {String? hint}) =>
-        SwitchListTile(
-          secondary: compact ? null : Icon(icon, color: c.secondary),
+    final dirty = push && _dirty();
+    Widget toggle(IconData icon, String title, String key, String hint) =>
+        RideSwitch(
+          leading: RideIconTile(icon),
           title: Text(title),
-          subtitle: hint == null ? null : Text(hint),
+          subtitle: Text(hint),
           value: _values[key],
           onChanged: (v) => setState(() {
             _values[key] = v;
             _error = null;
           }),
         );
-    return Scaffold(
-      backgroundColor: c.primary,
-      appBar: AppBar(
-        leading: const BackButton(),
-        title: const FittedBox(child: Text('Mes alertes')),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: Column(
+
+    return EventWorkspace(
+      title: 'Mes alertes',
+      onBack: () => Navigator.maybePop(context),
+      bottomBar: dirty
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
               children: [
-                Expanded(
-                  child: AbsorbPointer(
-                    absorbing: _saving,
-                    child: ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        const SectionAlerts(),
-                        SettingsPanel([
-                          ListTile(
-                            leading: compact
-                                ? null
-                                : Icon(Icons.speed_rounded, color: c.secondary),
-                            title: const Text('Suivi en direct'),
-                            subtitle: const Text(
-                              'Affichage, voix et bilan sur cet appareil',
-                            ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const RideSettingsScreen(),
-                              ),
-                            ),
-                          ),
-                        ]),
-                        const SizedBox(height: 16),
-                        if (!push)
-                          Text(
-                            widget.initial == null
-                                ? 'Les alertes du club nécessitent une connexion au serveur.'
-                                : 'Ce serveur propose les notifications dans l’application uniquement. Les alertes de sortie Android sont indisponibles.',
-                          ),
-                        if (push) ...[
-                          SettingsPanel([
-                            toggle(
-                              Icons.notifications_active_outlined,
-                              'Alertes sur le téléphone',
-                              'enabled',
-                              hint: 'Ce réglage vaut pour tous vos appareils. Vos messages restent dans HollyBike.',
-                            ),
-                            if (context.read<NotificationBloc?>()
-                                case final bloc?
-                                when enabled && _granted == true)
-                              ValueListenableBuilder(
-                                valueListenable: bloc.notifications.registered,
-                                builder: (context, session, _) => Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    16,
-                                    12,
-                                  ),
-                                  child: Text(
-                                    session == widget.api.owner
-                                        ? 'Alertes du club connectées sur ce téléphone.'
-                                        : 'Notifications de guidage autorisées. Connexion aux alertes du club en attente.',
-                                  ),
-                                ),
-                              ),
-                            if (enabled && _granted == false)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  0,
-                                  16,
-                                  12,
-                                ),
-                                child: OutlinedButton.icon(
-                                  onPressed: _requesting
-                                      ? null
-                                      : () => _check(request: true),
-                                  icon: const Icon(Icons.settings_outlined),
-                                  label: const Text(
-                                    'Autoriser sur cet appareil',
-                                  ),
-                                ),
-                              ),
-                          ]),
-                          if (enabled) ...[
-                            const SettingsHeading('Mes sorties'),
-                            SettingsPanel([
-                              for (final entry in alertCategories.entries)
-                                if (entry.key != 'weather' ||
-                                    widget.initial?.weatherAlerts == true)
-                                  SwitchListTile(
-                                    secondary: compact
-                                        ? null
-                                        : Icon(
-                                            alertIcon(entry.key),
-                                            color: _muted.contains(entry.key)
-                                                ? c.outline
-                                                : alertAccent(c, entry.key),
-                                          ),
-                                    title: Text(entry.value),
-                                    subtitle: entry.key == 'weather'
-                                        ? const Text(
-                                            'Dans les 3 h avant le départ, si un risque est prévu au départ ou à l’arrivée.',
-                                          )
-                                        : null,
-                                    value: !_muted.contains(entry.key),
-                                    onChanged: (v) => setState(() {
-                                      if (v) {
-                                        _muted.remove(entry.key);
-                                      } else {
-                                        _muted.add(entry.key);
-                                      }
-                                    }),
-                                  ),
-                            ]),
-                            const SettingsHeading('Discrétion'),
-                            SettingsPanel([
-                              toggle(
-                                Icons.visibility_off_outlined,
-                                'Masquer le contenu',
-                                'discreet',
-                                hint: 'Cachez les détails des sorties dans les notifications Android.',
-                              ),
-                              _Preview(discreet: _values['discreet']),
-                            ]),
-                            const SettingsHeading('Tranquillité'),
-                            SettingsPanel([
-                              toggle(
-                                Icons.bedtime_outlined,
-                                'Horaires silencieux',
-                                'quiet',
-                                hint: 'Aucune alerte de sortie envoyée pendant cette période.',
-                              ),
-                              if (_values['quiet']) ...[
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  children: [
-                                    for (final key in ['from', 'until'])
-                                      OutlinedButton(
-                                        onPressed: () => _time(key),
-                                        child: Text(
-                                          "${key == 'from' ? 'De' : 'À'} ${_clock(_values[key])}",
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  child: Text(
-                                    _values['zone'],
-                                    style: TextStyle(color: c.outline),
-                                  ),
-                                ),
-                                if (_zone != null && _zone != _values['zone'])
-                                  TextButton(
-                                    onPressed: () =>
-                                        setState(() => _values['zone'] = _zone),
-                                    child: Text('Utiliser $_zone'),
-                                  ),
-                              ],
-                            ]),
-                          ],
-                        ],
-                        const SettingsHeading('Sur cet appareil'),
-                        SettingsPanel([
-                          for (final (label, icon, key) in [
-                            ('Réglages Android', Icons.tune_rounded, null),
-                            if (push && widget.initial?.weatherAlerts == true)
-                              (
-                                'Canal météo',
-                                Icons.thunderstorm_outlined,
-                                'rides_weather',
-                              ),
-                            (
-                              'Guidage moto',
-                              Icons.navigation_outlined,
-                              'ride_guidance',
-                            ),
-                            (
-                              'Suivi GPS',
-                              Icons.route_rounded,
-                              'tracking_channel',
-                            ),
-                          ])
-                            ListTile(
-                              onTap: () =>
-                                  openNotificationSettings(context, key),
-                              leading: compact
-                                  ? null
-                                  : Icon(icon, color: c.secondary),
-                              title: Text(label),
-                              trailing: const Icon(
-                                Icons.open_in_new_rounded,
-                                size: 18,
-                              ),
-                            ),
-                        ]),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                          child: Text(
-                            'Le guidage et l’enregistrement restent indépendants des alertes de sortie. Réglez la discrétion du guidage dans « Trajet ».',
-                            style: TextStyle(
-                              color: c.onPrimaryContainer,
-                              height: 1.4,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_error != null)
-                  Text(_error!, style: TextStyle(color: c.error)),
-                if (push)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _saving ? null : _save,
-                        child: Text(
-                          _saving ? 'Enregistrement…' : 'Enregistrer',
-                        ),
+                if (_error case final message?)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      message,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: c.error,
                       ),
                     ),
                   ),
+                FilledButton.icon(
+                  onPressed: _saving || _requesting ? null : _save,
+                  icon: const Icon(Icons.check_rounded),
+                  label: Text(_saving ? 'Enregistrement…' : 'Enregistrer'),
+                ),
               ],
-            ),
+            )
+          : null,
+      body: AbsorbPointer(
+        absorbing: _saving,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionAlerts(),
+              RideActions(
+                children: [
+                  RideAction(
+                    icon: Icons.speed_rounded,
+                    label: 'Suivi en direct',
+                    detail: const Text(
+                      'Affichage, voix et bilan sur cet appareil',
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RideSettingsScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (!push)
+                EventPanel(
+                  child: Text(
+                    widget.initial == null
+                        ? 'Les alertes du club nécessitent une connexion au serveur.'
+                        : 'Ce serveur propose les notifications dans l’application uniquement. Les alertes de sortie Android sont indisponibles.',
+                  ),
+                )
+              else ...[
+                EventPanel(
+                  highlighted: enabled,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      toggle(
+                        Icons.notifications_active_outlined,
+                        'Alertes sur le téléphone',
+                        'enabled',
+                        'Ce réglage vaut pour tous vos appareils. Vos messages restent dans HollyBike.',
+                      ),
+                      if (context.read<NotificationBloc?>() case final bloc?
+                          when enabled && _granted == true)
+                        ValueListenableBuilder(
+                          valueListenable: bloc.notifications.registered,
+                          builder: (context, session, _) => Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                            child: Text(
+                              session == widget.api.owner
+                                  ? 'Alertes du club connectées sur ce téléphone.'
+                                  : 'Notifications de guidage autorisées. Connexion aux alertes du club en attente.',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: c.secondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (enabled && _granted == false)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          child: OutlinedButton.icon(
+                            onPressed: _requesting
+                                ? null
+                                : () => _check(request: true),
+                            icon: const Icon(Icons.settings_outlined),
+                            label: const Text(
+                              'Autoriser sur cet appareil',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (enabled) ...[
+                  const SettingsHeading('Mes sorties'),
+                  RideActions(
+                    children: [
+                      for (final entry in alertCategories.entries)
+                        if (entry.key != 'weather' ||
+                            widget.initial?.weatherAlerts == true)
+                          RideSwitch(
+                            leading: RideIconTile(alertIcon(entry.key)),
+                            title: Text(entry.value),
+                            subtitle: entry.key == 'weather'
+                                ? const Text(
+                                    'Dans les 3 h avant le départ, si un risque est prévu au départ ou à l’arrivée.',
+                                  )
+                                : null,
+                            value: !_muted.contains(entry.key),
+                            onChanged: (v) => setState(() {
+                              if (v) {
+                                _muted.remove(entry.key);
+                              } else {
+                                _muted.add(entry.key);
+                              }
+                              _error = null;
+                            }),
+                          ),
+                    ],
+                  ),
+                  const SettingsHeading('Discrétion'),
+                  EventPanel(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        toggle(
+                          Icons.visibility_off_outlined,
+                          'Masquer le contenu',
+                          'discreet',
+                          'Cachez les détails des sorties dans les notifications Android.',
+                        ),
+                        _Preview(discreet: _values['discreet']),
+                      ],
+                    ),
+                  ),
+                  const SettingsHeading('Tranquillité'),
+                  EventPanel(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        toggle(
+                          Icons.bedtime_outlined,
+                          'Horaires silencieux',
+                          'quiet',
+                          'Aucune alerte de sortie envoyée pendant cette période.',
+                        ),
+                        if (_values['quiet']) _hours(context),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+              const SettingsHeading('Sur cet appareil'),
+              RideActions(
+                children: [
+                  for (final (label, icon, key) in [
+                    ('Réglages Android', Icons.tune_rounded, null),
+                    if (push && widget.initial?.weatherAlerts == true)
+                      (
+                        'Canal météo',
+                        Icons.thunderstorm_outlined,
+                        'rides_weather',
+                      ),
+                    (
+                      'Guidage moto',
+                      Icons.navigation_outlined,
+                      'ride_guidance',
+                    ),
+                    ('Suivi GPS', Icons.route_rounded, 'tracking_channel'),
+                  ])
+                    RideAction(
+                      onTap: () => openNotificationSettings(context, key),
+                      label: label,
+                      icon: icon,
+                      trailing: Icon(
+                        Icons.open_in_new_rounded,
+                        color: c.secondary,
+                        size: 18,
+                      ),
+                    ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                child: Text(
+                  'Le guidage et l’enregistrement restent indépendants des alertes de sortie. Réglez la discrétion du guidage dans « Trajet ».',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: c.onPrimaryContainer,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _hours(BuildContext context) {
+    final theme = Theme.of(context);
+    final overnight = _values['from'] > _values['until'];
+    return Padding(
+      key: _hoursKey,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          LayoutBuilder(
+            builder: (context, box) {
+              final fields = [
+                for (final key in ['from', 'until'])
+                  OutlinedButton.icon(
+                    onPressed: () => _time(key),
+                    icon: Icon(
+                      key == 'from'
+                          ? Icons.bedtime_outlined
+                          : Icons.wb_sunny_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      "${key == 'from' ? 'De' : 'À'} ${_clock(_values[key])}",
+                    ),
+                  ),
+              ];
+              return box.maxWidth < MediaQuery.textScalerOf(context).scale(270)
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: fields,
+                    )
+                  : Row(
+                      spacing: 8,
+                      children: [
+                        for (final field in fields) Expanded(child: field),
+                      ],
+                    );
+            },
+          ),
+          Text(
+            [if (overnight) 'Fin le lendemain', _values['zone']].join(' · '),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
+          ),
+          if (_zone != null && _zone != _values['zone'])
+            TextButton(
+              onPressed: () => setState(() => _values['zone'] = _zone),
+              child: Text('Utiliser $_zone'),
+            ),
+        ],
       ),
     );
   }

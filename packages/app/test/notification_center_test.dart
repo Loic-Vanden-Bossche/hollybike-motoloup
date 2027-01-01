@@ -26,6 +26,7 @@ const owner = (
 class _Fixture {
   final dio = Dio();
   final actions = <InboxJson>[];
+  final settings = <String, dynamic>{};
   final seen = {1};
   int? selected;
   NoticeTarget? destination;
@@ -138,7 +139,7 @@ class _Fixture {
                     .length,
                 'through': 4,
                 'next': ?next,
-                'settings': <String, dynamic>{},
+                'settings': settings,
                 'offers': ?offers,
                 'push': true,
                 if (weatherAlerts) 'weatherAlerts': true,
@@ -393,6 +394,106 @@ void main() {
       await tap(find.text('Enregistrer').last);
       expect(demo.actions.single['settings']['enabled'], isFalse);
       expect(settings, findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a quiet-hours change can be reviewed and cancelled without saving',
+    (t) async {
+      final demo = _Fixture();
+      final key = GlobalKey();
+      t.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: HollyTheme.club(Brightness.dark, {
+              'accent': '#68d6fa',
+              'action': '#f9b164',
+            }),
+            home: demo.screen(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Réglages des alertes'));
+      await t.pumpAndSettle();
+      expect(find.text('Enregistrer'), findsNothing);
+      final quiet = find.text('Horaires silencieux');
+      await Scrollable.ensureVisible(t.element(quiet), alignment: .36);
+      await t.pumpAndSettle();
+      await t.tap(quiet);
+      await t.pumpAndSettle();
+      expect(find.text('De 22:00').hitTestable(), findsOneWidget);
+      expect(find.text('À 08:00').hitTestable(), findsOneWidget);
+      expect(find.textContaining('Fin le lendemain'), findsOneWidget);
+      await capture(t, key, 'alertes-silence');
+      await t.tap(quiet);
+      await t.pumpAndSettle();
+      expect(find.text('Enregistrer'), findsNothing);
+      expect(demo.actions, isEmpty);
+      await t.tap(find.text('Masquer le contenu'));
+      await t.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        t.element(find.text('Mes sorties')),
+        alignment: .35,
+      );
+      await t.pumpAndSettle();
+      await capture(t, key, 'club-15-a02');
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'matching quiet hours return to the invalid period on a narrow phone',
+    (t) async {
+      final demo = _Fixture()..settings.addAll({'from': 480, 'until': 480});
+      t.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: demo.screen(),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Réglages des alertes'));
+      await t.pumpAndSettle();
+      final quiet = find.text('Horaires silencieux');
+      await t.ensureVisible(quiet);
+      await t.pumpAndSettle();
+      await t.tap(quiet);
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Mes sorties'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Enregistrer'));
+      await t.pumpAndSettle();
+      expect(find.text('Choisissez deux horaires différents.'), findsOneWidget);
+      expect(find.text('De 08:00').hitTestable(), findsOneWidget);
+      expect(find.text('À 08:00').hitTestable(), findsOneWidget);
+      expect(demo.actions, isEmpty);
+      final enabled = find.text('Alertes sur le téléphone');
+      await Scrollable.ensureVisible(t.element(enabled), alignment: .35);
+      await t.pumpAndSettle();
+      await t.tap(enabled);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Enregistrer'));
+      await t.pumpAndSettle();
+      expect(demo.actions.single['settings']['enabled'], false);
+      expect(demo.actions.single['settings']['quiet'], false);
+      expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },
   );

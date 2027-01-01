@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/notification/ride_settings.dart';
 import 'package:hollybike/notification/ride_settings_screen.dart';
 import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'event/visual_helpers.dart';
@@ -97,7 +98,9 @@ class _Device {
                 .copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: const RideSettingsScreen(),
+          home: const SizedBox.shrink(),
+          initialRoute: '/settings',
+          routes: {'/settings': (_) => const RideSettingsScreen()},
         ),
       ),
     );
@@ -243,8 +246,8 @@ void main() {
     expect(await RideSettings.summaryEnabled(), isFalse);
     expect(
       t
-          .widget<SwitchListTile>(
-            find.widgetWithText(SwitchListTile, 'Bilan de fin de sortie'),
+          .widget<RideSwitch>(
+            find.widgetWithText(RideSwitch, 'Bilan de fin de sortie'),
           )
           .value,
       isFalse,
@@ -307,6 +310,45 @@ void main() {
     expect(find.text('GPS actif'), findsNothing);
     expect(find.text('Guidage moto'), findsOneWidget);
   });
+
+  testWidgets(
+    'reviewing the ordered metrics opens the unlocked tracking preview without saving',
+    (t) async {
+      final device = _Device();
+      device.values.addAll({
+        'mode': 'cockpit',
+        'trace': true,
+        'elevation': true,
+      });
+      await device.start(t, size: const Size(390, 844));
+      await _tap(t, find.text('Présentation'));
+      await capture(t, device.imageKey, 'presentation-choix');
+      await _tap(t, find.text('Minimaliste'));
+      await _tap(t, find.text('Présentation'));
+      await _tap(t, find.text('Cockpit personnalisé'));
+      await capture(t, device.imageKey, 'ride-presentation');
+      await _tap(t, find.text('Guidage'));
+      await _tap(t, find.byTooltip('Voir sur écran verrouillé'));
+      final review = find.text('Revoir l’aperçu GPS');
+      await Scrollable.ensureVisible(t.element(review), alignment: .85);
+      await t.pumpAndSettle();
+      await _tap(t, find.byTooltip('Monter · Durée'));
+      await capture(t, device.imageKey, 'metriques-ordre');
+      final written = device.calls.length;
+      await _tap(t, review);
+      expect(device.calls, hasLength(written));
+      expect(find.text('Aperçu · Cockpit').hitTestable(), findsOneWidget);
+      expect(find.text('30:00').hitTestable(), findsOneWidget);
+      expect(
+        t.getTopLeft(find.text('30:00')).dx,
+        lessThan(t.getTopLeft(find.text('22,4 km')).dx),
+      );
+      await t.ensureVisible(find.text('Indications sur écran verrouillé'));
+      await t.pumpAndSettle();
+      await capture(t, device.imageKey, 'ride-verrouillage');
+      expect(t.takeException(), isNull);
+    },
+  );
 
   for (final theme in ['light', 'dark', 'compact']) {
     testWidgets('Aperçu et réglages lisibles · $theme', (t) async {

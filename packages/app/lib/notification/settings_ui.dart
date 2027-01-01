@@ -34,35 +34,31 @@ Future<void> openNotificationSettings(
   }
 }
 
-class SettingsPanel extends StatelessWidget {
-  const SettingsPanel(this.children, {super.key});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Material(
-      color: c.primaryContainer,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: c.outline.withValues(alpha: .18)),
-      ),
-      child: Column(children: children),
-    );
-  }
-}
-
 class SettingsHeading extends StatelessWidget {
-  const SettingsHeading(this.title, {super.key});
+  const SettingsHeading(this.title, {super.key, this.trailing});
   final String title;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 24, 0, 10),
-    child: Semantics(
-      header: true,
-      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    padding: const EdgeInsets.fromLTRB(0, 20, 0, 8),
+    child: Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: Theme.of(context).colorScheme.secondary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
     ),
   );
 }

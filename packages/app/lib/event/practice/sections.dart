@@ -6,13 +6,14 @@ import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/shared/http/auth_interceptor.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bloc/events_bloc/events_state.dart';
 import '../services/event/event_repository.dart';
 import '../types/minimal_event.dart';
 import '../widgets/events_list/events_sections_list.dart';
-import '../widgets/event_workspace.dart';
 
 const activities = {'moto': 'Moto', ...cycleLabels};
 
@@ -120,30 +121,37 @@ class SectionAlerts extends StatelessWidget {
       if (sections.isEmpty) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
-        child: EventPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Mes alertes par section',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const Text(
-                'Ces choix sont enregistrés pour ce club dès la modification.',
-              ),
-              for (final section in sections)
-                SwitchListTile.adaptive(
-                  title: Text(section.name),
-                  subtitle: Text(
-                    section.disciplines
-                        .map((d) => activities[d] ?? d)
-                        .join(' · '),
+        child: RideActions(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 4,
+                children: [
+                  Text(
+                    'Mes alertes par section',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  value: section.subscribed,
-                  onChanged: (value) => update(section.id, value),
+                  Text(
+                    'Ces choix sont enregistrés pour ce club dès la modification.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            for (final section in sections)
+              RideSwitch(
+                title: Text(section.name),
+                subtitle: Text(
+                  section.disciplines
+                      .map((d) => activities[d] ?? d)
+                      .join(' · '),
                 ),
-            ],
-          ),
+                value: section.subscribed,
+                onChanged: (value) => update(section.id, value),
+              ),
+          ],
         ),
       );
     },

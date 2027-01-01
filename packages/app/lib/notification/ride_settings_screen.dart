@@ -1,3 +1,7 @@
+import 'package:hollybike/event/widgets/event_workspace.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
+import 'package:hollybike/ui/widgets/placeholders/empty_state_placeholder.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/journey/navigation/departure_access.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +38,23 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
   bool _failed = false;
   bool _saving = false;
   int _request = 0;
+  final _preview = GlobalKey<_RidePreviewState>();
+
+  void _reviewMetrics() {
+    final preview = _preview.currentState;
+    if (preview == null) return;
+    preview.showMetrics();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !preview.mounted) return;
+      Scrollable.ensureVisible(
+        preview.context,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -99,47 +120,50 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
     Map<String, String> hints = const {},
   }) {
     final current = _settings!.choice(key);
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(options[current]!),
-      trailing: const Icon(Icons.expand_more_rounded),
+    final icon = switch (key) {
+      'mode' => Icons.dashboard_outlined,
+      'trackingChip' => Icons.speed_rounded,
+      _ => Icons.navigation_outlined,
+    };
+    return RideAction(
+      label: title,
+      icon: icon,
+      detail: Text(options[current]!),
+      trailing: Icon(
+        Icons.expand_more_rounded,
+        color: Theme.of(context).colorScheme.secondary,
+      ),
       onTap: () async {
         final next = await showRideSheet<String>(
           context: context,
           builder: (sheet) => SingleChildScrollView(
             child: Column(
               children: [
-                RideSheetHeader(title: title),
+                RideSheetHeader(title: title, icon: icon),
                 for (final entry in options.entries)
-                  Semantics(
+                  RideSheetOption(
+                    title: entry.value,
                     selected: current == entry.key,
-                    child: ListTile(
-                      enabled: entry.key != 'live' || _settings!.supportsLive,
-                      title: Text(entry.value),
-                      subtitle: hints[entry.key] == null
-                          ? null
-                          : Text(hints[entry.key]!),
-                      trailing: current == entry.key
-                          ? Icon(
-                              Icons.check_rounded,
-                              color: Theme.of(sheet).colorScheme.secondary,
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(sheet, entry.key),
-                    ),
+                    subtitle: hints[entry.key],
+                    onTap: entry.key == 'live' && !_settings!.supportsLive
+                        ? null
+                        : () => Navigator.pop(sheet, entry.key),
                   ),
               ],
             ),
           ),
         );
-        if (mounted && next != null && next != current) {
+        if (mounted &&
+            next != null &&
+            next != current &&
+            (next != 'live' || _settings!.supportsLive)) {
           await _change(key, next);
         }
       },
     );
   }
 
-  Widget _toggle(String key, String title, [String? detail]) => SwitchListTile(
+  Widget _toggle(String key, String title, [String? detail]) => RideSwitch(
     title: Text(title),
     subtitle: detail == null ? null : Text(detail),
     value: _settings!.enabled(key),
@@ -150,6 +174,8 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
     final index = selected.indexOf(key);
     final checked = index >= 0;
     final label = _metrics[key]!.$1;
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
     return Row(
       key: ValueKey(key),
       children: [
@@ -157,8 +183,20 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
           child: CheckboxListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(label),
-            subtitle: index == 0 ? const Text('Principale') : null,
+            title: Text(
+              label,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: checked ? c.onPrimary : c.onPrimaryContainer,
+              ),
+            ),
+            subtitle: index == 0
+                ? Text(
+                    'Principale',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: c.secondary,
+                    ),
+                  )
+                : null,
             value: checked,
             onChanged: (checked ? selected.length == 1 : selected.length == 3)
                 ? null
@@ -173,7 +211,7 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
         if (index > 0)
           IconButton(
             tooltip: 'Monter · $label',
-            icon: const Icon(Icons.arrow_upward_rounded),
+            icon: Icon(Icons.arrow_upward_rounded, color: c.secondary),
             onPressed: () => _change(
               'metrics',
               [...selected]
@@ -188,24 +226,25 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
-    child: Scaffold(
-      appBar: AppBar(title: const FittedBox(child: Text('Suivi en direct'))),
-      body: SafeArea(
-        top: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: _failed
-                ? TextButton(
-                    onPressed: _load,
-                    child: const Text('Réglages indisponibles. Réessayer'),
-                  )
-                : _settings == null
-                ? const CircularProgressIndicator()
-                : AbsorbPointer(absorbing: _saving, child: _body(_settings!)),
-          ),
-        ),
-      ),
+    child: EventWorkspace(
+      title: 'Suivi en direct',
+      body: _failed
+          ? Center(
+              child: SingleChildScrollView(
+                child: EmptyStatePlaceholder(
+                  icon: Icons.settings_outlined,
+                  title: 'Réglages indisponibles',
+                  subtitle:
+                      'Impossible de lire les préférences de ce téléphone.',
+                  actionLabel: 'Réessayer',
+                  actionIcon: Icons.refresh_rounded,
+                  onAction: _load,
+                ),
+              ),
+            )
+          : _settings == null
+          ? const Center(child: CircularProgressIndicator())
+          : AbsorbPointer(absorbing: _saving, child: _body(_settings!)),
     ),
   );
 
@@ -214,165 +253,263 @@ class _RideSettingsScreenState extends State<RideSettingsScreen>
     final selected = settings.metrics;
     final warnings = settings.warnings;
     final promoting = settings.usesLive && settings.supportsLive;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (warnings.isNotEmpty) ...[
-          SettingsPanel([
-            for (final (label, channel) in warnings)
-              ListTile(
-                title: Text(label),
-                subtitle: const Text('Réglages Android'),
-                trailing: const Icon(Icons.open_in_new_rounded),
-                onTap: () => openNotificationSettings(context, channel),
-              ),
-          ]),
-          const SizedBox(height: 16),
-        ],
-        SettingsPanel([
-          _choice(
-            'mode',
-            'Présentation',
-            _modes,
-            hints: {
-              'auto':
-                  'Live Updates si possible, puis cockpit ou affichage simple.',
-              'live': settings.supportsLive
-                  ? 'Modèles Android · ${settings.liveStatus}'
-                  : settings.liveStatus,
-              'cockpit': 'Tableau de bord dépliable, sans mise en avant.',
-              'minimal': 'Seulement les informations essentielles.',
-            },
-          ),
-          _RidePreview(settings),
-        ]),
-        if (settings.usesLive) ...[
-          const SettingsHeading('Live Updates'),
-          SettingsPanel([
-            if (promoting)
-              _toggle(
-                'promote',
-                'Demander la mise en avant',
-                'Android décide quand afficher la puce dans la barre d’état.',
-              ),
-            ListTile(
-              title: Text(settings.liveStatus),
-              subtitle: promoting ? const Text('Réglages Android') : null,
-              trailing: promoting
-                  ? const Icon(Icons.open_in_new_rounded)
-                  : null,
-              onTap: promoting ? _promotion : null,
+    final body = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.onPrimaryContainer, fontSize: 13, height: 1.4);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Réglages appliqués immédiatement sur ce téléphone.',
+              style: body,
             ),
-            if (settings.chip('tracking') && selected.contains('duration'))
-              _choice('trackingChip', 'Puce du suivi GPS', const {
-                'distance': 'Distance parcourue',
-                'duration': 'Durée de sortie',
-              })
-            else if (settings.chip('tracking'))
-              const ListTile(
-                title: Text('Puce du suivi GPS'),
-                subtitle: Text(
-                  'Distance parcourue · Ajoutez la durée aux métriques pour la choisir ici.',
+          ),
+
+          if (warnings.isNotEmpty) ...[
+            RideActions(
+              children: [
+                for (final (label, channel) in warnings)
+                  RideAction(
+                    icon: Icons.notifications_off_outlined,
+                    label: label,
+                    detail: const Text('Réglages Android'),
+                    trailing: Icon(
+                      Icons.open_in_new_rounded,
+                      color: colors.secondary,
+                    ),
+                    onTap: () => openNotificationSettings(context, channel),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          EventPanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _choice(
+                  'mode',
+                  'Présentation',
+                  _modes,
+                  hints: {
+                    'auto': 'Live Updates si possible, puis cockpit ou affichage simple.',
+                    'live': settings.supportsLive
+                        ? 'Modèles Android · ${settings.liveStatus}'
+                        : settings.liveStatus,
+                    'cockpit': 'Tableau de bord dépliable, sans mise en avant.',
+                    'minimal': 'Seulement les informations essentielles.',
+                  },
+                ),
+                _RidePreview(settings, key: _preview),
+              ],
+            ),
+          ),
+          if (settings.usesLive) ...[
+            const SettingsHeading('Live Updates'),
+            RideActions(
+              children: [
+                if (promoting)
+                  _toggle(
+                    'promote',
+                    'Demander la mise en avant',
+                    'Android décide quand afficher la puce dans la barre d’état.',
+                  ),
+                if (promoting)
+                  RideAction(
+                    icon: Icons.notifications_active_outlined,
+                    label: settings.liveStatus,
+                    detail: const Text('Réglages Android'),
+                    trailing: Icon(
+                      Icons.open_in_new_rounded,
+                      color: colors.secondary,
+                    ),
+                    onTap: _promotion,
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(settings.liveStatus, style: body),
+                  ),
+                if (settings.chip('tracking') && selected.contains('duration'))
+                  _choice('trackingChip', 'Puce du suivi GPS', const {
+                    'distance': 'Distance parcourue',
+                    'duration': 'Durée de sortie',
+                  })
+                else if (settings.chip('tracking'))
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          'Puce du suivi GPS',
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        Text(
+                          'Distance parcourue · Ajoutez la durée aux métriques pour la choisir ici.',
+                          style: body,
+                        ),
+                      ],
+                    ),
+                  ),
+                if (settings.chip('guidance'))
+                  _choice('navigationChip', 'Puce du guidage', const {
+                    'turn': 'Distance avant le virage',
+                    'eta': 'Heure d’arrivée',
+                  }),
+              ],
+            ),
+            if (settings.chip('tracking') || settings.chip('guidance'))
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
+                child: Text(
+                  'Sur écran verrouillé, la puce se limite au GPS et à la distance avant le virage.',
                 ),
               ),
-            if (settings.chip('guidance'))
-              _choice('navigationChip', 'Puce du guidage', const {
-                'turn': 'Distance avant le virage',
-                'eta': 'Heure d’arrivée',
-              }),
-          ]),
-          if (settings.chip('tracking') || settings.chip('guidance'))
-            const Padding(
-              padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
-              child: Text(
-                'Sur écran verrouillé, la puce se limite au GPS et à la distance avant le virage.',
+          ],
+          if (settings.mode != 'minimal') ...[
+            SettingsHeading(
+              'Métriques du suivi GPS',
+              trailing: Semantics(
+                liveRegion: true,
+                label: selected.length == 1
+                    ? '1 mesure sur 3'
+                    : '${selected.length} mesures sur 3',
+                excludeSemantics: true,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    color: colors.secondaryContainer,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    '${selected.length} / 3',
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: colors.onSecondaryContainer),
+                  ),
+                ),
               ),
             ),
-        ],
-        if (settings.mode != 'minimal') ...[
-          const SettingsHeading('Métriques du suivi GPS'),
-          SettingsPanel([
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+            RideActions(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: Text(switch (selected.length) {
+                    3 => 'Décochez une mesure pour en choisir une autre. Utilisez les flèches pour changer l’ordre.',
+                    1 => 'Gardez au moins une mesure. Vous pouvez encore en ajouter deux.',
+                    _ => 'Choisissez jusqu’à trois mesures. Utilisez les flèches pour changer l’ordre.',
+                  }, style: body),
+                ),
+                for (final key in {...selected, ..._metrics.keys})
+                  _metric(key, selected),
+                TextButton.icon(
+                  onPressed: _reviewMetrics,
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: const Text(
+                    'Revoir l’aperçu GPS',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (settings.usesCockpit) ...[
+            const SettingsHeading('Cockpit déplié'),
+            RideActions(
+              children: [
+                _toggle(
+                  'trace',
+                  'Mini-tracé GPS',
+                  'Le guidage discret masque le parcours.',
+                ),
+                _toggle('elevation', 'Profil altimétrique'),
+                _toggle('gps', 'État du GPS'),
+                _toggle('sync', 'Synchronisation'),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
               child: Text(
-                'Choisissez une à trois mesures. Si toutes manquent, la distance prend le relais.',
+                settings.mode == 'auto'
+                    ? 'Si la mise en avant est indisponible, le cockpit affiche les données disponibles selon la place.'
+                    : 'L’affichage dépend de la place et des données disponibles.',
+                style: TextStyle(color: colors.onPrimaryContainer),
               ),
             ),
-            for (final key in {...selected, ..._metrics.keys})
-              _metric(key, selected),
-          ]),
-        ],
-        if (settings.usesCockpit) ...[
-          const SettingsHeading('Cockpit déplié'),
-          SettingsPanel([
-            _toggle(
-              'trace',
-              'Mini-tracé GPS',
-              'Le guidage discret masque le parcours.',
-            ),
-            _toggle('elevation', 'Profil altimétrique'),
-            _toggle('gps', 'État du GPS'),
-            _toggle('sync', 'Synchronisation'),
-          ]),
+          ],
+          const SettingsHeading('Sur cet appareil'),
+          RideActions(
+            children: [
+              _toggle(
+                'lockDetails',
+                'Indications sur écran verrouillé',
+                settings.enabled('lockDetails')
+                    ? 'Seuls la manœuvre, sa distance et l’état du GPS restent visibles selon les réglages Android.'
+                    : 'Aucun détail public. La puce reste sans texte.',
+              ),
+              RideAction(
+                icon: Icons.tune_rounded,
+                label: 'Réglages Android du guidage',
+                detail: const Text(
+                  'Vérifier le canal Guidage moto et son affichage sur l’écran verrouillé.',
+                ),
+                trailing: const Icon(Icons.open_in_new_rounded),
+                onTap: () => openNotificationSettings(context, 'ride_guidance'),
+              ),
+              _toggle(
+                'summary',
+                'Bilan de fin de sortie',
+                'Notification à la sauvegarde. Les rappels du club se règlent dans « Bilans et souvenirs ».',
+              ),
+              if (settings.enabled('guiding'))
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        'Voix et intercom',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text('Test indisponible pendant le guidage', style: body),
+                    ],
+                  ),
+                )
+              else
+                RideAction(
+                  label: 'Voix et intercom',
+                  icon: Icons.headset_mic_outlined,
+                  detail: const Text(
+                    'Tester la voix et vérifier le guidage écran éteint',
+                  ),
+                  onTap: () => showDepartureAudio(context),
+                ),
+            ],
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
             child: Text(
-              settings.mode == 'auto'
-                  ? 'Si la mise en avant est indisponible, le cockpit affiche les données disponibles selon la place.'
-                  : 'L’affichage dépend de la place et des données disponibles.',
-              style: TextStyle(color: colors.onPrimaryContainer),
+              'Android peut maintenir un indicateur pendant l’enregistrement en arrière-plan.',
+              style: body,
             ),
           ),
         ],
-        const SettingsHeading('Sur cet appareil'),
-        SettingsPanel([
-          _toggle(
-            'lockDetails',
-            'Indications sur écran verrouillé',
-            settings.enabled('lockDetails')
-                ? 'Seuls la manœuvre, sa distance et l’état du GPS restent visibles selon les réglages Android.'
-                : 'Aucun détail public. La puce reste sans texte.',
-          ),
-          ListTile(
-            title: const Text('Réglages Android du guidage'),
-            subtitle: const Text(
-              'Vérifier le canal Guidage moto et son affichage sur l’écran verrouillé.',
-            ),
-            trailing: const Icon(Icons.open_in_new_rounded),
-            onTap: () => openNotificationSettings(context, 'ride_guidance'),
-          ),
-          _toggle(
-            'summary',
-            'Bilan de fin de sortie',
-            'Notification à la sauvegarde. Les rappels du club se règlent dans « Bilans et souvenirs ».',
-          ),
-          ListTile(
-            title: const Text('Voix et intercom'),
-            subtitle: Text(
-              settings.enabled('guiding')
-                  ? 'Test indisponible pendant le guidage'
-                  : 'Tester la voix et vérifier le guidage écran éteint',
-            ),
-            enabled: !settings.enabled('guiding'),
-            trailing: const Icon(Icons.headset_mic_outlined),
-            onTap: () => showDepartureAudio(context),
-          ),
-        ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-          child: Text(
-            'Les changements s’appliquent immédiatement. Android peut maintenir un indicateur pendant l’enregistrement en arrière-plan.',
-            style: TextStyle(color: colors.onPrimaryContainer),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
 /// Sample values only. No locations, permissions or notification posts.
 class _RidePreview extends StatefulWidget {
-  const _RidePreview(this.settings);
+  const _RidePreview(this.settings, {super.key});
   final RideSettings settings;
 
   @override
@@ -381,6 +518,11 @@ class _RidePreview extends StatefulWidget {
 
 class _RidePreviewState extends State<_RidePreview> {
   bool _guidance = false, _locked = false;
+
+  void showMetrics() => setState(() {
+    _guidance = false;
+    _locked = false;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -414,7 +556,12 @@ class _RidePreviewState extends State<_RidePreview> {
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: c.primary,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [c.secondaryContainer, c.primary],
+        ),
+        border: Border.all(color: c.secondary.withValues(alpha: .28)),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -426,7 +573,9 @@ class _RidePreviewState extends State<_RidePreview> {
               Expanded(
                 child: Text(
                   _locked ? 'Écran verrouillé' : 'Aperçu · $label',
-                  style: theme.textTheme.titleSmall,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: c.secondary,
+                  ),
                 ),
               ),
               IconButton(
@@ -464,7 +613,7 @@ class _RidePreviewState extends State<_RidePreview> {
                   : _guidance
                   ? 'Guidage moto'
                   : 'Suivi GPS',
-              style: theme.textTheme.titleMedium,
+              style: theme.textTheme.titleMedium?.copyWith(color: c.onPrimary),
             ),
             if (_guidance && settings.enabled('lockDetails'))
               const Text('GPS actif'),
@@ -477,7 +626,9 @@ class _RidePreviewState extends State<_RidePreview> {
                 Expanded(
                   child: Text(
                     '350 m · À droite',
-                    style: theme.textTheme.titleMedium,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: c.onPrimary,
+                    ),
                   ),
                 ),
               ],
@@ -491,28 +642,40 @@ class _RidePreviewState extends State<_RidePreview> {
           else if (!cockpit && !settings.enabled('metricStyle'))
             Text(settings.metrics.map((m) => _metrics[m]!.$2).join(' · '))
           else
-            Wrap(
-              spacing: 16,
-              runSpacing: 10,
-              children: [
-                for (final metric in settings.metrics.take(
-                  large && cockpit ? 2 : 3,
-                ))
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _metrics[metric]!.$2,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      Text(
-                        _metrics[metric]!.$1,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  for (final metric in settings.metrics.take(
+                    large && cockpit ? 2 : 3,
+                  ))
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _metrics[metric]!.$2,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: metric == settings.metrics.first
+                                ? c.secondary
+                                : c.onPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        Text(
+                          _metrics[metric]!.$1,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: c.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           if (!_locked && details.isNotEmpty) Text(details.join(' · ')),
           if (!_locked && settings.chip(key)) Text('Puce possible · $chip'),
@@ -537,7 +700,14 @@ class _RidePreviewState extends State<_RidePreview> {
               ],
             ),
           Text(
-            'Données fictives · Android adapte l’affichage.',
+            large &&
+                    cockpit &&
+                    !_locked &&
+                    (settings.metrics.length > 2 ||
+                        settings.enabled('trace') ||
+                        settings.enabled('elevation'))
+                ? 'Données fictives · Avec le texte agrandi, le cockpit affiche au plus deux mesures et masque les graphiques.'
+                : 'Données fictives · Android adapte l’affichage.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: c.onPrimaryContainer,
             ),
