@@ -12,48 +12,47 @@ extension _TrainingView on _TrainingPageState {
   Future<void> _distance(TrainingRun run) async {
     final field = GlobalKey<FormState>();
     int total = 0;
-    final ok = await showDialog<bool>(
+    final ok = await showRideSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Déclarer la distance'),
-        content: Form(
-          key: field,
-          child: TextFormField(
-            initialValue: run.meters == null
-                ? ''
-                : (run.meters! / 1000).toString(),
-            decoration: const InputDecoration(
-              labelText: 'Distance totale (km)',
-            ),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            validator: (value) {
-              final n = double.tryParse((value ?? '').replaceFirst(',', '.'));
-              if (n == null || !n.isFinite || n <= 0 || n > 5000) {
-                return 'De 0,001 à 5 000 km.';
-              }
-              total = (n * 1000).round();
-              final known = run.laps.fold<int>(
-                0,
-                (sum, l) => sum + (l['meters'] as int? ?? 0),
-              );
-              return total < known
-                  ? 'Déjà parcouru · ${meterLabel(known)}'
-                  : null;
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
+      builder: (ctx) => Form(
+        key: field,
+        child: RideSheetForm(
+          title: 'Déclarer la distance',
+          icon: Icons.straighten_rounded,
+          footer: FilledButton(
             onPressed: () {
               if (field.currentState!.validate()) Navigator.pop(ctx, true);
             },
             child: const Text('Déclarer'),
           ),
-        ],
+          children: [
+            TextFormField(
+              initialValue: run.meters == null
+                  ? ''
+                  : (run.meters! / 1000).toString(),
+              decoration: const InputDecoration(
+                labelText: 'Distance totale (km)',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator: (value) {
+                final n = double.tryParse((value ?? '').replaceFirst(',', '.'));
+                if (n == null || !n.isFinite || n <= 0 || n > 5000) {
+                  return 'De 0,001 à 5 000 km.';
+                }
+                total = (n * 1000).round();
+                final known = run.laps.fold<int>(
+                  0,
+                  (sum, l) => sum + (l['meters'] as int? ?? 0),
+                );
+                return total < known
+                    ? 'Déjà parcouru · ${meterLabel(known)}'
+                    : null;
+              },
+            ),
+          ],
+        ),
       ),
     );
     if (ok == true && mounted) {
@@ -76,10 +75,11 @@ extension _TrainingView on _TrainingPageState {
               style: theme.textTheme.titleMedium,
             ),
             for (final block in rows(session, 'blocks'))
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 spacing: 10,
                 children: [
-                  Expanded(child: Text(block['name'])),
+                  Text(block['name']),
                   Text(
                     '${block["repeat"] ?? 1} × ${block["unit"] == "seconds" ? clockLabel(block["target"]) : meterLabel(block["target"])}',
                     style: theme.textTheme.titleSmall,
@@ -93,6 +93,9 @@ extension _TrainingView on _TrainingPageState {
           icon: Icons.directions_bike_rounded,
           children: [
             SegmentedButton<bool>(
+              direction: MediaQuery.textScalerOf(context).scale(14) > 18
+                  ? Axis.vertical
+                  : Axis.horizontal,
               segments: const [
                 ButtonSegment(value: false, label: Text('En extérieur')),
                 ButtonSegment(value: true, label: Text('En intérieur')),
@@ -103,28 +106,19 @@ extension _TrainingView on _TrainingPageState {
                   ? null
                   : (v) => update(() => _indoor = v.first),
             ),
-            DropdownButtonFormField<String>(
-              initialValue: _bike ?? '',
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Vélo utilisé'),
-              items: [
-                const DropdownMenuItem(
-                  value: '',
-                  child: Text('Sans vélo associé'),
-                ),
-                for (final b in bikes)
-                  DropdownMenuItem(
-                    value: b,
-                    child: Text(bikeName(b), overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (id) => update(() {
-                      _bike = id == '' ? null : id;
-                      _electric = _profile?.electric ?? false;
-                      _load = _profile?.load ?? 0;
-                    }),
+            RideChoiceField<String>(
+              icon: Icons.pedal_bike_rounded,
+              label: 'Vélo utilisé',
+              value: _bike ?? '',
+              options: {
+                '': 'Sans vélo associé',
+                for (final b in bikes) b: bikeName(b),
+              },
+              onChanged: (id) => update(() {
+                _bike = id == '' ? null : id;
+                _electric = _profile?.electric ?? false;
+                _load = _profile?.load ?? 0;
+              }),
             ),
             if (_bike != null)
               OutlinedButton.icon(
@@ -270,25 +264,34 @@ extension _TrainingView on _TrainingPageState {
           Text(_rideInfo(run)),
           Text(
             '${run.completed} blocs sur ${run.legs.length}',
-            style: Theme.of(context).textTheme.headlineSmall,
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
+          if (run.legs.isNotEmpty)
+            LinearProgressIndicator(
+              value: (run.completed / run.legs.length).clamp(0, 1),
+              color: Theme.of(context).colorScheme.secondary,
+              borderRadius: BorderRadius.circular(8),
+            ),
           Text('Durée · ${clockLabel(run.seconds)}'),
           Text(
             'Distance · ${run.meters == null ? "Non mesuré" : meterLabel(run.meters!)}${run.declared ? " · Déclaré" : ""}',
           ),
           if (run.indoor && (run.meters == null || run.declared))
-            OutlinedButton(
+            OutlinedButton.icon(
+              icon: const Icon(Icons.straighten_rounded),
               onPressed: _busy ? null : () => _distance(run),
-              child: const Text('Déclarer la distance'),
+              label: const Text('Déclarer la distance'),
             ),
           Text(
             run.indoor
                 ? 'Séance privée sans point GPS. Vérifiez le vélo utilisé avant l’enregistrement.'
                 : 'Votre relevé GPS et vos mesures resteront privés dans votre carnet.',
           ),
-          FilledButton(
+          FilledButton.icon(
+            icon: const Icon(Icons.check_rounded),
             onPressed: _busy || _moving ? null : () => _perform(_save),
-            child: const Text('Enregistrer le bilan'),
+            label: const Text('Enregistrer le bilan'),
           ),
         ],
       ),
@@ -313,14 +316,17 @@ extension _TrainingView on _TrainingPageState {
                 '${session["blocks"][item["block"]]["name"]} · ${item["repeat"] + 1}',
               ),
               subtitle: Text(
-                '${clockLabel(item["seconds"])} · ${item["meters"] == null ? "Non mesuré" : meterLabel(item["meters"])}',
-              ),
-              trailing: Text(
-                const {
-                  'done': 'Terminé',
-                  'partial': 'Interrompu',
-                  'skip': 'Passé',
-                }[item['state']]!,
+                [
+                  const {
+                    'done': 'Terminé',
+                    'partial': 'Interrompu',
+                    'skip': 'Passé',
+                  }[item['state']]!,
+                  clockLabel(item['seconds']),
+                  item['meters'] == null
+                      ? 'Non mesuré'
+                      : meterLabel(item['meters']),
+                ].join(' · '),
               ),
             ),
         ],
@@ -420,10 +426,11 @@ class TrainingDashboard extends StatelessWidget {
             Text([?gps, sensors].join(' · ')),
             const Divider(),
             for (final key in show)
-              Row(
+              Wrap(
                 spacing: 10,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(child: Text(sensorMetrics[key]!.$1)),
+                  Text(sensorMetrics[key]!.$1),
                   Text(
                     metrics[key] == null
                         ? 'Non mesuré'

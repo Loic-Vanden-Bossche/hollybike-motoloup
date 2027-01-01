@@ -13,6 +13,8 @@ import 'package:hollybike/journey/navigation/guidance.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/offline/pack.dart' show accountFolder;
 import 'package:hollybike/solo/solo_plan.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 

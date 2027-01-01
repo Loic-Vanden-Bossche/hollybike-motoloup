@@ -152,6 +152,7 @@ extension _Journal on _SeasonState {
           ),
         ],
       ],
+      icon: Icons.compare_arrows_rounded,
     );
     if (!mounted || !confirmed || use == _FitUse.current) return;
     if (match != null && use == _FitUse.separate) {
@@ -187,7 +188,6 @@ extension _Journal on _SeasonState {
       'Fiche de l’activité',
       'Exporter l’activité FIT',
       (_) => [
-        Text(_recordName(record)),
         Text(_summary(record)),
         if (record['activity'] != 'moto') Text(_load(record)),
         if (lines.isNotEmpty && record['indoor'] != true) _track(lines),
@@ -196,6 +196,8 @@ extension _Journal on _SeasonState {
           'Le fichier contient les positions et mesures disponibles. Choisissez à qui vous le transmettez.',
         ),
       ],
+      icon: Icons.query_stats_rounded,
+      subtitle: _recordName(record),
     );
     if (!save || !mounted) return;
     final bytes = await widget.bytes('/season/export?key=$key');
@@ -221,11 +223,24 @@ extension _Journal on _SeasonState {
           icon: Icons.watch_outlined,
           highlighted: true,
           children: [
-            Text(
-              '${selected.length} activités retenues · ${_km(distance.isEmpty ? null : distance.reduce((a, b) => a + b))} en extérieur',
-            ),
+            if (records.isEmpty)
+              const Text(
+                'Les séances enregistrées et les balades synchronisées apparaîtront ici.',
+              )
+            else
+              _SeasonStats([
+                (
+                  selected.length > 1
+                      ? 'Activités retenues'
+                      : 'Activité retenue',
+                  '${selected.length}',
+                ),
+                if (distance.isNotEmpty)
+                  ('En extérieur', _km(distance.reduce((a, b) => a + b))),
+              ]),
             if (indoor.isNotEmpty)
-              Text(
+              _SeasonFact(
+                Icons.home_outlined,
                 "En intérieur · ${_time(indoor.fold<int>(0, (n, r) => n + (r['seconds'] as int? ?? 0)))} · hors carte",
               ),
             FilledButton.icon(
@@ -233,26 +248,30 @@ extension _Journal on _SeasonState {
               label: const Text('Importer une activité'),
               onPressed: importFit,
             ),
-            const Text(
+            const _SeasonFact(
+              Icons.lock_outline_rounded,
               'Fichier FIT de votre compteur ou de votre montre. Les relevés restent privés.',
             ),
           ],
         ),
-        if (records.isEmpty)
-          const Text(
-            'Les séances enregistrées et les balades synchronisées apparaîtront ici.',
-          ),
         for (final r in records)
           ClubCard(
             r['name'],
+            icon: r['activity'] == 'moto'
+                ? Icons.two_wheeler_rounded
+                : Icons.directions_bike_rounded,
             children: [
-              Text(_date(r['start'])),
+              _SeasonFact(Icons.event_outlined, _date(r['start'])),
               Text(_summary(r)),
               if (r['selected'] == false)
-                const Text('Source écartée · hors totaux'),
-              TextButton(
+                const _SeasonFact(
+                  Icons.visibility_off_outlined,
+                  'Source écartée · hors totaux',
+                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.query_stats_rounded),
                 onPressed: () => detail(r),
-                child: const Text('Mesures et export FIT'),
+                label: const Text('Mesures et export FIT'),
               ),
             ],
           ),
@@ -285,6 +304,7 @@ extension _Journal on _SeasonState {
         _number(form, 'from', 'Pied de la montée (km)', decimal: true),
         _number(form, 'to', 'Sommet (km)', decimal: true, optional: true),
       ],
+      icon: Icons.terrain_outlined,
       validate: () => form['first'] == form['second']
           ? 'Choisissez deux trajets différents.'
           : form['to'] != null && form['to'] - form['from'] < .1
@@ -326,14 +346,24 @@ extension _Journal on _SeasonState {
             const Text(
               'Choisissez deux passages sur une montée. Les portions sans correspondance ne comptent pas dans les écarts.',
             ),
-            if (items.length < 2)
-              const Text(
-                'Enregistrez ou importez deux activités vélo en extérieur.',
+            if (items.length < 2) ...[
+              _SeasonFact(
+                Icons.directions_bike_rounded,
+                items.isEmpty
+                    ? 'Enregistrez ou importez deux activités vélo en extérieur.'
+                    : 'Encore une activité vélo en extérieur pour comparer vos passages.',
               ),
-            FilledButton(
-              onPressed: items.length < 2 ? null : () => compare(items),
-              child: const Text('Comparer deux passages'),
-            ),
+              FilledButton.icon(
+                icon: const Icon(Icons.file_upload_outlined),
+                onPressed: importFit,
+                label: const Text('Importer une activité'),
+              ),
+            ] else
+              FilledButton.icon(
+                icon: const Icon(Icons.compare_arrows_rounded),
+                onPressed: () => compare(items),
+                label: const Text('Comparer deux passages'),
+              ),
           ],
         ),
         if (pair != null) ...[
@@ -377,8 +407,46 @@ extension _Journal on _SeasonState {
                   ('pause', 'Pauses', 's'),
                   ('power', 'Puissance', 'W'),
                 ])
-                  Text(
-                    "$label · A ${_value(section['first']?[key], unit)} / B ${_value(section['second']?[key], unit)} · Δ ${_delta(section['first']?[key], section['second']?[key], unit)}",
+                  MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 4,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 8,
+                          children: [
+                            Text(
+                              label,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            Text(
+                              "Écart · ${_delta(section['first']?[key], section['second']?[key], unit)}",
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                        Wrap(
+                          spacing: 16,
+                          children: [
+                            for (final side in ['first', 'second'])
+                              Text(
+                                "${side == 'first' ? 'A' : 'B'} · ${_value(section[side]?[key], unit)}",
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: side == 'first'
+                                          ? Theme.of(context)
+                                                .colorScheme
+                                                .secondary
+                                          : Theme.of(context)
+                                                .colorScheme
+                                                .tertiary,
+                                    ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
               ],
             ),

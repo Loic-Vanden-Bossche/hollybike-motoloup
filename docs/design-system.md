@@ -26,6 +26,13 @@ Use the paired values in `packages/frontend/src/theme/palette.ts` and `packages/
 - Use the three settings **Clair**, **Sombre**, **Système** in that order. Start with the system preference and store overrides on the current device. Keep transitions brief (220 ms) and honour reduced motion.
 - Use `Brand` and `Contours` on the web, `HollyBrand` and `RideBackdrop` on mobile. Application launcher icons are separate assets.
 
+## Android forms and navigation
+
+- Use [RideTabs](../packages/app/lib/ui/widgets/bar/ride_tabs.dart) for sibling pages. Supply icons for short groups such as **Séances du club**, **Défis**, **Récit de saison**. Wide labels and longer groups scroll. Keep chips for filters and choices within a page.
+- Use [RideSheetForm](../packages/app/lib/ui/widgets/modal/ride_sheet.dart) inside `showRideSheet`. The sheet handles the keyboard inset and the form owns the scrolling area and footer. Place `Form` outside `RideSheetForm` so validation sees all fields. Protect a remote save with `UnsavedChanges`, disable drag while editing and keep the draft open on failure.
+- Standard Flutter fields inherit [glassInputTheme](../packages/app/lib/ui/widgets/inputs/glass_input_decoration.dart). Use [GlassPickerField](../packages/app/lib/ui/widgets/inputs/glass_picker_field.dart) for dates and times, and [RideChoiceField](../packages/app/lib/ui/widgets/inputs/ride_choice_field.dart) for single selections. Pass a null callback to disable a choice. A nullable key can represent a named choice such as **Sans prestation**. Closing the sheet preserves the original choice.
+- Test at 320 logical pixels with 150% text and a keyboard. Check that the current value, errors, close control and save action stay reachable. See the [challenge flow](medias/defis-du-club.webp) and the [control tests](../packages/app/test/ride_controls_test.dart).
+
 ## Club colors
 
 The table above describes the Virage defaults. With a custom palette, use the resolved [Flutter scheme](../packages/app/lib/theme/club_palette.dart) and [shared web and studio palette](../packages/app/assets/ride_map/club_palette.js). The API stores the original choices and provides day and night seeds. A single valid seed supplies both roles. Preserve the seed hue when enhancing a low-saturation color. Two achromatic seeds remain achromatic. Keep near-neutral grays subtle. Match surface luminance across hues. The colors of Virage are independent of this calculation.

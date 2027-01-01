@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/offline/pack.dart' show accountFolder;
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -329,50 +330,15 @@ class _SensorPageState extends State<SensorPage> {
   Future<void> _configure(SensorLink link) async {
     final field = GlobalKey<FormState>();
     int wheel = link.wheel;
-    final ok = await showDialog<bool>(
+    final ok = await showRideSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(link.name),
-        content: SingleChildScrollView(
-          child: Form(
-            key: field,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 12,
-              children: [
-                Text('${link.capabilities} · ${bikeName(sensors.bike)}'),
-                if (link.wheelSize) ...[
-                  const Text(
-                    'Indiquez la circonférence de la roue si le capteur en compte les tours.',
-                  ),
-                  TextFormField(
-                    initialValue: '$wheel',
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Circonférence (mm)',
-                    ),
-                    validator: (s) {
-                      final n = int.tryParse(s ?? '');
-                      return n == null || n < 500 || n > 3500
-                          ? 'De 500 à 3 500 mm'
-                          : null;
-                    },
-                    onSaved: (s) => wheel = int.parse(s!),
-                  ),
-                ],
-                const Text(
-                  'Ce téléphone se reconnectera au capteur pendant les séances de ce vélo.',
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
+      builder: (ctx) => Form(
+        key: field,
+        child: RideSheetForm(
+          title: link.name,
+          icon: Icons.bluetooth_connected_rounded,
+          subtitle: '${link.capabilities} · ${bikeName(sensors.bike)}',
+          footer: FilledButton(
             onPressed: () {
               if (field.currentState!.validate()) {
                 field.currentState!.save();
@@ -381,7 +347,31 @@ class _SensorPageState extends State<SensorPage> {
             },
             child: const Text('Associer'),
           ),
-        ],
+          children: [
+            if (link.wheelSize) ...[
+              const Text(
+                'Indiquez la circonférence de la roue si le capteur en compte les tours.',
+              ),
+              TextFormField(
+                initialValue: '$wheel',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Circonférence (mm)',
+                ),
+                validator: (s) {
+                  final n = int.tryParse(s ?? '');
+                  return n == null || n < 500 || n > 3500
+                      ? 'De 500 à 3 500 mm'
+                      : null;
+                },
+                onSaved: (s) => wheel = int.parse(s!),
+              ),
+            ],
+            const Text(
+              'Ce téléphone se reconnectera au capteur pendant les séances de ce vélo.',
+            ),
+          ],
+        ),
       ),
     );
     if (ok == true && mounted) {
@@ -420,10 +410,10 @@ class _SensorPageState extends State<SensorPage> {
               ],
             ),
             for (final link in sensors.found.values)
-              ListTile(
-                leading: const Icon(Icons.sensors_rounded),
-                title: Text(link.name),
-                subtitle: Text(link.capabilities),
+              RideSheetOption(
+                icon: Icons.sensors_rounded,
+                title: link.name,
+                subtitle: link.capabilities,
                 trailing: const Icon(Icons.add_circle_outline),
                 onTap: () => _configure(link),
               ),

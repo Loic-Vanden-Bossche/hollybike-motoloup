@@ -1,5 +1,6 @@
 import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/journey/navigation/guide_colors.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'training_run.dart';
@@ -11,43 +12,47 @@ Future<void> workoutControls(
   bool riding = false,
 }) async {
   final index = run.index;
-  final result = await showModalBottomSheet<String>(
+  final result = await showRideSheet<String>(
     context: context,
-    showDragHandle: true,
     builder: (ctx) {
-      Widget action(String value, String title, IconData icon) => ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        onTap: () => Navigator.pop(ctx, value),
-      );
-      return SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(run.title, style: Theme.of(ctx).textTheme.titleLarge),
+      Widget action(String value, String title, IconData icon) =>
+          RideSheetOption(
+            icon: icon,
+            title: title,
+            onTap: () => Navigator.pop(ctx, value),
+          );
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            RideSheetHeader(
+              title: run.title,
+              icon: Icons.timer_outlined,
+              subtitle: run.counter,
+            ),
+            const SizedBox(height: 16),
+            action(
+              'pause',
+              run.paused ? 'Reprendre la séance' : 'Mettre en pause',
+              run.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            ),
+            if (run.canRepeat)
+              action('repeat', 'Répéter le bloc', Icons.replay_rounded),
+            action('skip', 'Passer le bloc', Icons.skip_next_rounded),
+            if (run.indoor && run.leg?.timed == false)
               action(
-                'pause',
-                run.paused ? 'Reprendre la séance' : 'Mettre en pause',
-                run.paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                'declare',
+                'Déclarer ce bloc parcouru',
+                Icons.edit_road_rounded,
               ),
-              if (run.canRepeat)
-                action('repeat', 'Répéter le bloc', Icons.replay_rounded),
-              action('skip', 'Passer le bloc', Icons.skip_next_rounded),
-              if (run.indoor && run.leg?.timed == false)
-                action(
-                  'declare',
-                  'Déclarer ce bloc parcouru',
-                  Icons.edit_road_rounded,
-                ),
-              action('finish', 'Arrêter la séance', Icons.stop_circle_outlined),
-              action(
-                'back',
-                riding ? 'Retour au guidage' : 'Retour au compteur',
-                Icons.arrow_back_rounded,
-              ),
-            ],
-          ),
+            action('finish', 'Arrêter la séance', Icons.stop_circle_outlined),
+            action(
+              'back',
+              riding ? 'Retour au guidage' : 'Retour au compteur',
+              Icons.arrow_back_rounded,
+            ),
+          ],
         ),
       );
     },

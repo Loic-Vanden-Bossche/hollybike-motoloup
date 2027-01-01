@@ -48,10 +48,15 @@ class _CollectiveState extends State<CollectiveView> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _Tabs(
-        const ['Séances du club', 'Défis', 'Récit de saison'],
-        tab,
-        (t) => setState(() => tab = t),
+      RideTabs(
+        labels: const ['Séances du club', 'Défis', 'Récit de saison'],
+        icons: const [
+          Icons.groups_outlined,
+          Icons.emoji_events_outlined,
+          Icons.auto_stories_outlined,
+        ],
+        current: tab,
+        onChanged: (t) => setState(() => tab = t),
       ),
       Expanded(
         child: switch (tab) {
@@ -68,6 +73,12 @@ class _CollectiveState extends State<CollectiveView> {
     ],
   );
 
+  Future<String?> _sendDraft(JsonMap payload) async {
+    if (!mounted) return 'La saison n’est plus disponible.';
+    if (await widget.submit(payload)) return null;
+    return 'Envoi non confirmé. Vérifiez la connexion puis réessayez.';
+  }
+
   Future<void> prepare(JsonMap e) async {
     final old = e['session'];
     final draft = <String, dynamic>{'title': old?['title'] ?? ''};
@@ -81,38 +92,38 @@ class _CollectiveState extends State<CollectiveView> {
     final options = old == null
         ? [base('road', 'Endurance'), base('mtb', 'Maniabilité')]
         : _list(old['options']).map(JsonMap.of).toList();
-    final ready = await _edit(
+    await _edit(
       context,
       'Séances du club',
       'Proposer les variantes',
       (refresh) => [
-        Text(e['name']),
-        _text(draft, 'title', 'Objectif commun'),
+        _text(draft, 'title', 'Objectif commun', icon: Icons.flag_outlined),
         for (final (index, v) in options.indexed)
-          Card(
+          EventPanel(
             key: ObjectKey(v),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                spacing: 10,
-                children: [
-                  _text(v, 'name', 'Variante ${index + 1}', max: 60),
-                  _options<String>(
-                    'Vélo',
-                    v['activity'],
-                    cycleLabels,
-                    (a) => refresh(() => v['activity'] = a),
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              spacing: 14,
+              children: [
+                EventSectionTitle(
+                  'Variante ${index + 1} sur ${options.length}',
+                ),
+                _text(v, 'name', 'Variante ${index + 1}', max: 60),
+                _options<String>(
+                  'Vélo',
+                  v['activity'],
+                  cycleLabels,
+                  (a) => refresh(() => v['activity'] = a),
+                ),
+                _number(v, 'minutes', 'Durée en minutes', min: 1, max: 720),
+                _text(v, 'gear', 'Matériel à prévoir', max: 160),
+                _text(v, 'meeting', 'Point de retour', max: 160),
+                if (options.length > 2)
+                  TextButton(
+                    onPressed: () => refresh(() => options.removeAt(index)),
+                    child: const Text('Retirer la variante'),
                   ),
-                  _number(v, 'minutes', 'Durée en minutes', min: 1, max: 720),
-                  _text(v, 'gear', 'Matériel à prévoir', max: 160),
-                  _text(v, 'meeting', 'Point de retour', max: 160),
-                  if (options.length > 2)
-                    TextButton(
-                      onPressed: () => refresh(() => options.removeAt(index)),
-                      child: const Text('Retirer la variante'),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
         if (options.length < 6)
@@ -124,21 +135,21 @@ class _CollectiveState extends State<CollectiveView> {
           'Les variantes sont verrouillées dès le premier choix d’un membre.',
         ),
       ],
+      icon: Icons.groups_outlined,
+      subtitle: e['name'],
       validate: () =>
           options.map((v) => _normal(v['name'])).toSet().length !=
               options.length
           ? 'Donnez un nom différent à chaque variante.'
           : null,
-    );
-    if (ready && mounted) {
-      await widget.submit({
+      save: () => _sendDraft({
         'action': 'plan',
         'event': e['id'],
         'revision': old?['revision'] ?? 0,
         ...draft,
         'options': options,
-      });
-    }
+      }),
+    );
   }
 
   Future<void> choose(JsonMap e, int? index) async {
@@ -167,32 +178,37 @@ class _CollectiveState extends State<CollectiveView> {
   Future<void> share(JsonMap e, bool remove) async {
     final form = <String, dynamic>{};
     final s = e['session'];
-    final ok = remove
-        ? await _confirm(
-            context,
-            'Retirer ma durée ?',
-            'L’encadrant verra uniquement votre choix de séance.',
-            'Retirer',
-          )
-        : await _edit(
-            context,
-            'Partager ma durée',
-            'Partager cette durée',
-            (_) => [
-              const Text(
-                'Seule cette durée sera communiquée à l’encadrant. Vos relevés de capteurs et votre ressenti restent privés.',
-              ),
-              _number(form, 'minutes', 'Minutes effectuées', min: 1, max: 2880),
-            ],
-          );
-    if (ok && mounted) {
-      await widget.submit({
-        'action': 'share',
-        'event': e['id'],
-        'revision': s['revision'],
-        'seconds': remove ? null : form['minutes'] * 60,
-      });
+    JsonMap payload(int? seconds) => {
+      'action': 'share',
+      'event': e['id'],
+      'revision': s['revision'],
+      'seconds': seconds,
+    };
+    if (remove) {
+      final ok = await _confirm(
+        context,
+        'Retirer ma durée ?',
+        'L’encadrant verra uniquement votre choix de séance.',
+        'Retirer',
+      );
+      if (ok && mounted) await widget.submit(payload(null));
+      return;
     }
+    await _edit(
+      context,
+      'Partager ma durée',
+      'Partager cette durée',
+      (_) => [
+        _number(form, 'minutes', 'Minutes effectuées', min: 1, max: 2880),
+        const _SeasonDetail(
+          Icons.lock_outline_rounded,
+          'Seule cette durée sera communiquée à l’encadrant. Vos relevés de capteurs et votre ressenti restent privés.',
+        ),
+      ],
+      icon: Icons.timer_outlined,
+      subtitle: e['name'],
+      save: () => _sendDraft(payload(form['minutes'] * 60)),
+    );
   }
 
   Widget team() {
@@ -237,7 +253,7 @@ class _CollectiveState extends State<CollectiveView> {
               for (final o in choices)
                 o['id']: "${o['name']} · ${_date(o['start'], day: true)}",
             }, (i) => setState(() => event = i)),
-            Text(_date(e['start'])),
+            _SeasonDetail(Icons.schedule_rounded, _date(e['start'])),
             if (upcoming && e['manager'] == true && members.isEmpty)
               FilledButton(
                 onPressed: () => prepare(e),
@@ -246,19 +262,26 @@ class _CollectiveState extends State<CollectiveView> {
                 ),
               ),
             if (s != null)
-              const Text(
-                'Seuls votre participation et votre choix sont visibles par l’encadrant. Le partage d’une durée reste facultatif.',
+              const _SeasonDetail(
+                Icons.lock_outline_rounded,
+                'L’encadrant voit votre choix de séance. Vous décidez si vous partagez votre durée.',
               ),
           ],
         ),
         for (final (index, o) in options.indexed)
           ClubCard(
             o['name'],
-            icon: s?['choice'] == index ? Icons.check_circle_outline : null,
+            highlighted: s?['choice'] == index,
+            icon: s?['choice'] == index
+                ? Icons.check_circle_outline
+                : _activityIcon(o['activity']),
             children: [
-              Text("${_activity(o['activity'])} · ${o['minutes']} min"),
-              Text("Matériel · ${o['gear']}"),
-              Text("Retour · ${o['meeting']}"),
+              _SeasonDetail(
+                Icons.schedule_rounded,
+                "${_activity(o['activity'])} · ${o['minutes']} min",
+              ),
+              _SeasonDetail(Icons.backpack_outlined, "Matériel · ${o['gear']}"),
+              _SeasonDetail(Icons.place_outlined, "Retour · ${o['meeting']}"),
               if (s?['choice'] == index) ...[
                 if (upcoming)
                   FilledButton(
@@ -297,7 +320,7 @@ class _CollectiveState extends State<CollectiveView> {
                   child: const Text('Retirer ma participation'),
                 ),
               ] else if (upcoming)
-                FilledButton(
+                OutlinedButton(
                   onPressed: () => choose(e, index),
                   child: const Text('Choisir ma séance'),
                 ),
@@ -325,111 +348,205 @@ class _CollectiveState extends State<CollectiveView> {
     final form = <String, dynamic>{
       if (goal == null) ...{'activity': 'gravel', 'target': 20},
     };
-    final ok = await _edit(
+    final created = await _edit(
       context,
       goal == null ? 'Nouveau défi' : 'Proposer ma contribution',
       goal == null ? 'Créer le défi' : 'Confirmer la contribution',
       (refresh) {
+        if (goal == null) {
+          return [
+            _text(
+              form,
+              'title',
+              'Objectif commun',
+              hint: 'Ex. Les cols du Vercors',
+              icon: Icons.flag_outlined,
+            ),
+            _options<String>(
+              'Activité',
+              form['activity'],
+              _practices,
+              (a) => refresh(() => form['activity'] = a),
+              icon: _activityIcon(form['activity']),
+            ),
+            _DiscoveryTarget(initial: 20, onChanged: (n) => form['target'] = n),
+            const _SeasonDetail(
+              Icons.groups_outlined,
+              'Un même lieu compte une seule fois, même si plusieurs membres le découvrent.',
+            ),
+          ];
+        }
         final label = _normal(form['label'] ?? '');
-        final known =
-            goal != null &&
-            (goal['items'] as List).any((it) => _normal(it) == label);
-        return goal == null
-            ? [
-                _text(form, 'title', 'Objectif commun'),
-                _number(
-                  form,
-                  'target',
-                  'Nombre de découvertes',
-                  min: 1,
-                  max: 500,
-                ),
-                _options<String>(
-                  'Activité',
-                  form['activity'],
-                  _practices,
-                  (a) => refresh(() => form['activity'] = a),
-                ),
-              ]
-            : [
-                Text(goal['title']),
-                TextFormField(
-                  maxLength: 100,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom de la liaison ou du lieu',
-                  ),
-                  onChanged: (v) => refresh(() => form['label'] = v.trim()),
-                  validator: (v) =>
-                      v!.trim().isEmpty ? 'Précisez le lieu.' : null,
-                ),
-                if (label.isNotEmpty)
-                  Text(
-                    "Total prévu · ${goal['progress'] + (known ? 0 : 1)} sur ${goal['target']}${known ? ' · Déjà reconnu par le club' : ''}",
-                  ),
-                const Text(
-                  'Le nom saisi rejoint la liste du club. Aucune position ni vitesse n’est transmise.',
-                ),
-              ];
+        final known = (goal['items'] as List).any((it) => _normal(it) == label);
+        return [
+          TextFormField(
+            maxLength: 100,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Nom de la liaison ou du lieu',
+              hintText: 'Ex. Col des Ayes',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              prefixIcon: Icon(Icons.place_outlined, size: 21),
+              counterText: '',
+            ),
+            onChanged: (v) => refresh(() => form['label'] = v.trim()),
+            validator: (v) => v!.trim().isEmpty ? 'Précisez le lieu.' : null,
+          ),
+          _GoalProgress(
+            progress: goal['progress'] + (known || label.isEmpty ? 0 : 1),
+            target: goal['target'],
+            preview: label.isNotEmpty,
+          ),
+          if (known && label.isNotEmpty)
+            const _SeasonDetail(
+              Icons.check_circle_outline_rounded,
+              'Déjà reconnu par le club. Votre participation sera enregistrée sans ajouter de lieu.',
+            ),
+          const _SeasonDetail(
+            Icons.lock_outline_rounded,
+            'Seul le nom saisi rejoint la liste du club. Votre position et votre vitesse restent privées.',
+          ),
+        ];
       },
+      icon: goal == null
+          ? Icons.emoji_events_outlined
+          : Icons.add_location_alt_outlined,
+      subtitle: goal == null ? 'La saison du club' : goal['title'],
+      save: () => _sendDraft({
+        'action': goal == null ? 'challenge' : 'contribute',
+        if (goal != null) 'id': goal['id'],
+        ...form,
+      }),
     );
-    if (!ok || !mounted) return;
-    await widget.submit({
-      'action': goal == null ? 'challenge' : 'contribute',
-      if (goal != null) 'id': goal['id'],
-      ...form,
-    });
+    if (created) {
+      notice(goal == null ? 'Défi créé' : 'Contribution enregistrée');
+    }
   }
 
-  Widget challenges() => ClubList(
-    children: [
-      ClubCard(
-        'Défis coopératifs',
-        icon: Icons.emoji_events_outlined,
-        highlighted: true,
-        children: [
-          const Text(
-            'Chacun peut participer. Un lieu reconnu par plusieurs membres ne compte qu’une fois pour le club.',
+  Widget challenges() {
+    final admin = widget.data['admin'] == true;
+    final empty = goals.isEmpty;
+    final theme = Theme.of(context);
+    return ClubList(
+      children: [
+        EventPanel(
+          padding: EdgeInsets.zero,
+          highlighted: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (empty)
+                AspectRatio(
+                  aspectRatio: 2.45,
+                  child: CustomPaint(
+                    painter: _ChallengeSummit(theme.colorScheme),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    Row(
+                      spacing: 12,
+                      children: [
+                        const RideIconTile(
+                          Icons.emoji_events_outlined,
+                          highlighted: true,
+                        ),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              'Défis coopératifs',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (empty)
+                      Text(
+                        admin
+                            ? 'Lancez le premier défi du club. Choisissez une activité et le nombre de lieux à découvrir ensemble.'
+                            : 'Le club n’a pas encore proposé de défi. Dès qu’un défi sera lancé, vous pourrez y ajouter vos découvertes.',
+                      ),
+                    if (!empty && !admin)
+                      const Text(
+                        'Proposez vos découvertes. Chaque lieu compte une seule fois pour le club.',
+                      ),
+                    if (admin)
+                      FilledButton.icon(
+                        onPressed: () => challenge(),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Créer un défi'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (widget.data['admin'] == true)
-            FilledButton(
-              onPressed: () => challenge(),
-              child: const Text('Créer un défi'),
-            ),
-          if (goals.isEmpty)
-            const Text('Le club n’a pas encore proposé de défi.'),
-        ],
-      ),
-      for (final g in goals)
-        ClubCard(
-          g['title'],
-          children: [
-            Text(
-              "${_activity(g['activity'])} · ${g['progress']} sur ${g['target']}",
-            ),
-            LinearProgressIndicator(
-              borderRadius: BorderRadius.circular(9),
-              minHeight: 8,
-              value: (g['progress'] / g['target'] as double).clamp(0, 1),
-            ),
-            if (g['badge'] == true)
-              Text(
-                "🏅 Badge de participation · ${g['mine'].length} contribution(s)",
-              ),
-            if ((g['items'] as List).isNotEmpty)
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text('Découvertes du club'),
-                children: [
-                  for (final label in g['items'])
-                    ListTile(title: Text(label), dense: true),
-                ],
-              ),
-            OutlinedButton(
-              onPressed: () => challenge(g),
-              child: const Text('Proposer ma contribution'),
-            ),
-          ],
         ),
-    ],
-  );
+        if (empty)
+          const ClubCard(
+            'Comment participer ?',
+            children: [
+              _SeasonDetail(
+                Icons.add_location_alt_outlined,
+                'Après une sortie, ajoutez le nom d’un lieu ou d’une liaison.',
+              ),
+              _SeasonDetail(
+                Icons.groups_outlined,
+                'Chaque lieu fait avancer le club une seule fois.',
+              ),
+              _SeasonDetail(
+                Icons.workspace_premium_outlined,
+                'Même si le lieu est déjà connu, vous gagnez votre badge de participation.',
+              ),
+            ],
+          ),
+        for (final g in goals)
+          ClubCard(
+            g['title'],
+            icon: _activityIcon(g['activity']),
+            children: [
+              Text(
+                _activity(g['activity']),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.secondary,
+                ),
+              ),
+              _GoalProgress(progress: g['progress'], target: g['target']),
+              if (g['badge'] == true)
+                _SeasonDetail(
+                  Icons.workspace_premium_outlined,
+                  "Badge de participation · ${g['mine'].length} ${g['mine'].length > 1 ? 'contributions' : 'contribution'}",
+                ),
+              if ((g['items'] as List).isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Découvertes du club'),
+                  children: [
+                    for (final label in g['items'])
+                      ListTile(
+                        leading: const Icon(Icons.place_outlined),
+                        title: Text(label),
+                        dense: true,
+                      ),
+                  ],
+                ),
+              OutlinedButton.icon(
+                onPressed: () => challenge(g),
+                icon: const Icon(Icons.add_location_alt_outlined),
+                label: const Text(
+                  'Proposer ma contribution',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
 }

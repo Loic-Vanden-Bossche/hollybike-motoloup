@@ -140,6 +140,24 @@ Suivre le [système Virage](design-system.md), le [thème Flutter](../packages/a
 
 Sur téléphone, afficher d’abord le prochain geste utile et déplacer les options détaillées dans une feuille. Pour une édition en plusieurs étapes, ouvrir un écran complet. Sur le web, conserver le tiroir de navigation sous 48 rem et les lignes de tableau converties en fiches quand le conteneur le prévoit à 46 rem ou moins. Vérifier que le montant, l’état et le bouton appartiennent visuellement au même élément après ce changement.
 
+### Formulaires et choix sur Android · 31 décembre 2026
+
+![Les défis du club en thème Virage, la création en thème Chrome et la contribution à un lieu connu](medias/defis-du-club.webp)
+
+De gauche à droite, les trois captures montrent un club sans défi, la saisie de l’objectif et la vérification d’une découverte. Les données sont fictives. Pour retrouver ces écrans, ouvrir **Défis et badges** dans le carnet, ou **Ma saison** → **Club** → **Défis**.
+
+| Situation | Comportement attendu |
+|---|---|
+| Changer de rubrique | [RideTabs](../packages/app/lib/ui/widgets/bar/ride_tabs.dart) distingue la page active des filtres. Les rubriques défilent horizontalement si les libellés demandent plus de place. |
+| Saisir une valeur | [Les champs communs](../packages/app/lib/ui/widgets/inputs/glass_input_decoration.dart) reprennent le fond du club, un contour arrondi et un contour d’accent sur le champ actif. En cas d’erreur, lire le message sous le champ. |
+| Choisir une activité, une monture, un membre ou une étape | [RideChoiceField](../packages/app/lib/ui/widgets/inputs/ride_choice_field.dart) ouvre une liste avec une coche. Au-delà de dix choix, la recherche accepte les mots sans accent. Fermer la liste conserve la valeur. Choisir explicitement **Sans étape** ou **Sans prestation** retire l’association. |
+| Valider sur un petit écran | [RideSheetForm](../packages/app/lib/ui/widgets/modal/ride_sheet.dart) garde l’action au-dessus du clavier quand la place le permet. Si la hauteur disponible est trop faible, l’action défile avec le formulaire. |
+| Créer un défi | La personne qui administre le club indique **Objectif commun**, choisit **Activité** puis règle **Nombre de découvertes** au clavier ou par pas de un, de 1 à 500. La valeur initiale est de 20. Si la saisie a changé, fermer propose de l’enregistrer, de la reprendre ou de l’abandonner. |
+| Contribuer | Le membre lit le nombre de lieux reconnus et le pourcentage atteint. **Proposer ma contribution** affiche le total prévisible avant l’envoi. Un doublon laisse le total inchangé. Le nom du lieu est partagé, la vitesse et la position restent privées. |
+| Reprendre après un échec | Le défi, la contribution ou les variantes de séance restent modifiables si l’envoi échoue. Pendant une demande, la validation est désactivée pour éviter un second envoi. |
+
+Les mêmes composants servent dans le carnet, les entraînements, l’atelier de parcours, les outils de groupe, les voyages, le garage et les dépenses. Les captures du [guide de la saison](../packages/frontend/src/guide/seasonTopics.ts) sont produites avec les [tests de parcours Flutter](../packages/app/test/season_test.dart).
+
 ## États et retours à prévoir
 
 | Situation | Réponse attendue de l’interface | Critère observable |

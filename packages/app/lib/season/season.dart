@@ -8,7 +8,12 @@ import 'package:hollybike/cycling/cycle_profile.dart';
 import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/event/types/event_summary.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/ui/widgets/bar/ride_tabs.dart';
+import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_choice_field.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
+import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +24,7 @@ part 'calendar.dart';
 part 'activities.dart';
 part 'gear.dart';
 part 'collective.dart';
+part 'challenge.dart';
 part 'book.dart';
 
 typedef SeasonRequest = Future<JsonMap> Function(
@@ -245,8 +251,8 @@ class _SeasonState extends State<SeasonView> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _Tabs(
-        const [
+      RideTabs(
+        labels: const [
           'Calendrier',
           'Activités',
           'Mes ascensions',
@@ -255,8 +261,8 @@ class _SeasonState extends State<SeasonView> {
           'Consommation',
           'Club',
         ],
-        tab,
-        (t) => update(() => tab = t),
+        current: tab,
+        onChanged: (t) => update(() => tab = t),
       ),
       if (busy && ModalRoute.isCurrentOf(context) == true)
         const LinearProgressIndicator(),
@@ -273,25 +279,31 @@ class _SeasonState extends State<SeasonView> {
               'Consommation' => energy(),
               'Club' => ClubList(
                 children: [
-                  for (final (title, icon) in const [
-                    ('Séances du club', Icons.groups_outlined),
-                    ('Défis', Icons.emoji_events_outlined),
-                    ('Récit de saison', Icons.auto_stories_outlined),
+                  for (final (title, icon, detail) in const [
+                    (
+                      'Séances du club',
+                      Icons.groups_outlined,
+                      'Choisir une séance pour une sortie',
+                    ),
+                    (
+                      'Défis',
+                      Icons.emoji_events_outlined,
+                      'Participer aux objectifs du club',
+                    ),
+                    (
+                      'Récit de saison',
+                      Icons.auto_stories_outlined,
+                      'Retrouver les temps forts de la saison',
+                    ),
                   ])
-                    ClubCard(
-                      title,
+                    RideSheetOption(
+                      title: title,
                       icon: icon,
-                      children: [
-                        TextButton(
-                          onPressed: () async {
-                            await openSeasonClub(context, tab: title);
-                            if (mounted) {
-                              await widget.submit({'action': 'reload'});
-                            }
-                          },
-                          child: const Text('Ouvrir'),
-                        ),
-                      ],
+                      subtitle: detail,
+                      onTap: () async {
+                        await openSeasonClub(context, tab: title);
+                        if (mounted) await widget.submit({'action': 'reload'});
+                      },
                     ),
                 ],
               ),
@@ -301,39 +313,6 @@ class _SeasonState extends State<SeasonView> {
         ),
       ),
     ],
-  );
-}
-
-class _Tabs extends StatelessWidget {
-  final List<String> labels;
-  final String current;
-  final ValueChanged<String> changed;
-  const _Tabs(this.labels, this.current, this.changed);
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(horizontal: 16),
-    child: Row(
-      spacing: 8,
-      children: [
-        for (final label in labels)
-          Builder(
-            builder: (ctx) {
-              if (current == label) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (ctx.mounted) Scrollable.ensureVisible(ctx, alignment: .5);
-                });
-              }
-              return ChoiceChip(
-                label: Text(label),
-                selected: current == label,
-                showCheckmark: false,
-                onSelected: (_) => changed(label),
-              );
-            },
-          ),
-      ],
-    ),
   );
 }
 
@@ -360,20 +339,33 @@ Future<bool> _edit(
   String title,
   String action,
   List<Widget> Function(StateSetter) fields, {
+  IconData icon = Icons.edit_note_rounded,
+  String? subtitle,
   String? Function()? validate,
   Future<String?> Function()? save,
 }) async {
   final form = GlobalKey<FormState>();
+  final issue = GlobalKey();
   String? error;
   bool saving = false, dirty = false;
-  final result = await showModalBottomSheet<bool>(
+  final result = await showRideSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: save == null,
     enableDrag: save == null,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) {
+        void showError(String message) {
+          refresh(() {
+            error = message;
+            saving = false;
+          });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final target = issue.currentContext;
+            if (target != null) {
+              Scrollable.ensureVisible(target, alignment: .85);
+            }
+          });
+        }
+
         Future<void> confirm() async {
           if (saving || ModalRoute.isCurrentOf(ctx) != true) return;
           final invalid = form.currentState!.validateGranularly();
@@ -388,7 +380,7 @@ Future<bool> _edit(
           }
           final reason = validate?.call();
           if (reason != null) {
-            refresh(() => error = reason);
+            showError(reason);
             return;
           }
           if (save != null) {
@@ -409,52 +401,45 @@ Future<bool> _edit(
               return;
             }
             if (error != null) {
-              refresh(() => saving = false);
+              showError(error!);
               return;
             }
           }
           Navigator.pop(ctx, true);
         }
 
-        final body = SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            save == null ? 0 : 20,
-            20,
-            24 + MediaQuery.viewInsetsOf(ctx).bottom,
-          ),
-          child: Form(
-            key: form,
-            onChanged: () => dirty = true,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-                ...fields((change) {
-                  dirty = true;
-                  refresh(change);
-                }),
-                if (error != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error!,
-                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
-                    ),
-                  ),
-                if (saving) const LinearProgressIndicator(),
-                FilledButton(
-                  onPressed: saving ? null : confirm,
-                  child: Text(action),
-                ),
-                TextButton(
-                  onPressed: saving ? null : () => Navigator.maybePop(ctx),
-                  child: const Text('Annuler'),
-                ),
-              ],
+        final body = Form(
+          key: form,
+          onChanged: () => dirty = true,
+          child: RideSheetForm(
+            title: title,
+            icon: icon,
+            subtitle: subtitle,
+            footer: FilledButton.icon(
+              onPressed: saving ? null : confirm,
+              icon: saving
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check_rounded),
+              label: Text(action, textAlign: TextAlign.center),
             ),
+            children: [
+              ...fields((change) {
+                dirty = true;
+                refresh(change);
+              }),
+              if (error != null)
+                Semantics(
+                  key: issue,
+                  liveRegion: true,
+                  child: Text(
+                    error!,
+                    style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+                  ),
+                ),
+            ],
           ),
         );
         if (save == null) return body;
@@ -477,12 +462,24 @@ Widget _text(
   bool optional = false,
   int max = 100,
   int lines = 1,
+  IconData? icon,
+  String? hint,
 }) => TextFormField(
   initialValue: form[key]?.toString(),
   maxLength: max,
   minLines: lines,
   maxLines: lines,
-  decoration: InputDecoration(labelText: label, counterText: ''),
+  textCapitalization: TextCapitalization.sentences,
+  decoration: InputDecoration(
+    labelText: label,
+    counterText: '',
+    hintText: hint,
+    alignLabelWithHint: lines > 1,
+    floatingLabelBehavior: hint == null
+        ? FloatingLabelBehavior.auto
+        : FloatingLabelBehavior.always,
+    prefixIcon: icon == null ? null : Icon(icon, size: 21),
+  ),
   validator: (s) =>
       !optional && (s == null || s.trim().isEmpty) ? 'Champ requis' : null,
   onChanged: (s) => form[key] = s.trim(),
@@ -516,22 +513,14 @@ Widget _options<T>(
   String label,
   T selected,
   Map<T, String> values,
-  ValueChanged<T> change,
-) => DropdownButtonFormField<T>(
-  key: ValueKey((label, selected)),
-  initialValue: selected,
-  isExpanded: true,
-  decoration: InputDecoration(labelText: label),
-  items: [
-    for (final entry in values.entries)
-      DropdownMenuItem(
-        value: entry.key,
-        child: Text(entry.value, overflow: TextOverflow.ellipsis),
-      ),
-  ],
-  onChanged: (v) {
-    if (v != null) change(v);
-  },
+  ValueChanged<T> change, {
+  IconData? icon,
+}) => RideChoiceField<T>(
+  label: label,
+  value: selected,
+  options: values,
+  onChanged: change,
+  icon: icon,
 );
 Widget _when(
   JsonMap form,
@@ -540,10 +529,11 @@ Widget _when(
   bool day = false,
   String label = 'Date et heure',
 }) => Builder(
-  builder: (ctx) => OutlinedButton.icon(
-    icon: const Icon(Icons.calendar_today_outlined),
-    label: Text('$label · ${_date(form[key], day: day)}'),
-    onPressed: () async {
+  builder: (ctx) => GlassPickerField(
+    icon: Icons.calendar_month_outlined,
+    labelText: label,
+    text: _date(form[key], day: day),
+    onTap: () async {
       final initial = DateTime.fromMillisecondsSinceEpoch(form[key]);
       final date = await showDatePicker(
         context: ctx,

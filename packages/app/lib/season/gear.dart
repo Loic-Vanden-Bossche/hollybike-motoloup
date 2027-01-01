@@ -63,6 +63,7 @@ extension _Gear on _SeasonState {
           'La fiche de saison relie vos entraînements, les pièces et les relevés. Les réglages de guidage restent sur le téléphone.',
         ),
       ],
+      icon: Icons.pedal_bike_rounded,
       validate: () =>
           profile == null &&
               cycles.containsKey("c:${b['activity']}:${b['name']}")
@@ -103,6 +104,11 @@ extension _Gear on _SeasonState {
       ])
         ClubCard(
           b['name'],
+          icon: b['activity'] == 'moto'
+              ? Icons.two_wheeler_rounded
+              : b['electric'] == true
+              ? Icons.electric_bike_rounded
+              : Icons.directions_bike_rounded,
           children: [
             Text(
               "${_activity(b['activity'])}${b['electric'] == true ? ' · Assistance électrique' : ''}",
@@ -126,20 +132,22 @@ extension _Gear on _SeasonState {
               Wrap(
                 spacing: 8,
                 children: [
-                  TextButton(
+                  TextButton.icon(
+                    icon: const Icon(Icons.build_outlined),
                     onPressed: () => update(() {
                       bike = b['key'];
                       tab = 'Composants';
                     }),
-                    child: const Text('Composants'),
+                    label: const Text('Composants'),
                   ),
                   if (b['electric'] == true || b['activity'] == 'moto')
-                    TextButton(
+                    TextButton.icon(
+                      icon: const Icon(Icons.speed_rounded),
                       onPressed: () => update(() {
                         bike = b['key'];
                         tab = 'Consommation';
                       }),
-                      child: const Text('Consommation'),
+                      label: const Text('Consommation'),
                     ),
                 ],
               ),
@@ -168,7 +176,6 @@ extension _Gear on _SeasonState {
       label,
       action == 'move' ? 'Confirmer le transfert' : 'Enregistrer',
       (refresh) => [
-        if (item != null) Text("${item['name']} · ${bikeNames[initial]}"),
         if (action == 'part') ...[
           _text(model, 'name', 'Nom de la pièce'),
           _options<String>(
@@ -203,11 +210,13 @@ extension _Gear on _SeasonState {
           ),
         _when(model, 'at', refresh),
         if (action == 'move')
-          Text(
+          _SeasonFact(
+            Icons.info_outline_rounded,
             "La pièce passe de ${bikeNames[initial]} à ${bikeNames[model['bike']]}. Son historique, ses factures et ses seuils la suivent. L’usage est recalculé selon la monture au départ de chaque activité.",
           ),
         if (action == 'retire')
-          const Text(
+          const _SeasonFact(
+            Icons.info_outline_rounded,
             'Le cumul s’arrête à cette date. La pièce reste consultable dans les archives. Ajoutez sa remplaçante comme nouvelle pièce.',
           ),
         if (action == 'service') ...[
@@ -229,6 +238,13 @@ extension _Gear on _SeasonState {
           ),
         ],
       ],
+      icon: switch (action) {
+        'move' => Icons.swap_horiz_rounded,
+        'retire' => Icons.archive_outlined,
+        'service' => Icons.handyman_outlined,
+        _ => Icons.build_outlined,
+      },
+      subtitle: item == null ? null : "${item['name']} · ${bikeNames[initial]}",
       validate: () =>
           item != null && action != 'service' && model['at'] <= item['since']
           ? 'Choisissez une date après la dernière pose.'
@@ -267,10 +283,12 @@ extension _Gear on _SeasonState {
               current,
               names,
               (v) => update(() => bike = v),
+              icon: Icons.garage_outlined,
             ),
-            FilledButton(
+            FilledButton.icon(
+              icon: const Icon(Icons.add_rounded),
               onPressed: () => component('part', current),
-              child: const Text('Ajouter une pièce'),
+              label: const Text('Ajouter une pièce'),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -293,10 +311,10 @@ extension _Gear on _SeasonState {
               Text(
                 "${_parts[p['kind']]} · ${names[current]} depuis le ${_date(p['since'], day: true)}",
               ),
-              Text(
-                "${_km(p['meters'])} · ${_time(p['seconds'])}",
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              _SeasonStats([
+                ('Distance', _km(p['meters'])),
+                ('Durée', _time(p['seconds'])),
+              ]),
               if (p['limitMeters'] != null)
                 _gauge(
                   'Kilométrage',
@@ -362,9 +380,19 @@ extension _Gear on _SeasonState {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
-      Text('$label · $end${used >= limit ? " · Échéance atteinte" : ""}'),
+      if (used >= limit)
+        _SeasonFact(
+          Icons.warning_amber_rounded,
+          '$label · $end · Échéance atteinte',
+        )
+      else
+        Text('$label · $end'),
       LinearProgressIndicator(
-        value: (used / limit).clamp(0, 1),
+        value: limit > 0 ? (used / limit).clamp(0, 1) : 1,
+        color: used >= limit
+            ? Theme.of(context).colorScheme.tertiary
+            : Theme.of(context).colorScheme.secondary,
+        minHeight: 6,
         borderRadius: BorderRadius.circular(8),
       ),
     ],
@@ -373,11 +401,14 @@ extension _Gear on _SeasonState {
     children: [
       ClubCard(
         'Mes montures',
+        icon: Icons.pedal_bike_rounded,
+        highlighted: true,
         children: [
           Text(message),
-          FilledButton(
+          FilledButton.icon(
+            icon: const Icon(Icons.arrow_forward_rounded),
             onPressed: () => update(() => tab = 'Matériel'),
-            child: const Text('Ouvrir le matériel'),
+            label: const Text('Ouvrir le matériel'),
           ),
         ],
       ),
@@ -397,7 +428,6 @@ extension _Gear on _SeasonState {
       'Ajouter un relevé',
       'Enregistrer le relevé',
       (refresh) => [
-        Text(mount['name']),
         _when(model, 'at', refresh),
         _number(
           model,
@@ -436,6 +466,10 @@ extension _Gear on _SeasonState {
           max: 50000,
         ),
       ],
+      icon: moto
+          ? Icons.local_gas_station_outlined
+          : Icons.electric_bike_rounded,
+      subtitle: mount['name'],
       validate: () => !moto && model['before'] >= model['after']
           ? 'Le niveau après recharge doit augmenter.'
           : null,
@@ -478,18 +512,27 @@ extension _Gear on _SeasonState {
               current,
               options,
               (v) => update(() => bike = v),
+              icon: moto
+                  ? Icons.two_wheeler_rounded
+                  : Icons.electric_bike_rounded,
             ),
-            Text(
-              "Dépenses · ${formatEventMoney(stats?['spent'] ?? 0)}",
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            _SeasonStats([
+              ('Dépenses', formatEventMoney(stats?['spent'] ?? 0)),
+              if (stats?['rate'] != null)
+                ('Moyenne', _value(stats!['rate'], unit, 2)),
+            ]),
             if (stats?['rate'] != null) ...[
-              Text(
-                "${_value(stats!['rate'], unit, 2)} · ${stats['count']} relevés sur ${_value(stats['distance'], 'km')}",
+              _SeasonFact(
+                Icons.receipt_long_outlined,
+                "${stats!['count']} relevés sur ${_value(stats['distance'], 'km')}",
               ),
-              Text("Autonomie estimée · ${_value(stats['range'], 'km')}"),
+              _SeasonFact(
+                Icons.route_outlined,
+                "Autonomie estimée · ${_value(stats['range'], 'km')}",
+              ),
               if (stats['delta'] != null)
-                Text(
+                _SeasonFact(
+                  Icons.compare_arrows_rounded,
                   "Écart avec la prévision · ${_delta(0, stats['delta'], 'km')}",
                 ),
               OutlinedButton(
@@ -512,9 +555,10 @@ extension _Gear on _SeasonState {
                     ? 'Le calcul attend deux pleins complets. Les pleins partiels entre les deux seront inclus.'
                     : 'Le calcul demande des recharges avec les quantités d’énergie connues et une distance parcourue.',
               ),
-            FilledButton(
+            FilledButton.icon(
+              icon: const Icon(Icons.add_rounded),
               onPressed: () => addReading(mount),
-              child: const Text('Ajouter un relevé'),
+              label: const Text('Ajouter un relevé'),
             ),
           ],
         ),

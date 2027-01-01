@@ -1,5 +1,95 @@
 part of 'season.dart';
 
+class _SeasonFact extends StatelessWidget {
+  const _SeasonFact(this.icon, this.text);
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 18, color: theme.colorScheme.secondary),
+        ),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onPrimaryContainer,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Keep the same fields mounted when larger text needs two rows.
+class _SeasonPair extends StatelessWidget {
+  const _SeasonPair({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final half = (box.maxWidth - 12) / 2;
+      final paired =
+          children.length == 2 &&
+          half >= MediaQuery.textScalerOf(context).scale(14) * 9.5;
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final child in children)
+            SizedBox(width: paired ? half : box.maxWidth, child: child),
+        ],
+      );
+    },
+  );
+}
+
+class _SeasonStats extends StatelessWidget {
+  const _SeasonStats(this.metrics);
+
+  final List<(String, String)> metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _SeasonPair(
+      children: [
+        for (final (label, value) in metrics)
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: theme.colorScheme.secondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 DateTime _monday(DateTime now) =>
     DateTime(now.year, now.month, now.day - now.weekday + 1);
 DateTime _addDay(DateTime d, int n, [int hour = 0]) =>
@@ -86,9 +176,12 @@ extension _Agenda on _SeasonState {
           'Mon objectif',
           'Enregistrer l’objectif',
           (refresh) => [
-            _text(g, 'name', 'Objectif de saison'),
+            _text(g, 'name', 'Objectif de saison', icon: Icons.flag_outlined),
             _when(g, 'date', refresh, day: true, label: 'Échéance'),
-            const Text('Mes jours disponibles'),
+            Text(
+              'Mes jours disponibles',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             Wrap(
               spacing: 6,
               children: [
@@ -107,6 +200,7 @@ extension _Agenda on _SeasonState {
               ],
             ),
           ],
+          icon: Icons.flag_outlined,
           validate: () => days.isEmpty ? 'Choisissez au moins un jour.' : null,
         ) &&
         mounted) {
@@ -157,6 +251,7 @@ extension _Agenda on _SeasonState {
             }),
           ),
       ],
+      icon: Icons.date_range_rounded,
       validate: () => chosen.isEmpty ? 'Choisissez un créneau.' : null,
     );
     if (ok && mounted) {
@@ -214,7 +309,7 @@ extension _Agenda on _SeasonState {
       item['id'] == 0 ? 'Nouvelle séance' : 'Modifier la séance',
       'Enregistrer la séance',
       (refresh) => [
-        _text(item, 'name', 'Nom de la séance'),
+        _text(item, 'name', 'Nom de la séance', icon: Icons.edit_outlined),
         _options<int>(
           'Sortie associée',
           item['event'] ?? 0,
@@ -227,6 +322,7 @@ extension _Agenda on _SeasonState {
               item['activity'] = o['activity'];
             }
           }),
+          icon: Icons.group_outlined,
         ),
         if (item['event'] == null)
           _when(item, 'start', refresh)
@@ -237,12 +333,14 @@ extension _Agenda on _SeasonState {
           item['activity'],
           cycleLabels,
           (v) => refresh(() => item['activity'] = v),
+          icon: Icons.pedal_bike_rounded,
         ),
         _options<String>(
           'Objectif',
           item['kind'],
           _kinds,
           (v) => refresh(() => item['kind'] = v),
+          icon: Icons.flag_outlined,
         ),
         _number(
           item,
@@ -251,68 +349,72 @@ extension _Agenda on _SeasonState {
           min: 1,
           optional: true,
         ),
-        const Divider(),
-        const Text('Blocs dans l’ordre de la séance'),
+        Text(
+          'Blocs dans l’ordre de la séance',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         for (final (index, block) in blocks.indexed)
-          Card(
+          Material(
             key: ObjectKey(block),
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: .5),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.onPrimary
+                    .withValues(alpha: .13),
+              ),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
-                spacing: 8,
+                spacing: 12,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _text(
-                          block,
-                          'name',
-                          'Bloc ${index + 1}',
-                          max: 60,
+                  if (blocks.length > 1)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Bloc ${index + 1} sur ${blocks.length}',
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .secondary,
+                                ),
+                          ),
                         ),
-                      ),
-                      if (index > 0)
-                        IconButton(
-                          tooltip: 'Monter le bloc',
-                          onPressed: () => refresh(() {
-                            blocks.insert(index - 1, blocks.removeAt(index));
-                          }),
-                          icon: const Icon(Icons.arrow_upward),
-                        ),
-                      if (blocks.length > 1)
+                        if (index > 0)
+                          IconButton(
+                            tooltip: 'Monter le bloc',
+                            onPressed: () => refresh(() {
+                              blocks.insert(index - 1, blocks.removeAt(index));
+                            }),
+                            icon: const Icon(Icons.arrow_upward),
+                          ),
                         IconButton(
                           tooltip: 'Retirer le bloc',
                           onPressed: () =>
                               refresh(() => blocks.removeAt(index)),
                           icon: const Icon(Icons.close),
                         ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  _text(block, 'name', 'Nom du bloc', max: 60),
                   _options<String>('Unité', block['unit'], const {
                     'seconds': 'Secondes',
                     'meters': 'Mètres',
                   }, (v) => refresh(() => block['unit'] = v)),
-                  Row(
-                    spacing: 10,
+                  _SeasonPair(
                     children: [
-                      Expanded(
-                        child: _number(
-                          block,
-                          'target',
-                          block['unit'] == 'seconds' ? 'Secondes' : 'Mètres',
-                          min: 1,
-                          max: block['unit'] == 'seconds' ? 604800 : 5000000,
-                        ),
+                      _number(
+                        block,
+                        'target',
+                        block['unit'] == 'seconds' ? 'Secondes' : 'Mètres',
+                        min: 1,
+                        max: block['unit'] == 'seconds' ? 604800 : 5000000,
                       ),
-                      Expanded(
-                        child: _number(
-                          block,
-                          'repeat',
-                          'Répétitions',
-                          min: 1,
-                          max: 20,
-                        ),
-                      ),
+                      _number(block, 'repeat', 'Répétitions', min: 1, max: 20),
                     ],
                   ),
                 ],
@@ -333,6 +435,7 @@ extension _Agenda on _SeasonState {
             label: const Text('Ajouter un bloc'),
           ),
       ],
+      icon: Icons.timer_outlined,
       validate: () =>
           blocks.fold<int>(0, (n, b) => n + (b['repeat'] as int)) > 120
           ? '120 répétitions maximum par séance.'
@@ -391,9 +494,6 @@ extension _Agenda on _SeasonState {
           'Mon ressenti',
           'Enregistrer mon ressenti',
           (_) => [
-            const Text(
-              'Cette note reste privée, même dans une séance du club.',
-            ),
             _text(
               form,
               'feeling',
@@ -403,6 +503,8 @@ extension _Agenda on _SeasonState {
               lines: 4,
             ),
           ],
+          icon: Icons.edit_note_rounded,
+          subtitle: 'Cette note reste privée, même dans une séance du club.',
         ) &&
         mounted) {
       await submit({
@@ -429,10 +531,12 @@ extension _Agenda on _SeasonState {
       s['name'],
       icon: result != null ? Icons.check_circle_outline : Icons.directions_bike,
       children: [
-        Text(
+        _SeasonFact(
+          Icons.event_outlined,
           "${_date(s['start'])} · ${_activity(s['activity'])}${s['event'] == null ? '' : ' · Club'}",
         ),
-        Text(
+        _SeasonFact(
+          Icons.flag_outlined,
           "${_kinds[s['kind']]}${s['target'] == null ? '' : ' · ${s['target']} ${_unit(s['kind'])}'}",
         ),
         if (result == null) ...[
@@ -475,6 +579,12 @@ extension _Agenda on _SeasonState {
             "${done.length} blocs sur $total · ${_time(result['seconds'])}",
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          if (total > 0)
+            LinearProgressIndicator(
+              value: (done.length / total).clamp(0, 1),
+              color: Theme.of(context).colorScheme.secondary,
+              borderRadius: BorderRadius.circular(8),
+            ),
           Text(
             "${result['indoor'] == true ? 'En intérieur' : 'En extérieur'} · ${_km(result['meters'])}${result['declared'] == true ? ' · Déclaré' : ''}",
           ),
@@ -529,6 +639,31 @@ extension _Agenda on _SeasonState {
     );
   }
 
+  Widget _dayHeading(DateTime day) => Semantics(
+    header: true,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final theme = Theme.of(context);
+        final today = DateUtils.isSameDay(day, DateTime.now());
+        return Row(
+          spacing: 12,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * .85),
+              child: Text(
+                DateFormat('EEEE d MMMM').format(day),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: today ? theme.colorScheme.secondary : null,
+                ),
+              ),
+            ),
+            const Expanded(child: Divider()),
+          ],
+        );
+      },
+    ),
+  );
+
   Widget calendar() {
     final all = [...sessions]
       ..sort((a, b) => (a['start'] as int).compareTo(b['start']));
@@ -548,7 +683,8 @@ extension _Agenda on _SeasonState {
           highlighted: true,
           children: [
             if (objective != null)
-              Text(
+              _SeasonFact(
+                Icons.event_outlined,
                 "${_date(objective['date'], day: true)} · ${(objective['days'] as List).map((d) => _days[(d as int) - 1]).join(' · ')}",
               )
             else
@@ -561,31 +697,44 @@ extension _Agenda on _SeasonState {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             if (objective != null)
-              FilledButton(
+              FilledButton.icon(
+                icon: const Icon(Icons.date_range_rounded),
                 onPressed: plan,
-                child: const Text('Planifier ma semaine'),
+                label: const Text('Planifier ma semaine'),
+              )
+            else
+              FilledButton.icon(
+                icon: const Icon(Icons.flag_outlined),
+                onPressed: goal,
+                label: const Text('Définir mon objectif'),
               ),
-            OutlinedButton(
-              onPressed: goal,
-              child: Text(
-                objective == null
-                    ? 'Définir mon objectif'
-                    : 'Modifier mon objectif',
+            if (objective != null)
+              TextButton.icon(
+                onPressed: goal,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Modifier mon objectif'),
               ),
-            ),
           ],
         ),
         Wrap(
           spacing: 8,
+          runSpacing: 6,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            for (final byWeek in [true, false])
-              ChoiceChip(
-                showCheckmark: false,
-                label: Text(byWeek ? 'Semaine' : 'Liste'),
-                selected: week == byWeek,
-                onSelected: (_) => update(() => week = byWeek),
-              ),
-            TextButton.icon(
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final byWeek in [true, false])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(byWeek ? 'Semaine' : 'Liste'),
+                    selected: week == byWeek,
+                    onSelected: (_) => update(() => week = byWeek),
+                  ),
+              ],
+            ),
+            OutlinedButton.icon(
               icon: const Icon(Icons.add),
               label: const Text('Nouvelle séance'),
               onPressed: () => editSession(),
@@ -618,22 +767,17 @@ extension _Agenda on _SeasonState {
           ),
         if (!week && all.isEmpty) const Text('Aucune séance au calendrier.'),
         for (int i = 0; i < (week ? 7 : 1); i++) ...[
-          if (week)
-            Text(
-              DateFormat('EEEE d MMMM').format(_addDay(monday, i)),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+          if (week) _dayHeading(_addDay(monday, i)),
           for (final item in all)
             if (!week || _onDay(item['start'], _addDay(monday, i)))
               sessionCard(item),
           for (final o in outings)
             if ((!week || _onDay(o['start'], _addDay(monday, i))) &&
                 !all.any((s) => s['event'] == o['id']))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.groups_outlined),
-                title: Text(o['name']),
-                subtitle: Text("${_date(o['start'])} · Associer la sortie"),
+              RideSheetOption(
+                icon: Icons.groups_outlined,
+                title: o['name'],
+                subtitle: "${_date(o['start'])} · Associer la sortie",
                 trailing: const Icon(Icons.add),
                 onTap: () => editSession(outing: o),
               ),

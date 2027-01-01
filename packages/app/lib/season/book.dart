@@ -185,6 +185,8 @@ class _BookState extends State<_Book> {
         children: [
           ClubCard(
             'Récit de saison',
+            icon: Icons.auto_stories_outlined,
+            highlighted: true,
             children: [
               Text(
                 'Les sorties terminées auxquelles vous avez participé pourront devenir des chapitres.',
@@ -220,24 +222,44 @@ class _BookState extends State<_Book> {
                   goals.clear();
                   title.text = 'Notre saison $year';
                 }),
+                icon: Icons.event_outlined,
               ),
               TextField(
                 controller: title,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: 'Titre du livre'),
+                minLines: 1,
+                maxLines: 3,
+                keyboardType: TextInputType.text,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Titre du livre',
+                  prefixIcon: Icon(Icons.edit_outlined, size: 21),
+                ),
                 onChanged: (_) => change(() {}),
               ),
-              const Text(
-                'Livre HTML imprimable · réservé aux inscrits communs aux sorties choisies. Un retrait ne supprime pas les fichiers déjà diffusés.',
+              const _SeasonFact(
+                Icons.lock_outline_rounded,
+                'Le livre HTML imprimable est réservé aux inscrits communs aux sorties choisies. Vos mesures sportives en sont exclues. Un retrait ne supprime pas les fichiers déjà diffusés.',
+              ),
+              Text(
+                'Chapitres · ${chapters.length}/12',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               const Text(
-                'Choisissez les chapitres dans l’ordre souhaité. Vos mesures sportives ne sont jamais intégrées.',
+                'Cochez les sorties dans l’ordre de lecture souhaité.',
               ),
               for (final e in list)
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(e['name']),
-                  subtitle: Text(_date(e['start'], day: true)),
+                  subtitle: Text(
+                    [
+                      if (chapters.contains(e['id']))
+                        "Chapitre ${chapters.toList().indexOf(e['id']) + 1}",
+                      _date(e['start'], day: true),
+                    ].join(' · '),
+                  ),
                   value: chapters.contains(e['id']),
                   onChanged:
                       chapters.length >= 12 && !chapters.contains(e['id'])
@@ -261,6 +283,7 @@ class _BookState extends State<_Book> {
             if (assets.any((a) => a['mine'] == true && a['event'] == e['id']))
               ClubCard(
                 'Mes accords · ${e['name']}',
+                icon: Icons.verified_user_outlined,
                 children: [
                   const Text(
                     'Autorisez ou retirez chaque élément indépendamment. Autoriser ne sélectionne rien pour le montage.',
@@ -284,6 +307,11 @@ class _BookState extends State<_Book> {
             ])
               ClubCard(
                 label,
+                icon: switch (kind) {
+                  'photo' => Icons.photo_library_outlined,
+                  'track' => Icons.route_outlined,
+                  _ => Icons.people_outline_rounded,
+                },
                 children: [
                   if (!included.any(
                     (a) => a['kind'] == kind && a['allowed'] == true,

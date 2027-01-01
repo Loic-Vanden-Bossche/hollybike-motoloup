@@ -8,6 +8,7 @@ import 'package:hollybike/season/season.dart';
 import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'club_presets.dart';
 import 'event/visual_helpers.dart';
 
 final class _WorkoutFile extends PlatformFile {
@@ -258,15 +259,26 @@ void main() {
     return true;
   }
 
-  Future<void> render(WidgetTester t, Widget body, {bool club = false}) async {
-    t.view.physicalSize = const Size(390, 844);
+  Future<void> render(
+    WidgetTester t,
+    Widget body, {
+    bool club = false,
+    ThemeData? theme,
+    Size size = const Size(390, 844),
+    double scale = 1,
+  }) async {
+    t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: HollyTheme.dark,
-        builder: (_, child) => RepaintBoundary(key: key, child: child),
+        theme: theme ?? HollyTheme.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: RepaintBoundary(key: key, child: child),
+        ),
         home: EventWorkspace(
           title: club ? 'La saison du club' : 'Ma saison',
           body: body,
@@ -287,12 +299,20 @@ void main() {
       preview: (_) async => {},
     ),
   );
-  Future<void> team(WidgetTester t, String tab) => render(
+  Future<void> team(
+    WidgetTester t,
+    String tab, {
+    JsonMap? data,
+    ThemeData? theme,
+    Size size = const Size(390, 844),
+    double scale = 1,
+    ClubSubmit? save,
+  }) => render(
     t,
     CollectiveView(
       initial: tab,
-      submit: submit,
-      data: board,
+      submit: save ?? submit,
+      data: data ?? board,
       event: 1,
       request: ([body]) async {
         sent.add(body!);
@@ -311,6 +331,9 @@ void main() {
       },
     ),
     club: true,
+    theme: theme,
+    size: size,
+    scale: scale,
   );
   Future<void> tap(WidgetTester t, String text) async {
     final f = find.text(text).first;
@@ -513,10 +536,123 @@ void main() {
       'choice': 0,
     });
   });
+  final empty = {...board, 'challenges': <JsonMap>[]};
+  testWidgets(
+    'a club challenge can be created with a typed or stepped target',
+    (t) async {
+      await team(t, 'Défis', data: empty);
+      await capture(t, key, 'season-empty');
+      await tap(t, 'Créer un défi');
+      await capture(t, key, 'season-new-challenge');
+      await tap(t, 'Créer le défi');
+      expect(find.text('Champ requis'), findsOneWidget);
+      expect(sent, isEmpty);
+      final fields = find.byType(TextFormField);
+      await t.enterText(fields.first, '  Les cols du Vercors ');
+      await t.enterText(fields.last, '501');
+      await tap(t, 'Créer le défi');
+      expect(find.textContaining('1 à 500'), findsOneWidget);
+      expect(sent, isEmpty);
+      await t.enterText(fields.last, '1');
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Retirer une découverte'));
+      await t.pumpAndSettle();
+      expect(find.text('1'), findsOneWidget);
+      await t.tap(find.byTooltip('Ajouter une découverte'));
+      await t.pumpAndSettle();
+      await tap(t, 'Gravel');
+      await capture(t, key, 'season-activity');
+      await tap(t, 'Moto');
+      await tap(t, 'Créer le défi');
+      expect(sent.single, {
+        'action': 'challenge',
+        'title': 'Les cols du Vercors',
+        'activity': 'moto',
+        'target': 2,
+      });
+    },
+  );
+  testWidgets('closing a changed challenge offers to keep editing or discard', (
+    t,
+  ) async {
+    await team(t, 'Défis', data: empty);
+    await tap(t, 'Créer un défi');
+    await t.enterText(find.byType(TextFormField).first, 'Lacs et sommets');
+    await t.tap(find.byTooltip('Fermer'));
+    await t.pumpAndSettle();
+    await tap(t, 'Continuer la saisie');
+    expect(find.text('Lacs et sommets'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    await tap(t, 'Abandonner');
+    expect(find.text('Nouveau défi'), findsNothing);
+    expect(sent, isEmpty);
+  });
+  testWidgets('a failed creation keeps the draft in the club palette', (
+    t,
+  ) async {
+    await team(
+      t,
+      'Défis',
+      data: empty,
+      theme: HollyTheme.forClub(Brightness.dark, presetClub('chrome')),
+      save: (body) async {
+        sent.add(body);
+        return sent.length > 1;
+      },
+    );
+    await tap(t, 'Créer un défi');
+    await capture(t, key, 'season-create-chrome');
+    await t.enterText(find.byType(TextFormField).first, 'Lacs et sommets');
+    await tap(t, 'Créer le défi');
+    expect(find.textContaining('Envoi non confirmé'), findsOneWidget);
+    expect(find.text('Lacs et sommets'), findsOneWidget);
+    await tap(t, 'Créer le défi');
+    expect(sent.first, sent.last);
+    expect(sent.last['target'], 20);
+    expect(find.text('Nouveau défi'), findsNothing);
+  });
+  testWidgets('challenge actions stay reachable with keyboard and large text', (
+    t,
+  ) async {
+    await team(
+      t,
+      'Défis',
+      data: empty,
+      theme: HollyTheme.forClub(Brightness.light, presetClub('glacier')),
+      size: const Size(320, 680),
+      scale: 1.5,
+    );
+    await tap(t, 'Créer un défi');
+    await t.enterText(find.byType(TextFormField).first, 'Les sommets');
+    t.view.viewInsets = const FakeViewPadding(bottom: 270);
+    await t.pumpAndSettle();
+    await capture(t, key, 'season-keyboard');
+    expect(t.getBottomLeft(find.text('Créer le défi')).dy, lessThan(410));
+    await tap(t, 'Créer le défi');
+    expect(sent.single['title'], 'Les sommets');
+  });
+  testWidgets(
+    'members without challenges see the rules without an admin action',
+    (t) async {
+      await team(
+        t,
+        'Défis',
+        data: {...empty, 'admin': false},
+        theme: HollyTheme.light,
+      );
+      expect(find.text('Créer un défi'), findsNothing);
+      expect(find.text('COMMENT PARTICIPER ?'), findsOneWidget);
+      await capture(t, key, 'season-empty-light');
+      await tap(t, 'Séances du club');
+      expect(find.text('Grimper ensemble'), findsOneWidget);
+    },
+  );
   testWidgets('duplicate challenge names do not inflate the preview', (
     t,
   ) async {
     await team(t, 'Défis');
+    await capture(t, key, 'season-challenges');
     await tap(t, 'Proposer ma contribution');
     await t.enterText(find.byType(TextFormField), 'COL des AYÈS');
     await t.pumpAndSettle();
