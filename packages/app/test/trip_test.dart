@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/event/trip/day_editor.dart';
 import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/event/trip/trip_page.dart';
 import 'package:hollybike/event/types/event_details.dart';
@@ -365,6 +366,131 @@ void main() {
         find.text('3 étapes à répartir dans le programme.'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Un numéro de chambre déjà pris reste corrigeable avant attribution',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 860);
+      addTearDown(t.view.reset);
+      final first = day(0).toJson();
+      first['rooms'] = [
+        const Room('Chambre 2', ['a']).toJson(),
+      ];
+      final plan = TripPlan(
+        revision: 3,
+        self: 4,
+        manager: true,
+        members: sample().members,
+        days: [TripDay.fromJson(first), day(1), day(2)],
+      );
+      final key = GlobalKey();
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: HollyTheme.dark,
+            debugShowCheckedModeBanner: false,
+            home: DayEditor(
+              details: details(),
+              plan: plan,
+              date: day(0).date,
+              save: (_) => throw StateError('unexpected save'),
+            ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await t.pumpAndSettle();
+      expect(find.byType(Checkbox), findsOneWidget);
+      expect(find.text('Affectée au samedi 19 juin'), findsOneWidget);
+      await t.ensureVisible(find.text('Ajouter une chambre'));
+      await t.pumpAndSettle();
+      await capture(t, key, 'journee-reservations');
+      await tap('Ajouter une chambre');
+      expect(find.text('Chambre 3'), findsOneWidget);
+      expect(find.text('Déjà attribué'), findsOneWidget);
+      await tap('Jules');
+      final field = find.descendant(
+        of: find.byType(RideSheetForm),
+        matching: find.byType(TextFormField),
+      );
+      await t.enterText(field, ' chambre 2 ');
+      await t.pumpAndSettle();
+      expect(find.text('Ce nom de chambre est déjà utilisé.'), findsOneWidget);
+      expect(
+        t
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Attribuer'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await t.enterText(field, 'Chambre 3');
+      await t.pumpAndSettle();
+      await tap('Attribuer');
+      expect(find.text('Tout le groupe est logé.'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Une erreur renvoie au champ concerné en paysage, même avec le texte agrandi',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(640, 320);
+      addTearDown(t.view.reset);
+      final key = GlobalKey();
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            theme: HollyTheme.light,
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.8)),
+              child: child!,
+            ),
+            home: DayEditor(
+              details: details(),
+              plan: sample(),
+              date: day(0).date,
+              save: (_) => throw StateError('unexpected save'),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, '');
+      t.view.viewInsets = const FakeViewPadding(bottom: 136);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      t.view.resetViewInsets();
+      await t.pumpAndSettle();
+      final save = find.text('Enregistrer la journée');
+      await t.ensureVisible(save);
+      await t.pumpAndSettle();
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(
+        find.text('Donnez un nom à la journée.').hitTestable(),
+        findsOneWidget,
+      );
+      await capture(t, key, 'journee-erreur-paysage');
+      await t.enterText(find.byType(TextField).first, 'Briançon');
+      await t.pumpAndSettle();
+      expect(find.text('Donnez un nom à la journée.'), findsNothing);
+      expect(t.takeException(), isNull);
     },
   );
 

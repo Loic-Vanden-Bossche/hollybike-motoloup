@@ -6,12 +6,13 @@ import 'package:hollybike/event/member/club_page.dart';
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_picker_field.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
+import 'package:hollybike/ui/widgets/ride_actions.dart';
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../types/event_details.dart';
-import '../widgets/expenses/currency_input.dart';
 import 'agenda.dart';
 import 'trip.dart';
 
@@ -64,6 +65,26 @@ class _DayEditorState extends State<DayEditor> {
   late TimeOfDay start = _initial(true), finish = _initial(false);
   bool saving = false;
   String? error;
+  final _feedback = GlobalKey();
+  GlobalKey? _invalid;
+  final _nameField = GlobalKey(), _budgetField = GlobalKey();
+
+  void _report(String issue, [GlobalKey? field]) {
+    setState(() {
+      saving = false;
+      error = issue;
+      _invalid = field;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || error != issue) return;
+      final target = (field ?? _feedback).currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: .35);
+    });
+  }
+
+  void _clearError(String _) {
+    if (error != null) setState(() => error = null);
+  }
 
   // Compare the editable values, including bookings and room allocations.
   // Build them before the first edit so a new day with defaults starts clean.
@@ -109,6 +130,7 @@ class _DayEditorState extends State<DayEditor> {
 
   Future<void> _save({bool delete = false}) async {
     if (saving) return;
+    FocusScope.of(context).unfocus();
     final value = euroCents(budget.text);
     final day = TripDay(
       date: tripDate(date),
@@ -135,7 +157,14 @@ class _DayEditorState extends State<DayEditor> {
           ? 'Vérifiez le montant du budget.'
           : day.validate(event, widget.plan, original?.date);
       if (issue != null) {
-        setState(() => error = issue);
+        _report(
+          issue,
+          budget.text.isNotEmpty && value == null
+              ? _budgetField
+              : day.title.isEmpty
+              ? _nameField
+              : null,
+        );
         return;
       }
     }
@@ -169,15 +198,11 @@ class _DayEditorState extends State<DayEditor> {
       if (mounted) Navigator.pop(context, saved);
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        saving = false;
-        error = switch (e is DioException ? e.response?.statusCode : null) {
-          409 => 'Le programme a changé. Revenez au voyage et actualisez-le avant de modifier cette journée.',
-          403 => 'Cette sortie n’est plus modifiable.',
-          400 =>
-            'Vérifiez les dates, les étapes et les inscriptions du groupe.',
-          _ => 'Enregistrement impossible. Vérifiez la connexion et réessayez.',
-        };
+      _report(switch (e is DioException ? e.response?.statusCode : null) {
+        409 => 'Le programme a changé. Revenez au voyage et actualisez-le avant de modifier cette journée.',
+        403 => 'Cette sortie n’est plus modifiable.',
+        400 => 'Vérifiez les dates, les étapes et les inscriptions du groupe.',
+        _ => 'Enregistrement impossible. Vérifiez la connexion et réessayez.',
       });
     }
   }
@@ -196,6 +221,7 @@ class _DayEditorState extends State<DayEditor> {
     if (day == null || !mounted) return;
     setState(() {
       date = day;
+      error = null;
       for (final (i, b) in bookings.indexed) {
         if (b.at != null) {
           bookings[i] = Booking(
@@ -212,25 +238,24 @@ class _DayEditorState extends State<DayEditor> {
 
   Widget _clock(bool first) {
     final time = first ? start : finish;
-    return Expanded(
-      child: OutlinedButton(
-        onPressed: () async {
-          final t = await showTimePicker(context: context, initialTime: time);
-          if (t != null && mounted) {
-            setState(() {
-              if (first) {
-                start = t;
-              } else {
-                finish = t;
-              }
-            });
-          }
-        },
-        child: Text(
-          '${first ? 'Début' : 'Fin'} · ${tripClock(_on(date, time))}',
-          textAlign: TextAlign.center,
-        ),
-      ),
+    return GlassPickerField(
+      labelText: first ? 'Début' : 'Fin',
+      icon: Icons.schedule_rounded,
+      text: tripClock(_on(date, time)),
+      onTap: () async {
+        FocusScope.of(context).unfocus();
+        final t = await showTimePicker(context: context, initialTime: time);
+        if (t != null && mounted) {
+          setState(() {
+            error = null;
+            if (first) {
+              start = t;
+            } else {
+              finish = t;
+            }
+          });
+        }
+      },
     );
   }
 
@@ -247,6 +272,7 @@ class _DayEditorState extends State<DayEditor> {
     );
     if (updated != null && mounted) {
       setState(() {
+        error = null;
         if (current == null) {
           bookings.add(updated);
         } else {
@@ -262,7 +288,16 @@ class _DayEditorState extends State<DayEditor> {
         .expand((r) => r.guests)
         .toSet();
     final selected = <String>{...?current?.guests};
-    var label = current?.name ?? 'Chambre ${rooms.length + 1}';
+    final otherNames = {
+      for (final room in rooms)
+        if (room != current) room.name.trim().toLowerCase(),
+    };
+    var number = rooms.length + 1;
+    while (otherNames.contains('chambre $number')) {
+      number++;
+    }
+    var label = current?.name ?? 'Chambre $number';
+    bool duplicate() => otherNames.contains(label.trim().toLowerCase());
     FocusScope.of(context).unfocus();
     final updated = await showRideSheet<Room>(
       context: context,
@@ -276,7 +311,7 @@ class _DayEditorState extends State<DayEditor> {
             final count => '$count personnes sélectionnées',
           },
           footer: FilledButton(
-            onPressed: label.trim().isEmpty || selected.isEmpty
+            onPressed: label.trim().isEmpty || duplicate() || selected.isEmpty
                 ? null
                 : () =>
                       Navigator.pop(ctx, Room(label.trim(), selected.toList())),
@@ -285,10 +320,15 @@ class _DayEditorState extends State<DayEditor> {
           children: [
             TextFormField(
               initialValue: label,
-              decoration: buildGlassInputDecoration(
-                ctx,
-                labelText: 'Nom ou numéro',
-              ),
+              decoration:
+                  buildGlassInputDecoration(
+                    ctx,
+                    labelText: 'Nom ou numéro',
+                  ).copyWith(
+                    errorText: duplicate()
+                        ? 'Ce nom de chambre est déjà utilisé.'
+                        : null,
+                  ),
               textCapitalization: TextCapitalization.sentences,
               minLines: 1,
               maxLines: 2,
@@ -329,6 +369,7 @@ class _DayEditorState extends State<DayEditor> {
     );
     if (updated != null && mounted) {
       setState(() {
+        error = null;
         if (current == null) {
           rooms.add(updated);
         } else {
@@ -338,202 +379,310 @@ class _DayEditorState extends State<DayEditor> {
     }
   }
 
+  Widget _schedule() => EventPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        GlassPickerField(
+          labelText: 'Date',
+          text: tripLabel(tripDate(date)),
+          icon: Icons.calendar_today_outlined,
+          onTap: _date,
+        ),
+        TextField(
+          key: _nameField,
+          controller: name,
+          maxLength: 100,
+          minLines: 1,
+          maxLines: 3,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+          onChanged: _clearError,
+          decoration: InputDecoration(
+            labelText: 'Nom de la journée',
+            hintText: 'Chambéry – Briançon',
+            errorText: _invalid == _nameField ? error : null,
+          ),
+        ),
+        LayoutBuilder(
+          builder: (context, box) =>
+              box.maxWidth < MediaQuery.textScalerOf(context).scale(270)
+              ? Column(spacing: 14, children: [_clock(true), _clock(false)])
+              : Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(child: _clock(true)),
+                    Expanded(child: _clock(false)),
+                  ],
+                ),
+        ),
+        TextField(
+          key: _budgetField,
+          controller: budget,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: _clearError,
+          decoration: InputDecoration(
+            labelText: 'Budget du groupe (€)',
+            errorText: _invalid == _budgetField ? error : null,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _itinerary() {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final sorted = [...widget.details.journeySteps]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final selected = sorted.where((s) => steps.contains(s.id)).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        EventSectionTitle(
+          'Itinéraire',
+          trailing: sorted.isEmpty
+              ? null
+              : Semantics(
+                  liveRegion: true,
+                  label: '$selected sur ${sorted.length}',
+                  excludeSemantics: true,
+                  child: Text(
+                    '$selected / ${sorted.length}',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: c.secondary,
+                    ),
+                  ),
+                ),
+        ),
+        Text(
+          sorted.isEmpty
+              ? 'Ajoutez des étapes dans la fiche de la sortie, puis associez-les ici.'
+              : 'Cochez les étapes du jour. Pour une journée de repos, laissez la sélection vide.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: c.onPrimaryContainer,
+          ),
+        ),
+        if (sorted.isNotEmpty)
+          EventPanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final s in sorted)
+                  Builder(
+                    builder: (_) {
+                      final other = widget.plan.forStep(s.id);
+                      final locked = other != null && other.date != widget.date;
+                      final checked = steps.contains(s.id);
+                      final label = s.name ?? 'Étape ${s.position + 1}';
+                      if (locked) {
+                        return ListTile(
+                          leading: Icon(
+                            Icons.lock_outline_rounded,
+                            color: c.onPrimaryContainer,
+                            size: 20,
+                          ),
+                          minLeadingWidth: 24,
+                          title: Text(label, style: theme.textTheme.titleSmall),
+                          subtitle: Text(
+                            'Affectée au ${tripLabel(other.date)}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: c.onPrimaryContainer,
+                            ),
+                          ),
+                        );
+                      }
+                      return CheckboxListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(
+                          label,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: checked ? c.secondary : c.onPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          s.journey.distanceLabel,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: c.onPrimaryContainer,
+                          ),
+                        ),
+                        selected: checked,
+                        selectedTileColor: c.secondary.withValues(alpha: .10),
+                        activeColor: c.secondary,
+                        checkColor: c.onSecondary,
+                        value: checked,
+                        onChanged: (v) => setState(() {
+                          error = null;
+                          if (v == true) {
+                            steps.add(s.id);
+                          } else {
+                            steps.remove(s.id);
+                          }
+                        }),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _reservation(Booking b) {
+    final locked = b.kind == 'stay' && rooms.isNotEmpty;
+    return RideAction(
+      icon: bookingIcons[b.kind] ?? Icons.event_outlined,
+      label: b.name,
+      detail: Text(
+        [
+          if (b.at != null) tripClock(b.at!),
+          b.confirmed ? 'Réservé' : 'À confirmer',
+          if (locked) 'Hébergement lié aux chambres',
+        ].join(' · '),
+      ),
+      onTap: () => _booking(b),
+      trailing: locked
+          ? const Tooltip(
+              message: 'Retirez les chambres avant de retirer l’hébergement.',
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Icon(Icons.lock_outline_rounded, size: 20),
+              ),
+            )
+          : IconButton(
+              tooltip: 'Retirer la réservation',
+              icon: const Icon(Icons.remove_circle_outline),
+              onPressed: () => setState(() {
+                error = null;
+                bookings.remove(b);
+              }),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), c = theme.colorScheme;
-    Widget title(String text) => Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Text(text, style: theme.textTheme.titleMedium),
-    );
-    final sorted = [...widget.details.journeySteps]
-      ..sort((a, b) => a.position.compareTo(b.position));
     final stay = bookings.any((b) => b.kind == 'stay');
     final remaining =
         widget.plan.members.length - rooms.expand((r) => r.guests).length;
+    final pinned =
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
+        MediaQuery.sizeOf(context).height >= 510;
+    final footer = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (error != null && _invalid == null)
+          Semantics(
+            key: _feedback,
+            liveRegion: true,
+            child: Text(
+              error!,
+              style: theme.textTheme.bodySmall?.copyWith(color: c.error),
+            ),
+          ),
+        FilledButton.icon(
+          onPressed: saving ? null : () => _save(),
+          icon: const Icon(Icons.check),
+          label: Text(
+            saving ? 'Enregistrement…' : 'Enregistrer la journée',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
+    );
     return UnsavedChanges(
       isDirty: () => _initialValues != _values(),
       busy: saving,
       onSave: _save,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            original == null ? 'Préparer la journée' : 'Modifier la journée',
-          ),
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: IgnorePointer(
-                  ignoring: saving,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
+      child: EventWorkspace(
+        title: original == null ? 'Préparer la journée' : 'Modifier la journée',
+        bottomBar: pinned ? footer : null,
+        body: IgnorePointer(
+          ignoring: saving,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                _schedule(),
+                const SizedBox(height: 2),
+                _itinerary(),
+                const SizedBox(height: 2),
+                const EventSectionTitle('Repas, nuit et réservations'),
+                Text(
+                  'Les informations saisies sont visibles par les inscrits. La réservation se fait auprès du prestataire.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: c.onPrimaryContainer,
+                  ),
+                ),
+                if (bookings.isNotEmpty)
+                  RideActions(children: bookings.map(_reservation).toList()),
+                if (bookings.length < 32)
+                  OutlinedButton.icon(
+                    onPressed: () => _booking(),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Ajouter une réservation'),
+                  ),
+                if (stay) ...[
+                  const SizedBox(height: 2),
+                  const EventSectionTitle('Chambres'),
+                  Text(
+                    remaining == 0
+                        ? 'Tout le groupe est logé.'
+                        : 'Places à attribuer · $remaining',
+                  ),
+                  if (rooms.isNotEmpty)
+                    RideActions(
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: _date,
-                          icon: const Icon(Icons.calendar_today_outlined),
-                          label: Text(tripLabel(tripDate(date))),
-                        ),
-                        TextField(
-                          controller: name,
-                          maxLength: 100,
-                          decoration: const InputDecoration(
-                            labelText: 'Nom de la journée',
-                            hintText: 'Chambéry – Briançon',
-                          ),
-                        ),
-                        Row(
-                          spacing: 10,
-                          children: [_clock(true), _clock(false)],
-                        ),
-                        CurrencyInput(
-                          controller: budget,
-                          labelText: 'Budget du groupe (€)',
-                        ),
-                        title('Itinéraire'),
-                        Text(
-                          sorted.isEmpty
-                              ? 'Ajoutez des étapes dans la fiche de la sortie, puis associez-les ici.'
-                              : 'Sélectionnez les étapes dans l’ordre de la sortie. Laissez vide pour une journée sans moto.',
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        for (final s in sorted)
-                          Builder(
-                            builder: (_) {
-                              final other = widget.plan.forStep(s.id);
-                              final locked =
-                                  other != null && other.date != widget.date;
-                              return CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  s.name ?? 'Étape ${s.position + 1}',
-                                ),
-                                subtitle: Text(
-                                  locked
-                                      ? 'Affectée au ${tripLabel(other.date)}'
-                                      : s.journey.distanceLabel,
-                                ),
-                                value: steps.contains(s.id),
-                                onChanged: locked
-                                    ? null
-                                    : (v) => setState(() {
-                                        if (v == true) {
-                                          steps.add(s.id);
-                                        } else {
-                                          steps.remove(s.id);
-                                        }
-                                      }),
-                              );
-                            },
-                          ),
-                        title('Repas, nuit et réservations'),
-                        const Text(
-                          'Les informations saisies sont visibles par les inscrits. La réservation se fait auprès du prestataire.',
-                        ),
-                        for (final b in bookings)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: RideIconTile(
-                              bookingIcons[b.kind] ?? Icons.event_outlined,
+                        for (final r in rooms)
+                          RideAction(
+                            icon: Icons.bed_outlined,
+                            label: r.name,
+                            detail: Text(
+                              r.guests
+                                  .map((key) => widget.plan.members[key])
+                                  .join(', '),
                             ),
-                            title: Text(b.name),
-                            subtitle: Text(
-                              [
-                                if (b.at != null) tripClock(b.at!),
-                                b.confirmed ? 'Réservé' : 'À confirmer',
-                              ].join(' · '),
-                            ),
-                            onTap: () => _booking(b),
+                            onTap: () => _room(r),
                             trailing: IconButton(
-                              tooltip: 'Retirer la réservation',
+                              tooltip: 'Retirer la chambre',
+                              onPressed: () => setState(() {
+                                error = null;
+                                rooms.remove(r);
+                              }),
                               icon: const Icon(Icons.remove_circle_outline),
-                              onPressed: () {
-                                if (b.kind == 'stay' && rooms.isNotEmpty) {
-                                  setState(
-                                    () => error = 'Retirez les chambres avant de retirer l’hébergement.',
-                                  );
-                                  return;
-                                }
-                                setState(() => bookings.remove(b));
-                              },
-                            ),
-                          ),
-                        if (bookings.length < 32)
-                          OutlinedButton.icon(
-                            onPressed: () => _booking(),
-                            icon: const Icon(Icons.add),
-                            label: const Text('Ajouter une réservation'),
-                          ),
-                        if (stay) ...[
-                          title('Chambres'),
-                          Text(
-                            remaining == 0
-                                ? 'Tout le groupe est logé.'
-                                : 'Places à attribuer · $remaining',
-                          ),
-                          for (final r in rooms)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const RideIconTile(Icons.bed_outlined),
-                              title: Text(r.name),
-                              subtitle: Text(
-                                r.guests
-                                    .map((key) => widget.plan.members[key])
-                                    .join(', '),
-                              ),
-                              onTap: () => _room(r),
-                              trailing: IconButton(
-                                tooltip: 'Retirer la chambre',
-                                onPressed: () =>
-                                    setState(() => rooms.remove(r)),
-                                icon: const Icon(Icons.remove_circle_outline),
-                              ),
-                            ),
-                          if (remaining > 0)
-                            OutlinedButton.icon(
-                              onPressed: () => _room(),
-                              icon: const Icon(Icons.bed_outlined),
-                              label: const Text('Ajouter une chambre'),
-                            ),
-                        ],
-                        if (original != null)
-                          TextButton(
-                            onPressed: () => _save(delete: true),
-                            child: Text(
-                              'Supprimer la journée',
-                              style: TextStyle(color: c.error),
                             ),
                           ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 6,
-                  children: [
-                    if (error != null)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(error!, style: TextStyle(color: c.error)),
-                      ),
-                    FilledButton.icon(
-                      onPressed: saving ? null : () => _save(),
-                      icon: const Icon(Icons.check),
-                      label: Text(
-                        saving ? 'Enregistrement…' : 'Enregistrer la journée',
-                      ),
+                  if (remaining > 0)
+                    OutlinedButton.icon(
+                      onPressed: () => _room(),
+                      icon: const Icon(Icons.bed_outlined),
+                      label: const Text('Ajouter une chambre'),
                     ),
-                  ],
-                ),
-              ),
-            ],
+                ],
+                if (original != null)
+                  TextButton.icon(
+                    onPressed: () => _save(delete: true),
+                    style: TextButton.styleFrom(foregroundColor: c.error),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Supprimer la journée'),
+                  ),
+                if (!pinned) footer,
+              ],
+            ),
           ),
         ),
       ),
@@ -650,7 +799,7 @@ class _BookingFormState extends State<_BookingForm> {
           labelText: 'Adresse et détails',
         ),
       ),
-      SwitchListTile.adaptive(
+      RideSwitch(
         contentPadding: EdgeInsets.zero,
         title: const Text('Réservation confirmée'),
         value: confirmed,
