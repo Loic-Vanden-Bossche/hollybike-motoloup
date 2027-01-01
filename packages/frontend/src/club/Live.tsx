@@ -31,7 +31,9 @@ type LiveScreen = Screen & {
 	fit: () => void
 };
 function Live({ detail }: { detail: TEventDetail }) {
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	const { id } = detail.event;
 	const step = detail.journey_steps.find(s => s.is_current);
 	const [generation, reload] = useState(0);
@@ -181,7 +183,7 @@ function Live({ detail }: { detail: TEventDetail }) {
 							metrics: [],
 						},
 						{
-							...themeOptions(frame, !dark),
+							...themeOptions(frame, !dark, palette.maps),
 							title: detail.event.name,
 							event: {
 								positions: [],

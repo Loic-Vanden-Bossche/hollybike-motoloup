@@ -33,7 +33,12 @@ class PreviewDisk {
       _root = null;
       rethrow;
     }
-    final name = sha256.convert(utf8.encode(key));
+    // Group a recording's color variants under the original opaque prefix.
+    // They remain removable after a palette change or an app restart.
+    final parts = key.split('@');
+    final name = parts
+        .map((part) => sha256.convert(utf8.encode(part)))
+        .join('.');
     return File('${root.path}/route-previews-v1/$name.png');
   }
 
@@ -82,10 +87,29 @@ class PreviewDisk {
     }
   }
 
-  Future<void> remove(String key) async {
+  Future<void> remove(String key, {bool allPalettes = false}) async {
     try {
-      await _writes[key];
-      await (await _file(key)).delete();
+      if (!allPalettes) {
+        await _writes[key];
+        await (await _file(key)).delete();
+        return;
+      }
+      await Future.wait([
+        for (final entry in _writes.entries)
+          if (entry.key == key || entry.key.startsWith('$key@')) entry.value,
+      ]);
+      final original = await _file(key);
+      final prefix = original.path.substring(
+        0,
+        original.path.length - 'png'.length,
+      );
+      await for (final entry in original.parent.list(followLinks: false)) {
+        if (entry is File &&
+            entry.path.startsWith(prefix) &&
+            entry.path.endsWith('.png')) {
+          await entry.delete();
+        }
+      }
     } catch (_) {
       // A missing file or unavailable storage is already a cache miss.
     }

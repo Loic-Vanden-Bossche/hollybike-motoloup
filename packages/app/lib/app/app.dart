@@ -306,14 +306,21 @@ class _AppState extends State<App> with WidgetsBindingObserver {
             (bloc) => clubForSession(bloc.state, key),
           ) ??
           context.read<ClubAppearanceCache?>()?.read(key);
+      final light = HollyTheme.forClub(Brightness.light, club);
+      final dark = HollyTheme.forClub(Brightness.dark, club);
       return MaterialApp.router(
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('fr', 'FR')],
         title: club?.name ?? 'HollyBike',
-        theme: HollyTheme.forClub(Brightness.light, club),
-        darkTheme: HollyTheme.forClub(Brightness.dark, club),
+        theme: light,
+        darkTheme: dark,
         themeMode: mode,
-        themeAnimationDuration: MediaQuery.disableAnimationsOf(context)
+        // Interpolating a club palette would generate a new cached route
+        // thumbnail and a new map style for every frame of the transition.
+        themeAnimationDuration:
+            light.colorScheme.isClub ||
+                dark.colorScheme.isClub ||
+                MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 220),
         routerConfig: _routerConfig,

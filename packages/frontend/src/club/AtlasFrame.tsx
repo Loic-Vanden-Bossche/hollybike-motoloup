@@ -1,6 +1,8 @@
+import { blend } from "../../../app/assets/ride_map/club_palette.js";
+import type { MapColors } from "../theme/palette";
 import { rideToolPath } from "./rideToolPath";
 import {
-	useEffect, useRef, useState,
+	useEffect, useMemo, useRef, useState,
 } from "preact/hooks";
 import { LocateFixed } from "lucide-preact";
 import inks from "../../../app/assets/ride_map/atlas_paper.json";
@@ -26,17 +28,40 @@ type AtlasWindow = Window & {
 	onAtlasEvent?: (event: "ready" | "select" | "failed", index?: number) => void;
 };
 
+function atlasPaper(dark: boolean, club?: MapColors) {
+	if (!club) { return dark ? inks.night : inks.day; }
+	const regions = (strength: number) => Array.from({ length: 5 }, (_, i) =>
+		blend(club.surface, i % 2 ? club.action : club.accent, strength + i * 0.045));
+	return {
+		club,
+		land: club.surface,
+		water: blend(club.surface, club.muted, 0.32),
+		paper: club.base,
+		ink: club.ink,
+		edge: club.muted,
+		shade: dark ? club.base : club.ink,
+		light: dark ? club.accent : club.surface,
+		trail: club.accent,
+		copper: club.action,
+		pin: club.action,
+		tints: regions(0.035),
+		visited: regions(0.26),
+	};
+}
+
 export function AtlasFrame({
 	traces, atlas,
 }: {
 	traces: Trace[];
 	atlas: Atlas;
 }) {
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	const iframe = useRef<HTMLIFrameElement>(null);
 	const [selected, select] = useState<number | null>(null);
 	const [state, setState] = useState<"opening" | "ready" | "failed">("opening");
-	const colors = dark ? inks.night : inks.day;
+	const colors = useMemo(() => atlasPaper(dark, dark ? palette.maps?.dark : palette.maps?.light), [dark, palette]);
 
 	function focus(index: number | null) {
 		select(index);
@@ -80,7 +105,7 @@ export function AtlasFrame({
 	useEffect(() => {
 		const frame = iframe.current?.contentWindow as AtlasWindow;
 		if (frame?.onAtlasEvent) { frame.recolorRides(!dark, colors); }
-	}, [dark]);
+	}, [dark, colors]);
 
 	return (
 		<div className="hb-list">

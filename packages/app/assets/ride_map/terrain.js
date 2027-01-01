@@ -407,6 +407,19 @@ const RideTerrain = (() => {
       ray.xy = forward * (tilt.x + offset.y * tilt.y) + vec2(-forward.y,forward.x) * offset.x;
       ray.z = offset.y * tilt.x - tilt.y;
     }`;
+  // The panorama owns its own shaders. Shade by luminance after lighting
+  // so terrain, contours and atmospheric depth survive a club recoloring.
+  const clubFragment = `
+    uniform bool customMap;
+    uniform vec3 mapBase, mapAccent, mapInk;
+    vec3 grade(vec3 source, bool lightMode) {
+      if (!customMap) return source;
+      float v = clamp(dot(source, vec3(.2126, .7152, .0722)), 0., 1.);
+      if (lightMode) v = 1. - v;
+      return v < .6 ? mix(mapBase, mapAccent, v / .6) :
+                      mix(mapAccent, mapInk, (v - .6) / .4);
+    }
+  `;
   const skyFragment = `
     uniform vec3 sunlight;
     uniform sampler2D grain;
@@ -434,7 +447,7 @@ const RideTerrain = (() => {
       }
       sky += vec3(1.,.57,.25) * (glow*glow*.53 + .77*exp(-distance*14.));
       sky += vec3(.99,.88,.65) * (1.-smoothstep(.017,.020,distance));
-      color = vec4(sky,1.);
+      color = vec4(grade(sky, day),1.);
     }`;
   const landVertex = `
     layout(location=0) in vec3 position;
@@ -465,7 +478,7 @@ const RideTerrain = (() => {
     void main() {
       vec3 map = texture(basemap, uv).rgb;
       // Saturated blue is reserved by the offscreen map for lakes.
-      float water = smoothstep(.22,.82,map.b - max(map.r, map.g));
+      float water = smoothstep(customMap ? .68 : .22,.82,map.b - max(map.r, map.g));
       float height = altitude * metresPerPixel;
       float high = smoothstep(200., 1550., height);
       vec3 base = day ? vec3(.91,.93,.90) : vec3(.075,.137,.2);
@@ -490,7 +503,7 @@ const RideTerrain = (() => {
         float gleam = smoothstep(.88,1.,highlight);
         lake += vec3(.31,.22,.11)*gleam;
         mist = mix(mist,vec3(1.,.75,.54),gleam);
-        color = vec4(mix(mix(terrain,lake,water),mist,haze),1.);
+        color = vec4(grade(mix(mix(terrain,lake,water),mist,haze), day),1.);
         return;
       }
 
@@ -524,7 +537,7 @@ const RideTerrain = (() => {
 
       vec3 air = mix(mist,vec3(1.,.72,.47),min(1.,glow*1.65));
       terrain += vec3(1.,.57,.25)*glow*glow*.55*smoothstep(.10,.40,depth);
-      color = vec4(mix(terrain, air, haze), 1.);
+      color = vec4(grade(mix(terrain, air, haze), day), 1.);
     }`;
   // A rounded capsule per GPS segment avoids both gaps and inverted joins
   // on hairpins. Render all casings before the cores so short steps overlap.
@@ -567,8 +580,8 @@ const RideTerrain = (() => {
     void main() {
       float d = length(vec2(uv.x - clamp(uv.x, 0., span), uv.y));
       float u = mix(progress.x, progress.y, clamp(uv.x / max(.001, span), 0., 1.));
-      vec3 ink = day ? vec3(1., 1., .98) : vec3(.015, .095, .125);
-      vec3 next = day ? vec3(.06,.34,.36) : vec3(.71,.91,.94);
+      vec3 ink = customMap ? mapBase : day ? vec3(1., 1., .98) : vec3(.015, .095, .125);
+      vec3 next = customMap ? mix(mapBase, mapAccent, .72) : day ? vec3(.06,.34,.36) : vec3(.71,.91,.94);
       vec3 metric = texture(palette, vec2(u, .25 + .5 * transition)).rgb;
       vec3 fill = u <= fraction ? metric : next;
       float width = u <= fraction ? radius : radius * .78;
@@ -611,7 +624,7 @@ const RideTerrain = (() => {
       gl.deleteShader(shader);
     }
     attach(gl.VERTEX_SHADER, transform + vertex);
-    attach(gl.FRAGMENT_SHADER, fragment);
+    attach(gl.FRAGMENT_SHADER, clubFragment + fragment);
     gl.linkProgram(pipeline);
     if (!gl.getProgramParameter(pipeline, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(pipeline));
     const locations = new Map();
@@ -619,8 +632,19 @@ const RideTerrain = (() => {
       if (!locations.has(name)) locations.set(name, gl.getUniformLocation(pipeline, name));
       return locations.get(name);
     }
-    function use(view, day) {
+    let lastPalette;
+    function use(view, day, club) {
       gl.useProgram(pipeline);
+      if (lastPalette !== club) {
+        lastPalette = club;
+        gl.uniform1i(uniform('customMap'), !!club);
+        if (club) {
+          const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+          gl.uniform3fv(uniform('mapBase'), rgb(club.base));
+          gl.uniform3fv(uniform('mapAccent'), rgb(club.accent));
+          gl.uniform3fv(uniform('mapInk'), rgb(club.ink));
+        }
+      }
       gl.uniform3fv(uniform('center'), view.center);
       gl.uniform2fv(uniform('forward'), view.forward);
       gl.uniform2fv(uniform('roll'), view.roll);
@@ -716,13 +740,13 @@ const RideTerrain = (() => {
       );
       if (target === base) gl.generateMipmap(gl.TEXTURE_2D);
     }
-    function draw(grid, view, fraction, day, transition) {
+    function draw(grid, view, fraction, day, transition, club) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       function atmosphere(pass) {
-        pass.use(view, day);
+        pass.use(view, day, club);
         gl.uniform1i(pass.uniform('grain'), 1);
         gl.uniform3fv(pass.uniform('sunlight'), sunlight);
         gl.uniform1i(pass.uniform('economy'), grid.economy);
@@ -754,7 +778,7 @@ const RideTerrain = (() => {
       gl.depthFunc(gl.LESS);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      line.use(view, day);
+      line.use(view, day, club);
       gl.uniform1f(line.uniform('fraction'), fraction);
       gl.uniform1f(line.uniform('transition'), transition);
       gl.bindTexture(gl.TEXTURE_2D, palette);

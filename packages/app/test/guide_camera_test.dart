@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/journey/navigation/guide_map.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
 import 'package:hollybike/journey/navigation/guide_session.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'navigation_test.dart' show fix, journey, leave, link, p;
@@ -20,6 +21,35 @@ Map<String, Object?> frame(GuideSession session, {bool valid = true}) =>
     );
 
 void main() {
+  test(
+    'Guidance sends only resolved club colors once, not on each GPS fix',
+    () {
+      final session = journey();
+      final view = GuideMap(
+        session: session,
+        day: true,
+        clubColors: HollyTheme.club(Brightness.light, {
+          'accent': '#42146c',
+          'action': '#96215a',
+          'label': 'Private name',
+        }).colorScheme,
+        valid: true,
+        pins: const [],
+        insets: EdgeInsets.zero,
+        fallback: const SizedBox(),
+      );
+      final frames = GuideMapFrames();
+      final first = frames.script(view, reduced: false)!;
+      expect(first, contains('"accent":"#42146c"'));
+      expect(first, contains('"action":"#96215a"'));
+      expect(first, isNot(contains('Private name')));
+      expect(frames.script(view, reduced: false), isNull);
+      session.accept(fix(6, 90, 0), 0);
+      expect(frames.script(view, reduced: false)!, isNot(contains('"club"')));
+      expect(frame(session), isNot(contains('club')));
+    },
+  );
+
   test(
     'the camera follows the matched street without changing the GPS fix',
     () {

@@ -1,4 +1,8 @@
-(() => {
+import { clubPalette, finishMatrix, tint } from './club_palette.js';
+import { styles, paint } from './club_effects.js';
+
+export { tint };
+export const { colorsFor, normalize, changedImages, changes, material } = (() => {
   'use strict';
   const $ = (selector) => document.querySelector(selector);
   const call = (action, data) => window.flutter_inappwebview.callHandler('clubBrand', action, data);
@@ -18,8 +22,6 @@
     remove: 'M4 7h16M9 4h6M6 7l1 14h10l1-14M10 10v7m4-7v7',
     pen: 'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
   };
-  const { styles, paint } =
-    typeof module !== 'undefined' && module.exports ? require('./club_effects.js') : ClubEffects;
   const fields = ['tagline', 'about', 'website', 'email', 'clubLabel', 'membersLabel', 'meetup'];
   const defaults = { accent: ['#00695f', '#55e1c3'], action: ['#b04416', '#ff9456'] };
   const make = (name, text, cls) => {
@@ -58,37 +60,31 @@
     $('#status').classList.toggle('error', error);
     if (text) window.scrollTo(0, 0);
   }
-  function rgbOf(seed) {
-    return seed.slice(1).match(/../g).map((c) => parseInt(c, 16));
+  function tones(brand, day) {
+    return clubPalette({ accent: tint(brand.accent, day), action: tint(brand.action, day) }, day);
   }
-  function luminance(rgb) {
-    const [r, g, b] = rgb
-      .map((c) => c / 255)
-      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  }
-  function tint(seed, day) {
-    const rgb = rgbOf(seed);
-    for (let i = 0; i <= 100; i++) {
-      const channels = rgb.map((c) => Math.round(c + (((day ? 0 : 255) - c) * i) / 100));
-      const l = luminance(channels);
-      if (day ? l <= 0.14 : l >= 0.32)
-        return '#' + channels.map((v) => v.toString(16).padStart(2, '0')).join('');
-    }
-  }
-  // Match ClubBrand.withPalette so the preview reflects the saved colors.
   function colorsFor(brand, day) {
-    return {
-      accent: brand.accent ? tint(brand.accent, day) : defaults.accent[day ? 0 : 1],
-      action: brand.action ? tint(brand.action, day) : defaults.action[day ? 0 : 1],
+    const { accent, action } = tones(brand, day) || {
+      accent: defaults.accent[day ? 0 : 1],
+      action: defaults.action[day ? 0 : 1],
     };
+    return { accent, action };
   }
   function palette() {
     const root = document.documentElement;
     root.classList.toggle('day', day);
-    const { accent, action } = colorsFor(draft || {}, day);
-    root.style.setProperty('--accent', accent);
-    root.style.setProperty('--action', action);
+    const colors = tones(draft || {}, day);
+    root.classList.toggle('custom', !!colors);
+    for (const role of ['accent', 'action', 'base', 'panel', 'ink', 'muted', 'on']) {
+      const fallback = defaults[role]?.[day ? 0 : 1];
+      root.style.setProperty('--' + role, colors?.[role] || fallback || '');
+    }
+    for (const mode of ['day', 'night']) {
+      const variant = tones(draft || {}, mode === 'day');
+      for (const role of ['base', 'accent']) {
+        root.style.setProperty('--' + mode + '-' + role, variant?.[role] || '');
+      }
+    }
     $('#theme').replaceChildren(icon(day ? 'moon' : 'sun'));
     $('#theme').setAttribute('aria-label', day ? 'Aperçu sombre' : 'Aperçu clair');
   }
@@ -117,7 +113,7 @@
       intensity: brand.effectIntensity,
       action,
       day,
-      matching: action === colorsFor(styles[brand.effect], day).action,
+      custom: !!(brand.accent || brand.action),
     };
   }
   let animation;
@@ -128,7 +124,15 @@
     const canvas = button.querySelector('canvas');
     const design = material(draft, day);
     const animate = !!design && !reducedMotion.matches;
-    button.classList.toggle('chrome', design?.effect === 'chrome');
+    const chrome = design?.effect === 'chrome';
+    const tinted = design && (design.custom || chrome);
+    button.classList.toggle('tinted', !!tinted);
+    if (tinted) {
+      $('#club-tint feColorMatrix').setAttribute('values', finishMatrix(design.action, day, chrome));
+      canvas.style.opacity = design.intensity / 100;
+    } else {
+      canvas.style.opacity = '';
+    }
     if (editing) {
       $('#effect').value = draft.effect;
       $('#strength').hidden = draft.effect === 'none';
@@ -266,9 +270,9 @@
     $('#presets').replaceChildren();
     for (const { label, accent, action } of Object.values(styles)) {
       const button = make('button');
-      for (const [key, color] of Object.entries({ accent, action })) {
+      for (const color of Object.values(colorsFor({ accent, action }, day))) {
         const dot = make('i');
-        dot.style.backgroundColor = color || defaults[key][day ? 0 : 1];
+        dot.style.backgroundColor = color;
         button.append(dot);
       }
       button.append(make('br'), label);
@@ -297,9 +301,14 @@
       hex.type = 'text';
       hex.maxLength = 7;
       hex.setAttribute('aria-label', name + ' en hexadécimal');
-      color.value = hex.value = draft[key] || defaults[key][day ? 0 : 1];
+      color.value = hex.value = draft[key] || draft.accent || draft.action || defaults[key][day ? 0 : 1];
       function apply(value) {
         draft[key] = value;
+        const other = key === 'accent' ? 'action' : 'accent';
+        if (!draft[other]) {
+          const field = $('#' + other);
+          field.value = field.parentNode.querySelector('input[type="text"]').value = value;
+        }
         update();
         for (const b of $('#presets').children) b.setAttribute('aria-pressed', 'false');
       }
@@ -457,10 +466,8 @@
       message('Image illisible ou trop volumineuse.', true);
     }
   }
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { tint, colorsFor, normalize, changedImages, changes, material };
-    return;
-  }
+  const helpers = { colorsFor, normalize, changedImages, changes, material };
+  if (typeof document === 'undefined') return helpers;
   $('#file').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -645,4 +652,5 @@
     load(editing);
     return true;
   };
+  return helpers;
 })();

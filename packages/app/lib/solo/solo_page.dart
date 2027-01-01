@@ -20,6 +20,7 @@ import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/bloc/profile_bloc/profile_bloc.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/shared/http/dio_client.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:intl/intl.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
@@ -285,9 +286,11 @@ class _SoloPageState extends State<SoloPage> {
             ChoiceChip(
               label: const Text('Moto'),
               selected: cycle == null,
-              onSelected: _busy || cycle == null
+              onSelected: _busy
                   ? null
-                  : (_) => _profile(motor: true),
+                  : (selected) {
+                      if (selected) _profile(motor: true);
+                    },
             ),
             ChoiceChip(
               label: const Text('Vélo'),
@@ -1020,7 +1023,12 @@ class _Modes extends StatelessWidget {
             MediaQuery.textScalerOf(context).scale(13) * 23;
         Widget option(SoloMode mode, IconData icon, String label) {
           final selected = value == mode;
-          final color = selected ? c.secondary : c.onSurfaceVariant;
+          final highlighted = c.isClub && selected;
+          final color = highlighted
+              ? c.onSecondary
+              : selected
+              ? c.secondary
+              : c.onSurfaceVariant;
           final text = Text(
             label,
             textAlign: TextAlign.center,
@@ -1030,14 +1038,43 @@ class _Modes extends StatelessWidget {
               fontSize: 13,
             ),
           );
-          final glyph = Icon(icon, size: 22, color: color);
+          final glyph = Icon(
+            icon,
+            size: 22,
+            color: c.isClub && !selected ? c.secondary : color,
+          );
+          final content = Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: c.isClub && stacked ? 24 : 6,
+              vertical: 12,
+            ),
+            child: stacked
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 10,
+                    children: [
+                      glyph,
+                      Flexible(child: text),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [glyph, text],
+                  ),
+          );
           return Semantics(
             selected: selected,
             button: true,
             inMutuallyExclusiveGroup: true,
             child: Material(
-              color: selected ? c.secondaryContainer : c.primaryContainer,
-              animationDuration: MediaQuery.disableAnimationsOf(context)
+              color: highlighted
+                  ? c.secondary
+                  : selected
+                  ? c.secondaryContainer
+                  : c.primaryContainer,
+              animationDuration:
+                  c.isClub || MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
                   : const Duration(milliseconds: 180),
               shape: RoundedRectangleBorder(
@@ -1053,26 +1090,23 @@ class _Modes extends StatelessWidget {
                 onTap: () {
                   if (!selected) select(mode);
                 },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 12,
-                  ),
-                  child: stacked
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          spacing: 10,
-                          children: [
-                            glyph,
-                            Flexible(child: text),
-                          ],
-                        )
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 6,
-                          children: [glyph, text],
-                        ),
-                ),
+                child: highlighted
+                    ? Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          content,
+                          PositionedDirectional(
+                            top: 6,
+                            end: 6,
+                            child: Icon(
+                              Icons.check_circle_rounded,
+                              color: color,
+                              size: 15,
+                            ),
+                          ),
+                        ],
+                      )
+                    : content,
               ),
             ),
           );

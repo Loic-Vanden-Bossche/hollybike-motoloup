@@ -49,23 +49,23 @@ function radarLocate(point) {
 function radarStyle(day) {
   const style = rideStyle(day, []);
   const layer = id => style.layers.find(l => l.id === id);
-  layer('base').paint['background-color'] = day ? '#e5eee3' : '#2d494b';
-  layer('lake').paint['fill-color'] = day ? '#82c6dc' : '#0b293f';
+  layer('base').paint['background-color'] = rideClub?.base ?? (day ? '#e5eee3' : '#2d494b');
+  layer('lake').paint['fill-color'] = rideClub?.water ?? (day ? '#82c6dc' : '#0b293f');
   layer('altitude').paint['color-relief-opacity'] = byZoom(4, .18, 7, .45, 10, .78, 14, .25);
   layer('shadows').paint['hillshade-exaggeration'] = byZoom(4, .1, 7, .22, 10, .29, 14, .18);
-  layer('path').paint['line-color'] = day ? '#006d5c' : '#56f4ce';
+  layer('path').paint['line-color'] = rideClub?.accent ?? (day ? '#006d5c' : '#56f4ce');
   layer('cities').minzoom = 3;
   layer('cities').layout['text-size'] = byZoom(3, 11, 6, 13, 9, 14, 14, 17);
   layer('town-centres').minzoom = 5;
   layer('town-centres').paint['circle-radius'] = byZoom(5, 1, 8, 2.2);
   const border = layer('frontiers');
   style.layers.splice(style.layers.indexOf(border), 1);
-  border.paint['line-color'] = day ? '#735079' : '#e1cce8';
+  border.paint['line-color'] = rideClub?.action ?? (day ? '#735079' : '#e1cce8');
   border.paint['line-width'] = byZoom(3, 1, 8, 1.4, 14, 2.4);
   style.layers.splice(style.layers.indexOf(layer('street-labels')), 0,
     {
       ...layer('shore'), id: 'radar-coast', minzoom: 0, maxzoom: 8,
-      paint: {'line-color': day ? '#286979' : '#8bd0d5', 'line-width': 1.15, 'line-opacity': .8},
+      paint: {'line-color': rideClub?.coast ?? (day ? '#286979' : '#8bd0d5'), 'line-width': 1.15, 'line-opacity': .8},
     },
     border,
     {
@@ -104,11 +104,12 @@ function radarStage(index, total, line) {
   return true;
 }
 
-function openRadar({day, reduced, lines = [], focus, fallback, focusLabel, marker, onStatus}) {
+function openRadar({day, palette, reduced, lines = [], focus, fallback, focusLabel, marker, onStatus}) {
   if (radarMap || radarFailed) return false;
   if (onStatus) radarNotify = onStatus;
   try {
     radarReduced = reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setRideClub(palette, document.body, day);
     document.body.classList.toggle('day', day);
     const style = radarStyle(day);
     // Drop whole malformed sections rather than drawing a shortcut across

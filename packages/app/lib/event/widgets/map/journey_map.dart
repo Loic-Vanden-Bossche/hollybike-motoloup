@@ -14,6 +14,7 @@ import 'dart:convert';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:hollybike/app/app_router.gr.dart';
+import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/journey/roadbook/cycle_places.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
@@ -148,7 +149,12 @@ class _JourneyMapState extends State<JourneyMap> {
         : const <GeolocatedEventImage>[];
     final day = _day ?? Theme.of(context).brightness == Brightness.light;
     return Theme(
-      data: day ? HollyTheme.light : HollyTheme.dark,
+      data: _day == null
+          ? Theme.of(context)
+          : HollyTheme.forClub(
+              day ? Brightness.light : Brightness.dark,
+              ClubScope.of(context),
+            ),
       child: Stack(
         fit: StackFit.expand,
         children: [

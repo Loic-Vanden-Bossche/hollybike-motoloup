@@ -13,3 +13,6 @@
 }
 #radarStatus b { color: #6ff6d7; white-space: nowrap }
 #radarStatus a { text-decoration: underline }
+
+.club-map #radarStatus:not([hidden]) { background: var(--surface); color: var(--ink) }
+.club-map #radarStatus b { color: var(--accent) }

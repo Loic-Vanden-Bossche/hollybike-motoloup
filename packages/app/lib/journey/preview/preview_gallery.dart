@@ -8,6 +8,7 @@ typedef _Snapshot = ({
   Size size,
   PreviewTiles tiles,
   bool day,
+  MapPalette? palette,
   double scale,
 });
 
@@ -59,7 +60,8 @@ class SavedPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final day = Theme.of(context).brightness == Brightness.light;
-    final key = PreviewCache.key(identity, day);
+    final palette = mapPalette(Theme.of(context).colorScheme);
+    final key = PreviewCache.key(identity, day, palette?.previewKey);
     return _Lookup(key, this, key: ValueKey(key));
   }
 }
@@ -338,7 +340,7 @@ class _ThumbnailState extends State<_Thumbnail> {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)
       ..scale(width / size.width, height / size.height);
-    _PreviewPainter(frame, land, key.day).paint(canvas, size);
+    _PreviewPainter(frame, land, key.day, key.palette).paint(canvas, size);
     final picture = recorder.endRecording();
     _land = null;
     try {
@@ -388,7 +390,7 @@ class _ThumbnailState extends State<_Thumbnail> {
     final sketch = RepaintBoundary(
       child: CustomPaint(
         size: key.size,
-        painter: _PreviewPainter(_frame!, const {}, key.day),
+        painter: _PreviewPainter(_frame!, const {}, key.day, key.palette),
       ),
     );
     if (image == null) return sketch;

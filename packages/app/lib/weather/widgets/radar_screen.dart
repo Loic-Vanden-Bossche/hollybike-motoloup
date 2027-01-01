@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:geolocator/geolocator.dart'
     show Geolocator, LocationAccuracy, LocationSettings, LocationPermission;
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:hollybike/ui/widgets/ride_actions.dart';
@@ -234,6 +235,7 @@ class _RadarScreenState extends State<RadarScreen> with WidgetsBindingObserver {
         'focusLabel': widget.focusLabel,
         'marker': _position,
         'day': Theme.of(context).brightness == Brightness.light,
+        'palette': ?mapPalette(Theme.of(context).colorScheme)?.web,
         'reduced': MediaQuery.disableAnimationsOf(context),
       };
       final ok = await web.evaluateJavascript(

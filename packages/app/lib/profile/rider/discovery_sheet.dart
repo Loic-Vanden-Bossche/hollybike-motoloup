@@ -401,7 +401,7 @@ class _PlaceMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    final paper = AtlasPaper(c.brightness == Brightness.light);
+    final paper = AtlasPaper(c);
     final area = atlas.passAreas[place] ?? place.name;
     final tone = atlas.departmentTones[area];
     final rings = atlas.regions[area];

@@ -335,3 +335,14 @@
 @media (max-width: 360px) {
   #memories button { padding: 0 9px; gap: 5px; }
 }
+
+.club-map {
+  --companion-0: var(--accent);
+  --companion-1: var(--action);
+  --companion-2: color-mix(in srgb, var(--accent) 60%, var(--ink));
+  --companion-3: color-mix(in srgb, var(--action) 60%, var(--ink));
+  --companion-4: var(--muted);
+  --companion-5: var(--ink);
+}
+.club-map .face { color: var(--base); box-shadow: 0 0 0 2px var(--base) }
+.club-map .companion::after { border-color: var(--base) }

@@ -98,10 +98,10 @@ const RideStreets = (() => {
       }
       if (style.light) map.setLight(style.light);
       map.setSky({
-        'sky-color': light ? '#80bfda' : '#102535',
+        'sky-color': rideClub?.base ?? (light ? '#80bfda' : '#102535'),
         'sky-horizon-blend': .55,
-        'horizon-color': light ? '#ffebce' : '#315169',
-        'fog-color': light ? '#e2eee9' : '#1f3947',
+        'horizon-color': rideClub?.coast ?? (light ? '#ffebce' : '#315169'),
+        'fog-color': rideClub?.surface ?? (light ? '#e2eee9' : '#1f3947'),
         'horizon-fog-blend': .65,
         'fog-ground-blend': .25,
       });
@@ -166,7 +166,7 @@ const RideStreets = (() => {
       if (!palette && now != null && (lastProgress === f || (f < 1 && now - lastPaint < 175))) return;
       lastProgress = f;
       lastPaint = now;
-      const past = light ? '#607d81' : '#7b92a1';
+      const past = rideClub?.past ?? (light ? '#607d81' : '#7b92a1');
       const gradient = ['step', ['line-progress'], past, f, colors[Math.floor(f * (colors.length - 1))]];
       for (let i = 1; i < colors.length; i++) {
         const stop = i / (colors.length - 1);

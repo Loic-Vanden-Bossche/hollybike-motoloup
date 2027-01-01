@@ -109,7 +109,8 @@ const memories = (() => {
     }
     if (data.people) {
       for (const person of data.people) {
-        person.color = palette[people.size % palette.length];
+        const slot = people.size % palette.length;
+        person.color = `var(--companion-${slot}, ${palette[slot]})`;
         people.set(person.id, person);
       }
       count('group', people.size, 'participant');

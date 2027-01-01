@@ -83,3 +83,17 @@ footer #radarStatus:not([hidden]) {
   font-size: 10px;
 }
 .day footer #radarStatus b { color: #005c4c }
+
+.club-map body { background: var(--base) }
+.club-map #guideTools button {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--rim);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--base) 32%, transparent);
+}
+.club-map #guideTools button[aria-pressed="true"], .club-map #guideTools.exploring #guideFollow {
+  background: var(--accent);
+  color: var(--accentInk);
+}
+.club-map footer { --credit-bg: var(--surface); --credit-ink: var(--ink) }
+.club-map footer #radarStatus b { color: var(--accent) }

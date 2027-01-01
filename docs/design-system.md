@@ -26,6 +26,15 @@ Use the paired values in `packages/frontend/src/theme/palette.ts` and `packages/
 - Use the three settings **Clair**, **Sombre**, **Système** in that order. Start with the system preference and store overrides on the current device. Keep transitions brief (220 ms) and honour reduced motion.
 - Use `Brand` and `Contours` on the web, `HollyBrand` and `RideBackdrop` on mobile. Application launcher icons are separate assets.
 
+## Club colors
+
+The table above describes the Virage defaults. With a custom palette, use the resolved [Flutter scheme](../packages/app/lib/theme/club_palette.dart) and [shared web and studio palette](../packages/app/assets/ride_map/club_palette.js). The API stores the original choices and provides day and night seeds. A single valid seed supplies both roles. Preserve the seed hue when enhancing a low-saturation color. Two achromatic seeds remain achromatic. Test the action and accent against the least favorable solid background at a minimum 4.5:1 contrast ratio.
+
+- Use the accent and its foreground for the active tab or chip. Keep a checkmark or a label identifying the selected item. Use the paired action foreground on filled buttons, including Chrome. Motifs inherit the action color at every intensity.
+- Use `scheme.scheduled` and `scheme.gallery` for club-aware metadata. Warnings require an icon and a descriptive label. Use patterns for overlapping paths, route alternatives and cycling surfaces.
+- Only pass resolved color values to map documents. Include the palette in thumbnail cache keys, clear all variants together and skip interpolated map styles on club changes. Preserve photos, logos, station marks and the precipitation scale.
+- See the [day and night examples](feuille-de-route.md#les-couleurs-du-club-du-départ-au-bilan) and the [studio guide](../packages/frontend/src/guide/web.ts).
+
 ## Visual checks
 
 Run `HOLLYBIKE_VISUAL_DIR=/path/to/captures flutter test --no-pub --concurrency=1` from `packages/app` for paired Flutter renders. Check the same web pages in both modes at phone and desktop sizes. In system mode, change the OS preference without reloading. Check a manual override again after a reload.

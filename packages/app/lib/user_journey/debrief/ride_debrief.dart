@@ -240,7 +240,7 @@ class RideReport extends StatelessWidget {
                 minHeight: 8,
                 value: moving / (moving + stopped),
                 color: c.secondary,
-                backgroundColor: HollyTheme.scheduled(theme.brightness),
+                backgroundColor: theme.colorScheme.scheduled,
                 semanticsLabel: 'Part du temps en mouvement',
               ),
             ),
@@ -250,7 +250,7 @@ class RideReport extends StatelessWidget {
             context,
             'À l’arrêt',
             rideTime(stopped),
-            dot: HollyTheme.scheduled(theme.brightness),
+            dot: theme.colorScheme.scheduled,
           ),
           if (ride.pauses != null)
             _value(context, 'Pauses ≥ 1 min', '${ride.pauses}'),

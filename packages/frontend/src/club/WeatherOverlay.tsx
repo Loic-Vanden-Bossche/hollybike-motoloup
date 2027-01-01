@@ -1,3 +1,4 @@
+import { useTheme } from "../theme/context";
 import { rideToolPath } from "./rideToolPath";
 import {
 	useEffect, useState,
@@ -90,6 +91,7 @@ function Radar({
 	day: boolean;
 	retry: () => void;
 }) {
+	const { palette } = useTheme();
 	const [map, ready] = useState<RadarWindow>();
 	const [error, fail] = useState("");
 	const [frames, update] = useState<RadarFrame[]>([]);
@@ -190,7 +192,7 @@ function Radar({
 					try {
 						const frame = e.currentTarget.contentWindow as RadarWindow;
 						if (!frame.openRadar({
-							...themeOptions(frame, day),
+							...themeOptions(frame, day, palette.maps),
 							...location,
 							onStatus: (event: string, time?: number) => {
 								if (event === "ready") { ready(frame); }

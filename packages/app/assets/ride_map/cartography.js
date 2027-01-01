@@ -17,10 +17,62 @@ function vector(id, type, sourceLayer, paint, filter, layout, minzoom = 0) {
   };
 }
 
+// Each bundled document has a single map. Its resolved colors come from
+// Flutter, including offline guidance. Never persist one club's settings for
+// the next account or send them to a tile provider.
+let rideClub = null;
+
+function mapTint(from, to, amount) {
+  return '#' + [1, 3, 5].map(i => {
+    const a = parseInt(from.slice(i, i + 2), 16);
+    const b = parseInt(to.slice(i, i + 2), 16);
+    return Math.round(a + (b - a) * amount).toString(16).padStart(2, '0');
+  }).join('');
+}
+
+function setRideClub(palette, root, light) {
+  if (!palette && !rideClub) return;
+  rideClub = palette || null;
+  const {base, surface, ink, muted, accent, action, accentInk, actionInk} = palette || {};
+  const vars = {
+    base, surface: surface + 'f5', ink, muted, accent, action, accentInk, actionInk, rim: accent + '4a',
+    bg: base, haze: base + 'e8', line: accent + '4a', text: ink, sub: muted,
+    mint: accent, aqua: action, warm: action, card: surface, panel: surface,
+    dim: muted, edge: accent + '4a', glass: surface + 'f5',
+    orange: action, blue: accent, red: action, sun: action, rain: ink,
+  };
+  root.classList.toggle('club-map', !!palette);
+  for (const [name, value] of Object.entries(vars)) {
+    if (palette) root.style.setProperty('--' + name, value);
+    else root.style.removeProperty('--' + name);
+  }
+  if (!palette) return;
+  const tint = (color, amount) => mapTint(base, color, amount);
+  // Roads and terrain stay quieter than the route. An opaque casing keeps
+  // the route legible over water, buildings and major roads of the same hue.
+  rideClub = {
+    ...palette,
+    forest: tint(accent, .46), town: surface, water: tint(accent, .34),
+    coast: tint(accent, .55), river: tint(accent, .45), waterInk: ink,
+    shadow: light ? ink : base, sun: light ? base : ink, road: tint(ink, .32), main: tint(action, .48),
+    highway: tint(action, .61), roadInk: ink, edge: tint(ink, .05),
+    building: tint(ink, .17), text: ink, halo: base, peak: ink,
+    trace: base, next: accent, past: tint(ink, .42),
+    towers: tint(accent, .42), roofs: tint(ink, .23),
+    ramp: [tint(accent, .79), accent, mapTint(accent, ink, .53), action, mapTint(action, ink, .66)],
+  };
+}
+
 // Terrain tint and contours share one GPU ramp and the same elevation tiles
 // as hillshading. No contour geometry to fetch or recalculate during replay.
 function terrainRamp(light) {
-  const stops = light
+  const stops = rideClub
+    ? [[0, 0], [300, .04], [850, .14], [1500, .22], [2300, .34], [3200, .5]]
+        .map(([altitude, strength]) => {
+          const hex = mapTint(rideClub.base, rideClub.accent, strength);
+          return [altitude, ...[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))];
+        })
+    : light
     ? [
         [0, 229, 234, 222],
         [300, 212, 228, 209],
@@ -43,7 +95,7 @@ function terrainRamp(light) {
       lo = stops[i > 0 ? i - 1 : 0];
     const f = i < 0 || i === 0 ? 1 : (altitude - lo[0]) / (hi[0] - lo[0]);
     const rgb = [1, 2, 3].map((k) => Math.round(lo[k] + (hi[k] - lo[k]) * f + contrast));
-    return 'rgb(' + rgb.join(',') + ')';
+    return 'rgb(' + rgb.map(c => Math.min(255, Math.max(0, c))).join(',') + ')';
   }
   const ramp = ['interpolate', ['linear'], ['elevation'], 0, tint(0)];
   for (let m = 150; m <= 3300; m += 150) {
@@ -54,7 +106,7 @@ function terrainRamp(light) {
 }
 
 function rideLayers(light) {
-  const c = light
+  const c = rideClub ?? (light
     ? {
         base: '#e8eee6',
         forest: '#60a380',
@@ -100,7 +152,7 @@ function rideLayers(light) {
         peak: '#a4d5c6',
         trace: '#031826',
         next: '#a0c4ca',
-      };
+      });
   const road = (id, classes, color, width, from, opacity) =>
     vector(
       id,
@@ -166,7 +218,7 @@ function rideLayers(light) {
       'meadows',
       'fill',
       'landcover',
-      { 'fill-color': light ? '#c8dc99' : '#3c6154', 'fill-opacity': zoomScale(.15, .34) },
+      { 'fill-color': rideClub?.forest ?? (light ? '#c8dc99' : '#3c6154'), 'fill-opacity': zoomScale(.15, .34) },
       isClass('grass', 'farmland'),
       null,
       9,
@@ -196,7 +248,7 @@ function rideLayers(light) {
       'parks',
       'fill',
       'landuse',
-      { 'fill-color': light ? '#97cfae' : '#246052', 'fill-opacity': byZoom(11, 0, 14, 0.62) },
+      { 'fill-color': rideClub?.coast ?? (light ? '#97cfae' : '#246052'), 'fill-opacity': byZoom(11, 0, 14, 0.62) },
       isClass('recreation_ground', 'park', 'cemetery', 'garden', 'grass', 'village_green', 'pitch'),
       null,
       11,
@@ -248,7 +300,7 @@ function rideLayers(light) {
       'line',
       'boundary',
       {
-        'line-color': light ? '#706081' : '#c1abcf',
+        'line-color': rideClub?.past ?? (light ? '#706081' : '#c1abcf'),
         'line-width': byZoom(3, .7, 9, 1.6, 14, 2.4),
         'line-dasharray': [5, 3],
         'line-opacity': .72,
@@ -262,7 +314,7 @@ function rideLayers(light) {
       'line',
       'transportation',
       {
-        'line-color': light ? '#7a8388' : '#a2adba',
+        'line-color': rideClub?.road ?? (light ? '#7a8388' : '#a2adba'),
         'line-width': byZoom(10, .55, 16, 1.4),
         'line-opacity': .6,
         'line-dasharray': [4, 2],
@@ -294,7 +346,7 @@ function rideLayers(light) {
       'line',
       'transportation',
       {
-        'line-color': light ? '#937d5d' : '#c2a88f',
+        'line-color': rideClub?.highway ?? (light ? '#937d5d' : '#c2a88f'),
         'line-width': byZoom(13, .8, 17, 1.9),
         'line-opacity': .76,
         'line-dasharray': [3, 3],
@@ -321,7 +373,7 @@ function rideLayers(light) {
     ),
     road('secondary-edge', mid, c.edge, byZoom(9, 1.55, 11, 2.4, 14, 5.3, 18, 16), 9, zoomScale(.56, .86)),
     road('secondary', mid, c.road, byZoom(9, .78, 11, 1.35, 14, 3.8, 18, 14), 9, zoomScale(.9, 1)),
-    road('artery-edge', major, light ? '#bb905b' : '#3c352e', byZoom(6, 1.15, 10, 3, 14, 7.3, 18, 20), 6, .9),
+    road('artery-edge', major, rideClub?.edge ?? (light ? '#bb905b' : '#3c352e'), byZoom(6, 1.15, 10, 3, 14, 7.3, 18, 20), 6, .9),
     road(
       'artery',
       major,
@@ -334,7 +386,7 @@ function rideLayers(light) {
       'tunnels',
       'line',
       'transportation',
-      { 'line-color': light ? '#98785a' : c.main, 'line-width': zoomScale(1.2, 2.4), 'line-opacity': .82, 'line-dasharray': [2, 2] },
+      { 'line-color': rideClub?.main ?? (light ? '#98785a' : c.main), 'line-width': zoomScale(1.2, 2.4), 'line-opacity': .82, 'line-dasharray': [2, 2] },
       ['all', isClass(...major, ...mid, 'minor'), ['==', 'brunnel', 'tunnel']],
       smooth,
       10,
@@ -436,7 +488,7 @@ function rideLayers(light) {
       'road-refs',
       'symbol',
       'transportation_name',
-      { ...reference.paint, 'text-halo-width': 2.4, 'text-halo-color': light ? '#fff1cf' : '#3a302a' },
+      { ...reference.paint, 'text-halo-width': 2.4, 'text-halo-color': rideClub?.halo ?? (light ? '#fff1cf' : '#3a302a') },
       // The same layer carries exit numbers as points. Keep only the route's
       // reference, upright even when the camera rotates in a bend.
       ['all', isClass(...major, ...mid), ['==', '$type', 'LineString'], ['has', 'ref'], ['<=', 'ref_length', 8]],
@@ -497,7 +549,7 @@ function rideLayers(light) {
         'icon-padding': 1,
       },
     },
-    route('routeShade', light ? '#094545' : '#010915', 15, 0.44, 7),
+    route('routeShade', rideClub?.shadow ?? (light ? '#094545' : '#010915'), 15, 0.44, 7),
     route('outline', c.trace, 8, 0.95),
     route('path', c.next, 4.4),
   ];
@@ -514,7 +566,7 @@ function rideBuildings(style, light) {
     light: {
       anchor: 'map',
       position: [1.15, 310, 52],
-      color: light ? '#f5fbff' : '#bfdfed',
+      color: rideClub?.sun ?? (light ? '#f5fbff' : '#bfdfed'),
       intensity: light ? .42 : .32,
     },
     layers: style.layers.map(layer => layer.id !== 'blocks' ? layer : {
@@ -527,9 +579,9 @@ function rideBuildings(style, light) {
         'fill-extrusion-base': ['min', bottom, top],
         'fill-extrusion-color': [
           'interpolate', ['linear'], top,
-          0, light ? '#e5ddd0' : '#465d6e',
-          12, light ? '#c1d5df' : '#5e8190',
-          45, light ? '#95b3bf' : '#78979e',
+          0, rideClub?.building ?? (light ? '#e5ddd0' : '#465d6e'),
+          12, rideClub?.roofs ?? (light ? '#c1d5df' : '#5e8190'),
+          45, rideClub?.towers ?? (light ? '#95b3bf' : '#78979e'),
         ],
         'fill-extrusion-vertical-gradient': true,
         'fill-extrusion-opacity': byZoom(14, .67, 15, .89, 17, .94),
@@ -593,7 +645,7 @@ function ripples() {
     const x = (i * 43) % 112,
       y = 2 + (i % 16) * 8;
     ctx.beginPath();
-    ctx.strokeStyle = i % 3 ? '#cbfff8' : '#003756';
+    ctx.strokeStyle = i % 3 ? rideClub?.ink ?? '#cbfff8' : rideClub?.base ?? '#003756';
     ctx.moveTo(x, y);
     ctx.lineTo(x + 3 + ((i * 7) % 12), y);
     ctx.stroke();

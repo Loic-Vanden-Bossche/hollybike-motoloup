@@ -146,14 +146,15 @@ class GuideRecording {
 
 /// Kept on the guidance route so the GPS can dismiss this choice on movement.
 class GuideExit extends StatelessWidget {
-  final bool day, saving, arrived;
+  final ThemeData theme;
+  final bool saving, arrived;
   final String? error;
   final GuideRecording? recording;
   final VoidCallback onCancel, onStop, onFinish;
 
   const GuideExit({
     super.key,
-    required this.day,
+    required this.theme,
     required this.arrived,
     required this.recording,
     required this.saving,
@@ -165,7 +166,6 @@ class GuideExit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = day ? HollyTheme.light : HollyTheme.dark;
     final c = theme.colorScheme;
     Widget choices() {
       final linked = recording?.linked == true;
@@ -219,7 +219,10 @@ class GuideExit extends StatelessWidget {
       child: Stack(
         children: [
           ModalBarrier(
-            color: Colors.black54,
+            color: c.isClub
+                ? (c.brightness == Brightness.dark ? c.surface : c.onPrimary)
+                      .withValues(alpha: .64)
+                : Colors.black54,
             dismissible: !saving,
             onDismiss: onCancel,
             semanticsLabel: MaterialLocalizations.of(context)

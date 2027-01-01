@@ -37,6 +37,7 @@ class JourneyOutlines {
   final _identities = <int, String>{};
   final _onDisk = <int>{};
   bool? _day;
+  String? _palette;
 
   String? identity(int id) => _identities[id];
 
@@ -79,10 +80,11 @@ class JourneyOutlines {
     return row;
   }
 
-  void update(List<UserJourney> journeys, {bool day = true}) {
+  void update(List<UserJourney> journeys, {bool day = true, String? palette}) {
     if (_closed) return;
-    if (_day != day) {
+    if (_day != day || _palette != palette) {
       _day = day;
+      _palette = palette;
       _onDisk.clear();
     }
     final visible = <int>{};
@@ -139,7 +141,7 @@ class JourneyOutlines {
         final hits = await Future.wait([
           for (final id in ids)
             PreviewCache.shared.contains(
-              PreviewCache.key(_identities[id]!, day),
+              PreviewCache.key(_identities[id]!, day, _palette),
             ),
         ]);
         if (_closed) return;

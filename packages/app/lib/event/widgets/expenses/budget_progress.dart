@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hollybike/event/types/event_expense.dart';
 import 'package:hollybike/event/types/event_summary.dart';
@@ -63,11 +64,13 @@ class BudgetProgress extends StatelessWidget {
           animateStart: animateStart,
           maxValue: (budget ?? 0) > 0 ? budget!.toDouble() : 1,
           value: budget == null ? 0 : totalExpenses.toDouble(),
-          colors: [
-            Colors.green.shade400,
-            Colors.yellow.shade400,
-            Colors.red.shade400,
-          ],
+          colors: scheme.isClub
+              ? [scheme.secondary, scheme.scheduled, scheme.copper]
+              : [
+                  Colors.green.shade400,
+                  Colors.yellow.shade400,
+                  Colors.red.shade400,
+                ],
         ),
       ],
     );

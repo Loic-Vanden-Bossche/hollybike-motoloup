@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/positions/bloc/my_position/my_position_bloc.dart';
 import 'package:hollybike/shared/http/dio_client.dart';
@@ -314,6 +315,7 @@ class _FuelMapState extends State<_FuelMap> with WidgetsBindingObserver {
     final options = jsonEncode({
       'title': widget.title,
       'day': Theme.of(context).brightness == Brightness.light,
+      'palette': ?mapPalette(Theme.of(context).colorScheme)?.web,
       'reduced': MediaQuery.disableAnimationsOf(context),
       'preferences': prefs,
       'along': widget.along,

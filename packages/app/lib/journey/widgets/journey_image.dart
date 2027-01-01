@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hollybike/shared/widgets/loading_placeholders/gradient_loading_placeholder.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,7 @@ class JourneyImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final day = lightImageUrl;
     final useLight =
         Theme.of(context).brightness == Brightness.light &&
@@ -34,6 +36,17 @@ class JourneyImage extends StatelessWidget {
       cacheKey: useLight && imageKey != null ? '$imageKey-light' : imageKey,
       useOldImageOnUrlChange: duration != Duration.zero,
       imageUrl: url,
+      // Legacy previews arrive as flattened maps. Recolor only their pixels,
+      // never the loading state, label, or shared network cache.
+      imageBuilder: colors.isClub
+          ? (_, provider) => ClubIllustration(
+              child: Image(
+                image: provider,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.medium,
+              ),
+            )
+          : null,
       fit: BoxFit.contain,
       filterQuality: FilterQuality.medium,
       fadeInDuration: duration,

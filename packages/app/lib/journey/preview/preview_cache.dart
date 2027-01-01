@@ -31,6 +31,12 @@ class PreviewMemory<K extends Object> with WidgetsBindingObserver {
     }
   }
 
+  void removeWhere(bool Function(K key) matches) {
+    for (final key in _images.keys.where(matches).toList()) {
+      remove(key);
+    }
+  }
+
   void remove(K key) {
     final image = _images.remove(key);
     if (image == null) return;
@@ -65,8 +71,10 @@ class PreviewCache {
   static String identity(List<Object?> parts) =>
       sha256.convert(utf8.encode(jsonEncode(parts))).toString();
 
-  static String key(String id, bool day) =>
-      'map-v1-$id-${day ? 'day' : 'night'}';
+  static String key(String id, bool day, [String? palette]) {
+    final base = 'map-v1-$id-${day ? 'day' : 'night'}';
+    return palette == null ? base : '$base@$palette';
+  }
 
   ui.Image? peek(String key) => _memory.read(key);
 
@@ -89,8 +97,8 @@ class PreviewCache {
   Future<void> forget(String id) async {
     for (final day in [true, false]) {
       final variant = key(id, day);
-      _memory.remove(variant);
-      await _disk.remove(variant);
+      _memory.removeWhere((k) => k == variant || k.startsWith('$variant@'));
+      await _disk.remove(variant, allPalettes: true);
     }
   }
 }

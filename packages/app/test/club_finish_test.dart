@@ -118,6 +118,67 @@ void main() {
     );
   }
 
+  testWidgets('Les huit motifs utilisent la couleur de bouton du club', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    for (final effect in ClubEffect.values.skip(1)) {
+      final theme = HollyTheme.club(Brightness.dark, {
+        'accent': '#91e880',
+        'action': '#ff6996',
+      }, finish: ClubFinish(effect, 1));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          themeAnimationDuration: Duration.zero,
+          home: Scaffold(
+            body: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: SizedBox(
+                  width: 336,
+                  child: ElevatedButton(
+                    onPressed: () {},
+                    child: const Text('Voir la sortie'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = tester.element(find.text('Voir la sortie'));
+      expect(
+        DefaultTextStyle.of(label).style.color,
+        theme.colorScheme.onCopper,
+      );
+      await tester.runAsync(() async {
+        final layer =
+            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = await layer.toImage();
+        final pixels = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        // Inspect both decorative edges and the protected center above the label.
+        for (final x in [12, 38, 168, 300, 324]) {
+          final i = 4 * (10 * image.width + x);
+          expect(
+            pixels.getUint8(i),
+            greaterThan(pixels.getUint8(i + 2)),
+            reason: effect.name,
+          );
+          expect(
+            pixels.getUint8(i + 2),
+            greaterThan(pixels.getUint8(i + 1)),
+            reason: effect.name,
+          );
+        }
+        image.dispose();
+      });
+    }
+  });
+
   testWidgets(
     'Les actions secondaires désactivées gardent leur apparence Material',
     (tester) async {
@@ -163,7 +224,10 @@ void main() {
         findsNothing,
       );
       final label = tester.element(find.text('Envoyer'));
-      expect(DefaultTextStyle.of(label).style.color, ClubFinish.chromeInk);
+      expect(
+        DefaultTextStyle.of(label).style.color,
+        Theme.of(label).colorScheme.onCopper,
+      );
     },
   );
 }

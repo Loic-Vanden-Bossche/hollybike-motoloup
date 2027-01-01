@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/glass_backdrop.dart';
 import 'package:auto_route/auto_route.dart';
@@ -60,7 +61,9 @@ class _BottomBarState extends State<BottomBar> {
     return BlocBuilder<ProfileBloc, ProfileState>(
       builder: (context, state) {
         final scheme = Theme.of(context).colorScheme;
-        final selectedColor = scheme.secondary;
+        final selectedColor = scheme.isClub
+            ? scheme.onSecondary
+            : scheme.secondary;
         final unselectedColor = scheme.onPrimaryContainer;
         final blur = _routes[_currentIndex].routeName != MeRoute.name;
         const iconSize = 24.0;
@@ -216,7 +219,9 @@ class NavBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        color: selectedColor.withValues(alpha: isSelected ? .12 : 0),
+        color: c.isClub
+            ? c.secondary.withValues(alpha: isSelected ? 1 : 0)
+            : selectedColor.withValues(alpha: isSelected ? .12 : 0),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

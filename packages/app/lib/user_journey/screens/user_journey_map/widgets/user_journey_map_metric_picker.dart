@@ -108,7 +108,10 @@ class _MetricGraphPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = colors.isEmpty
+    final scheme = Theme.of(context).colorScheme;
+    final palette = scheme.isClub && colors.length <= 1
+        ? [scheme.secondary.toARGB32(), scheme.secondary.toARGB32()]
+        : colors.isEmpty
         ? const [0xFFFFFFFF, 0xFFFFFFFF]
         : colors.length == 1
         ? [colors.first, colors.first]

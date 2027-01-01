@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The same artwork is used for the launcher, the splash and the in-app mark.
@@ -7,15 +8,17 @@ class HollyMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 1250),
-        builder: (_, progress, _) => CustomPaint(
-          size: Size.square(size),
-          painter: HollyMarkPainter(progress: progress),
+    return ClubIllustration(
+      child: RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 1250),
+          builder: (_, progress, _) => CustomPaint(
+            size: Size.square(size),
+            painter: HollyMarkPainter(progress: progress),
+          ),
         ),
       ),
     );

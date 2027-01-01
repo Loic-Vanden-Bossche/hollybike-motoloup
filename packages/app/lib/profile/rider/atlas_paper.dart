@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:json_annotation/json_annotation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,12 +13,60 @@ Map<String, dynamic> get atlasInks => _$atlasInksJsonLiteral;
 
 /// Printing inks for both the Flutter atlas and the WebGL street map.
 class AtlasPaper {
-  static final _day = AtlasPaper._(atlasInks['day']);
-  static final _night = AtlasPaper._(atlasInks['night']);
-  factory AtlasPaper(bool day) => day ? _day : _night;
+  static final _day = AtlasPaper._(true, null);
+  static final _night = AtlasPaper._(false, null);
+  factory AtlasPaper(ColorScheme colors) {
+    final day = colors.brightness == Brightness.light;
+    final club = mapPalette(colors);
+    if (club == null) return day ? _day : _night;
+    return AtlasPaper._(day, club);
+  }
 
-  final Map<String, dynamic> _palette;
-  AtlasPaper._(this._palette);
+  final bool day;
+  final MapPalette? club;
+  AtlasPaper._(this.day, this.club);
+
+  // Keep the journal bitmap when filters rebuild the same atlas. A new
+  // palette invalidates it even if the club changes within the same mode.
+  @override
+  bool operator ==(Object other) =>
+      other is AtlasPaper && day == other.day && club == other.club;
+  @override
+  int get hashCode => Object.hash(day, club);
+
+  late final Map<String, dynamic> _palette = club == null
+      ? atlasInks[day ? 'day' : 'night']
+      : _clubInks(club!);
+
+  Map<String, dynamic> _clubInks(MapPalette p) {
+    final colors = p.web;
+    String tint(Color color, double weight) =>
+        '#${(Color.lerp(p.surface, color, weight)!.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
+    // Five neighbouring departments can share a border. Vary intensity
+    // within each hue and reserve the deeper tints for visited areas.
+    List<String> regions(double base) => [
+      tint(p.accent, base),
+      tint(p.action, base + .045),
+      tint(p.accent, base + .09),
+      tint(p.action, base + .135),
+      tint(p.accent, base + .18),
+    ];
+    return {
+      'club': colors,
+      'land': colors['surface'],
+      'water': tint(p.muted, .32),
+      'paper': colors['base'],
+      'ink': colors['ink'],
+      'edge': colors['muted'],
+      'shade': colors[day ? 'ink' : 'base'],
+      'light': colors[day ? 'surface' : 'accent'],
+      'trail': colors['accent'],
+      'copper': colors['action'],
+      'pin': colors['action'],
+      'tints': regions(.035),
+      'visited': regions(.26),
+    };
+  }
 
   static Color _color(String hex) =>
       Color(0xff000000 | int.parse(hex.substring(1), radix: 16));
@@ -44,8 +93,8 @@ class AtlasPaper {
 /// One fixed sheet over the map, so its grain doesn't swim when panning.
 /// The thumbnail bakes this into its bounded image at the same time as the ink.
 class AtlasSheet extends CustomPainter {
-  final bool day;
-  const AtlasSheet(this.day);
+  final AtlasPaper palette;
+  const AtlasSheet(this.palette);
 
   static final _fibres = () {
     final random = math.Random(47);
@@ -59,7 +108,7 @@ class AtlasSheet extends CustomPainter {
     return lines;
   }();
 
-  // One 128 dp tile per theme. The old full-page pass replayed 1,700
+  // One 128 dp mask shared by all themes. The old full-page pass replayed 1,700
   // antialiased strokes per tile (over 27,000 strokes on a typical phone).
   static ui.ImageShader _grain(Color color) {
     final recorder = ui.PictureRecorder();
@@ -85,16 +134,19 @@ class AtlasSheet extends CustomPainter {
     return shader;
   }
 
-  static final _light = _grain(AtlasPaper(true).ink);
-  static final _dark = _grain(AtlasPaper(false).ink);
+  static final _mask = _grain(Colors.white);
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final palette = AtlasPaper(day);
     canvas.save();
     canvas.clipRect(rect);
-    canvas.drawRect(rect, Paint()..shader = day ? _light : _dark);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = _mask
+        ..colorFilter = ColorFilter.mode(palette.ink, BlendMode.srcIn),
+    );
     // A faint squared ruling and the crease of a folded touring map.
     final ink = Paint()
       ..style = PaintingStyle.stroke
@@ -141,5 +193,5 @@ class AtlasSheet extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(AtlasSheet old) => day != old.day;
+  bool shouldRepaint(AtlasSheet old) => palette != old.palette;
 }

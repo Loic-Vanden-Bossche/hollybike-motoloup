@@ -11,6 +11,7 @@ import 'package:vector_tile/vector_tile.dart'
     show VectorTile, VectorTileGeomType;
 
 import '../film/film_path.dart' show world;
+import '../map_palette.dart';
 import 'preview_cache.dart';
 
 part 'preview_gallery.dart';
@@ -65,6 +66,7 @@ class RoutePreview extends StatelessWidget {
             size: size,
             tiles: source,
             day: Theme.of(context).brightness == Brightness.light,
+            palette: mapPalette(Theme.of(context).colorScheme),
             scale: scale,
           ),
           cacheKey: cacheKey,
@@ -173,6 +175,7 @@ class _ViewState extends State<_View> {
           _frame,
           _land,
           day,
+          mapPalette(Theme.of(context).colorScheme),
           dashed: widget.preview.dashed,
         ),
       ),

@@ -105,13 +105,37 @@ function quality() {
     map.setLayoutProperty(id, 'visibility', eco ? 'none' : 'visible');
   }
 }
-function initMap(day) {
-  const style = rideBuildings(rideStyle(day, session.track), day);
+function liveStyle(day, track) {
+  const style = rideBuildings(rideStyle(day, track), day);
   style.sources.route.lineMetrics = true;
   const path = style.layers.find((l) => l.id === 'path');
-  path.paint['line-color'] = day ? '#007b68' : '#57f0cd';
+  path.paint['line-color'] = rideClub?.accent ?? (day ? '#007b68' : '#57f0cd');
   path.paint['line-width'] = 6;
   style.layers.find((l) => l.id === 'outline').paint['line-width'] = 10;
+  return style;
+}
+function syncMapTheme(theme) {
+  stage.day = theme.day;
+  setRideClub(stage.day ? theme.light : theme.dark, $('ride'), stage.day);
+  $('ride').classList.toggle('day', stage.day);
+  if (!loaded) {
+    if (!$('sketch').hidden) drawSketch();
+    else if (map) map.once('style.load', () => syncMapTheme(theme));
+    return;
+  }
+  const style = liveStyle(stage.day, []);
+  for (const layer of style.layers) {
+    for (const [key, value] of Object.entries(layer.paint ?? {})) {
+      if (key.includes('color')) map.setPaintProperty(layer.id, key, value);
+    }
+  }
+  map.setLight(style.light);
+  map.updateImage('ripples', ripples());
+  lastProgress = null;
+  paintFix(false);
+}
+function initMap(day) {
+  const style = liveStyle(day, session.track);
   map = new maplibregl.Map({
     container: 'map', style, zoom: stage.free ? 16.4 : 13,
     center: stage.free ? session.fix.point : session.track[0].slice(0, 2),
@@ -201,7 +225,7 @@ function drawSketch() {
   for (const p of coords) ctx.lineTo(...project(p));
   ctx.stroke();
   if (!gpsIssue && session.read(Date.now()).valid) {
-    ctx.fillStyle = '#ff9858';
+    ctx.fillStyle = rideClub?.action ?? '#ff9858';
     ctx.beginPath();
     ctx.arc(...project(session.fix.point), 7, 0, 2 * Math.PI);
     ctx.fill();
@@ -224,9 +248,9 @@ function paintFix(immediate) {
       const key = percent + ':' + limit;
       if (key !== lastProgress) {
         lastProgress = key;
-        const orange = stage.day ? '#c54809' : '#ff9858';
-        const paint = ['step', ['line-progress'], stage.day ? '#67908d' : '#799aab',
-          percent, limit <= percent ? orange : stage.day ? '#007b68' : '#57f0cd'];
+        const orange = rideClub?.action ?? (stage.day ? '#c54809' : '#ff9858');
+        const paint = ['step', ['line-progress'], rideClub?.past ?? (stage.day ? '#67908d' : '#799aab'),
+          percent, limit <= percent ? orange : rideClub?.accent ?? (stage.day ? '#007b68' : '#57f0cd')];
         if (limit > percent && limit < 1) paint.push(limit, orange);
         map.setPaintProperty('path', 'line-gradient', paint);
       }
@@ -552,6 +576,7 @@ function openRide(track, options) {
   stage = options.live;
   if (stage.free ? !stage.personal || track.points.length !== 0 : track.points.length < 2) return false;
   stage.day = options.day;
+  setRideClub(stage.day ? options.light : options.dark, $('ride'), stage.day);
   $('crew').hidden = !!stage.personal;
   session = new LiveMetrics.Session(track.points, stage.free, !!stage.activity && stage.activity !== 'moto');
   $('fuel').hidden = session.cycling;

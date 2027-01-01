@@ -1,3 +1,5 @@
+import 'package:hollybike/theme/holly_theme.dart';
+
 import '../search_destination.dart';
 
 import 'package:hollybike/association/club_scope.dart';
@@ -150,10 +152,12 @@ class _ClubMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final club = ClubScope.of(context);
+    final c = Theme.of(context).colorScheme;
+    final base = c.isClub ? c.primary : const Color(0xff091a24);
     return Material(
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
-      color: const Color(0xff10242f),
+      color: c.isClub ? c.primary : const Color(0xff10242f),
       child: Stack(
         children: [
           Positioned.fill(
@@ -175,18 +179,18 @@ class _ClubMap extends StatelessWidget {
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
-          const Positioned.fill(
+          Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [
-                    Color(0xf2091a24),
-                    Color(0xa3091a24),
-                    Color(0x00091a24),
+                    base.withValues(alpha: .95),
+                    base.withValues(alpha: c.isClub ? .85 : .64),
+                    base.withValues(alpha: 0),
                   ],
-                  stops: [0, .47, 1],
+                  stops: const [0, .47, 1],
                 ),
               ),
             ),
@@ -208,15 +212,17 @@ class _ClubMap extends StatelessWidget {
                           if (club != null && club.logo(true) != null)
                             ClubLogo(club)
                           else
-                            const Icon(
+                            Icon(
                               Icons.map_outlined,
-                              color: Color(0xff55e1c3),
+                              color: c.isClub
+                                  ? c.secondary
+                                  : const Color(0xff55e1c3),
                             ),
                           Text(
                             SearchDestination.places.label,
                             style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(
-                                  color: Colors.white,
+                                  color: c.isClub ? c.onPrimary : Colors.white,
                                   fontWeight: FontWeight.w800,
                                 ),
                           ),
@@ -224,12 +230,12 @@ class _ClubMap extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    const CircleAvatar(
+                    CircleAvatar(
                       radius: 17,
-                      backgroundColor: Color(0xe6091a24),
+                      backgroundColor: base.withValues(alpha: .94),
                       child: Icon(
                         Icons.arrow_forward_rounded,
-                        color: Colors.white,
+                        color: c.isClub ? c.onPrimary : Colors.white,
                         size: 19,
                       ),
                     ),

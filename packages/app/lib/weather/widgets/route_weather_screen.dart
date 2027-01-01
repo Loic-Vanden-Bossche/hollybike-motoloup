@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/event/trip/trip.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
@@ -218,6 +219,7 @@ class _RouteWeatherScreenState extends State<RouteWeatherScreen> {
     }
     final options = {
       'day': Theme.of(context).brightness == Brightness.light,
+      'palette': ?mapPalette(Theme.of(context).colorScheme)?.web,
       'focused': widget.focus != null,
       'reduced': MediaQuery.disableAnimationsOf(context),
     };

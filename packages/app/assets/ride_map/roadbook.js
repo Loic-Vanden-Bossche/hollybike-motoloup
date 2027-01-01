@@ -444,7 +444,7 @@ function paint(reveal) {
       plan ? { type: 'LineString', coordinates: plan.line } : { type: 'FeatureCollection', features: [] },
     );
   if (!plan) return;
-  const color = day ? '#008168' : '#5cf5cd';
+  const color = rideClub?.accent ?? (day ? '#008168' : '#5cf5cd');
   if (!reveal || reduced) {
     map.setPaintProperty('path', 'line-gradient', null);
     return;
@@ -473,7 +473,7 @@ function createMap() {
     // Keep landmarks visible at the initial country-wide zoom.
     style.layers.find((layer) => layer.id === 'cities').minzoom = 3;
     style.sources.route.lineMetrics = true;
-    style.layers.find((l) => l.id === 'path').paint['line-color'] = day ? '#008168' : '#5cf5cd';
+    style.layers.find((l) => l.id === 'path').paint['line-color'] = rideClub?.accent ?? (day ? '#008168' : '#5cf5cd');
     map = new maplibregl.Map({
       container: 'map',
       style,
@@ -889,6 +889,7 @@ function openRoadbook(options) {
   if (doc) return false;
   if (options.placesOnly) options = { ...options, name: 'Lieux du club', start: Date.now(), draft: null };
   day = options.day;
+  if (options.palette) setRideClub(options.palette, document.documentElement, day);
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const suppliesOnly = options.supplyTrack && Roadbook.cycling(options);
   viewer = !!options.file || !!suppliesOnly;

@@ -781,7 +781,8 @@ class _LoopWorkshopState extends State<LoopWorkshop> {
           [
             'Trait continu · ${choice.name}',
             if (_choices.length > 1) 'Pointillés · autres tracés',
-            if (area != null && area.lines.isNotEmpty) 'Gris · mon carnet',
+            if (area != null && area.lines.isNotEmpty)
+              'Traits fins · mon carnet',
           ].join('   '),
           style: theme.textTheme.bodySmall,
         ),

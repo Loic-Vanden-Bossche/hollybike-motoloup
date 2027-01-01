@@ -20,7 +20,7 @@ function guideStyle(day, reduced, saved, eco = readMapEconomy(true) ?? false) {
   // separate paths with an invented straight segment across the terrain.
   style.layers.splice(style.layers.findIndex(l => l.id === 'routeShade'), 0, {
     id: 'resume', source: 'resume', type: 'line', layout: smooth,
-    paint: {'line-color': day ? '#006052' : '#53edcb', 'line-width': 7, 'line-opacity': .78},
+    paint: {'line-color': rideClub?.accent ?? (day ? '#006052' : '#53edcb'), 'line-width': 7, 'line-opacity': .78},
   });
   const paint = id => style.layers.find(l => l.id === id).paint;
   paint('routeShade')['line-width'] = 22;
@@ -202,10 +202,10 @@ function updateGuide(first = false) {
   }
   // Marker refreshes should leave MapLibre's route style untouched.
   if (first || frame.progress !== lastProgress || frame.link !== lastLink) {
-    const route = frame.day ? '#006052' : '#53edcb';
-    const copper = frame.day ? '#ad390a' : '#ffa361';
+    const route = rideClub?.accent ?? (frame.day ? '#006052' : '#53edcb');
+    const copper = rideClub?.action ?? (frame.day ? '#ad390a' : '#ffa361');
     guideMap.setPaintProperty('path', 'line-gradient', [
-      'step', ['line-progress'], frame.day ? '#799392' : '#607483',
+      'step', ['line-progress'], rideClub?.past ?? (frame.day ? '#799392' : '#607483'),
       frame.progress, frame.link ? copper : route,
     ]);
     lastProgress = frame.progress;
@@ -253,6 +253,7 @@ function guideUpdate(data) {
       if (styled) updateGuide();
       return true;
     }
+    setRideClub(data.club, document.documentElement, frame.day);
     measureGuide();
     const container = document.getElementById('map');
     guideMap = new maplibregl.Map({
@@ -365,7 +366,8 @@ function drawGuide() {
   ctx.clearRect(0, 0, w, h);
   if (!frame.valid) return;
   ctx.lineJoin = ctx.lineCap = 'round';
-  const ink = '#09202a', white = '#faffff', copper = '#ffa361';
+  const ink = rideClub?.actionInk ?? '#09202a', white = rideClub?.ink ?? '#faffff';
+  const copper = rideClub?.action ?? '#ffa361', mint = rideClub?.accent ?? '#60f2d2';
   const freeCamera = !following || returning;
   const me = guideMap.project(freeCamera ? frame.center : guideMap.getCenter());
   // Before joining, the camera follows the start. Keep the actual GPS fix
@@ -441,12 +443,12 @@ function drawGuide() {
       caption = {anchor: badge, label};
     }
     const crew = kind === 'lead' || kind === 'sweep';
-    const bg = alert ? '#bc3049' : crew || kind === 'stop' || kind === 'fuel' ? copper : '#60f2d2';
+    const bg = alert ? rideClub?.alert ?? '#bc3049' : crew || kind === 'stop' || kind === 'fuel' ? copper : mint;
     leader(point, x, y, bg);
     dot(x, y, 16, ink);
     dot(x, y, 14, white);
     dot(x, y, 12.5, bg);
-    ctx.fillStyle = alert ? white : ink;
+    ctx.fillStyle = alert ? rideClub?.alertInk ?? white : ink;
     ctx.font = 'bold 12px sans-serif';
     if (kind === 'weather') {
       ctx.fill(new Path2D(`M${x+4} ${y-10}l-11 12h6l-3 8 11-13h-6z`));
@@ -504,7 +506,7 @@ function drawGuide() {
     if (!inside(edge.x, edge.y, 22) || taken.some(overlaps)) continue;
     const {x, y, dx, dy} = edge;
     taken.push(edge);
-    const color = kind === 'help' ? '#ff778b' : '#60f2d2';
+    const color = kind === 'help' ? rideClub?.alert ?? '#ff778b' : mint;
     dot(x, y, 14, color);
     dot(x, y, 12, ink);
     ctx.fillStyle = white;
@@ -528,26 +530,28 @@ function drawGuide() {
       ctx.moveTo(start + 13, y);
       ctx.lineTo(start + width - 13, y);
       ctx.lineWidth = 28;
-      ctx.strokeStyle = '#09202a55';
+      ctx.strokeStyle = ink + '55';
       ctx.stroke();
       ctx.lineWidth = 26;
-      ctx.strokeStyle = frame.day ? white : ink;
+      ctx.strokeStyle = rideClub?.surface ?? (frame.day ? white : ink);
       ctx.stroke();
-      ctx.fillStyle = frame.day ? ink : white;
+      ctx.fillStyle = rideClub?.ink ?? (frame.day ? ink : white);
       ctx.fillText(label, start + width / 2, y + 1);
       break;
     }
   }
   if (gps) {
     if (inside(me.x, me.y)) {
-      dot(me.x, me.y, 11, white);
-      dot(me.x, me.y, 9, '#006052');
-      dot(me.x, me.y, 3, white);
+      const rim = rideClub?.accentInk ?? white;
+      dot(me.x, me.y, 11, rim);
+      dot(me.x, me.y, 9, rideClub?.accent ?? '#006052');
+      dot(me.x, me.y, 3, rim);
     }
     if (inside(gps.x, gps.y)) {
-      dot(gps.x, gps.y, 16, '#1673e640');
-      dot(gps.x, gps.y, 9, white);
-      dot(gps.x, gps.y, 7, '#1673e6');
+      const fix = rideClub?.action ?? '#1673e6';
+      dot(gps.x, gps.y, 16, fix + '40');
+      dot(gps.x, gps.y, 9, rideClub?.actionInk ?? white);
+      dot(gps.x, gps.y, 7, fix);
     }
     return;
   }
@@ -556,7 +560,7 @@ function drawGuide() {
   const angle = (frame.heading - guideMap.getBearing()) * Math.PI / 180;
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const point = (x, y) => [me.x + x * cos - y * sin, me.y + x * sin + y * cos];
-  dot(me.x, me.y, 30, '#ff9d5040');
+  dot(me.x, me.y, 30, (rideClub?.action ?? '#ff9d50') + '40');
   ctx.beginPath();
   ctx.moveTo(...point(0, -20));
   ctx.lineTo(...point(15, 15));

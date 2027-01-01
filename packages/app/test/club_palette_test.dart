@@ -1,0 +1,125 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/association/types/association.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:material_ui/material_ui.dart';
+
+double contrast(Color ink, Color surface) {
+  final a = ink.computeLuminance() + .05, b = surface.computeLuminance() + .05;
+  return a > b ? a / b : b / a;
+}
+
+void main() {
+  test('Un ancien cache avec une seule variante conserve le club', () {
+    const club = Association(
+      id: 5,
+      name: 'Les cols',
+      status: 'Enabled',
+      day: {'accent': '#421e64'},
+    );
+    final theme = HollyTheme.forClub(Brightness.dark, club);
+    final c = theme.colorScheme;
+    expect(c.isClub, isTrue);
+    expect(
+      contrast(c.secondary, c.primaryContainer),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(theme.sliderTheme.activeTrackColor, c.secondary);
+    expect(theme.sliderTheme.thumbColor, c.secondary);
+    expect(
+      theme.inputDecorationTheme.focusedBorder?.borderSide.color,
+      c.secondary,
+    );
+  });
+
+  test('Le mode du club résiste aux copies et transitions de Material', () {
+    const colors = {'accent': '#ae4488', 'action': '#fead47'};
+    final a = HollyTheme.club(Brightness.light, colors);
+    final b = HollyTheme.club(Brightness.dark, colors);
+    for (final t in [0.0, .35, .50, .85, 1.0]) {
+      expect(ThemeData.lerp(a, b, t).colorScheme.copyWith().isClub, isTrue);
+      expect(
+        ThemeData.lerp(HollyTheme.light, HollyTheme.dark, t).colorScheme.isClub,
+        isFalse,
+      );
+    }
+    expect(
+      HollyTheme.club(Brightness.dark, {'accent': 'bad'}),
+      same(HollyTheme.dark),
+    );
+  });
+
+  for (final mode in Brightness.values) {
+    final night = mode == Brightness.dark;
+    test(
+      'Chrome décline le bleu acier comme le studio en mode ${mode.name}',
+      () {
+        final scheme = HollyTheme.club(
+          mode,
+          night
+              ? {'accent': '#939ca7', 'action': '#939aa5'}
+              : {'accent': '#445467', 'action': '#535f70'},
+        ).colorScheme;
+        expect(scheme.primary.toARGB32(), night ? 0xff0d1b2d : 0xffecf3fb);
+        expect(scheme.secondary.toARGB32(), night ? 0xff66a9fa : 0xff285386);
+        expect(scheme.copper.toARGB32(), night ? 0xff97baf2 : 0xff175aba);
+      },
+    );
+
+    test('Une couleur suffit pour toute la palette en mode ${mode.name}', () {
+      final original = night
+          ? HollyTheme.dark.colorScheme
+          : HollyTheme.light.colorScheme;
+      for (final input in [
+        {'accent': '#000000'},
+        {'action': '#ffffff'},
+        {'accent': '#f5f50f'},
+        {'action': '#0000ff'},
+        {'accent': '#939ca7', 'action': '#939aa5'},
+        {'accent': '#00ff88', 'action': '#0000ff'},
+        {'accent': '#ee2266', 'action': '#33ffee'},
+        {'accent': 'oops', 'action': '#1144aa'},
+      ]) {
+        final c = HollyTheme.club(mode, input).colorScheme;
+        expect(c.isClub, isTrue);
+        for (final color in [
+          c.primary,
+          c.surface,
+          c.primaryContainer,
+          c.tertiary,
+          c.secondary,
+          c.copper,
+          c.scheduled,
+          c.gallery,
+          c.error,
+        ]) {
+          expect([
+            original.secondary,
+            original.tertiary,
+            original.copper,
+            original.primary,
+            original.surface,
+          ], isNot(contains(color)));
+        }
+        for (final (ink, base) in [
+          for (final base in [c.primary, c.primaryContainer, c.surface]) ...[
+            (c.onPrimary, base),
+            (c.onPrimaryContainer, base),
+            (c.secondary, base),
+            (c.copper, base),
+          ],
+          (c.onSecondary, c.secondary),
+          (c.onCopper, c.copper),
+          (c.onSecondaryContainer, c.secondaryContainer),
+          (c.onTertiaryContainer, c.tertiaryContainer),
+          (c.onError, c.error),
+        ]) {
+          expect(
+            contrast(ink, base),
+            greaterThanOrEqualTo(4.5),
+            reason: '$input: $ink on $base',
+          );
+        }
+      }
+    });
+  }
+}

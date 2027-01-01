@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'guide_icon.dart';
@@ -47,6 +48,18 @@ class _GuideCanvasState extends State<GuideCanvas> {
   final _labels = <(String, Color), TextPainter>{};
   final _arrows = <Direction, TextPainter>{};
 
+  @override
+  void didUpdateWidget(GuideCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.clubColors != oldWidget.clubColors) {
+      for (final painter in _labels.values.followedBy(_arrows.values)) {
+        painter.dispose();
+      }
+      _labels.clear();
+      _arrows.clear();
+    }
+  }
+
   _Turn _turn(GuideSession session) {
     final cue = session.next;
     final point = session.current.point(cue.at);
@@ -60,7 +73,7 @@ class _GuideCanvasState extends State<GuideCanvas> {
             package: icon.fontPackage,
             fontSize: 28,
             height: 1,
-            color: _ink,
+            color: widget.clubColors?.onCopper ?? const Color(0xff09202a),
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -216,10 +229,6 @@ class _Road {
   }
 }
 
-const _ink = Color(0xff09202a);
-const _white = Color(0xfffaffff);
-const _copper = Color(0xffffa361);
-
 class _RoadPainter extends CustomPainter {
   final _Road road;
   final bool day, valid;
@@ -254,6 +263,12 @@ class _RoadPainter extends CustomPainter {
       old.road != road ||
       old.turn != turn ||
       !listEquals(old.pins, pins);
+
+  Color get _ink => clubColors?.onCopper ?? const Color(0xff09202a);
+  Color get _white => clubColors?.onPrimary ?? const Color(0xfffaffff);
+  Color get _copper => clubColors?.copper ?? const Color(0xffffa361);
+  Color get _action =>
+      clubColors?.copper ?? (day ? const Color(0xffad390a) : _copper);
 
   late final _fill = Paint();
   late final _line = Paint()
@@ -331,17 +346,24 @@ class _RoadPainter extends CustomPainter {
       return center + Offset(x * cos + y * sin, -x * sin + y * cos);
     }
 
-    final ink = day ? _ink : _white;
+    final ink = clubColors?.onPrimary ?? (day ? _ink : _white);
     // Use the contrast-checked accent, never the raw club button color.
     final route =
         clubColors?.secondary ??
         (day ? const Color(0xff006052) : const Color(0xff53edcb));
-    final surface = day ? _white : const Color(0xff071217);
+    final surface =
+        clubColors?.primary ?? (day ? _white : const Color(0xff071217));
     final link = road.route != road.original;
     final background = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: day
+      colors: clubColors != null
+          ? [
+              Color.lerp(surface, route, .21)!,
+              clubColors!.primaryContainer,
+              surface,
+            ]
+          : day
           ? const [Color(0xfff4f8e9), Color(0xffdcefe5), Color(0xffc1e3dc)]
           : const [Color(0xff183c3b), Color(0xff102b33), Color(0xff07171f)],
     );
@@ -385,11 +407,12 @@ class _RoadPainter extends CustomPainter {
     canvas.drawPath(
       road.whole,
       _stroke(
-        day ? const Color(0xff799392) : const Color(0xff607483),
+        clubColors?.outlineVariant ??
+            (day ? const Color(0xff799392) : const Color(0xff607483)),
         width / zoom,
       ),
     );
-    final ahead = link ? (day ? const Color(0xffad390a) : _copper) : route;
+    final ahead = link ? _action : route;
     canvas.drawPath(road.ahead, _stroke(ahead, width / zoom));
     canvas.restore();
 
@@ -481,12 +504,14 @@ class _RoadPainter extends CustomPainter {
 
     if (!valid) return;
     if (gps != null) {
-      _dot(canvas, center, 11, _white);
-      _dot(canvas, center, 9, const Color(0xff006052));
-      _dot(canvas, center, 3, _white);
-      _dot(canvas, gps, 16, const Color(0x401673e6));
-      _dot(canvas, gps, 9, _white);
-      _dot(canvas, gps, 7, const Color(0xff1673e6));
+      final fix = clubColors?.copper ?? const Color(0xff1673e6);
+      final rim = clubColors?.onSecondary ?? _white;
+      _dot(canvas, center, 11, rim);
+      _dot(canvas, center, 9, clubColors?.secondary ?? const Color(0xff006052));
+      _dot(canvas, center, 3, rim);
+      _dot(canvas, gps, 16, fix.withAlpha(64));
+      _dot(canvas, gps, 9, clubColors?.onCopper ?? _white);
+      _dot(canvas, gps, 7, fix);
       return;
     }
     canvas.save();
@@ -500,7 +525,12 @@ class _RoadPainter extends CustomPainter {
       ..lineTo(0, 9)
       ..lineTo(-15, 15)
       ..close();
-    _dot(canvas, Offset.zero, 30, const Color(0x40ff9d50));
+    _dot(
+      canvas,
+      Offset.zero,
+      30,
+      clubColors?.copper.withAlpha(64) ?? const Color(0x40ff9d50),
+    );
     canvas.drawPath(arrow, _stroke(_white, 9));
     canvas.drawPath(arrow, _stroke(_ink, 4));
     canvas.drawPath(arrow, _fill..color = _copper);
@@ -530,7 +560,7 @@ class _RoadPainter extends CustomPainter {
           ..lineTo(4, -9)
           ..lineTo(-4, -9)
           ..close(),
-        _fill..color = day ? const Color(0xffad390a) : _copper,
+        _fill..color = _action,
       );
       canvas.restore();
     }
@@ -569,13 +599,14 @@ class _RoadPainter extends CustomPainter {
   }
 
   Color _pinColor(_Pin pin) => switch (_priority(pin.kind)) {
-    0 => const Color(0xffbc3049),
+    0 => clubColors?.error ?? const Color(0xffbc3049),
     1 || 2 => _copper,
-    _ => const Color(0xff60f2d2),
+    _ => clubColors?.secondary ?? const Color(0xff60f2d2),
   };
 
   void _pin(Canvas canvas, _Pin pin, Offset at) {
     final color = _pinColor(pin);
+    final alertInk = clubColors?.onError ?? _white;
     _dot(canvas, at, 16, _ink);
     _dot(canvas, at, 14, _white);
     _dot(canvas, at, 12.5, color);
@@ -592,7 +623,7 @@ class _RoadPainter extends CustomPainter {
             ..lineTo(7, -3)
             ..lineTo(1, -3)
             ..close(),
-          _fill..color = _white,
+          _fill..color = alertInk,
         );
       case 'fuel':
       case 'station':
@@ -619,20 +650,20 @@ class _RoadPainter extends CustomPainter {
         canvas.drawLine(
           const Offset(-5, 0),
           const Offset(5, 0),
-          _stroke(_white, 4),
+          _stroke(alertInk, 4),
         );
         canvas.drawLine(
           const Offset(0, -5),
           const Offset(0, 5),
-          _stroke(_white, 4),
+          _stroke(alertInk, 4),
         );
       case 'traffic':
         canvas.drawLine(
           const Offset(0, -7),
           const Offset(0, 1),
-          _stroke(_white, 4),
+          _stroke(alertInk, 4),
         );
-        _dot(canvas, const Offset(0, 7), 2.2, _white);
+        _dot(canvas, const Offset(0, 7), 2.2, alertInk);
       default:
         _text(canvas, Offset.zero, pin.label, _ink, 21);
         if (pin.kind == 'lead' || pin.kind == 'sweep') {

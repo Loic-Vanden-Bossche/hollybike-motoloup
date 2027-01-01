@@ -49,7 +49,11 @@ const label = i => data.stops[i].name || 'Km ' + (data.stops[i].meters / 1000).t
 function datedTime(unix) {
   return (onDay(unix) !== onDay(data.start) ? onDay(unix) + ' · ' : '') + atTime(unix);
 }
+let weatherPalette;
 function wetColor(risk) {
+  if (weatherPalette) {
+    return risk == null ? weatherPalette.muted : risk >= 50 ? weatherPalette.ink : weatherPalette.accent;
+  }
   return risk == null ? '#8596a4' : risk >= 50 ? day ? '#225ed6' : '#81adff' : day ? '#008375' : '#60f2d1';
 }
 
@@ -348,6 +352,8 @@ function compareTimes() {
 function openWeather(plan,options) {
   data=plan;
   day=options.day;
+  weatherPalette = options.palette;
+  if (weatherPalette) setRideClub(weatherPalette, document.body, day);
   focused=options.focused===true;
   if (focused) {
     for (const id of ['compare','stops','passages']) $(id).hidden=true;

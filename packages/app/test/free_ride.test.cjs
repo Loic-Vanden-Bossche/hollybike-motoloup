@@ -26,7 +26,9 @@ function dashboard() {
     LiveMetrics: require('../assets/ride_map/live_metrics.js'),
     riders: new Map(),
   });
-  vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/live.js'), 'utf8'), context);
+  for (const asset of ['cartography', 'live']) {
+    vm.runInContext(fs.readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
+  }
   context.initMap = () => {
     centers.push(vm.runInContext('session.fix.point', context));
     vm.runInContext('map = {stop() {}}', context);

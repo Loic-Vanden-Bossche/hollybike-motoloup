@@ -150,7 +150,8 @@ function graph(path) {
 }
 function metricLook() {
   const m = spec[metric];
-  $('ride').style.setProperty('--metric', day ? m.light : m.night);
+  const color = rideClub ? (m.palette === 1 ? rideClub.action : rideClub.accent) : (day ? m.light : m.night);
+  $('ride').style.setProperty('--metric', color);
   $('pill').style.transform = 'translateX(' + Math.min(2, metric) * 100 + '%)';
   document.querySelectorAll('[data-m]').forEach((el, i) => {
     const index = i === 2 ? Math.max(i, metric) : i;
@@ -262,7 +263,7 @@ function projectRoute() {
 let transition = 1;
 function redraw(previousMetric = metric) {
   if (street) {
-    const ramp = (day ? dayColors : routeColors)[spec[metric].palette];
+    const ramp = rideClub?.ramp ?? (day ? dayColors : routeColors)[spec[metric].palette];
     const palette = $('value').hidden ? [ramp[1]] :
       curves[metric].filter((_, i) => i % 3 === 0).map(v => ramp[Math.round((48 - v) * 4 / 42)]);
     streets.progress(fraction, time(), palette);
@@ -276,7 +277,7 @@ function redraw(previousMetric = metric) {
     strip.height = 2;
     const ctx = strip.getContext('2d');
     [previousMetric, metric].forEach((index, row) => {
-      const ramp = (day ? dayColors : routeColors)[spec[index].palette];
+      const ramp = rideClub?.ramp ?? (day ? dayColors : routeColors)[spec[index].palette];
       curves[index].forEach((value, i) => {
         ctx.fillStyle = ramp[$('value').hidden ? 1 : Math.round(((48 - value) * 4) / 42)];
         ctx.fillRect(i, row, 1, 1);
@@ -285,7 +286,7 @@ function redraw(previousMetric = metric) {
     renderer.palette(strip);
     return;
   }
-  const palette = (day ? dayColors : routeColors)[spec[metric].palette];
+  const palette = rideClub?.ramp ?? (day ? dayColors : routeColors)[spec[metric].palette];
   colors = pts.map((p) =>
     eventView || $('value').hidden
       ? palette[1]
@@ -487,23 +488,22 @@ function refreshBackground() {
 const pins = [];
 // Rasterize each endpoint once. Both the free camera and the moving canvas
 // use the same markers, at a constant size regardless of the zoom.
-function routePin(finish) {
-  const canvas = document.createElement('canvas');
+function routePin(finish, canvas = document.createElement('canvas')) {
   canvas.className = 'pin';
   canvas.width = canvas.height = 96;
   canvas.setAttribute('aria-label', finish ? 'Arrivée' : 'Départ');
   const ctx = canvas.getContext('2d');
   ctx.scale(3, 3);
-  const ink = '#092330',
-    paper = '#f2fff9',
-    mint = '#55e1c3';
+  const ink = rideClub?.base ?? '#092330',
+    paper = rideClub?.action ?? '#f2fff9',
+    mint = rideClub?.accent ?? '#55e1c3';
   function disc(r, color) {
     ctx.beginPath();
     ctx.arc(16, 16, r, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
   }
-  ctx.shadowColor = '#00151fcc';
+  ctx.shadowColor = rideClub ? ink + 'cc' : '#00151fcc';
   ctx.shadowBlur = 8;
   ctx.shadowOffsetY = 3;
   disc(12, ink);
@@ -555,7 +555,7 @@ function drawScene() {
   }
   const pilot = view.project(lastPoint);
   if (t === 1) flyIn = null;
-  renderer.draw(terrain, view, fraction, day, transition);
+  renderer.draw(terrain, view, fraction, day, transition, rideClub);
   for (const [index, pin] of pins.entries()) {
     const point = xy[index ? xy.length - 1 : 0];
     const p = screen(point);
@@ -905,12 +905,32 @@ function start() {
   if (!relief || street || captured) raf = requestAnimationFrame(frame);
 }
 
-function changeTheme(light) {
-  if (day === light) return;
-  const previous = rideLayers(day);
+let ridePalettes;
+function syncMapTheme(theme) {
+  ridePalettes = {light: theme.light, dark: theme.dark};
+  changeTheme(theme.day, true);
+}
+
+// Only replay has a second stroke showing the distance already covered.
+// Keep that progress visible even when the file has no recorded metrics.
+function replayLayers(layers) {
+  if (rideClub && !eventView) {
+    layers.find(layer => layer.id === 'path').paint['line-color'] = mapTint(rideClub.base, rideClub.accent, .66);
+  }
+  return layers;
+}
+
+function changeTheme(light, force = false) {
+  if (!force && day === light) return;
+  const previous = replayLayers(rideLayers(day));
   day = light;
+  setRideClub(day ? ridePalettes.light : ridePalettes.dark, $('ride'), day);
+  document.querySelectorAll('canvas.pin').forEach(canvas =>
+    routePin(canvas.getAttribute('aria-label') === 'Arrivée', canvas));
+  map.updateImage('ripples', ripples());
+  if (eventView) updatePhotoColors();
   ui();
-  for (const [i, layer] of rideLayers(day).entries()) {
+  for (const [i, layer] of replayLayers(rideLayers(day)).entries()) {
     if (relief && !street && layer.id === 'lake') continue;
     for (const [key, value] of Object.entries(layer.paint ?? {})) {
       if (JSON.stringify(value) !== JSON.stringify(previous[i].paint[key])) {
@@ -946,6 +966,8 @@ function reveal() {
 function openRide(track, options) {
   if (map) return false;
   day = options.day;
+  ridePalettes = {light: options.light, dark: options.dark};
+  setRideClub(day ? ridePalettes.light : ridePalettes.dark, $('ride'), day);
   eventView = options.event;
   if (!eventView) initControls();
   reduced = options.reduced || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -959,6 +981,7 @@ function openRide(track, options) {
   graph(curves[0]);
   ui();
   const style = rideStyle(day, pts);
+  replayLayers(style.layers);
   if (!eventView) style.sources.route.lineMetrics = true;
   map = new maplibregl.Map({
     container: 'map',

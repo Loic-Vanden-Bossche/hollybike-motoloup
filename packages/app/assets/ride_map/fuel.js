@@ -591,16 +591,16 @@ function movePosition() {
 }
 function mount(day) {
   const style = rideStyle(day, tour);
-  style.layers.find((l) => l.id === 'path').paint['line-color'] = day ? '#00756a' : '#51dabe';
+  style.layers.find((l) => l.id === 'path').paint['line-color'] = rideClub?.accent ?? (day ? '#00756a' : '#51dabe');
   style.sources.reserve = { type: 'geojson', data: empty };
   style.layers.push({
     id: 'reserve', source: 'reserve', type: 'line', layout: smooth,
-    paint: { 'line-width': 5, 'line-color': day ? '#c54810' : '#ff9858' },
+    paint: { 'line-width': 5, 'line-color': rideClub?.action ?? (day ? '#c54810' : '#ff9858') },
   });
   style.sources.stop = { type: 'geojson', data: empty };
   for (const [width, color] of [
-    [8, '#162b36'],
-    [4.5, '#ff994f'],
+    [8, rideClub?.base ?? '#162b36'],
+    [4.5, rideClub?.action ?? '#ff994f'],
   ]) {
     style.layers.push({
       id: 'stop' + width,
@@ -752,6 +752,7 @@ function bind() {
   window.addEventListener('online', refresh);
 }
 function openFuel(track, options) {
+  if (options.palette) setRideClub(options.palette, $('app'), options.day);
   tour = track.points;
   guidance = !!options.guidance;
   startGuidance = !!options.startGuidance;

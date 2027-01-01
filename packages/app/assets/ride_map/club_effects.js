@@ -1,6 +1,6 @@
 // Shared by the Android WebView and the browser studio. Draw in logical button
 // coordinates so the same motifs fit the preview and the club page.
-const ClubEffects = (() => {
+export const { styles, paint } = (() => {
   'use strict';
   const styles = {
     virage: {
@@ -526,21 +526,26 @@ const ClubEffects = (() => {
     fill(c, strip, 0, 15, 336, 26);
   }
 
-  function paint(c, { effect, day, intensity, action, matching }, t = 0, origin = 0.5) {
+  function paint(c, { effect, day, intensity, action, custom }, t = 0, origin = 0.5) {
     const chrome = effect === 'chrome';
-    const base = chrome ? '#dce3ee' : action;
+    const base = action;
     c.save();
     c.scale(c.canvas.width / 336, c.canvas.height / 56);
     fill(c, base);
     const phase = t * TAU;
     styles[effect].draw(c, day, { t, origin, phase, wave: sin(phase), u: ease(t), pulse: sin(pi * t) ** 2 });
-    if (!chrome) protectLabel(c, effect, day);
+    // With club colors the SVG filter tones the assembled texture. Opacity
+    // and label protection are applied by the button after that filter.
+    if (custom || chrome) {
+      c.restore();
+      return;
+    }
+    protectLabel(c, effect, day);
     // Blend the assembled design once. Applying opacity to each stroke would
     // exaggerate overlapping details and make low intensities unpredictable.
-    c.globalAlpha = 1 - (intensity / 100) * (chrome || matching ? 1 : 0.45);
+    c.globalAlpha = 1 - intensity / 100;
     fill(c, base);
     c.restore();
   }
   return { styles, paint };
 })();
-if (typeof module !== 'undefined' && module.exports) module.exports = ClubEffects;

@@ -325,6 +325,7 @@ void main() {
     double width = 390,
     bool day = false,
     double scale = 1,
+    ThemeData? theme,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 860);
@@ -334,7 +335,7 @@ void main() {
       RepaintBoundary(
         key: key,
         child: MaterialApp(
-          theme: day ? HollyTheme.light : HollyTheme.dark,
+          theme: theme ?? (day ? HollyTheme.light : HollyTheme.dark),
           debugShowCheckedModeBanner: false,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
@@ -1097,15 +1098,26 @@ void main() {
     ('night', 390.0, 1.0, false),
     ('day', 390.0, 1.0, true),
     ('narrow', 320.0, 1.8, false),
+    ('club-night', 390.0, 1.0, false),
+    ('club-day', 390.0, 1.0, true),
   ]) {
     testWidgets('Carnet, garage et badges · $name', (tester) async {
       final source = _Fake(_data(cover: photo));
+      final club = name.startsWith('club')
+          ? HollyTheme.club(
+              day ? Brightness.light : Brightness.dark,
+              day
+                  ? const {'accent': '#782C92', 'action': '#A03056'}
+                  : const {'accent': '#D591FF', 'action': '#FF8EA3'},
+            )
+          : null;
       final key = await render(
         tester,
         source,
         width: width,
         scale: scale,
         day: day,
+        theme: club,
       );
       expect(find.text('3 balades'), findsOneWidget);
       expect(find.text('14 compagnons'), findsOneWidget);
@@ -1120,6 +1132,12 @@ void main() {
       await tester.pumpAndSettle();
       await capture(tester, key, 'garage-$name');
       expect(find.text('Honda CB500F'), findsOneWidget);
+      if (club != null) {
+        expect(
+          tester.widget<Text>(find.text('●  Moto active')).style?.color,
+          club.colorScheme.onSecondary,
+        );
+      }
       expect(tester.takeException(), isNull);
       await tester.tap(find.byType(Tab).at(2));
       await tester.pumpAndSettle();

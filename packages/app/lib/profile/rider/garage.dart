@@ -8,6 +8,7 @@ import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:hollybike/image/utils/upload_jpeg.dart';
 import 'package:hollybike/image/widgets/image_picker/image_picker_modal.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:hollybike/ui/widgets/unsaved_changes.dart';
@@ -192,11 +193,13 @@ class Garage extends StatelessWidget {
                           top: 12,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: const Color(0xee081b24),
+                              color: c.isClub
+                                  ? c.secondary
+                                  : const Color(0xee081b24),
                               borderRadius: BorderRadius.circular(30),
                             ),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 7,
                               ),
@@ -205,7 +208,9 @@ class Garage extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xff62efd0),
+                                  color: c.isClub
+                                      ? c.onSecondary
+                                      : const Color(0xff62efd0),
                                 ),
                               ),
                             ),

@@ -174,7 +174,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-07-b02",
 			title: "Lorsqu’une place se libère",
-			pins: [pin(3, 6.5, 31.1, 86.9, 10.5, "Vérifiez la date limite en orange. Si la place vous convient, touchez « Confirmer ma place ».")],
+			pins: [pin(3, 6.5, 31.1, 86.9, 10.5, "Vérifiez la date limite. Si la place vous convient, touchez « Confirmer ma place ».")],
 		},
 	],
 	vote: [
@@ -220,7 +220,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-17-a04",
 			title: "Avant l’envoi",
-			pins: [pin(2, 4.6, 62.3, 90.8, 8.5, "Choisissez « Inscrits uniquement » pour limiter l’accès à votre album. Ici, la case du lieu et de la date est aussi décochée."), pin(3, 3.8, 89.2, 92.3, 7.8, "Vérifiez la sélection et touchez le bouton orange pour envoyer la photo.")],
+			pins: [pin(2, 4.6, 62.3, 90.8, 8.5, "Choisissez « Inscrits uniquement » pour limiter l’accès à votre album. Ici, la case du lieu et de la date est aussi décochée."), pin(3, 3.8, 89.2, 92.3, 7.8, "Vérifiez la sélection et touchez le bouton en bas de l’écran pour envoyer la photo.")],
 		},
 		{
 			image: "club-17-b02",
@@ -373,7 +373,7 @@ export const memberViews: Record<string, GuideView[]> = {
 		{
 			image: "club-14-a015",
 			title: "Repérer les retards",
-			pins: [pin(4, 5, 59.3, 90.8, 13.8, "L’heure prévue d’une personne en retard apparaît en orange sous son nom.")],
+			pins: [pin(4, 5, 59.3, 90.8, 13.8, "L’heure prévue d’une personne en retard apparaît sous son nom.")],
 		},
 	],
 	depenses: [

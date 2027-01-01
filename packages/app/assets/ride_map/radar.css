@@ -53,3 +53,14 @@ body.day { background: #e8eee6; }
   background: #237bff;
   box-shadow: 0 0 0 10px #287dff40, 0 1px 5px #002254cc;
 }
+
+body.club-map { background: var(--base) }
+.club-map #status, .club-map .pin { color: var(--ink) }
+.club-map #status span, .club-map .pin b { background: var(--surface); border-color: var(--rim) }
+.club-map .pin { background: var(--accent); border-color: var(--base); box-shadow: 0 0 0 2px var(--ink) }
+.club-map .pin.finish, .club-map .pin.loop {
+  background: repeating-conic-gradient(var(--action) 0 25%, var(--actionInk) 25% 50%) 0 0 / 10px 10px;
+}
+.club-map .pin.loop { border-color: var(--accent) }
+.club-map .pin.place, .club-map .pin.rider { background: var(--action) }
+.club-map .pin.rider { box-shadow: 0 0 0 10px color-mix(in srgb, var(--action) 25%, transparent) }

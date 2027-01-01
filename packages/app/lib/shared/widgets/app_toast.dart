@@ -2,6 +2,8 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -32,12 +34,18 @@ class Toast {
     showCustomToast(
       context,
       message,
-      Lottie.asset(
-        'assets/lottie/lottie_success_animation.json',
-        width: 30,
-        height: 30,
-        repeat: false,
-      ),
+      Theme.of(context).colorScheme.isClub
+          ? Icon(
+              Icons.check_circle_rounded,
+              color: Theme.of(context).colorScheme.secondary,
+              size: 30,
+            )
+          : Lottie.asset(
+              'assets/lottie/lottie_success_animation.json',
+              width: 30,
+              height: 30,
+              repeat: false,
+            ),
     );
   }
 
@@ -45,7 +53,7 @@ class Toast {
     showCustomToast(
       context,
       message,
-      const Icon(Icons.error, color: Colors.red, size: 30),
+      Icon(Icons.error, color: Theme.of(context).colorScheme.error, size: 30),
     );
   }
 
@@ -56,6 +64,7 @@ class Toast {
     Widget icon, [
     int animationDuration = 250,
   ]) {
+    final c = Theme.of(context).colorScheme;
     return OverlayEntry(
       builder:
           (context) => Positioned(
@@ -80,7 +89,7 @@ class Toast {
                             horizontal: 20,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.9),
+                            color: c.isClub ? c.primaryContainer : Colors.black.withValues(alpha: 0.9),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
@@ -93,9 +102,9 @@ class Toast {
                                   message,
                                   textAlign: TextAlign.center,
                                   softWrap: true,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 18,
-                                    color: Color(0xFFFFFFFF),
+                                    color: c.isClub ? c.onPrimary : Colors.white,
                                   ),
                                 ),
                               ),

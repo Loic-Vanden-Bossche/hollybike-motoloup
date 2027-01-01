@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/offline/pack.dart' show accountFolder;
 import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:hollybike/shared/widgets/loaders/themed_refresh_indicator.dart';
@@ -54,14 +55,17 @@ class _ProfileJourneysState extends State<ProfileJourneys> {
   }
 
   bool? _day;
+  String? _palette;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final day = Theme.of(context).brightness == Brightness.light;
-    if (_day == day) return;
+    final palette = mapPalette(Theme.of(context).colorScheme)?.previewKey;
+    if (_day == day && _palette == palette) return;
+    _palette = palette;
     _day = day;
-    _outlines?.update(_bloc.state.userJourneys, day: day);
+    _outlines?.update(_bloc.state.userJourneys, day: day, palette: palette);
   }
 
   @override
@@ -98,7 +102,7 @@ class _ProfileJourneysState extends State<ProfileJourneys> {
         if (state.status == ProfileJourneysStatus.success ||
             (state.status == ProfileJourneysStatus.error &&
                 state.userJourneys.isEmpty)) {
-          _outlines?.update(state.userJourneys, day: _day!);
+          _outlines?.update(state.userJourneys, day: _day!, palette: _palette);
         }
       },
       builder: (context, state) => ThemedRefreshIndicator(

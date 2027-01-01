@@ -122,7 +122,7 @@ class _RideComparisonState extends State<RideComparison>
     final theme = Theme.of(context), c = theme.colorScheme;
     final reference = selected;
     final peers = reference == null ? widget.peers : [reference];
-    final other = HollyTheme.scheduled(theme.brightness);
+    final other = theme.colorScheme.scheduled;
     final metrics = <Widget>[];
     for (final m in RideMetric.values) {
       final current = m.read(widget.subject);
@@ -270,7 +270,7 @@ class _Pair extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), c = theme.colorScheme;
-    final other = HollyTheme.scheduled(theme.brightness);
+    final other = theme.colorScheme.scheduled;
     final ceiling = math.max(a, b);
     final showBars = ceiling > 0 && math.min(a, b) >= 0;
     final reduced = MediaQuery.disableAnimationsOf(context);

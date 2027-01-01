@@ -10,23 +10,24 @@ function focusSaved(point){
 function savedPosition(point){
   savedMap?.getSource('me')?.setData({type:'MultiPoint',coordinates:point?[point]:[]});
 }
-function openSaved(day, vector, terrain, reduced){
+function openSaved(day, vector, terrain, reduced, palette){
   try{
     reducedMotion=reduced;
+    setRideClub(palette, document.documentElement, day);
     const style=rideStyle(day,[]);
-    style.layers.find(l=>l.id==='path').paint['line-color']=day?'#00796c':'#56f4ce';
+    style.layers.find(l=>l.id==='path').paint['line-color']=rideClub?.accent ?? (day?'#00796c':'#56f4ce');
     savedStyle(style, vector, terrain);
     style.sources.route.data={type:'MultiLineString',coordinates:lines};
     const ends = lines.flatMap(l=>[l[0],l[l.length-1]]);
     for(const [id,points,color,radius,minzoom] of [
-      ['stations',fuel,'#ffb068',5,10],
-      ['startEnd',ends,day?'#087f71':'#50efd1',6,0],
-      ['me',[],'#2d8dfe',8,0]
+      ['stations',fuel,rideClub?.action ?? '#ffb068',5,10],
+      ['startEnd',ends,rideClub?.accent ?? (day?'#087f71':'#50efd1'),6,0],
+      ['me',[],rideClub?.action ?? '#2d8dfe',8,0]
     ]){
       style.sources[id]={type:'geojson',data:{type:'MultiPoint',coordinates:points}};
       style.layers.push({id,source:id,type:'circle',minzoom,paint:{
         'circle-radius':radius,'circle-color':color,'circle-stroke-width':2,
-        'circle-stroke-color':id==='me'?'#ffffff':'#091d24'
+        'circle-stroke-color':rideClub?.base ?? (id==='me'?'#ffffff':'#091d24')
       }});
     }
     savedBounds=new maplibregl.LngLatBounds();

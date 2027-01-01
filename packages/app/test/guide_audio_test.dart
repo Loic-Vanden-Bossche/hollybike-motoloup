@@ -7,6 +7,7 @@ import 'package:hollybike/journey/navigation/guide_details.dart';
 import 'package:hollybike/journey/navigation/guide_fuel.dart';
 import 'package:hollybike/journey/navigation/guide_scene.dart';
 import 'package:hollybike/journey/navigation/guide_session.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -231,7 +232,7 @@ void main() {
               builder: (_, update) => GuideDetails(
                 scene: const GuideScene(),
                 session: session,
-                day: true,
+                theme: HollyTheme.light,
                 online: false,
                 onlineMap: false,
                 backgroundSupported: true,

@@ -164,3 +164,21 @@ dialog p { color: var(--dim); font-size: 13px; line-height: 1.5; margin: 12px 0 
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
 .reduced * { animation: none !important; transition: none !important }
+
+.club-map #sketch { background: radial-gradient(ellipse at 30% 60%,var(--rim), transparent 70%) }
+.club-map #sheet { background: var(--panel) }
+.club-map .pin.current {
+  background: var(--mint); color: var(--accentInk); border-color: var(--base);
+  --sun: var(--accentInk); --rain: var(--accentInk);
+}
+.club-map #cursor {
+  background: var(--action); border-color: var(--actionInk);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--action) 28%, transparent);
+}
+.club-map .cloud { fill: var(--muted); stroke: var(--base) }
+.club-map #notice, .club-map #compare, .club-map [aria-pressed=true]:is(.mini,.choice) {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: var(--edge);
+}
+.club-map #play { color: var(--actionInk); background: var(--action); border-color: var(--base); box-shadow: none }
+.club-map #scrub::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--rim) }

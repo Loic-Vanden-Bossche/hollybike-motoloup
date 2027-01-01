@@ -53,7 +53,8 @@ class _RiderMapState extends State<RiderMap> {
   bool _offline = !RideMap.supported;
   bool _interacting = false, _pendingReveal = false;
   int _generation = 0;
-  bool? _day;
+  AtlasPaper? _paper;
+  Timer? _paletteTimer;
   InAppWebViewController? _web;
   final _transform = TransformationController();
 
@@ -94,10 +95,14 @@ class _RiderMapState extends State<RiderMap> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final day = Theme.of(context).brightness == Brightness.light;
-    if (_day != null && _day != day && _details) {
+    final paper = AtlasPaper(Theme.of(context).colorScheme);
+    if (_paper != null && _paper != paper && _details) {
       if (_ready) {
-        unawaited(_recolor(day, _generation));
+        // Coalesce the interpolated colors from AnimatedTheme into one style update.
+        _paletteTimer?.cancel();
+        _paletteTimer = Timer(const Duration(milliseconds: 100), () {
+          if (mounted && _ready) unawaited(_recolor(paper, _generation));
+        });
       } else {
         _generation++;
         _pendingReveal = false;
@@ -106,13 +111,13 @@ class _RiderMapState extends State<RiderMap> {
         _timer = Timer(const Duration(seconds: 16), _fallback);
       }
     }
-    _day = day;
+    _paper = paper;
   }
 
-  Future<void> _recolor(bool day, int generation) async {
+  Future<void> _recolor(AtlasPaper paper, int generation) async {
     try {
       await _web?.evaluateJavascript(
-        source: 'recolorRides($day,${jsonEncode(AtlasPaper(day))})',
+        source: 'recolorRides(${paper.day},${jsonEncode(paper)})',
       );
     } catch (_) {
       if (generation == _generation) _fallback();
@@ -122,6 +127,7 @@ class _RiderMapState extends State<RiderMap> {
   @override
   void dispose() {
     _timer?.cancel();
+    _paletteTimer?.cancel();
     _transform.dispose();
     super.dispose();
   }
@@ -147,7 +153,7 @@ class _RiderMapState extends State<RiderMap> {
     bool stale() => !mounted || _offline || _generation != generation;
     if (url.toString() != _url || stale() || _web != null) return;
     _web = web;
-    final day = Theme.of(context).brightness == Brightness.light;
+    final day = _paper!.day;
     final reduced = MediaQuery.disableAnimationsOf(context);
     try {
       // Send coordinates, public atlas data and temporary indices only.
@@ -178,7 +184,7 @@ class _RiderMapState extends State<RiderMap> {
               if (place.point case final p?) [index, place.name, p.$1, p.$2],
         ];
         final paper = jsonEncode({
-          'colors': AtlasPaper(day),
+          'colors': _paper,
           'tones': widget.atlas.departmentTones,
           'visits': [
             for (final ride in _rides)
@@ -327,7 +333,7 @@ class _RiderMapState extends State<RiderMap> {
         IgnorePointer(
           key: const ValueKey('paper'),
           child: RepaintBoundary(
-            child: CustomPaint(painter: AtlasSheet(_day!)),
+            child: CustomPaint(painter: AtlasSheet(_paper!)),
           ),
         ),
         if (_offline && RideMap.supported)

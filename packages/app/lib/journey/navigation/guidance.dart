@@ -1683,32 +1683,27 @@ class _GuidancePageState extends State<GuidancePage>
     super.dispose();
   }
 
-  // The guidance screen can override the app brightness. Reuse its resolved
-  // colors across GPS updates and keep the palette out of the service transfer.
-  ({Association club, ColorScheme colors})? _guidePalette;
+  // The day/night switch is local to this screen. Reuse its resolved theme
+  // across fixes, including private rides, without adding it to GPS transfers.
+  ({Association club, ThemeData theme})? _guidePalette;
 
-  ColorScheme? _clubColors(bool day) {
-    final identity = widget.identity;
-    final event = identity?['event'];
-    if (event is! int || event <= 0 || identity?['solo'] != null) return null;
-    final club = ClubScope.brandedOf(context);
-    if (club == null || (day ? club.day : club.night).isEmpty) return null;
+  ThemeData _guideTheme(bool day) {
     final brightness = day ? Brightness.light : Brightness.dark;
+    final club = ClubScope.of(context);
+    if (club == null) return day ? HollyTheme.light : HollyTheme.dark;
     final cached = _guidePalette;
     if (cached == null ||
         cached.club != club ||
-        cached.colors.brightness != brightness) {
-      _guidePalette = (
-        club: club,
-        colors: HollyTheme.forClub(brightness, club).colorScheme,
-      );
+        cached.theme.brightness != brightness) {
+      _guidePalette = (club: club, theme: HollyTheme.forClub(brightness, club));
     }
-    return _guidePalette!.colors;
+    return _guidePalette!.theme;
   }
 
   @override
   Widget build(BuildContext context) {
     final day = _sun ?? (Theme.of(context).brightness == Brightness.light);
+    final theme = _guideTheme(day);
     final scene = _scene(pins: _visible);
     Widget? details;
     if (_details && !_locked) {
@@ -1760,7 +1755,7 @@ class _GuidancePageState extends State<GuidancePage>
         },
         scene: scene,
         session: _session,
-        day: day,
+        theme: theme,
         onClose: close,
         options: _options,
         onOptions: _setOptions,
@@ -1821,7 +1816,6 @@ class _GuidancePageState extends State<GuidancePage>
     training?.guidance(now, quiet: quiet);
     final panel = GuidePanel(
       cycleSport: _options.cycleSport,
-      clubColors: _clubColors(day),
       saved: _current && _session.planVersion == null ? widget.saved : null,
       title: _session.planVersion == null
           ? widget.title
@@ -1898,23 +1892,26 @@ class _GuidancePageState extends State<GuidancePage>
               index: details == null ? 0 : 1,
               sizing: StackFit.expand,
               children: [
-                panel,
+                Theme(data: theme, child: panel),
                 if (details != null)
                   ScaffoldMessenger(key: _detailsMessenger, child: details),
               ],
             ),
           ),
           if (_tool case final key?)
-            Navigator(
-              key: ObjectKey(key),
-              onGenerateRoute: (_) => PageRouteBuilder<void>(
-                opaque: false,
-                pageBuilder: (context, _, _) => SizedBox.shrink(key: key),
+            Theme(
+              data: theme,
+              child: Navigator(
+                key: ObjectKey(key),
+                onGenerateRoute: (_) => PageRouteBuilder<void>(
+                  opaque: false,
+                  pageBuilder: (context, _, _) => SizedBox.shrink(key: key),
+                ),
               ),
             ),
           if (_exiting)
             GuideExit(
-              day: day,
+              theme: theme,
               arrived: _session.arrived,
               recording: widget.recording,
               saving: _saving,

@@ -589,12 +589,15 @@ class _VariantPageState extends State<_VariantPage> {
           children: [
             SoloTrace(
               path: result.original,
+              dashedPlan: c.isClub,
               recorded: points,
               title: report.plan['title'],
             ),
             const SizedBox(height: 12),
             Text(
-              'Variante en turquoise · Original en gris',
+              c.isClub
+                  ? 'Trait continu · variante. Pointillés · trajet initial.'
+                  : 'Variante en turquoise · Original en gris',
               style: TextStyle(color: c.onPrimaryContainer),
             ),
             const SizedBox(height: 8),

@@ -15,7 +15,7 @@ Color eventStatusColor(ColorScheme scheme, EventStatusState status) =>
       EventStatusState.pending => scheme.tertiary,
       EventStatusState.now => scheme.secondary,
       EventStatusState.finished => scheme.onPrimaryContainer,
-      EventStatusState.scheduled => HollyTheme.scheduled(scheme.brightness),
+      EventStatusState.scheduled => scheme.scheduled,
     };
 
 class EventDot extends StatelessWidget {

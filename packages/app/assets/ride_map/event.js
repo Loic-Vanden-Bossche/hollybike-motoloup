@@ -8,6 +8,20 @@ let photoPoints = [],
 function clearSelection() {
   document.querySelectorAll('.person.selected').forEach((el) => el.classList.remove('selected'));
 }
+function photoHeat() {
+  return [
+    'interpolate', ['linear'], ['heatmap-density'],
+    0, 'rgba(0,0,0,0)',
+    .25, rideClub?.accent ?? '#78dcc7',
+    .65, rideClub?.ink ?? '#ffd250',
+    1, rideClub?.action ?? '#ff8246',
+  ];
+}
+function updatePhotoColors() {
+  map.setPaintProperty('hotspots', 'heatmap-color', photoHeat());
+  map.setPaintProperty('pictures', 'circle-color', rideClub?.accent ?? '#55e1c3');
+  map.setPaintProperty('pictures', 'circle-stroke-color', rideClub?.base ?? '#10242e');
+}
 function initEvent() {
   map.on('click', clearSelection);
   map.on('zoom', () => $('ride').classList.toggle('near', map.getZoom() >= 13));
@@ -19,19 +33,7 @@ function initEvent() {
     paint: {
       'heatmap-radius': zoomScale(15, 38),
       'heatmap-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.85, 14, 0.45, 16, 0],
-      'heatmap-color': [
-        'interpolate',
-        ['linear'],
-        ['heatmap-density'],
-        0,
-        'rgba(0,0,0,0)',
-        0.25,
-        '#78dcc7',
-        0.65,
-        '#ffd250',
-        1,
-        '#ff8246',
-      ],
+      'heatmap-color': photoHeat(),
     },
   });
   map.addLayer({
@@ -41,9 +43,9 @@ function initEvent() {
     minzoom: 13,
     paint: {
       'circle-radius': 5,
-      'circle-color': '#55e1c3',
+      'circle-color': rideClub?.accent ?? '#55e1c3',
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#10242e',
+      'circle-stroke-color': rideClub?.base ?? '#10242e',
     },
   });
 }

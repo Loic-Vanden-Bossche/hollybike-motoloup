@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/shared/widgets/hud/hud.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
@@ -23,6 +24,11 @@ class EventDetailsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final date = event.startDate.toLocal();
+    final c = Theme.of(context).colorScheme;
+    final shade = c.isClub
+        ? (c.brightness == Brightness.dark ? c.surface : c.onPrimary)
+        : const Color(0xff030d12);
+    final dateText = c.isClub ? c.onSecondary : Colors.white;
     final titleSize = MediaQuery.sizeOf(context).width < 350 ? 23.0 : 26.0;
     return EventCover(
       event: event,
@@ -41,17 +47,17 @@ class EventDetailsHeader extends StatelessWidget {
           RideSpacing.inset,
           RideSpacing.inset,
         ),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0x70030d12),
-              Color(0x18030d12),
-              Color(0x85030d12),
-              Color(0xf5030d12),
+              shade.withAlpha(0x70),
+              shade.withAlpha(0x18),
+              shade.withAlpha(0x85),
+              shade.withAlpha(0xf5),
             ],
-            stops: [0, .24, .56, 1],
+            stops: const [0, .24, .56, 1],
           ),
         ),
         child: Column(
@@ -60,7 +66,7 @@ class EventDetailsHeader extends StatelessWidget {
           children: [
             Container(
               decoration: BoxDecoration(
-                color: const Color(0xb5102026),
+                color: c.isClub ? c.secondary : const Color(0xb5102026),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: Colors.white24),
               ),
@@ -68,17 +74,13 @@ class EventDetailsHeader extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.calendar_today_rounded,
-                    color: Colors.white,
-                    size: 14,
-                  ),
+                  Icon(Icons.calendar_today_rounded, color: dateText, size: 14),
                   const SizedBox(width: 7),
                   Flexible(
                     child: Text(
                       DateFormat("d MMM yyyy · HH:mm", "fr_FR").format(date),
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: dateText,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),

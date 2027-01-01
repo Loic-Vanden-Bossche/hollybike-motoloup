@@ -10,7 +10,7 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Dans **Explorer**, cherchez **Partir rouler**. Si une balade est déjà ouverte, reprenez-la ou terminez-la avant de repartir.",
-			"Sélectionnez **Moto** ou **Vélo**. Choisissez **Libre** pour improviser, **Destination** pour rejoindre un lieu ou **Boucle** pour revenir au départ.",
+			"Sélectionnez **Moto** ou **Vélo**. Une coche indique votre choix. Choisissez **Libre** pour improviser, **Destination** pour rejoindre un lieu ou **Boucle** pour revenir au départ.",
 			"En mode libre, touchez **Rouler en mode Ride** pour afficher la carte. Pour un parcours calculé, choisissez **Démarrer avec guidage**. Dans les deux cas, vous pouvez aussi choisir **Enregistrer uniquement**.",
 			"Autorisez la localisation précise et les notifications si HollyBike vous le demande. Attendez la réception du signal GPS avant de partir.",
 			"Une fois stationné, choisissez **Terminer la balade**, donnez-lui un nom et touchez **Enregistrer**.",
@@ -198,7 +198,7 @@ export const ride: Article[] = [
 		steps: [
 			"Quand **Vérifier le parcours** est proposé sur la sortie ou sur une balade calculée, ouvrez-le avec une connexion disponible.",
 			"Dans **État du parcours**, consultez chaque alerte et son heure de mise à jour. Touchez la distance indiquée pour situer le problème sur la carte.",
-			"Si **Chercher une variante** est proposé, comparez le détour en turquoise au tracé original en gris. Vérifiez les horaires avant de choisir **Guider sur la variante**.",
+			"Si **Chercher une variante** est proposé, comparez le détour au tracé initial. Avec les couleurs du club, le trait continu indique la variante et les pointillés le trajet initial. Vérifiez les horaires avant de choisir **Guider sur la variante**.",
 			"Pendant le guidage, ouvrez **Trafic** ou **Météo** à l’arrêt pour consulter les informations disponibles sur les prochains kilomètres.",
 		],
 		tip: "Bison Futé couvre une partie du réseau français. Un avis peut concerner la voie voisine ou le sens opposé. Vérifiez la signalisation sur place. Si une route est fermée dans votre zone téléchargée, utilisez **Conditions · Passage bloqué** à l’arrêt pour chercher un détour sur ce téléphone.",
@@ -276,7 +276,7 @@ export const ride: Article[] = [
 		platform: "android",
 		steps: [
 			"Sur une balade personnelle calculée, choisissez **Démarrer avec guidage**. Pour une étape du club, ouvrez **Mode Ride** puis **Guider** quand le tracé est disponible.",
-			"Attendez une position précise. Vérifiez le sens du départ et la première consigne. Si vous souhaitez un bilan, vérifiez également que l’enregistrement est actif.",
+			"Attendez une position précise. Si **Rejoindre le départ** apparaît, la distance indiquée est à vol d’oiseau. Vérifiez le sens du départ et la première consigne. Si vous souhaitez un bilan, vérifiez également que l’enregistrement est actif.",
 			"À l’arrêt, ouvrez **Trajet** pour voir la feuille de route, les pauses prévues et les options de carte. Faites glisser la carte pour explorer un carrefour. **Recentrer** reprend le suivi sans attendre le retour automatique.",
 			"Pour obtenir une liaison si vous quittez le parcours, activez **Retour au tracé** quand cette option est disponible. Le calcul en ligne utilise votre position et un point de retour. Dans une zone de secours téléchargée, vous pouvez aussi activer **Recalcul local automatique** sous **Guidage hors connexion**.",
 			"À l’arrivée, ouvrez **Quitter le guidage**. Lisez ce qui restera actif avant de choisir **Arrêter le guidage** ou, si proposé, **Terminer la balade**.",
@@ -499,7 +499,7 @@ export const ride: Article[] = [
 		audience: "membre",
 		platform: "android",
 		steps: [
-			"Pour une balade privée, cherchez **Mes balades privées** dans **Explorer**. Ouvrez la balade enregistrée, puis **Bilan moto**.",
+			"Pour une balade privée, cherchez **Mes balades privées** dans **Explorer**. Ouvrez la balade enregistrée, puis **Bilan moto**. Le cercle indique le départ et le damier l’arrivée.",
 			"Consultez les mesures disponibles, par exemple le temps en mouvement, les pauses, les vitesses et le dénivelé. **Comment lire le bilan ?** explique les calculs.",
 			"Revenez à la fiche et agrandissez la carte. Si la trace est coupée, choisissez un tronçon. Lancez la lecture puis alternez entre **Tracé** et **Immersion 3D**. Activez **Éco** si l’animation manque de fluidité.",
 			"Pour une sortie du club, ouvrez **Groupe** puis **Mon bilan moto**. L’onglet **Comparer** demande au moins deux trajets terminés sur la même étape et votre participation à la sortie.",

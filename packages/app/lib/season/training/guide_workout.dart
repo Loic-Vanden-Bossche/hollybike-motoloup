@@ -1,4 +1,5 @@
 import 'package:hollybike/event/member/club_page.dart';
+import 'package:hollybike/journey/navigation/guide_colors.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'training_run.dart';
@@ -92,10 +93,10 @@ class GuideWorkout extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: run,
     builder: (context, _) {
-      final ink = day ? const Color(0xff133c3a) : const Color(0xffb3f6e8);
+      final (bg, ink) = guideBannerColors(context, day: day);
       final enabled = !run.finished && !locked();
       return Material(
-        color: day ? const Color(0xffdaeeea) : const Color(0xff12373c),
+        color: bg,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: enabled

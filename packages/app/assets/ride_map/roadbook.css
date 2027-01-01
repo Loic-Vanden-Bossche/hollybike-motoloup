@@ -684,3 +684,14 @@ progress {
 #steps {
   mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 7px), #0003);
 }
+
+.club-map .copper {
+  background: var(--action);
+  color: var(--actionInk);
+  box-shadow: inset 0 1px 1px #fff3, 0 5px 16px color-mix(in srgb, var(--action) 18%, transparent);
+}
+.club-map #flightEco[aria-pressed='true'] { color: var(--accentInk) }
+.club-map .bike {
+  background: var(--action);
+  box-shadow: 0 0 0 4px var(--base), 0 0 0 10px color-mix(in srgb, var(--action) 35%, transparent);
+}

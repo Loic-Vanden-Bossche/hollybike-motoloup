@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart' show DioException, InterceptorsWrapper;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/auth/services/auth_persistence.dart';
 import 'package:hollybike/auth/types/auth_session.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
@@ -158,6 +159,8 @@ void main() {
     double width = 390,
     double scale = 1,
     bool dark = false,
+    ThemeData? theme,
+    Widget? page,
   }) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 800);
@@ -165,7 +168,7 @@ void main() {
     final key = GlobalKey();
     await t.pumpWidget(
       MaterialApp(
-        theme: dark ? HollyTheme.dark : HollyTheme.light,
+        theme: theme ?? (dark ? HollyTheme.dark : HollyTheme.light),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: true,
@@ -173,11 +176,101 @@ void main() {
           ),
           child: RepaintBoundary(key: key, child: child),
         ),
-        home: SoloPage(library: library, owner: 7, history: true),
+        home: page ?? SoloPage(library: library, owner: 7, history: true),
       ),
     );
     await t.pumpAndSettle();
     return key;
+  }
+
+  const steel = Association(
+    id: 8,
+    name: 'Les cols du lac',
+    status: 'active',
+    day: {'accent': '#445467', 'action': '#535f70'},
+    night: {'accent': '#939ca7', 'action': '#939aa5'},
+    effect: ClubEffect.chrome,
+  );
+  for (final mode in Brightness.values) {
+    testWidgets('Club · choix du mode de balade · ${mode.name}', (t) async {
+      final planner = OfflineLibrary(
+        session: _Account().active!.key,
+        api: (_, [data]) => fail('Unexpected synchronization'),
+        live: () async => false,
+        directory: () async => root,
+      );
+      addTearDown(planner.dispose);
+      final theme = HollyTheme.forClub(mode, steel);
+      final key = await render(
+        t,
+        theme: theme,
+        page: SoloPage(library: planner, owner: 7),
+      );
+      final moto = t.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Moto'),
+      );
+      expect(moto.selected, isTrue);
+      expect(moto.onSelected, isNotNull);
+      void selected(String label) {
+        expect(
+          t.widget<Text>(find.text(label)).style?.color,
+          theme.colorScheme.onSecondary,
+        );
+        expect(
+          t
+              .widgetList<Material>(
+                find.ancestor(
+                  of: find.text(label),
+                  matching: find.byType(Material),
+                ),
+              )
+              .first
+              .color,
+          theme.colorScheme.secondary,
+        );
+      }
+
+      selected('Libre');
+      await capture(t, key, 'depart-${mode.name}');
+      await t.tap(find.text('Destination'));
+      await t.pumpAndSettle();
+      selected('Destination');
+      await capture(t, key, 'destination-${mode.name}');
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('Club · carnet et bilan · ${mode.name}', (t) async {
+      final ride = await t.runAsync(() => _savedRide(root, 100));
+      library.soloRides.addAll([ride!, _Ride(0)]);
+      await t.runAsync(ride.preview);
+      final theme = HollyTheme.forClub(mode, steel);
+      final key = await render(t, theme: theme);
+      expect(
+        t.widget<Text>(find.text('54,9 km')).style?.color,
+        theme.colorScheme.secondary,
+      );
+      await capture(t, key, 'carnet-${mode.name}');
+      await t.tap(find.text(ride.name));
+      await t.pumpAndSettle();
+      for (
+        var i = 0;
+        i < 120 && find.text('Bilan moto').evaluate().isEmpty;
+        i++
+      ) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await t.pump();
+      }
+      await t.pumpAndSettle();
+      expect(find.text('Bilan moto'), findsOneWidget);
+      expect(
+        t.widget<Text>(find.text('11,2 km')).style?.color,
+        theme.colorScheme.secondary,
+      );
+      await capture(t, key, 'balade-${mode.name}');
+      expect(t.takeException(), isNull);
+    });
   }
 
   test(

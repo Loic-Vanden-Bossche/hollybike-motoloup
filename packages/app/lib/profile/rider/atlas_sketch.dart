@@ -33,12 +33,12 @@ class _AtlasSketchState extends State<AtlasSketch> {
 
   @override
   Widget build(BuildContext context) {
-    final day = Theme.of(context).brightness == Brightness.light;
+    final paper = AtlasPaper(Theme.of(context).colorScheme);
     if (widget.preview && widget.paintSheet && widget.onSelect == null) {
       return _AtlasCover(
         atlas: widget.atlas,
         recording: widget.recording,
-        day: day,
+        paper: paper,
       );
     }
     return RepaintBoundary(
@@ -65,9 +65,9 @@ class _AtlasSketchState extends State<AtlasSketch> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CustomPaint(isComplex: true, painter: _Land(view, day)),
-                CustomPaint(painter: _Ink(view, day)),
-                if (widget.paintSheet) CustomPaint(painter: AtlasSheet(day)),
+                CustomPaint(isComplex: true, painter: _Land(view, paper)),
+                CustomPaint(painter: _Ink(view, paper)),
+                if (widget.paintSheet) CustomPaint(painter: AtlasSheet(paper)),
               ],
             ),
           );
@@ -83,12 +83,12 @@ class _AtlasSketchState extends State<AtlasSketch> {
 class _AtlasCover extends StatefulWidget {
   final RiderAtlas atlas;
   final int? recording;
-  final bool day;
+  final AtlasPaper paper;
 
   const _AtlasCover({
     required this.atlas,
     required this.recording,
-    required this.day,
+    required this.paper,
   });
 
   @override
@@ -97,7 +97,7 @@ class _AtlasCover extends StatefulWidget {
 
 class _AtlasCoverState extends State<_AtlasCover>
     with AutomaticKeepAliveClientMixin {
-  (int?, bool, Size, double)? _key;
+  (int?, AtlasPaper, Size, double)? _key;
   ui.Image? _image;
 
   @override
@@ -137,14 +137,14 @@ class _AtlasCoverState extends State<_AtlasCover>
         final size = box.biggest;
         if (size.isEmpty) return const SizedBox.shrink();
         final scale = math.min(math.min(density, 2.0), 1200 / size.longestSide);
-        final key = (widget.recording, widget.day, size, scale);
+        final key = (widget.recording, widget.paper, size, scale);
         if (key != _key) {
           final view = _Projection(widget.atlas, widget.recording, size, true);
           final recorder = ui.PictureRecorder();
           final canvas = Canvas(recorder)..scale(scale);
-          _Land(view, widget.day).paint(canvas, size);
-          _Ink(view, widget.day).paint(canvas, size);
-          AtlasSheet(widget.day).paint(canvas, size);
+          _Land(view, widget.paper).paint(canvas, size);
+          _Ink(view, widget.paper).paint(canvas, size);
+          AtlasSheet(widget.paper).paint(canvas, size);
           final picture = recorder.endRecording();
           final image = picture.toImageSync(
             (size.width * scale).ceil(),
@@ -372,8 +372,8 @@ class _Projection {
 
 class _Land extends CustomPainter {
   final _Projection view;
-  final bool day;
-  _Land(this.view, this.day);
+  final AtlasPaper colors;
+  _Land(this.view, this.colors);
 
   void _paintRegions(Canvas canvas, Rect rect, AtlasPaper colors) {
     final fill = Paint();
@@ -439,7 +439,6 @@ class _Land extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     canvas.clipRect(rect);
-    final colors = AtlasPaper(day);
     final ink = colors.ink;
     _paintRegions(canvas, rect, colors);
     final pen = Paint()
@@ -549,18 +548,17 @@ class _Land extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Land old) => view != old.view || day != old.day;
+  bool shouldRepaint(_Land old) => view != old.view || colors != old.colors;
 }
 
 class _Ink extends CustomPainter {
   final _Projection view;
-  final bool day;
-  _Ink(this.view, this.day);
+  final AtlasPaper colors;
+  _Ink(this.view, this.colors);
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
-    final colors = AtlasPaper(day);
     final pen = Paint()
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
@@ -628,5 +626,5 @@ class _Ink extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Ink old) => view != old.view || day != old.day;
+  bool shouldRepaint(_Ink old) => view != old.view || colors != old.colors;
 }

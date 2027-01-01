@@ -9,10 +9,14 @@
     />
     <title>Identité du club</title>
     <link rel="stylesheet" href="club_brand.css" />
-    <script defer src="club_effects.js"></script>
-    <script defer src="club_brand.js"></script>
+    <link rel="modulepreload" href="club_palette.js" />
+    <link rel="modulepreload" href="club_effects.js" />
+    <script type="module" src="club_brand.js"></script>
   </head>
   <body>
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+      <filter id="club-tint" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" /></filter>
+    </svg>
     <header>
       <button id="back" class="icon" aria-label="Fermer"></button>
       <h1>Mon club</h1>
@@ -52,10 +56,7 @@
           <div id="presets"></div>
           <h3>Couleurs sur mesure</h3>
           <div id="inks"></div>
-          <p class="hint">
-            Les nuances s’adaptent au thème clair ou sombre pour préserver la lisibilité. Les alertes gardent
-            leurs couleurs.
-          </p>
+          <p class="hint">L’accent habille aussi les fonds, les sélections et les tracés. Les nuances s’adaptent au mode clair ou sombre.</p>
           <h3><label for="effect">Effet des boutons</label></h3>
           <select id="effect">
             <option value="none">Aucun</option>

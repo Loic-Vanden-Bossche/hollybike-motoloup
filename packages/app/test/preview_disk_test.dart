@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/journey/preview/preview_disk.dart';
 
 Future<ui.Image> _image({int width = 64}) async {
@@ -49,6 +50,32 @@ void main() {
     expect((await decoded.toByteData())!.getUint32(0), 0x57f4ceff);
     await second.remove(key);
     expect(await first.contains(key), isFalse);
+  });
+
+  test('A deleted ride drops every club palette after restart', () async {
+    final first = PreviewDisk(directory: directory);
+    final image = await _image();
+    addTearDown(image.dispose);
+    final keys = [
+      PreviewCache.key('one', true),
+      PreviewCache.key('one', true, '#8914ab'),
+      PreviewCache.key('one', false, '#aaffcc'),
+      PreviewCache.key('one', false, '#bbccdd'),
+    ];
+    for (final k in keys) {
+      await first.write(k, image);
+    }
+    final other = PreviewCache.key('other', false, '#aaffcc');
+    await first.write(other, image);
+    final second = PreviewCache(disk: PreviewDisk(directory: directory));
+    for (final k in keys) {
+      expect(await second.contains(k), isTrue);
+    }
+    await second.forget('one');
+    for (final k in keys) {
+      expect(await second.contains(k), isFalse);
+    }
+    expect(await second.contains(other), isTrue);
   });
 
   test('Corrupt or oversized entries are misses and can be replaced', () async {

@@ -1,3 +1,4 @@
+import type { ClubMaps } from "../theme/palette";
 import { activityOf } from "./activities";
 import { toast } from "react-toastify";
 import {
@@ -22,13 +23,15 @@ export type Screen = Window & {
 	openWeather: (plan: object, options: object) => boolean;
 	fuelPosition: (point: Point | null) => void;
 };
-export function themeOptions(frame: Window, day: boolean) {
+export function themeOptions(frame: Window, day: boolean, maps?: ClubMaps) {
 	for (const a of frame.document.links) {
 		a.target = "_blank";
 		a.rel = "noopener noreferrer";
 	}
 	return {
 		day,
+		...maps,
+		palette: day ? maps?.light : maps?.dark,
 		reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
 	};
 }

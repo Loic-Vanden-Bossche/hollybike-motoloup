@@ -13,7 +13,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-libre",
 			title: "Choisir son mode de balade",
-			pins: [pin(2, 3.9, 38.4, 92.2, 8, "Choisissez « Libre » si vous voulez décider de la route en chemin."), pin(3, 3.5, 61.3, 92.9, 5.8, "Touchez « Rouler en mode Ride » pour suivre votre position sur la carte.")],
+			pins: [pin(2, 3.8, 58.8, 27, 9.4, "Choisissez « Libre » si vous voulez décider de la route en chemin."), pin(3, 3.8, 85.2, 92.4, 6.6, "Touchez « Rouler en mode Ride » pour suivre votre position sur la carte.")],
 		},
 		{
 			image: "ride-nom",
@@ -35,7 +35,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-destination",
 			title: "Pour rejoindre une adresse",
-			pins: [pin(3, 3.9, 48.2, 63.9, 12.3, "Choisissez le type de route et les voies à éviter."), pin(4, 3.9, 63.1, 92.2, 5.1, "Touchez la ligne avec la loupe pour saisir votre destination.")],
+			pins: [pin(3, 3.8, 73.1, 63.7, 10.9, "Choisissez le type de route et les voies à éviter."), pin(4, 3.8, 87.1, 92.4, 6.3, "Touchez la ligne avec la loupe pour saisir votre destination.")],
 		},
 	],
 	"moto-depart": [
@@ -207,6 +207,11 @@ export const rideViews: Record<string, GuideView[]> = {
 	],
 	"moto-gps": [
 		{
+			image: "ride-club-approche",
+			title: "Rejoindre le départ avec les couleurs du club",
+			pins: [pin(2, 3.4, 1.5, 93.2, 12.6, "Les 23 m indiquent la distance en ligne droite jusqu’au départ. Tenez compte des voies accessibles.")],
+		},
+		{
 			image: "ride-guidage",
 			title: "Lire la carte pendant le guidage",
 			pins: [pin(2, 3.4, 1.8, 93.1, 12.9, "La prochaine consigne est en haut. Ici, le rond-point est à 70 m."), pin(3, 74.9, 23.9, 22.9, 5.9, "Après avoir déplacé la carte, touchez « Recentrer » pour revenir sur votre position.")],
@@ -226,7 +231,7 @@ export const rideViews: Record<string, GuideView[]> = {
 		{
 			image: "ride-libre",
 			title: "Partir sans choisir une destination",
-			pins: [pin(1, 3.1, 61.1, 93.7, 6, "Avec « Libre » sélectionné, touchez « Rouler en mode Ride » pour ouvrir la carte.")],
+			pins: [pin(1, 3.8, 85.2, 92.4, 6.6, "Avec « Libre » sélectionné, touchez « Rouler en mode Ride » pour ouvrir la carte.")],
 		},
 		{
 			image: "ride-ride",
@@ -374,9 +379,9 @@ export const rideViews: Record<string, GuideView[]> = {
 	],
 	"moto-bilan": [
 		{
-			image: "ride-balade",
+			image: "ride-bilan-club",
 			title: "Ouvrir les statistiques de sa balade",
-			pins: [pin(1, 7.5, 47.4, 85.1, 5.4, "Sur la fiche de la balade, touchez « Bilan moto ».")],
+			pins: [pin(1, 7.8, 64.5, 84.4, 6.6, "Sur la fiche de la balade, touchez « Bilan moto ».")],
 		},
 		{
 			image: "ride-bilan",
@@ -425,9 +430,9 @@ export const rideViews: Record<string, GuideView[]> = {
 			pins: [pin(1, 4.7, 40, 90.6, 6.1, "Touchez « Exporter un trajet en GPX » pour choisir une balade.")],
 		},
 		{
-			image: "ride-balade",
+			image: "ride-export-club",
 			title: "Autre accès depuis une balade privée",
-			pins: [pin(2, 3.9, 64.4, 91.8, 5, "Touchez « Exporter en GPX » sous le bilan.")],
+			pins: [pin(2, 3.8, 74.4, 92.4, 6.6, "Touchez « Exporter en GPX » sous le bilan.")],
 		},
 		{
 			image: "ride-export",

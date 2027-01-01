@@ -917,3 +917,30 @@ input[type='checkbox']:checked:before {
   #items { flex: none; overflow: visible }
   #assistant { min-height: 38px; margin-top: 2px; padding: 4px 8px }
 }
+
+#app.club-map { background: var(--base); color: var(--ink) }
+.club-map header { background: linear-gradient(var(--haze), transparent) }
+.club-map .credits { background: linear-gradient(transparent, var(--base)) }
+.club-map .glass, .club-map #sheet, .club-map #details, .club-map .tag:not(.on), .club-map option {
+  background: var(--surface); border-color: var(--edge); color: var(--ink);
+}
+.club-map .choice button.on, .club-map #sort, .club-map #modes [aria-pressed='true'],
+.club-map .actions button, .club-map .pump, .club-map #assistant, .club-map .range-reading,
+.club-map #personal-stop, .club-map input[type='checkbox']:checked {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: var(--edge); box-shadow: none;
+}
+.club-map .row.on, .club-map .proposal:first-child {
+  background: color-mix(in srgb, var(--action) 10%, transparent);
+  border-color: var(--action);
+}
+.club-map .tag.on, .club-map .on .pump, .club-map #see-route, .club-map .actions .action {
+  background: var(--action); color: var(--actionInk); border-color: var(--base);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--action) 20%, transparent);
+}
+.club-map .me {
+  background: var(--accent); border-color: var(--base);
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.club-map .me svg { fill: var(--accentInk); stroke: var(--accentInk) }
+.club-map #personal-stop #add-stop { color: var(--accentInk) }

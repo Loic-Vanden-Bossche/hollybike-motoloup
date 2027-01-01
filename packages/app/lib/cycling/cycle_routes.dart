@@ -1,3 +1,5 @@
+import 'package:hollybike/theme/holly_theme.dart';
+
 import 'dart:math' as math;
 
 import 'package:hollybike/event/widgets/event_workspace.dart';
@@ -391,8 +393,10 @@ class _CycleRoutesState extends State<CycleRoutes> {
                 ),
               ),
             if (parts.isNotEmpty)
-              const Text(
-                'Couleur · voie cyclable ou route. Orange · piste ou marche. Hachures · inconnu.',
+              Text(
+                on.isClub
+                    ? 'Uni · voie cyclable ou route. Points · piste ou marche. Hachures · inconnu.'
+                    : 'Couleur · voie cyclable ou route. Orange · piste ou marche. Hachures · inconnu.',
               ),
           ],
           Slider(
@@ -490,6 +494,12 @@ class _Terrain extends CustomPainter {
         _ => colors.tertiary,
       };
       canvas.drawRect(Rect.fromLTRB(x, 0, y, size.height), stroke);
+      if (colors.isClub && p['kind'] != 'cycleway' && p['kind'] != 'road') {
+        stroke.color = colors.onTertiary;
+        for (double i = x + 2; i < y - 1; i += 6) {
+          canvas.drawCircle(Offset(i, size.height / 2), 1.4, stroke);
+        }
+      }
     }
   }
 

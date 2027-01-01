@@ -1,3 +1,6 @@
+import {
+	blend, clubPalette, tint,
+} from "../../../app/assets/ride_map/club_palette.js";
 import type { ClubBrand } from "../types/TAssociation";
 
 // Virage. The Tailwind "blue" utilities are the historical action colour.
@@ -57,7 +60,7 @@ const night: typeof day = {
 	rosewater: "#ffc4bc",
 };
 
-function makeTheme(palette: typeof day) {
+function makeTheme(palette: typeof day, maps?: ClubMaps) {
 	const colors = {
 		...palette,
 		blue: palette.teal,
@@ -67,6 +70,7 @@ function makeTheme(palette: typeof day) {
 	const variables = Object.fromEntries(Object.entries(colors).map(([name, hex]) => [`--color-${name}`, hex.slice(1).match(/../g)!.map(pair => parseInt(pair, 16)).join(", ")]));
 	return {
 		variables,
+		maps,
 		charts: {
 			...colors,
 			text: colors["subtext-1"],
@@ -81,38 +85,75 @@ function makeTheme(palette: typeof day) {
 	};
 }
 
-const hex = /^#[a-f0-9]{6}$/i;
-
-// A 2.9.1 server with a style set sends its own palette, including preset colors
-// the club never chose. Rebuild only explicit colors as in the shared studio.
-function legacyTint(seed: string | undefined, dark: boolean) {
-	if (!seed || !hex.test(seed)) { return undefined; }
-	const rgb = seed.slice(1).match(/../g)!.map(pair => parseInt(pair, 16));
-	for (let step = 0; step <= 100; step++) {
-		const channels = rgb.map(c => Math.round(c + ((dark ? 255 : 0) - c) * step / 100));
-		const [
-			r,
-			g,
-			b,
-		] = channels.map(c => c / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-		const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-		if (dark ? luminance >= 0.32 : luminance <= 0.14) {
-			return `#${ channels.map(c => c.toString(16).padStart(2, "0")).join("")}`;
-		}
-	}
+// Legacy servers sent preset colors even for clubs without explicit choices.
+function resolve(brand: ClubBrand | undefined, dark: boolean) {
+	const seeds = brand?.style ? {
+		accent: tint(brand.accent, !dark),
+		action: tint(brand.action, !dark),
+	} : dark ? brand?.night : brand?.day;
+	return clubPalette(seeds, !dark) ?? (brand?.style ? undefined : clubPalette(dark ? brand?.day : brand?.night, !dark));
 }
 
+// Only resolved inks go to embedded maps. Replay can change modes independently.
+function mapColors(colors: NonNullable<ReturnType<typeof clubPalette>>) {
+	return {
+		base: colors.base,
+		surface: colors.panel,
+		ink: colors.ink,
+		muted: colors.muted,
+		accent: colors.accent,
+		action: colors.action,
+		accentInk: colors.on,
+		actionInk: colors.on,
+		alert: colors.action,
+		alertInk: colors.on,
+	};
+}
+
+export type MapColors = ReturnType<typeof mapColors>;
+export type ClubMaps = {
+	light: MapColors;
+	dark: MapColors
+};
+
 export function clubTheme(dark: boolean, brand?: ClubBrand) {
-	const colors = brand?.style ? {
-		accent: legacyTint(brand.accent, dark),
-		action: legacyTint(brand.action, dark),
-	} : dark ? brand?.night : brand?.day;
-	if (!colors?.accent && !colors?.action) { return dark ? themes.night : themes.day; }
-	const base = dark ? night : day;
+	const light = resolve(brand, false);
+	const night = resolve(brand, true);
+	if (!light || !night) { return dark ? themes.night : themes.day; }
+	const {
+		base, panel, deep, ink, muted, accent, action,
+	} = dark ? night : light;
+	const mutedAction = blend(action, ink, 0.28);
+	const mutedAccent = blend(accent, ink, 0.28);
 	return makeTheme({
-		...base,
-		teal: colors.accent && hex.test(colors.accent) ? colors.accent : base.teal,
-		copper: colors.action && hex.test(colors.action) ? colors.action : base.copper,
+		base,
+		mantle: panel,
+		crust: deep,
+		text: ink,
+		"subtext-1": blend(ink, muted, 0.5),
+		"subtext-0": muted,
+		"overlay-2": blend(muted, panel, 0.1),
+		"overlay-1": blend(muted, panel, 0.24),
+		"overlay-0": blend(muted, panel, 0.38),
+		"surface-2": blend(panel, accent, 0.38),
+		"surface-1": blend(panel, accent, 0.23),
+		"surface-0": blend(panel, accent, 0.12),
+		teal: accent,
+		copper: action,
+		sapphire: mutedAction,
+		yellow: action,
+		red: action,
+		green: accent,
+		lavender: mutedAccent,
+		mauve: action,
+		sky: accent,
+		maroon: mutedAction,
+		pink: blend(accent, action, 0.55),
+		flamingo: mutedAction,
+		rosewater: mutedAccent,
+	}, {
+		light: mapColors(light),
+		dark: mapColors(night),
 	});
 }
 

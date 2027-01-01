@@ -274,7 +274,7 @@ function focusPlace(point) {
   setListMode(false);
   if (!loaded) return;
   supplyPin?.remove();
-  supplyPin = new maplibregl.Marker({ color: day ? '#a6410a' : '#ffa76e' }).setLngLat(point).addTo(map);
+  supplyPin = new maplibregl.Marker({ color: rideClub?.action ?? (day ? '#a6410a' : '#ffa76e') }).setLngLat(point).addTo(map);
   map.easeTo({ center: point, zoom: 15, duration: animate(420) });
 }
 

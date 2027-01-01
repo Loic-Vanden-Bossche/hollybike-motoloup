@@ -1,9 +1,11 @@
 import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/theme/club_finish.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'guide_audio.dart';
 import 'guide_canvas.dart';
+import 'guide_colors.dart';
 import 'guide_details.dart';
 import 'guide_icon.dart';
 import 'guide_map.dart';
@@ -14,7 +16,6 @@ export 'guide_scene.dart' show guideDistance;
 
 class GuidePanel extends StatelessWidget {
   final bool cycleSport;
-  final ColorScheme? clubColors;
   final GuidePack? saved;
   final String title;
   final Widget? banner;
@@ -33,7 +34,6 @@ class GuidePanel extends StatelessWidget {
   const GuidePanel({
     super.key,
     this.cycleSport = false,
-    this.clubColors,
     this.saved,
     required this.title,
     this.banner,
@@ -69,26 +69,24 @@ class GuidePanel extends StatelessWidget {
     final next = session.next;
     final lost = !valid || session.off;
     final back = session.connector != null;
-    // Keep the original signs and map for GPS issues, departures, detours
-    // and off-route guidance. Only normal event guidance uses club colors.
-    final colors =
-        lost ||
-            back ||
-            approaching ||
-            session.wrongWay ||
-            session.uncertainGps ||
-            session.detour != null
-        ? null
-        : clubColors;
-    final bg = day ? const Color(0xffeff5f4) : const Color(0xff061117);
-    final ink = day ? const Color(0xff03171e) : Colors.white;
-    final panel = day ? Colors.white : const Color(0xff112931);
+    final scheme = Theme.of(context).colorScheme;
+    final colors = scheme.isClub ? scheme : null;
+    final bg =
+        colors?.primary ??
+        (day ? const Color(0xffeff5f4) : const Color(0xff061117));
+    final ink =
+        colors?.onPrimary ?? (day ? const Color(0xff03171e) : Colors.white);
+    final panel =
+        colors?.primaryContainer ??
+        (day ? Colors.white : const Color(0xff112931));
     final accent =
         colors?.secondary ??
         (day ? const Color(0xff005c4c) : const Color(0xff61f4d0));
-    final selectedFill = colors?.secondaryFixed ?? accent;
-    final selectedInk = colors?.onSecondaryFixed ?? bg;
-    final copper = day ? const Color(0xff9f3200) : const Color(0xffffa361);
+    final selectedFill = colors?.copper ?? accent;
+    final selectedInk = colors?.onCopper ?? bg;
+    final copper =
+        colors?.copper ??
+        (day ? const Color(0xff9f3200) : const Color(0xffffa361));
     final focus = lost || back ? copper : accent;
     final glyph = !valid
         ? Icons.gps_off_rounded
@@ -179,14 +177,28 @@ class GuidePanel extends StatelessWidget {
     final speedText = fresh && speed != null && speed >= 0 && speed <= 100
         ? '${(speed * 3.6).round()}'
         : '–';
-    final turnColor = lost || back
+    // Keep the club palette even off route. Inverting the symbol also
+    // distinguishes a warning when the club uses just one color.
+    final warningSign =
+        lost || back || session.uncertainGps || session.wrongWay;
+    final turnColor = colors != null
+        ? (warningSign ? colors.copper : colors.secondary)
+        : lost || back
         ? (day ? const Color(0xff8e3c0e) : const Color(0xff582819))
         : day
         ? const Color(0xff006857)
         : const Color(0xff144b47);
-    final turnInk = lost || back
+    final signInk = colors == null
+        ? Colors.white
+        : warningSign
+        ? colors.onCopper
+        : colors.onSecondary;
+    final turnInk = colors != null
+        ? signInk
+        : lost || back
         ? const Color(0xffffd4a9)
         : const Color(0xffa4ffe2);
+    final invertIcon = colors != null && warningSign;
     final following = session.following;
     final after =
         !lost &&
@@ -232,19 +244,40 @@ class GuidePanel extends StatelessWidget {
         next.road.isNotEmpty &&
         next.road.length <= 8 &&
         status == null;
-    const shadow = [
-      BoxShadow(color: Color(0x26021c20), blurRadius: 16, offset: Offset(0, 5)),
-      BoxShadow(color: Color(0x16021c20), blurRadius: 3, offset: Offset(0, 1)),
+    final shade = colors == null
+        ? const Color(0xff021c20)
+        : day
+        ? colors.onPrimary
+        : colors.surface;
+    final shadow = [
+      BoxShadow(
+        color: shade.withValues(alpha: .15),
+        blurRadius: 16,
+        offset: const Offset(0, 5),
+      ),
+      BoxShadow(
+        color: shade.withValues(alpha: .09),
+        blurRadius: 3,
+        offset: const Offset(0, 1),
+      ),
     ];
-    Widget floating(Widget child, double radius, {Color? color}) =>
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(radius),
-            boxShadow: shadow,
-          ),
-          child: child,
-        );
+    Widget floating(Widget child, double radius, {Color? color}) {
+      final corners = BorderRadius.circular(radius);
+      return Container(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: corners,
+          boxShadow: shadow,
+        ),
+        foregroundDecoration: colors == null
+            ? null
+            : BoxDecoration(
+                borderRadius: corners,
+                border: Border.all(color: accent.withValues(alpha: .28)),
+              ),
+        child: child,
+      );
+    }
 
     // Keep the distance and action in the same place as street names change.
     final direction = DecoratedBox(
@@ -256,7 +289,9 @@ class GuidePanel extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [
             turnColor,
-            Color.alphaBlend(const Color(0x43001620), turnColor),
+            colors == null
+                ? Color.alphaBlend(const Color(0x43001620), turnColor)
+                : Color.lerp(turnColor, ink, .14)!,
           ],
         ),
       ),
@@ -270,8 +305,19 @@ class GuidePanel extends StatelessWidget {
               child: AnimatedSwitcher(
                 duration: duration,
                 child: FittedBox(
-                  key: ValueKey(glyph),
-                  child: Icon(glyph, size: 78, color: Colors.white),
+                  key: ValueKey((glyph, invertIcon)),
+                  child: invertIcon
+                      ? DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: signInk,
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Icon(glyph, size: 58, color: turnColor),
+                          ),
+                        )
+                      : Icon(glyph, size: 78, color: signInk),
                 ),
               ),
             ),
@@ -290,7 +336,7 @@ class GuidePanel extends StatelessWidget {
                           child: fit(
                             main,
                             42,
-                            Colors.white,
+                            signInk,
                             weight: FontWeight.w900,
                           ),
                         ),
@@ -305,16 +351,18 @@ class GuidePanel extends StatelessWidget {
                               horizontal: 7,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0x24ffffff),
+                              color: colors == null
+                                  ? signInk.withValues(alpha: .14)
+                                  : signInk,
                               border: Border.all(
-                                color: const Color(0x50ffffff),
+                                color: signInk.withValues(alpha: .31),
                               ),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: fit(
                               statusOnSign ? status : note,
                               statusOnSign ? 11 : 15,
-                              Colors.white,
+                              colors == null ? signInk : turnColor,
                             ),
                           ),
                       ],
@@ -324,19 +372,18 @@ class GuidePanel extends StatelessWidget {
                   if (!roadBadge)
                     Expanded(
                       flex: 4,
-                      child: fit(
-                        note,
-                        15,
-                        Colors.white,
-                        weight: FontWeight.w600,
-                      ),
+                      child: fit(note, 15, signInk, weight: FontWeight.w600),
                     ),
                 ],
               ),
             ),
             if (after != null) ...[
               const SizedBox(width: 8),
-              Container(width: 1, height: 44, color: const Color(0x40ffffff)),
+              Container(
+                width: 1,
+                height: 44,
+                color: signInk.withValues(alpha: .25),
+              ),
               const SizedBox(width: 10),
               SizedBox(
                 width: 40,
@@ -350,7 +397,7 @@ class GuidePanel extends StatelessWidget {
                       Icon(
                         guideIcon(after.direction),
                         size: 32,
-                        color: Colors.white,
+                        color: signInk,
                       ),
                     ],
                   ),
@@ -420,7 +467,13 @@ class GuidePanel extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 6,
               children: [
-                Icon(icon, size: 18),
+                Icon(
+                  icon,
+                  size: 18,
+                  color: !selected && onPressed != null
+                      ? colors?.secondary
+                      : null,
+                ),
                 Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -745,6 +798,7 @@ class GuidePanel extends StatelessWidget {
             children: [
               if (onlineMap || saved != null)
                 GuideMap(
+                  clubColors: colors,
                   saved: saved,
                   online: onlineMap,
                   session: session,
@@ -803,6 +857,16 @@ class GuidePanel extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       color: panel,
+                                      gradient: colors == null
+                                          ? null
+                                          : LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                colors.secondaryContainer,
+                                                panel,
+                                              ],
+                                            ),
                                       boxShadow: shadow,
                                       border: Border.all(
                                         color: accent,
@@ -898,8 +962,7 @@ class GuideFeedbackBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = day ? const Color(0xff133c3a) : const Color(0xffb3f6e8);
-    final bg = day ? const Color(0xffdaeeea) : const Color(0xff12373c);
+    final (bg, ink) = guideBannerColors(context, day: day);
     return Material(
       color: bg,
       borderRadius: BorderRadius.circular(16),
@@ -976,16 +1039,11 @@ class _Warning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = alert.urgent
-        ? const Color(0xff301807)
-        : day
-        ? const Color(0xff133c3a)
-        : const Color(0xffb3f6e8);
-    final bg = alert.urgent
-        ? const Color(0xffffb36f)
-        : day
-        ? const Color(0xffdaeeea)
-        : const Color(0xff12373c);
+    final (bg, color) = guideBannerColors(
+      context,
+      day: day,
+      urgent: alert.urgent,
+    );
     return Semantics(
       liveRegion: alert.urgent,
       child: Material(

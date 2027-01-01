@@ -2,6 +2,7 @@
   Hollybike Mobile Flutter application
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/glass_backdrop.dart';
 import 'package:material_ui/material_ui.dart';
@@ -158,7 +159,9 @@ class GlassTabBar extends StatelessWidget {
                       dividerColor: Colors.transparent,
                       padding: tabBarPadding,
                       indicator: const BoxDecoration(),
-                      labelColor: scheme.secondary,
+                      labelColor: scheme.isClub
+                          ? scheme.onSecondary
+                          : scheme.secondary,
                       unselectedLabelColor: scheme.onPrimary.withValues(
                         alpha: .78,
                       ),
@@ -249,12 +252,17 @@ class GlassTabBar extends StatelessWidget {
   BoxDecoration _indicator(ColorScheme scheme, [double opacity = 1]) =>
       BoxDecoration(
         borderRadius: BorderRadius.circular(50),
-        gradient: LinearGradient(
-          colors: [
-            scheme.secondary.withValues(alpha: .14 * opacity),
-            scheme.secondary.withValues(alpha: .10 * opacity),
-          ],
-        ),
+        color: scheme.isClub
+            ? scheme.secondary.withValues(alpha: opacity)
+            : null,
+        gradient: scheme.isClub
+            ? null
+            : LinearGradient(
+                colors: [
+                  scheme.secondary.withValues(alpha: .14 * opacity),
+                  scheme.secondary.withValues(alpha: .10 * opacity),
+                ],
+              ),
         border: Border.all(
           color: scheme.secondary.withValues(alpha: .30 * opacity),
           width: 1,

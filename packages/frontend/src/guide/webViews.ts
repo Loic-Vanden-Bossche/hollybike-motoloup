@@ -74,15 +74,15 @@ export const webViews: Record<string, GuideView[]> = {
 		{
 			image: "web-0403",
 			title: "La palette Grenat en mode clair",
-			pins: [pin(4, 63.5, 21.6, 11, 9.1, "Sélectionnez « Grenat » pour essayer ces couleurs."), pin(5, 92.1, 1, 5, 6.1, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
+			pins: [pin(4, 63.8, 22.1, 11, 9, "Sélectionnez « Grenat » pour essayer ces couleurs."), pin(5, 93, 1.1, 4.9, 6.2, "Cliquez sur la lune pour passer à l’aperçu sombre.")],
 		},
 		{
 			image: "web-effet",
 			title: "L’effet Chrome à 65 % sur la palette Grenat",
 			pins: [
-				pin(6, 52.3, 53.5, 19.2, 6.2, "Dans « Effet des boutons », sélectionnez « Chrome · Reflet mobile »."),
-				pin(7, 76.5, 60.7, 20.4, 8.3, "Déplacez le curseur « Intensité » pour ajuster le reflet."),
-				pin(8, 53.9, 76.5, 41.4, 6.6, "Appuyez sur « Voir la sortie » pour essayer l’effet sans quitter l’aperçu."),
+				pin(6, 52.4, 52.8, 45.3, 6.1, "Dans « Effet des boutons », sélectionnez « Chrome · Reflet mobile »."),
+				pin(7, 52.4, 60, 45.3, 8.5, "Déplacez le curseur « Intensité » pour ajuster le reflet."),
+				pin(8, 54, 76.2, 42.2, 6.5, "Appuyez sur « Voir la sortie » pour essayer l’effet sans quitter l’aperçu."),
 			],
 		},
 		{

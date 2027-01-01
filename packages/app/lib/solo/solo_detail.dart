@@ -24,6 +24,7 @@ import 'package:hollybike/offline/journal_timeline.dart';
 import 'package:hollybike/offline/library.dart';
 import 'package:hollybike/profile/rider/logbook.dart' show kilometers;
 import 'package:hollybike/profile/rider/rider_screen.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/ui/widgets/modal/glass_confirmation_dialog.dart';
@@ -604,7 +605,10 @@ class _SoloDetailState extends State<SoloDetail> {
             children: [
               Text(
                 DateFormat('EEE d MMM yyyy · HH:mm', 'fr_FR').format(ride.date),
-                style: TextStyle(color: c.secondary),
+                style: TextStyle(
+                  color: c.secondary,
+                  fontWeight: c.isClub ? FontWeight.w700 : null,
+                ),
               ),
               const SizedBox(height: 6),
               Text(ride.name, style: Theme.of(context).textTheme.headlineSmall),
@@ -627,7 +631,9 @@ class _SoloDetailState extends State<SoloDetail> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      c.secondary.withValues(alpha: .14),
+                      c.isClub
+                          ? c.secondaryContainer
+                          : c.secondary.withValues(alpha: .14),
                       c.primaryContainer,
                     ],
                   ),
@@ -645,13 +651,13 @@ class _SoloDetailState extends State<SoloDetail> {
                           Icon(
                             ride.saved ? Icons.lock_outline : Icons.gps_fixed,
                             size: 18,
-                            color: c.secondary,
+                            color: c.onSecondaryContainer,
                           ),
                           Expanded(
                             child: Text(
                               status,
                               style: TextStyle(
-                                color: c.secondary,
+                                color: c.onSecondaryContainer,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -660,7 +666,10 @@ class _SoloDetailState extends State<SoloDetail> {
                       ),
                       const SizedBox(height: 14),
                       Wrap(
-                        spacing: 24,
+                        spacing: c.isClub ? 16 : 24,
+                        alignment: c.isClub
+                            ? WrapAlignment.spaceBetween
+                            : WrapAlignment.start,
                         runSpacing: 12,
                         children: [
                           _metric(
@@ -668,6 +677,7 @@ class _SoloDetailState extends State<SoloDetail> {
                             ride.meters < 1000
                                 ? '${ride.meters} m'
                                 : kilometers(ride.meters),
+                            accent: c.isClub ? c.secondary : null,
                           ),
                           _metric('Durée', soloDuration(ride.seconds)),
                           if (isRunning)
@@ -989,7 +999,7 @@ class _SoloDetailState extends State<SoloDetail> {
     },
   );
 
-  Widget _metric(String label, String value) => Column(
+  Widget _metric(String label, String value, {Color? accent}) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(label, style: Theme.of(context).textTheme.bodySmall),
@@ -1001,6 +1011,7 @@ class _SoloDetailState extends State<SoloDetail> {
           value,
           key: ValueKey(value),
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: accent,
             fontSize: 21,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),

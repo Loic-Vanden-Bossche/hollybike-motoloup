@@ -133,20 +133,22 @@ class MonthTrailPainter extends CustomPainter {
     final winter = month == 12 || month <= 2;
     final summer = month >= 6 && month <= 8;
     final autumn = month >= 9 && month <= 11;
-    final accent = switch (month) {
-      1 => HollyTheme.scheduled(scheme.brightness),
-      2 => const Color(0xff84cedd),
-      3 => scheme.secondary,
-      4 => const Color(0xffdc899f),
-      5 => const Color(0xff81bf71),
-      6 => const Color(0xffd3be54),
-      7 => const Color(0xffe6a133),
-      8 => const Color(0xffed8351),
-      9 => scheme.copper,
-      10 => const Color(0xffc96346),
-      11 => HollyTheme.gallery(scheme.brightness),
-      _ => const Color(0xffa3ccdd),
-    };
+    final accent = scheme.isClub
+        ? Color.lerp(scheme.secondary, scheme.copper, (month - 1) / 11)!
+        : switch (month) {
+            1 => scheme.scheduled,
+            2 => const Color(0xff84cedd),
+            3 => scheme.secondary,
+            4 => const Color(0xffdc899f),
+            5 => const Color(0xff81bf71),
+            6 => const Color(0xffd3be54),
+            7 => const Color(0xffe6a133),
+            8 => const Color(0xffed8351),
+            9 => scheme.copper,
+            10 => const Color(0xffc96346),
+            11 => scheme.gallery,
+            _ => const Color(0xffa3ccdd),
+          };
     // Distant ridges move more slowly than the trees and the road.
     final offset = month * 157.0;
     final ridge = (offset + _travel * .16) % _frame.width;

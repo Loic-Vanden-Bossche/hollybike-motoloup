@@ -1,5 +1,8 @@
 import 'package:hollybike/event/trip/grand/grand_trip.dart';
 import 'package:hollybike/season/season.dart';
+import 'package:hollybike/theme/club_finish.dart';
+import 'package:hollybike/theme/holly_theme.dart';
+import 'package:hollybike/theme/widgets/club_header_painter.dart';
 import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:hollybike/ui/widgets/content_motion.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
@@ -379,8 +382,7 @@ class RiderJournal extends StatelessWidget {
                   ),
                 ),
               ),
-          Padding(
-            padding: const EdgeInsets.all(18),
+          _OverviewPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,
@@ -391,7 +393,7 @@ class RiderJournal extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.lock_outline_rounded,
-                        color: c.secondary,
+                        color: c.onSecondaryContainer,
                         size: 17,
                       ),
                       Expanded(
@@ -400,7 +402,7 @@ class RiderJournal extends StatelessWidget {
                               ? 'Carnet privé · Vous uniquement'
                               : 'Bilan provisoire · Balades privées uniquement',
                           style: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(color: c.secondary),
+                              ?.copyWith(color: c.onSecondaryContainer),
                         ),
                       ),
                     ],
@@ -417,7 +419,7 @@ class RiderJournal extends StatelessWidget {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 32,
-                      color: c.onPrimary,
+                      color: c.isClub ? c.secondary : c.onPrimary,
                       letterSpacing: -1.1,
                     ),
                   ),
@@ -941,6 +943,41 @@ class RiderJournal extends StatelessWidget {
                   ?.copyWith(color: c.onSurfaceVariant),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OverviewPanel extends StatelessWidget {
+  const _OverviewPanel({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final stats = Padding(padding: const EdgeInsets.all(18), child: child);
+    if (!c.isClub) return stats;
+    final finish = theme.extension<ClubFinish>();
+    return ColoredBox(
+      color: c.secondaryContainer,
+      child: CustomPaint(
+        painter: finish == null
+            ? null
+            : ClubHeaderPainter(finish, c.secondary, null),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                c.primaryContainer,
+                c.primaryContainer.withValues(alpha: .8),
+                c.primaryContainer.withValues(alpha: 0),
+              ],
+              stops: const [0, .35, 1],
+            ),
+          ),
+          child: stats,
         ),
       ),
     );

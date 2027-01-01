@@ -71,7 +71,9 @@ export function Comparison(props: Props) {
 	const last = useRef(props);
 	last.current = props;
 	const [offline, fail] = useState(false);
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	const fit = frame([...current, ...others], places);
 	const extent = fit?.bounds.join(",");
 	useEffect(() => {
@@ -86,7 +88,7 @@ export function Comparison(props: Props) {
 				showTrack(node, {
 					bounds: fit.bounds,
 					segments: current,
-				}, dark, request.signal, bad, (map) => {
+				}, dark, palette.maps, request.signal, bad, (map) => {
 					try {
 						map.addSource("alternatives", {
 							type: "geojson",
@@ -102,7 +104,7 @@ export function Comparison(props: Props) {
 								source: "alternatives",
 								paint: {
 									"line-width": 4,
-									"line-color": dark ? "#90bfff" : "#215fad",
+									"line-color": palette.charts.sapphire,
 									"line-dasharray": [2, 1.6],
 								},
 							},
@@ -122,9 +124,9 @@ export function Comparison(props: Props) {
 								source: id,
 								paint: {
 									"circle-radius": id === "highlight" ? 11 : 6,
-									"circle-color": id === "highlight" ? "#ff9456" : "#00695f",
+									"circle-color": id === "highlight" ? palette.charts.copper : palette.charts.teal,
 									"circle-stroke-width": 2,
-									"circle-stroke-color": "#ffffff",
+									"circle-stroke-color": palette.charts.mantle,
 								},
 							});
 						}
@@ -144,6 +146,7 @@ export function Comparison(props: Props) {
 		extent,
 		props.still,
 		dark,
+		palette,
 		offline,
 	]);
 	useEffect(() => {

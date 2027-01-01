@@ -62,11 +62,10 @@ test('a real pan or pinch takes over the viewport while flight progress continue
   const node = {classList: {add() {}}, setAttribute() {}};
   const context = vm.createContext({
     Roadbook: book, FuelPlan: geo, route, devicePixelRatio: 2,
+    localStorage: {getItem: () => "0"},
     document: {querySelectorAll: () => [], getElementById: () => node, createElement: () => ({})},
-    readMapEconomy: () => false,
     requestAnimationFrame: callback => { tick = callback; },
     setTimeout() {}, ResizeObserver: class { observe() {} },
-    rideStyle: () => ({sources: {route: {}}, layers: [{id: 'cities'}, {id: 'path', paint: {}}]}),
     maplibregl: {
       Map: class {
         doubleClickZoom = {disable() {}};
@@ -80,7 +79,9 @@ test('a real pan or pinch takes over the viewport while flight progress continue
       },
     },
   });
-  vm.runInContext(require('node:fs').readFileSync(require.resolve('../assets/ride_map/roadbook.js'), 'utf8'), context);
+  for (const asset of ['cartography', 'roadbook']) {
+    vm.runInContext(require('node:fs').readFileSync(require.resolve('../assets/ride_map/' + asset + '.js'), 'utf8'), context);
+  }
   vm.runInContext('plan=route; doc=plan.doc; createMap(); loaded=true; fly()', context);
   tick(1000);
   tick(1040);

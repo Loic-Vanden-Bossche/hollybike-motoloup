@@ -50,8 +50,9 @@ test('eight independent finishes preserve the selected colors, names and images'
     assert.deepEqual(payload, { ...original, effect, effectIntensity: 65, images: {} });
     for (const day of [true, false]) {
       const { action } = colorsFor(original, day);
-      assert.deepEqual(material(draft, day), { effect, intensity: 65, action, day, matching: false });
-      assert.equal(material({ ...draft, action: preset.action }, day).matching, true);
+      assert.deepEqual(material(draft, day), { effect, intensity: 65, action, day, custom: true });
+      const sample = { ...draft, action: preset.action };
+      assert.equal(material(sample, day).action, colorsFor(sample, day).action);
     }
   }
 });
@@ -133,4 +134,14 @@ test('the compact badge and labels survive editing and can be reset independentl
   assert.deepEqual(changedImages(original.images, edited.images), { compactLogo: '' });
   const reset = normalize({ revision: 4 });
   for (const key of ['style', 'clubLabel', 'membersLabel', 'meetup']) assert.equal(reset[key], '');
+});
+
+test('Chrome lifts the chosen blue in both modes and never supplies a fallback orange', () => {
+  assert.deepEqual(colorsFor(styles.chrome, true), { accent: '#285386', action: '#175aba' });
+  assert.deepEqual(colorsFor(styles.chrome, false), { accent: '#66a9fa', action: '#97baf2' });
+  for (const day of [true, false]) {
+    const single = colorsFor({ accent: '#7c35a1' }, day);
+    assert.deepEqual(colorsFor({ action: '#7c35a1' }, day), single);
+    assert.equal(single.accent, single.action);
+  }
 });

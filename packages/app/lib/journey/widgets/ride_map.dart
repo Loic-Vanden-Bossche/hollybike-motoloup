@@ -6,13 +6,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/event/services/participation/event_participation_repository.dart';
 import 'package:hollybike/image/services/image_repository.dart';
 import 'package:hollybike/image/type/geolocated_event_image.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/journey/type/ride_stage.dart';
 import 'package:hollybike/journey/utils/replay_memories.dart';
 import 'package:hollybike/journey/utils/replay_track.dart';
 import 'package:hollybike/positions/bloc/user_positions/user_positions_bloc.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/user_journey/screens/user_journey_map/journey_sketch.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -82,7 +86,15 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
   bool _ready = false;
   bool _started = false;
   bool _failed = false;
-  bool? _light;
+  Association? _club;
+  late bool _day;
+  ({MapPalette? light, MapPalette? dark})? _palettes;
+
+  Map<String, Object?> get _mapTheme => {
+    'day': _day,
+    'light': ?_palettes?.light?.web,
+    'dark': ?_palettes?.dark?.web,
+  };
   int _selection = 0;
   late Future<String?> _source;
   late Future<String?> _track;
@@ -212,11 +224,30 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
           ModalRoute.isCurrentOf(context) == false;
       _visibility();
     }
-    final light = Theme.of(context).brightness == Brightness.light;
-    if (_ready && widget.live == null && light != _light) {
-      _send('changeTheme', light);
+    final theme = Theme.of(context);
+    final day = theme.brightness == Brightness.light;
+    final club = ClubScope.of(context);
+    final changed = _palettes == null || _day != day;
+    _day = day;
+
+    // Replay has its own day/night toggle. Resolve both modes once per club,
+    // without reloading tiles or forwarding any identity to the WebView.
+    final previous = _palettes;
+    if (club == null) {
+      final current = mapPalette(theme.colorScheme);
+      _palettes = (light: current, dark: current);
+    } else if (_club != club) {
+      MapPalette? resolve(Brightness value) =>
+          mapPalette(HollyTheme.forClub(value, club).colorScheme);
+      _palettes = (
+        light: resolve(Brightness.light),
+        dark: resolve(Brightness.dark),
+      );
     }
-    _light = light;
+    _club = club;
+    if (_ready && (changed || previous != _palettes)) {
+      _send('syncMapTheme', _mapTheme);
+    }
   }
 
   @override
@@ -419,12 +450,13 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
       _fallback();
       return;
     }
+    final initialTheme = (_day, _palettes);
     final options = jsonEncode({
       'title': widget.title,
       if (widget.live case final live?) 'live': live.display,
       'memories': widget.eventId != null && !widget.event,
       'recording': widget.journeyId != null,
-      'day': _light,
+      ..._mapTheme,
       'reduced': MediaQuery.disableAnimationsOf(context),
       'event': widget.event
           ? {'positions': _people(), 'photos': _photos()}
@@ -444,6 +476,9 @@ class RideMapState extends State<RideMap> with WidgetsBindingObserver {
         if (!_isCurrent(controller)) return;
         if (ready == true) {
           _ready = true;
+          if (initialTheme != (_day, _palettes)) {
+            _send('syncMapTheme', _mapTheme);
+          }
           _timeout?.cancel();
           if (widget.event) {
             _syncPeople(initial: true);

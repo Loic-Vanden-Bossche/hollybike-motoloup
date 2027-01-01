@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The surrounding badge or level provides its accessible name and progress.
@@ -22,13 +23,19 @@ class BadgeEmblem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final night = colors.brightness == Brightness.dark;
-    final ink = earned ? const Color(0xfffffae9) : colors.onPrimaryContainer;
+    final light = colors.brightness == Brightness.dark
+        ? colors.onPrimary
+        : colors.primaryContainer;
+    final ink = !earned
+        ? colors.onPrimaryContainer
+        : colors.isClub
+        ? light
+        : const Color(0xfffffae9);
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
         child: CustomPaint(
-          painter: _Enamel(tone, ink, earned, night, tier),
+          painter: _Enamel(tone, ink, earned, colors, tier),
           child: Align(
             alignment: const Alignment(0, -.25),
             child: Icon(
@@ -46,9 +53,10 @@ class BadgeEmblem extends StatelessWidget {
 
 class _Enamel extends CustomPainter {
   final Color tone, ink;
-  final bool earned, night;
+  final bool earned;
+  final ColorScheme colors;
   final int tier;
-  const _Enamel(this.tone, this.ink, this.earned, this.night, this.tier);
+  const _Enamel(this.tone, this.ink, this.earned, this.colors, this.tier);
 
   // Shared contours in a 100 × 100 drawing space. All sizes use the same die.
   static final _die = Path()
@@ -78,12 +86,24 @@ class _Enamel extends CustomPainter {
     final paint = Paint();
     Color mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
     final metal = earned ? tone : ink;
-    final edge = mix(metal, const Color(0xff061d25), earned ? .68 : .34);
-    final shine = mix(metal, const Color(0xfffff8e6), earned ? .82 : .48);
-    // Keep the enamel dark enough for ivory symbols, even on a bright
-    // club theme. Unclaimed badges are stamped in uncoloured steel.
+    final night = colors.brightness == Brightness.dark;
+    final dark = night ? colors.surface : colors.onPrimary;
+    final light = night ? colors.onPrimary : colors.primaryContainer;
+    final edge = mix(
+      metal,
+      colors.isClub ? dark : const Color(0xff061d25),
+      earned ? .68 : .34,
+    );
+    final shine = mix(
+      metal,
+      colors.isClub ? light : const Color(0xfffff8e6),
+      earned ? .82 : .48,
+    );
+    // Keep the enamel dark enough for the symbol on bright club themes.
     final face = earned
         ? HSLColor.fromColor(tone).withLightness(.25).toColor()
+        : colors.isClub
+        ? colors.primaryContainer
         : night
         ? const Color(0xff243942)
         : const Color(0xffe6edee);
@@ -162,6 +182,6 @@ class _Enamel extends CustomPainter {
       tone != old.tone ||
       earned != old.earned ||
       ink != old.ink ||
-      night != old.night ||
+      colors != old.colors ||
       tier != old.tier;
 }

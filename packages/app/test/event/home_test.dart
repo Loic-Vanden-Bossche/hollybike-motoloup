@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hollybike/auth/bloc/auth_bloc.dart';
 import 'package:hollybike/event/home/departure.dart';
@@ -9,6 +11,7 @@ import 'package:hollybike/shared/http/dio_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/event/home/departure_weather.dart';
 import 'package:hollybike/event/home/home_card.dart';
+import 'package:hollybike/event/home/home_landscape.dart';
 import 'package:hollybike/event/home/home_plan.dart';
 import 'package:hollybike/event/types/event_details.dart';
 import 'package:hollybike/event/types/event_journey_step.dart';
@@ -90,6 +93,49 @@ EventDetails _details(MinimalEvent trip) {
 void main() {
   final start = DateTime(2026, 6, 14, 9);
   final event = _trip(start);
+  testWidgets('Un changement de club recolore tout le paysage à l’arrêt', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    final landscape = HomeLandscape(
+      now: DateTime(2026, 4, 17, 22),
+      sky: Sky.clear,
+    );
+    // Two single-hue palettes make even small leftover details detectable.
+    for (final (seed, channel) in [('#ff9090', 0), ('#90ff90', 1)]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.club(Brightness.dark, {'accent': seed}),
+          themeAnimationDuration: Duration.zero,
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Center(
+              child: RepaintBoundary(
+                key: key,
+                child: SizedBox(width: 360, child: landscape),
+              ),
+            ),
+          ),
+        ),
+      );
+      final layer =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final valid = await tester.runAsync(() async {
+        final image = await layer.toImage();
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        final pixels = data!.buffer.asUint8List();
+        for (var i = 0; i < pixels.length; i += 4) {
+          if (pixels[i + channel] < pixels[i + 2] ||
+              pixels[i + 1 - channel] != pixels[i + 2]) {
+            return false;
+          }
+        }
+        return true;
+      });
+      expect(valid, isTrue, reason: seed);
+    }
+  });
   test('Un démarrage et une fin sans heure explicite suivent les bornes du serveur', () {
     HomePlan at(DateTime now) => HomePlan.personal([event], now);
     expect(at(DateTime(2026, 6, 13, 23, 59)).phase, HomePhase.prepare);

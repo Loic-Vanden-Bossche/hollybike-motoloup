@@ -1,9 +1,16 @@
 import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/theme/club_finish.dart';
+import 'package:hollybike/theme/club_palette.dart';
 import 'package:material_ui/material_ui.dart';
+
+export 'club_palette.dart' show ClubColors, ClubIllustration;
 
 /// Secondary is the selection color. Its fixed pair is reserved for primary actions.
 extension RideColors on ColorScheme {
+  Color get scheduled => isClub
+      ? Color.lerp(copper, onPrimary, .28)!
+      : HollyTheme.scheduled(brightness);
+  Color get gallery => isClub ? copper : HollyTheme.gallery(brightness);
   Color get copper => secondaryFixed;
   Color get onCopper => onSecondaryFixed;
 }
@@ -32,6 +39,23 @@ class CopperFinish extends StatelessWidget {
         finish: finish,
         shape: shape,
         pressed: pressed,
+        child: child,
+      );
+    }
+    final c = Theme.of(context).colorScheme;
+    if (c.isClub) {
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: shape,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              c.onPrimary.withValues(alpha: .13),
+              c.onPrimary.withValues(alpha: 0),
+            ],
+          ),
+        ),
         child: child,
       );
     }
@@ -67,14 +91,23 @@ abstract final class HollyTheme {
   static final light = _build(Brightness.light);
   static final dark = _build(Brightness.dark);
 
-  static ThemeData forClub(Brightness brightness, Association? association) =>
-      club(
-        brightness,
-        brightness == Brightness.dark ? association?.night : association?.day,
-        finish: association != null && association.hasEffect
-            ? ClubFinish(association.effect, association.effectIntensity / 100)
-            : null,
-      );
+  static ThemeData forClub(Brightness brightness, Association? association) {
+    final night = brightness == Brightness.dark;
+    final preferred = night ? association?.night : association?.day;
+    // A cached profile can predate the second variant. Recheck contrast for
+    // the requested mode even when we only have the opposite seeds.
+    return club(
+      brightness,
+      preferred?.isNotEmpty == true
+          ? preferred
+          : night
+          ? association?.day
+          : association?.night,
+      finish: association != null && association.hasEffect
+          ? ClubFinish(association.effect, association.effectIntensity / 100)
+          : null,
+    );
+  }
 
   static ThemeData club(
     Brightness brightness,
@@ -96,6 +129,40 @@ abstract final class HollyTheme {
     return _build(brightness, accent: accent, button: action, finish: finish);
   }
 
+  static ColorScheme _virage(Brightness brightness) {
+    final night = brightness == Brightness.dark;
+    Color tone(int day, int dark) => Color(night ? dark : day);
+    final base = tone(0xffeff5f4, 0xff0a151c);
+    final card = tone(0xffffffff, 0xff13252e);
+    final ink = tone(0xff132e36, 0xffecf7f6);
+    final muted = tone(0xff48616a, 0xffa7bfc3);
+    final action = tone(0xff00695f, 0xff55e1c3);
+    final onAction = night ? base : Colors.white;
+    return ColorScheme.fromSeed(
+      seedColor: action,
+      brightness: brightness,
+    ).copyWith(
+      primary: base,
+      onPrimary: ink,
+      primaryContainer: card,
+      onPrimaryContainer: muted,
+      secondary: action,
+      secondaryFixed: tone(0xffb04416, 0xffff9456),
+      onSecondaryFixed: onAction,
+      onSecondary: onAction,
+      secondaryContainer: Color.alphaBlend(action.withValues(alpha: .12), card),
+      onSecondaryContainer: action,
+      tertiary: tone(0xffa45108, 0xffffc071),
+      surface: tone(0xffe0ebea, 0xff060f15),
+      surfaceContainer: card,
+      onSurface: ink,
+      onSurfaceVariant: tone(0xff364f58, 0xffc8dedd),
+      outline: muted,
+      outlineVariant: tone(0xff9db4b7, 0xff496572),
+      error: tone(0xffbc3049, 0xffff899a),
+    );
+  }
+
   static ThemeData _build(
     Brightness brightness, {
     Color? accent,
@@ -103,50 +170,17 @@ abstract final class HollyTheme {
     ClubFinish? finish,
   }) {
     final night = brightness == Brightness.dark;
-    Color tone(int day, int dark) => Color(night ? dark : day);
-    final chrome = finish?.effect == ClubEffect.chrome;
-    final base = chrome
-        ? tone(0xfff3f5f7, 0xff0d1014)
-        : tone(0xffeff5f4, 0xff0a151c);
-    final card = tone(0xffffffff, chrome ? 0xff191e25 : 0xff13252e);
-    final ink = chrome
-        ? tone(0xff141922, 0xfff7f9fc)
-        : tone(0xff132e36, 0xffecf7f6);
-    final muted = chrome
-        ? tone(0xff485665, 0xffb1bdcb)
-        : tone(0xff48616a, 0xffa7bfc3);
-    final action = accent ?? tone(0xff00695f, 0xff55e1c3);
-    final onAction = night ? base : Colors.white;
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: action,
-          brightness: brightness,
-        ).copyWith(
-          primary: base,
-          onPrimary: ink,
-          primaryContainer: card,
-          onPrimaryContainer: muted,
-          secondary: action,
-          secondaryFixed: button ?? tone(0xffb04416, 0xffff9456),
-          onSecondaryFixed: onAction,
-          onSecondary: onAction,
-          secondaryContainer: Color.alphaBlend(
-            action.withValues(alpha: .12),
-            card,
-          ),
-          onSecondaryContainer: action,
-          tertiary: tone(0xffa45108, 0xffffc071),
-
-          surface: chrome
-              ? tone(0xffe5e9ec, 0xff070a0d)
-              : tone(0xffe0ebea, 0xff060f15),
-          surfaceContainer: card,
-          onSurface: ink,
-          onSurfaceVariant: tone(0xff364f58, 0xffc8dedd),
-          outline: muted,
-          outlineVariant: tone(0xff9db4b7, 0xff496572),
-          error: tone(0xffbc3049, 0xffff899a),
-        );
+    final seed = accent ?? button;
+    final custom = seed != null;
+    final scheme = custom
+        ? clubPalette(brightness, seed, button ?? seed)
+        : _virage(brightness);
+    final base = scheme.primary;
+    final card = scheme.primaryContainer;
+    final ink = scheme.onPrimary;
+    final muted = scheme.onPrimaryContainer;
+    final action = scheme.secondary;
+    final onAction = scheme.onSecondary;
     const typography = TextTheme(
       titleLarge: TextStyle(
         fontWeight: FontWeight.w800,
@@ -164,7 +198,7 @@ abstract final class HollyTheme {
         ElevatedButton.styleFrom(
           minimumSize: const Size(48, 48),
           backgroundColor: scheme.copper,
-          foregroundColor: chrome ? ClubFinish.chromeInk : scheme.onCopper,
+          foregroundColor: scheme.onCopper,
           shape: CopperFinish.buttonShape,
           disabledBackgroundColor: Color.alphaBlend(
             muted.withValues(alpha: .13),
@@ -202,6 +236,28 @@ abstract final class HollyTheme {
       fontFamily: 'Inter',
       colorScheme: scheme,
       scaffoldBackgroundColor: base,
+      dividerColor: custom
+          ? scheme.outlineVariant.withValues(alpha: .55)
+          : null,
+      disabledColor: custom ? muted : null,
+      listTileTheme: custom
+          ? ListTileThemeData(
+              iconColor: action,
+              selectedColor: scheme.onSecondaryContainer,
+              selectedTileColor: scheme.secondaryContainer,
+            )
+          : null,
+      segmentedButtonTheme: custom
+          ? SegmentedButtonThemeData(
+              style: SegmentedButton.styleFrom(
+                foregroundColor: ink,
+                backgroundColor: card,
+                selectedForegroundColor: onAction,
+                selectedBackgroundColor: action,
+                side: BorderSide(color: scheme.outlineVariant),
+              ),
+            )
+          : null,
       cardColor: card,
       textTheme: typography,
       iconTheme: IconThemeData(color: ink),
@@ -213,17 +269,44 @@ abstract final class HollyTheme {
           fontFamily: 'Inter',
         ),
       ),
+      sliderTheme: custom
+          ? SliderThemeData(
+              activeTrackColor: action,
+              inactiveTrackColor: scheme.outlineVariant,
+              thumbColor: action,
+              overlayColor: action.withValues(alpha: .15),
+              valueIndicatorColor: action,
+              valueIndicatorTextStyle: TextStyle(
+                color: onAction,
+                fontFamily: 'Inter',
+              ),
+            )
+          : null,
       progressIndicatorTheme: ProgressIndicatorThemeData(color: action),
       inputDecorationTheme: InputDecorationTheme(
         focusColor: action,
+        focusedBorder: custom
+            ? UnderlineInputBorder(
+                borderSide: BorderSide(color: action, width: 2),
+              )
+            : null,
         floatingLabelStyle: TextStyle(color: ink),
       ),
       chipTheme: ChipThemeData(
+        color: custom
+            ? WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) return action;
+                if (states.contains(WidgetState.disabled)) {
+                  return scheme.surface;
+                }
+                return card;
+              })
+            : null,
         backgroundColor: card,
         selectedColor: scheme.secondaryContainer,
         secondarySelectedColor: scheme.secondaryContainer,
-        checkmarkColor: action,
-        iconTheme: IconThemeData(color: action, size: 18),
+        checkmarkColor: custom ? onAction : action,
+        iconTheme: IconThemeData(color: custom ? null : action, size: 18),
         shape: const StadiumBorder(),
         side: WidgetStateBorderSide.resolveWith(
           (states) => BorderSide(
@@ -236,13 +319,19 @@ abstract final class HollyTheme {
           fontFamily: 'Inter',
           fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: ink,
+          color: custom
+              ? WidgetStateColor.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) return onAction;
+                  if (states.contains(WidgetState.disabled)) return muted;
+                  return ink;
+                })
+              : ink,
         ),
         secondaryLabelStyle: TextStyle(
           fontFamily: 'Inter',
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: action,
+          color: custom ? onAction : action,
         ),
       ),
       checkboxTheme: CheckboxThemeData(
@@ -254,7 +343,10 @@ abstract final class HollyTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: action,
-          side: BorderSide(color: action.withValues(alpha: .32)),
+          backgroundColor: custom
+              ? action.withValues(alpha: night ? .075 : .045)
+              : null,
+          side: BorderSide(color: action.withValues(alpha: custom ? .52 : .32)),
           shape: CopperFinish.buttonShape,
           minimumSize: const Size(48, 48),
         ),

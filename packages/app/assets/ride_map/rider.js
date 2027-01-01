@@ -155,6 +155,7 @@ function departmentLayers(style, rows, {colors:c, tones}, selected) {
 
 function paperStyle(day, selected, paper, rows) {
   const c = paper.colors;
+  setRideClub(c.club, document.documentElement, day);
   const style = rideStyle(day, []);
   const layer = id => style.layers.find(l => l.id === id);
   layer('base').paint['background-color'] = c.land;

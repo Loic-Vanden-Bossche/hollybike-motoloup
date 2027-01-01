@@ -31,7 +31,7 @@ IconData signalIcon(String? key) => switch (key) {
 Color signalColor(ColorScheme c, String? key) => switch (key) {
   'mechanical' => c.error,
   'fuel' || 'pause' => c.tertiary,
-  'meet' => HollyTheme.scheduled(c.brightness),
+  'meet' => c.scheduled,
   _ => c.secondary,
 };
 
@@ -652,8 +652,8 @@ class _GroupBoardState extends State<GroupBoard> {
     final roleColor = m.duty == 'lead'
         ? c.secondary
         : m.duty == 'sweep'
-        ? HollyTheme.gallery(c.brightness)
-        : HollyTheme.scheduled(c.brightness);
+        ? c.gallery
+        : c.scheduled;
     final selected = group.live && currentSignal(m, widget.now);
     final tap = organizer
         ? () => widget.onAssign(m)

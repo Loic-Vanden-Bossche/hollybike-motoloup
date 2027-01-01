@@ -3,7 +3,6 @@ import 'package:hollybike/offline/guide_pack.dart';
 import 'package:hollybike/offline/rescue/rescue_tools.dart';
 import 'package:hollybike/journey/conditions/passage.dart';
 import 'package:hollybike/event/group/ride_group.dart';
-import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../loops/return_review.dart';
@@ -23,7 +22,8 @@ class GuideDetails extends StatelessWidget {
   final GuideSection? focus;
   final GuideScene scene;
   final GuideSession session;
-  final bool day, online, onlineMap;
+  final ThemeData theme;
+  final bool online, onlineMap;
   final bool mapUnavailable;
   final VoidCallback onClose, onRefresh;
   final ValueChanged<bool> onMap, onWeather;
@@ -46,7 +46,7 @@ class GuideDetails extends StatelessWidget {
     this.focus,
     required this.scene,
     required this.session,
-    required this.day,
+    required this.theme,
     required this.online,
     required this.onlineMap,
     this.mapUnavailable = false,
@@ -69,7 +69,6 @@ class GuideDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = day ? HollyTheme.light : HollyTheme.dark;
     final c = theme.colorScheme;
     final weather = scene.weather;
     bool show(GuideSection section) => focus == null || focus == section;

@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hollybike/association/club_scope.dart';
 import 'package:hollybike/theme/club_finish.dart';
@@ -485,39 +486,52 @@ class HomeCard extends StatelessWidget {
     bool finished,
     IconData icon,
     String text,
-  ) => Container(
-    padding: finished
-        ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
-        : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-    decoration: BoxDecoration(
-      color: finished ? const Color(0xe3141b23) : const Color(0xe3091c27),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0x49ffffff)),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        if (!finished || MediaQuery.sizeOf(context).width > 345)
-          Icon(
-            icon,
-            size: 14,
-            color: finished ? const Color(0xffe7ecf2) : const Color(0xff62efd0),
-          ),
-        Flexible(
-          child: Text(
-            text,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              height: 1.2,
-              fontWeight: FontWeight.w700,
+  ) {
+    final c = Theme.of(context).colorScheme;
+    return Container(
+      padding: finished
+          ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
+          : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: c.isClub
+            ? c.primary.withValues(alpha: .93)
+            : finished
+            ? const Color(0xe3141b23)
+            : const Color(0xe3091c27),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: c.isClub ? c.outlineVariant : const Color(0x49ffffff),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          if (!finished || MediaQuery.sizeOf(context).width > 345)
+            Icon(
+              icon,
+              size: 14,
+              color: c.isClub
+                  ? c.secondary
+                  : finished
+                  ? const Color(0xffe7ecf2)
+                  : const Color(0xff62efd0),
+            ),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: c.isClub ? c.onPrimary : Colors.white,
+                fontSize: 12,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 const _transition = Duration(milliseconds: 280);

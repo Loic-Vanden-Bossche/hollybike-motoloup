@@ -30,7 +30,7 @@ Map<String, Object> palette(ThemeData theme) {
     'error': hex(c.error),
     'warm': hex(c.tertiary),
     'graph': hex(HollyTheme.scheduled(c.brightness)),
-    'atlas': AtlasPaper(c.brightness == Brightness.light).toJson(),
+    'atlas': AtlasPaper(c).toJson(),
   };
 }
 

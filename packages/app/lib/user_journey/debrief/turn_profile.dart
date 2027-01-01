@@ -143,7 +143,7 @@ class _TurnProfileState extends State<TurnProfile> {
                           index,
                           max,
                           c.secondary,
-                          HollyTheme.scheduled(theme.brightness),
+                          theme.colorScheme.scheduled,
                           value,
                         ),
                       ),

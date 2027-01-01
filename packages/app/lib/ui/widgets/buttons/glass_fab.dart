@@ -3,7 +3,6 @@
   Made by enzoSoa (Enzo SOARES) and Loïc Vanden Bossche
 */
 import 'package:hollybike/theme/holly_theme.dart';
-import 'package:hollybike/theme/club_finish.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GlassFab extends StatefulWidget {
@@ -28,8 +27,7 @@ class _GlassFabState extends State<GlassFab> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ink =
-        Theme.of(context).extension<ClubFinish>()?.buttonInk ?? scheme.onCopper;
+    final ink = scheme.onCopper;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 140);

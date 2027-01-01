@@ -30,6 +30,9 @@ function atlas(reduced = false) {
   }
   const ctx = vm.createContext({
     maplibregl:{Map:MapView, LngLatBounds:Bounds}, devicePixelRatio:2,
+    document: {documentElement: {
+      classList: {toggle() {}}, style: {setProperty() {}, removeProperty() {}},
+    }},
     console:{info: msg => messages.push(msg)},
   });
   for (const asset of ['cartography','rider']) {
@@ -171,4 +174,17 @@ test('Recoloring keeps the selected route, camera and hit targets', () => {
   assert.equal(layers.network.filter,undefined);
   assert.equal(sources.route.data.features.length,2);
   assert.equal(sources.stops.data.features.length,2);
+});
+
+test('Club atlas recolors the map streets as well as the paper, and restores them on sign-out', () => {
+  const {ctx,layers,messages} = atlas();
+  const original = layers.streets.paint['line-color'];
+  const club = {base:'#241231', surface:'#311944', ink:'#fcf9fe', accent:'#e592f3', action:'#f78daf'};
+  const colors = {tints:['#f00','#f11'],visited:['#fee','#fff'],trail:club.accent};
+  ctx.recolorRides(false, {...colors, club});
+  assert.notEqual(layers.streets.paint['line-color'],original);
+  assert.equal(layers.path.paint['line-color'],club.accent);
+  ctx.recolorRides(false,colors);
+  assert.equal(layers.streets.paint['line-color'],original);
+  assert.deepEqual(messages,[]);
 });

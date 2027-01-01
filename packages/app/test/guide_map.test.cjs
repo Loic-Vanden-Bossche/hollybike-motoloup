@@ -9,7 +9,7 @@ const frame = {
   progress: 0, range: 300, link: false, pins: [],
 };
 
-function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
+function map(pixelsPerDegree = 10000, saved, storage = new Map(), club) {
   const protocol = {}, requests = [];
   const events = {}, sources = {}, messages = [], moves = [], paints = [], labels = [];
   const footer = {offsetHeight: 20, style: {}}, circles = [], icons = [];
@@ -98,7 +98,7 @@ function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
     document: {
       getElementById: id => ({guideTools: tools, guideEco: eco, guideFollow: follow})[id] ?? canvas,
       querySelector: () => footer,
-      documentElement: {classList: {toggle() {}}},
+      documentElement: {classList: {toggle() {}}, style: {setProperty() {}}},
     },
   });
   for (const asset of ['cartography', ...(saved ? ['saved_tiles'] : []), 'guide']) {
@@ -109,7 +109,7 @@ function map(pixelsPerDegree = 10000, saved, storage = new Map()) {
     now += elapsed;
     return context.guideUpdate({...frame, saved, ...changes});
   };
-  assert.equal(update({route, resume: []}), true);
+  assert.equal(update({route, resume: [], club}), true);
   const ready = () => {
     events['style.load']();
     events.sourcedata({sourceId: 'land', tile: {state: 'loaded'}});
@@ -609,4 +609,21 @@ test('Local guidance without relief strips the elevation source and rejects live
   assert.equal(sources.land.maxzoom, 9);
   assert.equal(update({saved: undefined}), false);
   assert.deepEqual(messages, ['guide:failed']);
+});
+
+test('Club route and milestones persist through GPS updates and economy mode', () => {
+  const club = {base: '#1b1234', surface: '#220a3b', ink: '#f9edff', muted: '#f1aff5',
+    accent: '#e571ff', accentInk: '#130625', action: '#f79424', actionInk: '#130625'};
+  const {ready, eco, circles, paints, update, layers} = map(10000, null, undefined, club);
+  ready();
+  assert.equal(paints.at(-1)[4], club.accent);
+  assert.equal(layers.get('path').paint['line-color'], club.accent);
+  update({approach: [5.004, 45], progress: .05});
+  assert.equal(circles.find(c => c.radius === 7).color, club.action);
+  assert.equal(circles.find(c => c.radius === 9).color, club.accent);
+  eco.onclick();
+  assert.equal(paints.at(-1)[4], club.accent);
+  update({link: true, progress: .3});
+  assert.equal(paints.at(-1)[4], club.action);
+  assert.equal(layers.get('base').paint['background-color'], club.base);
 });

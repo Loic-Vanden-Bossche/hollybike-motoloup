@@ -101,7 +101,7 @@ export const members: Article[] = [
 			"Ouvrez **Profil** puis **Modifier le profil**. Corrigez votre nom ou votre description.",
 			"Pour changer de portrait, touchez l’appareil photo sur l’avatar. Choisissez un cliché dans la galerie ou prenez une photo, puis enregistrez vos changements.",
 			"Pour modifier votre mot de passe, ouvrez **Sécurité** puis **Changer le mot de passe**. Saisissez l’ancien, le nouveau et sa confirmation.",
-			"De retour sur **Profil**, ouvrez la roue dentée. Réglez l’apparence, les notifications et le carburant proposé pour vos recherches de stations.",
+			"De retour sur **Profil**, ouvrez la roue dentée. Choisissez **Clair**, **Sombre** ou **Système**. Les couleurs de votre club s’adaptent à ce choix. Vous pouvez aussi régler les notifications et le carburant proposé pour vos recherches de stations.",
 		],
 		keywords: "changer nom avatar pseudo photo compte sombre clair thème apparence paramètres essence sp98",
 		related: [

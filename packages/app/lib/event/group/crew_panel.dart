@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/journey/navigation/guide_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +37,8 @@ class CrewBanner extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: watch,
     builder: (context, _) {
+      final c = Theme.of(context).colorScheme;
+      final ink = c.isClub ? c.onCopper : const Color(0xff171917);
       final notices =
           watch.report?.notices.where((n) => n.urgent).toList() ?? [];
       final notice = notices.firstOrNull;
@@ -54,8 +57,10 @@ class CrewBanner extends StatelessWidget {
                   width: double.infinity,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xffffc182), Color(0xffff9d5a)],
+                    gradient: LinearGradient(
+                      colors: c.isClub
+                          ? [c.copper, Color.lerp(c.copper, c.onPrimary, .16)!]
+                          : const [Color(0xffffc182), Color(0xffff9d5a)],
                     ),
                   ),
                   padding: const EdgeInsets.symmetric(
@@ -63,8 +68,8 @@ class CrewBanner extends StatelessWidget {
                     vertical: 7,
                   ),
                   child: DefaultTextStyle.merge(
-                    style: const TextStyle(
-                      color: Color(0xff171917),
+                    style: TextStyle(
+                      color: ink,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                     ),
@@ -72,17 +77,13 @@ class CrewBanner extends StatelessWidget {
                       spacing: 8,
                       children: [
                         DecoratedBox(
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0x17171917),
+                            color: ink.withValues(alpha: .09),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(6),
-                            child: Icon(
-                              notice.icon,
-                              color: const Color(0xff171917),
-                              size: 21,
-                            ),
+                            child: Icon(notice.icon, color: ink, size: 21),
                           ),
                         ),
                         Expanded(

@@ -286,7 +286,9 @@ function Tool({
 	details?: TEventDetail
 }) {
 	const { user } = useUser();
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	const navigate = useNavigate();
 	const [params] = useSearchParams();
 	const event = details?.event;
@@ -439,7 +441,7 @@ function Tool({
 	]);
 
 	function start(frame: Screen) {
-		const options = themeOptions(frame, !dark);
+		const options = themeOptions(frame, !dark, palette.maps);
 		if (replay && step && line) {
 			const memories = !!details?.callerParticipation;
 			if (memories && event) {
@@ -809,7 +811,9 @@ function StationPicker({
 }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	const [failed, fail] = useState(false);
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	useEffect(() => {
 		const dialog = ref.current!;
 		dialog.showModal();
@@ -835,7 +839,7 @@ function StationPicker({
 							const frame = e.currentTarget.contentWindow as Screen;
 							fuelBridge(frame, fuelKey, () => finish(null), undefined, finish);
 							if (!frame.openFuel({ points }, {
-								...themeOptions(frame, !dark),
+								...themeOptions(frame, !dark, palette.maps),
 								picker: true,
 								along: true,
 								preferences: stored(fuelKey) ?? {},

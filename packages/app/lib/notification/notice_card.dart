@@ -21,9 +21,9 @@ IconData alertIcon(String category) => switch (category) {
 
 Color alertAccent(ColorScheme c, String category) => switch (category) {
   'changes' => c.tertiary,
-  'recap' => HollyTheme.gallery(c.brightness),
+  'recap' => c.gallery,
   'hour' || 'weather' => c.copper,
-  'day' => HollyTheme.scheduled(c.brightness),
+  'day' => c.scheduled,
   _ => c.secondary,
 };
 

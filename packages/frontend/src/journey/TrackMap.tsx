@@ -57,7 +57,9 @@ export function TrackMap({
 	file?: string,
 	loading: boolean
 }) {
-	const { dark } = useTheme();
+	const {
+		dark, palette,
+	} = useTheme();
 	const canvas = useRef<HTMLDivElement>(null);
 	const [route, setRoute] = useState<ReturnType<typeof track>>();
 	const [error, setError] = useState(false);
@@ -85,11 +87,12 @@ export function TrackMap({
 		const controller = new AbortController();
 		const fail = () => { if (!controller.signal.aborted) { setFallback(true); } };
 		import("./trackCanvas.ts").then(({ showTrack }) =>
-			showTrack(container, route, dark, controller.signal, fail)).catch(fail);
+			showTrack(container, route, dark, palette.maps, controller.signal, fail)).catch(fail);
 		return () => controller.abort();
 	}, [
 		route,
 		dark,
+		palette,
 		fallback,
 	]);
 

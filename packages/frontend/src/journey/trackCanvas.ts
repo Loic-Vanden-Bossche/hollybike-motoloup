@@ -1,4 +1,7 @@
 import type {
+	ClubMaps, MapColors,
+} from "../theme/palette";
+import type {
 	GeoJSON, Position,
 } from "geojson";
 import rendererUrl from "../../../app/assets/ride_map/maplibre-gl.js?url";
@@ -26,6 +29,7 @@ export type MapView = {
 };
 
 declare const maplibregl: { Map: new (options: Record<string, unknown>) => MapView };
+declare function setRideClub(colors: MapColors | undefined, root: HTMLElement, light: boolean): void;
 declare function rideStyle(light: boolean, points: Position[]): { sources: { route: { data: GeoJSON }}};
 declare function ripples(): ImageData;
 
@@ -55,12 +59,14 @@ export async function showTrack(
 		segments: Position[][]
 	},
 	dark: boolean,
+	maps: ClubMaps | undefined,
 	signal: AbortSignal,
 	onFailure: () => void,
 	onReady?: (map: MapView) => void,
 ) {
 	await Promise.all([loadScript(rendererUrl), loadScript(styleUrl)]);
 	if (signal.aborted) { return; }
+	setRideClub(dark ? maps?.dark : maps?.light, container, !dark);
 	const style = rideStyle(!dark, []);
 	style.sources.route.data = {
 		type: "MultiLineString",

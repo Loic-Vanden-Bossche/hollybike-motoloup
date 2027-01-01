@@ -156,9 +156,9 @@ i svg {
 #play {
   background: linear-gradient(180deg, color-mix(in srgb, var(--action) 88%, white), var(--action));
   box-shadow:
-    0 5px 16px #f6722a38,
+    0 5px 16px color-mix(in srgb, var(--action) 22%, transparent),
     inset 0 1px 0 #ffffff60,
-    inset 0 -2px 3px #55230a33;
+    inset 0 -2px 3px color-mix(in srgb, var(--base) 20%, transparent);
   color: var(--actionInk);
 }
 #play svg {
@@ -308,7 +308,7 @@ a {
   width: 31px;
   border: 2.5px solid var(--base);
   box-shadow:
-    0 0 0 7px #ff93573b,
+    0 0 0 7px color-mix(in srgb, var(--action) 23%, transparent),
     0 3px 9px #0006;
   pointer-events: none;
 }
@@ -861,7 +861,7 @@ h1 {
 }
 #ride.compact #rider {
   box-shadow:
-    0 0 0 5px #ff93573b,
+    0 0 0 5px color-mix(in srgb, var(--action) 23%, transparent),
     0 6px 12px #020e1a7d;
 }
 @media (max-width: 375px), (max-height: 490px) and (orientation: landscape) {

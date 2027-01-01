@@ -1,6 +1,7 @@
 import 'package:hollybike/association/types/association.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'club_palette.dart';
 import 'widgets/club_button_painter.dart';
 
 /// Absent on the original theme, including clubs that only customize colors.
@@ -9,8 +10,6 @@ class ClubFinish extends ThemeExtension<ClubFinish> {
 
   final ClubEffect effect;
   final double intensity;
-  static const chromeInk = Color(0xff121c27);
-  Color? get buttonInk => effect == ClubEffect.chrome ? chromeInk : null;
 
   Duration get duration => Duration(
     milliseconds: switch (effect) {
@@ -103,6 +102,7 @@ class _ClubButtonSurfaceState extends State<ClubButtonSurface>
           effect: widget.finish.effect,
           intensity: widget.finish.intensity,
           action: scheme.secondaryFixed,
+          custom: scheme.isClub,
           dark: scheme.brightness == Brightness.dark,
           pressed: widget.pressed,
           progress: _motion,

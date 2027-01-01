@@ -5,17 +5,32 @@ class _PreviewPainter extends CustomPainter {
   final Map<PreviewTileKey, _Tile> land;
   final bool day;
   final bool dashed;
-  _PreviewPainter(this.frame, this.land, this.day, {this.dashed = false});
+  final MapPalette? palette;
+  _PreviewPainter(
+    this.frame,
+    this.land,
+    this.day,
+    this.palette, {
+    this.dashed = false,
+  });
 
   bool get small => frame.compact;
-  Color get ink => day ? const Color(0xff143d45) : const Color(0xffe6f4f4);
-  Color get paper => day ? const Color(0xfffafffd) : const Color(0xff0a2432);
-  Color get trace => day ? const Color(0xff006a5d) : const Color(0xff57f4ce);
-  Color get copper => day ? const Color(0xffb94412) : const Color(0xffff9a55);
+  Color get ink =>
+      palette?.ink ?? (day ? const Color(0xff143d45) : const Color(0xffe6f4f4));
+  Color get paper =>
+      palette?.base ??
+      (day ? const Color(0xfffafffd) : const Color(0xff0a2432));
+  Color get trace =>
+      palette?.accent ??
+      (day ? const Color(0xff006a5d) : const Color(0xff57f4ce));
+  Color get copper =>
+      palette?.action ??
+      (day ? const Color(0xffb94412) : const Color(0xffff9a55));
 
   @override
   bool shouldRepaint(_PreviewPainter old) =>
       day != old.day ||
+      palette != old.palette ||
       dashed != old.dashed ||
       land != old.land ||
       frame != old.frame;
@@ -26,7 +41,8 @@ class _PreviewPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(bounds);
     canvas.drawColor(
-      day ? const Color(0xffe5eee0) : const Color(0xff172d3a),
+      palette?.base ??
+          (day ? const Color(0xffe5eee0) : const Color(0xff172d3a)),
       BlendMode.srcOver,
     );
     final labels = <_Label>[];
@@ -89,25 +105,58 @@ class _PreviewPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
     final paths = tile.paths;
-    void layer(_Layer type, int light, int dark, [double width = 0]) {
+    void layer(_Layer type, Color color, [double width = 0]) {
       final path = paths[type];
       if (path == null) return;
       paint
-        ..color = Color(day ? light : dark)
+        ..color = color
         ..style = width == 0 ? PaintingStyle.fill : PaintingStyle.stroke
         ..strokeWidth = width / k;
       canvas.drawPath(path, paint);
     }
 
-    layer(_Layer.wood, 0xffb2d8be, 0xff144b45);
-    layer(_Layer.town, 0xfff7f1e4, 0xff2b404c);
-    layer(_Layer.river, 0xff5eb5c9, 0xff2c7a97, small ? .9 : 1.4);
-    layer(_Layer.water, 0xff86d0df, 0xff21617b);
-    layer(_Layer.street, 0xfffdfdf6, 0xff47616e, small ? .6 : 1);
-    layer(_Layer.secondary, 0xffb0bba9, 0xff102630, small ? 1.3 : 2);
-    layer(_Layer.secondary, 0xffffffff, 0xff62808b, small ? .8 : 1.3);
-    layer(_Layer.arterial, 0xffd0ad82, 0xff102630, small ? 1.6 : 2.8);
-    layer(_Layer.arterial, 0xffffe2ab, 0xffcb946b, small ? 1 : 1.9);
+    // Keep major roads below the route's contrast, even with one club color.
+    Color tint(Color target, double amount, int light, int dark) =>
+        palette == null
+        ? Color(day ? light : dark)
+        : Color.lerp(paper, target, amount)!;
+
+    layer(_Layer.wood, tint(trace, .21, 0xffb2d8be, 0xff144b45));
+    layer(
+      _Layer.town,
+      palette?.surface ?? Color(day ? 0xfff7f1e4 : 0xff2b404c),
+    );
+    layer(
+      _Layer.river,
+      tint(trace, .45, 0xff5eb5c9, 0xff2c7a97),
+      small ? .9 : 1.4,
+    );
+    layer(_Layer.water, tint(trace, .34, 0xff86d0df, 0xff21617b));
+    layer(
+      _Layer.street,
+      tint(ink, .21, 0xfffdfdf6, 0xff47616e),
+      small ? .6 : 1,
+    );
+    layer(
+      _Layer.secondary,
+      tint(ink, .05, 0xffb0bba9, 0xff102630),
+      small ? 1.3 : 2,
+    );
+    layer(
+      _Layer.secondary,
+      tint(ink, .32, 0xffffffff, 0xff62808b),
+      small ? .8 : 1.3,
+    );
+    layer(
+      _Layer.arterial,
+      tint(ink, .05, 0xffd0ad82, 0xff102630),
+      small ? 1.6 : 2.8,
+    );
+    layer(
+      _Layer.arterial,
+      tint(copper, .57, 0xffffe2ab, 0xffcb946b),
+      small ? 1 : 1.9,
+    );
     canvas.restore();
   }
 
@@ -176,15 +225,16 @@ class _PreviewPainter extends CustomPainter {
     canvas.drawCircle(position, r + 2, p..color = ink.withValues(alpha: .21));
     canvas.drawCircle(position, r, p..color = arrival ? paper : trace);
     canvas.drawCircle(position, r * .7, p..color = arrival ? copper : paper);
-    if (arrival && !small) {
+    if (arrival && (!small || palette != null)) {
+      final unit = small ? 1.3 : 2.0;
       p.color = paper;
       for (var i = 0; i < 9; i += 2) {
         canvas.drawRect(
           Rect.fromLTWH(
-            position.dx - 3 + i % 3 * 2,
-            position.dy - 3 + i ~/ 3 * 2,
-            2,
-            2,
+            position.dx + (i % 3 - 1.5) * unit,
+            position.dy + (i ~/ 3 - 1.5) * unit,
+            unit,
+            unit,
           ),
           p,
         );

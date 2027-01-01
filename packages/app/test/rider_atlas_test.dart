@@ -4,10 +4,34 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hollybike/profile/rider/atlas_paper.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Les couleurs de l’atlas suivent le club, en natif et en WebGL', () {
+    for (final mode in Brightness.values) {
+      final theme = HollyTheme.club(mode, const {
+        'accent': '#8944cc',
+        'action': '#bc4366',
+      });
+      final c = theme.colorScheme;
+      final custom = AtlasPaper(c);
+      final original = AtlasPaper(HollyTheme.club(mode, null).colorScheme);
+      expect(original.toJson(), atlasInks[custom.day ? 'day' : 'night']);
+      expect(custom, AtlasPaper(c));
+      expect(custom, isNot(original));
+      expect(custom.trail.toARGB32(), c.secondary.toARGB32());
+      expect(custom.pin.toARGB32(), c.copper.toARGB32());
+      expect(custom.tints, hasLength(5));
+      expect(custom.visited, hasLength(5));
+      final inks = jsonDecode(jsonEncode(custom));
+      expect(inks['club']['accent'], inks['trail']);
+      expect(inks['club']['action'], inks['pin']);
+    }
+  });
 
   test('La carte garde toutes les frontières, couleurs et légendes après filtrage', () async {
     final atlas = await RiderAtlas.build([

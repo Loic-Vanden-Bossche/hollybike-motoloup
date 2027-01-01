@@ -38,7 +38,7 @@ test("the production bundle contains each embedded tool and its local dependenci
 	expect([...files.keys()].some(path => path.startsWith("assets/ride-tools/maps/fuel_brands/"))).toBe(true);
 });
 
-test("clubs can change the accent and buttons while keeping the HollyBike theme", () => {
+test("club palettes also tint panels, navigation and charts", () => {
 	for (const dark of [false, true]) {
 		const original = dark ? themes.night : themes.day;
 		expect(clubTheme(dark)).toBe(original);
@@ -47,8 +47,8 @@ test("clubs can change the accent and buttons while keeping the HollyBike theme"
 			day: { accent: "#8d4558", action: "#99563f" },
 			night: { accent: "#bb8f9b", action: "#c38e7c" },
 		});
-		expect(palette.variables["--color-base"]).toBe(original.variables["--color-base"]);
-		expect(palette.variables["--color-mantle"]).toBe(original.variables["--color-mantle"]);
+		expect(palette.variables["--color-base"]).not.toBe(original.variables["--color-base"]);
+		expect(palette.variables["--color-mantle"]).not.toBe(original.variables["--color-mantle"]);
 		expect(palette.charts.teal).toBe(dark ? "#bb8f9b" : "#8d4558");
 		expect(palette.charts.copper).toBe(dark ? "#c38e7c" : "#99563f");
 
@@ -62,4 +62,14 @@ test("clubs can change the accent and buttons while keeping the HollyBike theme"
 			})).toEqual(palette);
 		}
 	}
+});
+
+test("the browser and Android studio share Chrome tones and one-color fallback", () => {
+    const palette = clubTheme(true, { night: { accent: "#939ca7", action: "#939aa5" } });
+    expect(palette.charts.teal).toBe("#66a9fa");
+    expect(palette.charts.copper).toBe("#97baf2");
+    expect(palette.charts.base).toBe("#0d1b2d");
+    expect(clubTheme(false, { day: { action: "#431493" } }).charts.teal).toBe("#431493");
+    expect(clubTheme(true, { night: { accent: "#f076ce" } }).charts.copper).toBe("#f076ce");
+    expect(clubTheme(true, { night: { accent: "invalid" } })).toBe(themes.night);
 });

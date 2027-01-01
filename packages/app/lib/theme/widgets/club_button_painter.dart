@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:hollybike/association/types/association.dart';
+import 'package:hollybike/theme/club_palette.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Draw in a common coordinate space so a stadium and a full-width action
@@ -12,6 +13,7 @@ class ClubButtonPainter extends CustomPainter {
     required this.effect,
     required this.intensity,
     required this.action,
+    required this.custom,
     required this.dark,
     required this.pressed,
     required this.progress,
@@ -22,27 +24,13 @@ class ClubButtonPainter extends CustomPainter {
   final ClubEffect effect;
   final double intensity;
   final Color action;
+  final bool custom;
   final bool dark;
   final bool pressed;
   final Animation<double> progress;
   final double Function() origin;
 
   static const _frame = Rect.fromLTWH(0, 0, 336, 56);
-  static const _silver = Color(0xffdce3ee);
-
-  // The motif is strongest when paired with its own palette. Preserve
-  // independently chosen button colors when the two don't match.
-  Color get _reference => Color(switch (effect) {
-    ClubEffect.virage => dark ? 0xffff9456 : 0xffb04416,
-    ClubEffect.grenat => dark ? 0xffc38e7c : 0xff99563f,
-    ClubEffect.glacier => dark ? 0xff70ddce : 0xff397169,
-    ClubEffect.dune => dark ? 0xffe87c51 : 0xff9f5334,
-    ClubEffect.lilas => dark ? 0xfffa789c : 0xffa04d64,
-    ClubEffect.foret => dark ? 0xffc7d96b : 0xff646d36,
-    ClubEffect.rallye => dark ? 0xffefaa26 : 0xff886116,
-    ClubEffect.chrome || ClubEffect.none => action.toARGB32(),
-  });
-
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || intensity <= 0 || effect == ClubEffect.none) return;
@@ -50,6 +38,25 @@ class ClubButtonPainter extends CustomPainter {
     canvas.clipPath(shape.getOuterPath(Offset.zero & size));
     canvas.scale(size.width / _frame.width, size.height / _frame.height);
     final t = progress.value == 1 ? 0.0 : progress.value;
+    // The effect supplies a texture, never an independent club palette.
+    final chrome = effect == ClubEffect.chrome;
+    final tint = custom || chrome;
+    if (tint) {
+      final shadow = Color.lerp(
+        action,
+        Colors.black,
+        chrome ? .76 : (dark ? .48 : .26),
+      )!;
+      final light = Color.lerp(
+        action,
+        Colors.white,
+        chrome ? .36 : (dark ? .40 : .32),
+      )!;
+      canvas.saveLayer(
+        _frame,
+        Paint()..colorFilter = clubDuotone(shadow, light),
+      );
+    }
     final surface = _Surface(canvas, dark, t);
     switch (effect) {
       case ClubEffect.chrome:
@@ -74,19 +81,21 @@ class ClubButtonPainter extends CustomPainter {
 
     // Keep details at the edges. On compact buttons and large lettering
     // protect the whole surface, not just a fixed central text rectangle.
-    final chrome = effect == ClubEffect.chrome;
-    final base = chrome ? _silver : action;
-    final strength = intensity * (action == _reference ? 1 : .45);
+    if (tint) canvas.restore();
+    final base = action;
+    final strength = intensity;
     if (strength < 1) {
       canvas.drawRect(
         _frame,
         Paint()..color = base.withValues(alpha: 1 - strength),
       );
     }
-    if (!chrome) {
+    {
       final margin = ((size.width - 174) / (2 * size.width)).clamp(0.0, .24);
       final edge = base.withValues(alpha: 0);
-      final veil = base.withValues(alpha: dark ? .74 : .92);
+      final veil = base.withValues(
+        alpha: tint ? (dark ? .52 : .78) : (dark ? .74 : .92),
+      );
       canvas.drawRect(
         _frame,
         Paint()
@@ -102,9 +111,7 @@ class ClubButtonPainter extends CustomPainter {
       canvas.drawRect(
         _frame,
         Paint()
-          ..color = dark || chrome
-              ? const Color(0x20ffffff)
-              : const Color(0x20000000),
+          ..color = dark ? const Color(0x20ffffff) : const Color(0x20000000),
       );
     }
     canvas.restore();
@@ -116,6 +123,7 @@ class ClubButtonPainter extends CustomPainter {
       intensity != old.intensity ||
       dark != old.dark ||
       action != old.action ||
+      custom != old.custom ||
       shape != old.shape ||
       pressed != old.pressed ||
       progress != old.progress;

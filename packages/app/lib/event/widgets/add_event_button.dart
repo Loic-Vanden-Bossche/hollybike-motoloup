@@ -58,7 +58,7 @@ class AddEventButton extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.padded,
           padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
           backgroundColor: colors.copper,
-          foregroundColor: finish?.buttonInk ?? colors.onCopper,
+          foregroundColor: colors.onCopper,
           elevation: 0,
           shadowColor: Colors.transparent,
           shape: const StadiumBorder(),

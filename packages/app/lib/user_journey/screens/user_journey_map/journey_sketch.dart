@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/offline/journal_timeline.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/theme/spacing.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,11 +41,33 @@ class JourneySketch extends StatefulWidget {
 }
 
 class _JourneySketchState extends State<JourneySketch> {
-  late final Future<SketchTrack?> _track = widget.source.then((raw) async {
-    if (raw == null) return null;
-    return compute(const JourneyTrackBuilder().parse, raw);
-  });
-  JourneyMetricLayer? _metric;
+  Future<SketchTrack?>? _track;
+  String? _selectedMetric;
+  MapPalette? _palette;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final palette = mapPalette(Theme.of(context).colorScheme);
+    if (_track != null && _palette == palette) return;
+    _palette = palette;
+    final builder = JourneyTrackBuilder(
+      clubRamp: palette == null
+          ? null
+          : [
+              Color.lerp(palette.base, palette.accent, .79)!.toARGB32(),
+              palette.accent.toARGB32(),
+              Color.lerp(palette.accent, palette.ink, .53)!.toARGB32(),
+              palette.action.toARGB32(),
+              Color.lerp(palette.action, palette.ink, .66)!.toARGB32(),
+            ],
+    );
+    _track = widget.source.then((raw) async {
+      if (raw == null) return null;
+      return compute(builder.parse, raw);
+    });
+  }
+
   int? _cursor;
   bool _expanded = false;
 
@@ -57,14 +81,15 @@ class _JourneySketchState extends State<JourneySketch> {
       final lines = snapshot.data?.lines ?? const <List<List<double>>>[];
       final gaps = snapshot.data?.gaps ?? const <JournalGap>[];
       final metrics = snapshot.data?.metrics ?? const <JourneyMetricLayer>[];
+      final metric = metrics.where((m) => m.key == _selectedMetric).firstOrNull;
       final hasData =
           lines.isNotEmpty ||
           widget.photos.isNotEmpty ||
           widget.riders.isNotEmpty;
       final cursor = _cursor;
-      final selected = cursor == null || _metric == null
+      final selected = cursor == null || metric == null
           ? widget.selection
-          : lines.first[_metric!.chartCoordinateIndices[cursor]];
+          : lines.first[metric.chartCoordinateIndices[cursor]];
       final scheme = Theme.of(context).colorScheme;
       return ColoredBox(
         color: scheme.surface,
@@ -81,7 +106,7 @@ class _JourneySketchState extends State<JourneySketch> {
                       size: Size.infinite,
                       painter: _SketchPainter(
                         lines,
-                        _metric?.segmentColors,
+                        metric?.segmentColors,
                         widget.photos,
                         widget.riders,
                         selected,
@@ -109,15 +134,13 @@ class _JourneySketchState extends State<JourneySketch> {
                   fit: FlexFit.loose,
                   child: SingleChildScrollView(
                     child: _MetricLegend(
-                      metric: _metric,
+                      metric: metric,
                       metrics: metrics,
-                      selectedMetricKey: _metric?.key,
+                      selectedMetricKey: metric?.key,
                       onMetricChanged: (key) => setState(() {
-                        _metric = metrics
-                            .where((m) => m.key == key)
-                            .firstOrNull;
+                        _selectedMetric = key;
                         _cursor = null;
-                        _expanded = _metric != null;
+                        _expanded = key != null;
                       }),
                       isExpanded: _expanded,
                       onToggleExpanded: () =>
@@ -128,8 +151,7 @@ class _JourneySketchState extends State<JourneySketch> {
                             index != null &&
                                 index >= 0 &&
                                 index <
-                                    (_metric?.chartCoordinateIndices.length ??
-                                        0)
+                                    (metric?.chartCoordinateIndices.length ?? 0)
                             ? index
                             : null;
                       }),
@@ -207,9 +229,10 @@ class _SketchPainter extends CustomPainter {
       canvas.drawCircle(center, radius, paint..color = color);
     }
 
+    final marker = scheme.isClub ? scheme.copper : const Color(0xFFFF9657);
     if (lines.isNotEmpty) {
       pin(lines.first.first, scheme.secondary, 6);
-      pin(lines.last.last, const Color(0xFFFF9657), 5);
+      pin(lines.last.last, marker, 5);
     }
     for (final p in photos) {
       pin(p, scheme.tertiary, 3);
@@ -217,7 +240,7 @@ class _SketchPainter extends CustomPainter {
     for (final p in riders) {
       pin(p, scheme.onSurface, 5);
     }
-    if (selected case final point?) pin(point, const Color(0xFFFF9657), 8);
+    if (selected case final point?) pin(point, marker, 8);
   }
 
   @override

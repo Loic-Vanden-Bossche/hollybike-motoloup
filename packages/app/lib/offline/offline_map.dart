@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
 import 'package:hollybike/profile/rider/rider_atlas.dart';
 import 'package:hollybike/profile/rider/rider_map.dart';
@@ -114,6 +115,7 @@ class _OfflineMapState extends State<OfflineMap> {
     final day = Theme.of(context).brightness == Brightness.light;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final tiles = widget.pack.map;
+    final palette = jsonEncode(mapPalette(Theme.of(context).colorScheme)?.web);
     await _call(
       'lines=[];fuel=${jsonEncode([for (final s in widget.pack.stations) s['point']])}',
     );
@@ -129,7 +131,7 @@ class _OfflineMapState extends State<OfflineMap> {
       }
     }
     await _call(
-      "openSaved($day,${tiles['vector']},${tiles['terrain']},$reduced)",
+      "openSaved($day,${tiles['vector']},${tiles['terrain']},$reduced,$palette)",
     );
   }
 

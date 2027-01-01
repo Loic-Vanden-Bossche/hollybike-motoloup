@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/ui/widgets/modal/ride_sheet.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,18 +19,27 @@ class RiderLevel extends StatelessWidget {
     final p = progress;
     final c = Theme.of(context).colorScheme;
     final large = MediaQuery.textScalerOf(context).scale(14) > 18;
-    const mint = Color(0xff97f4d0);
+    // The pass is a dark illustration in both modes.
+    final night = c.brightness == Brightness.dark;
+    final ink = c.isClub
+        ? (night ? c.onPrimary : c.primaryContainer)
+        : Colors.white;
+    final highlight = c.isClub
+        ? Color.lerp(c.secondary, ink, .65)!
+        : const Color(0xff97f4d0);
     final next = p.nextXp;
     return Material(
-      color: const Color(0xff063d3c),
+      color: c.isClub
+          ? (night ? c.surface : c.onPrimary)
+          : const Color(0xff063d3c),
       borderRadius: BorderRadius.circular(24),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
           Positioned.fill(
             child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _MountainPass(c.brightness == Brightness.dark),
+              child: ClubIllustration(
+                child: CustomPaint(painter: _MountainPass(night)),
               ),
             ),
           ),
@@ -40,22 +50,19 @@ class RiderLevel extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.stars_rounded, color: mint, size: 19),
+                    Icon(Icons.stars_rounded, color: highlight, size: 19),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         p.pending ? 'Calcul du niveau…' : 'Niveau ${p.level}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: mint,
+                          color: highlight,
                           fontSize: 14,
                         ),
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: Colors.white,
-                    ),
+                    Icon(Icons.chevron_right_rounded, color: ink),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -64,28 +71,28 @@ class RiderLevel extends StatelessWidget {
                   widthFactor: large ? 1 : .68,
                   child: Text(
                     p.pending ? 'Mon parcours' : p.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 23,
                       letterSpacing: -.7,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      color: ink,
                       height: 1.12,
                     ),
                   ),
                 ),
                 const SizedBox(height: 24),
                 if (p.pending)
-                  const Text(
+                  Text(
                     'Repérage des lieux visités',
-                    style: TextStyle(color: Colors.white),
+                    style: TextStyle(color: ink),
                   )
                 else ...[
                   DefaultTextStyle(
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: ink,
                     ),
                     child: Wrap(
                       spacing: 10,
@@ -106,8 +113,8 @@ class RiderLevel extends StatelessWidget {
                     value: p.fraction,
                     minHeight: 8,
                     borderRadius: BorderRadius.circular(8),
-                    color: mint,
-                    backgroundColor: Colors.white24,
+                    color: highlight,
+                    backgroundColor: ink.withAlpha(61),
                     semanticsLabel: 'Progression dans le niveau',
                   ),
                 ],

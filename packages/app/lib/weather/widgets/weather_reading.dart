@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,6 +50,9 @@ class WeatherReading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final base = c.isClub ? c.primary : const Color(0xff091c27);
+    final text = c.isClub ? c.onPrimary : Colors.white;
     final h = hour;
     final condition = h?.weatherCondition ?? day.weatherCondition;
     final daylight = h?.isDay ?? true;
@@ -82,11 +86,11 @@ class WeatherReading extends StatelessWidget {
                   gradient: LinearGradient(
                     stops: const [0, .45, 1],
                     colors: [
-                      const Color(0xf2091c27),
-                      const Color(0xb4091c27),
+                      base.withValues(alpha: .95),
+                      base.withValues(alpha: c.isClub ? .90 : .71),
                       enlarged
-                          ? const Color(0x80091c27)
-                          : const Color(0x00091c27),
+                          ? base.withValues(alpha: c.isClub ? .8 : .50)
+                          : base.withValues(alpha: 0),
                     ],
                   ),
                 ),
@@ -110,9 +114,11 @@ class WeatherReading extends StatelessWidget {
                     Row(
                       spacing: 5,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.location_on_rounded,
-                          color: Color(0xff77f6d9),
+                          color: c.isClub
+                              ? c.secondary
+                              : const Color(0xff77f6d9),
                           size: 17,
                         ),
                         Expanded(
@@ -120,10 +126,10 @@ class WeatherReading extends StatelessWidget {
                             [?label, place].join(' · '),
                             maxLines: enlarged ? null : 2,
                             overflow: enlarged ? null : TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 14,
-                              color: Colors.white,
+                              color: text,
                             ),
                           ),
                         ),
@@ -131,10 +137,12 @@ class WeatherReading extends StatelessWidget {
                     ),
                     Text(
                       stamp,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xffdcf6f1),
+                        color: c.isClub
+                            ? c.onSurfaceVariant
+                            : const Color(0xffdcf6f1),
                       ),
                     ),
                     if (h != null)
@@ -145,20 +153,22 @@ class WeatherReading extends StatelessWidget {
                           Text(
                             h.temperature,
                             key: const ValueKey('weather-temperature'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 36,
                               height: 1.13,
                               letterSpacing: -1.6,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: text,
                             ),
                           ),
                           if (h.feelsLike case final value?)
                             Text(
                               'Ressenti ${value.round()}°',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xffe6f4f3),
+                                color: c.isClub
+                                    ? c.onSurfaceVariant
+                                    : const Color(0xffe6f4f3),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -166,19 +176,16 @@ class WeatherReading extends StatelessWidget {
                       ),
                     Text(
                       getWeatherConditionLabel(condition),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
                         height: 1.2,
-                        color: Colors.white,
+                        color: text,
                       ),
                     ),
                     if (h == null)
                       DefaultTextStyle(
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.white,
-                        ),
+                        style: TextStyle(fontSize: 13, color: text),
                         child: Wrap(
                           spacing: 10,
                           children: [

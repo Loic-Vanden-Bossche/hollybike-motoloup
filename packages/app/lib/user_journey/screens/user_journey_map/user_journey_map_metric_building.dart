@@ -12,7 +12,9 @@ typedef SketchTrack = ({
 });
 
 class JourneyTrackBuilder {
-  const JourneyTrackBuilder();
+  const JourneyTrackBuilder({this.clubRamp});
+
+  final List<int>? clubRamp;
 
   static const _defaultBucketColors = <int>[
     0xFF2DC4B2,
@@ -140,7 +142,7 @@ class JourneyTrackBuilder {
     required List<List<double>> coordinates,
     required List<double> timeValues,
   }) {
-    final palette = _paletteForMetric(key);
+    final palette = clubRamp ?? _paletteForMetric(key);
     final segmentCount = coordinates.length - 1;
     if (segmentCount <= 0) {
       return null;

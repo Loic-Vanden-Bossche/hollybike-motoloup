@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hollybike/journey/widgets/ride_map.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/offline/guide_pack.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,6 +21,7 @@ import 'guide_session.dart';
 /// The native view remains usable while the first street tiles are loading.
 class GuideMap extends StatelessWidget {
   final GuideSession session;
+  final ColorScheme? clubColors;
   final bool day, valid, radar, online;
   final GuidePack? saved;
   final EdgeInsets insets;
@@ -30,6 +32,7 @@ class GuideMap extends StatelessWidget {
   const GuideMap({
     super.key,
     required this.session,
+    this.clubColors,
     required this.day,
     required this.valid,
     required this.pins,
@@ -49,7 +52,7 @@ class GuideMap extends StatelessWidget {
     final local = zoom == null
         ? fallback
         : GuideMapHost(
-            key: ValueKey((session, day, saved, zoom)),
+            key: ValueKey((session, day, mapPalette(clubColors), saved, zoom)),
             fallback: fallback,
             retry: false,
             builder: (ready, failed) => _Document(
@@ -63,7 +66,7 @@ class GuideMap extends StatelessWidget {
     if (!online) return local;
     return GuideMapHost(
       // Never reuse a previous ride's document, even while tiles load.
-      key: ValueKey((session, day)),
+      key: ValueKey((session, day, mapPalette(clubColors))),
       fallback: fallback,
       recovery: local,
       onMapUnavailable: onMapUnavailable,
@@ -198,6 +201,7 @@ class GuideMapFrames {
     final session = view.session;
     final route = session.current;
     final at = session.at;
+    final initial = _route == null;
     final changed = _route != route || (_anchor - at).abs() >= 1000;
     if (changed) {
       _route = route;
@@ -212,6 +216,7 @@ class GuideMapFrames {
     return {
       'insets': [padding.left, padding.top, padding.right, padding.bottom],
       'day': view.day,
+      if (initial) 'club': ?mapPalette(view.clubColors)?.web,
       if (localZoom != null)
         'saved': {'vector': localZoom, 'terrain': view.saved!.terrain},
       'valid': valid,
@@ -250,12 +255,18 @@ class GuideMapFrames {
   String? script(GuideMap view, {required bool reduced, int? localZoom}) {
     final data = next(view, reduced: reduced, localZoom: localZoom);
     final route = data.remove('route'), resume = data.remove('resume');
+    final club = data.remove('club');
     final current = jsonEncode(data);
     if (route == null && current == _lastFrame) return null;
     _lastFrame = current;
     final json = route == null
         ? current
-        : jsonEncode({...data, 'route': route, 'resume': resume});
+        : jsonEncode({
+            ...data,
+            'club': ?club,
+            'route': route,
+            'resume': resume,
+          });
     return 'guideUpdate($json)';
   }
 }

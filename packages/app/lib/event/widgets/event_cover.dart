@@ -1,3 +1,4 @@
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:hollybike/event/types/event.dart';
 import 'package:hollybike/event/types/minimal_event.dart';
 import 'package:hollybike/association/club_scope.dart';
@@ -48,10 +49,14 @@ class EventCover extends StatelessWidget {
       height: double.infinity,
       errorBuilder: (_, _, _) => onFailure(),
     );
-    Widget unavailable() => const ColoredBox(
-      color: Color(0xff183139),
+    final c = Theme.of(context).colorScheme;
+    Widget unavailable() => ColoredBox(
+      color: c.isClub ? c.secondaryContainer : const Color(0xff183139),
       child: Center(
-        child: Icon(Icons.landscape_outlined, color: Colors.white70),
+        child: Icon(
+          Icons.landscape_outlined,
+          color: c.isClub ? c.onSecondaryContainer : Colors.white70,
+        ),
       ),
     );
     Widget season() => image(

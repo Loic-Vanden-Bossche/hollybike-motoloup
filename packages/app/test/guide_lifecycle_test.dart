@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hollybike/association/club_scope.dart';
+import 'package:hollybike/association/types/association.dart';
 import 'package:hollybike/journey/navigation/guidance.dart';
+import 'package:hollybike/journey/navigation/guide_canvas.dart';
 import 'package:hollybike/journey/navigation/guide_map.dart';
 import 'package:hollybike/journey/navigation/guide_panel.dart';
 import 'package:hollybike/journey/navigation/guide_route.dart';
@@ -122,6 +125,99 @@ void main() {
       if (!gps.fixes.isClosed) await gps.fixes.close();
     });
   });
+
+  testWidgets(
+    'solo guidance keeps club colors in both modes, including details and exit',
+    (t) async {
+      const club = Association(
+        id: 8,
+        name: 'Les virées',
+        status: 'Enabled',
+        effect: ClubEffect.chrome,
+        day: {'accent': '#445467', 'action': '#535f70'},
+        night: {'accent': '#939ca7', 'action': '#939aa5'},
+      );
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      addTearDown(t.view.reset);
+      final key = GlobalKey();
+      final traffic = Pending();
+      await t.pumpWidget(
+        MaterialApp(
+          theme: HollyTheme.forClub(Brightness.light, club),
+          debugShowCheckedModeBanner: false,
+          home: ClubScope(
+            club: club,
+            child: RepaintBoundary(
+              key: key,
+              child: GuidancePage(
+                identity: const {'solo': 'balade'},
+                title: 'Balade personnelle',
+                route: journey().original,
+                onlineMap: true,
+                router: _Router.new,
+                conditions: () => traffic,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+      await t.pump();
+      traffic.response.completeError(TimeoutException('Trafic indisponible'));
+      gps.sample(0, east: 23);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      for (final mode in [Brightness.light, Brightness.dark]) {
+        final colors = HollyTheme.forClub(mode, club).colorScheme;
+        expect(
+          t.widget<GuideMap>(find.byType(GuideMap)).clubColors?.secondary,
+          colors.secondary,
+        );
+        expect(
+          t.widget<GuideCanvas>(find.byType(GuideCanvas)).clubColors?.secondary,
+          colors.secondary,
+        );
+        expect(
+          t.widget<Text>(find.text('km/h')).style?.color,
+          colors.secondary,
+        );
+        expect(
+          t.widget<Text>(find.text('Rejoindre le départ')).style?.color,
+          colors.onCopper,
+        );
+        expect(t.widget<Text>(find.text('± 4 m')).style?.color, colors.copper);
+        expect(find.text('Trafic indisponible'), findsOneWidget);
+        await capture(t, key, 'ride-club-${mode.name}');
+        if (mode == Brightness.light) {
+          await t.tap(find.byTooltip('Mode nuit'));
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 300));
+        }
+      }
+      final night = HollyTheme.forClub(Brightness.dark, club).colorScheme;
+      await t.tap(find.text('Trajet'));
+      await t.pump();
+      expect(
+        Theme.of(t.element(find.text('Mon trajet'))).colorScheme.primary,
+        night.primary,
+      );
+      await t.tap(find.byTooltip('Retour au guidage'));
+      await t.pump();
+      await t.tap(find.byTooltip('Quitter le guidage'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(
+        Theme.of(t.element(find.text('Quitter le guidage ?')))
+            .colorScheme
+            .copper,
+        night.copper,
+      );
+      await t.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 
   testWidgets(
     'service disabled opens settings only on retry and recovers after resume',

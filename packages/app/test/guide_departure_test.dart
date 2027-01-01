@@ -67,19 +67,19 @@ void main() {
       status: 'Enabled',
       day: {'accent': '#8d4558', 'action': '#99563f'},
     );
-    final colors = HollyTheme.forClub(Brightness.light, club).colorScheme;
+    final theme = HollyTheme.forClub(Brightness.light, club);
+    final colors = theme.colorScheme;
     GuideCanvas canvas() =>
         tester.widget<GuideCanvas>(find.byType(GuideCanvas));
     Future<void> render(int now, {bool clubRide = false}) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: HollyTheme.light,
+          theme: clubRide ? theme : HollyTheme.light,
           debugShowCheckedModeBanner: false,
           home: RepaintBoundary(
             key: key,
             child: GuidePanel(
               title: clubRide ? 'Sortie du club' : 'Balade personnelle',
-              clubColors: clubRide ? colors : null,
               session: session,
               now: now,
               day: true,
@@ -123,16 +123,21 @@ void main() {
     await capture(tester, key, 'guide-joined');
     expect(canvas().clubColors, isNull);
     await render(12000, clubRide: true);
-    expect(canvas().clubColors, same(colors));
     expect(canvas().clubColors?.secondary, const Color(0xff8d4558));
+    expect(canvas().clubColors?.isClub, isTrue);
+    expect(
+      tester.widget<Text>(find.text('km/h')).style?.color,
+      colors.secondary,
+    );
     expect(find.text('Tournez à droite'), findsOneWidget);
 
     session.accept(fix(3, 10, 13000, accuracy: 34), 13000);
     await render(13000, clubRide: true);
-    expect(canvas().clubColors, isNull);
+    expect(canvas().clubColors?.secondary, colors.secondary);
     expect(find.text('GPS ± 34 m'), findsOneWidget);
     await render(24000, clubRide: true);
-    expect(canvas().clubColors, isNull);
+    expect(canvas().clubColors?.secondary, colors.secondary);
     expect(find.text('GPS ± 34 m'), findsNothing);
+    expect(tester.widget<Text>(find.text('GPS')).style?.color, colors.onCopper);
   });
 }

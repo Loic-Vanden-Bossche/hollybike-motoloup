@@ -19,7 +19,7 @@ class SoloTrace extends StatelessWidget {
   final List<Point> path, recorded;
   final List<int> breaks;
   final String title;
-  final bool cacheOnly, cycling;
+  final bool cacheOnly, cycling, dashedPlan;
   final String Function(List<Point> section)? replay;
   final VoidCallback? onReport;
   const SoloTrace({
@@ -30,6 +30,7 @@ class SoloTrace extends StatelessWidget {
     this.breaks = const [],
     this.cacheOnly = false,
     this.cycling = false,
+    this.dashedPlan = false,
     this.replay,
     this.onReport,
   });
@@ -121,6 +122,7 @@ class SoloTrace extends StatelessWidget {
                       height: 208,
                       child: RoutePreview(
                         lines: lines,
+                        dashed: dashedPlan,
                         cacheOnly: cacheOnly,
                         plan: hasRide && path.length >= 2 ? [path] : const [],
                       ),

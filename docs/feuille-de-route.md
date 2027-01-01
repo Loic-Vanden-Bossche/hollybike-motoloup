@@ -4,7 +4,7 @@ Proposition du 29 décembre 2026, fondée sur le code local `d4b12615`. Les num�
 
 ## Sommaire
 
-**[Revue des 84 fonctions](audit-parcours-44-50.md) · [Intégration dans l’interface](#comment-utiliser-ce-cahier-des-charges) · [Critères de livraison](#contrôles-avant-livraison) · [Essais vélo](#les-quatre-essais-vélo-à-lancer-ensemble)**
+**[Couleurs du club](#les-couleurs-du-club-du-départ-au-bilan) · [Revue des 84 fonctions](audit-parcours-44-50.md) · [Intégration dans l’interface](#comment-utiliser-ce-cahier-des-charges) · [Critères de livraison](#contrôles-avant-livraison) · [Essais vélo](#les-quatre-essais-vélo-à-lancer-ensemble)**
 
 **Je ferais de HollyBike l’application des sorties à deux roues.** Une association peut préparer un même week-end avec une boucle moto, une voie verte pour les familles, un tour gravel et une montée sportive. Chacun a son tracé, son matériel, son rythme et ses consignes. Tous se retrouvent pour le déjeuner. Une personne qui roule à moto le samedi et à vélo le dimanche garde un seul compte.
 
@@ -35,6 +35,30 @@ Chaque fiche indique l’objectif, le point d’entrée, le comportement de l’
 ## Identité visuelle Virage
 
 **Une seule interface HollyBike.** Quand une même personne passe de sa moto à son vélo, la carte, le bouton d’action et le retour au carnet gardent leur place. Les informations utiles à l’activité changent. Le nom, le logo disponible et les couleurs du club s’intègrent à cette structure. Aucun club, sport ou type de terrain ne demande un second thème.
+
+### Les couleurs du club, du départ au bilan
+
+**31 décembre 2026.** Dans **Identité du club → Couleurs**, les administrateurs choisissent l’**Accent** et la couleur des **Boutons**. Une seule couleur suffit pour les deux rôles. Le choix de la finition est indépendant. Par exemple, **Chrome · Reflet mobile** reprend la teinte du bouton, y compris pendant le reflet. **Virage** rétablit la palette standard. Pour retirer également l’effet, choisir **Aucun**. Les images et les textes du club restent en place.
+
+| Partir rouler | Mode Ride à Chambéry | Bilan de la balade |
+|---|---|---|
+| ![Moto et Libre sélectionnés sur fond bleu nuit](../packages/frontend/public/assets/guide/ride-libre.webp) | ![Tracé et compteur en bleu acier sur la carte de Chambéry](medias/club-ride.webp) | ![La même famille de teintes en mode clair avec une action bleue](../packages/frontend/public/assets/guide/ride-export-club.webp) |
+
+| Destination et profil de route | Balades privées | Ma balade en mode sombre |
+|---|---|---|
+| ![Les coches indiquent Moto, Destination et Rapide](medias/club-destination.webp) | ![Filtre Privés actif et tracés bleus dans le carnet](medias/club-prives.webp) | ![Le bouton Bilan moto reprend le bleu du club avec une finition Chrome](../packages/frontend/public/assets/guide/ride-bilan-club.webp) |
+
+| Approche du départ | Alerte de groupe | Carnet et atlas |
+|---|---|---|
+| ![Distance à vol d’oiseau et commandes du guidage](../packages/frontend/public/assets/guide/ride-club-approche.webp) | ![Consigne violette et alerte Gravillons avec un pictogramme](medias/club-alerte.webp) | ![Le carnet du même club en mode sombre](medias/club-carnet.webp) |
+
+Ces captures utilisent des données fictives. Les vignettes du carnet privé et les écrans d’approche et d’alerte présentent le rendu local sans tuiles. Le mode Ride et la fiche de la balade utilisent le fond cartographique de Chambéry. Le [studio en clair](../packages/frontend/public/assets/guide/web-0403.webp) et le [reflet Chrome en sombre](../packages/frontend/public/assets/guide/web-effet.webp) montrent comment essayer Grenat avant de l’enregistrer.
+
+- **Choix et lecture.** Les sélections dans **Partir rouler**, les filtres et les onglets ont un fond plein. La coche distingue l’activité et le mode de balade. Les textes, les bordures, les commandes secondaires et les surfaces utilisent des nuances de la palette. Le bleu du gris acier de Chrome est renforcé à l’affichage. Les valeurs enregistrées restent inchangées.
+- **Navigation et cartes.** Le départ est rond et l’arrivée porte un damier. La comparaison d’une variante utilise un trait continu et des pointillés. À vélo, les points signalent les pistes et les passages à pied, les hachures les portions inconnues. Le guidage garde les teintes du club quand on roule seul, en groupe, avec ou sans réseau. Les alertes associent un pictogramme à un message.
+- **Changement de compte et de mode.** Les vignettes du carnet sont distinctes pour chaque palette. La bascule clair ou sombre du guidage s’applique aussi aux détails et au dialogue de sortie. L’application choisit immédiatement la variante voulue pour éviter de produire des cartes intermédiaires.
+- **Limites visuelles.** Les photos, les logos, les marques des stations et l’échelle de précipitations gardent leurs propres couleurs. Les réglages du téléphone, les notifications système et l’affichage du véhicule sont distincts du thème de l’application.
+- **Recette.** Essayer un seul accent, deux couleurs proches puis deux couleurs très différentes. Vérifier la lisibilité de **Moto**, **Vélo**, **Libre**, **Destination**, **Boucle** et **Rapide**, puis ouvrir **Trajet** et **Privés**. Passer du jour à la nuit pendant le guidage. Changer de club et contrôler la vignette du même parcours, puis rétablir **Virage**. Vérifier aussi les effets avec les animations réduites.
 
 ### Couleurs et hiérarchie
 

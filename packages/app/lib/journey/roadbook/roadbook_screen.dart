@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:hollybike/journey/map_palette.dart';
 import 'package:hollybike/fuel/fuel_map.dart';
 import 'package:hollybike/fuel/fuel_repository.dart';
 import 'package:flutter/foundation.dart' show compute;
@@ -138,6 +139,7 @@ class _RoadbookScreenState extends State<RoadbookScreen> {
       'name': widget.event?.name,
       'start': widget.event?.startDate.millisecondsSinceEpoch,
       'day': Theme.of(context).brightness == Brightness.light,
+      'palette': ?mapPalette(Theme.of(context).colorScheme)?.web,
       'reduced': MediaQuery.disableAnimationsOf(context),
       'generate': widget.generate,
       'placesOnly': widget.placesOnly,

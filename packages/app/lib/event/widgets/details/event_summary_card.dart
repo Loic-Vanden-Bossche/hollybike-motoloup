@@ -318,7 +318,7 @@ class _GroupStatisticsState extends State<GroupStatistics> {
               Icons.sensors_rounded,
               'Enregistrements ouverts',
               '${data.openRecordings}',
-              badge: HollyTheme.scheduled(scheme.brightness),
+              badge: scheme.scheduled,
             ),
           ),
         _Disclosure(

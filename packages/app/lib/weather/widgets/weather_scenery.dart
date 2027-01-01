@@ -1,3 +1,5 @@
+import 'package:hollybike/theme/holly_theme.dart';
+
 import 'dart:math' as math;
 
 import 'package:hollybike/weather/types/weather_condition.dart';
@@ -16,10 +18,12 @@ class WeatherScenery extends StatelessWidget {
   final bool isDay;
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: CustomPaint(
-      painter: _Panorama(_Sky.of(condition), isDay),
-      child: const SizedBox.expand(),
+  Widget build(BuildContext context) => ClubIllustration(
+    child: RepaintBoundary(
+      child: CustomPaint(
+        painter: _Panorama(_Sky.of(condition), isDay),
+        child: const SizedBox.expand(),
+      ),
     ),
   );
 }
@@ -38,9 +42,11 @@ class WeatherGlyph extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size.square(size),
-    painter: _Glyph(_Sky.of(condition), isDay, Theme.of(context).brightness),
+  Widget build(BuildContext context) => ClubIllustration(
+    child: CustomPaint(
+      size: Size.square(size),
+      painter: _Glyph(_Sky.of(condition), isDay, Theme.of(context).brightness),
+    ),
   );
 }
 

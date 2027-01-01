@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hollybike/journey/preview/preview_cache.dart';
 import 'package:hollybike/journey/preview/route_preview.dart';
+import 'package:hollybike/theme/holly_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'preview_basemap_test.dart' show route, source, tile;
@@ -12,6 +13,34 @@ import 'preview_test_store.dart';
 const _size = Size.square(100);
 
 void main() {
+  testWidgets('Custom maps bypass stale thumbnails of the same brightness', (
+    t,
+  ) async {
+    final store = TestPreviewStore()..install();
+    store.seed(PreviewCache.key('ride', true));
+    final misses = <String>[];
+    Widget gallery(String accent) => MaterialApp(
+      theme: HollyTheme.club(Brightness.light, {'accent': accent}),
+      themeAnimationDuration: Duration.zero,
+      home: SavedPreview(
+        identity: 'ride',
+        placeholder: const Icon(Icons.map_outlined),
+        builder: (key) {
+          misses.add(key);
+          return const SizedBox();
+        },
+      ),
+    );
+    await t.pumpWidget(gallery('#420080'));
+    await t.pumpAndSettle();
+    expect(misses, isNotEmpty);
+    final first = misses.last;
+    expect(first, isNot(PreviewCache.key('ride', true)));
+    await t.pumpWidget(gallery('#842011'));
+    await t.pumpAndSettle();
+    expect(misses.last, isNot(first));
+  });
+
   testWidgets(
     'Sketch stays visible during the fade. RAM skips it, disk bypasses GPS and tiles after restart',
     (t) async {

@@ -93,3 +93,45 @@ test('Guidance keeps usable flat footprints in eco, reduced motion and unavailab
     assert.equal(style.layers.at(-1).id, 'path');
   }
 });
+
+test('Resolved club colors own all layers, including terrain, and can be cleared', () => {
+  const values = new Map();
+  const root = {
+    classList: {toggle() {}},
+    style: {
+      setProperty: (key, value) => values.set(key, value),
+      removeProperty: key => values.delete(key),
+    },
+  };
+  const initial = context.rideStyle(false, points);
+  try {
+    for (const light of [false, true]) {
+      const club = {
+        accent: light ? '#67144f' : '#f762cf',
+        action: light ? '#692776' : '#dbacff',
+        base: light ? '#ffebf5' : '#1f0315',
+        surface: light ? '#fffbfc' : '#310929',
+        ink: light ? '#21081c' : '#ffeaf1',
+        muted: light ? '#64385e' : '#ddadcc',
+        accentInk: light ? '#fffbfc' : '#120620',
+        actionInk: light ? '#fffbfc' : '#120620',
+      };
+      context.setRideClub(club, root, light);
+      const style = context.guideStyle(light, false, null, false);
+      validate(style);
+      assert.equal(layer(style, 'base').paint['background-color'], club.base);
+      assert.equal(layer(style, 'path').paint['line-color'], club.accent);
+      assert.equal(layer(style, 'outline').paint['line-color'], club.base);
+      assert.equal(layer(style, 'resume').paint['line-color'], club.accent);
+      assert.equal(values.get('--action'), club.action);
+      assert.equal(values.get('--mint'), club.accent);
+      assert.equal(values.get('--text'), club.ink);
+      assert.doesNotMatch(JSON.stringify(style.layers), /#(ffbd7c|e49460|006052|53edcb|465d6e|c1d5df|55e1c3)/i);
+      assert.notDeepEqual(layer(initial, 'altitude').paint, layer(style, 'altitude').paint);
+    }
+  } finally {
+    context.setRideClub(null, root, false);
+  }
+  assert.equal(values.size, 0);
+  assert.deepEqual(context.rideStyle(false, points), initial);
+});

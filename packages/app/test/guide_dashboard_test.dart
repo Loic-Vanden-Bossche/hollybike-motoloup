@@ -597,6 +597,7 @@ void main() {
   for (final (name, width, height, scale) in [
     ('jour', 390.0, 815.0, 1.0),
     ('nuit', 390.0, 815.0, 1.0),
+    ('club', 390.0, 815.0, 1.0),
     ('compact', 320.0, 590.0, 1.6),
     ('paysage', 740.0, 320.0, 1.0),
     ('encoche', 720.0, 336.0, 1.4),
@@ -611,11 +612,19 @@ void main() {
       addTearDown(t.view.reset);
       final key = GlobalKey();
       final session = approach(60), day = name != 'nuit';
+      final theme = name == 'club'
+          ? HollyTheme.club(Brightness.light, {
+              'accent': '#612488',
+              'action': '#b1284d',
+            })
+          : day
+          ? HollyTheme.light
+          : HollyTheme.dark;
       final frame = scene(session);
       Future<void> render(Widget page) async {
         await t.pumpWidget(
           MaterialApp(
-            theme: day ? HollyTheme.light : HollyTheme.dark,
+            theme: theme,
             home: MediaQuery(
               data: MediaQueryData(
                 size: size,
@@ -654,6 +663,19 @@ void main() {
       expect(find.text('3 pilotes'), findsOneWidget);
       expect(find.text('14 °C'), findsOneWidget);
       expect(find.text('Trafic · 2'), findsOneWidget);
+      if (name == 'club') {
+        final colors = theme.colorScheme;
+        final alert = find.text('Gravillons');
+        expect(t.widget<Text>(alert).style?.color, colors.onCopper);
+        final banner = find
+            .ancestor(of: alert, matching: find.byType(Material))
+            .first;
+        expect(t.widget<Material>(banner).color, colors.copper);
+        expect(
+          t.widget<Text>(find.text('Tournez à droite')).style?.color,
+          colors.onSecondary,
+        );
+      }
       final map = t.widget<GuideMap>(find.byType(GuideMap));
       final bounds = Offset.zero & size;
       expect(t.getRect(find.byType(GuideMap)), bounds);
@@ -693,7 +715,7 @@ void main() {
         GuideDetails(
           scene: frame,
           session: session,
-          day: day,
+          theme: theme,
           online: true,
           onlineMap: true,
           onClose: () {},

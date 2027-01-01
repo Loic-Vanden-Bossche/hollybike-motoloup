@@ -297,6 +297,10 @@ nav button {
   background: color-mix(in srgb, var(--accent) 12%, transparent) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent);
 }
+.custom [aria-pressed='true'] {
+  color: var(--on);
+  background: var(--accent) !important;
+}
 #images,
 #copy,
 #inks {
@@ -355,12 +359,12 @@ small {
   object-fit: cover;
 }
 .thumb.logo {
-  background: #eff5f4;
-  color: #00695f;
+  background: var(--day-base, #eff5f4);
+  color: var(--day-accent, #00695f);
 }
 .thumb.darkLogo {
-  background: #0a151c;
-  color: #55e1c3;
+  background: var(--night-base, #0a151c);
+  color: var(--night-accent, #55e1c3);
 }
 .thumb:is(.logo, .compactLogo, .darkLogo) img {
   object-fit: contain;
@@ -465,10 +469,33 @@ input[type='color'] {
   pointer-events: none;
   z-index: -1;
 }
-.material.chrome {
-  color: #121c27;
-  box-shadow: 0 4px 12px #24384822;
+html.custom {
+  --line: color-mix(in srgb, var(--accent) 25%, transparent);
+  --wash: color-mix(in srgb, var(--accent) 7%, transparent);
+  --issue: var(--action);
 }
+.custom #banner {
+  background-image:
+    repeating-radial-gradient(ellipse at bottom right, transparent 0 9px, #ffffff1a 10px, transparent 11px 19px),
+    linear-gradient(123deg, var(--accent), var(--action));
+}
+.custom #badge {
+  background: var(--base);
+  color: var(--ink);
+}
+.material.tinted canvas {
+  filter: url(#club-tint);
+}
+.material.tinted::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(90deg, transparent, var(--action) 18% 82%, transparent);
+  opacity: .52;
+}
+.day .material.tinted::after { opacity: .78; }
 #compact {
   flex: none;
   width: 32px;

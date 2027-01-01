@@ -48,5 +48,11 @@ class TestPreviewStore extends Fake implements PreviewDisk {
   }
 
   @override
-  Future<void> remove(String key) async => images.remove(key)?.dispose();
+  Future<void> remove(String key, {bool allPalettes = false}) async {
+    for (final stored in images.keys.toList()) {
+      if (stored == key || allPalettes && stored.startsWith('$key@')) {
+        images.remove(stored)?.dispose();
+      }
+    }
+  }
 }

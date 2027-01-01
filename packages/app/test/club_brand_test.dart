@@ -83,34 +83,45 @@ void main() {
       'membersLabel': 'Les pilotes',
     },
   });
-  test('Les couleurs et le nom du club conservent le style HollyBike', () {
-    expect(personalized.logo(true), 'white.png');
-    expect(personalized.logo(false), 'big.png');
-    expect(personalized.logo(true, compact: true), 'small.png');
-    expect(personalized.clubLabel, 'Le local');
-    expect(personalized.membersLabel, 'Les pilotes');
-    for (final mode in Brightness.values) {
-      final dark = mode == Brightness.dark;
-      final base = dark ? HollyTheme.dark : HollyTheme.light;
-      final theme = HollyTheme.forClub(mode, personalized);
-      final scheme = theme.colorScheme;
-      expect(scheme.copper, Color(dark ? 0xffc38e7c : 0xff99563f));
-      expect(scheme.secondary, Color(dark ? 0xffbb8f9b : 0xff8d4558));
-      expect(scheme.onCopper, base.colorScheme.onCopper);
-      expect(scheme.primary, base.colorScheme.primary);
-      expect(scheme.primaryContainer, base.colorScheme.primaryContainer);
-      expect(theme.textTheme.titleLarge, base.textTheme.titleLarge);
-      expect(theme.filledButtonTheme.style?.backgroundBuilder, isNotNull);
-      expect(
-        theme.filledButtonTheme.style?.shape?.resolve({}),
-        base.filledButtonTheme.style?.shape?.resolve({}),
-      );
-      expect(
-        HollyTheme.forClub(mode, Association.fromJsonObject(legacy)),
-        same(base),
-      );
-    }
-  });
+  test(
+    'Les surfaces suivent le club et conservent la typographie et les formes',
+    () {
+      expect(personalized.logo(true), 'white.png');
+      expect(personalized.logo(false), 'big.png');
+      expect(personalized.logo(true, compact: true), 'small.png');
+      expect(personalized.clubLabel, 'Le local');
+      expect(personalized.membersLabel, 'Les pilotes');
+      for (final mode in Brightness.values) {
+        final dark = mode == Brightness.dark;
+        final base = dark ? HollyTheme.dark : HollyTheme.light;
+        final theme = HollyTheme.forClub(mode, personalized);
+        final scheme = theme.colorScheme;
+        expect(scheme.copper, Color(dark ? 0xffc38e7c : 0xff99563f));
+        expect(scheme.secondary, Color(dark ? 0xffbb8f9b : 0xff8d4558));
+        expect(scheme.onCopper, scheme.onSecondary);
+        expect(scheme.primary, isNot(base.colorScheme.primary));
+        expect(
+          scheme.primaryContainer,
+          isNot(base.colorScheme.primaryContainer),
+        );
+        final title = theme.textTheme.titleLarge!;
+        final original = base.textTheme.titleLarge!;
+        expect(title.color, scheme.onPrimary);
+        expect(title.fontFamily, original.fontFamily);
+        expect(title.fontSize, original.fontSize);
+        expect(title.fontWeight, original.fontWeight);
+        expect(theme.filledButtonTheme.style?.backgroundBuilder, isNotNull);
+        expect(
+          theme.filledButtonTheme.style?.shape?.resolve({}),
+          base.filledButtonTheme.style?.shape?.resolve({}),
+        );
+        expect(
+          HollyTheme.forClub(mode, Association.fromJsonObject(legacy)),
+          same(base),
+        );
+      }
+    },
+  );
   test(
     'Les anciens styles ne rétablissent pas leurs couleurs automatiques',
     () {

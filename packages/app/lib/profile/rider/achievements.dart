@@ -508,8 +508,8 @@ class _AchievementsState extends State<Achievements>
 Color _tone(ThemeData theme, RiderMedal m) => switch (m.category) {
   MedalCategory.rides => theme.colorScheme.secondary,
   MedalCategory.atlas => theme.colorScheme.tertiary,
-  MedalCategory.crew => HollyTheme.scheduled(theme.brightness),
-  MedalCategory.calendar => HollyTheme.gallery(theme.brightness),
+  MedalCategory.crew => theme.colorScheme.scheduled,
+  MedalCategory.calendar => theme.colorScheme.gallery,
   MedalCategory.garage => theme.colorScheme.copper,
 };
 
