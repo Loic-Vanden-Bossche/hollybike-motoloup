@@ -117,6 +117,90 @@ void main() {
     },
   );
 
+  testWidgets('a failed poll opens again from its own card', (t) async {
+    final club = PollClub();
+    var tries = 0;
+    final key = await show(
+      t,
+      PollPage(
+        load: club.load,
+        create: club.create,
+        request: (id, [change]) async {
+          expect(id, 11);
+          if (++tries == 1) throw StateError('offline');
+          return club.poll;
+        },
+        openDraft: club.open,
+      ),
+    );
+    await tap(t, find.text('La traversée des Bauges'));
+    expect(
+      find.textContaining('Impossible de joindre le club'),
+      findsOneWidget,
+    );
+    expect(find.text('À vous de voter'), findsOneWidget);
+    await capture(t, key, 'sondage-reessayer');
+    await tap(t, find.text('Réessayer'));
+    expect(tries, 2);
+    expect(find.byType(PollDetail), findsOneWidget);
+  });
+
+  testWidgets('clearing a ceiling restores filtered choices at large text', (
+    t,
+  ) async {
+    final club = PollClub()
+      ..answer = {
+        'picks': [0, 3],
+        'maxCost': 4000,
+      };
+    final key = await show(
+      t,
+      PollBallot(poll: club.poll, request: club.request),
+      mode: 'large',
+    );
+    t.view.physicalSize = const Size(320, 568);
+    await t.pumpAndSettle();
+    final field = find.byType(TextFormField);
+    await t.ensureVisible(field);
+    await t.enterText(field, '21');
+    await t.pumpAndSettle();
+    expect(
+      find.text('1 choix retenu · 1 écarté').hitTestable(),
+      findsOneWidget,
+    );
+    await capture(t, key, 'vote-plafond-etroit');
+    t.view.viewInsets = const FakeViewPadding(bottom: 244);
+    await t.pumpAndSettle();
+    await tap(t, find.byTooltip('Effacer mon plafond'));
+    t.view.resetViewInsets();
+    await t.pumpAndSettle();
+    expect(find.text('2 choix retenus').hitTestable(), findsOneWidget);
+    t.view.physicalSize = const Size(568, 320);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(
+      find.byKey(const ValueKey('poll-choice-3')),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.pumpAndSettle();
+    expect(
+      t
+          .widget<CheckboxListTile>(find.byKey(const ValueKey('poll-choice-3')))
+          .value,
+      true,
+    );
+    await t.scrollUntilVisible(
+      find.text('Enregistrer mon vote'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Enregistrer mon vote').hitTestable(), findsOneWidget);
+    expect(club.changes, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('mon alerte de publication reste indépendante des réponses', (
     t,
   ) async {
@@ -130,8 +214,16 @@ void main() {
       ),
     );
     await tap(t, find.text('Donner mes disponibilités'));
-    await tap(t, find.byKey(const ValueKey('poll-choice-0')));
-    await tap(t, find.text('Préviens-moi si ce choix est retenu'));
+    await t.tap(find.byKey(const ValueKey('poll-choice-0')));
+    await t.pumpAndSettle();
+    await capture(t, key, 'club-05-b03');
+    final notify = find.text('Préviens-moi si ce choix est retenu');
+    await t.scrollUntilVisible(
+      notify,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(t, notify);
     await t.ensureVisible(find.text('Enregistrer mon vote'));
     await t.pumpAndSettle();
     await capture(t, key, 'club-vote');
@@ -375,12 +467,7 @@ void main() {
       );
       await t.pump(const Duration(seconds: 4));
       await t.pumpAndSettle();
-      // The retry button is below the lazy list's initial viewport.
-      await t.scrollUntilVisible(
-        find.text('Actualiser le sondage'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(find.text('Actualiser le sondage').hitTestable(), findsOneWidget);
       await t.pumpAndSettle();
       expect(
         find.textContaining('Impossible de joindre le club'),

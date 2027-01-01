@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:hollybike/event/types/euros.dart';
 import 'package:hollybike/ui/widgets/inputs/glass_input_decoration.dart';
+import 'package:hollybike/ui/widgets/inputs/ride_switch.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/event_workspace.dart';
 import 'ride_poll.dart';
 
 class PollBallot extends StatefulWidget {
@@ -24,7 +26,10 @@ class PollBallot extends StatefulWidget {
 class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
   late RidePoll poll = widget.poll;
   late final picks = poll.choices;
-  late String ceiling = editableEuros(poll.mine?['maxCost']);
+  final _scroll = ScrollController();
+  late final _budget = TextEditingController(
+    text: editableEuros(poll.mine?['maxCost']),
+  );
   late bool passenger = poll.mine?['passenger'] == true;
   late bool unavailable =
       poll.mine != null && (poll.mine!['picks'] as List).isEmpty;
@@ -45,6 +50,8 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _expiration?.cancel();
+    _budget.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -117,7 +124,10 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) setState(() => error = pollError(e));
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) {
+        setState(() => busy = false);
+        if (error != null && _scroll.hasClients) _scroll.jumpTo(0);
+      }
     }
   }
 
@@ -151,6 +161,7 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
           busy = false;
           error = pollError(e);
         });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
       }
     }
   }
@@ -160,190 +171,258 @@ class _PollBallotState extends State<PollBallot> with WidgetsBindingObserver {
       PopScope(canPop: !busy, child: _screen(context));
 
   Widget _screen(BuildContext context) {
-    final bar = AppBar(
-      title: const FittedBox(child: Text('Mon vote')),
-      actions: [
-        IconButton(
-          onPressed: busy ? null : _refresh,
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Actualiser les dates',
-        ),
-      ],
-    );
-    if (!poll.open) {
-      return Scaffold(
-        appBar: bar,
-        body: const Center(child: Text('Ce sondage est clos.')),
-      );
-    }
     final theme = Theme.of(context), c = theme.colorScheme;
+    final ceiling = _budget.text;
     final limit = euroCents(ceiling);
     final valid = ceiling.trim().isEmpty || limit != null;
     bool within(PollOption r) => limit == null || r.cost <= limit;
     final accepted = picks.where((id) => within(poll.ride(id))).toList()
       ..sort();
     final ready = !stale && (unavailable || valid && accepted.isNotEmpty);
-    return Scaffold(
-      appBar: bar,
-      body: SafeArea(
-        child: AbsorbPointer(
-          absorbing: busy,
-          child: ListView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              Text(poll.title, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 8),
-              const Text(
-                'Cochez les dates qui vous conviennent pour chaque sortie. Ce vote ne vaut pas inscription.',
+    final futureDates = poll.dates.indexed
+        .where((entry) => entry.$2.start.millisecondsSinceEpoch > poll.now)
+        .toList();
+    final excluded = picks.length - accepted.length;
+    final status = switch ((unavailable, valid, excluded)) {
+      (true, _, _) => 'Indisponible',
+      (_, false, _) => 'Plafond à corriger',
+      (_, _, > 0) =>
+        '${countLabel(accepted.length, "choix retenu")} · ${countLabel(excluded, "écarté")}',
+      _ => countLabel(accepted.length, 'choix retenu'),
+    };
+    final footer = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (!stale)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              status,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: !unavailable && !valid ? c.error : c.secondary,
               ),
-              const SizedBox(height: 16),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: unavailable,
-                title: const Text('Aucune disponibilité'),
-                onChanged: (v) => setState(() => unavailable = v!),
-              ),
-              if (!unavailable) ...[
-                TextFormField(
-                  initialValue: ceiling,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  onChanged: (v) => setState(() => ceiling = v),
-                  decoration: buildGlassInputDecoration(
-                    context,
-                    labelText: 'Mon plafond (€)',
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  valid
-                      ? 'Par personne, facultatif et privé. Les options plus chères sont exclues.'
-                      : 'Saisissez un montant comme 25,50 €.',
-                  style: TextStyle(
-                    color: valid ? c.onPrimaryContainer : c.error,
-                    fontSize: 13,
-                  ),
-                ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  value: passenger,
-                  title: const Text('Je viens avec un passager'),
-                  subtitle: const Text(
-                    'À cocher seulement si cette personne ne vote pas.',
-                  ),
-                  onChanged: (v) => setState(() => passenger = v),
-                ),
-                for (final (i, option) in poll.rides.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Material(
-                      color: c.primaryContainer,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: BorderSide(
-                          color: c.outlineVariant.withValues(alpha: .28),
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 4,
-                              children: [
-                                Text(
-                                  option.destination,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                Text(
-                                  option.caption,
-                                  style: TextStyle(color: c.onPrimaryContainer),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (!within(option))
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                              child: Text(
-                                'Au-dessus de mon plafond',
-                                style: TextStyle(color: c.error),
-                              ),
-                            )
-                          else
-                            for (final (j, day) in poll.dates.indexed)
-                              if (day.start.millisecondsSinceEpoch > poll.now)
-                                _choice(i * poll.dates.length + j, day.label),
-                        ],
+            ),
+          ),
+        if (busy)
+          const LinearProgressIndicator()
+        else if (stale)
+          FilledButton.icon(
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text(
+              'Actualiser le sondage',
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          FilledButton.icon(
+            onPressed: ready ? () => _submit(accepted, limit) : null,
+            icon: const Icon(Icons.check_rounded),
+            label: const Text(
+              'Enregistrer mon vote',
+              textAlign: TextAlign.center,
+            ),
+          ),
+      ],
+    );
+    // In landscape or with the keyboard open the form needs the whole viewport.
+    final pin =
+        MediaQuery.sizeOf(context).height >= 510 &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
+    return EventWorkspace(
+      title: 'Mon vote',
+      actions: [
+        IconButton(
+          onPressed: busy ? null : _refresh,
+          icon: const Icon(Icons.refresh_rounded),
+          tooltip: 'Actualiser les dates',
+        ),
+      ],
+      bottomBar: poll.open && pin ? footer : null,
+      body: !poll.open
+          ? const Center(child: Text('Ce sondage est clos.'))
+          : AbsorbPointer(
+              absorbing: busy,
+              child: ListView(
+                controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(error!, style: TextStyle(color: c.error)),
                       ),
                     ),
+                  Text(poll.title, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  Text(
+                    futureDates.isEmpty
+                        ? 'Toutes les dates proposées sont passées.'
+                        : 'Cochez les dates possibles pour chaque destination. Ce vote ne vaut pas inscription.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: c.onPrimaryContainer,
+                    ),
                   ),
-                const SizedBox(height: 14),
-                Text(
-                  countLabel(accepted.length, 'choix retenu'),
-                  style: TextStyle(
-                    color: c.secondary,
-                    fontWeight: FontWeight.w700,
+                  const SizedBox(height: 16),
+                  EventPanel(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        RideSwitch(
+                          value: unavailable,
+                          title: const Text('Aucune disponibilité'),
+                          onChanged: (v) => setState(() => unavailable = v),
+                        ),
+                        if (!unavailable && futureDates.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                            child: TextFormField(
+                              controller: _budget,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              onChanged: (_) => setState(() {}),
+                              decoration:
+                                  buildGlassInputDecoration(
+                                    context,
+                                    labelText: 'Mon plafond (€)',
+                                    suffixIcon: ceiling.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            tooltip: 'Effacer mon plafond',
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                            ),
+                                            onPressed: () {
+                                              setState(_budget.clear);
+                                            },
+                                          ),
+                                  ).copyWith(
+                                    helperText: 'Facultatif et privé. Les options plus chères par personne sont écartées.',
+                                    helperMaxLines: 8,
+                                    errorText: valid
+                                        ? null
+                                        : 'Saisissez un montant comme 25,50 €.',
+                                  ),
+                            ),
+                          ),
+                          RideSwitch(
+                            value: passenger,
+                            title: const Text('Je viens avec un passager'),
+                            subtitle: const Text(
+                              'À activer seulement si cette personne ne vote pas.',
+                            ),
+                            onChanged: (v) => setState(() => passenger = v),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Préviens-moi si ce choix est retenu'),
-                  subtitle: const Text(
-                    'Une alerte à la publication pour l’un de mes choix. Je déciderai ensuite de m’inscrire.',
-                  ),
-                  value: notify,
-                  onChanged: accepted.isEmpty
-                      ? null
-                      : (value) => setState(() => notify = value),
-                ),
-              ],
-              const SizedBox(height: 12),
-              if (error != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(error!, style: TextStyle(color: c.error)),
-                ),
-              if (busy)
-                const LinearProgressIndicator()
-              else if (stale)
-                FilledButton(
-                  onPressed: _refresh,
-                  child: const Text('Actualiser le sondage'),
-                )
-              else
-                FilledButton(
-                  onPressed: ready ? () => _submit(accepted, limit) : null,
-                  child: const Text(
-                    'Enregistrer mon vote',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+                  if (!unavailable && futureDates.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    const EventSectionTitle('Mes disponibilités'),
+                    for (final (i, option) in poll.rides.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: EventPanel(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  14,
+                                  16,
+                                  10,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  spacing: 4,
+                                  children: [
+                                    Text(
+                                      option.destination,
+                                      style: theme.textTheme.titleMedium,
+                                    ),
+                                    Text(
+                                      option.caption,
+                                      style: TextStyle(
+                                        color: c.onPrimaryContainer,
+                                      ),
+                                    ),
+                                    if (!within(option))
+                                      Text(
+                                        'Au-dessus de mon plafond',
+                                        style: TextStyle(color: c.tertiary),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              if (within(option))
+                                for (final (j, day) in futureDates)
+                                  _choice(i * poll.dates.length + j, day.label),
+                            ],
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    EventPanel(
+                      padding: EdgeInsets.zero,
+                      child: RideSwitch(
+                        title: const Text(
+                          'Préviens-moi si ce choix est retenu',
+                        ),
+                        subtitle: const Text(
+                          'Une alerte à la publication pour l’un de mes choix. Je déciderai ensuite de m’inscrire.',
+                        ),
+                        value: notify,
+                        onChanged: accepted.isEmpty
+                            ? null
+                            : (value) => setState(() => notify = value),
+                      ),
+                    ),
+                  ],
+                  if (!pin) ...[const SizedBox(height: 16), footer],
+                ],
+              ),
+            ),
     );
   }
 
-  Widget _choice(int id, String label) => CheckboxListTile(
-    key: ValueKey("poll-choice-$id"),
-    controlAffinity: ListTileControlAffinity.leading,
-    value: picks.contains(id),
-    activeColor: Theme.of(context).colorScheme.secondary,
-    title: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-    onChanged: (v) => setState(() {
-      if (v!) {
-        picks.add(id);
-      } else {
-        picks.remove(id);
-      }
-    }),
-  );
+  Widget _choice(int id, String label) {
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final selected = picks.contains(id);
+    return CheckboxListTile(
+      key: ValueKey("poll-choice-$id"),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      controlAffinity: ListTileControlAffinity.leading,
+      value: selected,
+      selected: selected,
+      selectedTileColor: c.secondary.withValues(alpha: .10),
+      activeColor: c.secondary,
+      checkColor: c.onSecondary,
+      title: Text(
+        label,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: selected ? c.secondary : c.onPrimary,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+      onChanged: (v) => setState(() {
+        if (v!) {
+          picks.add(id);
+        } else {
+          picks.remove(id);
+        }
+      }),
+    );
+  }
 }
